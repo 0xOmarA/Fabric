@@ -28,7 +28,8 @@ struct SideHeaderTests {
 
     /// The thread header names the thread's room after the title as threads/009 does: "# design-review" in 13 pt
     /// `headerSecondary`, its ink 11 pt after the title's, on the title's baseline; a private room shows Slack's padlock
-    /// and the name. Nothing is drawn under the title row: Slack's thread pane has no rule there.
+    /// and the name. Nothing is drawn under the title row: Slack's thread pane has no rule there. The ink runs read are
+    /// "Thread", "#" and "design-review".
     @Test func threadHeaderNamesItsRoomAfterTheTitleWithNoRule() throws {
         // Arrange
         let leading = FabricMetric[.headerLeading]
@@ -45,7 +46,6 @@ struct SideHeaderTests {
         let roomBaseline = channel.room.frame.minY + channel.room.firstBaselineOffsetFromTop
 
         // Assert
-        // "Thread", "#", "design-review".
         try #require(runs.count >= 3, "\(runs)")
         #expect(abs((runs[1].lowerBound - runs[0].upperBound) - 11) <= 0.75, "\(runs)")
         #expect(channel.room.stringValue == "# design-review" && channel.room.font?.pointSize == 13)

@@ -366,7 +366,8 @@ struct HeaderSlackTitleTests {
 
     /// The topic follows the title as channel-header/005 draws it: its ink 12 pt after the chevron's, on the name's
     /// baseline, in 13 pt regular `headerSecondary`; a long topic is cut 12 pt before the buttons; a card under 600 pt
-    /// or a room without a topic shows none.
+    /// or a room without a topic shows none. The title row's ink runs are the padlock, the name, the chevron and the
+    /// topic's words; the grey topic is read at its own half coverage.
     @Test func topicFollowsTheTitleAsSlacks() throws {
         // Arrange
         let content = Self.room(topic: "Reviews of the window shell")
@@ -389,7 +390,6 @@ struct HeaderSlackTitleTests {
         let bare = ConversationHeaderViewTests.header(showing: Self.room(topic: nil))
 
         // Assert
-        // The padlock, the name, the chevron, then the topic's words, the grey topic read at its own half coverage.
         try #require(runs.count >= 4, "\(runs)")
         let chevron = runs[2]
         let topicStart = try #require(HeaderInkTests.inkRuns(grid, rows: 12...38, from: chevron.upperBound + 1, to: 600, gap: 2.5, threshold: 0.7).first)
