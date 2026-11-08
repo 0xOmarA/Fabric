@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 package import FabricUI
@@ -17,7 +17,7 @@ extension MainWindowController {
             self.showVerification(model, of: session)
         }
         session.verifications.dismiss = { [weak self] model in
-            guard let self, case .shown(let shown, _) = self.verificationSheet, shown === model else {
+            guard let self, case .shown(let shown, _, _) = self.verificationSheet, shown === model else {
                 return
             }
             self.closeVerificationWindow()
@@ -41,7 +41,7 @@ extension MainWindowController {
 
     /// Shows the sheet of `model`, replacing a sheet of another flow.
     private func showVerification(_ model: VerificationSheetModel, of session: AccountSession) {
-        if case .shown(let shown, _) = verificationSheet, shown === model {
+        if case .shown(let shown, _, _) = verificationSheet, shown === model {
             return
         }
         closeVerificationWindow()
@@ -50,7 +50,7 @@ extension MainWindowController {
                 return
             }
             session?.verifications.closed(model)
-            if case .shown(let shown, _) = self?.verificationSheet, shown === model {
+            if case .shown(let shown, _, _) = self?.verificationSheet, shown === model {
                 self?.closeVerificationWindow()
             }
         }
@@ -58,7 +58,7 @@ extension MainWindowController {
         window.styleMask = [.titled, .closable]
         window.title = VerificationCopy.title
         window.isReleasedWhenClosed = false
-        verificationSheet = .shown(model, window)
+        verificationSheet = .shown(model, window, session.surface.key)
         statistics.verificationSheets += 1
         if case .onScreen = parts.presentation {
             window.center()
@@ -68,10 +68,18 @@ extension MainWindowController {
 
     /// Closes the verification window, if one is open.
     private func closeVerificationWindow() {
-        if case .shown(_, let window) = verificationSheet {
+        if case .shown(_, let window, _) = verificationSheet {
             window.close()
         }
         verificationSheet = .none
+    }
+
+    /// Closes the verification window if it shows a flow of `account`, which left (3.19).
+    func closeVerification(of account: AccountKey) {
+        guard case .shown(_, _, let shown) = verificationSheet, shown == account else {
+            return
+        }
+        closeVerificationWindow()
     }
 }
 
@@ -79,12 +87,12 @@ extension MainWindowController {
 package enum VerificationSheetPresence {
     /// None.
     case none
-    /// The sheet of this model, in this window.
-    case shown(VerificationSheetModel, NSWindow)
+    /// The sheet of this model, in this window, of this account's flow.
+    case shown(VerificationSheetModel, NSWindow, AccountKey)
 
     /// The model shown, if any.
     package var model: VerificationSheetModel? {
-        guard case .shown(let model, _) = self else {
+        guard case .shown(let model, _, _) = self else {
             return nil
         }
         return model

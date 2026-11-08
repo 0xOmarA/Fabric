@@ -160,7 +160,6 @@ struct SignedOutAccountCompositionTests {
         await open.commandsSettled()
         let sessions = window.openedSessions().map(\.surface.key)
         let live = (census.counter(AccountSurface.liveSurfaces).current, census.counter(AppComposition.liveHelpers).current)
-        let sealedWith = open.composition.process?.sealing.shownAccount
         await open.close()
 
         // Assert
@@ -168,7 +167,6 @@ struct SignedOutAccountCompositionTests {
         #expect(live.0 == 1)
         #expect(live.1 == 1)
         #expect(window.session?.surface.key == open.account.key)
-        #expect(sealedWith == open.account.key)
         #expect(open.scene.prompts.informations == [AppCopy.accountNotSignedIn])
     }
 
@@ -206,15 +204,27 @@ struct SignedOutAccountCompositionTests {
     }
 
     /// When the last account leaves during a call, the call ends and nothing of the account stays on screen: the call
-    /// window closes for good and the call is hung up, its View Source window closes, and the sign-in shows with an
-    /// empty inspector, not the profile it showed. Its helpers stop and its surface closes.
+    /// window closes for good and the call is hung up, its View Source window, its Join Room form and its verification
+    /// window close, and the sign-in shows with an empty inspector, not the profile it showed. Its helpers stop and its
+    /// surface closes.
     @Test func theLastAccountLeavingEndsItsCallAndLeavesNothingOfItOnScreen() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [1])
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [1]) { scene, account in
+            try await VerificationCompositionTests.placeRequest(in: scene, account: account)
+        }
         let window = open.window
         let calls = open.session.calls
         let room = open.rooms[0]
         let census = try #require(open.composition.process?.environment.resources)
+        await open.waitUntilOwned()
+        await open.scene.settle { window.verificationSheet.model != nil }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
+        await open.scene.settled { window.perform(.joinRoom) }
+        guard case .directory(let directory) = window.form?.kind else {
+            Issue.record("the directory is not shown")
+            return
+        }
+        await open.scene.settle { directory.state.query != nil && directory.state.activity == .idle }
         try await Self.showSource(in: room, of: open.account.key, open: open)
         await open.scene.settle { open.session.callPeer == .known(room, .user(AppScene.alice)) && window.conversation != .none }
         window.navigate(to: .user(open.account.key, AppScene.alice))
@@ -232,6 +242,7 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { census.counter(AppComposition.liveHelpers).current == 0 && census.counter(AccountSurface.liveSurfaces).current == 0 }
         let surfaces = (calls.coordinator.windowRooms, calls.coordinator.ringRooms, calls.coordinator.isShutDown)
         let shown = (window.sources.isEmpty, window.inspector.content, window.session == nil)
+        let sheets = (window.form == nil, window.verificationSheet.model == nil)
         await open.close()
 
         // Assert
@@ -241,6 +252,8 @@ struct SignedOutAccountCompositionTests {
         #expect(shown.0)
         #expect(shown.1 == .empty)
         #expect(shown.2)
+        #expect(sheets.0)
+        #expect(sheets.1)
     }
 
     /// The Dock's Show All Mentions and an account menu that still lists a removed account (it was built before the
@@ -283,7 +296,6 @@ struct SignedOutAccountCompositionTests {
         let first = try #require(window.signedInAccounts.first { $0.key == open.account.key })
         window.navigate(to: .room(second, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle { window.session?.surface.key == second && window.header.content?.conversation == WindowAccountSwitchTests.others[0].rawValue }
-        let sealedWith = open.composition.process?.sealing.shownAccount
 
         // Act
         window.signedInAccounts = [first]
@@ -296,7 +308,6 @@ struct SignedOutAccountCompositionTests {
         await open.close()
 
         // Assert
-        #expect(sealedWith == second)
         #expect(shown.0 == second)
         #expect(shown.1 == WindowAccountSwitchTests.others[0])
         #expect(shown.2 != .profile(AppScene.alice))
@@ -358,7 +369,7 @@ struct SignedOutAccountCompositionTests {
 
     /// A registry that cannot be read at launch is said in place of an account, never taken for "no account is signed
     /// in": no sign-in shows. Once it can be read again (here at the app's next activation), the window shows the
-    /// signed-in account and seals drafts with its key.
+    /// signed-in account.
     @Test func anUnreadableRegistryAtLaunchShowsNoSignInAndTheAccountOnceItReads() async throws {
         // Arrange
         let scene = try AppScene()
@@ -376,7 +387,7 @@ struct SignedOutAccountCompositionTests {
         try UnreadableRegistry.restore(under: scene.paths)
         await composition.activated()
         await scene.settle { window.session != nil }
-        let shown = (window.session?.surface.key, window.signedInAccounts.map(\.key), composition.signIn == nil, composition.process?.sealing.shownAccount)
+        let shown = (window.session?.surface.key, window.signedInAccounts.map(\.key), composition.signIn == nil)
         _ = await scene.quit(composition, run: run)
 
         // Assert
@@ -387,7 +398,6 @@ struct SignedOutAccountCompositionTests {
         #expect(shown.0 == account.key)
         #expect(shown.1 == [account.key])
         #expect(shown.2)
-        #expect(shown.3 == account.key)
         #expect(composition.unreadableRegistryReads == 1)
     }
 

@@ -1,7 +1,7 @@
 package import AppKit
 internal import FabricAPI
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricRuntime
@@ -543,7 +543,9 @@ extension MainWindowController: MenuCommandHandling {
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
-        present(.createRoom(model), controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
+        present(
+            .createRoom(model), of: session.surface.key,
+            controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
 
@@ -563,16 +565,17 @@ extension MainWindowController: MenuCommandHandling {
                 self?.navigate(to: .link(account, link))
             },
             close: { [weak self] in self?.closeForm() })
-        present(.directory(model), controller: controller)
+        present(.directory(model), of: account, controller: controller)
     }
 
-    /// Shows `controller` as the window of the form `kind`, replacing the form shown before.
-    func present(_ kind: PresentedFormKind, controller: NSViewController) {
+    /// Shows `controller` as the window of the form `kind`, built for `account`'s session, replacing the form shown
+    /// before.
+    func present(_ kind: PresentedFormKind, of account: AccountKey, controller: NSViewController) {
         form?.window.close()
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .resizable]
         window.isReleasedWhenClosed = false
-        form = PresentedForm(kind: kind, window: window)
+        form = PresentedForm(kind: kind, window: window, account: account)
         statistics.formsPresented += 1
         if case .onScreen = parts.presentation {
             window.center()
@@ -662,6 +665,8 @@ package struct PresentedForm {
     package let kind: PresentedFormKind
     /// Its window.
     package let window: NSWindow
+    /// The account whose session the form acts through: the form closes when that account leaves (3.19).
+    package let account: AccountKey
 }
 
 /// The forms the window presents.

@@ -191,7 +191,7 @@ extension MainWindowController {
         }
         session.settings.presentStage = { [weak self] stages in
             self?.statistics.authenticationSheets += 1
-            self?.present(.authentication(stages), controller: FormHosting.authenticationStage(stages))
+            self?.present(.authentication(stages), of: account, controller: FormHosting.authenticationStage(stages))
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {

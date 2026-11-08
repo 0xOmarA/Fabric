@@ -312,14 +312,9 @@ package final class AppComposition {
         window.showStatus(AppCopy.accountsListUnreadable)
     }
 
-    /// The window is about to show `account`: drafts are sealed with its key from now on, and the window no longer waits
-    /// for the accounts.
+    /// The window is about to show `account`: it no longer waits for the accounts.
     private func windowShows(_ account: AccountKey) {
         awaitingAccounts = nil
-        guard let process else {
-            return
-        }
-        process.sealing.show(process.environment.custodian.sealingKey(for: account), of: account)
     }
 
     /// Shows the sign-in in place of an account (no account is signed in on this Mac, or Add Account…).
@@ -411,7 +406,7 @@ package final class AppComposition {
         }
         window.processParts = WindowProcessParts(
             bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
-            drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication, devicePreferences: process.preferences,
+            drafts: process.drafts, reauthentication: reauthentication, devicePreferences: process.preferences,
             agentApps: AgentAppsReader(
                 agentStore: process.agentStore, paths: process.system.paths,
                 anchor: KeychainGrantAnchor(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
@@ -474,9 +469,9 @@ package final class AppComposition {
 
     /// The session of `account`, opened once and not shown (Settings opens the panes of an account the window does not
     /// show this way): its surface over the process, its relay started in the running group, the freshness board seeded
-    /// from its store before any of its models reads it, and its next call's camera the one Settings pinned. Drafts stay
-    /// sealed with the shown account's key until the window shows this one (`windowShows(_:)`). Only an account the
-    /// registry lists as signed in has a session: a cached one of an account that left is dropped, not returned. While
+    /// from its store before any of its models reads it, and its next call's camera the one Settings pinned. Its drafts
+    /// are sealed with its own key (`AppProcess.drafts`), whichever account the window shows. Only an account the registry
+    /// lists as signed in has a session: a cached one of an account that left is dropped, not returned. While
     /// the registry cannot be read, an open session is kept and returned and none is opened. A surface opened and not
     /// kept (the account left meanwhile, or another open of it finished first) is closed.
     private func openSession(for account: AccountKey) async -> AccountSession? {
@@ -513,7 +508,7 @@ package final class AppComposition {
         }
         await Self.seedFreshness(of: surface, on: process.freshness)
         let services = window.services(
-            drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database),
+            drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
         await surfaceOpened(account)

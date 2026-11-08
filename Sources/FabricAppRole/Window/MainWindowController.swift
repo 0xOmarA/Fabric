@@ -171,8 +171,8 @@ package final class MainWindowController: NSWindowController {
     package var openedSessions: () -> [AccountSession] = { [] }
     /// Opens the session of another account for a navigation, or says why there is none.
     package var openAccount: (AccountKey) async -> AccountOpening = { _ in .unreadable }
-    /// Told when the window is about to show an account's session, before its drafts are restored: the composition
-    /// seals drafts with that account's key from then on. Opening a session, or refusing one, changes nothing.
+    /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
+    /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
@@ -634,13 +634,17 @@ extension MainWindowController: DestinationNavigating {
         parts.prompts.inform(AppCopy.accountsUnreadable, on: window)
     }
 
-    /// `account` is no longer signed in (signed out or removed, 3.19): the View Source windows of its events close, and
-    /// its Back and Forward history goes, so no Go › Back reaches its conversations.
+    /// `account` is no longer signed in (signed out or removed, 3.19): the View Source windows of its events close, the
+    /// form and the verification window built for its session close (New Room, Join Room, Invite People, Report, Explore
+    /// Space, an authentication stage, re-authentication, a verification's emoji), and its Back and Forward history goes,
+    /// so no Go › Back reaches its conversations. Another account's form or verification stays.
     package func forget(_ account: AccountKey) {
         for source in sources where source.account == account {
             source.close()
         }
         sources.removeAll { $0.account == account }
+        closeForm(of: account)
+        closeVerification(of: account)
         histories[account] = nil
     }
 

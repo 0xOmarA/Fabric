@@ -30,7 +30,7 @@ extension MainWindowController {
             switch prepared {
             case .ready(let model):
                 self.statistics.reauthenticationSheets += 1
-                self.present(.reauthentication(model), controller: FormHosting.reauthentication(model))
+                self.present(.reauthentication(model), of: surface.key, controller: FormHosting.reauthentication(model))
                 self.follow(model)
             case .notNeeded:
                 self.parts.prompts.inform(AppCopy.reauthenticationNotNeeded, on: self.window)

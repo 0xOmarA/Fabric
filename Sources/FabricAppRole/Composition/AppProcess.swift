@@ -8,6 +8,7 @@ package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+package import FabricUI
 internal import os
 
 /// The app role's process-long parts (backbone 10.3; ES 1.9, PN 1.13): the registry as the app's writer, the device
@@ -36,8 +37,9 @@ nonisolated package struct AppProcess: Sendable {
     package let agentStore: AgentStatusStore
     /// `ui.sqlite`.
     package let uiState: UIStateFile
-    /// The key drafts are sealed with: the shown account's.
-    package let sealing: ShownAccountSealing
+    /// The composer's drafts in `ui.sqlite`, each sealed with its own account's key (the custodian's), whichever account
+    /// the window shows.
+    package let drafts: DraftStore
     /// The environment the runtime is built from.
     package let environment: RuntimeEnvironment
     /// The runtime, not yet running.
@@ -75,14 +77,13 @@ nonisolated package struct AppProcess: Sendable {
         } catch {
             throw .registry(error)
         }
-        let sealing = ShownAccountSealing()
         let preferences: DevicePreferences
         let agentStore: AgentStatusStore
         let uiState: UIStateFile
         do throws(StoreFailure) {
             preferences = try await DevicePreferences.open(system.paths, profile: .app, signals: signals)
             agentStore = try await AgentStatusStore.open(system.paths, profile: .app)
-            uiState = try await UIStateFile.open(system.paths, sealing: sealing)
+            uiState = try await UIStateFile.open(system.paths)
         } catch {
             throw .store(error)
         }
@@ -101,9 +102,14 @@ nonisolated package struct AppProcess: Sendable {
         }
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
-            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
+            uiState: uiState, drafts: DraftStore(database: uiState.database, keys: Self.draftKeys(of: environment.custodian)), environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
             uploads: BoardUploadProgress(board: coordinator.progress), restrictions: restrictions, freshness: freshness,
             restrictionSignals: restrictionSignals)
+    }
+
+    /// The sealing keys of the drafts: each account's own, as its store's (`KeyCustodian.sealingKey(for:)`).
+    private static func draftKeys(of custodian: KeyCustodian) -> DraftSealingKeys {
+        DraftSealingKeys { account in custodian.sealingKey(for: account) }
     }
 
     /// Hands the runtime's restriction reports to the board until the calling task is cancelled.

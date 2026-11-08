@@ -13628,18 +13628,22 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   [S22] when none is left, with an empty inspector. Whenever an account
   leaves, everything of it goes at once: its View Source windows, galleries,
   Quick Look and player windows (a file of it still downloading opens
-  none), call window and ring mirror close, its calls are hung up, its Back
-  and Forward history is forgotten, and its background work stops. A
+  none), call window and ring mirror close, so do the form opened for it
+  (New Room, Join Room, Invite People, Report, Explore Space, an
+  authentication or re-authentication sheet) and its verification window,
+  its calls are hung up, its Back and Forward history is forgotten, and its
+  background work stops. A
   registry that cannot be read signs no one out: every account stays, and a
   destination that needs the registry says "Fabric can't read the list of
   accounts on this Mac right now". When the window has nothing it may show
   without the registry (at launch, after a sign-in, or when the shown
   account left), it says so in place of an account, never the sign-in, and
   shows the accounts once the registry reads again (at its next change or
-  the app's next activation). Drafts are sealed with the key of the account
-  the window shows, switched only when it shows another account, never
-  when an account is opened or refused. Check: `lockedAccountStillSwitches`;
-  `removingTheShownAccountSwitchesToTheNext`;
+  the app's next activation). Each draft is sealed with its own account's
+  key, whichever account the window shows when it is saved, so a draft
+  typed just before switching accounts is there on coming back. Check:
+  `lockedAccountStillSwitches`; `removingTheShownAccountSwitchesToTheNext`;
+  `aDraftSavedAfterASwitchComesBackInItsOwnAccount`;
   `SignedOutAccountCompositionTests`.
 - Guest accounts: the same shell. Actions that need a full account are
   absent from menus and bars (owner decision 13); where a fixed control

@@ -19,7 +19,9 @@ extension MainWindowController {
             room: room, inviter: session.surface.admin.inviter, people: session.surface.admin.people(for: session.capabilities.current),
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         let title = inviteTitle(of: room, in: session)
-        present(.invite(model), controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
+        present(
+            .invite(model), of: session.surface.key,
+            controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
     }
 
     /// What Add People's title names for `room`: a space's name from the rail; a room's name as the header names it, with
@@ -51,7 +53,7 @@ extension MainWindowController {
             return
         }
         let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: parts.time)
-        present(.report(model), controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
+        present(.report(model), of: session.surface.key, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
     }
 
     /// Room Info › Explore Space: the explorer of `space`, loading its first page, titled with the space's name and its
@@ -64,7 +66,7 @@ extension MainWindowController {
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let controller = FormHosting.spaceExplorer(model, spaceName: name, topic: facts?.header?.topic) { [weak self] in self?.closeForm() }
-        present(.spaceExplorer(model), controller: controller)
+        present(.spaceExplorer(model), of: session.surface.key, controller: controller)
         model.load()
     }
 
@@ -72,5 +74,13 @@ extension MainWindowController {
     func closeForm() {
         form?.window.close()
         form = nil
+    }
+
+    /// Closes the form shown if it was built for `account`'s session.
+    func closeForm(of account: AccountKey) {
+        guard form?.account == account else {
+            return
+        }
+        closeForm()
     }
 }
