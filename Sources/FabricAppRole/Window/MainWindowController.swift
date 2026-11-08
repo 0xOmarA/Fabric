@@ -48,6 +48,8 @@ package final class MainWindowController: NSWindowController {
     package let sidebar = SidebarController()
     /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
+    /// The right card: its header slot (the card's own header until W14.6 and W14.8 fill it) over the inspector.
+    package let sideCard: SideCardController
     /// The window's content: the field with the rail and the split view of the list pane and the cards (DESIGN.md 3.3).
     package let shell: ShellRootController
     /// The list pane, the conversation card and the right card.
@@ -176,7 +178,8 @@ package final class MainWindowController: NSWindowController {
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
         conversationCard = ConversationCardController(pane: pane)
-        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: inspector, options: .shared)
+        sideCard = SideCardController(body: inspector)
+        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
         lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
         actions.target = pane
         let publisher = publisher
@@ -187,6 +190,9 @@ package final class MainWindowController: NSWindowController {
         window.toolbar = toolbar.toolbar
         window.setContentSize(Self.initialSize)
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        sideCard.header.onClose = { [weak self] in
+            self?.split.showRightCard(false)
+        }
         let responder = MenuCommandResponder(handler: self)
         commands = responder
         router.register(responder, for: MenuCommandResponder.answered)

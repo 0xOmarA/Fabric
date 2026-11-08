@@ -806,6 +806,24 @@
 /* Accessibility label of the conversation header. */
 "headerLabel" = "Conversation header";
 
+/* Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot). */
+"sideCardThreads" = "Threads";
+
+/* Title of the right card while it shows a conversation's members. */
+"sideCardMembers" = "Members";
+
+/* Title of the right card while it shows a conversation's details. */
+"sideCardDetails" = "Details";
+
+/* Title of the right card while it shows the results of a search of every conversation. */
+"sideCardSearch" = "Search Results";
+
+/* Title of the right card while it shows a person's profile. */
+"sideCardProfile" = "Profile";
+
+/* Tooltip and accessibility label of the right card's close button (Escape closes the card too). */
+"sideCardClose" = "Close";
+
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
 "headerDetailsTooltip" = "Conversation Details ⌥⌘I";
 
