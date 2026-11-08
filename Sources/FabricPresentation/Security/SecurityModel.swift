@@ -50,6 +50,11 @@ package final class SecurityModel: Observable {
         query.statistics
     }
 
+    /// Reads the overview again (Try Again after a failed read).
+    package func reread() {
+        query.refresh()
+    }
+
     /// Takes one application.
     private func applied(_ application: QueryApplication<SecurityOverview>) {
         let next: SecurityContent =
@@ -106,7 +111,8 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
         return SecurityOverview(
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
             keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot),
-            backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot))
+            backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
+            serverBackup: ServerKeyBackup(configuration.backup))
     }
 
     /// Who turned key backup off, as the synced `m.key_backup` says: another device when it reads `enabled: false`
@@ -165,11 +171,15 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// The account's other devices that can verify this one (`startVerification(.ownDevices)` asks them), whatever
     /// this Mac's state: the Recovery row offers Verify This Mac… only when one exists.
     package let verifiers: [DeviceId]
+    /// Whether the server holds a key backup, as last read. The verdict judges a backup only when one exists, so a
+    /// `consistent` verdict says nothing about whether keys are backed up; this does.
+    package let serverBackup: ServerKeyBackup
 
     /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
-        backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = []
+        backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
+        serverBackup: ServerKeyBackup = .notRead
     ) {
         self.identity = identity
         self.recovery = recovery
@@ -177,6 +187,7 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
         self.flows = flows
         self.backup = backup
         self.verifiers = verifiers
+        self.serverBackup = serverBackup
     }
 
     /// Whether recovery is fully set up: the verdict finds nothing to repair (`consistent`, or backup turned off by the
@@ -188,6 +199,25 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
             .backupKeyMismatchesBackupVersion, .publicKeysNotPublished, .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys,
             .backupUntrusted:
             false
+        }
+    }
+}
+
+/// Whether the account's server holds a key backup (`GET /room_keys/version`), as last read.
+nonisolated package enum ServerKeyBackup: Sendable, Equatable {
+    /// Not read yet.
+    case notRead
+    /// The server has no backup.
+    case absent
+    /// The server has a current backup version.
+    case present
+
+    /// The presence of the configuration's backup.
+    package init(_ backup: BackupConfiguration) {
+        switch backup {
+        case .notRead: self = .notRead
+        case .absent: self = .absent
+        case .version: self = .present
         }
     }
 }

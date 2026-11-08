@@ -65,6 +65,49 @@ struct CredentialStoreTests {
         try #expect(generation == CredentialGeneration(2))
     }
 
+    /// A process that attached nothing reads `unavailable` until `attachForReads` attaches the store for reads, and
+    /// then reads the token; over an owner's attachment, `attachForReads` keeps the owner's route, so the owner's
+    /// refresher still answers a rejection of the current generation.
+    @Test func attachingForReadsReadsTheTokenAndKeepsAnOwnersRoute() async throws {
+        // Arrange
+        let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_first", generation: 1))
+        let fixture = open.fixture
+        let writer = open.writer
+        guard case .usable = await fixture.custody.check(fixture.account, deadline: .launch) else {
+            Issue.record("the fixture store is not usable")
+            return
+        }
+        let registry = try await fixture.activeRegistry(as: .agent)
+        let refresher = CountingRefresher()
+        let requests = CountingRequests()
+        let reader = CredentialStore(registry: registry)
+        let owner = CredentialStore(registry: registry)
+        await owner.attach(fixture.account, readers: try fixture.readers(), route: .owner(refresher))
+
+        // Act
+        let before = await reader.current(for: fixture.account)
+        await reader.attachForReads(fixture.account, readers: try fixture.readers(), route: .nonOwner(requests))
+        let after = await reader.current(for: fixture.account)
+        await owner.attachForReads(fixture.account, readers: try fixture.readers(), route: .nonOwner(requests))
+        let ownerRecovery = await owner.tokenRejected(
+            TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard))
+        await writer.release()
+
+        // Assert
+        guard case .unavailable = before else {
+            Issue.record("expected no credentials before the attachment, got \(before)")
+            return
+        }
+        guard case .token(let token, _, _) = after else {
+            Issue.record("expected the token after the attachment, got \(after)")
+            return
+        }
+        #expect(token.revealForAuthorizationHeader() == "syt_first")
+        #expect(ownerRecovery == .retry(with: try CredentialGeneration(7)))
+        #expect(refresher.calls == 1)
+        #expect(requests.calls == 0)
+    }
+
     /// A locked keychain makes the token unreadable without changing its generation: re-reads while locked
     /// announce nothing, and when the custody check publishes the key again the unchanged generation is
     /// announced exactly once (the next element is the following commit's generation), so a request waiting

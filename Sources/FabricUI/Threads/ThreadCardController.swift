@@ -182,7 +182,7 @@ package final class ThreadCardController: NSViewController {
             }
             composer.beginEdit(of: EditableMessage(event: event, document: message.document, mentions: message.mentions))
             focusComposer()
-        case .react, .copy, .copyLink, .delete, .viewSource, .loadMissing:
+        case .react, .copy, .copyLink, .delete, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
             fallback?.perform(action, on: item, in: key)
         }
     }

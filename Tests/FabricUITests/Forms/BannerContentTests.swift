@@ -141,7 +141,7 @@ struct BannerContentTests {
         #expect(
             contents.map(\.button) == [
                 .showSettings(.storage), .showSettings(.storage), .reauthenticate, .reviewRetiredSession, .reviewRetiredSession, nil, nil, nil, nil, nil,
-                .showSettings(.security),
+                .showSettings(.privacyAndSecurity),
             ])
         #expect(contents.map(\.severity.isWaiting) == [false, false, false, false, false, false, false, true, true, true, false])
         #expect(Set(banners.map { BannerCopy.text(of: $0) }).count == banners.count)
@@ -152,7 +152,7 @@ struct BannerContentTests {
         // Arrange
         let buttons: [BannerButton] = [
             .openLoginItems, .requestNotificationPermission, .openNotificationPermissionSettings, .showSettings(.storage),
-            .showSettings(.security), .showSettings(.notifications), .reauthenticate, .reviewRetiredSession,
+            .showSettings(.privacyAndSecurity), .showSettings(.notifications), .reauthenticate, .reviewRetiredSession,
         ]
 
         // Act

@@ -11,6 +11,7 @@ package import FabricTextLayout
 extension TimelineViewController {
     /// The viewport moved or the rows changed under it.
     func viewportChanged() {
+        updateAbovePills()
         reportVisibility()
         askForHistory()
         prepareVisibleText()
@@ -178,7 +179,8 @@ extension TimelineViewController: TimelineRowHandling {
                 gapRequests[gap.gap] = nil
             }
             requestGap(gap.gap)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
+            .deleteUnsent:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

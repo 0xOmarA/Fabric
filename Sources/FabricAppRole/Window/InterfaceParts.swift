@@ -53,6 +53,15 @@ package struct InterfaceParts {
     /// production, a recorder in tests, which count what a screen reader would have spoken (DESIGN.md 3.20.7).
     package let poster: any AccessibilityPosting
 
+    /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
+    /// in the running app, a fixed path in renders.
+    package let agentHelperPath: String
+
+    /// The helper of the bundle the process runs from.
+    package static var bundledAgentHelper: String {
+        Bundle.main.bundleURL.appending(path: "Contents/Helpers/fabric-mcp").path(percentEncoded: false)
+    }
+
     /// Parts from their values; the window posts to the system's accessibility clients unless `poster` says otherwise.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
@@ -60,8 +69,10 @@ package struct InterfaceParts {
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
-        poster: any AccessibilityPosting = SystemAccessibilityPoster()
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(),
+        agentHelperPath: String = InterfaceParts.bundledAgentHelper
     ) {
+        self.agentHelperPath = agentHelperPath
         self.frames = frames
         self.presentation = presentation
         self.exporter = exporter

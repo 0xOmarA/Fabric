@@ -50,6 +50,11 @@ package final class TimelineModel: Observable {
     /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
     /// send or moderate (owner decision 15).
     package let roomCapabilities: RoomCapabilitiesModel
+    /// Who has read the account's newest own message, which its status line names (DESIGN C48, 3.10); a value beside
+    /// the rows, so receipts never lay rows out again (PERF-15).
+    package let readers: ReadersSummaryModel
+    /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
+    package let intro: TranscriptIntroModel?
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -105,6 +110,19 @@ package final class TimelineModel: Observable {
     private var threadStart = ThreadStartRequest.notAsked
     /// The formatter, whose calendar turns a day into the instant a jump to date asks for.
     private let formatter: TimeFormatter
+    /// The clock a new echo is stamped with.
+    private let echoClock: any EchoClock
+    /// Each echo's stamp, from the read that first found it, so it keeps its place and time until the placed event
+    /// replaces it.
+    private var echoStamps: [TransactionId: EchoStamp] = [:]
+    /// The wake of the next echo to take the pending look, on the echo clock: its instant and the task sleeping until it.
+    private var pendingLookWake = PendingLookWake.none
+    /// Who the trust policy holds this room's sends back for, read while an echo is blocked by it.
+    private var heldBy: [UserText] = []
+    /// The account's user, which a trust-policy read leaves out.
+    private let ownUser: UserId
+    /// The store's readers, for the trust-policy read.
+    private let reader: any SnapshotReading
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`, its churn shown as `churn`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, churn: TimelineChurn = .folded) {
@@ -116,6 +134,14 @@ package final class TimelineModel: Observable {
         capabilities = context.capabilities
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
+        readers = ReadersSummaryModel(
+            room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed, start: .whenAsked)
+        intro =
+            thread == .main
+            ? TranscriptIntroModel(room: room, locale: context.formatter.locale, reader: context.reader, feed: context.feed, start: .whenAsked) : nil
+        echoClock = context.clock
+        ownUser = context.ownUser
+        reader = context.reader
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
@@ -167,18 +193,82 @@ package final class TimelineModel: Observable {
         return storedEchoes
     }
 
-    /// The rows the table shows: the window, then the echoes when the window ends at the live end.
+    /// The rows the table shows: the window, then the echoes when the window ends at the live end, each placed in its
+    /// sender's run (`TranscriptRuns`, DESIGN C40). An echo of a day the window does not end on gets that day's divider
+    /// before it, as its placed event will. Only a window that holds the account's newest own message reserves the status
+    /// line [C48]: a main window that reaches the live end, or a thread's, which is always the thread's newest replies.
     package var rows: [TimelineItem] {
-        guard case .loaded(let loaded) = content else {
-            return content.items
+        switch content {
+        case .loaded(let loaded):
+            let output = loaded.output
+            guard Self.reachesLiveEnd(output.liveEdge) else {
+                return TranscriptRuns.placed(output.items, own: output.own, statusLine: statusLine(at: output.liveEdge))
+            }
+            let placed = Set(output.items.map(\.id))
+            let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
+            return TranscriptRuns.placed(output.items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
+        case .failedKeeping(let loaded, _):
+            let output = loaded.output
+            return TranscriptRuns.placed(output.items, own: output.own, statusLine: statusLine(at: output.liveEdge))
+        case .loading, .failed:
+            return TranscriptRuns.placed(content.items)
         }
-        switch loaded.output.liveEdge {
-        case .continuous, .gapAtEnd, .sealed:
-            let placed = Set(loaded.output.items.map(\.id))
-            return loaded.output.items + echoes.filter { !Self.isPlaced($0, among: placed) }
-        case .notAtLiveEnd:
-            return loaded.output.items
+    }
+
+    /// Where a window whose live end stands at `edge` reserves the status line: on the newest own message when it holds
+    /// it (it reaches the live end, or it is a thread's page, `ThreadRowsQuery.latest`), nowhere in older history.
+    private func statusLine(at edge: LiveEdgeState) -> StatusLinePlacement {
+        switch thread {
+        case .thread: .newestOwn
+        case .main: Self.reachesLiveEnd(edge) ? .newestOwn : .none
         }
+    }
+
+    /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
+    /// counts them) rather than came with a page of history loaded forward.
+    package var reachesLiveEnd: Bool {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): Self.reachesLiveEnd(loaded.output.liveEdge)
+        case .loading, .failed: false
+        }
+    }
+
+    /// Whether a window whose live end stands at `edge` ends at the live end.
+    private static func reachesLiveEnd(_ edge: LiveEdgeState) -> Bool {
+        switch edge {
+        case .continuous, .gapAtEnd, .sealed: true
+        case .notAtLiveEnd: false
+        }
+    }
+
+    /// `echoes` after `rows`, each first echo of a day other than the window's last divider's preceded by that day's
+    /// divider (DESIGN C45: every day has a divider), anchored on the echo. The builder puts a divider above the first
+    /// dated row of each day, collapsed runs of membership changes included, so the last divider is the day the window
+    /// ends on.
+    static func dated(_ echoes: [TimelineItem], after rows: [TimelineItem], formatter: TimeFormatter) -> [TimelineItem] {
+        var lastDay = rows.last { if case .daySeparator = $0.content { true } else { false } }.flatMap { row -> DayStamp? in
+            if case .daySeparator(let separator) = row.content { separator.day } else { nil }
+        }
+        var result: [TimelineItem] = []
+        result.reserveCapacity(echoes.count + 1)
+        for echo in echoes {
+            if case .outgoing(let item) = echo.content, let stamp = item.stamp, let day = try? formatter.dayStamp(of: stamp.instant), day != lastDay {
+                lastDay = day
+                result.append(
+                    TimelineItem(
+                        id: .daySeparator(day, before: .outgoing(item.transaction)),
+                        content: .daySeparator(DaySeparatorItem(day: day, text: formatter.day(of: stamp.instant)))))
+            }
+            result.append(echo)
+        }
+        return result
+    }
+
+    /// The timeline's first rows are on screen: the status line's readers and the intro start reading now, so a cold
+    /// room's first rows wait for no read but the window's (ES-B3). Later calls do nothing.
+    package func rowsShown() {
+        readers.start()
+        intro?.start()
     }
 
     /// The thread's root as the thread window's last read shows it (DESIGN.md C54: the card's first row, live with its
@@ -656,7 +746,8 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Reads the echoes and shows them unless a later read was shown first.
+    /// Reads the echoes and shows them unless a later read was shown first; while one is blocked by the trust policy,
+    /// reads who it waits for too.
     private func refreshEchoes() async {
         lastEchoRead &+= 1
         let number = lastEchoRead
@@ -666,13 +757,42 @@ package final class TimelineModel: Observable {
         } catch {
             return
         }
+        let records = items.filter(isInThisTimeline).compactMap(Self.echo)
+        let held = records.contains { $0.phase == .blocked(.trustPolicy) } ? await HeldSendNames(room: room, account: ownUser, reader: reader).current() : []
         guard number > shownEchoRead else {
             return
         }
         shownEchoRead = number
-        recordedEchoes = items.filter(isInThisTimeline).compactMap(Self.echo)
+        recordedEchoes = records
+        heldBy = held
+        stampEchoes()
         followUploads()
         showEchoes()
+    }
+
+    /// Stamps each echo with the clock's time when a read first finds it on its way, and forgets the stamps of echoes
+    /// gone. An echo first found failed, blocked or sent was sent at a time the store does not record (before this
+    /// timeline opened, perhaps days ago), so it stays unstamped, starting a run without a time, until Try Again sends
+    /// it now.
+    private func stampEchoes() {
+        let now = echoClock.now()
+        var stamps: [TransactionId: EchoStamp] = [:]
+        for echo in recordedEchoes {
+            if let stamp = echoStamps[echo.transaction] {
+                stamps[echo.transaction] = stamp
+            } else if Self.isOnItsWay(echo.phase) {
+                stamps[echo.transaction] = EchoStamp(instant: now, time: formatter.time(of: now))
+            }
+        }
+        echoStamps = stamps
+    }
+
+    /// Whether an echo in `phase` is being sent now: queued, waiting, uploading or sending.
+    static func isOnItsWay(_ phase: OutgoingPhase) -> Bool {
+        switch phase {
+        case .queued, .waiting, .uploading, .sending: true
+        case .sent, .blocked, .failed: false
+        }
     }
 
     /// Follows the transfer board for each echo uploading now and lets go of the others (ES 1.3.8, DESIGN 3.12.1): an
@@ -724,16 +844,69 @@ package final class TimelineModel: Observable {
 
     /// Shows the recorded echoes, each uploading one with its live figure, when the rows changed.
     private func showEchoes() {
-        let rows = recordedEchoes.map { echo -> TimelineItem in
+        let now = echoClock.now()
+        var nextLook: ServerInstant?
+        let rows = recordedEchoes.map { recorded -> TimelineItem in
+            var echo = recorded
+            echo.stamp = echoStamps[echo.transaction]
+            echo.heldBy = echo.phase == .blocked(.trustPolicy) ? heldBy : []
+            if Self.takesPendingLook(echo.phase), let stamp = echo.stamp {
+                let due = stamp.instant.advanced(by: Self.pendingLookDelay)
+                if due <= now {
+                    echo.pendingLook = .shown
+                } else {
+                    nextLook = min(nextLook ?? due, due)
+                }
+            }
             let shown = uploads[echo.transaction].map { echo.showing($0.counts.shown) } ?? echo
             return TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(shown))
         }
+        wakeForPendingLook(at: nextLook)
         guard rows != storedEchoes else {
             return
         }
         registrar.withMutation(of: self, keyPath: \.echoes) {
             storedEchoes = rows
         }
+    }
+
+    /// How long an echo on its way stays as it is before it takes the pending look and "Sending…" (DESIGN 3.12.2).
+    package static let pendingLookDelay: Duration = .seconds(2)
+
+    /// Whether an echo in `phase` takes the pending look once it has waited 2 s: queued, sending or waiting. An upload
+    /// shows its bar instead, and a sent, blocked or failed message is never pending.
+    static func takesPendingLook(_ phase: OutgoingPhase) -> Bool {
+        switch phase {
+        case .queued, .sending, .waiting: true
+        case .uploading, .sent, .blocked, .failed: false
+        }
+    }
+
+    /// Sleeps on the echo clock until `instant`, when the next echo takes the pending look, and shows the echoes again
+    /// then; a wake for another instant is cancelled, and none is kept while no echo waits for its look.
+    private func wakeForPendingLook(at instant: ServerInstant?) {
+        if case .at(let current, _) = pendingLookWake, current == instant {
+            return
+        }
+        guard let instant else {
+            pendingLookWake = .none
+            return
+        }
+        let sleeper = ModelTasks(census: census)
+        let clock = echoClock
+        sleeper.spawn { [weak self] in
+            do {
+                try await clock.sleep(until: instant)
+            } catch {
+                return
+            }
+            guard let self, case .at(let current, _) = self.pendingLookWake, current == instant else {
+                return
+            }
+            self.pendingLookWake = .none
+            self.showEchoes()
+        }
+        pendingLookWake = .at(instant, sleeper)
     }
 
     /// Whether an outgoing item goes into this timeline.
@@ -751,7 +924,9 @@ package final class TimelineModel: Observable {
         switch item.kind {
         case .message, .media, .sticker, .poll, .location:
             let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
-            return OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
+            var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
+            echo.media = EchoMedia.of(kind: item.kind, content: item.content)
+            return echo
         case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil
         }
@@ -878,6 +1053,14 @@ private struct UploadFollow {
     let followers: ModelTasks
 }
 
+/// The wake of the next echo to take the pending look (DESIGN 3.12.2).
+private enum PendingLookWake {
+    /// No echo waits for its look.
+    case none
+    /// The task sleeping on the echo clock until the instant, which its removal cancels.
+    case at(ServerInstant, ModelTasks)
+}
+
 /// Whether a thread view asked DC to seed and fill its thread's order (DC 8.5 "First open").
 private enum ThreadStartRequest {
     /// Not asked.
@@ -918,14 +1101,18 @@ package struct TimelineContext {
     package let capabilities: LiveCapabilities
     /// Where the echoes' uploads count their bytes: the process's transfer board in the app's composition.
     package let uploads: any UploadProgressSource
+    /// The clock a new echo is stamped with: the system's wall clock unless a test gives its own.
+    package let clock: any EchoClock
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, and with no live upload counts
     /// (the echoes show the figures their rows record) unless `uploads` gives the process's board.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
-        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress()
+        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress(),
+        clock: any EchoClock = SystemEchoClock()
     ) {
+        self.clock = clock
         self.capabilities = capabilities
         self.uploads = uploads
         self.account = account
@@ -940,6 +1127,34 @@ package struct TimelineContext {
         self.freshness = freshness
         self.warm = warm
         self.formatter = formatter
+    }
+}
+
+/// Where a timeline reads the time it stamps a new echo with (DESIGN C40): the instant stands in for the echo's
+/// `origin_server_ts`, so the echo runs with the rows above it, and gets its day's divider, as its placed event will.
+package protocol EchoClock: Sendable {
+    /// The current time.
+    func now() -> ServerInstant
+    /// Returns once the clock reads `instant` or later, which wakes an echo's pending look 2 s after it was first shown
+    /// (DESIGN 3.12.2); throws when the task is cancelled, or at once from a clock that never reaches it.
+    func sleep(until instant: ServerInstant) async throws
+}
+
+/// The system's wall clock: the echo clock of a timeline built outside the app's composition, which stamps echoes with
+/// the Mac's time but never wakes their pending look.
+nonisolated package struct SystemEchoClock: EchoClock {
+    /// The clock.
+    package init() {}
+
+    /// The current wall-clock time in milliseconds since the Unix epoch.
+    package func now() -> ServerInstant {
+        ServerInstant(milliseconds: Int64((Date().timeIntervalSince1970 * 1_000).rounded()))
+    }
+
+    /// Never sleeps on real time (docs/TESTING.md 2): the sleep ends at once, so a timeline on this clock shows no
+    /// pending look. The app's timelines wake it on the process's clock (`InstantEchoClock`).
+    package func sleep(until instant: ServerInstant) async throws {
+        throw CancellationError()
     }
 }
 

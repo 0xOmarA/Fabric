@@ -652,6 +652,8 @@ package struct SessionServices {
     package let poster: any AccessibilityPosting
     /// The continuous clock of pointer holds.
     package let clock: any InstantClock
+    /// The clock the timelines stamp echoes with and wake their pending look on: the wall time moved on by `clock`.
+    package let echoClock: any EchoClock
     /// The locale texts are formatted in.
     package let locale: Locale
     /// The freshness reports of the accounts.
@@ -689,6 +691,7 @@ package struct SessionServices {
         self.focus = focus
         self.poster = poster
         self.clock = clock
+        echoClock = InstantEchoClock(clock: clock)
         self.locale = locale
         self.freshness = freshness
         self.warm = warm
@@ -713,7 +716,8 @@ package struct SessionServices {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
-            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads)
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
+            clock: echoClock)
     }
 }
 

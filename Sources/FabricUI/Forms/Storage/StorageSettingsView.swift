@@ -1,4 +1,6 @@
+internal import FabricCore
 internal import Foundation
+package import FabricPresentation
 internal import SwiftUI
 
 /// The sentences of Settings → Storage.
@@ -23,6 +25,15 @@ nonisolated package enum StorageCopy {
     package static let removing = "Removing…"
     /// Progress text while listing.
     package static let loading = "Looking for damaged interface data…"
+    /// The account section's title.
+    package static let onThisMac = "On this Mac"
+    /// A figure being measured.
+    package static let measuring = "Measuring…"
+
+    /// A number of bytes in the system's file style.
+    package static func bytes(_ count: Int64) -> String {
+        count.formatted(.byteCount(style: .file))
+    }
 
     /// What removing the file loses.
     package static func removalWarning(_ file: DamagedUIFile) -> String {
@@ -56,103 +67,117 @@ nonisolated package enum StorageCopy {
     }
 }
 
-/// Settings → Storage: the damaged interface files with Recover Drafts and a confirmed Remove (ES 1.8.14).
+/// One signed-in account's block of Storage › On this Mac (3.24.11): the space its store uses on this Mac and the
+/// encrypted conversations' share of it, nil while they are measured.
+nonisolated package struct StorageAccountFigures: Sendable, Equatable {
+    /// The account.
+    package let account: SettingsAccount
+    /// The bytes its store uses.
+    package let used: Int64?
+
+    /// Figures of their parts.
+    package init(account: SettingsAccount, used: Int64?) {
+        self.account = account
+        self.used = used
+    }
+}
+
+/// Settings › Storage (3.24.11): the space each account uses on this Mac, then the damaged interface data, drawn only
+/// while a damaged file is kept or the list is being read.
 ///
 /// ```swift
-/// StorageSettingsView(model: storage)
+/// StoragePane(model: storage, accounts: figures)
 /// ```
-struct StorageSettingsView: View {
-    /// The model whose state is shown.
+struct StoragePane: View {
+    /// The damaged files' model.
     let model: StorageSettingsModel
+    /// The accounts' figures, in the pane list's order.
+    let accounts: [StorageAccountFigures]
 
     /// The pane.
     var body: some View {
-        Form {
-            Section {
-                Text(StorageCopy.damagedExplanation)
-                    .fixedSize(horizontal: false, vertical: true)
-                content
-                if let notice = model.state.notice {
-                    noticeRow(notice)
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(StorageCopy.onThisMac) {
+                if accounts.isEmpty {
+                    PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.metaText))
+                } else {
+                    PrefsListCard(rows: accounts.map(\.account.key.rawValue), empty: SettingsCopy.signInFirst) { key in
+                        if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
+                            StorageAccountRow(figures: figures)
+                        }
+                    }
                 }
-            } header: {
-                Text(StorageCopy.damagedTitle)
+            }
+            if showsDamaged {
+                PrefsSectionDivider()
+                PrefsSection(StorageCopy.damagedTitle, description: StorageCopy.damagedExplanation) {
+                    damaged
+                }
             }
         }
-        .formStyle(.grouped)
     }
 
-    /// The list, or the progress of the running action, or the confirmation.
-    @ViewBuilder private var content: some View {
+    /// Whether the damaged section is drawn: while a file is kept, the list is being read, or an outcome is shown.
+    private var showsDamaged: Bool {
+        !model.state.files.isEmpty || model.state.notice != nil || model.state.activity != .idle
+    }
+
+    /// The damaged files' card, its confirmation and its outcome.
+    @ViewBuilder private var damaged: some View {
         switch model.state.activity {
         case .loading:
-            BusyRow(text: StorageCopy.loading, cancelLabel: nil) {}
+            PrefsStatusLine(StorageCopy.loading)
         case .recovering:
-            BusyRow(text: StorageCopy.recovering, cancelLabel: nil) {}
+            PrefsStatusLine(StorageCopy.recovering)
         case .removing:
-            BusyRow(text: StorageCopy.removing, cancelLabel: nil) {}
+            PrefsStatusLine(StorageCopy.removing)
         case .confirmingRemoval(let file):
-            confirmation(file)
+            PrefsStatusLine(StorageCopy.removalWarning(file))
+            PrefsButtonRow([PrefsButton(StorageCopy.cancel) { model.cancelRemoval() }, PrefsButton(StorageCopy.confirmRemove) { model.confirmRemoval() }])
+                .padding(.top, 8)
         case .idle:
-            if model.state.files.isEmpty {
-                Text(StorageCopy.nothingKept)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(model.state.files, id: \.name) { file in
-                row(file)
-            }
-        }
-    }
-
-    /// One kept file with its two buttons.
-    private func row(_ file: DamagedUIFile) -> some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(file.name)
-                Text(StorageCopy.size(file))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button {
-                model.recoverDrafts(from: file)
-            } label: {
-                Text(StorageCopy.recover)
-            }
-            Button {
-                model.requestRemoval(of: file)
-            } label: {
-                Text(StorageCopy.remove)
-            }
-        }
-    }
-
-    /// The confirmation that names what removing loses.
-    private func confirmation(_ file: DamagedUIFile) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            NoticeRow(text: StorageCopy.removalWarning(file))
-            HStack {
-                Button {
-                    model.cancelRemoval()
-                } label: {
-                    Text(StorageCopy.cancel)
-                }
-                Spacer()
-                Button {
-                    model.confirmRemoval()
-                } label: {
-                    Text(StorageCopy.confirmRemove)
+            PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
+                if let file = model.state.files.first(where: { $0.name == name }) {
+                    HStack(spacing: 8) {
+                        PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
+                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.metaText))
+                        Spacer(minLength: 8)
+                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.accessibilityLabel(StorageCopy.recover)
+                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.accessibilityLabel(StorageCopy.remove)
+                    }
                 }
             }
         }
-    }
-
-    /// The result of the last action.
-    @ViewBuilder private func noticeRow(_ notice: StorageNotice) -> some View {
-        if case .failed = notice {
-            NoticeRow(text: StorageCopy.notice(notice))
-        } else {
-            SuccessRow(text: StorageCopy.notice(notice))
+        if let notice = model.state.notice {
+            PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
         }
+    }
+}
+
+/// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing.
+private struct StorageAccountRow: View {
+    /// The figures.
+    let figures: StorageAccountFigures
+
+    /// The block.
+    var body: some View {
+        let account = figures.account
+        HStack(spacing: 10) {
+            Image(
+                nsImage: MonogramRenderer.image(
+                    MonogramInitials.person(name: account.displayName?.revealForDisplay(), userID: account.userId.rawValue, side: 28, locale: .current),
+                    hue: MonogramPalette.hue(for: account.userId.rawValue), side: 28)
+            )
+            .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                PrefsText(SettingsCopy.name(of: account), role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
+                PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))
+                .monospacedDigit()
+        }
+        .padding(.vertical, 8)
     }
 }

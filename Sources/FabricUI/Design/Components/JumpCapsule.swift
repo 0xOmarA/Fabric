@@ -20,6 +20,42 @@ nonisolated package enum FloatingJump: Sendable, Hashable {
     }
 }
 
+/// Which of the transcript's jump pills a capsule is (DESIGN C62).
+nonisolated package enum JumpPillKind: Sendable, Equatable {
+    /// "12 New Messages" with `arrow.down`: messages arrived below a list scrolled away from the live end.
+    case newBelow
+    /// "3 new messages" with `arrow.up`: unread messages lie above the visible rows.
+    case unreadAbove
+    /// `at` and the count: highlighted messages the account has not seen lie above the visible rows.
+    case mentionsAbove
+
+    /// The capsule's symbol.
+    var symbol: SymbolUse {
+        switch self {
+        case .newBelow: SymbolUse(.arrowDown, 12, .semibold)
+        case .unreadAbove: SymbolUse(.arrowUp, 12, .semibold)
+        case .mentionsAbove: SymbolUse(.at, 12, .semibold)
+        }
+    }
+
+    /// The words the capsule shows for `count`.
+    func words(_ count: Int) -> String {
+        switch self {
+        case .newBelow: FloatingJump.newMessages(count: count).label
+        case .unreadAbove: count == 1 ? L10n.timelineUnreadAboveOne() : L10n.timelineUnreadAboveMany(count: count)
+        case .mentionsAbove: String(count)
+        }
+    }
+
+    /// The words VoiceOver reads for `count`.
+    func label(_ count: Int) -> String {
+        switch self {
+        case .newBelow, .unreadAbove: words(count)
+        case .mentionsAbove: count == 1 ? L10n.timelineMentionsAboveOne() : L10n.timelineMentionsAboveMany(count: count)
+        }
+    }
+}
+
 /// The "12 New Messages" glass capsule (W14.1's capsule, which C62's jump pills build on): 28 pt, a 12 pt semibold
 /// symbol and the 13 pt `jumpPill` label in the glass label colour, 12 pt padding (2.5 `jumpPill`), replacing ES's
 /// "new messages" pill: an `NSGlassEffectView` capsule holding the count and `arrow.down`, laid out by the capsule itself with even
@@ -39,6 +75,8 @@ package final class NewMessagesCapsule: NSGlassEffectView {
     package let arrow: NSImageView
     /// The count shown.
     package private(set) var count: Int
+    /// Which jump pill it is.
+    package let kind: JumpPillKind
     /// The glass's content view, which lays the words, the arrow and the button out.
     private let content: NewMessagesContent
 
@@ -57,14 +95,15 @@ package final class NewMessagesCapsule: NSGlassEffectView {
     /// The arrow (2.8: 12 pt semibold).
     package static let arrowSymbol = SymbolUse(.arrowDown, 12, .semibold)
 
-    /// A capsule showing `count` new messages.
-    package init(count: Int) {
+    /// A capsule of `kind` showing `count`: new messages below unless another kind is given.
+    package init(count: Int, kind: JumpPillKind = .newBelow) {
         self.count = count
+        self.kind = kind
         button = NSButton(title: "", target: nil, action: nil)
         title = NSTextField(labelWithString: "")
         let font = FabricFont.font(.jumpPill)
-        arrow = NSImageView(image: FabricSymbol.image(Self.arrowSymbol) ?? NSImage())
-        content = NewMessagesContent(title: title, arrow: arrow, button: button)
+        arrow = NSImageView(image: FabricSymbol.image(kind.symbol) ?? NSImage())
+        content = NewMessagesContent(title: title, arrow: arrow, button: button, symbolLeads: kind == .mentionsAbove)
         super.init(frame: CGRect(x: 0, y: 0, width: 160, height: Self.height))
         cornerRadius = Self.height / 2
         if #available(macOS 27.0, *) {
@@ -90,13 +129,13 @@ package final class NewMessagesCapsule: NSGlassEffectView {
         nil
     }
 
-    /// Shows `count` new messages and resizes to fit.
+    /// Shows `count` and resizes to fit.
     package func update(count: Int) {
         self.count = count
-        let label = FloatingJump.newMessages(count: count).label
-        title.stringValue = label
+        title.stringValue = kind.words(count)
+        let label = kind.label(count)
         button.setAccessibilityLabel(label)
-        button.toolTip = label
+        button.toolTip = kind == .mentionsAbove ? L10n.designJumpToMention() : label
         setFrameSize(intrinsicContentSize)
         content.needsLayout = true
     }
@@ -116,12 +155,15 @@ private final class NewMessagesContent: NSView {
     private let arrow: NSImageView
     /// The button over both.
     private let button: NSButton
+    /// Whether the symbol comes before the words (the mentions pill's `at`), not after them.
+    private let symbolLeads: Bool
 
-    /// Content holding `title`, `arrow` and `button`.
-    init(title: NSTextField, arrow: NSImageView, button: NSButton) {
+    /// Content holding `title`, `arrow` and `button`, the symbol leading when `symbolLeads`.
+    init(title: NSTextField, arrow: NSImageView, button: NSButton, symbolLeads: Bool = false) {
         self.title = title
         self.arrow = arrow
         self.button = button
+        self.symbolLeads = symbolLeads
         super.init(frame: .zero)
         addSubview(title)
         addSubview(arrow)
@@ -157,7 +199,7 @@ private final class NewMessagesContent: NSView {
         super.layout()
         let words = textSize
         let leading = ((bounds.width - contentWidth) / 2).rounded(.down)
-        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        let rightToLeft = (userInterfaceLayoutDirection == .rightToLeft) != symbolLeads
         let textX = rightToLeft ? bounds.maxX - leading - words.width : bounds.minX + leading
         let arrowX = rightToLeft ? textX - NewMessagesCapsule.arrowSpacing - arrowSize.width : textX + words.width + NewMessagesCapsule.arrowSpacing
         title.frame = TextFieldPadding.frame(

@@ -620,6 +620,7 @@ extension MainWindowController: MenuCommandHandling {
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
         textLayout.restyle(StyleSheet(textSize: size, appearance: textLayout.style.appearance))
+        settingsValuesChanged()
         guard let model = timeline.model, let session else {
             return
         }

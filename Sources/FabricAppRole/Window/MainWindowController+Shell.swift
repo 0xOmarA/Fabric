@@ -503,7 +503,7 @@ extension MainWindowController: MenuBarFacts {
         if !signedInAccounts.isEmpty {
             menu.addItem(.separator())
         }
-        let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
         add.target = self
         menu.addItem(add)
         let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
@@ -550,9 +550,35 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Add Account…, Settings… and Status…: Settings > Accounts.
-    @objc func openAccountsSettings(_ sender: Any?) {
-        openSettings(.accounts)
+    /// Add Account…: the sign-in window for another account (3.19, [S22]), as Settings' Add Account… row opens it.
+    @objc package func addAccountFromMenu(_ sender: Any?) {
+        statistics.addAccountRequests += 1
+        processParts?.addAccount()
+    }
+
+    /// The account menu's and the profile menu's Settings…: Settings on the shown account's row, on the tab it showed
+    /// last (3.24, the account rows replace revision 2's Accounts pane); Notifications while no account is shown.
+    @objc package func openAccountsSettings(_ sender: Any?) {
+        openShownAccountSettings()
+    }
+
+    /// The profile menu's Status…: the shown account's Account Information with its Status field focused (3.24).
+    @objc package func openStatusSettings(_ sender: Any?) {
+        guard let account = session?.surface.key else {
+            openSettings(.notifications)
+            return
+        }
+        openSettings(.account(account, tab: .accountInformation), focus: .statusField)
+    }
+
+    /// The profile menu's Sign Out… and Remove Guest Account…: the shown account's Account Information, whose
+    /// account-ending group starts the departure (3.3.4, 3.24.2).
+    @objc package func openDepartureSettings(_ sender: Any?) {
+        guard let account = session?.surface.key else {
+            openSettings(.notifications)
+            return
+        }
+        openSettings(.account(account, tab: .accountInformation))
     }
 
     /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
@@ -575,7 +601,7 @@ extension MainWindowController: MenuBarFacts {
         head.image = menuAvatar(of: user, name: name)
         menu.addItem(head)
         menu.addItem(.separator())
-        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
         status.target = self
         menu.addItem(status)
         let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
@@ -586,11 +612,13 @@ extension MainWindowController: MenuBarFacts {
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
         menu.addItem(profile)
-        menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
+        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         menu.addItem(.separator())
         let guest = session.capabilities.current.tokenAccess == .guest
         let leave = NSMenuItem(
-            title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openAccountsSettings(_:)),
+            title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")
         leave.target = self
         menu.addItem(leave)

@@ -58,7 +58,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 
     /// The scope of `grant`'s account: its readers, the build's migrations and the grant's room filter.
     package func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope {
-        AccountReadScope(readers: try await readers(of: grant.account), migrations: migrations, rooms: grant.rooms)
+        AccountReadScope(account: grant.account, readers: try await readers(of: grant.account), migrations: migrations, rooms: grant.rooms)
     }
 
     /// The grant's one resolver (4.10).
@@ -83,9 +83,10 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         return VisibleRoom(resolvedByGrant: room)
     }
 
-    /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read); an
-    /// event the store does not hold, an event of a room the grant hides and one of a room the user is no longer in all
-    /// answer `event_not_found`.
+    /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read) in the
+    /// memberships a read shows events of: joined, invited, and left, whose messages `read_messages` reads (15.4). An
+    /// event the store does not hold, an event of a room the grant hides and one of a room the user was banned from or
+    /// only knocked on all answer `event_not_found`.
     package func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         let readers = try await readers(of: grant.account)
         let room: RoomId?
@@ -104,12 +105,71 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
             throw .eventNotFound
         }
         do {
-            return try await visibleRoom(.room(room), in: [.joined, .invited], under: grant)
+            return try await visibleRoom(.room(room), in: [.joined, .invited, .left], under: grant)
         } catch {
             if case .conversationNotFound = error {
                 throw .eventNotFound
             }
             throw error
+        }
+    }
+
+    /// The homeserver reads of `grant`'s account (6.2): the registry's device and the running episode's request
+    /// sender; an account the registry no longer holds is `account_not_found`.
+    package func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads {
+        guard let registered = try await registration(of: grant.account) else {
+            throw .accountNotFound
+        }
+        let readers = try await readers(of: grant.account)
+        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
+            throw .waitingForOwner
+        }
+        await access.attachCredentialsForReads(of: grant.account)
+        return DirectoryReads(account: grant.account, user: registered.userId, device: registered.deviceId, sender: sender, readers: readers)
+    }
+
+    /// `grant`'s account's standing (15.1): `signed_out` for a row the server signed out, `needs_attention` for a stage
+    /// this build does not know, `unavailable` while its store, facts or sealing key cannot be read, `ready` otherwise;
+    /// `nil` for a row being created, retired or logging out, or one the registry no longer holds, which is never
+    /// listed.
+    package func standing(under grant: AccessGrant) async -> AccountStanding? {
+        guard let registered = try? await registration(of: grant.account) else {
+            return nil
+        }
+        let kind: AccountKindValue
+        switch registered.access {
+        case .guest: kind = .guest
+        case .member, .unknown: kind = .member
+        }
+        let capabilities: AccountCapabilities?
+        switch await access.facts(of: grant.account) {
+        case .facts(let facts): capabilities = facts.capabilities
+        case .unavailable: capabilities = nil
+        }
+        let state: AccountState
+        switch registered.stage {
+        case .creating, .retired, .loggingOut:
+            return nil
+        case .softLoggedOut:
+            state = .signedOut
+        case .unknown:
+            state = .needsAttention
+        case .active:
+            await access.ensureSealingKey(of: grant.account)
+            let sealed: Bool
+            if case .available = access.sealing(for: grant.account).currentSealingKey() { sealed = true } else { sealed = false }
+            state = capabilities != nil && sealed ? .ready : .unavailable
+        }
+        return AccountStanding(state: state, kind: kind, device: registered.deviceId, capabilities: capabilities)
+    }
+
+    /// The registry row of `account`, `nil` when the registry no longer holds it; a registry that cannot be read is
+    /// `account_unavailable(storage)`.
+    private func registration(of account: AccountKey) async throws(ToolError) -> RegisteredAccount? {
+        do {
+            return try await access.registry.accounts().first { $0.key == account }
+        } catch {
+            throw .accountUnavailable(.storage)
         }
     }
 
@@ -144,6 +204,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
             throw .waitingForOwner
         }
+        await access.attachCredentialsForReads(of: grant.account)
         let reader = DirectoryReader(device: OwnDevice(user: registered.userId, device: registered.deviceId, account: grant.account), sender: sender)
         do throws(NetworkFailure) {
             return try await reader.resolve(alias)
@@ -156,10 +217,11 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 /// What the resolver reads of one room in one snapshot (agent access 4.10): the account's own membership and whether
 /// encryption is on, from current state or, for an invitation, the stripped state. The resolver and an account-wide
 /// read model that lists rooms (the fixtures' `FixtureRoomTally`) decide with the same rule, `shown(in:under:)`, so a
-/// model never lists a room the resolver would answer `conversation_not_found` for.
+/// model never lists a room the resolver would answer `conversation_not_found` for. A room the user left is one a tool
+/// may name when it asks for left rooms (`read_messages`, `get_conversation`, 15.3, 15.4): its last known state.
 package struct RoomVisibilityReading: Sendable {
-    /// The membership as the resolver names it: knocked, left and banned rooms are `left`; absent for a room the store
-    /// does not hold, which no tool may name.
+    /// The membership as the resolver names it, the store's own one: a knocked or banned room is never `left`, so a
+    /// tool that reads left rooms never reads it; absent for a room the store does not hold, which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
     let encrypted: Bool
@@ -186,7 +248,9 @@ package struct RoomVisibilityReading: Sendable {
         switch try facts.ownMembership(of: room, in: snapshot) {
         case .known(.joined): membership = .joined
         case .known(.invited): membership = .invited
-        case .known(.knocked), .known(.left), .known(.banned): membership = .left
+        case .known(.knocked): membership = .knocked
+        case .known(.left): membership = .left
+        case .known(.banned): membership = .banned
         case .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {

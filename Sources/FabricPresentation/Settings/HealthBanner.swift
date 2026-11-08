@@ -35,7 +35,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
         case .offline, .ownershipBlocked, .sealingKeyWaiting: .none
-        case .identityChanged: .openSettings(.security)
+        case .identityChanged: .openSettings(.privacyAndSecurity)
         }
     }
 

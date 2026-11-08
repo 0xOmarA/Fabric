@@ -54,7 +54,8 @@ package final class TimelineTextLayout {
         self.style = style
     }
 
-    /// The text of a row that carries any: a message's document or an echo's body; nil for every other row.
+    /// The text of a row that carries any: a message's document or an echo's body; nil for every other row, and for a
+    /// file's echo, whose chip names the file as the placed row's card will.
     package func textRow(for item: TimelineItem, width: LayoutWidth) -> TextRow? {
         let document: RichDocument
         let identity: TimelineItemID
@@ -63,7 +64,7 @@ package final class TimelineTextLayout {
             identity = id
             document = message.document
         case (.item(let id), .outgoing(let echo)):
-            guard let body = echo.body else {
+            guard let body = echo.body, echo.media != .file else {
                 return nil
             }
             identity = id

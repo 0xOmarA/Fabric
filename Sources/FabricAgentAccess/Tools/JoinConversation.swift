@@ -121,7 +121,7 @@ enum JoinedMembership: String, SchemaEnum, Hashable {
 
 /// The answer of a membership change that joined a room (agent access 4.10, 15.10, 15.11): its ID when the grant's
 /// resolver shows it, otherwise no ID and `hidden_by_grant`. The resolver is asked whatever the account's membership is
-/// now (joined, invited, or left: a room the user left, was removed or banned from after the operation is still named),
+/// now (every one: a room the user left, was removed or banned from, or knocked on after the operation is still named),
 /// and only the grant's filter withholds one: a room the store no longer holds at all is named under a grant that shows
 /// every conversation, since nothing there is hidden, and withheld under one that leaves encrypted conversations out,
 /// which can no longer tell.

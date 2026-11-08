@@ -36,8 +36,24 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private var scrollObservation: NotificationObservation?
     /// The table.
     package let table = TimelineTableView()
-    /// The "new messages" pill.
-    let newMessagesPill = NSButton()
+    /// The "New below" jump pill [C62]: W14.1's glass capsule with the count of messages that arrived below a list
+    /// scrolled away from the live end.
+    let newMessagesPill = NewMessagesCapsule(count: 1)
+    /// The unread-above jump pill [C62]: "N new messages" with `arrow.up` while unread messages lie above the visible
+    /// rows; a click scrolls to the New line.
+    let unreadAbovePill = NewMessagesCapsule(count: 1, kind: .unreadAbove)
+    /// The mentions-above jump pill [C62]: `at` and the count of unseen highlighted messages above the visible rows; a
+    /// click jumps to the nearest.
+    let mentionsAbovePill = NewMessagesCapsule(count: 1, kind: .mentionsAbove)
+    /// Whether the reader reached the New line and which highlighted messages were visible, for the up pills.
+    var jumpTracker = JumpPillTracker()
+    /// The up pills shown.
+    var abovePills = AbovePills.none
+    /// How many messages arrived below while the list was away from the live end.
+    var unseenBelow = 0
+    /// Whether the rows shown reach the live end, so rows appended after them are messages that arrived, not a page of
+    /// history loaded forward.
+    var shownReachLiveEnd = false
     /// The space kept free under the newest row, for what floats over the bottom of the card: the call capsule's 36 pt
     /// and 8 pt (DESIGN.md 3.25.2). A view pinned to the newest row stays pinned when it changes.
     package var bottomInset: CGFloat = 0 {
@@ -140,11 +156,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.media?.onImage = { [weak self] row, image in
             self?.imageArrived(image, for: row)
         }
-        newMessagesPill.title = L10n.timelineNewMessages()
-        newMessagesPill.bezelStyle = .push
-        newMessagesPill.target = self
-        newMessagesPill.action = #selector(jumpToLatest(_:))
+        newMessagesPill.button.target = self
+        newMessagesPill.button.action = #selector(jumpToLatest(_:))
         newMessagesPill.isHidden = true
+        unreadAbovePill.button.target = self
+        unreadAbovePill.button.action = #selector(jumpToNewLine(_:))
+        unreadAbovePill.isHidden = true
+        mentionsAbovePill.button.target = self
+        mentionsAbovePill.button.action = #selector(jumpToMention(_:))
+        mentionsAbovePill.isHidden = true
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
@@ -153,7 +173,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
-        container.addSubview(newMessagesPill)
         installHoverBar(in: container)
         view = container
         scrollObservation = NotificationObservation(
@@ -178,8 +197,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             scrollView.tile()
             scrollToLiveEdge()
         }
-        let size = newMessagesPill.fittingSize
-        newMessagesPill.frame = NSRect(x: (view.bounds.width - size.width) / 2, y: 12 + inset, width: size.width, height: size.height)
+        layoutJumpPill()
         if displayed.isEmpty, model != nil {
             requestFrame()
         }
@@ -215,6 +233,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             pendingOriginal = nil
             olderAsked = .never
             newerAsked = .never
+            shownReachLiveEnd = false
+            hideJumpPill()
+            jumpTracker = JumpPillTracker()
+            showAbovePills(.none)
             table.reloadData()
         }
         requestFrame()
@@ -262,11 +284,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let target = observedRows(of: model)
+        let (target, today) = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
-            thread: model.key.thread)
+            thread: model.key.thread, today: today, readers: model.readers.summary,
+            intro: Self.intro(model.intro?.state ?? .unknown, among: target))
         guard let width = layoutWidth else {
             return
         }
@@ -294,19 +317,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.scheduler.requestFrame(for: self)
     }
 
-    /// The model's rows, read under observation so the next change asks for a frame.
-    private func observedRows(of model: TimelineModel) -> [TimelineItem] {
+    /// The model's rows and the current day, read under observation so the next change of either (an observable day
+    /// reader moves at midnight) asks for a frame.
+    private func observedRows(of model: TimelineModel) -> ([TimelineItem], TranscriptToday) {
         withObservationTracking {
             _ = model.backward
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
+            _ = model.readers.summary
+            _ = model.intro?.state
             let rows: [TimelineItem] =
                 switch model.thread {
                 case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
                 case .main: model.rows
                 }
-            return ReplyAdjacency.marked(rows)
+            return (ReplyAdjacency.marked(rows), environment.today.today())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -381,6 +407,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
             image: environment.media?.image(for: item.id), context: rowContext, handler: self)
     }
 
+    /// The intro's facts with a one-to-one conversation's other person, the first other sender among `rows`.
+    static func intro(_ state: TranscriptIntroState, among rows: [TimelineItem]) -> TranscriptIntroState {
+        guard case .known(var intro) = state, intro.direct else {
+            return state
+        }
+        intro.person = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }?.sender
+        return .known(intro)
+    }
+
     /// Scrolls to `event` and selects it, as Show Original does (DESIGN.md 3.9); while the rows do not hold it yet, it is
     /// kept and the next updates look for it again, asking for older rows (a thread card opens at its newest replies)
     /// until it shows or the timeline has none older.
@@ -399,7 +434,109 @@ package final class TimelineViewController: NSViewController, FrameClient {
     @objc package func jumpToLatest(_ sender: Any?) {
         model?.jumpToLatest()
         scrollToLiveEdge()
-        newMessagesPill.isHidden = true
+        hideJumpPill()
+    }
+
+    /// Centres the jump pills shown 8 pt under the top of the list, which is the header's hard edge [C62]: one row, the
+    /// unread pill, the mentions pill and the new-below pill in that order, 8 pt apart.
+    func layoutJumpPill() {
+        guard isViewLoaded else {
+            return
+        }
+        let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
+        let sizes = shown.map(\.intrinsicContentSize)
+        let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
+        var x = ((view.bounds.width - total) / 2).rounded()
+        for (pill, size) in zip(shown, sizes) {
+            let top = view.isFlipped ? NewMessagesCapsule.gapBelowHeader : view.bounds.height - NewMessagesCapsule.gapBelowHeader - size.height
+            pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
+            x += size.width + 8
+        }
+    }
+
+    /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
+    func showAbovePills(_ pills: AbovePills) {
+        abovePills = pills
+        show(unreadAbovePill, count: pills.unread)
+        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count)
+        layoutJumpPill()
+    }
+
+    /// Shows `pill` with `count`, or takes it out of the view when `count` is nil.
+    private func show(_ pill: NewMessagesCapsule, count: Int?) {
+        guard let count else {
+            pill.isHidden = true
+            pill.removeFromSuperview()
+            return
+        }
+        if pill.count != count {
+            pill.update(count: count)
+        }
+        pill.isHidden = false
+        if !pill.isDescendant(of: view) {
+            view.addSubview(pill)
+        }
+    }
+
+    /// Works out the up pills from the rows shown and the visible ones (DESIGN C62).
+    func updateAbovePills() {
+        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        guard !displayed.isEmpty, visible.length > 0 else {
+            showAbovePills(.none)
+            return
+        }
+        showAbovePills(jumpTracker.update(rows: displayed, visible: visible.location..<(visible.location + visible.length)))
+    }
+
+    /// The unread pill was clicked: the New line scrolls to the top of the list.
+    @objc package func jumpToNewLine(_ sender: Any?) {
+        guard let marker = displayed.firstIndex(where: { $0.content == .readMarker }) else {
+            return
+        }
+        jumpTracker.reachNewLine()
+        scroll(toY: table.rect(ofRow: marker).minY)
+        updateAbovePills()
+    }
+
+    /// The mentions pill was clicked: the nearest unseen highlighted message above scrolls to the middle and is selected.
+    @objc package func jumpToMention(_ sender: Any?) {
+        guard let nearest = abovePills.mentions.last, let row = index(of: nearest) else {
+            return
+        }
+        jumpTracker.see(nearest)
+        scroll(toY: table.rect(ofRow: row).midY - scrollView.contentView.bounds.height / 2)
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        updateAbovePills()
+    }
+
+    /// The count the unread-above pill shows, or nil while it is hidden (tests and diagnostics).
+    package var unreadAbovePillCount: Int? {
+        unreadAbovePill.isHidden ? nil : abovePills.unread
+    }
+
+    /// The count the mentions-above pill shows, or nil while it is hidden (tests and diagnostics).
+    package var mentionsAbovePillCount: Int? {
+        mentionsAbovePill.isHidden ? nil : abovePills.mentions.count
+    }
+
+    /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
+    /// that walks the view tree finds a hidden glass view.
+    func showJumpPill(adding count: Int) {
+        unseenBelow += count
+        show(newMessagesPill, count: unseenBelow)
+        layoutJumpPill()
+    }
+
+    /// The count the jump pill shows, or nil while it is hidden (tests and diagnostics).
+    package var jumpPillCount: Int? {
+        newMessagesPill.isHidden ? nil : unseenBelow
+    }
+
+    /// Hides the jump pill and forgets the unseen count.
+    func hideJumpPill() {
+        unseenBelow = 0
+        show(newMessagesPill, count: nil)
+        layoutJumpPill()
     }
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.
@@ -428,7 +565,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
     private func scrolled() {
         if isPinnedToLiveEdge {
-            newMessagesPill.isHidden = true
+            hideJumpPill()
         }
         placeHoverBar()
         viewportChanged()
@@ -522,15 +659,18 @@ package struct TimelineEnvironment {
     /// The census the timeline's own tasks count in: the window's, whose activity is the process's (`TimeSource.activity`),
     /// so the layout jobs a frame starts are the composition's work; a timeline built on its own keeps the default.
     package let census: ResourceCensus
+    /// Where day dividers read the current local day from (DESIGN C45).
+    package let today: any TranscriptDayReading
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay()
     ) {
         self.census = census
+        self.today = today
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher

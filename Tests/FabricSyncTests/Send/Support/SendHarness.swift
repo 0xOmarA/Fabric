@@ -100,6 +100,11 @@ struct SendHarness {
                 try ProjectionRegistry([
                     RelationsIndex(ownUser: me, plaintext: plaintexts), RoomSummary(ownUser: me, plaintext: plaintexts, previewWords: SummaryFixture.words),
                 ])
+            case .relationsAndSummariesOfStoredDecryptions:
+                try ProjectionRegistry([
+                    RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
+                    RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: SummaryFixture.words),
+                ])
             }
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -423,6 +428,9 @@ enum SendProjections {
     case relations
     /// The relations index and the room summaries (direct chats are found through them).
     case relationsAndSummaries
+    /// Both, reading encrypted events' content from EI's stored decryptions as the engine composes them
+    /// (`DecryptedRelationPlaintext`), for a test that decrypts real Megolm messages.
+    case relationsAndSummariesOfStoredDecryptions
 }
 
 /// An intent engine a harness started on its manual clocks (`runUntilQuiescent()`), with the waits registered for the

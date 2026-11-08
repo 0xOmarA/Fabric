@@ -53,6 +53,10 @@ package final class RoomPaneController: NSViewController {
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
+    package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
+    package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
@@ -339,6 +343,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
+            fix(action, on: item, in: timeline)
+            return
         case .reply, .replyInThread, .edit, .copyLink, .react, .delete, .viewSource:
             break
         }
@@ -371,7 +378,43 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
+            break
+        }
+    }
+
+    /// A fix of an unsent message (DESIGN 3.12.2, 3.12.3), acting on its transaction: Try Again sends it again, Delete
+    /// Message drops it, Send as File sends its text as a text file in its timeline and drops the message, and Learn More
+    /// and Contact Administrator open the page or address the server's refusal named.
+    private func fix(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        guard case .outgoing(let echo) = item.content else {
+            return
+        }
+        switch action {
+        case .tryAgain:
+            retryOutgoing(echo.transaction, timeline)
+        case .deleteUnsent:
+            discardOutgoing(echo.transaction, timeline)
+        case .sendAsFile:
+            guard let bytes = SendingFixes.fileBytes(of: echo) else {
+                return
+            }
+            let placement: MessagePlacement =
+                switch timeline.thread {
+                case .main: .main
+                case .thread(let root): .thread(root: root)
+                }
+            sendFiles([.bytes(bytes, name: MediaSends.pastedTextName)], placement)
+            discardOutgoing(echo.transaction, timeline)
+        case .learnMore:
+            if let url = SendingFixes.learnMoreURL(of: echo), let link = try? LinkURL(url.absoluteString) {
+                navigate(.external(link))
+            }
+        case .contactAdministrator:
+            if let url = SendingFixes.administratorURL(of: echo), let link = try? LinkURL(url.absoluteString) {
+                navigate(.external(link))
+            }
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .loadMissing:
             break
         }
     }
