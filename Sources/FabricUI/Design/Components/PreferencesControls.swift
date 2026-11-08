@@ -202,18 +202,12 @@ package final class PrefsSelectButton: NSPopUpButton {
         didSet { needsDisplay = true }
     }
 
-    /// Slack's focus halo outside the box while focused.
-    private let halo = FocusHaloLayer()
-
     /// A select.
     package init() {
         super.init(frame: .zero, pullsDown: false)
         isBordered = false
         focusRingType = .none
         font = FabricFont.font(.prefsBody)
-        wantsLayer = true
-        layer?.masksToBounds = false
-        layer?.addSublayer(halo)
     }
 
     /// Not used.
@@ -222,9 +216,11 @@ package final class PrefsSelectButton: NSPopUpButton {
         nil
     }
 
-    /// No alignment insets: the box is the select's frame, which SwiftUI would otherwise widen by the system pop-up's.
+    /// The box is the select's alignment rectangle; the frame reaches `SlackFocus.halo` past it on every side for the
+    /// focus halo, which is drawn inside the bounds, where every capture of the view draws it.
     override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets()
+        let halo = SlackFocus.halo
+        return NSEdgeInsets(top: halo, left: halo, bottom: halo, right: halo)
     }
 
     /// The widest item's title, the insets and the chevron.
@@ -237,9 +233,7 @@ package final class PrefsSelectButton: NSPopUpButton {
     }
 
     /// Whether the select draws the focus look: it has keyboard focus, or a render shows the look.
-    package private(set) var isFocused = false {
-        didSet { placeHalo() }
-    }
+    package private(set) var isFocused = false
 
     /// Takes focus and draws the focus look.
     override package func becomeFirstResponder() -> Bool {
@@ -265,30 +259,21 @@ package final class PrefsSelectButton: NSPopUpButton {
         needsDisplay = true
     }
 
-    /// Places the halo along the new bounds.
-    override package func layout() {
-        super.layout()
-        placeHalo()
-    }
 
-    /// Re-resolves the halo's colour.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        placeHalo()
-    }
-
-    /// The halo around the box, shown while focused.
-    private func placeHalo() {
-        let link = FabricColor.color(.fixed(.link), contrast: contrast)
-        var cgLink: CGColor?
-        effectiveAppearance.performAsCurrentDrawingAppearance { cgLink = link.cgColor }
-        halo.place(around: bounds, radius: Self.radius, link: cgLink, shown: isFocused)
-    }
 
     /// The box, the chosen title and the chevron, in place of the system's pop-up.
     override package func draw(_ dirtyRect: NSRect) {
         let focused = isFocused
-        let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
+        let halo = SlackFocus.halo
+        let frame = bounds.insetBy(dx: halo, dy: halo)
+        if focused {
+            let ring = NSBezierPath(roundedRect: bounds, xRadius: Self.radius + halo, yRadius: Self.radius + halo)
+            ring.append(NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius))
+            ring.windingRule = .evenOdd
+            FabricColor.color(.fixed(.link), contrast: contrast).withAlphaComponent(SlackFocus.haloOpacity).setFill()
+            ring.fill()
+        }
+        let box = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
         FabricColor.color(.fixed(.cardBackground), contrast: contrast).setFill()
         box.fill()
         FabricColor.color(.fixed(focused ? .link : .controlEdge), contrast: contrast).setStroke()
@@ -297,9 +282,9 @@ package final class PrefsSelectButton: NSPopUpButton {
         let title = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: Self.attributes(contrast: contrast, enabled: isEnabled))
         let size = title.size()
         let chevronSide = Self.chevron.pointSize
-        let room = bounds.width - 3 * Self.inset - chevronSide
+        let room = frame.width - 3 * Self.inset - chevronSide
         title.draw(
-            with: NSRect(x: Self.inset, y: (bounds.height - size.height) / 2, width: max(0, room), height: size.height),
+            with: NSRect(x: frame.minX + Self.inset, y: frame.minY + (frame.height - size.height) / 2, width: max(0, room), height: size.height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         if let glyph = FabricSymbol.image(Self.chevron) {
             let tinted = NSImage(size: glyph.size, flipped: false) { rect in
@@ -308,7 +293,7 @@ package final class PrefsSelectButton: NSPopUpButton {
                 rect.fill(using: .sourceAtop)
                 return true
             }
-            let origin = NSPoint(x: bounds.width - Self.inset - glyph.size.width, y: (bounds.height - glyph.size.height) / 2)
+            let origin = NSPoint(x: frame.maxX - Self.inset - glyph.size.width, y: frame.minY + (frame.height - glyph.size.height) / 2)
             tinted.draw(in: NSRect(origin: origin, size: glyph.size), from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.5, respectFlipped: true, hints: nil)
         }
     }

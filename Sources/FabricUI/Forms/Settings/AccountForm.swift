@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import AppKit
 package import Foundation
@@ -775,8 +775,8 @@ package enum SettingsPaneViews {
     }
 
     /// Storage.
-    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures]) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts))
+    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void) -> AnyView {
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

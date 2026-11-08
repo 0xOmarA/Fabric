@@ -6,6 +6,10 @@ package import FabricCore
 internal import FabricE2EE
 internal import FabricRuntime
 internal import FabricMedia
+internal import FabricStore
+internal import FabricSync
+internal import FabricWork
+internal import os
 package import FabricPresentation
 package import FabricUI
 internal import FabricVoIP
@@ -44,9 +48,15 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        window.contentViewController = SettingsModalController(split: split) { [weak window] in window?.close() }
+        let modal = SettingsModalController(split: split) { [weak window] in window?.close() }
+        window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
+        modal.didLayout = { [weak window] in
+            if let window {
+                Self.hideWindowButtons(of: window)
+            }
+        }
         followTitle()
         window.delegate = self
     }
@@ -89,11 +99,18 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         window.setContentSize(NSSize(width: width, height: SettingsColumnMetrics.windowHeight))
         window.setFrameAutosaveName("FabricSettingsWindow")
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window.standardWindowButton(button)?.isHidden = true
-        }
+        hideWindowButtons(of: window)
         window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
         window.standardWindowButton(.zoomButton)?.isEnabled = false
+    }
+
+    /// Hides the close, minimise and zoom buttons: the modal header's × stands for them, as in Slack's Preferences.
+    static func hideWindowButtons(of window: NSWindow) {
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            if let shown = window.standardWindowButton(button), !shown.isHidden {
+                shown.isHidden = true
+            }
+        }
     }
 
     /// Keeps the window's title the chosen pane's name, which the Window menu, Mission Control and VoiceOver read; the
@@ -150,6 +167,9 @@ package final class SettingsPanes {
     private var openedForPanes: [AccountKey: AccountSession] = [:]
     /// The space each account's folder takes on this Mac, measured once per account when Storage first lists it.
     private var usage: [AccountKey: ObservedValue<Int64?>] = [:]
+    /// Each account store's encrypted history (the encrypted share, the retention and the budget), read from its store
+    /// when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is recorded.
+    private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
@@ -327,15 +347,74 @@ package final class SettingsPanes {
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
-            return SettingsPaneViews.storage(storage(), accounts: storageFigures())
+            return SettingsPaneViews.storage(storage(), accounts: storageFigures()) { [weak self] key, keep in
+                self?.keepAllEncryptedHistory(keep, for: key)
+            }
         case .advanced:
             return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
         }
     }
 
-    /// Storage's figures: each listed account with the bytes its folder takes, once measured.
+    /// Storage's figures: each listed account with the bytes its folder takes and its store's encrypted history, once
+    /// read.
     package func storageFigures() -> [StorageAccountFigures] {
-        settings.accounts.map { account in StorageAccountFigures(account: account, used: used(by: account.key)) }
+        settings.accounts.map { account in
+            StorageAccountFigures(account: account, used: used(by: account.key), retention: retentionFacts(of: account.key))
+        }
+    }
+
+    /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
+    /// shows the choice at once and `sync.setStorageSettings` carries it, with the store's budget, through the account's
+    /// inbox, for that account only; a choice that could not be recorded gives way to the stored one.
+    package func keepAllEncryptedHistory(_ keep: Bool, for key: AccountKey) {
+        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key], let facts = figure.value,
+            facts.keepsAll != keep
+        else {
+            return
+        }
+        figure.value = facts.keeping(keep)
+        let commands = session.surface.commands
+        tasks.spawn {
+            do {
+                let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
+                _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
+            } catch {
+                Log.ui.error("the encrypted history choice could not be recorded: \(String(describing: error), privacy: .public)")
+                figure.value = facts
+            }
+        }
+    }
+
+    /// `key`'s store's encrypted history as last read: read the first time Storage lists the account, once its session
+    /// is open (it is opened for this, as for any of its panes), and drawn again when the facts arrive.
+    private func retentionFacts(of key: AccountKey) -> StorageRetentionFacts? {
+        if let figure = retention[key] {
+            return figure.value
+        }
+        _ = sessionsOpened.value
+        guard let session = openSessions().first(where: { $0.surface.key == key }) else {
+            open(key)
+            return nil
+        }
+        let figure = ObservedValue<StorageRetentionFacts?>(nil)
+        retention[key] = figure
+        reread(retentionOf: session, into: figure)
+        return nil
+    }
+
+    /// Reads `session`'s store's report into `figure`, off the main actor.
+    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageRetentionFacts?>) {
+        let readers = session.surface.readers
+        tasks.spawn {
+            do {
+                let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
+                figure.value = StorageRetentionFacts(
+                    encryptedBytes: report.encryptedEventBytes.value, keepsAll: report.record.settings.encryptedHistory == .keptAll,
+                    budgetBytes: report.record.settings.budget.value)
+            } catch {
+                Log.ui.error("the storage report could not be read: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// The models of `key`'s account, once a pane built them.
@@ -411,10 +490,16 @@ package final class SettingsPanes {
         }
     }
 
-    /// Measures again every account Storage has listed.
+    /// Measures again every account Storage has listed, and reads its store's encrypted history again.
     private func remeasureUsage() {
         for (key, figure) in usage {
             remeasure(key, into: figure)
+        }
+        let sessions = openSessions()
+        for (key, figure) in retention {
+            if let session = sessions.first(where: { $0.surface.key == key }) {
+                reread(retentionOf: session, into: figure)
+            }
         }
     }
 

@@ -316,6 +316,18 @@ package class FormSurfaceView: NSView {
     }
     /// The edge, drawn inside the bounds.
     private let edgeLayer = InsideEdgeLayer()
+    /// Room around the surface for Slack's focus halo (`SlackFocus.halo`), 0 for none: the frame reaches that far past
+    /// the surface on every side while layout places the surface itself (the alignment rectangle), so the halo is drawn
+    /// inside the view's bounds, where every capture of the view draws it.
+    package private(set) var haloOutset: CGFloat = 0
+    /// The fill of a surface with a halo outset, drawn inside the outset.
+    private let fillLayer = CAShapeLayer()
+    /// The halo, shown while `showsHalo`.
+    private let haloLayer = FocusHaloLayer()
+    /// Whether the focus halo shows.
+    package var showsHalo = false {
+        didSet { if showsHalo != oldValue { needsDisplay = true } }
+    }
 
     /// A surface of `fill` and `edge` with corners of `radius`.
     package init(fill: ColourRole?, edge: ColourRole?, radius: CGFloat) {
@@ -343,18 +355,45 @@ package class FormSurfaceView: NSView {
         true
     }
 
+    /// Makes room for Slack's focus halo around the surface (fields and boxes that take focus).
+    package func reserveHaloRoom() {
+        haloOutset = SlackFocus.halo
+        fillLayer.zPosition = -2
+        fillLayer.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer?.addSublayer(fillLayer)
+        layer?.addSublayer(haloLayer)
+        layer?.masksToBounds = false
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    /// The surface inside the halo room.
+    override package var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: haloOutset, left: haloOutset, bottom: haloOutset, right: haloOutset)
+    }
+
     /// The appearance the surface's colours resolve in.
     package var designAppearance: DesignAppearance {
         DesignAppearance(effectiveAppearance, contrast: contrast)
     }
 
-    /// Paints the fill, the edge and the radius.
+    /// Paints the fill, the edge and the radius, and the halo while it shows.
     override package func updateLayer() {
         let appearance = designAppearance
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
-        edgeLayer.place(in: bounds, radius: radius, width: edge == nil ? 0 : edgeWidth, colour: edge.map { FabricColor.resolved($0, in: appearance).color.cgColor })
+        let surface = bounds.insetBy(dx: haloOutset, dy: haloOutset)
+        let fillColour = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
+        if haloOutset > 0 {
+            layer?.backgroundColor = nil
+            fillLayer.frame = bounds
+            fillLayer.path = Shapes.continuousRoundedRect(surface, radius: radius)
+            fillLayer.fillColor = fillColour
+            haloLayer.place(around: surface, radius: radius, link: FabricColor.resolved(.link, in: appearance).color.cgColor, shown: showsHalo)
+        } else {
+            layer?.cornerRadius = radius
+            layer?.cornerCurve = .continuous
+            layer?.backgroundColor = fillColour
+        }
+        edgeLayer.place(in: surface, radius: radius, width: edge == nil ? 0 : edgeWidth, colour: edge.map { FabricColor.resolved($0, in: appearance).color.cgColor })
     }
 
     /// Repaints at a new size.
@@ -384,8 +423,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     package var onChange: ((String) -> Void)?
     /// Called on Return.
     package var onReturn: (() -> Void)?
-    /// Slack's focus halo outside the box while editing (`SlackFocus`).
-    private let halo = FocusHaloLayer()
     /// Whether the field is being edited (draws the focus look).
     package private(set) var isEditing = false {
         didSet {
@@ -393,6 +430,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
                 return
             }
             edge = isEditing ? .link : .controlEdge
+            showsHalo = isEditing
             needsDisplay = true
         }
     }
@@ -423,8 +461,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
             field.cell?.isScrollable = true
             field.cell?.usesSingleLineMode = true
         }
-        layer?.masksToBounds = false
-        layer?.addSublayer(halo)
+        reserveHaloRoom()
         addSubview(field)
         var leading = leadingAnchor
         var inset: CGFloat = 12
@@ -497,11 +534,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         return true
     }
 
-    /// Paints the halo with the surface.
-    override package func updateLayer() {
-        super.updateLayer()
-        halo.place(around: bounds, radius: radius, link: FabricColor.resolved(.link, in: designAppearance).color.cgColor, shown: isEditing)
-    }
 }
 
 /// One choice of a radio list ([C69], Slack's visibility list `channel-management/006`): Slack's 13 pt radio

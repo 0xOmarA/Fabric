@@ -145,7 +145,7 @@ struct SettingsRenders {
         #expect(outputs.count == 2)
         for output in outputs {
             let lines = try await RenderedWords.lines(in: output.png)
-            #expect(RenderedWords.contains("status only while Show when", in: lines), "\(lines)")
+            #expect(RenderedWords.contains("People see your status", in: lines), "\(lines)")
         }
     }
 

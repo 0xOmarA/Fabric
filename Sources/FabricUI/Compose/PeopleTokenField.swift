@@ -447,8 +447,6 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 package final class PeopleFieldBox: FormSurfaceView {
     /// The field.
     package let tokens: PeopleTokenField
-    /// Slack's focus halo outside the box while editing.
-    private let halo = FocusHaloLayer()
     /// Whether the box draws the editing look.
     package private(set) var isEditing = false
 
@@ -456,8 +454,7 @@ package final class PeopleFieldBox: FormSurfaceView {
     package init(placeholder: String) {
         tokens = PeopleTokenField(placeholder: placeholder)
         super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
-        layer?.masksToBounds = false
-        layer?.addSublayer(halo)
+        reserveHaloRoom()
         tokens.translatesAutoresizingMaskIntoConstraints = false
         addSubview(tokens)
         NSLayoutConstraint.activate([
@@ -479,13 +476,7 @@ package final class PeopleFieldBox: FormSurfaceView {
     package func showEditingLook(_ editing: Bool) {
         isEditing = editing
         edge = editing ? .link : .controlEdge
-        needsDisplay = true
-    }
-
-    /// Paints the halo with the surface.
-    override package func updateLayer() {
-        super.updateLayer()
-        halo.place(around: bounds, radius: radius, link: FabricColor.resolved(.link, in: designAppearance).color.cgColor, shown: isEditing)
+        showsHalo = editing
     }
 }
 
@@ -526,10 +517,12 @@ package final class PeopleSuggestionsView: FormSurfaceView {
         layer?.shadowOpacity = 1
         layer?.masksToBounds = false
         addSubview(column)
+        /* The anchors follow the alignment rectangle, which the overhang and the gap inset from the frame: the rows
+           span the frame's whole width and start the vertical inset under its top. */
         NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: trailingAnchor),
-            column.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset),
+            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -Self.overhang),
+            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: Self.overhang),
+            column.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset - Self.attachGap),
             column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInset),
         ])
         setAccessibilityElement(true)

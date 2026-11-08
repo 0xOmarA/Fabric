@@ -222,6 +222,9 @@ package final class SettingsModalController: NSViewController {
     package let split: SettingsSplitController
     /// Closes the window.
     private let close: () -> Void
+    /// Runs after each layout of the content: the window's owner hides the window buttons again there, since AppKit
+    /// puts them back when it lays its titlebar out anew.
+    package var didLayout: () -> Void = {}
 
     /// The header over `split`; the close × and Escape run `close`.
     package init(split: SettingsSplitController, close: @escaping () -> Void) {
@@ -266,6 +269,12 @@ package final class SettingsModalController: NSViewController {
     /// Escape closes the window.
     override package func cancelOperation(_ sender: Any?) {
         close()
+    }
+
+    /// Tells the window's owner the content was laid out.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        didLayout()
     }
 }
 

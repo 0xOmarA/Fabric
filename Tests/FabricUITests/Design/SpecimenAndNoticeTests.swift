@@ -145,8 +145,10 @@ struct SpecimenAndNoticeTests {
 
         // Assert
         #expect(!button.isBordered)
-        #expect(abs(button.frame.height - PrefsSelectButton.height) < 0.5, "\(button.frame)")
-        #expect(abs(button.frame.width - max(PrefsSelectButton.minimumWidth, button.intrinsicContentSize.width)) < 0.5, "\(button.frame) against \(button.intrinsicContentSize)")
+        let box = button.alignmentRect(forFrame: button.frame)
+        #expect(abs(box.height - PrefsSelectButton.height) < 0.5, "\(box)")
+        #expect(abs(box.width - max(PrefsSelectButton.minimumWidth, button.intrinsicContentSize.width)) < 0.5, "\(box) against \(button.intrinsicContentSize)")
+        #expect(abs(button.frame.height - box.height - 2 * SlackFocus.halo) < 0.5, "the frame leaves room for the focus halo: \(button.frame)")
         #expect(button.titleOfSelectedItem == "Default")
     }
 
