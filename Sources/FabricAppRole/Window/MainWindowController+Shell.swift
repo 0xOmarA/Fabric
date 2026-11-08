@@ -952,6 +952,7 @@ nonisolated struct ProfileMenuPresence: Sendable, Equatable {
     let isKnown: Bool
 }
 
+/// The menus' optional text lines.
 extension String {
     /// Nil when empty.
     fileprivate var nilIfEmpty: String? {
