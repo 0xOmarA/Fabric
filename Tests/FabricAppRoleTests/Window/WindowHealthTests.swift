@@ -1,0 +1,66 @@
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricE2EE
+import FabricPresentation
+import FabricProtocol
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricUI
+import Foundation
+import Testing
+
+/// What the window draws of an account's trouble (DESIGN.md 3.20.4, 3.20.5, 3.20.6): one card by the ranking, a pinned
+/// usage-limit notice standing for a resource limit, the notices' line under a higher card, nothing but lines while
+/// the account is locked, and the migration's line at the footer's foot.
+@MainActor
+struct WindowHealthTests {
+    /// The account's wording.
+    static let wording = HealthWording(server: "example.org", user: "@you:example.org")
+
+    /// The tiers of `delivery` and `session`.
+    static func tiers(session: SessionPresentation = .active, delivery: DeliveryHealth = .healthy) -> HealthTiers {
+        HealthBanner.tiers(BannerFacts(session: session, delivery: delivery, connectivity: .online, identity: .verified, now: .now))
+    }
+
+    /// A pinned notice of `type`.
+    static func notice(_ event: String, type: ServerNoticeType, contact: String? = nil) throws -> ActiveServerNotice {
+        ActiveServerNotice(
+            room: try RoomId("!notices:example.org"), event: try EventId(event), body: UserText("A notice."), noticeType: type, adminContact: contact,
+            limitType: nil)
+    }
+
+    /// One card per account: a usage-limit notice and a resource limit are one limit, so the notice's card stands for
+    /// both and takes the error's contact; an announcement ranks below a resource limit and becomes the line "Message
+    /// from example.org" with Show Notice; a locked account draws no card and no notice; a running migration is the
+    /// footer's last line.
+    @Test func oneCardPerAccountWithTheNoticeMerge() throws {
+        // Arrange
+        let limit = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: nil)
+        let limited = Self.tiers(delivery: .degraded(.resourceLimited(limit, retry: .awaitingUser)))
+        let usage = try Self.notice("$usage", type: .usageLimitReached)
+        let news = try Self.notice("$news", type: .unknown("m.server_notice.announcement"))
+        let locked = Self.tiers(session: .restricted(.locked), delivery: .degraded(.loginItemNeedsApproval))
+
+        // Act
+        let merged = WindowHealth.drawn(
+            tiers: limited, restriction: .unrestricted, notices: [usage], dismissedNotices: [], migration: .none, wording: Self.wording)
+        let ranked = WindowHealth.drawn(
+            tiers: limited, restriction: .unrestricted, notices: [news], dismissedNotices: [], migration: .running(processed: 3, total: 6),
+            wording: Self.wording)
+        let whileLocked = WindowHealth.drawn(
+            tiers: locked, restriction: .restricted(.locked, reason: nil), notices: [usage], dismissedNotices: [], migration: .none, wording: Self.wording)
+
+        // Assert
+        #expect(merged.card?.fact == .notice(usage.event))
+        #expect(merged.card?.buttons.first == .contactAdministrator(try #require(URL(string: "mailto:admin@example.org"))))
+        #expect(merged.lines.isEmpty)
+        #expect(ranked.card?.title == "example.org has reached a usage limit")
+        #expect(ranked.lines.map(\.text) == ["Message from example.org", "Updating your messages… 50%"])
+        #expect(ranked.lines.first?.button?.title == "Show Notice")
+        #expect(ranked.lines.last?.progress == 0.5)
+        #expect(whileLocked.card == nil)
+        #expect(whileLocked.lines.map(\.text) == ["Fabric can't notify you while it's closed"])
+    }
+}
