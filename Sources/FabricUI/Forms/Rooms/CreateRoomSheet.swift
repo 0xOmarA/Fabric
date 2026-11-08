@@ -89,6 +89,10 @@ package final class CreateRoomSheetController: FormSheetController {
     package private(set) var draft = NewRoomDraft()
     /// The people search behind step 3's suggestions; nil: only typed Matrix IDs.
     private let people: PeopleSuggestionsModel?
+    /// Whether step 3 suggests people from a people search (tests and diagnostics).
+    package var suggestsPeople: Bool {
+        people != nil
+    }
     /// The people field's picker on step 3.
     package private(set) var picker: PeoplePicker?
     /// The address field on step 2, while Anyone is chosen.
