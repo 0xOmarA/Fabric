@@ -132,6 +132,8 @@ extension MainWindowController: MenuBarFacts {
     ///   details and the tabs; an invite or a preview shows the name as plain text and the Messages tab only.
     /// - The facepile's faces are the first three joined members, the user left out while three others exist, and its
     ///   count is the room's joined count.
+    /// - The call split button follows `call`, 3.29's placing fact (exactly two joined members, the power to send the
+    ///   invite, `placeCall`), not the room's directness.
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem
     ) -> ConversationHeaderContent {
@@ -179,7 +181,7 @@ extension MainWindowController: MenuBarFacts {
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: stored?.topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: isDirect ? call : .hidden, callPeer: isDirect ? name : nil)
+            call: call, callPeer: isDirect ? name : peer?.rawValue)
     }
 
     /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
@@ -198,12 +200,11 @@ extension MainWindowController: MenuBarFacts {
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
     /// field searches.
     func configureShell() {
+        for button in [header.star, header.bell, header.find] {
+            button.target = router
+        }
         header.headerMenu = { [weak self] in
-            guard let self, let conversation = self.menuBar.menu(.conversation) else {
-                return nil
-            }
-            self.menuBar.menuNeedsUpdate(conversation)
-            return conversation.copy() as? NSMenu
+            self?.headerMenu()
         }
         header.callMenu = { [weak self] in
             self?.callMenu()
@@ -235,9 +236,72 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
+    /// The header's ⋯ menu (3.7.2, 3.29.3): Conversation Details… ⌥⌘I | Add to Favourites, Mark as Read, Move to Low
+    /// Priority, Tags › | Copy Link to Conversation, Find in Conversation ⌥⌘F, Jump to Date… | Verify… | Leave
+    /// Conversation…, Forget Conversation… or Remove from List…, in `destructive`. Each item borrowed from the
+    /// Conversation menu is shown exactly when that menu shows it, with its title, key, symbol and action, so its gate is
+    /// the menu's; it adds only View › Show Details (titled Conversation Details… since it only opens) and Edit › Find ›
+    /// Find in Conversation. Symbols show, as in the message menu.
+    package func headerMenu() -> NSMenu? {
+        guard let conversation = menuBar.menu(.conversation) else {
+            return nil
+        }
+        menuBar.menuNeedsUpdate(conversation)
+        let source = conversation.items
+        let router = router
+        func borrowed(_ action: FabricMenuAction) -> NSMenuItem? {
+            guard let item = source.first(where: { $0.action == action.selector }) else {
+                return nil
+            }
+            let copy = NSMenuItem(title: item.title, action: item.action, keyEquivalent: item.keyEquivalent)
+            copy.keyEquivalentModifierMask = item.keyEquivalentModifierMask
+            copy.isHidden = item.isHidden
+            copy.image = item.image
+            copy.tag = item.tag
+            copy.target = router
+            return copy
+        }
+        func own(_ title: String, _ action: FabricMenuAction, _ key: String, _ symbol: SymbolName) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: key)
+            item.keyEquivalentModifierMask = [.command, .option]
+            item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
+            item.target = router
+            return item
+        }
+        var tags: NSMenuItem?
+        if let holder = source.first(where: { $0.identifier == FabricMenuBar.tagsIdentifier }) {
+            let copy = NSMenuItem(title: holder.title, action: nil, keyEquivalent: "")
+            copy.submenu = holder.submenu?.copy() as? NSMenu
+            copy.isHidden = holder.isHidden
+            copy.image = holder.image
+            tags = copy
+        }
+        let leaving = [FabricMenuAction.leaveConversation, .forgetConversation, .removeFromList].compactMap(borrowed)
+        leaving.forEach { $0.drawsAsDestructive() }
+        let groups: [[NSMenuItem]] = [
+            [own(L10n.headerConversationDetails(), .toggleDetails, "i", .infoCircle)],
+            [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
+            [borrowed(.copyConversationLink), own(L10n.menuFindInConversation(), .findInConversation, "f", .magnifyingglass), borrowed(.jumpToDate)]
+                .compactMap(\.self),
+            [borrowed(.verifyPerson)].compactMap(\.self),
+            leaving,
+        ]
+        let menu = NSMenu()
+        for group in groups where group.contains(where: { !$0.isHidden }) {
+            if !menu.items.isEmpty {
+                menu.addItem(.separator())
+            }
+            group.forEach(menu.addItem)
+        }
+        if #available(macOS 27.0, *) {
+            menu.items.forEach { $0.preferredImageVisibility = .visible }
+        }
+        return menu
+    }
+
     /// The header call chevron's menu (3.25.1): Video Call, Voice Call, a separator and Share My Screen…, sending the
     /// Conversation menu's call actions, so each item is enabled exactly when its menu-bar item is.
-    func callMenu() -> NSMenu {
+    package func callMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: L10n.headerVideoCall(), action: FabricMenuAction.startVideoCall.selector, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: L10n.headerVoiceCall(), action: FabricMenuAction.startVoiceCall.selector, keyEquivalent: ""))
@@ -248,7 +312,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
     /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
-    func createMenu() -> NSMenu {
+    package func createMenu() -> NSMenu {
         let menu = NSMenu()
         let symbols: [FabricMenuAction: SymbolName] = [
             .newMessage: .squareAndPencil, .newGroupOrRoom: .person2, .createSpace: .squareGrid2x2, .browsePublicRooms: .globe,
@@ -270,7 +334,7 @@ extension MainWindowController: MenuBarFacts {
     /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name
     /// or user ID as title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's
     /// account; choosing another switches the window. Then a separator, Add Account… and Settings….
-    func accountMenu() -> NSMenu {
+    package func accountMenu() -> NSMenu {
         let menu = NSMenu()
         let shown = session?.surface.key
         for row in signedInAccounts {
@@ -329,7 +393,7 @@ extension MainWindowController: MenuBarFacts {
     /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
     /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
     /// Settings > Accounts, where 3.24's departure flow starts.
-    func profileMenu() -> NSMenu {
+    package func profileMenu() -> NSMenu {
         let menu = NSMenu()
         guard let session else {
             menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
@@ -637,11 +701,13 @@ extension MainWindowController: MenuBarFacts {
 /// handing each reading that differs from the last to `changed`.
 @MainActor
 final class ConversationWatch {
-    /// The reads.
-    private let tasks = ModelTasks()
+    /// The reads, counted in the account feed's census, so a scene at rest has read the shown conversation's facts (the
+    /// listener parks at the feed's tracked wait between commits).
+    private let tasks: ModelTasks
 
     /// Follows `room` of `session`.
     init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
+        tasks = ModelTasks(census: session.surface.feed.census)
         let commits = session.surface.feed.subscribeToEveryCommit()
         let readers = session.surface.readers
         let user = session.surface.account.userId

@@ -19,8 +19,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct AccountSessionCensusTests {
     /// Showing a room starts the tasks of a timeline and a standing model, as many as building those two models over the
-    /// same feed starts on its own, and two of the session's own: the draft restore with the selection write, and the
-    /// call peer's read. A session whose root counted elsewhere would add only the models' tasks.
+    /// same feed starts on its own, two of the session's own (the draft restore with the selection write, and the call
+    /// peer's read) and the window's conversation watch, which reads the shown conversation's facts for its header and
+    /// menus. A session whose root counted elsewhere would add only the models' tasks.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -52,7 +53,7 @@ struct AccountSessionCensusTests {
 
         // Assert
         #expect(models > 0)
-        #expect(shown == models + 2)
+        #expect(shown == models + 3)
         withExtendedLifetime(timeline) {}
         withExtendedLifetime(standing) {}
     }

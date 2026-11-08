@@ -31,7 +31,7 @@ struct CorpusRowRenders {
         CorpusRowRender(parts: [.designReview(.relations)], room: .designReview, surface: "s8", state: "row-4-relations", own: .reactionsAndReplies, at: .threadRoot),
         CorpusRowRender(
             parts: [.designReview(.files)], room: .designReview, surface: "s8", state: "row-4-files",
-            media: (5..<10).map(CorpusMedia.designReviewPhoto) + [.benImage], own: .fileRows, at: .around(.designReviewAudio)),
+            media: (6..<10).map(CorpusMedia.designReviewPhoto) + [.benImage], own: .fileRows, at: .around(.designReviewAudio)),
         CorpusRowRender(.polls, room: .designReview, surface: "s8", state: "row-5-polls", own: .pollQuestion),
         CorpusRowRender(.glassExperiments, room: .glassExperiments, surface: "s8", state: "row-6-glass-experiments"),
         CorpusRowRender(.community, room: .community, surface: "s8", state: "row-7-community"),

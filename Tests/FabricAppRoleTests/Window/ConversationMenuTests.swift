@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -36,24 +37,22 @@ struct ConversationMenuTests {
 
         // Act
         open.window.router.perform(.toggleLowPriority, sender: pinned.lowPriority)
-        try await open.scene.waitForTagEdits(2, of: open.account.key, feed: open.session.surface.feed)
-        let edits = try await open.scene.tagEdits(of: open.account.key)
+        let edits = try await RoomActionsCompositionTests.waitForTagEdits(2, open, open.rooms[0])
         try await open.show(open.rooms[1])
         let low = open.items(of: menu)
         open.window.router.perform(.toggleLowPriority, sender: low.lowPriority)
-        try await open.scene.waitForTagEdits(3, of: open.account.key, feed: open.session.surface.feed)
-        let removal = try await open.scene.tagEdits(of: open.account.key).dropFirst(2)
+        let removal = try await RoomActionsCompositionTests.waitForTagEdits(1, open, open.rooms[1])
         await open.close()
 
         // Assert
         #expect(pinned.titles.firstIndex(of: "Move to Low Priority") == pinned.titles.firstIndex(of: "Unpin").map { $0 + 1 })
-        #expect(pinned.lowPriority.keyEquivalent.isEmpty)
-        #expect(pinned.lowPriority.title == "Move to Low Priority")
+        #expect(pinned.lowPriorityKey.isEmpty)
+        #expect(pinned.lowPriorityTitle == "Move to Low Priority")
         #expect(pinned.enabledLowPriority)
-        #expect(edits == ["remove m.favourite", "add m.lowpriority"])
-        #expect(low.lowPriority.title == "Remove from Low Priority")
+        #expect(edits == [.roomTags(open.rooms[0], .remove(.favourite)), .roomTags(open.rooms[0], .add(.lowPriority, nil))])
+        #expect(low.lowPriorityTitle == "Remove from Low Priority")
         #expect(low.visible(["Pin"]))
-        #expect(Array(removal) == ["remove m.lowpriority"])
+        #expect(removal == [.roomTags(open.rooms[1], .remove(.lowPriority))])
     }
 
     /// For a guest Pin, Hide Alerts, Move to Low Priority and Tags › are hidden, since they need a full account, and
@@ -174,35 +173,40 @@ struct ConversationMenuTests {
     }
 }
 
-/// The Conversation menu's items as the menu shows them once it was updated.
+/// The Conversation menu's items as the menu showed them when it was updated: titles, hidden and enabled states are read
+/// then, so a later update of the same menu (another conversation shown) does not change a reading taken before it.
 @MainActor
 struct MenuReading {
     /// The items, separators left out.
     let items: [NSMenuItem]
-    /// The router validating them.
-    let router: FabricMenuRouter
-
     /// The titles of the shown items, in order.
-    var titles: [String] {
-        items.filter { !$0.isHidden }.map(\.title)
+    let titles: [String]
+    /// The shown items' titles that were enabled.
+    private let enabledTitles: Set<String>
+    /// Move to Low Priority or Remove from Low Priority, the item itself (a sender for its action).
+    let lowPriority: NSMenuItem
+    /// Its title then.
+    let lowPriorityTitle: String
+    /// Its key equivalent then.
+    let lowPriorityKey: String
+    /// Whether it was enabled.
+    let enabledLowPriority: Bool
+
+    /// A reading of `items` now, validated by `router`.
+    init(items: [NSMenuItem], router: FabricMenuRouter) {
+        self.items = items
+        let shown = items.filter { !$0.isHidden }
+        titles = shown.map(\.title)
+        enabledTitles = Set(shown.filter { router.validateMenuItem($0) }.map(\.title))
+        lowPriority = items.first { $0.action == FabricMenuAction.toggleLowPriority.selector } ?? NSMenuItem()
+        lowPriorityTitle = lowPriority.title
+        lowPriorityKey = lowPriority.keyEquivalent
+        enabledLowPriority = router.validateMenuItem(lowPriority)
     }
 
-    /// Move to Low Priority or Remove from Low Priority.
-    var lowPriority: NSMenuItem {
-        items.first { $0.action == FabricMenuAction.toggleLowPriority.selector } ?? NSMenuItem()
-    }
-
-    /// Whether the low priority item is enabled.
-    var enabledLowPriority: Bool {
-        router.validateMenuItem(lowPriority)
-    }
-
-    /// Whether the shown item `title` is enabled.
+    /// Whether the shown item `title` was enabled.
     func enabled(_ title: String) -> Bool {
-        guard let item = items.first(where: { $0.title == title && !$0.isHidden }) else {
-            return false
-        }
-        return router.validateMenuItem(item)
+        enabledTitles.contains(title)
     }
 
     /// Whether no shown item has one of `titles`.
@@ -258,48 +262,4 @@ extension MenuConversation {
         }
         return facts.tags
     }
-}
-
-extension AppScene {
-    /// The room-tag edits `account`'s store holds as intents, oldest first, each as "add tag" or "remove tag".
-    func tagEdits(of account: AccountKey) async throws -> [String] {
-        let payloads = try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TagEditPayloads.all, NoBindings()) }
-        return payloads.compactMap { bytes in
-            let text = String(decoding: bytes, as: UTF8.self)
-            guard text.contains("roomTags") else {
-                return nil
-            }
-            let verb = text.contains("\"add\"") ? "add" : "remove"
-            let tag = ["m.favourite", "m.lowpriority"].first { text.contains($0) } ?? "?"
-            return "\(verb) \(tag)"
-        }
-    }
-
-    /// Waits until `account`'s store holds `count` room-tag edits, reading again at every commit of `feed`.
-    func waitForTagEdits(_ count: Int, of account: AccountKey, feed: ChangeFeed) async throws {
-        let subscription = feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while try await tagEdits(of: account).count < count {
-            guard await wakeups.next() != nil else {
-                return
-            }
-            _ = subscription.drain()
-        }
-    }
-}
-
-/// The payloads of the shared-document edits, oldest first.
-enum TagEditPayloads: StoreQuery {
-    /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The payload.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT payload FROM intent WHERE kind = 'sync.sharedDocumentEdit' ORDER BY created_commit, lane_seq" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
 }
