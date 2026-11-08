@@ -805,42 +805,42 @@
   },
   {
    "id": "SM43",
-   "file": "composer/040, composer/028",
-   "region": "the single-row composer and the read-only bar",
+   "file": "composer/039 (1x)",
+   "region": "edge y 143 to 222 px at x 500",
    "checks": [
     {
      "kind": "metric",
      "name": "composerOneRow",
      "relation": "equal",
-     "tolerance": 4,
+     "tolerance": 2,
      "field": 0,
-     "fabric": 44,
-     "slackMin": 40,
-     "slackMax": 44
+     "fabric": 80,
+     "slackMin": 80,
+     "slackMax": 80
     }
    ]
   },
   {
    "id": "SM44",
-   "file": "composer/039, visual-language/002",
-   "region": "the two-row composer",
+   "file": "composer/018 (1x)",
+   "region": "edge y 662 to 779 px at x 300",
    "checks": [
     {
      "kind": "metric",
      "name": "composerTwoRow",
      "relation": "equal",
-     "tolerance": 6,
+     "tolerance": 2,
      "field": 0,
-     "fabric": 84,
-     "slackMin": 78,
-     "slackMax": 78
+     "fabric": 118,
+     "slackMin": 118,
+     "slackMax": 118
     }
    ]
   },
   {
    "id": "SM45",
-   "file": "composer/018, composer/013, composer/039, composer/053",
-   "region": "composer to pane sides",
+   "file": "composer/018 (1x), composer/039 (1x)",
+   "region": "018 x 0 to 18 px and x 605 to 625 px at y 720; 039 x 4 to 23 px and x 1000 to 1019 px at y 180",
    "checks": [
     {
      "kind": "metric",
@@ -848,9 +848,9 @@
      "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 16,
-     "slackMin": 8,
-     "slackMax": 18
+     "fabric": 20,
+     "slackMin": 18,
+     "slackMax": 20
     }
    ]
   },
@@ -873,28 +873,28 @@
   },
   {
    "id": "SM47",
-   "file": "composer/010, composer/011, composer/023",
-   "region": "the send button",
+   "file": "composer/022 (1.36x)",
+   "region": "fill x 1285 to 1327 px, y 152 to 190 px at x 1300",
    "checks": [
     {
      "kind": "metric",
      "name": "composerSend",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 0,
-     "fabric": 40,
-     "slackMin": 48,
-     "slackMax": 48
+     "fabric": 32,
+     "slackMin": 31,
+     "slackMax": 32
     },
     {
      "kind": "metric",
      "name": "composerSend",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 1,
      "fabric": 28,
-     "slackMin": 24,
-     "slackMax": 30
+     "slackMin": 28,
+     "slackMax": 28
     }
    ]
   },
@@ -909,7 +909,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 0,
-     "fabric": 18,
+     "fabric": 16,
      "slackMin": 16,
      "slackMax": 16
     },
@@ -1227,18 +1227,18 @@
   },
   {
    "id": "SM66",
-   "file": "composer/040, composer/012, composer/038",
-   "region": "the composer's corners",
+   "file": "composer/039 (1x), composer/018 (1x)",
+   "region": "top leading corner x 23 to 31 px, y 143 to 152 px",
    "checks": [
     {
      "kind": "metric",
      "name": "composerRadius",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 0,
-     "fabric": 14,
+     "fabric": 8,
      "slackMin": 8,
-     "slackMax": 10
+     "slackMax": 8
     }
    ]
   }

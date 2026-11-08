@@ -7171,12 +7171,12 @@ cannot hide.
 | SM40 | `replyCount`, `lastReply` | 13 bold; 13 regular | 13 bold; 13 regular | threads/017, threads/001 | thread summaries | index | equal | 0.5 |
 | SM41 | `dateDivider` pill | 24; label 13 semibold | 24 to 28; about 13 bold | channel-header/002, visual-language/022, messages/001 | date pills | index | equal | 4; 0.5 |
 | SM42 | `newLabel` | 11.5 bold | 11 to 13 | messages/010, threads/014 | the "New" label | index | equal | 1.5 |
-| SM43 | `composerOneRow` | 44 | 40 to 44 | composer/040, composer/028 | the single-row composer and the read-only bar | index | equal | 4 |
-| SM44 | `composerTwoRow` | 84 | about 78 | composer/039, visual-language/002 | the two-row composer | index | equal | 6 |
-| SM45 | `composerSideInset` | 16 | 8 to 18 | composer/018, composer/013, composer/039, composer/053 | composer to pane sides | index 18, 12, 10, 8 | equal | within the range |
+| SM43 | `composerOneRow` | 80 | 80 | composer/039 (1x) | the box with one line and the formatting bar hidden | measured: edge y 143 to 222 px at x 500 | equal | 2 |
+| SM44 | `composerTwoRow` | 118 | 118 | composer/018 (1x) | the channel box with one line and the formatting bar | measured: edge y 662 to 779 px at x 300 | equal | 2 |
+| SM45 | `composerSideInset` | 20 | 18 to 20 | composer/018 (1x), composer/039 (1x) | the box to the pane's sides | measured: 018 pane edge x 0 to box edge x 18 px, box edge x 605 to the thread pane at x 625 px, at y 720; 039 pane edge x 4 to box edge x 23 px, box edge x 1000 to pane edge x 1019 px, at y 180 | equal | within the range |
 | SM46 | `composerPlus` | 28 | 22 to 28 | composer/001, composer/016, composer/040 | the + circle | index | equal | 6 |
-| SM47 | `composerSend` | 40 × 28 | about 48 × 24 to 30 | composer/010, composer/011, composer/023 | the send button | index | deviation: one segment, since the options chevron opens scheduled send, which Fabric does not have; 28 is the large glass control | exact |
-| SM48 | `typingStrip`, `typingLine` | 18; 12 | about 16; 12 to 13 | composer/045, composer/054 | the line under the composer | index | equal | 2; 1 |
+| SM47 | `composerSend` | 32 × 28 | 31 to 32 × 28 | composer/022 (1.36x, from the typed 15 pt text, x 40 to 201 px) | Send, the send half of Slack's split button | measured: fill x 1285 to 1327 px, y 152 to 190 px at x 1300 | equal; Fabric leaves out the options chevron, which opens scheduled send, which Fabric does not have | 1 |
+| SM48 | `typingStrip`, `typingLine` | 16; 12 | about 16; 12 to 13 | composer/045, composer/054 | the line under the composer | index | equal | 2; 1 |
 | SM49 | `rightCardWidth` | 400 | 270 to 500 | shell/020, messages/017, threads/002 | the thread pane | index | equal | within the range |
 | SM50 | `cardGutter` | 8 | 4 | visual-language/023 (2x) | card edge x 2550 to 2551 px, frame x 2552 to 2559 px, at y 1300 | measured; index shell/002, shell/020 "about 4" | deviation: the field shows in the gutters, and 20 − 8 gives the cards 12 pt concentric corners [Dir 4.2] | exact |
 | SM51 | `cardRadius` | 12 | 6 to 8 | shell/002, visual-language/007, visual-language/045 | the content pane's corner | index | deviation: concentric with the 20 pt compact window corner [G 6] | exact |
@@ -7194,7 +7194,7 @@ cannot hide.
 | SM63 | account menu rows | C28's 28 pt avatars | about 56 pt rows with 40 pt icons | sidebar/025 | the workspace menu | index | deviation: a system menu with menu item views [S19] | exact |
 | SM64 | focus ring | the system's on controls; 2 pt `accent`, inset 2, on Fabric's rows | 2 pt solid with a soft halo | visual-language/029, composer/051 | focused rows and fields | index | deviation: system controls draw their own ring [Sys] | exact |
 | SM65 | `standardRow` | 64, avatar 36 | about 60 to 72, avatar 36 | sidebar/009, shell/014 | DM list rows | index | equal | within the range |
-| SM66 | `composerRadius` | 14 | about 8 to 10; a pill in 2026 | composer/040, composer/012, composer/038 | the composer's corners | index | deviation: glass rounded rectangle at 14 [C55]; Appendix C, C.1.1 | exact |
+| SM66 | `composerRadius` | 8 | 8 | composer/039 (1x), composer/018 (1x) | the box's corners | measured: 039's top leading corner curves over x 23 to 31 px and y 143 to 152 px | equal | 1 |
 
 Colour references. Section 2.6 owns every colour value and states each role's relation to these samples; this table
 records what the main reference set shows, so 2.6 can cite a row and a test can re-measure it. They agree with the
