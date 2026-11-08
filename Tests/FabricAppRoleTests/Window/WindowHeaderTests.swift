@@ -327,7 +327,6 @@ struct WindowHeaderTests {
         #expect(accountScope == .everywhere)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
         #expect(scoped == .conversation(open.rooms[0]))
-        // Room 0 has no join rule, so it is private: its padlock (an attachment) leads its name, as in the sidebar.
         #expect(placeholder == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
         #expect(roomScope == .conversation(open.rooms[0]))
     }

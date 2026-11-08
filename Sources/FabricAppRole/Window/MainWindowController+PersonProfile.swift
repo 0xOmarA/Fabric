@@ -46,7 +46,7 @@ extension MainWindowController {
                 return
             }
             let lookup = await session.profileLookup(of: user)
-            let photo = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value
+            let photo = (try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value)?.uri
             var facts: DetailsRoomFacts?
             if let room {
                 facts = await Self.readDetails(of: room, for: me, readers: readers)
@@ -114,7 +114,7 @@ extension MainWindowController {
         let guest = account.tokenAccess == .guest
         tasks.spawn { [weak self, weak session] in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
-            let photo = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value
+            let photo = (try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value)?.uri
             guard let self, let session, self.session === session else {
                 return
             }

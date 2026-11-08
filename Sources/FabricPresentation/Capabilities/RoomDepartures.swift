@@ -153,12 +153,30 @@ nonisolated package enum StoredMemberNames {
     }
 
     /// The photo one of `user`'s current member events states (`avatar_url`, an `mxc:` URI), preferring a joined
-    /// membership; nil when none states one. The profile card shows it, as Slack's card shows the person's photo.
-    package static func avatar(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
-        guard case .interned(let nid) = try snapshot.lookup(user), let text = try snapshot.query(MemberAvatarQuery.byUser, nid).first else {
-            return nil
+    /// membership. The profile card and the person page show it, as Slack's show the person's photo.
+    package static func avatar(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredMemberPhoto {
+        guard case .interned(let nid) = try snapshot.lookup(user), let text = try snapshot.query(MemberAvatarQuery.byUser, nid).first,
+            let uri = try? MxcUri(text)
+        else {
+            return .noPhoto
         }
-        return try? MxcUri(text)
+        return .photo(uri)
+    }
+}
+
+/// What the stored member events say of a user's photo.
+nonisolated package enum StoredMemberPhoto: Sendable, Equatable {
+    /// This photo.
+    case photo(MxcUri)
+    /// No stored member event states one.
+    case noPhoto
+
+    /// The photo, if any.
+    package var uri: MxcUri? {
+        if case .photo(let uri) = self {
+            return uri
+        }
+        return nil
     }
 }
 

@@ -153,7 +153,6 @@ struct SearchWindowTests {
         await open.close()
 
         // Assert
-        // The rooms have no join rule, so they are private: the padlock (an attachment) leads the name, never "#".
         #expect(scoped.0 == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
         #expect(scoped.1 == "Room 0")
         #expect(label?.contains("Room 1") == true)

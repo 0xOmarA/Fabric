@@ -101,6 +101,14 @@ struct SearchSurfaceTests {
         #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
     }
 
+    /// The text of `string` with each attachment written as "[lock]".
+    static func drawn(_ string: NSAttributedString?) -> String {
+        guard let string, let attributed = try? AttributedString(string, including: \.appKit) else {
+            return ""
+        }
+        return attributed.runs.map { run in run.appKit.attachment == nil ? String(attributed[run.range].characters) : "[lock]" }.joined()
+    }
+
     /// A private room is never written with "#" in search, as the sidebar and the composer name it: the scoped field's
     /// placeholder and trailing label, the results' scope segment and a thread's context line each draw the padlock
     /// straight before "Design Review"; a public room keeps "#design-review".
@@ -113,24 +121,17 @@ struct SearchSurfaceTests {
         let thread = SearchMessageCard(
             hit: Self.hit("$t", "Q3 plans"), context: .thread(roomName: "Design Review", mark: .privateRoom), sender: sender, time: "9:52 AM",
             onServer: false, marks: [])
-        /// The text of `string` with each attachment written as "[lock]".
-        func drawn(_ string: NSAttributedString?) -> String {
-            guard let string, let attributed = try? AttributedString(string, including: \.appKit) else {
-                return ""
-            }
-            return attributed.runs.map { run in run.appKit.attachment == nil ? String(attributed[run.range].characters) : "[lock]" }.joined()
-        }
 
         // Act
         controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
-        let placeholder = drawn(controller.field.placeholderAttributedString)
+        let placeholder = Self.drawn(controller.field.placeholderAttributedString)
         Self.type("glass", into: controller)
-        let label = drawn(controller.scopeLabel.attributedStringValue)
+        let label = Self.drawn(controller.scopeLabel.attributedStringValue)
         header.showScope(conversation: SearchScopeName(name: "Design Review", glyph: .lock), scoped: true)
         let segment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1)?.accessibilityDescription)
         header.showScope(conversation: SearchScopeName(name: "design-review", glyph: .number), scoped: true)
         let publicSegment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1))
-        let context = drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
+        let context = Self.drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
         window.close()
 
         // Assert
