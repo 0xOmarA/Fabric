@@ -27,6 +27,7 @@ import UniformTypeIdentifiers
 /// 4. The 2026 gallery's search: a query with nothing found, against Fabric's results for the same query.
 /// 5. `channel-header/043`: a private channel's details on their Settings tab (2x), against the details sheet's Settings
 ///    tab of a private room of the same name, at 580 by 640 pt.
+/// 6. `people/023`: Slack's profile card of a member, against Fabric's profile card of a person of the same name.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PeopleReplicaRenders {
@@ -74,6 +75,28 @@ struct PeopleReplicaRenders {
 
         // Assert
         #expect(run.value.tabs.contains(.settings))
+        #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+    }
+
+    /// The profile card a click on a person opens against Slack's hover card (`people/023`).
+    @Test func profileCardAgainstSlacksProfileCard() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "people-replica")
+        let capture = PeopleCapture.profileCard
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let world = ReplicaWorld(scene: scene, ownName: "Carmen Vega")
+            try await world.signIn()
+            try await world.at(CorpusTime.monday(hour: 11, minute: 23))
+            let zoe = try await world.person("zoe", "Zoe Maxwell")
+            let room = try await world.ownRoom("channel")
+            try await PeopleReplica.join(zoe, room, in: scene)
+            try await world.settle()
+            return try await PeopleReplica.renderCard(capture, of: zoe.account.userId, showing: room, in: scene, into: folder)
+        }
+
+        // Assert
         #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
     }
 
@@ -170,6 +193,10 @@ struct PeopleCapture {
     static let settingsTab = PeopleCapture(
         state: "slack-043-settings", reference: "channel-header/043-channel-details-settings-tab-private-light.png",
         crop: CGRect(x: 0, y: 0, width: 1152, height: 1280), size: DesignSize(width: 580, height: 640))
+    /// `people/023`, the hover card at 2x cropped out of the transcript.
+    static let profileCard = PeopleCapture(
+        state: "slack-023-profile-card", reference: "people/023-profile-card-other-member-hover-card-light.jpg",
+        crop: CGRect(x: 106, y: 418, width: 766, height: 556), size: DesignSize(width: 382, height: 278))
     /// `channel-header/041`, the modal at about 1.17x inside a window.
     static let membersTab = PeopleCapture(
         state: "slack-041-members", reference: "channel-header/041-channel-details-members-tab-light.png",
@@ -324,6 +351,49 @@ enum PeopleReplica {
         }
         try PeopleReplica.sideBySide(capture, render: outputs[0])
         return PeopleReplicaRun(outputs: outputs, resultsOpen: search.isOpen)
+    }
+
+    /// Opens the profile card of `user` over `room` as a click does, then draws the card of the same person with the
+    /// capture's status and local time (the presence and time zone the runtime would hold, which the replica's server
+    /// does not send), in a window of the capture's size; renders it light and dark, and writes the side-by-side.
+    static func renderCard(_ capture: PeopleCapture, of user: UserId, showing room: RoomId, in scene: DesignScene, into folder: RenderRunFolder)
+        async throws -> PeopleReplicaRun
+    {
+        let window = try window(of: scene)
+        guard let session = window.session else {
+            throw CorpusFailure.world("no session")
+        }
+        await scene.show(room, in: session)
+        await scene.operate("people.card") { window.showProfileCard(of: user, in: session, at: CGPoint(x: 300, y: 300)) }
+        try await scene.settle("the profile card") { window.details.card != nil }
+        let opened = try #require(window.details.card).content
+        let card = ProfileCardController(
+            content: ProfileCardContent(
+                name: opened.name, userID: opened.userID, avatar: opened.avatar, isVerified: false, presence: .online,
+                status: "In a meeting \u{2022} Google Calendar", localTime: "11:23 PM", offersMessage: opened.offersMessage)
+        ) { _ in }
+        // A titled window with no visible title, as the details sheet's, which the renderer can mark.
+        let cardWindow = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: capture.size.width, height: capture.size.height), styleMask: [.titled, .fullSizeContentView],
+            backing: .buffered, defer: true)
+        await scene.operate("people.cardWindow") {
+            cardWindow.titleVisibility = .hidden
+            cardWindow.titlebarAppearsTransparent = true
+            cardWindow.isReleasedWhenClosed = false
+            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                cardWindow.standardWindowButton(button)?.isHidden = true
+            }
+            cardWindow.contentViewController = card
+            cardWindow.setContentSize(NSSize(width: capture.size.width, height: capture.size.height))
+            cardWindow.layoutIfNeeded()
+        }
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            let key = try RenderKey(surface: "people-replica", state: capture.state, appearance: appearance, size: capture.size)
+            outputs.append(try await scene.render(RenderRequest(key: key), of: cardWindow, into: folder))
+        }
+        try PeopleReplica.sideBySide(capture, render: outputs[0])
+        return PeopleReplicaRun(outputs: outputs)
     }
 
     /// Sizes the main window to `size`.

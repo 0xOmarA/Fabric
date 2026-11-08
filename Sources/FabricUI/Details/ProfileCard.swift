@@ -48,7 +48,7 @@ nonisolated package enum ProfileCardCommand: Sendable, Hashable {
 
 /// Slack's profile card (`people/023`), measured at 2x: 382 pt wide with 18 pt padding; an 86 pt photo, radius 8,
 /// leading; the name in 18 pt Black with the presence dot after it and the user ID in 15 pt `metaText` under it, 14 pt
-/// after the photo; a hairline across under the photo 20 pt down; the status and the Local Time line in 15 pt, 36 pt
+/// after the photo; a hairline across under the photo 20 pt down; the status and the Local Time line in 18 pt, 36 pt
 /// apart; then Message and View Profile as two equal 32 pt outlined buttons 10 pt apart. Return presses Message where it
 /// shows, else View Profile; Escape closes the popover that holds the card.
 ///
@@ -120,7 +120,7 @@ package final class ProfileCardController: NSViewController {
 }
 
 /// An outlined button of the profile card: 32 pt tall, radius 4, a 1 pt `controlEdge` on `cardBackground`, an optional
-/// 16 pt symbol and the title in 15 pt Bold, centred.
+/// 18 pt symbol and the title in 15 pt Bold, centred.
 package final class ProfileCardButton: NSButton {
     /// What it asks.
     package let command: ProfileCardCommand
@@ -142,7 +142,7 @@ package final class ProfileCardButton: NSButton {
         layer?.cornerRadius = 4
         layer?.cornerCurve = .continuous
         layer?.addSublayer(edge)
-        glyph.image = symbol.map { FabricSymbol.image(SymbolUse($0, 16)) } ?? nil
+        glyph.image = symbol.map { FabricSymbol.image(SymbolUse($0, 18)) } ?? nil
         glyph.isHidden = symbol == nil
         addSubview(glyph)
         addSubview(words)
@@ -159,10 +159,10 @@ package final class ProfileCardButton: NSButton {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
         words.sizeToFit()
-        let glyphWidth: CGFloat = glyph.isHidden ? 0 : 18 + 6
+        let glyphWidth: CGFloat = glyph.isHidden ? 0 : 20 + 6
         var x = ((bounds.width - glyphWidth - words.frame.width) / 2).rounded()
         if !glyph.isHidden {
-            glyph.frame = CGRect(x: x, y: (bounds.height - 18) / 2, width: 18, height: 18)
+            glyph.frame = CGRect(x: x, y: (bounds.height - 20) / 2, width: 20, height: 20)
             x = glyph.frame.maxX + 6
         }
         words.frame = CGRect(x: x, y: ((bounds.height - words.frame.height) / 2).rounded(), width: words.frame.width, height: words.frame.height)
@@ -209,14 +209,14 @@ final class ProfileCardView: NSView {
         self.buttons = buttons
         userID = detailsLabel(content.userID, font: DetailsType.row)
         userID.lineBreakMode = .byTruncatingMiddle
-        status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: DetailsType.row) }
+        status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont) }
         status?.toolTip = content.status
-        localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: DetailsType.row) }
+        localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont) }
         super.init(frame: CGRect(x: 0, y: 0, width: ProfileCardController.width, height: 200))
         wantsLayer = true
         layer?.addSublayer(hairline)
         photo.show(content.avatar)
-        clock.image = FabricSymbol.image(SymbolUse(.clock, 15))
+        clock.image = FabricSymbol.image(SymbolUse(.clock, 19))
         clock.isHidden = localTime == nil
         for view in [photo, name, userID, status, localTime, clock] as [NSView?] {
             if let view {
@@ -231,6 +231,11 @@ final class ProfileCardView: NSView {
     /// Bodies are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The status and Local Time lines' type: 18 pt, as Slack's card sets them.
+    private static var lineFont: NSFont {
+        FabricFont.font(size: 18, weight: .regular, design: .standard)
     }
 
     /// Top-left coordinates.
@@ -270,16 +275,16 @@ final class ProfileCardView: NSView {
         let textWidth = max(width - padding - textX, 40)
         name.attributedStringValue = nameString(in: appearance)
         name.sizeToFit()
-        name.frame = CGRect(x: textX, y: padding + 2, width: min(name.frame.width, textWidth), height: name.frame.height)
+        name.frame = CGRect(x: textX, y: padding + 7, width: min(name.frame.width, textWidth), height: name.frame.height)
         userID.sizeToFit()
-        userID.frame = CGRect(x: textX, y: name.frame.maxY + 6, width: min(userID.frame.width, textWidth), height: userID.frame.height)
+        userID.frame = CGRect(x: textX, y: name.frame.maxY + 9, width: min(userID.frame.width, textWidth), height: userID.frame.height)
         var lineY = hairlineY + 23
         for line in lines {
             line.sizeToFit()
-            let leading = line === localTime ? padding + 24 : padding
+            let leading = line === localTime ? padding + 34 : padding
             line.frame = CGRect(x: leading, y: (lineY + (22 - line.frame.height) / 2).rounded(), width: min(line.frame.width, width - padding - leading), height: line.frame.height)
             if line === localTime {
-                clock.frame = CGRect(x: padding, y: lineY + 2, width: 18, height: 18)
+                clock.frame = CGRect(x: padding, y: lineY, width: 22, height: 22)
             }
             lineY += 36
         }
