@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricE2EE
 import FabricRichText
 import FabricSync
 import FabricUI
@@ -66,6 +67,25 @@ struct MessageActionsTests {
         #expect(!relatedCells.cells.contains(.replyInThread))
         #expect(removedCells.cells.isEmpty)
         #expect(markerCells.cells.isEmpty)
+    }
+
+    /// A message waiting for its keys and an undecryptable one offer no React in their menu, so their bar holds no emoji
+    /// and no Add Reaction, only More; every cell the bar shows is an action the row's menu offers.
+    @Test func hoverBarOffersNoReactionWhereTheMenuOffersNone() throws {
+        // Arrange
+        let waiting = TimelineItem(id: .item(.event(Self.message)), content: .awaitingDecryption(try Self.header()))
+        let undecryptable = TimelineItem(id: .item(.event(Self.message)), content: .undecryptable(try Self.header(), .keyNotYetReceived))
+        let context = Self.context()
+
+        // Act
+        let waitingCells = HoverBarCells.cells(for: waiting, context: context, recents: ["🎉"])
+        let undecryptableCells = HoverBarCells.cells(for: undecryptable, context: context, recents: ["🎉"])
+        let menu = TimelineRowAction.available(for: undecryptable, capabilities: context.capabilities, room: context.room, thread: context.thread)
+
+        // Assert
+        #expect(!menu.contains(.react))
+        #expect(waitingCells.cells == [.more])
+        #expect(undecryptableCells.cells == [.more])
     }
 
     /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups and
@@ -176,6 +196,44 @@ struct MessageActionsTests {
         #expect(shownWords.line == "hello")
         #expect(shownWords.context.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } == "replied to Alice")
         #expect(shownWords.style == .plain)
+    }
+
+    /// A quote of someone the account blocked names no one, says only that its sender is blocked and leads nowhere; a
+    /// quote of anyone else leads to its original.
+    @Test func quoteOfABlockedSenderNamesNoOneAndLeadsNowhere() throws {
+        // Arrange
+        let blocked = ReplyQuote(event: Self.root, target: .blocked)
+        let shown = ReplyQuote(event: Self.root, target: .shown(Self.row(try Self.header(Self.root)).content))
+
+        // Act
+        let blockedWords = ReplyQuoteText.of(blocked, context: Self.context())
+        let shownWords = ReplyQuoteText.of(shown, context: Self.context())
+
+        // Assert
+        #expect(blockedWords.name == nil)
+        #expect(blockedWords.context == "replied to a message")
+        #expect(blockedWords.line == "Message from someone you blocked")
+        #expect(blockedWords.style == .state)
+        #expect(!blockedWords.opensOriginal)
+        #expect(shownWords.opensOriginal)
+    }
+
+    /// Before the thread window's first read the card shows the root it was opened from; once read, the window's own
+    /// root, which follows the store, or none when the store does not hold it.
+    @Test func threadCardShowsTheWindowsRootOnceRead() throws {
+        // Arrange
+        let opening = Self.row(try Self.header(Self.root))
+        let live = Self.row(try Self.header(Self.root, reactions: [ReactionItem(key: "👍", count: 1, own: .none)]))
+
+        // Act
+        let beforeRead = ThreadCardRows.root(.notRead, opening: opening)
+        let afterRead = ThreadCardRows.root(.read(live), opening: opening)
+        let notHeld = ThreadCardRows.root(.read(nil), opening: opening)
+
+        // Assert
+        #expect(beforeRead == opening)
+        #expect(afterRead == live)
+        #expect(notHeld == nil)
     }
 
     /// The thread card shows the root it was opened from first while the thread's rows do not hold it, and never twice.

@@ -84,8 +84,9 @@ struct ThreadRepliersTests {
             Self.reply("$r1", from: PresentationStore.bob, at: 1_700_000_060_000),
         ])
         try await store.sync([Self.reply("$stale", from: Self.carol, at: 1_700_000_120_000, in: Self.elsewhere)])
+        let stale = try EventId("$stale")
         try await store.write { txn throws(StoreFailure) in
-            guard case .interned(let reference) = try txn.lookup(try EventId("$stale")) else {
+            guard case .interned(let reference) = try txn.lookup(stale) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the stale reply is not interned"))
             }
             try txn.execute(StaleRelationWrite.revalidate, reference.nid, effect: .bookkeeping)
