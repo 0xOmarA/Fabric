@@ -18,7 +18,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case messageNotice
     /// messageTime: 12 regular, monospaced digits, one line ([C40]; [SM31]).
     case messageTime
-    /// gutterTime: 10.5 regular, monospaced digits, one line ([C40]).
+    /// gutterTime: 12 regular, monospaced digits, one line ([C40]; Slack's gutter time, `messages/013`).
     case gutterTime
     /// editedMark ("(edited)"): 12 regular, one line ([C61]).
     case editedMark
@@ -308,7 +308,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
         case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
-        case .gutterTime: TextStyle(10.5, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
+        case .gutterTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .editedMark: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyContext: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
