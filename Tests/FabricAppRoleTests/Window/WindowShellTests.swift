@@ -152,7 +152,8 @@ struct WindowShellTests {
 
     /// Nothing is drawn at a divider: the split view's pixels just after the list pane's divider and the cards' divider
     /// are clear in light and dark, so the field shows in the gutters (3.3.3's `dividersAreInvisibleAndDraggable`, its
-    /// render half). The system's sidebar glass around the list pane would otherwise draw a 1 pt edge there.
+    /// render half), read at each divider's first pixel of gutter. The system's sidebar glass around the list pane would
+    /// otherwise draw a 1 pt edge there.
     @Test func dividersDrawNothing() throws {
         // Arrange
         let scene = try AppScene()
@@ -172,7 +173,6 @@ struct WindowShellTests {
             let rep = try #require(splitView.bitmapImageRepForCachingDisplay(in: splitView.bounds))
             splitView.cacheDisplay(in: splitView.bounds, to: rep)
             let scale = CGFloat(rep.pixelsWide) / splitView.bounds.width
-            // The pixel just after each divider: the gutter's first, in front of the card's 4 or 8 pt inset.
             for x in dividers {
                 alphas.append(rep.colorAt(x: Int((x + 0.25) * scale), y: rep.pixelsHigh / 2)?.alphaComponent ?? 1)
             }
@@ -326,6 +326,30 @@ struct WindowShellTests {
         #expect(composer.view.frame.maxY == card.height)
         #expect(side.body.view.frame.minY == 78)
         #expect(side.body.view.frame.maxY == composer.view.frame.minY)
+        #expect(controller.split.isRightCardShown == false)
+    }
+
+    /// Escape with focus inside the right card closes it: the cancel command sent from the card's body travels up
+    /// the responder chain to the card; sent from the conversation card, it leaves the right card open.
+    @Test func escapeClosesTheRightCardFromInsideIt() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let cancel = #selector(NSResponder.cancelOperation(_:))
+
+        // Act
+        _ = controller.conversationCard.view.tryToPerform(cancel, with: nil)
+        let openAfterConversationEscape = controller.split.isRightCardShown
+        let handled = controller.sideCard.body.view.tryToPerform(cancel, with: nil)
+
+        // Assert
+        #expect(openAfterConversationEscape)
+        #expect(handled)
         #expect(controller.split.isRightCardShown == false)
     }
 }
