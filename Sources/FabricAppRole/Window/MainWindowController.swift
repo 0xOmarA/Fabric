@@ -5,7 +5,8 @@ internal import FabricAPI
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
-package import FabricSync
+internal import FabricSync
+package import FabricAccount
 internal import FabricTextLayout
 package import FabricUI
 internal import os
@@ -78,8 +79,12 @@ package final class MainWindowController: NSWindowController {
     package let lockedSlots: LockedAccountSlots
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
-    /// The shown conversation's header facts, once read.
-    package internal(set) var headerFacts: StoredHeaderFacts?
+    /// The shown conversation's facts as last read (the header and the title change only once they are read).
+    package internal(set) var shownFacts: ShownConversationFacts?
+    /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19).
+    package var signedInAccounts: [RegisteredAccount] = []
+    /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
+    private var fullScreenObservation: NotificationObservation?
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// The timeline's text layout, restyled by the text size commands.
@@ -209,7 +214,16 @@ package final class MainWindowController: NSWindowController {
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
-        configureRail()
+        configureShell()
+        fullScreenObservation = NotificationObservation(
+            center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
+            delivery: .duringPost
+        ) { [weak self] in
+            guard let self, let window = self.window else {
+                return
+            }
+            self.shell.isFullScreen = window.styleMask.contains(.fullScreen)
+        }
         appearanceObservation = window.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] window, _ in
             MainActor.assumeIsolated {
                 let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -287,6 +301,9 @@ package final class MainWindowController: NSWindowController {
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
     package func show(session: AccountSession) {
         self.session = session
+        if case .hidden = toolbar.state {
+            toolbar.apply(.shown(call: .none))
+        }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -598,6 +615,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var fullAccountExplanations = 0
     /// Readings of the shown conversation's menu facts that changed what the menu shows.
     package var conversationReads = 0
+    /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
+    package var pinsRecorded = 0
     /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
     package var beeps = 0
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
