@@ -471,7 +471,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 }
             })
         if !resized.isEmpty {
-            table.noteHeightOfRows(withIndexesChanged: resized)
+            noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
         restoringSelection = .idle
@@ -531,7 +531,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         self.density = density
         previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth)
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
+        noteHeights(of: IndexSet(integersIn: 0..<rows.count))
         table.reloadData()
         restoreSelection()
         updateMentionsCapsule()
@@ -557,12 +557,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return before.lines(of: id) != previewLines.lines(of: id)
         })
         if !resized.isEmpty {
-            table.noteHeightOfRows(withIndexesChanged: resized)
+            noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
     }
 
-    /// The table rows whose count carries "@".
+    /// Tells the table `indexes` changed height, at once: a view-based table animates the change otherwise, so a header
+    /// that became the first would shrink over the rows already in place below it. Slack swaps its lists with no
+    /// animation.
+    private func noteHeights(of indexes: IndexSet) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            table.noteHeightOfRows(withIndexesChanged: indexes)
+        }
+    }
+
+    /// The table rows with an unread mention.
     private var mentionRows: [Int] {
         rows.indices.filter { index in
             guard let item = rows[index].item, case .highlight = item.badge else {

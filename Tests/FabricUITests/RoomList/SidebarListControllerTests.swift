@@ -488,6 +488,45 @@ struct SidebarListControllerTests {
         #expect(grown == 38)
     }
 
+    /// A header that becomes the first when the scope changes takes its new height at once, with no animation, as
+    /// Slack swaps its lists: Home lists Favourites above Rooms (38 pt with the gap above); in the space Rooms is first
+    /// and its row view is 28 pt the moment the rows change, the first room's row starting where it ends.
+    @Test func headerThatBecomesFirstTakesItsHeightAtOnceWhenTheScopeChanges() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), own = Self.id("own"), favourite = Self.id("favourite")
+        try await store.joinAll([
+            ListsRoom(room: own, name: "Own"), ListsRoom(room: favourite, name: "Favourite"), ListsRoom(room: club, name: "Club", kind: .space, children: [own]),
+        ])
+        try await store.syncRoomAccountData(favourite, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        let homeRooms = try #require(list.rows.firstIndex { $0.id == .header(.rooms) })
+        let before = list.table.rect(ofRow: homeRooms).height
+
+        // Act
+        window.model.setFilter(.space(club))
+        var after: (header: NSRect?, expected: NSRect, room: NSRect?)?
+        await window.frames.run {
+            guard list.rows.first?.id == .header(.rooms), list.rows.count >= 2 else {
+                return false
+            }
+            window.window.layoutIfNeeded()
+            after = (list.table.rowView(atRow: 0, makeIfNecessary: false)?.frame, list.table.rect(ofRow: 0), list.table.rowView(atRow: 1, makeIfNecessary: false)?.frame)
+            return true
+        }
+        window.close()
+        await store.release()
+
+        // Assert
+        let changed = try #require(after)
+        #expect(before == 38)
+        #expect(changed.expected.height == 28)
+        #expect(changed.header == changed.expected)
+        #expect(changed.room?.minY == changed.expected.maxY)
+    }
+
     /// `color` as `0xRRGGBB` in `appearance`.
     static func hex(_ color: NSColor?, in appearance: NSAppearance) -> UInt32? {
         var value: UInt32?
