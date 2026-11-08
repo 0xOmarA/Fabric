@@ -42,6 +42,9 @@ package final class SearchModel: Observable {
     private var storedState = SearchState.idle
     /// Answers that arrived for an older query and were not shown.
     private var storedDiscarded = 0
+    /// Whether the server answered a search as not searching (`ServerSearchFailure.unrecognized`): the offer stays gone
+    /// for this model's account until Fabric relaunches (DESIGN.md 3.6.4).
+    private var serverUnsupported = false
 
     /// A search over `session`, searching older history through `server`.
     package init(session: any SearchQuerying, server: SearchServerSide) {
@@ -97,7 +100,7 @@ package final class SearchModel: Observable {
         switch shown.server {
         case .offered, .more: retrying = false
         case .failed: retrying = true
-        case .notOffered, .searching, .finished: return
+        case .notOffered, .searching, .finished, .unsupported: return
         }
         let query = shown.query
         let existing = serverRun.flatMap { $0.sequence == query.sequence ? $0.pager : nil }
@@ -205,6 +208,10 @@ package final class SearchModel: Observable {
         case .ended(let pager):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
             setState(.results(shown.replacing(server: .finished)))
+        case .failed(let pager, .unrecognized):
+            serverRun = ServerRun(sequence: query.sequence, pager: pager)
+            serverUnsupported = true
+            setState(.results(shown.replacing(server: .unsupported)))
         case .failed(let pager, let failure):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
             setState(.results(shown.replacing(server: .failed(failure))))
@@ -221,7 +228,7 @@ package final class SearchModel: Observable {
         guard case .available = server, !page.serverRooms.isEmpty else {
             return .notOffered
         }
-        return .offered
+        return serverUnsupported ? .unsupported : .offered
     }
 
     /// Replaces the state.
@@ -298,7 +305,7 @@ package struct SearchResults {
 }
 
 /// Where "search older messages on the server" stands for the shown query (DC 14.9, SEARCH-08/10).
-package enum ServerSearchProgress: Sendable, Equatable {
+nonisolated package enum ServerSearchProgress: Sendable, Equatable {
     /// Every searched room's stored history reaches its start, or the view has no server side: nothing to offer.
     case notOffered
     /// Offered and not asked yet.
@@ -311,6 +318,9 @@ package enum ServerSearchProgress: Sendable, Equatable {
     case finished
     /// The last page failed; shown once; asking again retries it.
     case failed(ServerSearchFailure)
+    /// The server answered that it does not search (`M_UNRECOGNIZED`): no row, and the footnote says so, until Fabric
+    /// relaunches.
+    case unsupported
 }
 
 /// Whether a search view can search the server (an account's search pane can; a view without an owner path cannot).
