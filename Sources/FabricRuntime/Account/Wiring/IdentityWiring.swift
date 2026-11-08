@@ -170,14 +170,18 @@ package final class GateCustody: SendCustody {
 
 /// The conformance FabricRuntime gives `SecretStorageEditing` (EI 5.2 D8; reference code of W8.2): DC's
 /// `SharedDocumentEditor` for the requests and `SharedDocumentMerge` over DC's secret-storage patches for the rules
-/// (DC 13.3), so EI's patches are merged exactly as DC writes them.
+/// (DC 13.3), so EI's patches are merged exactly as DC writes them. A `m.key_backup` write also carries this device's
+/// mark (`KeyBackupWriterMark`), so the settings can tell this Mac's `enabled: false` from another device's.
 package struct SharedDocumentSecretEditor: SecretStorageEditing {
     /// DC's editor of the account's documents.
     private let editor: SharedDocumentEditor
+    /// This device, which the `m.key_backup` mark names.
+    private let device: DeviceId
 
-    /// An editor over `editor`.
-    package init(editor: SharedDocumentEditor) {
+    /// An editor over `editor` for `device`.
+    package init(editor: SharedDocumentEditor, device: DeviceId) {
         self.editor = editor
+        self.device = device
     }
 
     /// `GET` the document; 404 is `.absent`.
@@ -197,7 +201,11 @@ package struct SharedDocumentSecretEditor: SecretStorageEditing {
             return .preconditionFailed
         }
         switch SharedDocumentMerge.merge(edit, onto: Self.document(latest), policy: .waitForUser) {
-        case .write(.content(let content)): return .write(DocumentWrite(content: content))
+        case .write(.content(let content)):
+            guard case .keyBackup(let preference) = patch else {
+                return .write(DocumentWrite(content: content))
+            }
+            return .write(DocumentWrite(content: KeyBackupWriterMark.marking(content, preference, by: device)))
         case .alreadyApplied: return .alreadyApplied
         case .needsAttention: return .needsAttention
         case .preconditionFailed, .write(.pushRule), .write(.tag): return .preconditionFailed

@@ -25,12 +25,12 @@ struct RoomListAvatarTests {
         let window = RoomListWindow(store: store)
         await window.run { window.shownRooms == [sky, plain] && window.scheduler.state == .paused }
 
-        try #require(window.list.table.numberOfRows == 2, "both rows must be in the table before a row view is read")
+        try #require(window.list.shownRooms.count == 2, "both rows must be in the table before a row view is read")
 
         // Act
         window.avatars.deliverToAll(try Self.image())
-        let skyRow = Self.row(0, of: window)
-        let plainRow = Self.row(1, of: window)
+        let skyRow = Self.row(of: sky, in: window)
+        let plainRow = Self.row(of: plain, in: window)
 
         // Assert
         #expect(window.avatars.asked == [try MxcUri("mxc://example.org/sky-picture")])
@@ -40,11 +40,11 @@ struct RoomListAvatarTests {
         await store.release()
     }
 
-    /// The loaded row view at `index`, or `nil` when the table has no such row: AppKit raises an exception that ends
+    /// The loaded row view of `room`, or `nil` when the table has no row for it: AppKit raises an exception that ends
     /// the process for a row index outside the table, so a test whose table never filled fails instead of aborting
     /// the run.
-    static func row(_ index: Int, of window: RoomListWindow) -> RoomListRowView? {
-        guard index < window.list.table.numberOfRows else {
+    static func row(of room: RoomId, in window: RoomListWindow) -> RoomListRowView? {
+        guard let index = window.list.row(of: room), index < window.list.table.numberOfRows else {
             return nil
         }
         return window.list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView

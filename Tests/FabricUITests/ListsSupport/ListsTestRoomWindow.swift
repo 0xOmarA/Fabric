@@ -52,7 +52,7 @@ final class RoomListWindow {
         scheduler = FrameScheduler(source: frames)
         var opened: (RoomId, OpenOrigin) -> Void = { _, _ in }
         let environment = RoomListEnvironment(
-            scheduler: scheduler, clock: clock, poster: poster, locale: Locale(identifier: "en_US_POSIX"), density: .comfortable,
+            scheduler: scheduler, clock: clock, poster: poster, locale: Locale(identifier: "en_US_POSIX"), density: .standard,
             avatars: avatars, open: { room, origin in opened(room, origin) })
         list = RoomListViewController(environment: environment)
         model = RoomListModel(

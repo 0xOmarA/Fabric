@@ -239,9 +239,10 @@ private final class ResetSheet {
             return nil
         }
         reset.request(email: address)
-        guard case .choosingPassword = await Self.waitingForTheUser(reset) else {
+        guard case .followingLink = await Self.waitingForTheUser(reset) else {
             return reset.state
         }
+        reset.continueAfterLink()
         reset.reset(newPassword: newPassword)
         return await Self.waitingForTheUser(reset)
     }
@@ -276,9 +277,10 @@ private final class ResetSheet {
             return nil
         }
         reset.request(email: address)
-        guard case .choosingPassword = await Self.waitingForTheUser(reset) else {
+        guard case .followingLink = await Self.waitingForTheUser(reset) else {
             return nil
         }
+        reset.continueAfterLink()
         reset.reset(newPassword: newPassword)
         guard case .choosingPassword(_, let notice) = await Self.waitingForTheUser(reset) else {
             return nil
@@ -301,7 +303,7 @@ private final class ResetSheet {
         await untilState(of: reset) { state in
             switch state {
             case .requesting, .submittingCode, .resetting: false
-            case .askingContact, .enteringCode, .choosingPassword, .changed: true
+            case .askingContact, .followingLink, .enteringCode, .choosingPassword, .changed: true
             }
         }
     }

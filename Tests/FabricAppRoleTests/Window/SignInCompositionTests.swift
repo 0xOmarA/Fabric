@@ -155,8 +155,9 @@ struct SignInCompositionTests {
         #expect(end == .quit)
     }
 
-    /// Creating an account on a legacy server whose registration probe finds registration open swaps the sign-in form
-    /// for the registration form with a Back button; Back returns to the server's sign-in methods and the sign-in form.
+    /// Creating an account on a legacy server whose registration probe finds registration open swaps the sign-in pages
+    /// for the Create Account page, whose footer leads with Back (the container shows no Back of its own); Back returns
+    /// to the server's sign-in methods and the sign-in pages.
     @Test func registrationFormReplacesTheSignInFormAndBackReturnsToIt() async throws {
         // Arrange
         let scene = try AppScene()
@@ -174,8 +175,9 @@ struct SignInCompositionTests {
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil || !Self.asksForRegistration(signIn.model.state) }
         let registrationForm = signIn.controller.form
-        let backShown = !signIn.controller.backButton.isHidden
-        signIn.controller.goBack(nil)
+        let page = try #require(registrationForm as? SetupRegistrationController)
+        let backShown = page.pageView.page.footer.leading?.action == .back && signIn.controller.backButton.isHidden
+        page.perform(.back)
         await scene.settle { signIn.registration == nil }
         let returned = signIn.model.state
         let backHidden = signIn.controller.backButton.isHidden
