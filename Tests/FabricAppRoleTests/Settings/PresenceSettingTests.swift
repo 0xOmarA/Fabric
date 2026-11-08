@@ -107,6 +107,39 @@ struct PresenceSettingTests {
         #expect(setting.statusMessage == "")
     }
 
+    /// A status set in another client (3.24.2): the server reports the account's own `status_msg`, which the Status
+    /// field shows although Fabric never sent it, and a later commit that leaves the outbox as it was does not hide it;
+    /// when the server reports another one, the field follows.
+    @Test func statusSetInAnotherClientShows() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let account = session.key
+        let user = session.userId
+        let feed = Self.feed(in: scene)
+        let reported = ReportedPresence()
+        reported.report(status: "On a train", for: user, at: scene.time.timeSource.continuousNow)
+        let reports = OwnPresenceReports(user: user, ephemeral: reported) {}
+        let presence = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
+
+        // Act
+        presence.startFollowing()
+        await scene.settle { presence.statistics.reads > 0 && presence.statusMessage != nil }
+        let first = presence.statusMessage
+        try await Self.commit(to: presence, of: account, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.acknowledge(OutboxRevision(0), in: &txn)
+        }
+        let afterCommit = presence.statusMessage
+        reported.report(status: "Back at my desk", for: user, at: scene.time.timeSource.continuousNow)
+        await scene.settle { presence.statusMessage == "Back at my desk" }
+        let followed = presence.statusMessage
+
+        // Assert
+        #expect(first == "On a train")
+        #expect(afterCommit == "On a train")
+        #expect(followed == "Back at my desk")
+    }
+
     /// The store holds `offline`; the user turns presence on and off again before the owner imports either. A commit
     /// that leaves the row at offline must not end what the setting keeps: when the owner then imports the "on"
     /// command, the checkbox still reads off, and after the "off" one the stored choice shows.
@@ -254,5 +287,35 @@ private final class PresenceInbox: CommandSubmitter {
             Issue.record("a command that is not a presence choice: \(command.kind)")
         }
         return CommandReceipt(id: command.id, placement: .alreadyPresent)
+    }
+}
+
+/// The server's presence reports a test sets by hand, waking its observers as the account's relay does.
+private final class ReportedPresence: EphemeralReading {
+    /// The maps.
+    private let maps = Mutex(EphemeralMaps())
+    /// The observers.
+    private let wakes = EphemeralWakes()
+
+    /// The maps now.
+    func snapshot() -> EphemeralMaps {
+        maps.withLock { $0 }
+    }
+
+    /// A stream of the caller's own.
+    func changes() -> TrackedStream<Void> {
+        wakes.subscribe()
+    }
+
+    /// Records a report of `user` online with `status`, received at `received`, as an `m.presence` from sync does, and
+    /// wakes the observers.
+    func report(status: String, for user: UserId, at received: ContinuousClock.Instant) {
+        maps.withLock { maps in
+            maps.presence[user] = PresenceReport(
+                state: "online", currentlyActive: true, lastActive: .notReported, statusMessage: status, displayName: nil, avatarURL: nil,
+                received: received)
+            maps.revision += 1
+        }
+        wakes.publish()
     }
 }

@@ -1,7 +1,7 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricWork
 internal import os
 
@@ -19,6 +19,11 @@ internal import os
 /// A saved status message is a command of its own that carries no presence: the owner keeps the presence the outbox
 /// holds when it imports it, and the inbox imports in the order the commands were recorded, so a status saved while
 /// the checkbox is being turned off never turns presence back on, whatever the store held when the status was saved.
+///
+/// The Status field shows the account's status as the server last reported it (`m.presence`'s `status_msg` for the
+/// account's own user, read once on demand when the setting starts following), so a status set in another client shows
+/// here; a status Fabric recorded shows from the outbox until the server reports another. Whichever of the two changed
+/// last wins; the server's first report wins over the outbox's first read.
 ///
 /// The setting's commands reach the inbox one at a time, in the order the user made them. Every imported command
 /// raises the outbox row's revision by one, so the setting knows the revision the row reaches once all of its
@@ -66,17 +71,28 @@ package final class PresenceSetting {
     private var turns: [TrackedResumer<Void, Never>] = []
     /// Counts for tests and diagnostics.
     package private(set) var statistics = PresenceSettingStatistics()
+    /// The account's own presence as the server reports it, when followed (a full account's).
+    private let reports: OwnPresenceReports?
+    /// The message the outbox held at its last read; nil before the first.
+    private var outboxMessage: String?
+    /// The message the server reported last for the account; nil before its first report.
+    private var reportedMessage: String?
+    /// The message shown while nothing the user set waits: whichever of the outbox's and the server's changed last.
+    private var latestMessage: String?
 
-    /// The setting of the account whose store `readers` and `feed` reach, submitting through `commands`.
-    package init(readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter) {
+    /// The setting of the account whose store `readers` and `feed` reach, submitting through `commands`, showing the
+    /// status the server reports in `reports` when given.
+    package init(readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, reports: OwnPresenceReports? = nil) {
         self.readers = readers
         self.feed = feed
         self.commands = commands
+        self.reports = reports
         tasks = ModelTasks(census: feed.census)
     }
 
     /// Reads the stored choice now and after every commit of the account's feed. It subscribes before the first read,
-    /// so a choice committed in between wakes it.
+    /// so a choice committed in between wakes it. With `reports`, it also follows the server's reports of the account's
+    /// own presence and asks the server for it once.
     package func startFollowing() {
         let subscription = feed.subscribeToEveryCommit()
         tasks.spawn { [weak self] in
@@ -86,6 +102,33 @@ package final class PresenceSetting {
                 await self?.read()
             }
         }
+        guard let reports else {
+            return
+        }
+        let changes = reports.ephemeral.changes()
+        tasks.spawn { [weak self] in
+            self?.takeReport()
+            for await _ in changes {
+                self?.takeReport()
+            }
+        }
+        tasks.spawn {
+            await reports.refresh()
+        }
+    }
+
+    /// Takes the server's latest report of the account's own status when it changed.
+    private func takeReport() {
+        guard let reports, let report = reports.ephemeral.snapshot().presence[reports.user] else {
+            return
+        }
+        let message = report.statusMessage ?? ""
+        guard message != reportedMessage else {
+            return
+        }
+        reportedMessage = message
+        latestMessage = message
+        applyStatus(pendingStatus ?? message)
     }
 
     /// Records the user's choice: shown online (`online`) or offline (`offline`). The choice holds from now on; one
@@ -189,7 +232,15 @@ package final class PresenceSetting {
                 pending = nil
                 pendingStatus = nil
             }
-            applyStatus(pendingStatus ?? message)
+            if message != outboxMessage {
+                /* The outbox's first read gives way to a report the server already made; a later change of the outbox
+                   (a status recorded here) is the newest. */
+                if outboxMessage != nil || latestMessage == nil {
+                    latestMessage = message
+                }
+                outboxMessage = message
+            }
+            applyStatus(pendingStatus ?? latestMessage ?? message)
             apply(pending ?? stored)
         } catch {
             Log.ui.error("the presence choice could not be read: \(String(describing: error), privacy: .public)")
@@ -223,6 +274,24 @@ package final class PresenceSetting {
         } catch {
             throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "\(SetPresenceCommand.kind) declares invalid payload versions")))
         }
+    }
+}
+
+/// The server's reports of an account's own presence that the Status field shows: the account's user, the reports
+/// (`m.presence` from sync and on-demand reads, the window's `AccountEphemeral`), and the on-demand read of it.
+package struct OwnPresenceReports: Sendable {
+    /// The account's own user.
+    package let user: UserId
+    /// The reports.
+    package let ephemeral: any EphemeralReading
+    /// Asks the server for the account's own presence once (`GET /presence/{userId}/status`).
+    package let refresh: @Sendable () async -> Void
+
+    /// Reports of `user` in `ephemeral`, refreshed by `refresh`.
+    package init(user: UserId, ephemeral: any EphemeralReading, refresh: @escaping @Sendable () async -> Void) {
+        self.user = user
+        self.ephemeral = ephemeral
+        self.refresh = refresh
     }
 }
 

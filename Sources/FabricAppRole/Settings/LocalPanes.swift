@@ -655,12 +655,12 @@ nonisolated package struct PasswordChangeRequest: Sendable, Equatable {
 /// Sign Out… and Remove Guest Account… once the person confirmed them in Settings (3.24.2, 3.22.11): only that
 /// confirmation constructs the consent the departure takes (BB 5.4).
 enum SettingsDeparture {
-    /// Signs `account` out of this Mac through the logout journal, or removes the guest `account` and leaves its
-    /// conversations; whether the departure started.
-    static func leave(_ account: AccountKey, guest: Bool, runtime: ProcessRuntime) async -> Bool {
-        guard !guest else {
+    /// Signs `account` out of this Mac through the logout journal, or removes the guest `account`, leaving its
+    /// conversations when the person kept "Leave conversations" checked; whether the departure started.
+    static func leave(_ account: AccountKey, as departure: LeaveKind, runtime: ProcessRuntime) async -> Bool {
+        if case .removeGuest(let leaveConversations) = departure {
             let consent = DestructiveConsent(confirming: .account(account))
-            switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: true) {
+            switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: leaveConversations) {
             case .removalStarted, .upgradeFinished:
                 return true
             case .unavailable, .notAGuest, .failed:

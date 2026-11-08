@@ -343,7 +343,8 @@ package final class AppComposition {
                     self.presentSignIn(process, in: window)
                 }
             },
-            leaveAccount: { account, guest in await SettingsDeparture.leave(account, guest: guest, runtime: process.runtime) },
+            leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
+            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
             accountFolder: { key in process.system.paths.account(key).directory })
         let tile: any DockTileShowing =
             switch parts.presentation {

@@ -43,14 +43,16 @@ struct SettingsOpenersCompositionTests {
     /// The window's parts with the registry's listing `listing`, and the given opener, sign-in, departure and folders.
     static func parts(
         _ parts: WindowProcessParts, listing: ScriptedAccounts, openSession: ((AccountKey) async -> AccountSession?)? = nil,
-        addAccount: (() -> Void)? = nil, leaveAccount: ((AccountKey, Bool) async -> Bool)? = nil, guestUpgrades: GuestUpgradeSlot? = nil,
+        addAccount: (() -> Void)? = nil, leaveAccount: ((AccountKey, LeaveKind) async -> Bool)? = nil,
+        guestRemoval: ((AccountKey) async -> GuestRemovalConfirmation)? = nil, guestUpgrades: GuestUpgradeSlot? = nil,
         accountFolder: ((AccountKey) -> URL?)? = nil
     ) -> WindowProcessParts {
         WindowProcessParts(
             bannerActions: parts.bannerActions, damagedFiles: parts.damagedFiles, drafts: parts.drafts, reauthentication: parts.reauthentication,
             devicePreferences: parts.devicePreferences, agentApps: parts.agentApps, accounts: { listing.rows },
             openSession: openSession ?? { _ in nil }, addAccount: addAccount ?? parts.addAccount, leaveAccount: leaveAccount ?? parts.leaveAccount,
-            departures: parts.departures, guestUpgrades: guestUpgrades ?? parts.guestUpgrades, accountFolder: accountFolder ?? parts.accountFolder)
+            guestRemoval: guestRemoval ?? parts.guestRemoval, departures: parts.departures, guestUpgrades: guestUpgrades ?? parts.guestUpgrades,
+            accountFolder: accountFolder ?? parts.accountFolder)
     }
 
     /// With Ben listed first, ⌘, (Settings on the last pane) from the window that shows the launch account opens
@@ -272,8 +274,8 @@ struct SettingsOpenersCompositionTests {
         // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
         let calls = SettingsCalls()
-        open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, guest in
-            calls.left.append(key.rawValue + (guest ? " guest" : ""))
+        open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, departure in
+            calls.left.append(key.rawValue + (departure == .signOut ? "" : " guest"))
             return true
         })
         let key = open.account.key
@@ -389,6 +391,7 @@ struct SettingsOpenersCompositionTests {
         form.perform(.createAccount)
         open.scene.prompts.confirmation = .cancelled
         form.perform(.signOut)
+        await open.commandsSettled()
         let asked = open.scene.prompts.confirmations.map(\.message)
         await open.close()
 
@@ -399,6 +402,54 @@ struct SettingsOpenersCompositionTests {
         #expect(facts.password == nil)
         #expect(presenter.shown == [key])
         #expect(asked == [AppCopy.removeGuestQuestion.message])
+    }
+
+    /// Remove Guest Account… on a signed-in guest asks with "Leave conversations", checked by default, and removes the
+    /// guest leaving its conversations or not as the box was left (ES 1.4.7); a guest whose upgrade is unresolved is
+    /// asked with the sentence that names the account it may already have and no box, and its removal leaves nothing;
+    /// while its upgrade still runs, nothing is asked.
+    @Test func removeGuestAccountOffersLeaveConversationsAndWordsAnInterruptedUpgrade() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false, access: .guest)
+        let calls = SettingsCalls()
+        let standing = GuestStandingScript()
+        open.window.processParts = Self.parts(
+            parts, listing: listing,
+            leaveAccount: { key, departure in
+                if case .removeGuest(let leave) = departure {
+                    calls.left.append(key.rawValue + (leave ? " leaving" : " staying"))
+                }
+                return true
+            },
+            guestRemoval: { _ in standing.next })
+        let key = open.account.key
+        let user = open.account.userId.rawValue
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        open.scene.prompts.confirmation = .confirmed
+
+        // Act
+        standing.next = .guest(leaveConversations: .offered)
+        open.window.askToLeave(key, guest: true)
+        await open.commandsSettled()
+        open.scene.prompts.optionAnswer = false
+        open.window.askToLeave(key, guest: true)
+        await open.commandsSettled()
+        standing.next = .interruptedUpgrade
+        open.window.askToLeave(key, guest: true)
+        await open.commandsSettled()
+        standing.next = .unavailable
+        open.window.askToLeave(key, guest: true)
+        await open.commandsSettled()
+        let asked = open.scene.prompts.confirmations
+        let options = open.scene.prompts.options
+        await open.close()
+
+        // Assert
+        let server = String(user.split(separator: ":", maxSplits: 1).last ?? "")
+        #expect(asked == [AppCopy.removeGuestQuestion, AppCopy.removeGuestQuestion, AppCopy.removeInterruptedGuestQuestion(user: user, server: server)])
+        #expect(options == [AppCopy.leaveConversationsOption, AppCopy.leaveConversationsOption])
+        #expect(AppCopy.leaveConversationsOption.isOn)
+        #expect(calls.left == [key.rawValue + " leaving", key.rawValue + " staying", key.rawValue + " staying"])
     }
 
     /// A name the server refuses to change returns the field to the stored name and says why under it, with Try Again
@@ -499,4 +550,11 @@ final class RecordingUpgrades: GuestUpgradePresenting {
     func presentUpgrade(of account: AccountKey) {
         shown.append(account)
     }
+}
+
+/// What the guest removal question reads next, as a test sets it.
+@MainActor
+private final class GuestStandingScript {
+    /// The answer.
+    var next = GuestRemovalConfirmation.guest(leaveConversations: .offered)
 }

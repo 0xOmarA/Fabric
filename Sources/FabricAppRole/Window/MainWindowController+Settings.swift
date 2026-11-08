@@ -61,7 +61,11 @@ extension MainWindowController {
         }
         let user = (signedInAccounts.first { $0.key == account }?.userId ?? settings?.model.accounts.first { $0.key == account }?.userId)?.rawValue ?? account.rawValue
         guard !guest else {
-            ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process)
+            let removal = process.guestRemoval
+            tasks.spawn { [weak self] in
+                let confirmation = await removal(account)
+                self?.askToRemoveGuest(account, confirmation: confirmation, user: user, process: process)
+            }
             return
         }
         let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
@@ -70,29 +74,67 @@ extension MainWindowController {
             if let readers {
                 risk = await SignOutRisk.read(from: readers)
             }
-            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, guest: false, user: user, process: process)
+            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, as: .signOut, user: user, process: process)
         }
     }
 
-    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac; the
-    /// account can be asked about again once the question is cancelled or the departure has run.
-    private func ask(_ question: Confirmation, toLeave account: AccountKey, guest: Bool, user: String, process: WindowProcessParts) {
+    /// Asks before removing the guest `account` as where it stands calls for (ES 1.4.7): a signed-in guest with the
+    /// "Leave conversations" checkbox, on by default; a guest whose upgrade is unresolved with the sentence that says how
+    /// to sign in to an account that may already exist, and no checkbox; nothing while its upgrade is still running
+    /// (Remove Guest Account… is disabled then).
+    private func askToRemoveGuest(_ account: AccountKey, confirmation: GuestRemovalConfirmation, user: String, process: WindowProcessParts) {
+        let server = user.firstIndex(of: ":").map { String(user[user.index(after: $0)...]) } ?? user
+        switch confirmation {
+        case .unavailable:
+            settings?.departing.remove(account)
+        case .guest:
+            let shown = settings
+            parts.prompts.confirm(AppCopy.removeGuestQuestion, option: AppCopy.leaveConversationsOption, on: shown?.window) { [weak self] answer, leave in
+                guard let self else {
+                    shown?.departing.remove(account)
+                    return
+                }
+                answered(answer, toLeave: account, as: .removeGuest(leaveConversations: leave), user: user, process: process, shown: shown)
+            }
+        case .interruptedUpgrade:
+            ask(AppCopy.removeInterruptedGuestQuestion(user: user, server: server), toLeave: account, as: .removeGuest(leaveConversations: false), user: user, process: process)
+        case .oldSession, .endedGuest, .notAGuest:
+            ask(AppCopy.removeGuestQuestion, toLeave: account, as: .removeGuest(leaveConversations: false), user: user, process: process)
+        }
+    }
+
+    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac as
+    /// `departure` says; the account can be asked about again once the question is cancelled or the departure has run.
+    private func ask(_ question: Confirmation, toLeave account: AccountKey, as departure: LeaveKind, user: String, process: WindowProcessParts) {
         let shown = settings
         parts.prompts.confirm(question, on: shown?.window) { [weak self] answer in
-            guard case .confirmed = answer, let self else {
+            guard let self else {
                 shown?.departing.remove(account)
                 return
             }
-            statistics.departuresConfirmed += 1
-            let leave = process.leaveAccount
-            tasks.spawn { [weak self] in
-                let left = await leave(account, guest)
-                shown?.departing.remove(account)
-                guard !left else {
-                    return
-                }
-                self?.parts.prompts.inform(guest ? AppCopy.removeGuestFailed : AppCopy.signOutFailed(user), on: self?.settings?.window)
+            answered(answer, toLeave: account, as: departure, user: user, process: process, shown: shown)
+        }
+    }
+
+    /// The person answered the departure question of `account`: once confirmed, the process takes it off this Mac.
+    private func answered(
+        _ answer: PromptAnswer, toLeave account: AccountKey, as departure: LeaveKind, user: String, process: WindowProcessParts,
+        shown: SettingsWindowController?
+    ) {
+        guard case .confirmed = answer else {
+            shown?.departing.remove(account)
+            return
+        }
+        statistics.departuresConfirmed += 1
+        let leave = process.leaveAccount
+        tasks.spawn { [weak self] in
+            let left = await leave(account, departure)
+            shown?.departing.remove(account)
+            guard !left else {
+                return
             }
+            let failed = if case .removeGuest = departure { AppCopy.removeGuestFailed } else { AppCopy.signOutFailed(user) }
+            self?.parts.prompts.inform(failed, on: self?.settings?.window)
         }
     }
 
@@ -219,6 +261,16 @@ extension MainWindowController {
 
 /// The process's parts the window's Settings and banners act through, handed over by the composition once the process
 /// is open.
+/// How Account Information's account-ending button takes an account off this Mac, once confirmed (Sign Out… or Remove
+/// Guest Account…).
+nonisolated package enum LeaveKind: Sendable, Equatable {
+    /// Sign Out…: the logout journal signs the account out of this Mac.
+    case signOut
+    /// Remove Guest Account…: the guest is removed, leaving its conversations first when the person kept "Leave
+    /// conversations" checked.
+    case removeGuest(leaveConversations: Bool)
+}
+
 package struct WindowProcessParts {
     /// The banners' fixes.
     package let bannerActions: any BannerActions
@@ -238,8 +290,11 @@ package struct WindowProcessParts {
     package let openSession: (AccountKey) async -> AccountSession?
     /// Opens the sign-in for another account (Settings' Add Account…).
     package let addAccount: () -> Void
-    /// Signs an account out of this Mac (a guest: removes it), once the user confirmed; whether the departure started.
-    package let leaveAccount: (AccountKey, Bool) async -> Bool
+    /// Takes an account off this Mac as the person confirmed it (signs it out, or removes the guest and leaves its
+    /// conversations when asked to); whether the departure started.
+    package let leaveAccount: (AccountKey, LeaveKind) async -> Bool
+    /// What a guest's removal question says and offers (ES 1.4.7).
+    package let guestRemoval: (AccountKey) async -> GuestRemovalConfirmation
     /// W14.13's departure consent, which Account Information's account-ending buttons open.
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet, which a guest's Account Information opens.
@@ -254,7 +309,9 @@ package struct WindowProcessParts {
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> [RegisteredAccount] = { [] },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
-        leaveAccount: @escaping (AccountKey, Bool) async -> Bool = { _, _ in false }, departures: AccountDepartureSlot = AccountDepartureSlot(),
+        leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
+        guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },
+        departures: AccountDepartureSlot = AccountDepartureSlot(),
         guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
     ) {
         self.bannerActions = bannerActions
@@ -267,6 +324,7 @@ package struct WindowProcessParts {
         self.openSession = openSession
         self.addAccount = addAccount
         self.leaveAccount = leaveAccount
+        self.guestRemoval = guestRemoval
         self.departures = departures
         self.guestUpgrades = guestUpgrades
         self.accountFolder = accountFolder

@@ -221,9 +221,20 @@ nonisolated package enum AppCopy {
         }
     }
 
-    /// The question before Remove Guest Account… (3.22.11).
+    /// The question before Remove Guest Account… (3.22.11, ES 1.4.7): Remove is destructive and Cancel the default.
     package static let removeGuestQuestion = Confirmation(
-        message: "Remove this guest account?", detail: "It can't be signed into again. Other people will see that you left.", confirmTitle: "Remove")
+        message: "Remove this guest account?", detail: "It can't be signed into again.", confirmTitle: "Remove", destructive: true)
+    /// The "Leave conversations" checkbox of a signed-in guest's removal, on by default (ES 1.4.7).
+    package static let leaveConversationsOption = ConfirmationOption(title: "Leave conversations", line: "Other people will see that you left.", isOn: true)
+
+    /// The question before removing a guest whose upgrade is unresolved (interrupted, or ended with its result unknown):
+    /// the account may already exist, so it says how to sign in to it; no checkbox (ES 1.4.7).
+    package static func removeInterruptedGuestQuestion(user: String, server: String) -> Confirmation {
+        Confirmation(
+            message: "Remove this guest account?",
+            detail: "If \(server) already created your account, you can still sign in as \(user) with the password you chose. Otherwise this guest account can't be signed into again.",
+            confirmTitle: "Remove", destructive: true)
+    }
     /// A sign-out that could not start.
     package static func signOutFailed(_ user: String) -> String {
         "Fabric couldn't sign out of \(user). Try again."
