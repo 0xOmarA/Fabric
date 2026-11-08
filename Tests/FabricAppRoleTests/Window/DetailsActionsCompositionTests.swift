@@ -414,8 +414,9 @@ struct DetailsActionsCompositionTests {
     /// the table never reports its rows removed.
     @Test func closingTheSheetReleasesTheMembersPhotos() async throws {
         // Arrange
+        let photo = "mxc://fabric.test/carol"
         let member =
-            #"{"event_id":"$carol-photo:fabric.test","type":"m.room.member","state_key":"@carol:fabric.test","sender":"@carol:fabric.test","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"Carol","avatar_url":"mxc://fabric.test/carol"}}"#
+            #"{"event_id":"$carol-photo:fabric.test","type":"m.room.member","state_key":"@carol:fabric.test","sender":"@carol:fabric.test","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"Carol","avatar_url":"\#(photo)"}}"#
         let sync = #"{"next_batch":"s1","rooms":{"join":{"!room0:fabric.test":{"state":{"events":[\#(member)]},"timeline":{"events":[],"limited":false}}}}}"#
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0]) { scene, _ in
             scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync)

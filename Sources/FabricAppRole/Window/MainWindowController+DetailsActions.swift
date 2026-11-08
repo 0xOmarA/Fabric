@@ -10,7 +10,6 @@ internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
 internal import FabricWork
-internal import Observation
 
 /// What the controls of the details do (DESIGN.md 3.13): each command of the sheet, the panel and the pages pushed over
 /// them, the person menus of the panel and the person page, and the pages themselves (Encryption, Shared Conversations,
@@ -81,9 +80,9 @@ extension MainWindowController {
             closeDetails()
             session.open(other, origin: .keyboard)
         case .showMore:
-            details.shared?.model.loadMore()
+            details.shared?.model?.loadMore()
         case .tryAgain:
-            details.shared?.model.load()
+            details.shared?.model?.load()
         case .browseConversations:
             closeDetails()
             presentSpaceExplorer(of: room)
@@ -411,8 +410,8 @@ extension MainWindowController {
 /// store's summaries and shown as the page's cards, rows kept in the order the model shows them.
 @MainActor
 final class SharedConversationsFeed {
-    /// The list.
-    let model: MutualRoomsModel
+    /// Follows the list.
+    private var follower: MutualRoomsFollower?
     /// The page, while pushed.
     private weak var page: DetailsCardsPageView?
     /// The account's store, which names the rows.
@@ -423,39 +422,28 @@ final class SharedConversationsFeed {
     private let tasks = ModelTasks()
     /// The names read so far.
     private var names: [RoomId: String] = [:]
+    /// The list last handed on.
+    private var list: MutualRoomsList?
 
     /// Shows `model`'s list in `page`, naming it from `readers`; asks for the first page now.
     init(model: MutualRoomsModel, page: DetailsCardsPageView, readers: ReaderPool, locale: Locale) {
-        self.model = model
         self.page = page
         self.readers = readers
         self.locale = locale
-        follow()
+        follower = MutualRoomsFollower(model: model) { [weak self] list in
+            self?.changed(list)
+        }
         model.load()
     }
 
-    /// The rows shown (tests and diagnostics).
-    var shownRooms: [RoomId] {
-        guard case .shown(let list) = model.state else {
-            return []
-        }
-        return list.rooms.map(\.room)
+    /// The list.
+    var model: MutualRoomsModel? {
+        follower?.model
     }
 
-    /// Shows the list now and again at its next change.
-    private func follow() {
-        let state = withObservationTracking {
-            model.state
-        } onChange: { [weak self] in
-            MainActor.assumeIsolated {
-                self?.tasks.spawn { [weak self] in
-                    self?.follow()
-                }
-            }
-        }
-        guard case .shown(let list) = state else {
-            return
-        }
+    /// The list changed: rows the store has not named yet are named first.
+    private func changed(_ list: MutualRoomsList) {
+        self.list = list
         let unnamed = list.rooms.map(\.room).filter { names[$0] == nil }
         guard unnamed.isEmpty else {
             name(unnamed)
@@ -464,7 +452,7 @@ final class SharedConversationsFeed {
         show(list)
     }
 
-    /// Reads the names of `rooms`, then shows the list.
+    /// Reads the names of `rooms`, then shows the latest list.
     private func name(_ rooms: [RoomId]) {
         let readers = readers
         let locale = locale
@@ -474,7 +462,7 @@ final class SharedConversationsFeed {
                 return
             }
             self.names.merge(named) { first, _ in first }
-            if case .shown(let list) = self.model.state {
+            if let list = self.list {
                 self.show(list)
             }
         }
