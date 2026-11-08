@@ -398,7 +398,7 @@ package struct PrefsSecureInput: View {
 
     /// The field.
     package var body: some View {
-        SecureField(label, text: $text).labelsHidden().textContentType(content).focused($focused).prefsField(focused: focused).accessibilityLabel(label)
+        SecureField(text: $text, prompt: Text(verbatim: "")) { Text(label) }.labelsHidden().textContentType(content).focused($focused).prefsField(focused: focused).accessibilityLabel(label)
     }
 }
 

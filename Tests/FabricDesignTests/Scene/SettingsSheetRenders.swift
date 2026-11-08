@@ -24,7 +24,7 @@ struct SettingsSheetRenders {
             password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false)
         let states: [(String, PasswordSheetState?)] = [
             ("change-password", nil),
-            ("change-password-weak", .editing(newPassword: AccountFormCopy.passwordNeeds(["Add a number and a symbol."]), other: nil)),
+            ("change-password-weak", .editing(newPassword: AccountFormCopy.passwordNeeds(["a number", "a symbol"]), other: nil)),
             ("change-password-changed", .changed),
         ]
         var written: [URL] = []
