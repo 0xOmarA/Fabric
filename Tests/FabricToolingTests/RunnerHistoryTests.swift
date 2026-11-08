@@ -205,8 +205,8 @@ struct RunnerHistoryTests {
         #expect(cost.flaky.first?.evidence.map(\.variant) == ["unit"])
     }
 
-    /// A repeated run (`--repeat-until fail`, as admission runs) whose second iteration of a test failed records each
-    /// iteration's outcome, so the one run is already a flip.
+    /// A repeated run (`--repeat-until fail`, as a person diagnosing a suspected flake may run one; no gate repeats a
+    /// test) whose second iteration of a test failed records each iteration's outcome, so the one run is already a flip.
     @Test func failureInOneIterationOfARepeatedRunIsAVerdict() async throws {
         // Arrange
         let history = try ScratchHistory.make()

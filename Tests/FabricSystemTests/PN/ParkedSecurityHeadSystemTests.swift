@@ -12,9 +12,11 @@ struct ParkedSecurityHeadSystemTests {
     /// BB-A26: the app submits `account.deleteDevices` for the user's other device, which parks on interactive
     /// authentication; the app quits and bob claims the device's one-time keys; the agent acquires after a reboot
     /// (another boot session): the identity gate confirms, an encrypted reply the agent sends reaches nio decrypted, and
-    /// a one-time-key upload completes, while the deletion stays parked. (The registration check of a `.mayPark` kind on an automatic lane, L13, is a lint and
-    /// unit check of W0.4; a system test cannot register kinds.)
-    @Test(.timeLimit(.minutes(5)))
+    /// a one-time-key upload completes, while the deletion stays parked. The app's `POST /delete_devices` is caught by
+    /// a proxy hold, so the test goes on once the deletion has asked the server and had its answer, with no poll and no
+    /// time limit. (The registration check of a `.mayPark` kind on an automatic lane, L13, is a lint and unit check of
+    /// W0.4; a system test cannot register kinds.)
+    @Test
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -24,15 +26,21 @@ struct ParkedSecurityHeadSystemTests {
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
             _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
+            let deletion = "bba26-delete-devices"
+            let deletionRule = try await scenario.proxy.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/delete_devices$", token: account.user.accessToken),
+                .hold(name: deletion, until: .release), times: 1)
+            let beforeDeletion = try await scenario.logMark()
             try await app.command(
                 "submit",
                 [
                     "account": .string(account.key.rawValue),
                     "raw": ["kind": "edge.deviceManagement", "payloadVersion": 1, "payload": ["action": "delete", "operation": ["devices": [.string(other.account.deviceID.rawValue)]]]],
                 ])
-            try await eventually("the deletion parks", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try await app.probe("intents", account: account.key).member("intents").elements().contains { (try? $0.decode(String.self, at: "kind")) == "account.deleteDevices" }
-            }
+            try await scenario.proxy.awaitPending(.holdsNamed(deletion), .atLeast(1))
+            _ = try await scenario.proxy.release(name: deletion)
+            try await scenario.proxy.removeRule(deletionRule)
+            _ = try await scenario.proxy.finishedLog(since: beforeDeletion) { $0.path == "/_matrix/client/v3/delete_devices" }
             try await app.quit()
             try await scenario.claimOneTimeKeys(of: account, as: bob.account, count: 60)
             let mark = try await scenario.logMark()

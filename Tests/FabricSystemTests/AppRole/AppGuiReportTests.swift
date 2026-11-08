@@ -264,12 +264,34 @@ struct BenchRun {
             bundle, root: seeded.root, keychainRun: seeded.keychainRun, report: report.file,
             arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)])
         defer { app.forceTerminate() }
-        let line = try await eventuallyFinds("the scenario writes its result", timeout: .seconds(600), interval: .milliseconds(50)) {
+        let line = try await Self.pollResult("the scenario writes its result", timeout: .seconds(600), interval: .milliseconds(50)) {
             try? JSONDocument.parse(Array(try Data(contentsOf: result))).root
         }
         let seconds = measuringCPU ? try Self.cpuSeconds(of: app.processIdentifier) : 0
-        try await eventually("the app quits after the scenario", timeout: .seconds(60), interval: .milliseconds(100)) { app.isTerminated }
+        try await Self.pollResult("the app quits after the scenario", timeout: .seconds(60), interval: .milliseconds(100)) {
+            app.isTerminated ? () : nil
+        }
         return CPUObservation(line: line, psSeconds: seconds)
+    }
+
+    /// Reads `produce` every `interval` on the continuous clock until it returns a value, failing with
+    /// `HarnessFailure.timedOut` naming `what` once `timeout` has passed: the wait for a scenario's result file, which
+    /// the report reads while the app still runs so that it can sample the app's CPU time before the app quits, and the
+    /// wait for the app's exit after it. The release report runs outside the runner's no-progress watchdog
+    /// (`scripts/test.sh report`), so both waits carry a deadline (`AppBundleRig.awaitExit` has none). The poll is this
+    /// report suite's own (private), so no test that gates can call it.
+    private static func pollResult<Value>(_ what: String, timeout: Duration, interval: Duration, _ produce: () throws -> Value?) async throws -> Value {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while true {
+            if let value = try produce() {
+                return value
+            }
+            guard clock.now < deadline else {
+                throw HarnessFailure.timedOut(what: what)
+            }
+            try await clock.sleep(for: interval)
+        }
     }
 
     /// The CPU time `ps -o time=` reports for `pid`, in seconds.
