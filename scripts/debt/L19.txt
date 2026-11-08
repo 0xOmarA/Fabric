@@ -8,9 +8,6 @@ Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#2  # I-HARNE
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#1  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#2  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/WithinDeadline.swift:within-deadline#1  # I-HARNESS: withinDeadline
-Tests/FabricDesignTests/Support/DesignScene.swift:eventually#1  # U-UI-GALLERY: eventually poll
-Tests/FabricDesignTests/Support/DesignScene.swift:eventually#2  # U-UI-GALLERY: eventually poll
-Tests/FabricDesignTests/Support/DesignSceneDoubles.swift:yield-loop#1  # U-UI-GALLERY: Task.yield loop
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline

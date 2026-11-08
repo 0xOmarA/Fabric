@@ -21,11 +21,12 @@ enum ViewSnapshotter {
     /// The records of every view of `window` and the index of its initial first responder.
     static func snapshot(of window: NSWindow) -> WindowSnapshot {
         guard let root = FrameView.of(window) else {
-            return WindowSnapshot(views: [], initialKeyView: nil)
+            return WindowSnapshot(views: [], initialKeyView: nil, indices: [:])
         }
         var walk = TreeWalk(windowHeight: root.bounds.height)
         walk.visit(root, parent: nil)
-        return WindowSnapshot(views: walk.records(resolvingKeyViews: true), initialKeyView: window.initialFirstResponder.flatMap(walk.index(of:)))
+        return WindowSnapshot(
+            views: walk.records(resolvingKeyViews: true), initialKeyView: window.initialFirstResponder.flatMap(walk.index(of:)), indices: walk.indices)
     }
 
     /// The records of `view` and its subviews, `view` first, with frames measured in `window`.
@@ -71,6 +72,13 @@ struct WindowSnapshot {
     let views: [SidecarView]
     /// The index of the window's initial first responder, when it names one in the tree.
     let initialKeyView: Int?
+    /// Each walked view's index.
+    let indices: [ObjectIdentifier: Int]
+
+    /// The index of `view` in the records, when it was walked.
+    func index(of view: NSView) -> Int? {
+        indices[ObjectIdentifier(view)]
+    }
 }
 
 /// One depth-first walk over a view tree.
@@ -81,20 +89,21 @@ private struct TreeWalk {
     /// The records so far, by index.
     private var collected: [Partial] = []
     /// Each visited view's index.
-    private var indices: [ObjectIdentifier: Int] = [:]
+    private(set) var indices: [ObjectIdentifier: Int] = [:]
 
     /// A walk over a window of `windowHeight` points.
     init(windowHeight: CGFloat) {
         self.windowHeight = windowHeight
     }
 
-    /// Records `view` and its subviews.
-    mutating func visit(_ view: NSView, parent: Int?) {
+    /// Records `view` and its subviews; `container` is the index of the nearest glass container around `view`.
+    mutating func visit(_ view: NSView, parent: Int?, container: Int? = nil) {
         let id = collected.count
         indices[ObjectIdentifier(view)] = id
-        collected.append(Partial(view: view, record: record(of: view, id: id, parent: parent)))
+        collected.append(Partial(view: view, record: record(of: view, id: id, parent: parent, container: container)))
+        let inner = view is NSGlassEffectContainerView ? id : container
         for subview in view.subviews {
-            visit(subview, parent: id)
+            visit(subview, parent: id, container: inner)
         }
     }
 
@@ -112,12 +121,12 @@ private struct TreeWalk {
                 id: record.id, parent: record.parent, className: record.className, origin: record.origin, identifier: record.identifier,
                 region: record.region, frame: record.frame, visibility: record.visibility, alpha: record.alpha, glass: record.glass,
                 colours: record.colours, textRuns: record.textRuns, symbols: record.symbols, accessibility: record.accessibility,
-                nextKeyView: next, control: record.control, bubble: record.bubble)
+                nextKeyView: next, control: record.control, bubble: record.bubble, glassFacts: record.glassFacts, layer: record.layer, row: record.row)
         }
     }
 
     /// The record of one view, its next key view still unresolved.
-    private func record(of view: NSView, id: Int, parent: Int?) -> SidecarView {
+    private func record(of view: NSView, id: Int, parent: Int?, container: Int?) -> SidecarView {
         let className = NSStringFromClass(type(of: view))
         let identifier = view.identifier?.rawValue
         return SidecarView(
@@ -126,7 +135,74 @@ private struct TreeWalk {
             frame: windowRect(of: view.bounds, in: view), visibility: view.isHidden ? .hidden : view.isHiddenOrHasHiddenAncestor ? .hiddenByAncestor : .shown,
             alpha: Double(view.alphaValue), glass: Self.glass(of: view), colours: colours(of: view), textRuns: textRuns(of: view),
             symbols: symbols(of: view), accessibility: Self.accessibility(of: view), nextKeyView: nil,
-            control: Self.control(of: view), bubble: nil)
+            control: Self.control(of: view), bubble: nil, glassFacts: Self.glassFacts(of: view, container: container), layer: Self.layerFacts(of: view),
+            row: Self.row(of: view))
+    }
+
+    /// Whether `view` is a table row and whether its table selected it.
+    private static func row(of view: NSView) -> RowSelection {
+        guard let row = view as? NSTableRowView else {
+            return .notARow
+        }
+        return row.isSelected ? .selected : .unselected
+    }
+
+    /// The glass facts of `view` (DESIGN.md 5.4 step 6) when it is a glass view, container or bezel.
+    private static func glassFacts(of view: NSView, container: Int?) -> SidecarGlassFacts? {
+        if let glass = view as? NSGlassEffectView {
+            let stray = glass.subviews.filter { $0 !== glass.contentView && !NSStringFromClass(type(of: $0)).hasPrefix("_") }.count
+            return SidecarGlassFacts(
+                cornerRadius: Double(glass.cornerRadius), container: container, interactivity: interactivity(of: glass),
+                tintColour: glass.tintColor.flatMap { Resolved.record($0, slot: .tint, in: glass.effectiveAppearance)?.colour },
+                subviewsBesideContent: stray)
+        }
+        if view is NSGlassEffectContainerView {
+            return SidecarGlassFacts(cornerRadius: 0, container: container, interactivity: .passive)
+        }
+        if let button = view as? NSButton, button.bezelStyle == .glass, button.isBordered {
+            let prominence: GlassTintProminence =
+                switch button.tintProminence {
+                case .none: .none
+                case .primary: .primary
+                case .secondary: .secondary
+                default: .automatic
+                }
+            return SidecarGlassFacts(
+                cornerRadius: Double(view.layer?.cornerRadius ?? 0), container: container, interactivity: .interactive, tintProminence: prominence,
+                bezelRole: button.bezelColor.flatMap { Resolved.record($0, slot: .tint, in: button.effectiveAppearance)?.role })
+        }
+        return nil
+    }
+
+    /// Whether `glass` responds to interaction: `effectIsInteractive` is macOS 27 API, and before it no glass does.
+    private static func interactivity(of glass: NSGlassEffectView) -> GlassInteractivity {
+        if #available(macOS 27.0, *) {
+            return glass.effectIsInteractive ? .interactive : .passive
+        }
+        return .passive
+    }
+
+    /// The shadow, border and filters of `view`'s own layer, its vibrancy and whether it is a material.
+    private static func layerFacts(of view: NSView) -> SidecarLayerFacts {
+        var effects: [LayerEffect] = []
+        if let layer = view.layer {
+            if layer.shadowOpacity > 0, layer.shadowColor != nil {
+                effects.append(.shadow)
+            }
+            if layer.borderWidth > 0 {
+                effects.append(.border)
+            }
+            if !(layer.backgroundFilters ?? []).isEmpty {
+                effects.append(.backgroundFilters)
+            }
+            if layer.compositingFilter != nil {
+                effects.append(.compositingFilter)
+            }
+        }
+        let radius = view.layer.map { Double($0.cornerRadius) }.flatMap { $0 > 0 ? $0 : nil }
+        return SidecarLayerFacts(
+            effects: effects, vibrancy: view.allowsVibrancy ? .allows : .refused, material: view is NSVisualEffectView ? .visualEffectView : .none,
+            cornerRadius: radius)
     }
 
     /// `rect` of `view` in window points from the top-left corner.
@@ -179,9 +255,7 @@ private struct TreeWalk {
         var colours: [SidecarColour] = []
         if let layer = view.layer {
             colours += Self.layerColours(of: layer)
-            for sublayer in layer.sublayers ?? [] where !(sublayer.delegate is NSView) {
-                colours += Self.layerColours(of: sublayer)
-            }
+            colours += Self.sublayerColours(of: layer, depth: Self.sublayerDepth)
         }
         let appearance = view.effectiveAppearance
         if let box = view as? NSBox, box.boxType == .custom, !box.isTransparent {
@@ -200,6 +274,20 @@ private struct TreeWalk {
             colours = colours.map { SidecarColour(slot: $0.slot, colour: $0.colour, role: $0.role, source: .image) }
         }
         return colours
+    }
+
+    /// How deep under a view's layer the walk reads plain sublayers: a card's highlight sits in a clipping layer of
+    /// its own (C30), one level below the card's layer.
+    private static let sublayerDepth = 3
+
+    /// The colours of `layer`'s plain sublayers (not another view's layer), shown ones only, `depth` levels down.
+    private static func sublayerColours(of layer: CALayer, depth: Int) -> [SidecarColour] {
+        guard depth > 0 else {
+            return []
+        }
+        return (layer.sublayers ?? []).filter { !($0.delegate is NSView) && !$0.isHidden }.flatMap { sublayer in
+            layerColours(of: sublayer) + sublayerColours(of: sublayer, depth: depth - 1)
+        }
     }
 
     /// The colours a layer paints itself.
@@ -312,8 +400,8 @@ private struct TreeWalk {
             return []
         }
         let exists: SymbolPresence = NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? .missing : .present
-        let colour = (tint ?? (image.isTemplate ? NSColor.labelColor : nil)).flatMap { Resolved.record($0, slot: .tint, in: appearance)?.colour }
-        return [SidecarSymbol(name: name, exists: exists, frame: windowRect(of: view.bounds, in: view), colour: colour)]
+        let recorded = (tint ?? (image.isTemplate ? NSColor.labelColor : nil)).flatMap { Resolved.record($0, slot: .tint, in: appearance) }
+        return [SidecarSymbol(name: name, exists: exists, frame: windowRect(of: view.bounds, in: view), colour: recorded?.colour, colourRole: recorded?.role)]
     }
 
     /// The accessibility element `view` is, when it is one: the view itself, or for a control its cell, which carries
