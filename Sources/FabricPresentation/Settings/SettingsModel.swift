@@ -24,6 +24,8 @@ package final class SettingsModel: Observable {
     private var storedPane: SettingsPane
     /// The account rows, in the registry's order.
     private var storedAccounts: [SettingsAccount] = []
+    /// Whether the list of accounts could be read the last time it was asked for.
+    private var storedReadable = true
     /// The account last chosen in the pane list or a pop-up.
     private var storedChosen: AccountKey?
     /// The row a destination asked to focus, until the pane focused it.
@@ -52,6 +54,14 @@ package final class SettingsModel: Observable {
     package var accounts: [SettingsAccount] {
         registrar.access(self, keyPath: \.accounts)
         return storedAccounts
+    }
+
+    /// Whether the list of accounts on this Mac could be read the last time it was asked for: while it cannot, the
+    /// account rows are the last ones known and the pane list says the list can't be read (3.24), never that no
+    /// account is signed in.
+    package var accountsReadable: Bool {
+        registrar.access(self, keyPath: \.accountsReadable)
+        return storedReadable
     }
 
     /// The window's chosen account (3.24, "Rows that belong to one account"): the account row last chosen in the pane
@@ -161,10 +171,16 @@ package final class SettingsModel: Observable {
     /// the registry's order, and a chosen account row whose account signed out gives way to the first account, or to
     /// Notifications when none is left. A `complete` list is the registry's answer; before it, the rows are only the
     /// accounts whose sessions are open, so an account missing from them has not signed out and its kept row stays chosen
-    /// (a relaunch restores it once the registry answers).
-    package func showAccounts(_ accounts: [SettingsAccount], complete: Bool = true) {
+    /// (a relaunch restores it once the registry answers). While the list cannot be read (`readable` false) the rows are
+    /// the last ones known, which are never complete, and the pane list says so.
+    package func showAccounts(_ accounts: [SettingsAccount], complete: Bool = true, readable: Bool = true) {
         registrar.withMutation(of: self, keyPath: \.accounts) {
             storedAccounts = accounts
+        }
+        if storedReadable != readable {
+            registrar.withMutation(of: self, keyPath: \.accountsReadable) {
+                storedReadable = readable
+            }
         }
         registrar.withMutation(of: self, keyPath: \.chosenAccount) {}
         guard complete, case .account(let account, _) = storedPane, !accounts.contains(where: { $0.key == account }) else {

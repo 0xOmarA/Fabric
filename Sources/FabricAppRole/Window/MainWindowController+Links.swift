@@ -22,7 +22,7 @@ extension MainWindowController {
         }
         let actions = session.actions
         let question = Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm)
-        parts.prompts.confirm(question, on: window) { [weak self] answer in
+        session.ui.confirm(question, on: window) { [weak self] answer in
             guard case .confirmed = answer else {
                 return
             }
@@ -76,13 +76,16 @@ extension MainWindowController {
             return
         }
         let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             let people: [UserId]
             do throws(StoreFailure) {
                 people = try await held.people()
             } catch {
                 Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            guard ui.isLive else {
                 return
             }
             guard let first = people.first else {
@@ -112,7 +115,7 @@ extension MainWindowController {
         }
         let question = Confirmation(
             message: Self.verifiedChangeQuestion(verified), detail: L10n.timelineSendAnywayVerifiedDetail(), confirmTitle: L10n.timelineFixSendAnyway())
-        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard let self, let session else {
                 return
             }
@@ -138,30 +141,32 @@ extension MainWindowController {
     private func acceptHeld(_ transaction: TransactionId, accepting people: [HeldPerson], in timeline: TimelineKey, of session: AccountSession) {
         let actions = session.actions
         let users = people.map(\.user)
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             do throws(CommandSubmitFailure) {
                 try await actions.sendAnyway(transaction, in: timeline.room, accepting: users)
                 self?.statistics.heldSendsReleased += 1
             } catch {
                 Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
     }
 
-    /// A row's View Source: the event's stored JSON in a window of its own.
+    /// A row's View Source: the event's stored JSON in a window of its own, one of the account's windows. A read that
+    /// ends after the account left opens nothing (`AccountUIScope`).
     func showSource(of event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
-        tasks.spawn { [weak self] in
+        let read = sourceRead
+        session.ui.spawn { [weak self] ui in
             let text: String
-            switch await actions.source(of: event) {
+            switch await read(actions, event) {
             case .source(let json): text = json
             case .notStored, .unreadable: text = AppCopy.sourceUnavailable
             }
-            self?.presentSource(SourceWindowController(event: event.rawValue, text: text, account: timeline.account))
+            self?.presentSource(SourceWindowController(event: event.rawValue, text: text, account: timeline.account), in: ui)
         }
     }
 
@@ -188,7 +193,7 @@ extension MainWindowController {
                 self.askToJoin(room, of: session, via: via, event: link.event)
             case .unresolved:
                 self.statistics.unresolvedLinks += 1
-                self.parts.prompts.inform(AppCopy.aliasUnknown, on: self.window)
+                session.ui.inform(AppCopy.aliasUnknown, on: self.window)
             }
         }
     }
@@ -210,7 +215,7 @@ extension MainWindowController {
                     return
                 }
                 let question = Confirmation(message: AppCopy.chatQuestion(user), detail: AppCopy.chatDetail, confirmTitle: AppCopy.newMessageConfirm)
-                self.parts.prompts.confirm(question, on: self.window) { [weak self, weak session] answer in
+                session.ui.confirm(question, on: self.window) { [weak self, weak session] answer in
                     guard case .confirmed = answer, let session else {
                         return
                     }
@@ -223,7 +228,7 @@ extension MainWindowController {
     /// Shows `user`'s profile in the inspector, switching the window to `account` first when needed.
     func showProfile(_ user: UserId, of account: AccountKey) {
         tasks.spawn { [weak self] in
-            guard let self, let session = await self.session(of: account) else {
+            guard let self, let session = await self.session(of: account), session.ui.isLive else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
                 return
             }
@@ -237,7 +242,11 @@ extension MainWindowController {
                     verify: { [weak self] user in self?.verify(user, in: session) }, report: { [weak self] user in self?.presentReport(.user(user)) }))
             self.inspect(.profile(user), controller: profile)
             self.parts.recording.record(.navigated(.profile(account, user)))
-            profile.show(await session.profileLookup(of: user))
+            let lookup = await session.profileLookup(of: user)
+            guard session.ui.isLive else {
+                return
+            }
+            profile.show(lookup)
         }
     }
 
@@ -251,12 +260,13 @@ extension MainWindowController {
         let account = session.surface.key
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
         let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
-        parts.prompts.confirm(question, on: window) { [weak self] answer in
+        let ui = session.ui
+        ui.confirm(question, on: window) { [weak self, weak ui] answer in
             guard case .confirmed = answer else {
                 self?.statistics.linkJoinAnswers.append(.declined)
                 return
             }
-            self?.tasks.spawn { [weak self] in
+            ui?.spawn { [weak self] ui in
                 let end = await links.join(room, via: via, access: access)
                 switch end {
                 case .joined:
@@ -266,9 +276,9 @@ extension MainWindowController {
                         self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: record)
                     }
                 case .refused(let refusal):
-                    self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                    ui.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
                 case .notRecorded:
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 case .stoppedWaiting:
                     break
                 }
@@ -301,12 +311,16 @@ extension MainWindowController {
         }
     }
 
-    /// Puts a View Source window on screen and keeps it until it closes.
-    private func presentSource(_ controller: SourceWindowController) {
+    /// Puts a View Source window on screen through the account's scope and keeps it until its account leaves; once the
+    /// account left nothing opens.
+    private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
+        let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
+            self?.sources.removeAll { $0 === controller }
+        }
+        guard shown != nil else {
+            return
+        }
         sources.append(controller)
         statistics.sourcesShown += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
     }
 }

@@ -129,14 +129,15 @@ nonisolated package struct AppProcess: Sendable {
     }
 
     /// The accounts the window can show, for a reading that only displays them (the Dock's badge, Settings' list, the quit
-    /// sheet): a registry that cannot be read is logged and read as none. Anything that decides an account is signed out
-    /// reads `signedInAccounts()`, which says when the registry cannot be read.
-    package func ownableAccounts() async -> [RegisteredAccount] {
+    /// sheet): a registry that cannot be read is logged and said (`unreadable`), never read as no account, so each reader
+    /// keeps the accounts it last read and says the list cannot be read. Anything that decides an account is signed out
+    /// reads `signedInAccounts()`, which throws when the registry cannot be read.
+    package func listedAccounts() async -> AccountsReading {
         do throws(RegistryFailure) {
-            return try await signedInAccounts()
+            return .listed(try await signedInAccounts())
         } catch {
             Log.launch.error("the registry could not be read for the accounts shown: \(String(describing: error), privacy: .public)")
-            return []
+            return .unreadable
         }
     }
 
@@ -204,5 +205,21 @@ nonisolated package struct RegistryHomeservers: AccountEndpoints {
             return .notRegistered
         }
         return .found(row.homeserver)
+    }
+}
+
+/// The registry's signed-in accounts for a reading that only displays them (`AppProcess.listedAccounts()`).
+nonisolated package enum AccountsReading: Sendable, Equatable {
+    /// The accounts, in the registry's order.
+    case listed([RegisteredAccount])
+    /// The registry cannot be read now: whatever was read last still stands, and the list is said to be unreadable.
+    case unreadable
+
+    /// The accounts read, nil while the registry cannot be read.
+    package var accounts: [RegisteredAccount]? {
+        switch self {
+        case .listed(let rows): rows
+        case .unreadable: nil
+        }
     }
 }

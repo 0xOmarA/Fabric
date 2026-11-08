@@ -84,6 +84,9 @@ package final class AccountSession {
     package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
+    /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
+    /// every window, sheet, alert and late presentation of the account shows through it.
+    package let ui: AccountUIScope
     /// Who a call in the shown room would go to, once read.
     package private(set) var callPeer = ShownCallPeer.unknown
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
@@ -131,6 +134,7 @@ package final class AccountSession {
         self.surface = surface
         self.services = services
         self.calls = calls
+        ui = AccountUIScope(account: surface.key, prompts: services.prompts, presentation: services.presentation, tasks: services.tasks)
         access = surface.account.access
         self.capabilities = capabilities
         creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
@@ -189,6 +193,26 @@ package final class AccountSession {
             self?.migrationChanged(progress)
         }
         followServerFacts()
+        ownWindows()
+    }
+
+    /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
+    /// releasing its decrypted file; a file still being fetched opens none), the call window and ring mirror (never
+    /// again) and the shown composer's suggestions, so the account's departure closes them all.
+    private func ownWindows() {
+        let viewing = viewing
+        let calls = calls
+        ui.own(.mediaViewers) {
+            viewing.closeAll()
+        }
+        ui.own(.callSurfaces) {
+            calls.closeSurfaces()
+        }
+        ui.own(.composerSuggestions) { [weak self] in
+            if case .room(_, _, let composer) = self?.shown {
+                composer.dismissSuggestions()
+            }
+        }
     }
 
     /// The registry row of the account changed (`accountsChanged`): a guest's upgrade makes its row a member's, and the
@@ -515,7 +539,9 @@ package final class AccountSession {
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
         let tasks = standingTasks
-        let inform = services.inform
+        let ui = ui
+        let pane = services.pane
+        let inform: @MainActor (String) -> Void = { [weak ui, weak pane] message in ui?.inform(message, on: pane?.hostWindow) }
         return RoomStandingBar(
             actions: RoomStandingActions(
                 accept: {
@@ -709,8 +735,10 @@ package struct SessionServices {
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward.
     package let visited: (HistoryEntry) -> Void
-    /// Tells the user a sentence in a sheet on the window (a declined invite the server refused).
-    package let inform: @MainActor (String) -> Void
+    /// Asks the window's questions; an account's go through its `AccountUIScope`.
+    package let prompts: any WindowPrompting
+    /// The window's command work, where an account's work in flight runs (`AccountUIScope.spawn`).
+    package let tasks: ModelTasks
     /// The window's automatic download limit, which the account's image rows fetch under.
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
@@ -723,7 +751,7 @@ package struct SessionServices {
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, prompts: any WindowPrompting, tasks: ModelTasks,
         conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
     ) {
         self.scheduler = scheduler
@@ -742,7 +770,8 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
-        self.inform = inform
+        self.prompts = prompts
+        self.tasks = tasks
         self.conversations = conversations
     }
 

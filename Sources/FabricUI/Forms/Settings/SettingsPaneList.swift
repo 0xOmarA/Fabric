@@ -7,6 +7,9 @@ internal import SwiftUI
 nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// A signed-in account's row.
     case account(AccountKey)
+    /// The line under the account rows while the list of accounts cannot be read: the rows above are the last ones
+    /// known (3.24).
+    case accountsUnreadable
     /// The Add Account… command row, never selected.
     case addAccount
     /// The hairline between the accounts and the panes.
@@ -14,26 +17,28 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// One of the eight panes.
     case pane(SettingsPaneKind)
 
-    /// The list for `accounts`, in the registry's order, then the fixed panes (`settingsPaneListOrderIsFixed`).
-    package static func rows(accounts: [SettingsAccount]) -> [SettingsListRow] {
-        accounts.map { .account($0.key) } + [.addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) }
+    /// The list for `accounts`, in the registry's order (with the unreadable line under them while the list cannot be
+    /// read, `readable` false), then the fixed panes (`settingsPaneListOrderIsFixed`).
+    package static func rows(accounts: [SettingsAccount], readable: Bool = true) -> [SettingsListRow] {
+        accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + [.addAccount, .separator]
+            + SettingsPaneKind.allCases.map { .pane($0) }
     }
 
-    /// The row's height: 44 pt for an account, 17 pt for the hairline (8, 1, 8), 32 pt otherwise.
+    /// The row's height: 44 pt for an account and the unreadable line, 17 pt for the hairline (8, 1, 8), 32 pt otherwise.
     package var height: CGFloat {
         switch self {
-        case .account: 44
+        case .account, .accountsUnreadable: 44
         case .separator: 17
         case .addAccount, .pane: 32
         }
     }
 
-    /// The pane-list row this row selects, or nothing for a command row or the hairline.
+    /// The pane-list row this row selects, or nothing for a command row, the unreadable line or the hairline.
     package var selectable: SettingsPaneRow? {
         switch self {
         case .account(let key): .account(key)
         case .pane(let kind): .pane(kind)
-        case .addAccount, .separator: nil
+        case .addAccount, .separator, .accountsUnreadable: nil
         }
     }
 }
@@ -153,15 +158,15 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             return
         }
         stale = false
-        let (accounts, badges, chosen) = withObservationTracking {
-            (model.accounts, model.badges, model.pane.row)
+        let (accounts, readable, badges, chosen) = withObservationTracking {
+            (model.accounts, model.accountsReadable, model.badges, model.pane.row)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.stale = true
                 self?.viewIfLoaded?.needsLayout = true
             }
         }
-        let next = SettingsListRow.rows(accounts: accounts)
+        let next = SettingsListRow.rows(accounts: accounts, readable: readable)
         if next != rows || accounts != self.accounts || badges != self.badges {
             rows = next
             self.accounts = accounts
@@ -219,6 +224,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
                 return nil
             }
             return SettingsAccountCell(account: account)
+        case .accountsUnreadable:
+            return SettingsNoteCell(text: SettingsCopy.accountsUnreadable)
         case .addAccount:
             return SettingsPaneCell(title: SettingsCopy.addAccount, symbol: .plusCircle, badge: nil, label: SettingsCopy.addAccount)
         case .separator:
@@ -500,6 +507,44 @@ final class SettingsAccountCell: SettingsRowCell {
         let top = (bounds.height - nameHeight - detailHeight) / 2
         name.frame = NSRect(x: x, y: top, width: width, height: nameHeight)
         detail.frame = NSRect(x: x, y: top + nameHeight, width: width, height: detailHeight)
+    }
+}
+
+/// A line of `metaText` in the pane list, at the rows' inset, wrapping to two lines: what the list says while it cannot
+/// read the accounts.
+final class SettingsNoteCell: SettingsRowCell {
+    /// The line.
+    private let line = NSTextField(wrappingLabelWithString: "")
+    /// Its text.
+    private let text: String
+
+    /// A cell reading `text`.
+    init(text: String) {
+        self.text = text
+        super.init(frame: .zero)
+        line.maximumNumberOfLines = 2
+        line.setAccessibilityElement(false)
+        addSubview(line)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(text)
+    }
+
+    /// Cells are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Lays the line out across the row.
+    override func layout() {
+        super.layout()
+        var attributes = FabricFont.attributes(.prefsNavAccountDetail)
+        attributes[.foregroundColor] = ink(.metaText)
+        line.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+        let left = SettingsListMetrics.selectionInset + SettingsListMetrics.contentInset
+        let width = max(0, bounds.width - left - SettingsListMetrics.selectionInset - 8)
+        let height = min(line.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height, bounds.height)
+        line.frame = NSRect(x: left, y: (bounds.height - height) / 2, width: width, height: height)
     }
 }
 

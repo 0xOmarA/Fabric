@@ -411,7 +411,7 @@ package final class AppComposition {
                 agentStore: process.agentStore, paths: process.system.paths,
                 anchor: KeychainGrantAnchor(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
                 sealing: CustodianAccessSealing(custodian: environment.custodian)),
-            accounts: { await process.ownableAccounts() },
+            accounts: { await process.listedAccounts() },
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
                 if let self, let window {
@@ -512,13 +512,12 @@ package final class AppComposition {
             freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
         await surfaceOpened(account)
-        if let open = sessions[account] {
-            await surface.close()
-            return .opened(open)
-        }
+        // The account may have left, or another open of it finished, while this surface opened: the registry is read
+        // again, and then the sessions, after the last wait, so neither can change between the check and keeping it.
         if case .notListed = await listing(of: account, in: process) {
             Log.ui.notice("an account left while its session opened; its surface was closed")
             await surface.close()
+            dropSession(of: account)
             return .notSignedIn
         }
         if let open = sessions[account] {
@@ -730,23 +729,25 @@ package final class AppComposition {
     }
 
     /// Forgets the session of `account`, which is no longer signed in (signed out or removed, 3.19): its composers stop
-    /// announcing typing, its galleries, Quick Look and player windows (each releasing its decrypted file; a file still
-    /// being fetched opens none), View Source windows, call window and ring mirror close, the window forgets its Back and
-    /// Forward history, and no navigation, Settings pane or window list reaches it again. Then its calls are hung up, its
-    /// helpers (the relay, the call work, the media) stop and its surface closes, so a later open of the account starts
-    /// all of them once again rather than beside the old ones. The window that shows it moves away in `followDeparture`.
+    /// announcing typing, and its UI scope is torn down (`MainWindowController.forget(_:)`), so every window, sheet,
+    /// panel, alert and question of it goes at once, its galleries, Quick Look and player windows (each releasing its
+    /// decrypted file; a file still being fetched opens none), View Source windows, forms, verification window, details,
+    /// call window and ring mirror included, its work in flight is cancelled, and what would still open is refused; the
+    /// window forgets its Back and Forward history and, when it showed the account, stops showing it. No navigation,
+    /// Settings pane or window list reaches it again. Then its calls are hung up, its helpers (the relay, the call work,
+    /// the media) stop and its surface closes, so a later open of the account starts all of them once again rather than
+    /// beside the old ones. The window moves on to the next account in `followDeparture`.
     private func dropSession(of account: AccountKey) {
         guard let session = sessions.removeValue(forKey: account) else {
             return
         }
         session.composing.releaseAll()
-        for gallery in session.galleries.values {
-            gallery.close()
+        if let window {
+            window.forget(session)
+        } else {
+            session.ui.tearDown()
         }
-        session.viewing.closeAll()
-        window?.forget(account)
         let calls = session.calls
-        calls.closeSurfaces()
         let stop = helperStops.removeValue(forKey: account)
         let surface = session.surface
         departures.spawn {
@@ -760,8 +761,8 @@ package final class AppComposition {
     /// The account the window shows is no longer signed in (signed out or removed, 3.19): the window switches to the next
     /// account in the menu's order (the one after it, else the one before it), or to the sign-in when none is left.
     private func followDeparture(from previous: [RegisteredAccount], to rows: [RegisteredAccount], _ process: AppProcess) async {
-        guard let window, let shown = window.session?.surface.key ?? window.storePageAccount, !rows.contains(where: { $0.key == shown }),
-            let index = previous.firstIndex(where: { $0.key == shown })
+        guard let window, let shown = window.session?.surface.key ?? window.storePageAccount ?? window.departedShownAccount,
+            !rows.contains(where: { $0.key == shown }), let index = previous.firstIndex(where: { $0.key == shown })
         else {
             return
         }

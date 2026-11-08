@@ -32,6 +32,12 @@ package final class WindowDetails {
     package internal(set) var panel: ProfilePanelController?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
+    /// The account the open or opening details belong to.
+    package internal(set) var account: AccountKey?
+    /// The open sheet's or panel's registration with its account's scope, which closes it when the account leaves.
+    var presentation: AccountPresentation?
+    /// The open still reading, registered with its account's scope, which gives it up when the account leaves.
+    var openingPresentation: AccountPresentation?
     /// The conversation whose details are being read before they open, if any.
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
@@ -137,7 +143,8 @@ extension MainWindowController {
         }
     }
 
-    /// Space Details… on a space of the shown account (the space tile's menu, [S5]): the space's details sheet.
+    /// Space Details… on a space of the shown account (the space tile's menu, [S5]): the space's details sheet, which
+    /// closes when the account leaves, as every details sheet does.
     package func showSpaceDetails(_ space: RoomId) {
         guard let session else {
             return
@@ -153,20 +160,31 @@ extension MainWindowController {
     func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
         closeDetails()
         let ticket = details.ticket
+        let opening = session.ui.own(.work) { [weak self] in
+            guard let self, self.details.ticket == ticket else {
+                return
+            }
+            self.closeDetails()
+        }
+        guard let opening else {
+            return
+        }
         details.opening = room
+        details.account = session.surface.key
+        details.openingPresentation = opening
         let readers = session.surface.readers
         let user = session.surface.account.userId
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             let facts = await Self.readDetails(of: room, for: user, readers: readers)
             guard let self, self.details.ticket == ticket else {
                 return
             }
             guard let session, self.session === session, !shownOnly || session.shownRoom == room, let facts else {
-                self.details.opening = nil
+                self.endOpening()
                 return
             }
             if let peer = Self.directPeer(of: facts) {
-                self.details.opening = nil
+                self.endOpening()
                 self.openProfilePanel(of: peer, in: room, facts: facts, session: session)
                 return
             }
@@ -174,15 +192,22 @@ extension MainWindowController {
             guard self.details.ticket == ticket else {
                 return
             }
-            self.details.opening = nil
+            self.endOpening()
             guard self.session === session, !shownOnly || session.shownRoom == room else {
                 return
             }
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
-            if let command {
+            if let command, self.details.sheet != nil {
                 self.handleDetails(command, room: room)
             }
         }
+    }
+
+    /// The open's read ended: it no longer waits, and its account's scope forgets it.
+    private func endOpening() {
+        details.opening = nil
+        details.openingPresentation?.end()
+        details.openingPresentation = nil
     }
 
     /// The Settings tab's form (3.13.9): [S18]'s Room Settings over the room's stored settings, where the user may change
@@ -223,10 +248,9 @@ extension MainWindowController {
         return facts.peer?.user
     }
 
-    /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab).
+    /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab), one of the account's sheets:
+    /// it ends when the account leaves, and nothing opens once it left.
     private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, tab: DetailsTab, session: AccountSession) {
-        details.room = room
-        details.facts = facts
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
         let sheet = DetailsSheetController(content: content, tab: tab, settings: settings) {
             [weak self] command in
@@ -234,6 +258,21 @@ extension MainWindowController {
         }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
+        _ = sheet.view
+        let slot = PresentationSlot()
+        slot.presentation = session.ui.attach(sheetWindow, to: window, as: .detailsSheet) { [weak self] in
+            guard let self, let shown = slot.presentation, self.details.presentation === shown else {
+                return
+            }
+            self.closeDetails()
+        }
+        guard let presentation = slot.presentation else {
+            return
+        }
+        details.room = room
+        details.account = session.surface.key
+        details.facts = facts
+        details.presentation = presentation
         details.sheet = sheet
         details.sheetWindow = sheetWindow
         sheet.members.avatars = session.avatars
@@ -254,12 +293,6 @@ extension MainWindowController {
         details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
             self?.detailsChanged(facts, of: room)
         }
-        guard case .onScreen = parts.presentation, let window else {
-            _ = sheet.view
-            sheetWindow.layoutIfNeeded()
-            return
-        }
-        window.beginSheet(sheetWindow)
     }
 
     /// The sheet's content for `facts`, with the room's photo once it arrived.
@@ -289,10 +322,23 @@ extension MainWindowController {
             capabilities: facts.capabilities)
     }
 
-    /// Opens the profile panel of `peer` for the one-to-one conversation `room` in the right card slot.
+    /// Opens the profile panel of `peer` for the one-to-one conversation `room` in the right card slot, registered with
+    /// the account's scope, which closes it when the account leaves.
     private func openProfilePanel(of peer: UserId, in room: RoomId, facts: DetailsRoomFacts, session: AccountSession) {
+        let slot = PresentationSlot()
+        slot.presentation = session.ui.own(.profilePanel) { [weak self] in
+            guard let self, let shown = slot.presentation, self.details.presentation === shown else {
+                return
+            }
+            self.closeDetails()
+        }
+        guard let presentation = slot.presentation else {
+            return
+        }
         details.room = room
+        details.account = session.surface.key
         details.facts = facts
+        details.presentation = presentation
         let panel = ProfilePanelController(content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false) {
             [weak self] command in
             self?.handleDetails(command, room: room)
@@ -421,10 +467,12 @@ extension MainWindowController {
         }
     }
 
-    /// Closes the open sheet or panel, and gives up an open still reading.
+    /// Closes the open sheet or panel, and gives up an open still reading; their account's scope forgets them.
     func closeDetails() {
         details.ticket &+= 1
-        details.opening = nil
+        endOpening()
+        details.presentation?.end()
+        details.presentation = nil
         if let sheetWindow = details.sheetWindow, let window, window.attachedSheet === sheetWindow {
             window.endSheet(sheetWindow)
         }
@@ -444,6 +492,7 @@ extension MainWindowController {
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
         details.room = nil
+        details.account = nil
         details.facts = nil
         details.watch = nil
         details.personPage = nil
@@ -465,13 +514,23 @@ extension MainWindowController {
             return
         }
         details.panel = nil
+        details.presentation?.end()
+        details.presentation = nil
         sideCard.slots.clear(.header)
         endDetails()
     }
 
-    /// Another conversation was selected: the details of the one they belong to close (3.13.3).
+    /// Another conversation was selected: the details of the one they belong to close (3.13.3), and so do the details
+    /// of another account than the one shown, a space's included, whatever room they name (two accounts can share one).
     func closeDetailsOfAnotherConversation() {
-        guard let room = details.room, session?.shownRoom != room, details.form != .none else {
+        guard let room = details.room, details.form != .none else {
+            return
+        }
+        guard details.account == session?.surface.key else {
+            closeDetails()
+            return
+        }
+        guard session?.shownRoom != room else {
             return
         }
         if details.sheet != nil, details.sheet?.content.kind != nil, case .space = details.sheet?.content.kind {

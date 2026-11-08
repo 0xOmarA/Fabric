@@ -52,6 +52,8 @@ package final class HealthLinesView: NSView {
             return
         }
         self.lines = lines
+        popover?.close()
+        popover = nil
         rows.forEach { $0.removeFromSuperview() }
         let actions = actions
         if lines.count <= Self.maximumRows {

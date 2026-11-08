@@ -145,6 +145,9 @@ package final class SettingsPanes {
     private var agentReads = 0
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
+    /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
+    /// the list can't be read (3.24).
+    package private(set) var accountsReadable = true
     /// The accounts whose sessions are being opened for a pane.
     private var opening: Set<AccountKey> = []
     /// The accounts whose sessions could not be opened.
@@ -209,20 +212,32 @@ package final class SettingsPanes {
         readAgents()
     }
 
-    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry.
+    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry. A
+    /// registry that cannot be read leaves the rows last read (or, before any read, the open sessions) and the pane
+    /// list says the list can't be read; it never empties the rows nor moves a chosen account row away.
     package func showAccounts() {
         publishAccounts()
         let read = window.accounts
         tasks.spawn { [weak self] in
-            let rows = await read()
-            self?.rows = rows
-            self?.publishAccounts()
+            let reading = await read()
+            guard let self else {
+                return
+            }
+            switch reading {
+            case .listed(let rows):
+                self.rows = rows
+                self.accountsReadable = true
+            case .unreadable:
+                self.accountsReadable = false
+            }
+            self.publishAccounts()
         }
     }
 
     /// The pane list's rows: the registry's accounts in its order, each with its open session's display name and access
     /// (which follows a guest's upgrade); before the registry's first answer, the open sessions, which do not yet say
-    /// that a kept account row's account signed out.
+    /// that a kept account row's account signed out. While the registry cannot be read the rows are not the registry's
+    /// answer, so they are published as incomplete.
     private func publishAccounts() {
         let opened = openSessions()
         let rows: [SettingsAccount] =
@@ -240,7 +255,7 @@ package final class SettingsPanes {
                         access: SettingsAccountModels.access(of: session))
                 }
             }
-        settings.showAccounts(rows, complete: self.rows != nil)
+        settings.showAccounts(rows, complete: self.rows != nil && accountsReadable, readable: accountsReadable)
         followBadges()
     }
 
@@ -474,6 +489,7 @@ package final class SettingsPanes {
     }
 
     /// Reads agent access and the apps, for the pane and the Agents row's count; only the newest read's answer is shown.
+    /// While the registry cannot be read, the apps are read for the accounts read last.
     package func readAgents() {
         agentReads += 1
         let read = agentReads
@@ -481,7 +497,8 @@ package final class SettingsPanes {
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let access = await parts.access()
-            let apps = await parts.apps(await accounts().map(\.key))
+            let listed = await accounts().accounts ?? self?.rows ?? []
+            let apps = await parts.apps(listed.map(\.key))
             guard let self, agentReads == read else {
                 return
             }

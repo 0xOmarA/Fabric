@@ -1,7 +1,7 @@
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
-package import FabricAccount
+internal import FabricAccount
 package import FabricCore
 internal import FabricMedia
 internal import FabricVoIP
@@ -55,34 +55,38 @@ extension MainWindowController {
             return
         }
         let user = signedInAccounts.first { $0.key == account }?.userId.rawValue ?? account.rawValue
-        guard !guest else {
-            ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process)
+        guard let session = openedSessions().first(where: { $0.surface.key == account }) else {
+            Log.ui.notice("Sign Out was asked for an account whose session is not open")
             return
         }
-        let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
-        tasks.spawn { [weak self] in
-            var risk: SignOutRisk?
-            if let readers {
-                risk = await SignOutRisk.read(from: readers)
-            }
-            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, guest: false, user: user, process: process)
+        guard !guest else {
+            ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process, in: session.ui)
+            return
+        }
+        let readers = session.surface.readers
+        session.ui.spawn { [weak self] ui in
+            let risk = await SignOutRisk.read(from: readers)
+            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, guest: false, user: user, process: process, in: ui)
         }
     }
 
-    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac.
-    private func ask(_ question: Confirmation, toLeave account: AccountKey, guest: Bool, user: String, process: WindowProcessParts) {
+    /// Asks `question` on the Settings window for the account of `ui` and, once confirmed, has the process take `account`
+    /// off this Mac; the question goes if the account leaves another way first.
+    private func ask(
+        _ question: Confirmation, toLeave account: AccountKey, guest: Bool, user: String, process: WindowProcessParts, in ui: AccountUIScope
+    ) {
         let shown = settings?.window
-        parts.prompts.confirm(question, on: shown) { [weak self] answer in
+        ui.confirm(question, on: shown) { [weak self, weak ui] answer in
             guard case .confirmed = answer, let self else {
                 return
             }
             statistics.departuresConfirmed += 1
             let leave = process.leaveAccount
-            tasks.spawn { [weak self] in
+            tasks.spawn { [weak self, weak ui] in
                 guard await !leave(account, guest) else {
                     return
                 }
-                self?.parts.prompts.inform(guest ? AppCopy.removeGuestFailed : AppCopy.signOutFailed(user), on: self?.settings?.window)
+                ui?.inform(guest ? AppCopy.removeGuestFailed : AppCopy.signOutFailed(user), on: self?.settings?.window)
             }
         }
     }
@@ -189,9 +193,12 @@ extension MainWindowController {
         session.settings.openPage = { [weak self] url in
             self?.openExternal(url)
         }
-        session.settings.presentStage = { [weak self] stages in
-            self?.statistics.authenticationSheets += 1
-            self?.present(.authentication(stages), of: account, controller: FormHosting.authenticationStage(stages))
+        session.settings.presentStage = { [weak self, weak session] stages in
+            guard let self, let session, session.ui.isLive else {
+                return
+            }
+            self.statistics.authenticationSheets += 1
+            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages))
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {
@@ -223,8 +230,8 @@ package struct WindowProcessParts {
     package let devicePreferences: DevicePreferences?
     /// The apps that use Fabric, when the process can read them (Settings › Agents).
     package let agentApps: AgentAppsReader?
-    /// The registry's signed-in accounts, in its order.
-    package let accounts: () async -> [RegisteredAccount]
+    /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
+    package let accounts: () async -> AccountsReading
     /// Opens an account's session without showing it (Settings' panes of an account the window has not shown).
     package let openSession: (AccountKey) async -> AccountSession?
     /// Opens the sign-in for another account (Settings' Add Account…).
@@ -243,7 +250,7 @@ package struct WindowProcessParts {
     /// Parts of their values.
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
-        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> [RegisteredAccount] = { [] },
+        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, Bool) async -> Bool = { _, _ in false }, departures: AccountDepartureSlot = AccountDepartureSlot(),
         guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }

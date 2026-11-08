@@ -26,6 +26,9 @@ nonisolated package enum AppCopy {
     /// sign-in, or when the shown account left): no account is taken for signed out and no sign-in is offered.
     package static let accountsListUnreadable =
         "Fabric can't read the list of accounts on this Mac right now. No account was signed out; your accounts show again once Fabric can read the list."
+    /// The Dock menu's first line while the list of accounts on this Mac cannot be read: the accounts it lists are the
+    /// ones read last.
+    package static let dockAccountsUnreadable = "Can't read the list of accounts right now"
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
     /// The pane while the process could not be composed.

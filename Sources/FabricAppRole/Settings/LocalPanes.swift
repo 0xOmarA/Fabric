@@ -481,8 +481,9 @@ enum BlockedRead {
 package struct SettingsWindowParts {
     /// The sessions the composition opened.
     package let sessions: () -> [AccountSession]
-    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order.
-    package let accounts: () async -> [RegisteredAccount]
+    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
+    /// cannot be read now.
+    package let accounts: () async -> AccountsReading
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// The app-wide rows' values now.

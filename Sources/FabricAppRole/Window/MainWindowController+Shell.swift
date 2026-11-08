@@ -793,7 +793,7 @@ extension MainWindowController: MenuBarFacts {
             rules.facts.capabilities.availability(of: .setRoomNotificationLevel) == .needsFullAccount
         {
             statistics.fullAccountExplanations += 1
-            parts.prompts.inform(L10n.guestAlertsExplanation(), on: window)
+            session?.ui.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
         statistics.beeps += 1
@@ -880,7 +880,7 @@ extension MainWindowController: MenuBarFacts {
         let pinned = facts.tags.contains(.favourite)
         let readers = session.surface.readers
         let recorded = { [weak self] in self?.statistics.pinsRecorded += 1 }
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             do {
                 if pinned {
                     try await actions.unpin(room)
@@ -903,7 +903,7 @@ extension MainWindowController: MenuBarFacts {
                 recorded()
             } catch {
                 Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
     }

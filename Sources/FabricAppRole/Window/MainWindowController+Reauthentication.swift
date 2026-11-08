@@ -16,32 +16,37 @@ internal import os
 /// homeserver's discovery lists. Nothing is deleted by any outcome; the sheet closes
 /// once the session resumed, the device was replaced, or another process already resumed it.
 extension MainWindowController {
-    /// Opens the re-authentication sheet of the shown account.
+    /// Opens the re-authentication sheet of the shown account, once it is prepared; the account's scope holds the
+    /// preparation, so an account that leaves meanwhile gets no sheet and no message.
     package func presentReauthentication() {
         guard let session, let reauthentication = processParts?.reauthentication else {
             return
         }
         let surface = session.surface
-        tasks.spawn { [weak self] in
-            let prepared = await Self.prepareReauthentication(of: surface, with: reauthentication)
+        let prepare = reauthenticationPreparation
+        session.ui.spawn { [weak self] ui in
+            let prepared = await prepare(surface, reauthentication)
             guard let self else {
                 return
             }
             switch prepared {
             case .ready(let model):
+                self.present(.reauthentication(model), in: ui, controller: FormHosting.reauthentication(model))
+                guard case .reauthentication(let shown) = self.form?.kind, shown === model else {
+                    return
+                }
                 self.statistics.reauthenticationSheets += 1
-                self.present(.reauthentication(model), of: surface.key, controller: FormHosting.reauthentication(model))
                 self.follow(model)
             case .notNeeded:
-                self.parts.prompts.inform(AppCopy.reauthenticationNotNeeded, on: self.window)
+                ui.inform(AppCopy.reauthenticationNotNeeded, on: self.window)
             case .unavailable:
-                self.parts.prompts.inform(AppCopy.reauthenticationUnavailable, on: self.window)
+                ui.inform(AppCopy.reauthenticationUnavailable, on: self.window)
             }
         }
     }
 
     /// The sheet's model for `surface`'s account, or why none can be offered now.
-    private static func prepareReauthentication(of surface: AccountSurface, with parts: ReauthenticationParts) async -> ReauthenticationPreparation {
+    static func prepareReauthentication(of surface: AccountSurface, with parts: ReauthenticationParts) async -> ReauthenticationPreparation {
         let row: RegisteredAccount
         do throws(RegistryFailure) {
             guard case .found(let found) = try await parts.registry.account(surface.key) else {
@@ -127,7 +132,7 @@ package struct ReauthenticationParts {
 }
 
 /// What preparing the sheet found.
-private enum ReauthenticationPreparation {
+package enum ReauthenticationPreparation {
     /// The sheet's model.
     case ready(ReauthenticationModel)
     /// The account is not soft logged out (any more).

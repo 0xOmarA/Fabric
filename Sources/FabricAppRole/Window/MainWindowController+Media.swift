@@ -26,45 +26,54 @@ extension MainWindowController {
         let entry = GalleryEntry(item)
         statistics.mediaOpens += 1
         let viewing = session.viewing
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             switch await viewing.open(entry) {
             case .shown:
                 self?.statistics.mediaFilesOpened += 1
             case .failed(let failure):
-                self?.mediaOpenFailed(failure)
+                self?.mediaOpenFailed(failure, in: ui)
             case .closed:
                 break
             }
         }
     }
 
-    /// The gallery of the shown room in its window (Room Info's Media and Files).
+    /// The gallery of the shown room in its window (Room Info's Media and Files), one of the account's windows: it
+    /// closes when the account leaves.
     func showGallery(of room: RoomId) {
         guard let session else {
             return
         }
         if let open = session.galleries[room] {
-            if case .onScreen = parts.presentation {
-                open.showWindow(nil)
-            }
+            session.ui.reopen(open)
             return
         }
         let surface = session.surface
+        let ui = session.ui
         let context = GalleryContext(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
             eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let gallery = GalleryViewController(
             model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,
-            onOpenFailure: { [weak self] failure in self?.mediaOpenFailed(failure) })
+            onOpenFailure: { [weak self, weak ui] failure in
+                if let ui {
+                    self?.mediaOpenFailed(failure, in: ui)
+                }
+            })
+        let shown = PresentationSlot()
         let controller = GalleryWindowController(room: room, galleryViewController: gallery) { [weak session] room in
             session?.galleries[room] = nil
+            shown.presentation?.end()
+        }
+        _ = gallery.view
+        shown.presentation = session.ui.open(controller, as: .gallery) { [weak session] in
+            session?.galleries[room] = nil
+        }
+        guard shown.presentation != nil else {
+            return
         }
         session.galleries[room] = controller
         statistics.galleriesShown += 1
-        switch parts.presentation {
-        case .onScreen: controller.showWindow(nil)
-        case .offscreen: _ = gallery.view
-        }
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
@@ -75,14 +84,14 @@ extension MainWindowController {
             return
         }
         let sends = session.mediaSends
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             for file in files {
                 let outcome = await sends.send(file, in: room, placement: placement, caption: .none)
                 self?.statistics.filesSent += outcome == .sent ? 1 : 0
                 switch outcome {
                 case .sent: break
-                case .notPrepared(let failure): self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
-                case .notRecorded: self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+                case .notPrepared(let failure): ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
+                case .notRecorded: ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                 }
             }
         }
@@ -111,6 +120,7 @@ extension MainWindowController {
         let drop = dropReplacedMessage
         let fileTransaction = Self.fileTransaction(replacing: transaction)
         let recorded = RecordedFileSend(echoes: session.surface.echoes, readers: session.surface.readers)
+        let ui = session.ui
         tasks.spawn { [weak self, weak session] in
             defer { self?.sendingAsFile.remove(transaction) }
             switch await recorded.state(of: fileTransaction, in: timeline.room) {
@@ -121,14 +131,14 @@ extension MainWindowController {
                 case .sent:
                     self?.statistics.filesSent += 1
                 case .notPrepared(let failure):
-                    self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
+                    ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
                     return
                 case .notRecorded:
-                    self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+                    ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                     return
                 }
             case .unreadable:
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 return
             }
             guard let session else {
@@ -138,7 +148,7 @@ extension MainWindowController {
                 try await drop(session, transaction, timeline.room)
             } catch {
                 Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
+                ui.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
             }
         }
     }
@@ -150,11 +160,11 @@ extension MainWindowController {
         (try? TransactionId(transaction.rawValue + "-file")) ?? .generate()
     }
 
-    /// Tells the user why a file did not open.
-    private func mediaOpenFailed(_ failure: MediaOpenFailure) {
+    /// Tells the user, for the account of `ui`, why a file did not open.
+    private func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
         statistics.mediaOpenFailures += 1
         Log.media.notice("a file did not open: \(String(describing: failure), privacy: .public)")
-        parts.prompts.inform(failure.explanation, on: window)
+        ui.inform(failure.explanation, on: window)
     }
 }
 

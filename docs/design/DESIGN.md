@@ -13626,25 +13626,40 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   still switch. When the shown account is signed out or removed, the window
   switches to the next account in the menu's order, or to the sign-in window
   [S22] when none is left, with an empty inspector. Whenever an account
-  leaves, everything of it goes at once: its View Source windows, galleries,
-  Quick Look and player windows (a file of it still downloading opens
-  none), call window and ring mirror close, so do the form opened for it
-  (New Room, Join Room, Invite People, Report, Explore Space, an
-  authentication or re-authentication sheet) and its verification window,
-  its calls are hung up, its Back and Forward history is forgotten, and its
-  background work stops. A
-  registry that cannot be read signs no one out: every account stays, and a
+  leaves, everything of it goes at once. Everything the window shows or
+  asks for an account belongs to that account's UI scope, and leaving tears
+  the scope down: its View Source windows, galleries, Quick Look and player
+  windows (a file of it still downloading opens none), call window and ring
+  mirror close, so do the form opened for it (New Room, Join Room, Invite
+  People, Report, Explore Space, an authentication or re-authentication
+  sheet), its verification window, its details sheet (a space's included)
+  or profile panel, its composer's suggestions and every alert or question
+  it put on a window (Send Anyway's warning about a verified person among
+  them); what it was still preparing (a View Source read, a
+  re-authentication, a details read, a verification its relay hands over)
+  opens nothing. The window stops showing it at once. Its calls are hung up,
+  its Back and Forward history is forgotten, and its background work stops;
+  every other account keeps all of its own. Lint L40 refuses a window, sheet,
+  popover or prompt shown past a scope. Switching to another account closes
+  the details of the account left behind, even of a room both accounts share.
+  A registry that cannot be read signs no one out: every account stays, and a
   destination that needs the registry says "Fabric can't read the list of
   accounts on this Mac right now". When the window has nothing it may show
   without the registry (at launch, after a sign-in, or when the shown
   account left), it says so in place of an account, never the sign-in, and
   shows the accounts once the registry reads again (at its next change or
-  the app's next activation). Each draft is sealed with its own account's
+  the app's next activation). Settings, the Dock and the quit sheet keep the
+  accounts they read last and say the list can't be read, never that no
+  account is signed in: Settings keeps its account rows and the chosen one
+  with a line under them, the Dock keeps its badge and menu with a first line
+  that says so, and the quit sheet still asks about the accounts read last.
+  Each draft is sealed with its own account's
   key, whichever account the window shows when it is saved, so a draft
   typed just before switching accounts is there on coming back. Check:
   `lockedAccountStillSwitches`; `removingTheShownAccountSwitchesToTheNext`;
   `aDraftSavedAfterASwitchComesBackInItsOwnAccount`;
-  `SignedOutAccountCompositionTests`.
+  `everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays`;
+  `SignedOutAccountCompositionTests`; `AccountUIScopeCompositionTests`.
 - Guest accounts: the same shell. Actions that need a full account are
   absent from menus and bars (owner decision 13); where a fixed control
   needs one, the sheet explains it and offers "Create Account…" (3.22).

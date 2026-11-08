@@ -17,8 +17,13 @@ extension AppComposition {
         guard case .running = phase, let process, let window, let agentStatus, let bannerActions else {
             return .quit
         }
-        let concerns = await Self.concerns(of: process, agent: agentStatus)
-        guard let model = await QuitSheetModel.prepare(concerns: concerns, suppression: parts.preferences.quitSuppression) else {
+        let reading = await process.listedAccounts()
+        let accounts = reading.accounts ?? window.signedInAccounts
+        let concerns = await Self.concerns(of: accounts, in: process, agent: agentStatus)
+        guard
+            let model = await QuitSheetModel.prepare(
+                concerns: concerns, suppression: parts.preferences.quitSuppression, accountsUnreadable: reading.accounts == nil)
+        else {
             return .quit
         }
         switch await window.askToQuit(model) {
@@ -32,10 +37,11 @@ extension AppComposition {
         }
     }
 
-    /// The notification state of every account the window can show.
-    private static func concerns(of process: AppProcess, agent: AgentStatusBoard) async -> [QuitConcern] {
+    /// The notification state of each of `accounts`: the registry's signed-in accounts, or while the registry cannot be
+    /// read the ones the window read last, never none.
+    private static func concerns(of accounts: [RegisteredAccount], in process: AppProcess, agent: AgentStatusBoard) async -> [QuitConcern] {
         var concerns: [QuitConcern] = []
-        for account in await process.ownableAccounts() {
+        for account in accounts {
             guard case .readers(let readers) = await process.runtime.accounts.readers(for: account.key) else {
                 Log.platform.notice("an account's store could not be read for the quit sheet")
                 continue

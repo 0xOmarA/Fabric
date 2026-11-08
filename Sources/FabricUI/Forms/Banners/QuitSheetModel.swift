@@ -58,6 +58,9 @@ nonisolated package struct QuitReason: Sendable, Equatable {
 nonisolated package struct QuitSheetContent: Sendable, Equatable {
     /// The reasons, most important first (PN 1.10.1's order).
     package let reasons: [QuitReason]
+    /// Whether the list of accounts could not be read: the reasons are those of the accounts read last, and the sheet
+    /// says so.
+    package var accountsUnreadable = false
 }
 
 /// What the user decided.
@@ -99,8 +102,9 @@ package final class QuitSheetModel: StateModel<QuitSheetState> {
         settles(on: tasks)
     }
 
-    /// The sheet for the reasons of `concerns` the user has not silenced, or `nil` when there is nothing to ask.
-    package static func prepare(concerns: [QuitConcern], suppression: any QuitPromptSuppression) async -> QuitSheetModel? {
+    /// The sheet for the reasons of `concerns` the user has not silenced, or `nil` when there is nothing to ask; with
+    /// `accountsUnreadable`, the concerns are those of the accounts read last, which the sheet says.
+    package static func prepare(concerns: [QuitConcern], suppression: any QuitPromptSuppression, accountsUnreadable: Bool = false) async -> QuitSheetModel? {
         let silenced = await suppression.suppressedCodes()
         let concerning = concerns.filter { $0.problem != nil && !silenced.contains($0.problem?.code ?? "") }
         var seen = Set<String>()
@@ -111,7 +115,7 @@ package final class QuitSheetModel: StateModel<QuitSheetState> {
         guard !reasons.isEmpty else {
             return nil
         }
-        return QuitSheetModel(content: QuitSheetContent(reasons: reasons), suppression: suppression)
+        return QuitSheetModel(content: QuitSheetContent(reasons: reasons, accountsUnreadable: accountsUnreadable), suppression: suppression)
     }
 
     /// Ticks or unticks "Don't ask again" for the reason with `code`.

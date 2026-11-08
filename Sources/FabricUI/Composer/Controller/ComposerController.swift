@@ -178,6 +178,11 @@ package final class ComposerController: NSObject {
         autocomplete.popup.panel
     }
 
+    /// Hides the autocomplete popup and forgets its query (the composer's account left, 3.19).
+    package func dismissSuggestions() {
+        autocomplete.dismiss()
+    }
+
     /// Waits until every autocomplete request has been answered and applied or dropped, or until the waiting task is
     /// cancelled.
     package func autocompleteSettled() async {

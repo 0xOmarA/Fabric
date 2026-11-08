@@ -48,7 +48,7 @@ struct SettingsOpenersCompositionTests {
     ) -> WindowProcessParts {
         WindowProcessParts(
             bannerActions: parts.bannerActions, damagedFiles: parts.damagedFiles, drafts: parts.drafts, reauthentication: parts.reauthentication,
-            devicePreferences: parts.devicePreferences, agentApps: parts.agentApps, accounts: { listing.rows },
+            devicePreferences: parts.devicePreferences, agentApps: parts.agentApps, accounts: { .listed(listing.rows) },
             openSession: openSession ?? { _ in nil }, addAccount: addAccount ?? parts.addAccount, leaveAccount: leaveAccount ?? parts.leaveAccount,
             departures: parts.departures, guestUpgrades: guestUpgrades ?? parts.guestUpgrades, accountFolder: accountFolder ?? parts.accountFolder)
     }

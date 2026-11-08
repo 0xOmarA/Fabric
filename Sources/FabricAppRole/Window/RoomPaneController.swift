@@ -41,6 +41,8 @@ package final class RoomPaneController: NSViewController {
     package private(set) var standing = PaneStanding.composer
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
+    /// The scope of the account the window shows, whose composers' questions go through it.
+    package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
     /// Reacts to an event (the window asks which reaction, then sends it).
@@ -548,21 +550,14 @@ extension RoomPaneController: ComposerPrompting {
         answer(.cancelled)
     }
 
-    /// A yes-or-no sheet on the window, or a cancellation when the pane is not in a window.
+    /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the
+    /// pane is not in a window or shows no account; the sheet goes, unanswered, when that account leaves.
     private func ask(_ question: String, confirm: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
-        guard let window = hostWindow else {
+        guard let window = hostWindow, let ui = accountUI() else {
             answer(.cancelled)
             return
         }
-        let alert = NSAlert()
-        alert.messageText = question
-        alert.addButton(withTitle: confirm)
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { response in
-            MainActor.assumeIsolated {
-                answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
-            }
-        }
+        ui.confirm(Confirmation(message: question, detail: "", confirmTitle: confirm), on: window, answer: answer)
     }
 }
 

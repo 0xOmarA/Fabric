@@ -969,7 +969,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 }
 
 /// The questions of the window's commands as a test answers them: each answer is set before the command runs, and every
-/// question asked is recorded, so a command's effect is checked without a sheet.
+/// question asked is recorded, so a command's effect is checked without a sheet. With `holds`, each question and
+/// message stays open as a sheet would, until the test answers it or the window dismisses it (an account leaving).
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
@@ -977,6 +978,8 @@ final class ScriptedPrompts: WindowPrompting {
     var reaction = ReactionChoice.cancelled
     /// The answer to the person prompt.
     var person = PersonAnswer.cancelled
+    /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
+    var holds = false
     /// The confirmations asked, in order.
     private(set) var confirmations: [FabricAppRole.Confirmation] = []
     /// The reaction lists offered, in order.
@@ -985,31 +988,101 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The questions and messages that stayed open (`holds`), in the order they were shown.
+    private(set) var held: [HeldPrompt] = []
 
     /// Prompts answering cancel to everything until told otherwise.
     init() {}
 
-    /// Records the question and answers it.
-    func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+    /// Records the question and answers it, or holds it open.
+    func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
-        answer(confirmation)
+        guard holds else {
+            answer(confirmation)
+            return .gone
+        }
+        return hold(question.message) { answer($0) }
     }
 
-    /// Records the offer and answers it.
-    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+    /// Records the offer and answers it, or holds it open.
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         reactionChoices.append(choices)
-        answer(reaction)
+        guard holds else {
+            answer(reaction)
+            return .gone
+        }
+        let reaction = reaction
+        return hold(choices.joined(separator: " ")) { _ in answer(reaction) }
     }
 
-    /// Records the prompt and answers it.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+    /// Records the prompt and answers it, or holds it open.
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         personPrompts += 1
-        answer(person)
+        guard holds else {
+            answer(person)
+            return .gone
+        }
+        let person = person
+        return hold("person") { _ in answer(person) }
     }
 
-    /// Records the message.
-    func inform(_ message: String, on window: NSWindow?) {
+    /// Records the message, held open while `holds`.
+    func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
+        guard holds else {
+            return .gone
+        }
+        return hold(message) { _ in }
+    }
+
+    /// The open prompts naming `message`.
+    func open(_ message: String) -> [HeldPrompt] {
+        held.filter { $0.message == message && $0.isOpen }
+    }
+
+    /// Holds a prompt showing `message` open; `reply` hears the test's answer.
+    private func hold(_ message: String, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        let prompt = HeldPrompt(message: message, reply: reply)
+        held.append(prompt)
+        let shown = ShownPrompt { [weak prompt] in prompt?.dismissed = true }
+        prompt.shown = shown
+        return shown
+    }
+}
+
+/// A question or message `ScriptedPrompts` held open: the test answers it, or the window dismisses it.
+@MainActor
+final class HeldPrompt {
+    /// What it says.
+    let message: String
+    /// Whether the window dismissed it.
+    fileprivate(set) var dismissed = false
+    /// Whether the test answered it.
+    private(set) var answered = false
+    /// Hears the answer.
+    private let reply: @MainActor (PromptAnswer) -> Void
+    /// The prompt as the window holds it.
+    fileprivate weak var shown: ShownPrompt?
+
+    /// A prompt saying `message`, answered through `reply`.
+    fileprivate init(message: String, reply: @escaping @MainActor (PromptAnswer) -> Void) {
+        self.message = message
+        self.reply = reply
+    }
+
+    /// Whether it still shows.
+    var isOpen: Bool {
+        !dismissed && !answered
+    }
+
+    /// Answers it as the user's click would.
+    func answer(_ answer: PromptAnswer) {
+        guard isOpen else {
+            return
+        }
+        answered = true
+        shown?.answered()
+        reply(answer)
     }
 }
 

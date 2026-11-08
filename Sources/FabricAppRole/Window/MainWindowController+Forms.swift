@@ -20,7 +20,7 @@ extension MainWindowController {
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         let title = inviteTitle(of: room, in: session)
         present(
-            .invite(model), of: session.surface.key,
+            .invite(model), in: session.ui,
             controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
     }
 
@@ -53,7 +53,7 @@ extension MainWindowController {
             return
         }
         let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: parts.time)
-        present(.report(model), of: session.surface.key, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
+        present(.report(model), in: session.ui, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
     }
 
     /// Room Info › Explore Space: the explorer of `space`, loading its first page, titled with the space's name and its
@@ -66,21 +66,17 @@ extension MainWindowController {
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let controller = FormHosting.spaceExplorer(model, spaceName: name, topic: facts?.header?.topic) { [weak self] in self?.closeForm() }
-        present(.spaceExplorer(model), of: session.surface.key, controller: controller)
+        present(.spaceExplorer(model), in: session.ui, controller: controller)
         model.load()
     }
 
     /// Closes the form shown.
     func closeForm() {
-        form?.window.close()
-        form = nil
-    }
-
-    /// Closes the form shown if it was built for `account`'s session.
-    func closeForm(of account: AccountKey) {
-        guard form?.account == account else {
+        guard let shown = form else {
             return
         }
-        closeForm()
+        form = nil
+        shown.presentation.end()
+        shown.window.close()
     }
 }

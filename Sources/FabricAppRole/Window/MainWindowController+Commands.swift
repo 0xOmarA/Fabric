@@ -229,7 +229,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let actions = session.actions
-        parts.prompts.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
+        session.ui.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
             guard case .chosen(let key) = choice else {
                 return
             }
@@ -274,18 +274,18 @@ extension MainWindowController: MenuCommandHandling {
     /// and a sheet says why.
     func confirmLeave(_ room: RoomId, of session: AccountSession) {
         let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
-        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
                 return
             }
             let actions = session.actions
-            self?.tasks.spawn { [weak self, weak session] in
+            session.ui.spawn { [weak self, weak session] ui in
                 let end: DepartureEnd
                 do {
                     end = try await actions.leave(room)
                 } catch {
                     Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
                 switch end {
@@ -293,11 +293,11 @@ extension MainWindowController: MenuCommandHandling {
                     if let session, session.shownRoom == room {
                         session.showNoRoom()
                     }
-                    if self?.inspector.content.room == room {
+                    if self?.session === session, self?.inspector.content.room == room {
                         self?.clearInspector()
                     }
                 case .refused(let refusal):
-                    self?.parts.prompts.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
+                    ui.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
                 case .stoppedWaiting:
                     break
                 }
@@ -310,7 +310,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session, offered(.startDirectChat, in: session) else {
             return
         }
-        parts.prompts.askForPerson(on: window) { [weak self, weak session] answer in
+        session.ui.askForPerson(on: window) { [weak self, weak session] answer in
             guard case .person(let user) = answer, let session else {
                 return
             }
@@ -544,7 +544,7 @@ extension MainWindowController: MenuCommandHandling {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         present(
-            .createRoom(model), of: session.surface.key,
+            .createRoom(model), in: session.ui,
             controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
@@ -565,22 +565,26 @@ extension MainWindowController: MenuCommandHandling {
                 self?.navigate(to: .link(account, link))
             },
             close: { [weak self] in self?.closeForm() })
-        present(.directory(model), of: account, controller: controller)
+        present(.directory(model), in: session.ui, controller: controller)
     }
 
-    /// Shows `controller` as the window of the form `kind`, built for `account`'s session, replacing the form shown
-    /// before.
-    func present(_ kind: PresentedFormKind, of account: AccountKey, controller: NSViewController) {
-        form?.window.close()
+    /// Shows `controller` as the window of the form `kind`, built for the session of `ui`'s account, replacing the form
+    /// shown before; one of the account's windows, which closes when it leaves. Once the account left nothing opens.
+    func present(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController) {
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .resizable]
         window.isReleasedWhenClosed = false
-        form = PresentedForm(kind: kind, window: window, account: account)
-        statistics.formsPresented += 1
-        if case .onScreen = parts.presentation {
-            window.center()
-            window.makeKeyAndOrderFront(nil)
+        let presentation = ui.open(window, as: .form) { [weak self, weak window] in
+            if let window, self?.form?.window === window {
+                self?.form = nil
+            }
         }
+        guard let presentation else {
+            return
+        }
+        closeForm()
+        form = PresentedForm(kind: kind, window: window, account: ui.account, presentation: presentation)
+        statistics.formsPresented += 1
     }
 
     /// Shows the room `model` created once it reaches `created`, and closes its window.
@@ -603,8 +607,7 @@ extension MainWindowController: MenuCommandHandling {
         guard case .created(let room) = state, case .createRoom(let shown) = form?.kind, shown === model else {
             return
         }
-        form?.window.close()
-        form = nil
+        closeForm()
         session.show(room, anchor: .liveEnd, thread: .main)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
@@ -667,6 +670,8 @@ package struct PresentedForm {
     package let window: NSWindow
     /// The account whose session the form acts through: the form closes when that account leaves (3.19).
     package let account: AccountKey
+    /// Its registration with the account's scope, which closes it when the account leaves.
+    let presentation: AccountPresentation
 }
 
 /// The forms the window presents.

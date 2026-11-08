@@ -110,6 +110,9 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
+    /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
+    package private(set) var departedShownAccount: AccountKey?
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -197,6 +200,16 @@ package final class MainWindowController: NSWindowController {
     package var dropReplacedMessage: @MainActor (AccountSession, TransactionId, RoomId) async throws -> Void = { session, transaction, room in
         try await session.actions.discardOutgoing(transaction, in: room)
     }
+    /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
+    /// account can leave while it reads.
+    package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
+        await actions.source(of: event)
+    }
+    /// Prepares the re-authentication sheet's model of an account: its registry row, device keys and homeserver read
+    /// (`prepareReauthentication`). Tests hold it, so the account can leave while it is prepared.
+    package var reauthenticationPreparation: @MainActor (AccountSurface, ReauthenticationParts) async -> ReauthenticationPreparation = { surface, parts in
+        await MainWindowController.prepareReauthentication(of: surface, with: parts)
+    }
 
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
@@ -255,6 +268,7 @@ package final class MainWindowController: NSWindowController {
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
+        pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
@@ -381,8 +395,7 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations,
-            echoClock: parts.echoClock)
+            prompts: parts.prompts, tasks: tasks, conversations: parts.conversations, echoClock: parts.echoClock)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -392,6 +405,7 @@ package final class MainWindowController: NSWindowController {
         leaveShownAccount(for: session)
         accountShown(session.surface.key)
         self.session = session
+        departedShownAccount = nil
         dismissStorePage()
         toolbar.scopeSearch(.account)
         if case .hidden = toolbar.state {
@@ -478,6 +492,7 @@ package final class MainWindowController: NSWindowController {
     /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
         showStatus(text)
+        departedShownAccount = nil
         storePageAccount = account?.key
         if let account {
             shell.rail.show(
@@ -522,6 +537,7 @@ package final class MainWindowController: NSWindowController {
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
+        departedShownAccount = nil
         settings?.showAccounts()
         clearInspector()
         sidebar.showStatus("")
@@ -634,18 +650,23 @@ extension MainWindowController: DestinationNavigating {
         parts.prompts.inform(AppCopy.accountsUnreadable, on: window)
     }
 
-    /// `account` is no longer signed in (signed out or removed, 3.19): the View Source windows of its events close, the
-    /// form and the verification window built for its session close (New Room, Join Room, Invite People, Report, Explore
-    /// Space, an authentication stage, re-authentication, a verification's emoji), and its Back and Forward history goes,
-    /// so no Go › Back reaches its conversations. Another account's form or verification stays.
-    package func forget(_ account: AccountKey) {
-        for source in sources where source.account == account {
-            source.close()
-        }
+    /// `session`'s account is no longer signed in (signed out or removed, 3.19): its scope is torn down
+    /// (`AccountUIScope.tearDown()`), so everything the window showed for it goes at once, its View Source windows, its
+    /// form (New Room, Join Room, Invite People, Report, Explore Space, an authentication stage, re-authentication), its
+    /// verification window, its details sheet or profile panel, its galleries, media viewers and call surfaces, the right
+    /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
+    /// anything it would still show is refused. Its Back and Forward history goes, so no Go › Back reaches its
+    /// conversations. Another account's windows, sheets and prompts stay.
+    package func forget(_ session: AccountSession) {
+        let account = session.surface.key
+        session.ui.tearDown()
         sources.removeAll { $0.account == account }
-        closeForm(of: account)
-        closeVerification(of: account)
         histories[account] = nil
+        guard self.session === session else {
+            return
+        }
+        showStatus(AppCopy.loadingRooms)
+        departedShownAccount = account
     }
 
     /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).

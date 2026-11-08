@@ -13,6 +13,8 @@ nonisolated package enum SettingsCopy {
     package static let paneList = "Settings sections"
     /// The line the account-dependent parts show while no account is signed in.
     package static let signInFirst = "Sign in to change these settings."
+    /// The pane list's line under the account rows while the list of accounts on this Mac cannot be read.
+    package static let accountsUnreadable = "Can't read the list of accounts right now. No account was signed out."
     /// The line an account's panes show while its data is opened on this Mac.
     package static let accountLoading = "Loading this account's settings…"
     /// The line an account's panes show when its data cannot be opened on this Mac.

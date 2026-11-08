@@ -1,0 +1,404 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+package import FabricUI
+
+/// Everything the window shows or acts on for one account, outside its main content (DESIGN.md 3.19): its windows
+/// (View Source, the forms, the verification window, the galleries), the sheets on the main window (its details), the
+/// right card's profile panel, its alerts and questions, the containers that open windows of their own (the media
+/// viewers, the call window and ring mirror), and the work in flight that ends in any of them (a store read, a server
+/// request).
+///
+/// Each account session has one scope (`AccountSession.ui`), and nothing of the account reaches the screen except
+/// through it: the window's presenters show through its methods, which register what they show, and lint L40 refuses
+/// AppKit's presentation calls anywhere else in the app role and FabricUI unless `scripts/allow/L40.txt` names the
+/// function and why it shows nothing of an account (the main window, Help, Export Logs, the quit alert) or which
+/// registered container owns it.
+///
+/// When the account leaves (signed out or removed), `tearDown()` closes or dismisses everything registered, newest first,
+/// and cancels the work in flight. The scope is dead from then on: a presentation that comes later (a read that ends
+/// after the departure, a verification its relay still hands over, an answer to a dismissed question) is refused and
+/// shows nothing, and the accounts that stay keep theirs.
+///
+/// ```swift
+/// session.ui.spawn { ui in
+///     let text = await read()
+///     ui.open(SourceWindowController(event: id, text: text, account: key), as: .sourceWindow)
+/// }
+/// ```
+@MainActor
+package final class AccountUIScope {
+    /// The account.
+    package let account: AccountKey
+    /// Whether the account is still signed in: false once `tearDown()` ran.
+    package private(set) var isLive = true
+    /// Asks the window's questions.
+    private let prompts: any WindowPrompting
+    /// Whether windows and sheets reach the screen.
+    private let presentation: SurfacePresentation
+    /// The window's command work, which the work in flight runs in (so a test's `commandsSettled` waits for it).
+    private let tasks: ModelTasks
+    /// What shows now, by number.
+    private var entries: [UInt64: AccountPresentation] = [:]
+    /// The work in flight, by number.
+    private var flights: [UInt64: ModelTask] = [:]
+    /// The number of the last entry or flight.
+    private var lastNumber: UInt64 = 0
+    /// The presentations refused because the account had left, in order (tests and diagnostics).
+    package private(set) var refusals: [AccountPresentationKind] = []
+
+    /// The scope of `account`, asking through `prompts`, showing as `presentation` says and running its work in `tasks`.
+    package init(account: AccountKey, prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks) {
+        self.account = account
+        self.prompts = prompts
+        self.presentation = presentation
+        self.tasks = tasks
+    }
+
+    /// What shows now, oldest first (tests and diagnostics).
+    package var presented: [AccountPresentationKind] {
+        entries.sorted { $0.key < $1.key }.map(\.value.kind)
+    }
+
+    /// The work in flight (tests and diagnostics).
+    package var inFlight: Int {
+        flights.count
+    }
+
+    // MARK: Work in flight
+
+    /// Runs `operation`, work that ends in something shown for the account (a read before a window opens, a request
+    /// before a sheet), as a task of the window's command work; the account's departure cancels it, and whatever it
+    /// shows through the scope after that is refused. Nothing runs once the account left.
+    package func spawn(_ operation: sending @escaping @MainActor (AccountUIScope) async -> Void) {
+        guard isLive else {
+            refuse(.work)
+            return
+        }
+        let number = next()
+        // The task starts on a later turn of the main actor, so its handle is kept before it can end.
+        flights[number] = tasks.spawnCancellable { [self] in
+            await operation(self)
+            flights[number] = nil
+        }
+    }
+
+    // MARK: Windows and sheets
+
+    /// Registers `kind`, which its owner shows and `close` takes down at the departure (the profile panel, the media
+    /// viewers, the call surfaces, the composer's suggestions, an open still reading); nil once the account left, and the
+    /// owner shows nothing.
+    @discardableResult
+    package func own(_ kind: AccountPresentationKind, close: @escaping @MainActor () -> Void) -> AccountPresentation? {
+        guard isLive else {
+            refuse(kind)
+            return nil
+        }
+        return register(kind, takeDown: close)
+    }
+
+    /// Shows `controller`'s window for the account (on screen in the running app) and registers it: at the departure it
+    /// closes, with any sheet on it, and `closed` runs. Nil once the account left: nothing shows.
+    @discardableResult
+    package func open(
+        _ controller: NSWindowController, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}
+    ) -> AccountPresentation? {
+        guard isLive else {
+            refuse(kind)
+            return nil
+        }
+        let entry = register(kind) { [weak controller] in
+            if let window = controller?.window {
+                Self.close(window)
+            }
+            closed()
+        }
+        if case .onScreen = presentation {
+            controller.showWindow(nil)
+        }
+        return entry
+    }
+
+    /// Brings forward `controller`'s window, one the scope already shows for the account (a gallery opened again);
+    /// nothing once the account left.
+    package func reopen(_ controller: NSWindowController) {
+        guard isLive else {
+            refuse(.work)
+            return
+        }
+        if case .onScreen = presentation {
+            controller.showWindow(nil)
+        }
+    }
+
+    /// Puts `window` in the middle of the screen and in front for the account (a form, the verification window) and
+    /// registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the account left.
+    @discardableResult
+    package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
+        guard isLive else {
+            refuse(kind)
+            return nil
+        }
+        let entry = register(kind) { [weak window] in
+            if let window {
+                Self.close(window)
+            }
+            closed()
+        }
+        if case .onScreen = presentation {
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+        }
+        return entry
+    }
+
+    /// Begins `sheet` on `parent` for the account (its details sheet), laid out off screen, and registers it: at the
+    /// departure the sheets on it end, then it ends, and `ended` runs. Nil once the account left.
+    @discardableResult
+    package func attach(
+        _ sheet: NSWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
+    ) -> AccountPresentation? {
+        guard isLive else {
+            refuse(kind)
+            return nil
+        }
+        let entry = register(kind) { [weak sheet, weak parent] in
+            if let sheet {
+                Self.endSheets(on: sheet)
+                for child in sheet.childWindows ?? [] {
+                    child.close()
+                }
+                if let parent, parent.attachedSheet === sheet {
+                    parent.endSheet(sheet)
+                }
+            }
+            ended()
+        }
+        guard case .onScreen = presentation, let parent else {
+            sheet.layoutIfNeeded()
+            return entry
+        }
+        parent.beginSheet(sheet)
+        return entry
+    }
+
+    // MARK: Questions and messages
+
+    /// Asks `question` on `window` for the account; `answer` hears the user's choice while the account is signed in. At
+    /// the departure the question is dismissed and no answer comes; once the account left nothing is asked.
+    package func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.confirm(question, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Tells the user `message` on `window` for the account; dismissed at the departure, and never shown once the
+    /// account left.
+    package func inform(_ message: String, on window: NSWindow?) {
+        ask(.message) { [prompts] _ in
+            prompts.inform(message, on: window)
+        }
+    }
+
+    /// Offers the reactions of `choices` on `window` for the account; as `confirm`.
+    package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseReaction(from: choices, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks on `window` for the person to write to for the account; as `confirm`.
+    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.askForPerson(on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Shows the prompt `show` makes and registers it until it is answered or gone; `show` hands its answer to the
+    /// closure it receives, which drops it once the account left.
+    private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) {
+        guard isLive else {
+            refuse(kind)
+            return
+        }
+        let slot = PromptSlot()
+        let entry = register(kind) {
+            slot.prompt?.dismiss()
+        }
+        let prompt = show { [weak self] deliver in
+            entry.end()
+            guard self?.isLive == true else {
+                return
+            }
+            deliver()
+        }
+        guard prompt.isShown else {
+            entry.end()
+            return
+        }
+        slot.prompt = prompt
+        prompt.whenGone {
+            entry.end()
+        }
+    }
+
+    // MARK: Departure
+
+    /// The account left: everything registered closes or is dismissed, newest first, and the work in flight is
+    /// cancelled; from now on nothing of the account is shown.
+    package func tearDown() {
+        guard isLive else {
+            return
+        }
+        isLive = false
+        let flying = flights.values
+        flights = [:]
+        flying.forEach { $0.cancel() }
+        let shown = entries.sorted { $0.key > $1.key }.map(\.value)
+        entries = [:]
+        for entry in shown {
+            entry.takeDown()
+        }
+    }
+
+    // MARK: Bookkeeping
+
+    /// The next number of an entry or a flight.
+    private func next() -> UInt64 {
+        lastNumber &+= 1
+        return lastNumber
+    }
+
+    /// Registers `kind`, which `takeDown` takes down.
+    private func register(_ kind: AccountPresentationKind, takeDown: @escaping @MainActor () -> Void) -> AccountPresentation {
+        let number = next()
+        let entry = AccountPresentation(kind: kind, number: number, scope: self, takeDown: takeDown)
+        entries[number] = entry
+        return entry
+    }
+
+    /// Forgets `entry`, which ended on its own.
+    fileprivate func forget(_ entry: AccountPresentation) {
+        entries[entry.number] = nil
+    }
+
+    /// Notes that `kind` was refused because the account left.
+    private func refuse(_ kind: AccountPresentationKind) {
+        refusals.append(kind)
+    }
+
+    /// Closes `window` with the sheets on it and its child windows (a popover from one of its views).
+    private static func close(_ window: NSWindow) {
+        endSheets(on: window)
+        for child in window.childWindows ?? [] {
+            child.close()
+        }
+        window.close()
+    }
+
+    /// Ends the sheets on `window`, each with the sheets on it first.
+    private static func endSheets(on window: NSWindow) {
+        while let sheet = window.attachedSheet {
+            endSheets(on: sheet)
+            window.endSheet(sheet, returnCode: .cancel)
+            guard window.attachedSheet !== sheet else {
+                return
+            }
+        }
+    }
+}
+
+/// One thing an `AccountUIScope` shows for its account.
+@MainActor
+package final class AccountPresentation {
+    /// What it is.
+    package let kind: AccountPresentationKind
+    /// Its number in the scope.
+    fileprivate let number: UInt64
+    /// The scope it is registered with.
+    private weak var scope: AccountUIScope?
+    /// Takes it down at the departure, while it is registered.
+    private var down: (@MainActor () -> Void)?
+
+    /// An entry of `scope` of `kind`, which `takeDown` takes down.
+    fileprivate init(kind: AccountPresentationKind, number: UInt64, scope: AccountUIScope, takeDown: @escaping @MainActor () -> Void) {
+        self.kind = kind
+        self.number = number
+        self.scope = scope
+        down = takeDown
+    }
+
+    /// Whether the scope still holds it.
+    package var isRegistered: Bool {
+        down != nil
+    }
+
+    /// It ended on its own (closed by the user, its flow finished, replaced): the scope forgets it and the departure
+    /// leaves it alone.
+    package func end() {
+        guard down != nil else {
+            return
+        }
+        down = nil
+        scope?.forget(self)
+    }
+
+    /// The departure takes it down.
+    fileprivate func takeDown() {
+        let taking = down
+        down = nil
+        taking?()
+    }
+}
+
+/// The kinds of things an account's scope shows (tests and diagnostics name them).
+nonisolated package enum AccountPresentationKind: Sendable, Hashable {
+    /// The details sheet of a room, group or space on the main window.
+    case detailsSheet
+    /// The profile panel of a one-to-one conversation in the right card.
+    case profilePanel
+    /// A View Source window.
+    case sourceWindow
+    /// A form window: New Room, Join Room, Invite People, Report, Explore Space, an authentication stage,
+    /// re-authentication.
+    case form
+    /// The verification window.
+    case verification
+    /// A room's gallery window.
+    case gallery
+    /// The Quick Look and player windows, which the account's `MediaViewing` opens.
+    case mediaViewers
+    /// The call window and ring mirror, which the account's call coordinator opens.
+    case callSurfaces
+    /// The shown composer's autocomplete popup, which names the account's people and rooms.
+    case composerSuggestions
+    /// A question on a window.
+    case question
+    /// A message on a window.
+    case message
+    /// Work in flight that ends in something shown.
+    case work
+}
+
+/// Holds what a scope registered, for a closure made before the registration (a window's own close handler).
+@MainActor
+package final class PresentationSlot {
+    /// The registration, once made.
+    package var presentation: AccountPresentation?
+
+    /// An empty slot.
+    package init() {}
+}
+
+/// The prompt a question shows, once `WindowPrompting` returned it.
+@MainActor
+private final class PromptSlot {
+    /// The prompt.
+    var prompt: ShownPrompt?
+}

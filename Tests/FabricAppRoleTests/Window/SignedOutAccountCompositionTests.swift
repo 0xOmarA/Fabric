@@ -463,6 +463,95 @@ struct SignedOutAccountCompositionTests {
         #expect(reads == 1)
     }
 
+    /// Settings reads an unreadable registry as unreadable, never as no account (3.24): the pane list keeps both
+    /// account rows, the second account's pane stays chosen, and a line under the rows says the list can't be read;
+    /// once the registry reads again the line goes.
+    @Test func settingsKeepsItsAccountRowsWhileTheRegistryCannotBeRead() async throws {
+        // Arrange
+        let open = try await Self.launchWithSecretMessage()
+        let window = open.window
+        try await Self.openAndLeaveTheSecondAccount(in: open)
+        window.openSettings(.account(AppScene.secondAccount, tab: .accountInformation))
+        let model = window.settingsModel
+        let list = try #require(window.settings?.split.list)
+        await open.scene.settle { model.accounts.count == 2 }
+        await open.commandsSettled()
+
+        // Act
+        try UnreadableRegistry.make(under: open.scene.paths)
+        window.settings?.showAccounts()
+        await open.scene.settle { !model.accountsReadable }
+        list.refresh()
+        let unreadable = (model.accounts.map(\.key), model.pane, list.rows.contains(.accountsUnreadable))
+        try UnreadableRegistry.restore(under: open.scene.paths)
+        window.settings?.showAccounts()
+        await open.scene.settle { model.accountsReadable }
+        list.refresh()
+        let readable = (model.accounts.map(\.key), list.rows.contains(.accountsUnreadable))
+        await open.close()
+
+        // Assert
+        #expect(unreadable.0 == [open.account.key, AppScene.secondAccount])
+        #expect(unreadable.1 == .account(AppScene.secondAccount, tab: .accountInformation))
+        #expect(unreadable.2)
+        #expect(readable.0 == [open.account.key, AppScene.secondAccount])
+        #expect(readable.1 == false)
+    }
+
+    /// The Dock reads an unreadable registry as unreadable (3.28): its badge keeps the second account's invite, the menu
+    /// keeps both accounts and its first line says the list can't be read.
+    @Test func theDockKeepsItsAccountsAndBadgeWhileTheRegistryCannotBeRead() async throws {
+        // Arrange
+        let invited = try RoomId("!invited:fabric.test")
+        let open = try await WindowAccountSwitchTests.launch { scene, second in
+            try await scene.invite(to: invited, name: "Invited", in: second.key)
+        }
+        let dock = try #require(open.composition.dock)
+        await open.scene.settle { dock.accounts.count == 2 && dock.badge == .count(1) }
+        await open.commandsSettled()
+        let reads = dock.reads
+
+        // Act
+        try UnreadableRegistry.make(under: open.scene.paths)
+        dock.refresh()
+        await open.scene.settle { dock.reads > reads && !dock.accountsReadable }
+        let unreadable = (dock.accounts.map(\.key), dock.badge, dock.menu().items.first?.title, dock.menu().items.first?.isEnabled)
+        try UnreadableRegistry.restore(under: open.scene.paths)
+        await open.close()
+
+        // Assert
+        #expect(unreadable.0 == [open.account.key, AppScene.secondAccount])
+        #expect(unreadable.1 == .count(1))
+        #expect(unreadable.2 == AppCopy.dockAccountsUnreadable)
+        #expect(unreadable.3 == false)
+    }
+
+    /// The quit sheet reads an unreadable registry as unreadable (PN 1.10.4): it still asks about the account whose
+    /// notifications would stop, which the window read last, and says the list can't be read.
+    @Test func theQuitSheetAsksAboutTheLastAccountsReadWhileTheRegistryCannotBeRead() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        try UnreadableRegistry.make(under: open.scene.paths)
+
+        // Act
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { open.window.quitSheet != nil }
+        let content: QuitSheetContent? = if case .asking(let content) = open.window.quitSheet?.state { content } else { nil }
+        let informative = open.window.quitAlert?.alert.informativeText
+        open.window.quitSheet?.cancel()
+        let decision = await open.scene.result(of: asking)
+        try UnreadableRegistry.restore(under: open.scene.paths)
+        await open.close()
+
+        // Assert
+        #expect(content?.reasons.flatMap(\.accounts).map(\.account) == [open.account.key])
+        #expect(content?.accountsUnreadable == true)
+        #expect(informative?.hasSuffix(BannerCopy.quitAccountsUnreadable) == true)
+        #expect(decision == .stay)
+    }
+
     /// A plain image message `id` of alice's in `room`, whose original is `mxc://fabric.test/<media>`.
     static func image(_ id: String, media: String, in room: RoomId) -> SceneMessage {
         SceneMessage(
