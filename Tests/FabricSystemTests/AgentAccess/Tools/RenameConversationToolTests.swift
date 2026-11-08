@@ -13,9 +13,11 @@ struct RenameConversationToolTests {
     /// In a scratch room alice created, the rename succeeds with the name event bob then reads as the room's
     /// `m.room.name`; the second call answers `already_done` with no event; in the plain room bob created, where
     /// alice's level is 0 and state needs 50, the rename is `not_permitted_in_conversation` with `power:m.room.name:50/0`;
-    /// alice's hosts send nothing for either.
-    @Test func renameReachesBobThenIsAlreadyDoneAndIsRefusedWithoutPower() async throws {
-        try await MCPScenario.with { kit in
+    /// alice's hosts send nothing for either. The rename waits for its operation's end, and the test runs with each host
+    /// as the owner (`callWaitingForItsEnd`).
+    @Test(arguments: MCPOwner.allCases)
+    func renameReachesBobThenIsAlreadyDoneAndIsRefusedWithoutPower(owner: MCPOwner) async throws {
+        try await MCPScenario.with(owner: owner) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
@@ -23,8 +25,7 @@ struct RenameConversationToolTests {
             let arguments: JSONObject = ["conversation": .string(room.rawValue), "name": .string(name)]
 
             // Act
-            let call = try await kit.callReadingItsNews("rename_conversation", arguments, through: client)
-            let report = try await kit.report(of: call, through: client)
+            let report = try await kit.callWaitingForItsEnd("rename_conversation", arguments, through: client)
             let state = try await kit.rig.state(of: room, as: kit.world.bob).first { $0.type == "m.room.name" }
             let content = try await kit.stateContent("m.room.name", in: room, as: kit.world.bob)
             let mark = try await kit.requestMark()

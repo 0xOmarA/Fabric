@@ -12,14 +12,16 @@ import Testing
 struct RespondToInviteToolTests {
     /// bob invites alice to two rooms; `accept` of the first succeeds with `joined` and bob reads her joined there,
     /// `decline` of the second succeeds with `declined` and bob reads her gone; a second `accept` of the first is
-    /// `no_pending_invite`, since she has joined, and alice's hosts send nothing for it.
-    @Test func acceptJoinsAndDeclineLeavesAsBobSees() async throws {
-        try await MCPScenario.with { kit in
+    /// `no_pending_invite`, since she has joined, and alice's hosts send nothing for it. Each answer waits for its
+    /// operation's end, and the test runs with each host as the owner (`callWaitingForItsEnd`).
+    @Test(arguments: MCPOwner.allCases)
+    func acceptJoinsAndDeclineLeavesAsBobSees(owner: MCPOwner) async throws {
+        try await MCPScenario.with(owner: owner) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend)
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
-            try await kit.atServer {
+            try await kit.atServerForTheOwner {
                 for _ in 0..<2 {
                     rooms.append(try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]]))
                 }
@@ -28,12 +30,8 @@ struct RespondToInviteToolTests {
             let declined = rooms[1]
 
             // Act
-            let accept = try await kit.callReadingItsNews(
-                "respond_to_invite", ["conversation": .string(accepted.rawValue), "response": "accept"], through: client)
-            let joined = try await kit.report(of: accept, through: client)
-            let decline = try await kit.callReadingItsNews(
-                "respond_to_invite", ["conversation": .string(declined.rawValue), "response": "decline"], through: client)
-            let left = try await kit.report(of: decline, through: client)
+            let joined = try await kit.callWaitingForItsEnd("respond_to_invite", ["conversation": .string(accepted.rawValue), "response": "accept"], through: client)
+            let left = try await kit.callWaitingForItsEnd("respond_to_invite", ["conversation": .string(declined.rawValue), "response": "decline"], through: client)
             let bobSeesJoined = try await kit.membership(of: alice, in: accepted, as: kit.world.bob)
             let bobSeesLeft = try await kit.membership(of: alice, in: declined, as: kit.world.bob)
             let mark = try await kit.requestMark()

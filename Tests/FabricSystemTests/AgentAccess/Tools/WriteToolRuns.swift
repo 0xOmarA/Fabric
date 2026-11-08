@@ -117,6 +117,19 @@ extension MCPScenario {
         return try await answer.member("structured")
     }
 
+    /// Makes `change` at the server and returns once the host that owns alice's account consumed its news, whichever host
+    /// that is (`atServer` waits for the app's): the owner's long poll parked before the change is the one its news
+    /// answers. A change the server refuses throws from `change` itself.
+    func atServerForTheOwner(_ change: () async throws -> Void) async throws {
+        let owner = owningHost
+        try await rig.settle()
+        let poll = try await owner.parkedPoll()
+        try await change()
+        try await rig.settle()
+        try await owner.waitForAnswer(to: poll)
+        try await rig.settle()
+    }
+
     /// The kinds of the live intents of alice's account store, as the owning host's `intents` probe lists them: a
     /// failed intent stays live (and holds its serial lane) until it is retried, cancelled or taken off.
     func ownerIntentKinds() async throws -> [String] {

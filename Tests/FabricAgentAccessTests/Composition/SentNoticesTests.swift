@@ -214,8 +214,9 @@ struct SentNoticesTests {
     }
 
     /// The gateway's command side registers an agent's message send before submitting it and withdraws it when the
-    /// submission fails: a message event, and a direct chat created with its first message (`message_person` to someone
-    /// new); a reaction, a user's message, a direct chat opened with no message and another kind are not registered.
+    /// submission fails: a message event, a direct chat created with its first message (`message_person` to someone new)
+    /// and a join that carries one (`message_person` accepting the person's invitation); a reaction, a user's message, a
+    /// direct chat opened with no message, a membership change with none and another kind are not registered.
     @Test func noticingOperationsRegisterOnlyAgentMessageSends() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -237,6 +238,9 @@ struct SentNoticesTests {
         let created = try Command(
             OpenDMCommand(user: carol, firstMessage: FirstMessage(content: ["msgtype": "m.text", "body": "Hello carol"])), lane: .independent, origin: origin)
         let opened = try Command(OpenDMCommand(user: carol), lane: .independent, origin: origin)
+        let accepted = try Command(
+            MembershipCommand(room: Self.design, action: .join(via: []), firstMessage: FirstMessage(content: ["msgtype": "m.text", "body": "Hello bob"])),
+            lane: .serial(.room(Self.design)), origin: origin)
 
         // Act
         let account = try await source.operations(for: Self.account)
@@ -246,6 +250,8 @@ struct SentNoticesTests {
         let registeredBeforeTheCreation = await sent.pendingCount(on: Self.account)
         _ = try await account.submit(created)
         let registered = await sent.pendingCount(on: Self.account)
+        _ = try await account.submit(accepted)
+        let registeredWithTheJoin = await sent.pendingCount(on: Self.account)
         let failingAccount = try await source.operations(for: other)
         _ = try? await failingAccount.submit(refused)
         let registeredOnFailure = await sent.pendingCount(on: other)
@@ -253,7 +259,8 @@ struct SentNoticesTests {
         // Assert
         #expect(registeredBeforeTheCreation == 1)
         #expect(registered == 2)
-        #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id, opened.id, created.id])
+        #expect(registeredWithTheJoin == 3)
+        #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id, opened.id, created.id, accepted.id])
         #expect(registeredOnFailure == 0)
     }
 

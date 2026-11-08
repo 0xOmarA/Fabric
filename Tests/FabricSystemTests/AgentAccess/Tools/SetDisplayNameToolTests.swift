@@ -11,10 +11,12 @@ import Testing
 /// is `already_done` with nothing sent.
 @Suite(.scratchDirectory, .serialized)
 struct SetDisplayNameToolTests {
-    /// The call succeeds with the new name; bob reads it in alice's profile and in her member event of the room they
-    /// share; the second call answers `already_done` with it, and alice's hosts send nothing.
-    @Test func setDisplayNameReachesBobThenIsAlreadyDone() async throws {
-        try await MCPScenario.with { kit in
+    /// The call succeeds with the new name, waiting for its operation's end; bob reads it in alice's profile and in her
+    /// member event of the room they share; the second call answers `already_done` with it, and alice's hosts send
+    /// nothing. It runs with each host as the owner (`callWaitingForItsEnd`).
+    @Test(arguments: MCPOwner.allCases)
+    func setDisplayNameReachesBobThenIsAlreadyDone(owner: MCPOwner) async throws {
+        try await MCPScenario.with(owner: owner) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend)
             let alice = kit.world.alice.user.userID
@@ -22,8 +24,7 @@ struct SetDisplayNameToolTests {
             let arguments: JSONObject = ["display_name": .string(name)]
 
             // Act
-            let call = try await kit.callReadingItsNews("set_display_name", arguments, through: client)
-            let report = try await kit.report(of: call, through: client)
+            let report = try await kit.callWaitingForItsEnd("set_display_name", arguments, through: client)
             let profile = try await kit.rig.tenant.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/profile/\(alice.rawValue)/displayname"), as: kit.world.bob
             ).requiring(status: 200..<300, path: "profile").document().root.decode(String.self, at: "displayname")

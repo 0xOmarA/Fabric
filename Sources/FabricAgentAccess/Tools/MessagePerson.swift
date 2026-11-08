@@ -2,8 +2,8 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
-internal import FabricRichText
 internal import FabricRuntime
+internal import FabricRichText
 internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
@@ -198,22 +198,4 @@ enum DirectChatOrigin: String, SchemaEnum, Hashable {
     case created
     /// The person's pending invitation, accepted.
     case acceptedInvite = "accepted_invite"
-}
-
-/// The `first_contact` step (agent access 4.2, 4.7, 15.8): with the grant's "Ask before messaging someone new" on, a
-/// `message_person` that would create a chat waits for the user's Allow in Fabric's step sheet: "{client} wants to start
-/// a conversation with this person.", the person in a labelled row (the app resolves the name at display time) and the
-/// prepared command shown, so the sheet shows the first message before the user allows it; confirm Allow. Nothing
-/// reaches the server before Allow, and Don't Allow ends the operation `cancelled`.
-enum FirstContactStep {
-    /// The step for a chat with `person`.
-    static func step(person: UserId) throws(ToolError) -> FabricStep {
-        do {
-            return try FabricStep(
-                kind: try StepKindName("first_contact"), template: try StepTemplate("{client} wants to start a conversation with this person."), slots: [.client],
-                rows: [StepRow(label: .person, value: .user(person))], preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
-        } catch {
-            throw .internalFault(FaultReference.logged("the first-contact step's fixed parts did not build"))
-        }
-    }
 }
