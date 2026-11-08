@@ -3,6 +3,8 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -67,6 +69,51 @@ struct WallEchoClockTests {
         #expect(nextDay == .known(try DayStamp(year: 2026, month: 11, day: 9)))
         #expect(toldAtTheClockChange)
         #expect(setBack == .known(try DayStamp(year: 2026, month: 11, day: 8)))
+    }
+}
+
+/// The clock the composition hands the transcript (DESIGN C40, C45, 3.12.2): the running app's parts carry the Mac's wall
+/// clock, and the window stamps its sessions' echoes and reads its transcript's day from the parts' clock, so neither
+/// drifts onto a projection of the wall time read once at launch.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct EchoClockCompositionTests {
+    /// The running app's parts give the timelines and the day reader the wall clock, never the projecting test clock.
+    @Test func productionPartsCarryTheWallClock() {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+
+        // Act
+        let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time)
+
+        // Assert
+        #expect(parts.echoClock is WallEchoClock)
+    }
+
+    /// A window built on parts whose echo clock reads noon UTC on March 16, 2030 hands that clock to its sessions' timelines and
+    /// names that day as the transcript's today, whatever the Mac's own clock reads.
+    @Test func windowStampsEchoesAndReadsTheDayOnThePartsClock() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let wall = ServerInstant(milliseconds: 1_899_892_800_000)
+        let base = scene.parts
+        let parts = InterfaceParts(
+            frames: base.frames, presentation: base.presentation, exporter: base.exporter, chooser: base.chooser, activator: base.activator,
+            recording: base.recording, time: base.time, clock: base.clock, locale: base.locale, webSessions: base.webSessions,
+            prompts: base.prompts, preferences: base.preferences, calls: base.calls, systemSettings: base.systemSettings,
+            timeZone: base.timeZone, conversations: base.conversations, appActivity: base.appActivity, echoClock: SettableWall(wall))
+        let state = try await UIStateFile.open(FabricPaths(root: try TestScratch.newFolder(named: "echo-clock")), sealing: ShownAccountSealing())
+        let controller = MainWindowController(parts: parts)
+
+        // Act
+        let services = controller.services(
+            drafts: DraftStore(database: state.database), selection: SelectionStore(database: state.database), freshness: FreshnessBoard())
+        let stamped = services.echoClock.now()
+        let today = controller.timeline.environment.today.today()
+
+        // Assert
+        #expect(stamped == wall)
+        #expect(today == .known(try TimeFormatter(calendar: .autoupdatingCurrent, locale: .current).dayStamp(of: wall)))
     }
 }
 
