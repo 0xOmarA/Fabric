@@ -3,7 +3,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 internal import FabricNet
-internal import FabricSearch
+package import FabricSearch
 package import FabricRuntime
 package import FabricStore
 package import FabricSync
@@ -120,16 +120,12 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
-    /// Whether `person` exists (6.2): `M_NOT_FOUND` from `GET /profile` says no; any other answer, a profile the
-    /// server will not show or a server that cannot be reached, does not say the person is unknown.
-    package func personExists(_ person: UserId, under grant: AccessGrant) async throws(ToolError) -> Bool {
+    /// `person`'s profile (6.2) through the people directory's own lookup: found, `M_NOT_FOUND`, or no answer.
+    package func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
         guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
             throw .waitingForOwner
         }
-        switch await ServerPeopleDirectory(account: grant.account, user: grant.user, sender: sender).profile(of: person) {
-        case .notFound: return false
-        case .found, .failed, .cancelled: return true
-        }
+        return await ServerPeopleDirectory(account: grant.account, user: grant.user, sender: sender).profile(of: person)
     }
 
     /// The room an alias names and the servers it names for joining, as `grant`'s homeserver answers (6.2); an alias it

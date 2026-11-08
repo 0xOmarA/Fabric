@@ -378,8 +378,8 @@ struct NoStoreReads: AccountReadSource {
     }
 
     /// No profile.
-    func personExists(_ person: UserId, under grant: AccessGrant) async throws(ToolError) -> Bool {
-        false
+    func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
+        .notFound
     }
 }
 

@@ -3,6 +3,7 @@ internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
 internal import FabricRichText
+internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -120,7 +121,7 @@ enum MessagePerson: CommandTool {
             guard case .everyRoom = account.grant.rooms else {
                 throw .encryptedConversationsExcluded
             }
-            guard try await account.personExists(input.person) else {
+            if case .notFound = try await account.profile(of: input.person) {
                 throw .personNotFound
             }
             let first = try input.markdown.map { markdown throws(ToolError) in

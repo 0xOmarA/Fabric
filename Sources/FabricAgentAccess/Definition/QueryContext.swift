@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricMCP
 package import FabricRuntime
+package import FabricSearch
 package import FabricSync
 package import FabricStore
 package import FabricWork
@@ -142,10 +143,10 @@ package struct AccountReads: Sendable, Hashable {
         try await source.resolve(alias, under: grant)
     }
 
-    /// Whether `person` exists as the servers answer `GET /profile` (6.2): false only for `M_NOT_FOUND`; a server that
-    /// cannot be reached, or a profile it will not show, does not say the person is unknown, so it never blocks.
-    package func personExists(_ person: UserId) async throws(ToolError) -> Bool {
-        try await source.personExists(person, under: grant)
+    /// `person`'s profile as the servers answer `GET /profile` (6.2): found with the display name, `notFound` only for
+    /// `M_NOT_FOUND`, and `failed` or `cancelled` when no server answered, which says nothing about the person.
+    package func profile(of person: UserId) async throws(ToolError) -> ProfileLookup {
+        try await source.profile(of: person, under: grant)
     }
 
     /// The media handle `handle` opened with `tokens`, and the room of its event resolved again under the grant now
@@ -178,8 +179,8 @@ package protocol AccountReadSource: Sendable {
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
     /// The room `alias` names and its servers, as `grant`'s homeserver answers.
     func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
-    /// Whether `person`'s profile is known, as `grant`'s homeserver answers.
-    func personExists(_ person: UserId, under grant: AccessGrant) async throws(ToolError) -> Bool
+    /// `person`'s profile, as `grant`'s homeserver answers.
+    func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup
 }
 
 /// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.
