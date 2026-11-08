@@ -123,9 +123,9 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuShowTimes, .toggleShowTimes, nil, trace: .feature("Message times"))),
             .item(.fabric(.menuShowJoinsAndLeaves, .toggleJoinsAndLeaves, nil, trace: .feature("System lines for membership changes"))),
             .separator,
-            .item(.fabric(.menuBigger, .makeTextBigger, MenuKeyEquivalent("+", [.command]), trace: .feature("Transcript text size"))),
-            .item(.fabric(.menuSmaller, .makeTextSmaller, MenuKeyEquivalent("-", [.command]), trace: .feature("Transcript text size"))),
-            .item(.fabric(.menuActualSize, .makeTextActualSize, nil, trace: .feature("Transcript text size"))),
+            .item(.fabric(.menuBigger, .makeTextBigger, MenuKeyEquivalent("+", [.command]), trace: .feature("Message text size"))),
+            .item(.fabric(.menuSmaller, .makeTextSmaller, MenuKeyEquivalent("-", [.command]), trace: .feature("Message text size"))),
+            .item(.fabric(.menuActualSize, .makeTextActualSize, nil, trace: .feature("Message text size"))),
             .separator,
             .item(.standard(.menuEnterFullScreen, "toggleFullScreen:", key: MenuKeyEquivalent("f", [.command, .control]))),
         ])
@@ -330,8 +330,10 @@ nonisolated package enum MenuTrace: Sendable, Hashable {
     /// Fabric feature.
     case platform
 
-    /// The window and navigation row (CR-W14-1, CR-W14-6).
-    static let windowAndNavigation = MenuTrace.feature("Window and navigation")
+    /// The menu bar's own row of revision 3's trace (DESIGN.md 1.5: the menu bar in the HIG's order, CR-W14-6), for
+    /// the items that draw no other feature (Settings, Show Details, moving between conversations, Back and Forward,
+    /// the main and call windows, Help, Leave Conversation).
+    static let windowAndNavigation = MenuTrace.feature("The menu bar in the HIG's order")
 }
 
 /// The View menu's keys of the Filter menu's spaces.
