@@ -96,9 +96,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             for tag in tags {
                 extra += try UserTagReads.rooms(tagged: tag.name, probe: Int64(limit.value), in: snapshot)
             }
-            extra += try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(ListSection.serverNotices.rawValue, limit.probe))
+            extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
         case .people:
-            extra += try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(ListSection.serverNotices.rawValue, limit.probe))
+            extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
         case .unread, .section, .space:
             break
         }
