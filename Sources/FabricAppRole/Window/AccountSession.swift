@@ -330,7 +330,7 @@ package final class AccountSession {
 
     /// Shows `filter` in the list, rings the chosen space in the rail (or none), and tells the window, whose rail
     /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected).
-    private func chooseFilter(_ filter: RoomListFilter) {
+    package func chooseFilter(_ filter: RoomListFilter) {
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }

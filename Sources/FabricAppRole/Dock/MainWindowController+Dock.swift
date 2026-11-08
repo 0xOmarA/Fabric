@@ -43,8 +43,15 @@ extension MainWindowController {
         parts.presentation.orderFront(self, as: .mainWindow)
     }
 
-    /// Chooses the rail's Mentions tab as a click on it does.
+    /// Chooses the rail's Mentions tab (3.5.6): through View › Mentions' responder once one answers it (W14.4's view),
+    /// and until then the session's Mentions view, which keeps the Home view's scope and filter for the return to Home.
     private func chooseMentionsTab() {
-        chooseRailTab(.mentions)
+        guard let session, lockedSlots.state == .active else {
+            return
+        }
+        if router.perform(.showMentions, sender: nil) == .noResponder {
+            session.chooseView(.mentions)
+        }
+        followListScope()
     }
 }

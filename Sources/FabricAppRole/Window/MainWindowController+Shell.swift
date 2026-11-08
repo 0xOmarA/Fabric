@@ -131,6 +131,8 @@ extension MainWindowController: MenuBarFacts {
     ///   details and the tabs; an invite or a preview shows the name as plain text and the Messages tab only.
     /// - The facepile's faces are the first three joined members, the user left out while three others exist, and its
     ///   count is the room's joined count.
+    /// - The call split button follows `call`, 3.29's placing fact (exactly two joined members, the power to send the
+    ///   invite, `placeCall`), not the room's directness.
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem
     ) -> ConversationHeaderContent {
@@ -178,7 +180,7 @@ extension MainWindowController: MenuBarFacts {
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: stored?.topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: isDirect ? call : .hidden, callPeer: isDirect ? name : nil)
+            call: call, callPeer: isDirect ? name : peer?.rawValue)
     }
 
     /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
@@ -197,6 +199,9 @@ extension MainWindowController: MenuBarFacts {
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
     /// field searches.
     func configureShell() {
+        for button in [header.star, header.bell, header.find] {
+            button.target = router
+        }
         header.headerMenu = { [weak self] in
             guard let self, let conversation = self.menuBar.menu(.conversation) else {
                 return nil
@@ -236,7 +241,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// The header call chevron's menu (3.25.1): Video Call, Voice Call, a separator and Share My Screen…, sending the
     /// Conversation menu's call actions, so each item is enabled exactly when its menu-bar item is.
-    func callMenu() -> NSMenu {
+    package func callMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: L10n.headerVideoCall(), action: FabricMenuAction.startVideoCall.selector, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: L10n.headerVoiceCall(), action: FabricMenuAction.startVoiceCall.selector, keyEquivalent: ""))
@@ -247,7 +252,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
     /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
-    func createMenu() -> NSMenu {
+    package func createMenu() -> NSMenu {
         let menu = NSMenu()
         let symbols: [FabricMenuAction: SymbolName] = [
             .newMessage: .squareAndPencil, .newGroupOrRoom: .person2, .createSpace: .squareGrid2x2, .browsePublicRooms: .globe,
@@ -269,7 +274,7 @@ extension MainWindowController: MenuBarFacts {
     /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name
     /// or user ID as title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's
     /// account; choosing another switches the window. Then a separator, Add Account… and Settings….
-    func accountMenu() -> NSMenu {
+    package func accountMenu() -> NSMenu {
         let menu = NSMenu()
         let shown = session?.surface.key
         for row in signedInAccounts {
@@ -328,7 +333,7 @@ extension MainWindowController: MenuBarFacts {
     /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
     /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
     /// Settings > Accounts, where 3.24's departure flow starts.
-    func profileMenu() -> NSMenu {
+    package func profileMenu() -> NSMenu {
         let menu = NSMenu()
         guard let session else {
             menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
@@ -390,6 +395,8 @@ extension MainWindowController: MenuBarFacts {
     func showRail(of session: AccountSession) {
         let user = session.surface.account.userId
         shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: nil, locale: parts.locale))
+        let presence = session.settings.presence.showOnline == .hidden ? L10n.profileMenuOffline() : L10n.profileMenuOnline()
+        shell.rail.profileTile.setAccessibilityLabel(L10n.railProfileLabel(name: UserText(user.rawValue), presence: presence))
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty
@@ -439,28 +446,21 @@ extension MainWindowController: MenuBarFacts {
         session?.rail.isEnabled = !isLocked
     }
 
-    /// A rail tab was clicked: it chooses the list's view as its View menu item does (3.5.1, 3.5.6). Mentions, whose
-    /// list is W14.4's and has no responder of its own yet, is chosen here on an unlocked account; with no account, or
-    /// locked, a click beeps and leaves the tabs as they are.
-    func chooseRailTab(_ tab: RailTab) {
+    /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
+    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are.
+    private func chooseRailTab(_ tab: RailTab) {
         let action: FabricMenuAction =
             switch tab {
             case .home: .showMessagesScope
             case .directMessages: .showPeople
             case .mentions: .showMentions
             }
-        switch router.perform(action, sender: nil) {
-        case .delivered:
-            break
-        case .noResponder:
-            guard tab == .mentions, let session, lockedSlots.state == .active else {
-                statistics.beeps += 1
-                if case .onScreen = parts.presentation {
-                    NSSound.beep()
-                }
-                return
+        guard router.perform(action, sender: nil) == .delivered else {
+            statistics.beeps += 1
+            if case .onScreen = parts.presentation {
+                NSSound.beep()
             }
-            session.chooseView(.mentions)
+            return
         }
         followListScope()
     }
@@ -644,11 +644,13 @@ extension MainWindowController: MenuBarFacts {
 /// handing each reading that differs from the last to `changed`.
 @MainActor
 final class ConversationWatch {
-    /// The reads.
-    private let tasks = ModelTasks()
+    /// The reads, counted in the account feed's census, so a scene at rest has read the shown conversation's facts (the
+    /// listener parks at the feed's tracked wait between commits).
+    private let tasks: ModelTasks
 
     /// Follows `room` of `session`.
     init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
+        tasks = ModelTasks(census: session.surface.feed.census)
         let commits = session.surface.feed.subscribeToEveryCommit()
         let readers = session.surface.readers
         let user = session.surface.account.userId

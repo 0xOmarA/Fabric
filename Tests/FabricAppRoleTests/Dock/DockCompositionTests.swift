@@ -91,12 +91,14 @@ struct DockCompositionTests {
     /// The rail's views keep the Home view's scope (3.5.1, 3.5.6). DMs shows the people and marks DMs; a space chosen
     /// there becomes Home's scope and shows the Home view, no tab marked; Mentions keeps the list; Home gives the space
     /// back, and Home chosen while shown returns to every conversation. Unread stays when Home is chosen while shown and
-    /// comes back after DMs, and Go › Space while Mentions is shown scopes Home as a tile does.
+    /// comes back after DMs, and Go › Space while Mentions is shown scopes Home as a tile does. Mentions is chosen as
+    /// the Dock's Show All Mentions chooses it, since a click on the tab waits for W14.4's view.
     @Test func homeKeepsItsScopeAcrossTheRailsViews() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
         let rail = open.window.shell.rail
+        let account = open.account.key
         await open.scene.settle { !session.rail.displayed.isEmpty }
         var steps: [RailStep] = []
         let step = { steps.append(RailStep(filter: session.listModel.filter, tab: rail.chosenTab)) }
@@ -106,7 +108,7 @@ struct DockCompositionTests {
         step()
         session.rail.click(Self.space)
         step()
-        rail.onTab(.mentions)
+        open.window.showMentions(of: account)
         step()
         rail.onTab(.home)
         step()
@@ -118,7 +120,7 @@ struct DockCompositionTests {
         rail.onTab(.directMessages)
         rail.onTab(.home)
         step()
-        rail.onTab(.mentions)
+        open.window.showMentions(of: account)
         session.selectSpace(.one)
         rail.onTab(.directMessages)
         rail.onTab(.home)
