@@ -12,13 +12,14 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// The rooms that mention the user.
     case mentions
 
-    /// The tile's symbol: outline at rest, filled while selected (C31).
+    /// The tile's symbol: outline at rest, filled while selected (C31); the bubble pair at 15 pt, as wide as Slack's
+    /// DMs glyph (about 20 pt).
     func symbol(selected: Bool) -> SymbolUse {
         switch (self, selected) {
         case (.home, false): SymbolUse(.house, 17)
         case (.home, true): SymbolUse(.houseFill, 17, .semibold)
-        case (.directMessages, false): SymbolUse(.bubbleLeftAndBubbleRight, 17)
-        case (.directMessages, true): SymbolUse(.bubbleLeftAndBubbleRightFill, 17, .semibold)
+        case (.directMessages, false): SymbolUse(.bubbleLeftAndBubbleRight, 15)
+        case (.directMessages, true): SymbolUse(.bubbleLeftAndBubbleRightFill, 15, .semibold)
         case (.mentions, false): SymbolUse(.at, 17)
         case (.mentions, true): SymbolUse(.at, 17, .semibold)
         }
@@ -128,6 +129,13 @@ package final class RailTileButton: NSButton {
     /// Tiles are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The tile's label, given to its cell too: VoiceOver reaches a borderless button through its cell, which otherwise
+    /// reads as an unlabelled button.
+    override package func setAccessibilityLabel(_ accessibilityLabel: String?) {
+        super.setAccessibilityLabel(accessibilityLabel)
+        _ = accessibilityLabel
     }
 
     /// Shows the account's letter and tooltip.

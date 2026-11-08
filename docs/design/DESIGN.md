@@ -2333,7 +2333,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Search | `magnifyingglass` | the band's field (13 regular, `railLabel`), Find in Conversation in the header (16), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
 | Clear search | `xmark.circle.fill` | the toolbar field while it holds text | 13 regular | [C63] |
 | Rail Home | `house`, `house.fill` | rail tab | 17; outline regular, filled semibold when selected | [C31] |
-| Rail DMs | `bubble.left.and.bubble.right`, `bubble.left.and.bubble.right.fill` | rail tab | 17; outline regular, filled semibold when selected | [C31] |
+| Rail DMs | `bubble.left.and.bubble.right`, `bubble.left.and.bubble.right.fill` | rail tab | 15 (the pair is wide: about 20 pt, as Slack's DMs glyph); outline regular, filled semibold when selected | [C31]; owner/02 |
 | Rail Mentions | `at` | rail tab (17; semibold when selected); the "@" in count pills (10 bold) and icon-only marks (9 bold); the Mention tool (15) | template | [C29], [C31], [C55] |
 | Create | `plus` | the rail's + (16 regular; turns 45 degrees while its menu is open); the composer's + (14 medium); "N more" rows (14.5) | template | [C31], [C34], [C55] |
 | Filter, New Message | `line.3.horizontal.decrease`, `line.3.horizontal.decrease.circle.fill` (a filter is on), `square.and.pencil` | list header | 15 regular; the filter-on symbol in `listTextUnread` | [C32] |
