@@ -25,7 +25,9 @@ nonisolated package struct PeerPresence: Sendable, Equatable {
 
 /// Follows one person's presence while their one-to-one conversation is shown: wakes `changed` after each report of
 /// theirs that differs from the last (the account's typing and other people's reports wake the relay too, and are let
-/// through only when this person's entry changed).
+/// through only when this person's entry changed). Showing the conversation asks the server once for the person's
+/// presence (`GET /presence/{userId}/status`, `presence.md`, C29), so a person sync has not reported, or reported long
+/// ago, shows what the server holds now; the answer arrives through the same relay. A guest asks nothing.
 @MainActor
 final class PeerPresenceWatch {
     /// The person.
@@ -43,6 +45,10 @@ final class PeerPresenceWatch {
         let relay = session.surface.ephemeral
         let changes = relay.changes()
         let initial = relay.snapshot().presence[peer]
+        let reads = session.surface.presence
+        tasks.spawn {
+            _ = await reads.refresh(peer)
+        }
         tasks.spawn {
             var last = initial
             for await _ in changes {
@@ -73,11 +79,17 @@ final class HeaderAvatarImages {
     /// Called after a picture was delivered.
     var delivered: () -> Void = {}
 
-    /// Keeps exactly `wanted` subscribed from `source`, releasing the pictures no longer wanted (and every picture of
-    /// another account's source).
+    /// Keeps exactly `wanted` subscribed from `source`, releasing the pictures no longer wanted. A change of source (another
+    /// account's, or a new one after the old went away) gives every subscription back to the source it came from while
+    /// that source lives, and forgets them all: no token of one source is ever released to another, whose own
+    /// subscriptions it would end, and every picture still wanted is subscribed again from the new source.
     func want(_ wanted: Set<MxcUri>, from source: any RoomAvatarImages) {
-        if let current = self.source, current !== source {
-            release(Set(tokens.keys), from: current)
+        if self.source !== source {
+            if let current = self.source {
+                release(Set(tokens.keys), from: current)
+            }
+            tokens = [:]
+            images = [:]
         }
         self.source = source
         release(Set(tokens.keys).subtracting(wanted), from: source)

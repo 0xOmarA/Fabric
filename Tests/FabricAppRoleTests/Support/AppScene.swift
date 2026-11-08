@@ -203,10 +203,11 @@ final class AppScene {
     /// go out (EI 1.7); the device's key upload is taken. Everything else in the background is answered `503`, a server
     /// temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`, `/media/config`,
     /// `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is checked against,
-    /// profiles, TURN credentials, the login flows and contact list Settings read, and the sign-in page's password-reset
-    /// and registration probes (DESIGN 3.22). The work that asked backs off on the scene's clock or carries on without
-    /// the answer, as it does while the server is down, and nothing reads the network as gone. A test that is about one
-    /// of them scripts its own answer, which replaces this one; every other request is held until the test answers it.
+    /// profiles, the presence a one-to-one conversation reads when shown, TURN credentials, the login flows and contact
+    /// list Settings read, and the sign-in page's password-reset and registration probes (DESIGN 3.22). The work that
+    /// asked backs off on the scene's clock or carries on without the answer, as it does while the server is down, and
+    /// nothing reads the network as gone. A test that is about one of them scripts its own answer, which replaces this
+    /// one; every other request is held until the test answers it.
     nonisolated static let backgroundAnswers: [SceneAnswer] = [
         .accountData(.read, prefix: rollbackMarkerPrefix), .accountData(.write, prefix: rollbackMarkerPrefix),
         SceneAnswer(.post, path: "/_matrix/client/v3/keys/upload", status: 200, body: #"{"one_time_key_counts":{"signed_curve25519":50}}"#),
@@ -214,6 +215,7 @@ final class AppScene {
         .unavailable(.get, path: "/_matrix/client/v1/media/config"), .unavailable(.get, path: "/_matrix/client/v1/auth_metadata"),
         .unavailable(.get, path: "/_matrix/client/v3/room_keys/version"), .unavailable(.post, path: "/_matrix/client/v3/keys/query"),
         .unavailable(.get, path: "/_matrix/client/v3/joined_rooms"), .unavailable(.get, prefix: "/_matrix/client/v3/profile/"),
+        .unavailable(.get, prefix: "/_matrix/client/v3/presence/"),
         .unavailable(.get, path: "/_matrix/client/v3/voip/turnServer"), .unavailable(.post, path: "/_matrix/client/v3/account/password"),
         .unavailable(.post, path: "/_matrix/client/v3/register"), .unavailable(.get, path: "/_matrix/client/v3/login"),
         .unavailable(.get, path: "/_matrix/client/v3/account/3pid"),

@@ -16,8 +16,9 @@ extension AppScene {
     /// to its own sealing item in the scene's Keychain, the custody check, the Olm account, the credentials and the
     /// registry row moved to `active`): the same user on the same server under its own account key and device, so the
     /// scene's room writers (which write the account's user, `AppScene.me`) seed its rooms too. The registry lists it
-    /// after the first account, so the window shows the first at launch.
-    func signInSecondAccount(access: TokenAccess = .member) async throws -> RegisteredAccount {
+    /// after the first account, so the window shows the first at launch. With `registry` (a running process's), the row is
+    /// written through it, so that process hears the accounts change as it does for an account signing in while it runs.
+    func signInSecondAccount(access: TokenAccess = .member, registry running: AccountRegistry? = nil) async throws -> RegisteredAccount {
         let account = try AccountKey("5ce9e5ce9e5ce9e5ce9e5ce9e5ce9e02")
         let device = try DeviceId("APPROLEDEV2")
         let store = StoreLocation(root: paths, account: account)
@@ -48,7 +49,12 @@ extension AppScene {
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens, access: access), in: &txn)
             try txn.setLifecycle(.initialized)
         }
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
+        let registry: AccountRegistry
+        if let running {
+            registry = running
+        } else {
+            registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
+        }
         let row = try await registry.create(
             NewRegistration(
                 key: account, userId: AppScene.me, deviceId: device, homeserver: try HomeserverURL(validating: "https://offline.invalid"),
