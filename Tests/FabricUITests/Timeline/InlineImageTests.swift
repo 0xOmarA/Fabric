@@ -215,13 +215,17 @@ struct InlineImageTests {
     ///
     /// Nothing yields between the steps, so only the rows the first display prepared (at the live edge) have text: the
     /// top of the room holds no interest and every return to the live edge asks for the same images again.
+    /// The messages are ten minutes apart, so each starts a run of its own (DESIGN C40) and the room is several screens
+    /// tall.
     @Test func inlineImageInterestFollowsTheRowsInTheTableWhileScrolling() async throws {
         // Arrange
         let room = try RoomId("!scroll:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Emotes", members: [ListsStore.alice])
         try await store.sync((0..<80).map { index in
-            ListsMessage("$e\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: Self.emoteContent(index), at: 1_700_000_100_000 + Int64(index))
+            ListsMessage(
+                "$e\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: Self.emoteContent(index),
+                at: 1_700_000_100_000 + Int64(index) * 600_000)
         })
         let source = RecordingInlineImages(delivering: nil)
         let inline = TimelineInlineImages(source: source, scale: 2)

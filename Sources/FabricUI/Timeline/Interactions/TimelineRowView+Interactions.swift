@@ -35,21 +35,21 @@ extension TimelineRowView {
         }
     }
 
-    /// Frames the interaction views: the context after the sender's name (a one-line row's line), the quote under the
-    /// name row, the pills and the replies bar under the body.
-    func layoutInteractions(nameTop: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, configuration: TimelineRowConfiguration) {
+    /// Frames the interaction views: the context after the name row's time (`nameRowEnd`, where the row's name and time
+    /// end), the quote under the name row, the pills and the replies bar under the body (`bodyBottom`), all in the text
+    /// column.
+    func layoutInteractions(nameTop: CGFloat, nameRowEnd: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, configuration: TimelineRowConfiguration) {
         let item = configuration.item
-        let inset = TimelineRowMetrics.leadingInset
-        if !replyContext.isHidden, let lead = Self.leadingText(of: configuration) {
-            let nameWidth = ceil((lead.text as NSString).size(withAttributes: [.font: lead.font]).width)
-            let x = inset + nameWidth + FabricMetric[.timeToContext]
-            let available = max(textWidth - TimelineRowLines.timeWidth - (x - inset), 0)
+        let inset = TimelineRowMetrics.textLeading
+        if !replyContext.isHidden {
+            let x = nameRowEnd + FabricMetric[.timeToContext]
+            let available = max(inset + textWidth - x, 0)
             replyContext.frame = CGRect(x: x, y: nameTop, width: min(replyContext.fittingWidth, available), height: TimelineRowMetrics.headerHeight)
         }
         if !replyQuote.isHidden {
             replyQuote.frame = CGRect(
-                x: inset, y: nameTop + TimelineRowMetrics.headerHeight + 1, width: min(textWidth, MetricToken.readableMeasure.numbers[0]),
-                height: RowInteractionsLayout.quoteHeight)
+                x: inset, y: nameTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody,
+                width: min(textWidth, MetricToken.readableMeasure.numbers[0]), height: RowInteractionsLayout.quoteHeight)
         }
         var cursor = bodyBottom
         if !pills.isHidden, let header = TimelineRowHeader.header(of: item.content) {
@@ -62,18 +62,6 @@ extension TimelineRowView {
             cursor += RowInteractionsLayout.repliesAbove
             repliesBar.frame = CGRect(x: inset - 3, y: cursor, width: min(textWidth + 3, RepliesBarView.hoverLimit), height: RowInteractionsLayout.repliesHeight)
         }
-    }
-
-    /// The text the reply context follows and its font: a message's sender, or a one-line row's line.
-    private static func leadingText(of configuration: TimelineRowConfiguration) -> (text: String, font: NSFont)? {
-        let item = configuration.item
-        if TimelineRowMetrics.kind(of: item) == .compact {
-            return (TimelineText.summary(of: item.content, context: configuration.context), NSFont.systemFont(ofSize: NSFont.systemFontSize))
-        }
-        guard let header = TimelineRowHeader.header(of: item.content) else {
-            return nil
-        }
-        return (TimelineText.sender(header.senderLabel).revealForDisplay(), NSFont.boldSystemFont(ofSize: NSFont.systemFontSize))
     }
 
     /// Hands `interaction` to the timeline.

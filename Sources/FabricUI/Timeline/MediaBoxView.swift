@@ -14,8 +14,10 @@ package final class MediaBoxView: NSView {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
+        layer?.borderWidth = 1
         layer?.contentsGravity = .resizeAspect
         setAccessibilityElement(false)
     }
@@ -42,8 +44,11 @@ package final class MediaBoxView: NSView {
         needsDisplay = true
     }
 
-    /// The placeholder colour behind a missing image.
+    /// The skeleton fill behind a missing image and the 1 pt hairline edge (DESIGN C42).
     package override func updateLayer() {
-        layer?.backgroundColor = LegacyStyle.placeholderFill.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = FabricColor.color(.skeleton).cgColor
+            layer?.borderColor = FabricColor.color(.hairline).cgColor
+        }
     }
 }

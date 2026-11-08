@@ -122,6 +122,20 @@ package struct OutgoingItem: Sendable, Equatable {
         self.source = source
     }
 
+    /// The item of a submission as a later read finds it: in `phase`, its queue at `queue` (stand-ins of the outgoing
+    /// repository, which show an item moving through its phases).
+    init(submitted send: SendRoomEventCommand, phase: OutgoingPhase, queue: OutgoingQueueState) {
+        transaction = send.transaction
+        room = send.room
+        kind = send.kind
+        content = send.content
+        target = send.target
+        thread = send.thread
+        self.phase = phase
+        self.queue = queue
+        source = .submitted
+    }
+
     /// The item of a stored row, with its intent's state.
     init(row: OutgoingRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
         let record = try row.record(in: snapshot)

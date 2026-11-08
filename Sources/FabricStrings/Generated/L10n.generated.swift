@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "6efc5d4bc449e806fd9f23b7478ded3087099a0ee4d2d9cd0ee96f06e41b1cd7"
+    package static let baseDigest = "8f002a03c7c23d06edec1b9cac95559919094ba54c966f0473411d1ed8833ffe"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1241,14 +1241,188 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Send state of the user's own message on its way.
     case timelineSending
 
-    /// Send state of the user's own message once the server accepted it.
-    case timelineSent
+    /// Status line under the account's newest message once its server accepted it (DESIGN C48).
+    case timelineDelivered
 
-    /// Send state of the user's own message that needs the user's decision before it can be sent.
-    case timelineSendBlocked
+    /// Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45).
+    case timelineNewLine
 
-    /// Send state of the user's own message that failed.
-    case timelineSendFailed
+    /// Date divider label for the current day (DESIGN C45).
+    case timelineToday
+
+    /// Date divider label for the day before the current day (DESIGN C45).
+    case timelineYesterday
+
+    /// Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48).
+    case timelineReadAt
+
+    /// Status line under the account's newest message once one person read it (DESIGN C48).
+    case timelineReadByOne
+
+    /// Status line under the account's newest message once two people read it (DESIGN C48).
+    case timelineReadByTwo
+
+    /// Status line under the account's newest message once three people read it (DESIGN C48).
+    case timelineReadByThree
+
+    /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
+    case timelineReadByMany
+
+    /// Failure line under a message the server refused or never answered (DESIGN 3.12).
+    case timelineNotDelivered
+
+    /// Failure line under a message Fabric held back before sending it (DESIGN 3.12).
+    case timelineNotSent
+
+    /// Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2).
+    case timelineNotSentNewDeviceOne
+
+    /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
+    case timelineNotSentNewDeviceTwo
+
+    /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
+    case timelineNotSentNewDeviceMany
+
+    /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
+    case timelineNotSentTooLarge
+
+    /// Failure line under a message refused because the account reached a limit (DESIGN 3.12).
+    case timelineNotDeliveredLimit
+
+    /// Failure line under a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12).
+    case timelineNotSentEncryption
+
+    /// Failure line under a message in a conversation the account is no longer in (DESIGN 3.12).
+    case timelineNotSentLeft
+
+    /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
+    case timelineWaitingJoin
+
+    /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
+    case timelineWaitingKeys
+
+    /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
+    case timelineWaitingSuspended
+
+    /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
+    case timelineWaitingKeychain
+
+    /// The failure line's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
+    case timelineFixTryAgain
+
+    /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
+    case timelineFixDeleteMessage
+
+    /// The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2).
+    case timelineFixSendAsFile
+
+    /// The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2).
+    case timelineFixLearnMore
+
+    /// The fix menu's item that writes to the administrator the server's limit error named (DESIGN 3.12.2).
+    case timelineFixContactAdministrator
+
+    /// The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5).
+    case timelineFixOptions
+
+    /// The help of the failure line's ellipsis button (DESIGN 3.12.5).
+    case timelineFixOptionsHelp
+
+    /// The fix menu's first line for a text message longer than the server accepts (DESIGN 3.12.2).
+    case timelineReasonTooLong
+
+    /// The fix menu's first line for a file larger than the server accepts, with the server's limit (DESIGN 3.12.2).
+    case timelineReasonFileTooLargeSize
+
+    /// The fix menu's first line for a file larger than the server accepts, the limit unknown (DESIGN 3.12.2).
+    case timelineReasonFileTooLarge
+
+    /// The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2).
+    case timelineReasonNewDeviceOne
+
+    /// The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2).
+    case timelineReasonNewDeviceTwo
+
+    /// The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2).
+    case timelineReasonNewDeviceMany
+
+    /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
+    case timelineReasonNewDeviceUnknown
+
+    /// The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2).
+    case timelineReasonUserLimit
+
+    /// The fix menu's second line when the server says the account's limit can be raised (DESIGN 3.12.2).
+    case timelineReasonUserLimitRaisable
+
+    /// The fix menu's first line for a message refused because the server reached a usage limit (DESIGN 3.12.2).
+    case timelineReasonResourceLimit
+
+    /// The fix menu's line naming an administrator contact the server gave that Fabric cannot open (DESIGN 3.12.2).
+    case timelineReasonAdministrator
+
+    /// The fix menu's first line for a message the server never answered (DESIGN 3.12.2).
+    case timelineReasonNoAnswer
+
+    /// The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2).
+    case timelineReasonEncryption
+
+    /// The fix menu's first line for a message in a conversation the account left (DESIGN 3.12.2).
+    case timelineReasonLeft
+
+    /// The fix menu's first line for a file Fabric could not read back (DESIGN 3.12.2).
+    case timelineReasonUnreadable
+
+    /// The fix menu's first line for a send a fault on this Mac stopped (DESIGN 3.12.2).
+    case timelineReasonLocalFault
+
+    /// The tooltip and VoiceOver ending of a message waiting while the account is suspended (DESIGN 3.12.2).
+    case timelineReasonSuspended
+
+    /// The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5).
+    case a11ySending
+
+    /// The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5).
+    case a11yNotDelivered
+
+    /// The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5).
+    case a11yNotSent
+
+    /// The jump pill shown while one unread message lies above the visible rows (DESIGN C62).
+    case timelineUnreadAboveOne
+
+    /// The jump pill shown while unread messages lie above the visible rows (DESIGN C62).
+    case timelineUnreadAboveMany
+
+    /// The VoiceOver label of the jump pill shown while one unseen mention of the account lies above the visible rows (DESIGN C62).
+    case timelineMentionsAboveOne
+
+    /// The VoiceOver label of the jump pill shown while unseen mentions of the account lie above the visible rows (DESIGN C62).
+    case timelineMentionsAboveMany
+
+    /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
+    case timelineIntroRoom
+
+    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name.
+    case timelineIntroDirect
+
+    /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
+    case timelineIntroEncrypted
+
+    /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
+    case timelineIntroNotEncrypted
+
+    /// A file card's kind line when the file's name has no extension (DESIGN C42).
+    case timelineFileKind
+
+    /// Typing line under the composer when one other person is typing (DESIGN C59).
+    case typingOne
+
+    /// Typing line under the composer when two other people are typing (DESIGN C59).
+    case typingTwo
+
+    /// Typing line under the composer when three or more other people are typing (DESIGN C59).
+    case typingSeveral
 
     /// Sender shown on the user's own message on its way.
     case timelineYou
@@ -1638,7 +1812,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case a11yAlertsHidden
 
     /// Part of a room's VoiceOver label: a message could not be delivered.
-    case a11yNotDelivered
+    case a11yRoomNotDelivered
 
     /// The list pane's capsule that scrolls to a conversation with an unread mention out of view.
     case listUnreadMentions
@@ -3796,17 +3970,304 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Sending…"),
             ])
-        case .timelineSent:
+        case .timelineDelivered:
             L10nTemplate(segments: [
-                .literal("Sent"),
+                .literal("Delivered"),
             ])
-        case .timelineSendBlocked:
+        case .timelineNewLine:
             L10nTemplate(segments: [
-                .literal("Needs your attention"),
+                .literal("New"),
             ])
-        case .timelineSendFailed:
+        case .timelineToday:
             L10nTemplate(segments: [
-                .literal("Failed to send"),
+                .literal("Today"),
+            ])
+        case .timelineYesterday:
+            L10nTemplate(segments: [
+                .literal("Yesterday"),
+            ])
+        case .timelineReadAt:
+            L10nTemplate(segments: [
+                .literal("Read "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineReadByOne:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineReadByTwo:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineReadByThree:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .timelineReadByMany:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" others"),
+            ])
+        case .timelineNotDelivered:
+            L10nTemplate(segments: [
+                .literal("Not delivered"),
+            ])
+        case .timelineNotSent:
+            L10nTemplate(segments: [
+                .literal("Not sent"),
+            ])
+        case .timelineNotSentNewDeviceOne:
+            L10nTemplate(segments: [
+                .literal("Not sent · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has a new device"),
+            ])
+        case .timelineNotSentNewDeviceTwo:
+            L10nTemplate(segments: [
+                .literal("Not sent · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" have new devices"),
+            ])
+        case .timelineNotSentNewDeviceMany:
+            L10nTemplate(segments: [
+                .literal("Not sent · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people have new devices"),
+            ])
+        case .timelineNotSentTooLarge:
+            L10nTemplate(segments: [
+                .literal("Not sent · Too large"),
+            ])
+        case .timelineNotDeliveredLimit:
+            L10nTemplate(segments: [
+                .literal("Not delivered · Limit reached"),
+            ])
+        case .timelineNotSentEncryption:
+            L10nTemplate(segments: [
+                .literal("Not sent · Encryption not supported"),
+            ])
+        case .timelineNotSentLeft:
+            L10nTemplate(segments: [
+                .literal("Not sent · You left this conversation"),
+            ])
+        case .timelineWaitingJoin:
+            L10nTemplate(segments: [
+                .literal("Joining…"),
+            ])
+        case .timelineWaitingKeys:
+            L10nTemplate(segments: [
+                .literal("Waiting for encryption keys"),
+            ])
+        case .timelineWaitingSuspended:
+            L10nTemplate(segments: [
+                .literal("Waiting · Account suspended"),
+            ])
+        case .timelineWaitingKeychain:
+            L10nTemplate(segments: [
+                .literal("Waiting for the keychain"),
+            ])
+        case .timelineFixTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .timelineFixDeleteMessage:
+            L10nTemplate(segments: [
+                .literal("Delete Message"),
+            ])
+        case .timelineFixSendAsFile:
+            L10nTemplate(segments: [
+                .literal("Send as File"),
+            ])
+        case .timelineFixLearnMore:
+            L10nTemplate(segments: [
+                .literal("Learn More"),
+            ])
+        case .timelineFixContactAdministrator:
+            L10nTemplate(segments: [
+                .literal("Contact Administrator…"),
+            ])
+        case .timelineFixOptions:
+            L10nTemplate(segments: [
+                .literal("Options"),
+            ])
+        case .timelineFixOptionsHelp:
+            L10nTemplate(segments: [
+                .literal("Shows ways to fix this message"),
+            ])
+        case .timelineReasonTooLong:
+            L10nTemplate(segments: [
+                .literal("This message is longer than "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" accepts."),
+            ])
+        case .timelineReasonFileTooLargeSize:
+            L10nTemplate(segments: [
+                .literal("This file is larger than "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" accepts ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(")."),
+            ])
+        case .timelineReasonFileTooLarge:
+            L10nTemplate(segments: [
+                .literal("This file is larger than "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" accepts."),
+            ])
+        case .timelineReasonNewDeviceOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has a new device, so Fabric paused this message until you review their devices."),
+            ])
+        case .timelineReasonNewDeviceTwo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" have new devices, so Fabric paused this message until you review their devices."),
+            ])
+        case .timelineReasonNewDeviceMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people have new devices, so Fabric paused this message until you review their devices."),
+            ])
+        case .timelineReasonNewDeviceUnknown:
+            L10nTemplate(segments: [
+                .literal("Someone in this conversation has a new device, so Fabric paused this message until you review their devices."),
+            ])
+        case .timelineReasonUserLimit:
+            L10nTemplate(segments: [
+                .literal("You've reached a limit on your account at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .timelineReasonUserLimitRaisable:
+            L10nTemplate(segments: [
+                .literal("Your server says this limit can be raised."),
+            ])
+        case .timelineReasonResourceLimit:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has reached a usage limit."),
+            ])
+        case .timelineReasonAdministrator:
+            L10nTemplate(segments: [
+                .literal("Administrator: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineReasonNoAnswer:
+            L10nTemplate(segments: [
+                .literal("Your server didn't respond, so this message wasn't sent."),
+            ])
+        case .timelineReasonEncryption:
+            L10nTemplate(segments: [
+                .literal("This conversation uses encryption Fabric doesn't support, so this message can't be sent."),
+            ])
+        case .timelineReasonLeft:
+            L10nTemplate(segments: [
+                .literal("You're no longer in this conversation, so this message can't be sent."),
+            ])
+        case .timelineReasonUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this file, so it wasn't sent."),
+            ])
+        case .timelineReasonLocalFault:
+            L10nTemplate(segments: [
+                .literal("Something went wrong on this Mac, so this message wasn't sent."),
+            ])
+        case .timelineReasonSuspended:
+            L10nTemplate(segments: [
+                .literal("Your account is suspended. This message will be sent when "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" lifts the suspension."),
+            ])
+        case .a11ySending:
+            L10nTemplate(segments: [
+                .literal("sending"),
+            ])
+        case .a11yNotDelivered:
+            L10nTemplate(segments: [
+                .literal("not delivered, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yNotSent:
+            L10nTemplate(segments: [
+                .literal("not sent, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineUnreadAboveOne:
+            L10nTemplate(segments: [
+                .literal("1 new message"),
+            ])
+        case .timelineUnreadAboveMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new messages"),
+            ])
+        case .timelineMentionsAboveOne:
+            L10nTemplate(segments: [
+                .literal("1 unseen mention"),
+            ])
+        case .timelineMentionsAboveMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" unseen mentions"),
+            ])
+        case .timelineIntroRoom:
+            L10nTemplate(segments: [
+                .literal("This is the very beginning of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .timelineIntroDirect:
+            L10nTemplate(segments: [
+                .literal("This conversation is just between "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and you."),
+            ])
+        case .timelineIntroEncrypted:
+            L10nTemplate(segments: [
+                .literal("Messages here are end-to-end encrypted."),
+            ])
+        case .timelineIntroNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Messages here are not encrypted."),
+            ])
+        case .timelineFileKind:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .typingOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is typing…"),
+            ])
+        case .typingTwo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" are typing…"),
+            ])
+        case .typingSeveral:
+            L10nTemplate(segments: [
+                .literal("Several people are typing…"),
             ])
         case .timelineYou:
             L10nTemplate(segments: [
@@ -4422,7 +4883,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("alerts hidden"),
             ])
-        case .a11yNotDelivered:
+        case .a11yRoomNotDelivered:
             L10nTemplate(segments: [
                 .literal("not delivered"),
             ])
@@ -8383,28 +8844,527 @@ package enum L10n {
         resolver.render(.timelineSending, arguments: [])
     }
 
-    /// Send state of the user's own message once the server accepted it.
+    /// Status line under the account's newest message once its server accepted it (DESIGN C48).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineSent(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineSent, arguments: [])
+    package static func timelineDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDelivered, arguments: [])
     }
 
-    /// Send state of the user's own message that needs the user's decision before it can be sent.
+    /// Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineSendBlocked(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineSendBlocked, arguments: [])
+    package static func timelineNewLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewLine, arguments: [])
     }
 
-    /// Send state of the user's own message that failed.
+    /// Date divider label for the current day (DESIGN C45).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineSendFailed(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineSendFailed, arguments: [])
+    package static func timelineToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineToday, arguments: [])
+    }
+
+    /// Date divider label for the day before the current day (DESIGN C45).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineYesterday, arguments: [])
+    }
+
+    /// Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadAt(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadAt, arguments: [.plain(time)])
+    }
+
+    /// Status line under the account's newest message once one person read it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - reader: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByOne(reader: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByOne, arguments: [.user(reader)])
+    }
+
+    /// Status line under the account's newest message once two people read it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// Status line under the account's newest message once three people read it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - third: User text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByThree(first: UserText, second: UserText, third: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByThree, arguments: [.user(first), .user(second), .user(third)])
+    }
+
+    /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - others: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByMany(first: UserText, second: UserText, others: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByMany, arguments: [.user(first), .user(second), .integer(others)])
+    }
+
+    /// Failure line under a message the server refused or never answered (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDelivered, arguments: [])
+    }
+
+    /// Failure line under a message Fabric held back before sending it (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSent, arguments: [])
+    }
+
+    /// Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNewDeviceOne, arguments: [.user(person)])
+    }
+
+    /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNewDeviceTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNewDeviceMany, arguments: [.integer(count)])
+    }
+
+    /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentTooLarge, arguments: [])
+    }
+
+    /// Failure line under a message refused because the account reached a limit (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDeliveredLimit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDeliveredLimit, arguments: [])
+    }
+
+    /// Failure line under a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentEncryption(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentEncryption, arguments: [])
+    }
+
+    /// Failure line under a message in a conversation the account is no longer in (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentLeft, arguments: [])
+    }
+
+    /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingJoin, arguments: [])
+    }
+
+    /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingKeys, arguments: [])
+    }
+
+    /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingSuspended(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingSuspended, arguments: [])
+    }
+
+    /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingKeychain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingKeychain, arguments: [])
+    }
+
+    /// The failure line's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixTryAgain, arguments: [])
+    }
+
+    /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixDeleteMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixDeleteMessage, arguments: [])
+    }
+
+    /// The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixSendAsFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixSendAsFile, arguments: [])
+    }
+
+    /// The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixLearnMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixLearnMore, arguments: [])
+    }
+
+    /// The fix menu's item that writes to the administrator the server's limit error named (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixContactAdministrator(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixContactAdministrator, arguments: [])
+    }
+
+    /// The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixOptions, arguments: [])
+    }
+
+    /// The help of the failure line's ellipsis button (DESIGN 3.12.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixOptionsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixOptionsHelp, arguments: [])
+    }
+
+    /// The fix menu's first line for a text message longer than the server accepts (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonTooLong(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonTooLong, arguments: [.plain(server)])
+    }
+
+    /// The fix menu's first line for a file larger than the server accepts, with the server's limit (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - size: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonFileTooLargeSize(server: String, size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonFileTooLargeSize, arguments: [.plain(server), .plain(size)])
+    }
+
+    /// The fix menu's first line for a file larger than the server accepts, the limit unknown (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonFileTooLarge(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonFileTooLarge, arguments: [.plain(server)])
+    }
+
+    /// The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNewDeviceOne, arguments: [.user(person)])
+    }
+
+    /// The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNewDeviceTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNewDeviceMany, arguments: [.integer(count)])
+    }
+
+    /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNewDeviceUnknown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNewDeviceUnknown, arguments: [])
+    }
+
+    /// The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonUserLimit(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonUserLimit, arguments: [.plain(server)])
+    }
+
+    /// The fix menu's second line when the server says the account's limit can be raised (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonUserLimitRaisable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonUserLimitRaisable, arguments: [])
+    }
+
+    /// The fix menu's first line for a message refused because the server reached a usage limit (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonResourceLimit(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonResourceLimit, arguments: [.plain(server)])
+    }
+
+    /// The fix menu's line naming an administrator contact the server gave that Fabric cannot open (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - contact: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonAdministrator(contact: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonAdministrator, arguments: [.user(contact)])
+    }
+
+    /// The fix menu's first line for a message the server never answered (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNoAnswer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNoAnswer, arguments: [])
+    }
+
+    /// The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonEncryption(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonEncryption, arguments: [])
+    }
+
+    /// The fix menu's first line for a message in a conversation the account left (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonLeft, arguments: [])
+    }
+
+    /// The fix menu's first line for a file Fabric could not read back (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonUnreadable, arguments: [])
+    }
+
+    /// The fix menu's first line for a send a fault on this Mac stopped (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonLocalFault(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonLocalFault, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver ending of a message waiting while the account is suspended (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonSuspended(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonSuspended, arguments: [.plain(server)])
+    }
+
+    /// The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySending(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySending, arguments: [])
+    }
+
+    /// The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5).
+    ///
+    /// - Parameters:
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yNotDelivered(reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yNotDelivered, arguments: [.plain(reason)])
+    }
+
+    /// The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5).
+    ///
+    /// - Parameters:
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yNotSent(reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yNotSent, arguments: [.plain(reason)])
+    }
+
+    /// The jump pill shown while one unread message lies above the visible rows (DESIGN C62).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadAboveOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadAboveOne, arguments: [])
+    }
+
+    /// The jump pill shown while unread messages lie above the visible rows (DESIGN C62).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadAboveMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadAboveMany, arguments: [.integer(count)])
+    }
+
+    /// The VoiceOver label of the jump pill shown while one unseen mention of the account lies above the visible rows (DESIGN C62).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineMentionsAboveOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineMentionsAboveOne, arguments: [])
+    }
+
+    /// The VoiceOver label of the jump pill shown while unseen mentions of the account lie above the visible rows (DESIGN C62).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineMentionsAboveMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineMentionsAboveMany, arguments: [.integer(count)])
+    }
+
+    /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroRoom(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroRoom, arguments: [.user(room)])
+    }
+
+    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroDirect(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroDirect, arguments: [.user(person)])
+    }
+
+    /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroEncrypted, arguments: [])
+    }
+
+    /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroNotEncrypted, arguments: [])
+    }
+
+    /// A file card's kind line when the file's name has no extension (DESIGN C42).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileKind(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileKind, arguments: [])
+    }
+
+    /// Typing line under the composer when one other person is typing (DESIGN C59).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func typingOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.typingOne, arguments: [.user(person)])
+    }
+
+    /// Typing line under the composer when two other people are typing (DESIGN C59).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func typingTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.typingTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// Typing line under the composer when three or more other people are typing (DESIGN C59).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func typingSeveral(resolver: L10nResolver = .main) -> String {
+        resolver.render(.typingSeveral, arguments: [])
     }
 
     /// Sender shown on the user's own message on its way.
@@ -9531,8 +10491,8 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yNotDelivered(resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yNotDelivered, arguments: [])
+    package static func a11yRoomNotDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRoomNotDelivered, arguments: [])
     }
 
     /// The list pane's capsule that scrolls to a conversation with an unread mention out of view.

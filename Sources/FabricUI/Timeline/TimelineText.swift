@@ -35,7 +35,7 @@ nonisolated package enum TimelineText {
         case .gap(let gap): gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
         case .boundary(.roomStart): L10n.timelineRoomStart()
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
-        case .daySeparator(let separator): separator.text
+        case .daySeparator(let separator): DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
         case .readMarker: L10n.timelineReadMarker()
         case .outgoing(let echo): echo.body?.revealForDisplay() ?? L10n.timelineSending()
         }
