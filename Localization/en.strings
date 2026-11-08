@@ -1796,6 +1796,31 @@
 /* @args day:text, time:text */
 "actionsLastReply" = "Last reply %1$@ at %2$@";
 
+/* The replies bar's time of a thread whose latest reply came today, after the count (Slack's thread summary, DESIGN.md C53). */
+/* @args time:text */
+"actionsLastReplyToday" = "Last reply today at %1$@";
+
+/* The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53). */
+"actionsLastReplyDayAgo" = "1 day ago";
+
+/* The replies bar's age of a thread whose latest reply came some days ago (Slack's thread summary, DESIGN.md C53). */
+/* @args count:int */
+"actionsLastReplyDaysAgo" = "%1$d days ago";
+
+/* The replies bar's age of a thread whose latest reply came a month ago (Slack's thread summary, DESIGN.md C53). */
+"actionsLastReplyMonthAgo" = "1 month ago";
+
+/* The replies bar's age of a thread whose latest reply came some months ago (Slack's thread summary, DESIGN.md C53). */
+/* @args count:int */
+"actionsLastReplyMonthsAgo" = "%1$d months ago";
+
+/* The replies bar's age of a thread whose latest reply came a year ago (Slack's thread summary, DESIGN.md C53). */
+"actionsLastReplyYearAgo" = "1 year ago";
+
+/* The replies bar's age of a thread whose latest reply came some years ago (Slack's thread summary, DESIGN.md C53). */
+/* @args count:int */
+"actionsLastReplyYearsAgo" = "%1$d years ago";
+
 /* The replies bar's trailing words while it is hovered (DESIGN.md C53). */
 "actionsViewThread" = "View thread";
 

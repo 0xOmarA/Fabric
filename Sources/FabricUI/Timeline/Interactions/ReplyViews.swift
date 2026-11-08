@@ -169,8 +169,9 @@ package final class ReplyQuoteView: NSView {
     }
 }
 
-/// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary): up to three 20 pt repliers, the count in
-/// 13 pt Bold `link` and "Last reply Oct 28 at 9:46 AM" in 13 pt `metaText`, all one button that opens the thread card.
+/// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `threads/017`): up to three 24 pt repliers
+/// 4 pt apart at the text column, 8 pt on the count in 13 pt Bold `link` and 8 pt on "Last reply today at 9:46 AM" (or the
+/// reply's age) in 13 pt `metaText`, all one button that opens the thread card.
 /// Hovered, it takes a `cardBackground` fill with a `hairline` edge reaching the text column's end or 520 pt, and
 /// "View thread ›" at its trailing end.
 package final class RepliesBarView: NSView {
@@ -212,12 +213,12 @@ package final class RepliesBarView: NSView {
     /// thread card ("4 replies" and a hairline to the card's edge, C54), which is no button.
     package private(set) var style = RepliesBarStyle.bar
 
-    /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`.
-    package func show(replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar) {
+    /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`, its age told from `today`.
+    package func show(replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar, today: TranscriptToday = .unknown) {
         self.style = style
         setAccessibilityRole(style == .bar ? .button : .staticText)
         countText = RowInteractionsLayout.repliesText(replies)
-        lastReplyText = summary.map { L10n.actionsLastReply(day: $0.day, time: $0.time) } ?? ""
+        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }

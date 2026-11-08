@@ -326,7 +326,8 @@ nonisolated struct EventClassifier {
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
         if case .root = thread, let repliers = event.repliers {
             let moment = LastReplyText.moment(of: repliers.latest, formatter: formatter)
-            header.replies = RepliesSummary(repliers: repliers.repliers, day: moment.day, time: moment.time)
+            header.replies = RepliesSummary(
+                repliers: repliers.repliers, day: moment.day, time: moment.time, stamp: try? formatter.dayStamp(of: repliers.latest))
         }
         return header
     }

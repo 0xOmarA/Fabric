@@ -120,6 +120,8 @@ nonisolated package enum RowLineStyle: Equatable {
     case introTitle
     /// A file card's name.
     case fileTitle
+    /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
+    case tombstone
 
     /// The font.
     package var font: NSFont {
@@ -139,6 +141,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .failure: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
         case .fileTitle: FabricFont.font(.fileCardTitle)
+        case .tombstone: FabricFont.font(.messageBody)
         }
     }
 
@@ -148,7 +151,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .sender: FabricColor.color(.nameText)
         case .notice: FabricColor.color(.bodyText)
         case .separator: FabricColor.color(.nameText)
-        case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName: FabricColor.color(.metaText)
+        case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
         case .link: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
@@ -186,6 +189,8 @@ nonisolated package struct RowMark: Equatable {
         case rounded(radius: CGFloat, fill: ColourRole?, edge: ColourRole?)
         /// A symbol drawn as a template in `colour`, centred in the frame.
         case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
+        /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent).
+        case raised(radius: CGFloat, fill: ColourRole, edge: ColourRole?)
     }
 
     /// The mark's frame in the row.
@@ -199,9 +204,12 @@ nonisolated package struct RowMark: Equatable {
         self.shape = shape
     }
 
-    /// What the mark can touch when drawn: its frame grown by the edge's half width.
+    /// What the mark can touch when drawn: its frame grown by the edge's half width, or by its shadow.
     var bounds: NSRect {
-        frame.insetBy(dx: -1, dy: -1)
+        if case .raised = shape {
+            return frame.insetBy(dx: -4, dy: -4).offsetBy(dx: 0, dy: 1)
+        }
+        return frame.insetBy(dx: -1, dy: -1)
     }
 
     /// Draws the mark in the current context.
@@ -213,6 +221,23 @@ nonisolated package struct RowMark: Equatable {
                 FabricColor.color(fill).setFill()
                 NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
             }
+            if let edge {
+                FabricColor.color(edge).setStroke()
+                let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
+                path.lineWidth = 1
+                path.stroke()
+            }
+        case .raised(let radius, let fill, let edge):
+            let shape = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+            if let context = NSGraphicsContext.current?.cgContext {
+                context.saveGState()
+                context.setShadow(offset: CGSize(width: 0, height: -1), blur: 3, color: NSColor.black.withAlphaComponent(0.08).cgColor)
+                FabricColor.color(fill).setFill()
+                shape.fill()
+                context.restoreGState()
+            }
+            FabricColor.color(fill).setFill()
+            shape.fill()
             if let edge {
                 FabricColor.color(edge).setStroke()
                 let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))

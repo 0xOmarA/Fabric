@@ -8,36 +8,37 @@ package import AppKit
 /// its place in its sender's run and, for text rows, the measured text height, so the table's `heightOfRow` is
 /// arithmetic over a cache lookup and the cell frames its subviews by hand with the same numbers.
 ///
-/// A row is Slack's message row: a 20 pt margin, the 36 pt avatar column, a 12 pt gap, then the text column, which
-/// starts 68 pt from the card's leading edge and stops at the readable measure or 20 pt before the trailing edge. The
-/// first row of a run carries the avatar and the name row; a continuation carries its body only. The status line is
-/// reserved on the newest own message and typing lives outside the table, so neither ever changes a row's height
-/// (PERF-15).
+/// A row is Slack's message row, measured from Slack's own 2x captures (`messages/012`, `013`, `008`): a 20 pt margin,
+/// the 36 pt avatar column, an 8 pt gap, then the text column, which starts 64 pt from the card's leading edge and
+/// stops 20 pt before the trailing edge, as wide as the card allows. Every message has 4 pt above and below its text;
+/// the first row of a run carries the 22 pt name row and the avatar 8 pt from its top, so a one-line message that starts
+/// a run is 52 pt tall and a one-line continuation 30 pt. The status line is reserved on the newest own message and
+/// typing lives outside the table, so neither ever changes a row's height (PERF-15).
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column.
     package static let leadingInset: CGFloat = 20
     /// The avatar's side.
     package static let avatarSide: CGFloat = 36
     /// The avatar column to the text column.
-    package static let avatarGap: CGFloat = 12
+    package static let avatarGap: CGFloat = 8
     /// The card's leading edge to the text column.
     package static let textLeading: CGFloat = leadingInset + avatarSide + avatarGap
     /// The text column's trailing margin.
     package static let trailingInset: CGFloat = 20
-    /// The widest text column (`readableMeasure`, DESIGN 2.5).
-    package static let readableMeasure: CGFloat = 820
-    /// Space above the first row of a run.
-    package static let runTop: CGFloat = 6
+    /// Space above the text of a run's first row: the name row starts here.
+    package static let runTop: CGFloat = 4
+    /// The top of a run's first row to its avatar.
+    package static let avatarTop: CGFloat = 8
     /// Space below the last block of a row.
-    package static let runBottom: CGFloat = 5
+    package static let runBottom: CGFloat = 4
     /// Space above a continuation row.
-    package static let continuationTop: CGFloat = 2
-    /// The name row: the sender's name and the time.
-    package static let headerHeight: CGFloat = 20
+    package static let continuationTop: CGFloat = 4
+    /// The name row: the sender's name and the time, one body line tall.
+    package static let headerHeight: CGFloat = 22
     /// The name row to the body.
-    package static let headerToBody: CGFloat = 1
+    package static let headerToBody: CGFloat = 0
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
-    package static let noticeHeight: CGFloat = 20
+    package static let noticeHeight: CGFloat = 22
     /// Space above the file name line over media.
     package static let fileNameAbove: CGFloat = 2
     /// The file name line over media.
@@ -48,16 +49,20 @@ nonisolated package enum TimelineRowMetrics {
     package static let statusAbove: CGFloat = 4
     /// The status line.
     package static let statusHeight: CGFloat = 16
-    /// A system row: state changes, removals, calls, collapsed runs.
-    package static let compactHeight: CGFloat = 26
+    /// A system row: state changes, removals, calls, collapsed runs. Slack's quiet "joined #channel." row: 8 pt above
+    /// and below a 20 pt line (`messages/013`, `008`).
+    package static let compactHeight: CGFloat = 36
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
-    /// A day divider: the band whose centre carries the hairline and the pill.
-    package static let daySeparatorHeight: CGFloat = 32
-    /// The day divider's pill.
-    package static let datePillHeight: CGFloat = 24
-    /// The New line.
-    package static let readMarkerHeight: CGFloat = 20
+    /// A day divider: the band whose hairline runs 20 pt from its top, with 20 pt under it (`messages/012`).
+    package static let daySeparatorHeight: CGFloat = 41
+    /// The day divider's hairline, from the band's top.
+    package static let dayRuleTop: CGFloat = 20
+    /// The day divider's pill, its 1 pt edge included (`messages/012`, `004`, `030`: 30 pt).
+    package static let datePillHeight: CGFloat = 30
+    /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
+    /// so the row is the rule's 1 pt and its label overhangs it.
+    package static let readMarkerHeight: CGFloat = 1
     /// The conversation intro at the top of history.
     package static let introHeight: CGFloat = 164
     /// The intro's avatar.
@@ -65,10 +70,10 @@ nonisolated package enum TimelineRowMetrics {
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 
-    /// The width of a row's text column in a table of `width`: up to the readable measure, ending 20 pt before the
-    /// trailing edge when the card is narrower.
+    /// The width of a row's text column in a table of `width`: from the text column to 20 pt before the trailing edge,
+    /// as Slack's messages run, with no measure of their own.
     package static func textWidth(inTableOf width: CGFloat) -> CGFloat {
-        max(min(width - textLeading - trailingInset, readableMeasure), narrowestText)
+        max(width - textLeading - trailingInset, narrowestText)
     }
 
     /// The kind of `item`'s row, which decides its cell and its height rule.
@@ -160,7 +165,11 @@ nonisolated package enum TimelineRowMetrics {
             return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
-        case .compact: return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
+        case .compact:
+            guard case .redacted = item.content else {
+                return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
+            }
+            return max(compactBodyBottom(of: item) + compactInteractions(of: item, textWidth: textWidth) + runBottom, avatarTop + avatarSide + runBottom)
         case .intro: return introHeight
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
@@ -174,7 +183,7 @@ nonisolated package enum TimelineRowMetrics {
         let blocks = blocksHeight(of: item, textWidth: textWidth)
         let height = contentTop(of: item) + body + blocks + runBottom
         switch item.placement.run {
-        case .first: return max(height, runTop + avatarSide + runBottom)
+        case .first: return max(height, avatarTop + avatarSide + runBottom)
         case .continuation: return height
         }
     }
@@ -200,6 +209,15 @@ nonisolated package enum TimelineRowMetrics {
             height += statusAbove + statusHeight
         }
         return height
+    }
+
+    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's sentence sits
+    /// on the name row's line beside its tile, every other system row's in its 36 pt band.
+    package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
+        if case .redacted = item.content {
+            return runTop + headerHeight
+        }
+        return compactHeight
     }
 
     /// The height of a one-line row's reaction line and replies bar (a removed message that roots a thread keeps its

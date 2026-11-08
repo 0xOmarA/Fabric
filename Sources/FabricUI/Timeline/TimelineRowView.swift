@@ -249,6 +249,9 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
+    /// How far the New line's label reaches above and below its one-point row.
+    static let newLineOverhang: CGFloat = 12
+
     /// Frames the subviews by hand from the row metrics.
     package override func layout() {
         super.layout()
@@ -258,7 +261,15 @@ package final class TimelineRowView: NSTableRowView {
         let width = bounds.width
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
-        lines.frame = bounds
+        if TimelineRowMetrics.kind(of: item) == .readMarker {
+            // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
+            let overhang = NSRect(x: 0, y: -Self.newLineOverhang, width: width, height: bounds.height + 2 * Self.newLineOverhang)
+            lines.frame = overhang
+            lines.bounds = overhang
+        } else {
+            lines.frame = bounds
+            lines.bounds = NSRect(origin: .zero, size: bounds.size)
+        }
         let reveal: RowReveal = isSelected ? .revealed : hovered
         let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal)
         lines.show(drawing.lines, marks: drawing.marks)
@@ -293,7 +304,7 @@ package final class TimelineRowView: NSTableRowView {
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
-            ? TimelineRowMetrics.compactHeight : bounds.height - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
+            ? TimelineRowMetrics.compactBodyBottom(of: item) : bounds.height - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, bodyBottom: bodyBottom, textWidth: textWidth, configuration: configuration)

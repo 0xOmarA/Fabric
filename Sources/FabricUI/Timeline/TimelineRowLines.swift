@@ -80,8 +80,6 @@ nonisolated package enum TimelineRowLines {
     static let gutterTimeWidth: CGFloat = 48
     /// The name to the name row's time.
     static let nameToTime: CGFloat = 6
-    /// Inside the date pill, each side.
-    static let datePillPadding: CGFloat = 14
 
     /// The lines of `item` in a row of `width` and `height` (tests read the texts).
     package static func lines(for item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext) -> [RowLine] {
@@ -100,7 +98,7 @@ nonisolated package enum TimelineRowLines {
             tint(of: item, width: width, height: height, reveal: reveal, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, time: header.time,
-                textWidth: textWidth, reveal: reveal, into: &drawing)
+                textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
             shield(of: header, in: drawing, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, into: &drawing)
             footer(rowHeight: height, textWidth: textWidth, status: statusText(of: item, header: header, context: context), into: &drawing)
@@ -113,7 +111,7 @@ nonisolated package enum TimelineRowLines {
             let sender = item.placement.ownSender.map { TimelineText.sender($0.label).revealForDisplay() } ?? L10n.timelineYou()
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, time: echo.stamp?.time ?? "", textWidth: textWidth,
-                reveal: reveal, into: &drawing)
+                reveal: reveal, locale: context.locale, into: &drawing)
             let state = SendingState(echo)
             if let media = echo.media {
                 echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
@@ -174,45 +172,80 @@ nonisolated package enum TimelineRowLines {
             colour = .metaText
         }
         let x = time.style == .secondary ? time.frame.minX + measure(time.text, font: time.style.font) + 6 : time.frame.maxX + 6
+        // Centred on the time's capitals, as quiet as the time itself.
+        let timeFont = RowLineStyle.secondary.font
+        let centre = nameBaseline - timeFont.capHeight / 2
         drawing.marks.append(
             RowMark(
-                frame: NSRect(x: x, y: TimelineRowMetrics.runTop + 2, width: 16, height: 16),
-                shape: .symbol(.exclamationmarkShield, size: 12, weight: .regular, colour: colour)))
+                frame: NSRect(x: x, y: centre - 7, width: 14, height: 14),
+                shape: .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: colour)))
+    }
+
+    /// The baseline of the name row and of a message's first body line, from the line's top: Slack's 22 pt line holds
+    /// its 15 pt text with the extra space split above and below.
+    static func baseline(inLineOf height: CGFloat, font: NSFont) -> CGFloat {
+        (height - (font.ascender - font.descender)) / 2 + font.ascender
+    }
+
+    /// The name row's baseline from the top of a run's first row.
+    static var nameBaseline: CGFloat {
+        TimelineRowMetrics.runTop + baseline(inLineOf: TimelineRowMetrics.headerHeight, font: RowLineStyle.sender.font)
+    }
+
+    /// The top of a line of `font` whose baseline is `baseline`.
+    static func top(of font: NSFont, onBaseline baseline: CGFloat) -> CGFloat {
+        baseline - font.ascender
+    }
+
+    /// A continuation's gutter time as Slack shows it (`messages/008`, `013`): the hour and minute without the day
+    /// period ("4:43"), in the user's locale, calendar and time zone.
+    static func gutterTime(of instant: ServerInstant, locale: Locale) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits)
+        return TimeFormatter.date(of: instant).formatted(style)
     }
 
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.
     private static func nameRow(
-        of item: TimelineItem, sender: String, user: String, time: String, textWidth: CGFloat, reveal: RowReveal, into drawing: inout RowDrawing
+        of item: TimelineItem, sender: String, user: String, time: String, textWidth: CGFloat, reveal: RowReveal, locale: Locale,
+        into drawing: inout RowDrawing
     ) {
         let leading = TimelineRowMetrics.textLeading
         switch item.placement.run {
         case .first:
-            let top = TimelineRowMetrics.runTop
-            let height = TimelineRowMetrics.headerHeight
             drawing.avatar = RowAvatar(
                 user: user, name: sender,
-                frame: NSRect(x: TimelineRowMetrics.leadingInset, y: top, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide))
+                frame: NSRect(
+                    x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide,
+                    height: TimelineRowMetrics.avatarSide))
             let nameFont = RowLineStyle.sender.font
             let timeFont = RowLineStyle.secondary.font
             let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
             let nameWidth = min(ceil(measure(sender, font: nameFont)) + 1, max(textWidth - timeWidth - nameToTime, 0))
-            drawing.lines.append(RowLine(text: sender, frame: NSRect(x: leading, y: top, width: nameWidth, height: height), style: .sender))
+            let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
+            drawing.lines.append(
+                RowLine(text: sender, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
             if !time.isEmpty {
-                let timeTop = top + nameFont.ascender - timeFont.ascender
+                let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 drawing.lines.append(
-                    RowLine(text: time, frame: NSRect(x: leading + nameWidth + nameToTime, y: timeTop, width: timeWidth, height: height), style: .secondary))
+                    RowLine(
+                        text: time, frame: NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth, height: timeHeight),
+                        style: .secondary))
             }
         case .continuation:
             guard reveal == .revealed, let header = TimelineRowHeader.header(of: item.content) else {
                 return
             }
             let font = RowLineStyle.gutterTime.font
-            let top = TimelineRowMetrics.continuationTop + bodyFont.ascender - font.ascender
+            let baseline = TimelineRowMetrics.continuationTop + baseline(inLineOf: TimelineRowMetrics.noticeHeight, font: bodyFont)
             let trailing = TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide
             drawing.lines.append(
                 RowLine(
-                    text: header.time, frame: NSRect(x: trailing - gutterTimeWidth, y: top, width: gutterTimeWidth, height: 16), style: .gutterTime,
-                    alignment: .trailing))
+                    text: gutterTime(of: header.timestamp, locale: locale),
+                    frame: NSRect(
+                        x: trailing - gutterTimeWidth, y: top(of: font, onBaseline: baseline), width: gutterTimeWidth, height: ceil(font.ascender - font.descender) + 1),
+                    style: .gutterTime, alignment: .trailing))
         }
     }
 
@@ -220,12 +253,14 @@ nonisolated package enum TimelineRowLines {
     /// or media's file name line.
     private static func body(of item: TimelineItem, textWidth: CGFloat, context: TimelineRowContext, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
-        let top = TimelineRowMetrics.contentTop(of: item)
-        let height = TimelineRowMetrics.noticeHeight
+        let line = TimelineRowMetrics.contentTop(of: item)
+        // A one-line body sits on the baseline the message text would, in its 22 pt line.
+        let top = line + (TimelineRowMetrics.noticeHeight - (bodyFont.ascender - bodyFont.descender)) / 2
+        let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
         switch item.content {
         case .undecryptable, .unsupported:
             let symbol: SymbolName = if case .undecryptable = item.content { .xmarkShield } else { .exclamationmarkCircle }
-            drawing.marks.append(RowMark(frame: NSRect(x: leading, y: top + 2, width: 16, height: 16), shape: .symbol(symbol, size: 13, weight: .regular, colour: .metaText)))
+            drawing.marks.append(RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(symbol, size: 13, weight: .regular, colour: .metaText)))
             drawing.lines.append(
                 RowLine(
                     text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height),
@@ -237,14 +272,14 @@ nonisolated package enum TimelineRowLines {
             drawing.lines.append(
                 RowLine(text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .media(let media) where media.kind == .file || media.kind == .audio:
-            fileCard(of: media, top: top + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
+            fileCard(of: media, top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
         case .media(let media) where media.kind == .sticker:
             break
         case .media(let media):
             let name = media.media.filename ?? media.body.revealForDisplay()
             let font = RowLineStyle.fileName.font
             let nameWidth = min(ceil(measure(name, font: font)) + 1, max(textWidth - 16, 0))
-            let lineTop = top + TimelineRowMetrics.fileNameAbove
+            let lineTop = line + TimelineRowMetrics.fileNameAbove
             drawing.lines.append(
                 RowLine(text: name, frame: NSRect(x: leading, y: lineTop, width: nameWidth, height: TimelineRowMetrics.fileNameHeight), style: .fileName))
             drawing.marks.append(
@@ -419,32 +454,54 @@ nonisolated package enum TimelineRowLines {
 
     // MARK: Other rows
 
-    /// A system row: its symbol centred in the avatar column, the sentence in the text column, the time after it.
+    /// A system row as Slack's quiet one (`messages/013`, `008`): its 15 pt outline symbol centred in the avatar column,
+    /// the 13 pt sentence in the text column and the 12 pt time after it, on one baseline 8 pt into a 20 pt line. A
+    /// removed message is Slack's tombstone (`messages/020`): a 36 pt `tileFill` tile with the trash glyph where the avatar
+    /// goes and the sentence in the body's size, on the name row's line.
     private static func systemRow(of item: TimelineItem, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         let leading = TimelineRowMetrics.textLeading
-        let column = NSRect(x: TimelineRowMetrics.leadingInset, y: 0, width: TimelineRowMetrics.avatarSide, height: height)
-        if case .redacted = item.content {
-            let tile = NSRect(x: column.minX, y: (height - 24) / 2, width: column.width, height: 24)
-            drawing.marks.append(RowMark(frame: tile.insetBy(dx: 6, dy: 0), shape: .rounded(radius: 6, fill: .tileFill, edge: nil)))
-            drawing.marks.append(RowMark(frame: tile, shape: .symbol(.trash, size: 12, weight: .regular, colour: .metaText)))
-        } else if let symbol = systemSymbol(of: item.content) {
-            drawing.marks.append(RowMark(frame: column, shape: .symbol(symbol, size: 14, weight: .regular, colour: .metaText)))
-        }
         let summary = TimelineText.summary(of: item.content, context: context)
         let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
-        let font = RowLineStyle.summary.font
         let timeFont = RowLineStyle.secondary.font
         let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
+        let style: RowLineStyle
+        let baseline: CGFloat
+        if case .redacted = item.content {
+            let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
+            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 6, fill: .tileFill, edge: nil)))
+            drawing.marks.append(RowMark(frame: tile, shape: .symbol(.trash, size: 15, weight: .regular, colour: .metaText)))
+            style = .tombstone
+            baseline = nameBaseline
+        } else {
+            if let symbol = systemSymbol(of: item.content) {
+                let column = NSRect(x: TimelineRowMetrics.leadingInset, y: 0, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.compactHeight)
+                drawing.marks.append(RowMark(frame: column, shape: .symbol(symbol, size: 15, weight: .regular, colour: .metaText)))
+            }
+            style = .summary
+            baseline = compactTextTop + Self.baseline(inLineOf: compactLine, font: RowLineStyle.summary.font)
+        }
+        let font = style.font
         let summaryWidth = min(ceil(measure(summary, font: font)) + 1, max(textWidth - timeWidth - nameToTime, 0))
-        let top = (height - 18) / 2
-        drawing.lines.append(RowLine(text: summary, frame: NSRect(x: leading, y: top, width: summaryWidth, height: 18), style: .summary))
+        let lineHeight = ceil(font.ascender - font.descender) + 1
+        drawing.lines.append(RowLine(text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: baseline), width: summaryWidth, height: lineHeight), style: style))
         if !time.isEmpty {
-            let timeTop = top + font.ascender - timeFont.ascender
             drawing.lines.append(
-                RowLine(text: time, frame: NSRect(x: leading + summaryWidth + nameToTime, y: timeTop, width: timeWidth, height: 18), style: .secondary))
+                RowLine(
+                    text: time,
+                    frame: NSRect(
+                        x: leading + summaryWidth + nameToTime, y: top(of: timeFont, onBaseline: baseline), width: timeWidth,
+                        height: ceil(timeFont.ascender - timeFont.descender) + 1),
+                    style: .secondary))
         }
         return drawing
+    }
+
+    /// A system row's line: 20 pt, 8 pt from the row's top (`messages/013`).
+    static let compactLine: CGFloat = 20
+    /// The top of a system row's line.
+    static var compactTextTop: CGFloat {
+        (TimelineRowMetrics.compactHeight - compactLine) / 2
     }
 
     /// The symbol a system row draws in its avatar column (DESIGN C46).
@@ -574,47 +631,66 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// A day divider: a hairline across the card at the band's centre and, on it, the day's pill with its chevron.
+    /// A day divider as Slack draws it (`messages/012`, `004`): a hairline across the card 20 pt from the band's top
+    /// and, centred on it, the day's 30 pt pill: `cardBackground` with a 1 pt `hairline` edge and a soft shadow, the day
+    /// in 13 pt Bold 15 pt from its leading edge, and 7 pt after it the chevron, 10 pt from the trailing edge.
     private static func dayDivider(of item: TimelineItem, width: CGFloat, context: TimelineRowContext) -> RowDrawing {
         guard case .daySeparator(let separator) = item.content else {
             return RowDrawing()
         }
         var drawing = RowDrawing()
-        let height = TimelineRowMetrics.daySeparatorHeight
-        let centre = (height / 2).rounded(.down)
-        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: centre, width: width, height: 1), shape: .rounded(radius: 0, fill: .hairline, edge: nil)))
+        let rule = TimelineRowMetrics.dayRuleTop
+        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: rule, width: width, height: 1), shape: .rounded(radius: 0, fill: .hairline, edge: nil)))
         let label = DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
-        let font = RowLineStyle.separator.font
-        let labelWidth = ceil(measure(label, font: font)) + 1
-        let chevron: CGFloat = 10
-        let pillWidth = datePillPadding + labelWidth + 5 + chevron + datePillPadding - 2
-        let pillHeight = TimelineRowMetrics.datePillHeight
-        let pill = NSRect(x: ((width - pillWidth) / 2).rounded(), y: centre - pillHeight / 2 + 0.5, width: pillWidth, height: pillHeight)
-        drawing.marks.append(RowMark(frame: pill, shape: .rounded(radius: pillHeight / 2, fill: .cardBackground, edge: .hairline)))
-        let labelHeight = ceil(font.ascender - font.descender)
-        drawing.lines.append(
-            RowLine(
-                text: label, frame: NSRect(x: pill.minX + datePillPadding, y: pill.minY + (pillHeight - labelHeight) / 2, width: labelWidth, height: labelHeight + 2),
-                style: .separator))
-        drawing.marks.append(
-            RowMark(
-                frame: NSRect(x: pill.minX + datePillPadding + labelWidth + 5, y: pill.minY, width: chevron, height: pillHeight),
-                shape: .symbol(.chevronDown, size: 8, weight: .bold, colour: .nameText)))
+        let pill = datePill(label: label, centredIn: width, on: rule + 0.5)
+        drawing.marks += pill.marks
+        drawing.lines += pill.lines
         return drawing
     }
 
-    /// The New line: a rule across the card in the New line's colour with "New" at its trailing end.
+    /// The date pill with `label`, centred across `width` with its middle on `middle`: its marks and its label, shared by
+    /// the divider and the sticky pill.
+    package static func datePill(label: String, centredIn width: CGFloat, on middle: CGFloat) -> (frame: NSRect, marks: [RowMark], lines: [RowLine]) {
+        let font = RowLineStyle.separator.font
+        let labelWidth = ceil(measure(label, font: font)) + 1
+        let pillWidth = datePillLeading + labelWidth + datePillChevronGap + datePillChevron + datePillTrailing
+        let pillHeight = TimelineRowMetrics.datePillHeight
+        let pill = NSRect(x: ((width - pillWidth) / 2).rounded(), y: middle - pillHeight / 2, width: pillWidth, height: pillHeight)
+        let marks = [
+            RowMark(frame: pill, shape: .raised(radius: pillHeight / 2, fill: .cardBackground, edge: .hairline)),
+            RowMark(
+                frame: NSRect(x: pill.minX + datePillLeading + labelWidth + datePillChevronGap, y: pill.minY, width: datePillChevron, height: pillHeight),
+                shape: .symbol(.chevronDown, size: 8, weight: .bold, colour: .nameText)),
+        ]
+        let labelHeight = ceil(font.ascender - font.descender)
+        let line = RowLine(
+            text: label, frame: NSRect(x: pill.minX + datePillLeading, y: pill.midY - labelHeight / 2, width: labelWidth, height: labelHeight + 2),
+            style: .separator)
+        return (pill, marks, [line])
+    }
+
+    /// The date pill's edge to its label (`messages/012`).
+    static let datePillLeading: CGFloat = 15
+    /// The label to the chevron.
+    static let datePillChevronGap: CGFloat = 7
+    /// The chevron's box.
+    static let datePillChevron: CGFloat = 7
+    /// The chevron to the pill's trailing edge.
+    static let datePillTrailing: CGFloat = 10
+
+    /// The New line as Slack draws it (`messages/010`, `008`): a 1 pt rule in the New line's colour on the boundary
+    /// between two messages, ending 6 pt before "New" at the trailing end, whose middle sits on the rule. The row is the
+    /// rule's own point; the label overhangs it.
     private static func newLine(width: CGFloat, height: CGFloat) -> RowDrawing {
         var drawing = RowDrawing()
         let label = L10n.timelineNewLine()
         let font = RowLineStyle.marker.font
         let labelWidth = ceil(measure(label, font: font)) + 1
         let labelX = width - TimelineRowMetrics.trailingInset - labelWidth
-        let centre = (height / 2).rounded(.down)
-        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: centre, width: max(labelX - 6, 0), height: 1), shape: .rounded(radius: 0, fill: .newLine, edge: nil)))
+        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: 0, width: max(labelX - 6, 0), height: 1), shape: .rounded(radius: 0, fill: .newLine, edge: nil)))
         let labelHeight = ceil(font.ascender - font.descender)
         drawing.lines.append(
-            RowLine(text: label, frame: NSRect(x: labelX, y: centre - labelHeight / 2, width: labelWidth, height: labelHeight + 2), style: .marker))
+            RowLine(text: label, frame: NSRect(x: labelX, y: 0.5 - labelHeight / 2, width: labelWidth, height: labelHeight + 2), style: .marker))
         return drawing
     }
 

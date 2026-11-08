@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "8f002a03c7c23d06edec1b9cac95559919094ba54c966f0473411d1ed8833ffe"
+    package static let baseDigest = "7cac5fbb36d366ffe3ca6b8c38422a7b251f6da846abf8801cbbd88f5dbabf6e"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1642,6 +1642,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53).
     case actionsLastReply
+
+    /// The replies bar's time of a thread whose latest reply came today, after the count (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyToday
+
+    /// The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyDayAgo
+
+    /// The replies bar's age of a thread whose latest reply came some days ago (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyDaysAgo
+
+    /// The replies bar's age of a thread whose latest reply came a month ago (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyMonthAgo
+
+    /// The replies bar's age of a thread whose latest reply came some months ago (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyMonthsAgo
+
+    /// The replies bar's age of a thread whose latest reply came a year ago (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyYearAgo
+
+    /// The replies bar's age of a thread whose latest reply came some years ago (Slack's thread summary, DESIGN.md C53).
+    case actionsLastReplyYearsAgo
 
     /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
     case actionsViewThread
@@ -4640,6 +4661,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" at "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsLastReplyToday:
+            L10nTemplate(segments: [
+                .literal("Last reply today at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsLastReplyDayAgo:
+            L10nTemplate(segments: [
+                .literal("1 day ago"),
+            ])
+        case .actionsLastReplyDaysAgo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" days ago"),
+            ])
+        case .actionsLastReplyMonthAgo:
+            L10nTemplate(segments: [
+                .literal("1 month ago"),
+            ])
+        case .actionsLastReplyMonthsAgo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" months ago"),
+            ])
+        case .actionsLastReplyYearAgo:
+            L10nTemplate(segments: [
+                .literal("1 year ago"),
+            ])
+        case .actionsLastReplyYearsAgo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" years ago"),
             ])
         case .actionsViewThread:
             L10nTemplate(segments: [
@@ -10022,6 +10075,66 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsLastReply(day: String, time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsLastReply, arguments: [.plain(day), .plain(time)])
+    }
+
+    /// The replies bar's time of a thread whose latest reply came today, after the count (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyToday(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyToday, arguments: [.plain(time)])
+    }
+
+    /// The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyDayAgo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyDayAgo, arguments: [])
+    }
+
+    /// The replies bar's age of a thread whose latest reply came some days ago (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyDaysAgo(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyDaysAgo, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's age of a thread whose latest reply came a month ago (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyMonthAgo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyMonthAgo, arguments: [])
+    }
+
+    /// The replies bar's age of a thread whose latest reply came some months ago (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyMonthsAgo(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyMonthsAgo, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's age of a thread whose latest reply came a year ago (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyYearAgo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyYearAgo, arguments: [])
+    }
+
+    /// The replies bar's age of a thread whose latest reply came some years ago (Slack's thread summary, DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyYearsAgo(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyYearsAgo, arguments: [.integer(count)])
     }
 
     /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
