@@ -149,8 +149,16 @@ extension MainWindowController: MenuBarFacts {
             tabs: tabs)
     }
 
-    /// Gives the rail its menus and its tabs their filters.
+    /// Gives the rail its menus and its tabs their filters, and the header its menu: the Conversation menu's items
+    /// ([D54], `headerMenuMatchesTheConversationMenu`).
     func configureRail() {
+        header.headerMenu = { [weak self] in
+            guard let self, let conversation = self.menuBar.menu(.conversation) else {
+                return nil
+            }
+            self.menuBar.menuNeedsUpdate(conversation)
+            return conversation.copy() as? NSMenu
+        }
         let rail = shell.rail
         rail.onTab = { [weak self] tab in
             self?.chooseRailTab(tab)
