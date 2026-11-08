@@ -169,8 +169,8 @@ package final class MainWindowController: NSWindowController {
     var settingsPending = false
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
-    /// Opens the session of another account for a navigation.
-    package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
+    /// Opens the session of another account for a navigation, or says why there is none.
+    package var openAccount: (AccountKey) async -> AccountOpening = { _ in .unreadable }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -186,6 +186,14 @@ package final class MainWindowController: NSWindowController {
     package let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The unsent messages whose Send as File runs or whose file was sent (DESIGN 3.12.3), by transaction ID (random per
+    /// item, so unique across accounts): their Send as File does nothing again, so one message never becomes two files.
+    var sendingAsFile: Set<TransactionId> = []
+    /// Drops the unsent message a file replaced (Send as File): the account's `discardOutgoing`. Tests make it fail, as
+    /// an inbox that cannot be written would.
+    package var dropReplacedMessage: @MainActor (AccountSession, TransactionId, RoomId) async throws -> Void = { session, transaction, room in
+        try await session.actions.discardOutgoing(transaction, in: room)
+    }
 
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
@@ -319,6 +327,12 @@ package final class MainWindowController: NSWindowController {
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
+        }
+        pane.reviewDevices = { [weak self] transaction, timeline in
+            self?.reviewHeldDevices(of: transaction, in: timeline)
+        }
+        pane.sendAnyway = { [weak self] transaction, timeline in
+            self?.sendHeldAnyway(transaction, in: timeline)
         }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
@@ -591,6 +605,19 @@ extension MainWindowController: DestinationNavigating {
         }
     }
 
+    /// Whether `account` is among the accounts signed in on this Mac as the window last heard them.
+    func isSignedIn(_ account: AccountKey) -> Bool {
+        signedInAccounts.contains { $0.key == account }
+    }
+
+    /// Refuses a destination of `account`, which is not signed in on this Mac (signed out or removed, 3.19): nothing of
+    /// it opens, the window stays as it was, and the window says why, as its other refusals do.
+    func refuseSignedOut(_ account: AccountKey) {
+        statistics.signedOutRefusals += 1
+        Log.ui.notice("a destination named an account that is not signed in on this Mac")
+        parts.prompts.inform(AppCopy.accountNotSignedIn, on: window)
+    }
+
     /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).
     func showStorePage(of account: AccountKey) {
         guard let row = signedInAccounts.first(where: { $0.key == account }) else {
@@ -607,12 +634,17 @@ extension MainWindowController: DestinationNavigating {
         }
     }
 
-    /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`.
+    /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
+    /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
         then: @escaping (AccountSession) -> Void = { _ in }
     ) {
         if let session, session.surface.key == account {
+            guard isSignedIn(account) else {
+                refuseSignedOut(account)
+                return
+            }
             session.show(room, anchor: anchor, thread: thread)
             parts.recording.record(.navigated(record))
             then(session)
@@ -620,7 +652,14 @@ extension MainWindowController: DestinationNavigating {
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
-            guard let opened = await opener(account) else {
+            let opened: AccountSession
+            switch await opener(account) {
+            case .opened(let session):
+                opened = session
+            case .notSignedIn:
+                self?.refuseSignedOut(account)
+                return
+            case .unreadable:
                 Log.ui.notice("a destination named an account whose store cannot be read")
                 self?.showStorePage(of: account)
                 self?.showLastState()
@@ -788,6 +827,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var galleriesShown = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
+    /// Send as File asked again for a message whose file is on its way or sent, and ignored.
+    package var repeatedSendsAsFile = 0
     /// View Source windows opened.
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.
@@ -804,11 +845,29 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
+    /// Destinations refused because their account is not signed in on this Mac (3.19).
+    package var signedOutRefusals = 0
+    /// Review Devices… that showed a person holding a message back (DESIGN 3.12.2).
+    package var heldDeviceReviews = 0
+    /// Send Anyway recorded for a message the trust policy held back (DESIGN 3.12.2).
+    package var heldSendsReleased = 0
     /// The locked or active window states the shell showed, in order, each change once (CR-W14-25, [S20]).
     package var lockStatesShown: [LockedAccountState] = []
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
     /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
     package var linkJoinAnswers: [LinkJoinAnswer] = []
+}
+
+/// What opening another account's session for the window found (3.19).
+@MainActor
+package enum AccountOpening {
+    /// The account's session.
+    case opened(AccountSession)
+    /// The account is not signed in on this Mac (signed out, removed, or still being signed out): nothing of it may be
+    /// shown, whatever named it.
+    case notSignedIn
+    /// The account is signed in, but its store cannot be read now (its store page shows why).
+    case unreadable
 }
 
 /// How one question to join a room a link named ended (ES 1.8.2).

@@ -10,7 +10,9 @@ package import Foundation
 /// What an own message that did not leave offers to fix it (DESIGN 3.12.2, 3.12.3): the reason lines the fix menu opens
 /// with, the one fix its failure line offers inline, and the menu's items. Each fix is offered only where its fact
 /// holds: Try Again for the phases that list it, Send as File for a text message too long for the server, Learn More
-/// only with an `http(s)` `info_uri`, Contact Administrator… only with a `mailto:` or `https:` `admin_contact`.
+/// only with an `http(s)` `info_uri`, Contact Administrator… only with a `mailto:` or `https:` `admin_contact`, Review
+/// Devices… on a message the trust policy holds back once the people holding it are known, and Send Anyway on every
+/// such message (accepting a changed identity always releases what it held, EI 1.18).
 ///
 /// ```swift
 /// let fixes = SendingFixes(echo, server: "example.org")
@@ -41,7 +43,9 @@ nonisolated package struct SendingFixes: Equatable {
                 : L10n.timelineReasonFileTooLarge(server: server)
             self.init(reasons: [reason], fixes: [], then: [.deleteUnsent] + copy)
         case .blocked(.trustPolicy):
-            self.init(reasons: [Self.held(by: echo.heldBy)], fixes: [], then: [.deleteUnsent])
+            // Send Anyway accepts a changed identity, so it is never the failure line's one-click fix.
+            let review: [TimelineRowAction] = echo.heldBy.isEmpty ? [] : [.reviewDevices]
+            self.init(reasons: [Self.held(by: echo.heldBy)], fixes: review, then: [.sendAnyway, .deleteUnsent])
         case .failed(.rejected(let code)):
             let kind = MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)
             self.init(reasons: [RoomAdminCopy.failure(.connection(.refused(kind)))], fixes: [.tryAgain], then: [.deleteUnsent] + copy)

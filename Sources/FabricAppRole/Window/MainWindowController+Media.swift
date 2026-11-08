@@ -99,24 +99,41 @@ extension MainWindowController {
     /// was (its thread, or the message it answers), and drops that message only once the file's send is recorded; a
     /// file that could not be staged or recorded tells the user why and leaves the message, with its Try Again and
     /// Delete Message, where it was.
+    ///
+    /// It happens once per message: from the click until the message is gone, a second Send as File (the inline fix
+    /// again, or the fix menu's item) is ignored, so the message never becomes two files. A file that was sent while its
+    /// message could not be dropped says so, and the message keeps only its Delete Message working; a file that was not
+    /// sent lets Send as File be tried again.
     func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
+        guard sendingAsFile.insert(transaction).inserted else {
+            statistics.repeatedSendsAsFile += 1
+            return
+        }
         let sends = session.mediaSends
-        let actions = session.actions
-        tasks.spawn { [weak self] in
+        let drop = dropReplacedMessage
+        tasks.spawn { [weak self, weak session] in
             let outcome = await sends.send(file, in: timeline.room, placement: placement, caption: .none)
             switch outcome {
             case .sent:
                 self?.statistics.filesSent += 1
+                guard let session else {
+                    return
+                }
                 do {
-                    try await actions.discardOutgoing(transaction, in: timeline.room)
+                    try await drop(session, transaction, timeline.room)
                 } catch {
                     Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
+                    self?.parts.prompts.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
                 }
-            case .notPrepared(let failure): self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
-            case .notRecorded: self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+            case .notPrepared(let failure):
+                self?.sendingAsFile.remove(transaction)
+                self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
+            case .notRecorded:
+                self?.sendingAsFile.remove(transaction)
+                self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
             }
         }
     }

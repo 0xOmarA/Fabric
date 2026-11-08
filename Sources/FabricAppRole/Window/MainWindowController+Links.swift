@@ -2,8 +2,10 @@ internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
+internal import FabricStore
 internal import FabricSync
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// The timeline row actions that need the store or a question (Delete, View Source) and the destinations that need the
@@ -60,6 +62,59 @@ extension MainWindowController {
                 try await actions.discardOutgoing(transaction, in: timeline.room)
             } catch {
                 Log.ui.error("an unsent message could not be dropped: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Review Devices… on a message the trust policy holds back (DESIGN 3.12.2, C69): the profile of the first person
+    /// whose changed identity holds it, in the order its failure line names them, opens in the inspector with its Verify
+    /// (EI 1.24); verifying them releases the message, and the row then names whoever still holds it. A store that
+    /// cannot be read now is said; with no one holding it any more, nothing opens.
+    func reviewHeldDevices(of transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        tasks.spawn { [weak self] in
+            let people: [UserId]
+            do throws(StoreFailure) {
+                people = try await held.people()
+            } catch {
+                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            guard let first = people.first else {
+                Log.ui.notice("Review Devices found no one holding the message back")
+                return
+            }
+            self?.statistics.heldDeviceReviews += 1
+            self?.showProfile(first, of: timeline.account)
+        }
+    }
+
+    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, EI 1.18): the changed identities of the
+    /// people holding it are accepted, which sends it and the messages queued behind it in order; one that cannot be
+    /// recorded is said, and the message stays held with its fixes.
+    func sendHeldAnyway(_ transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        let actions = session.actions
+        tasks.spawn { [weak self] in
+            do throws(StoreFailure) {
+                let people = try await held.people()
+                do throws(CommandSubmitFailure) {
+                    try await actions.sendAnyway(transaction, in: timeline.room, accepting: people)
+                    self?.statistics.heldSendsReleased += 1
+                } catch {
+                    Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                }
+            } catch {
+                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
     }
@@ -192,12 +247,25 @@ extension MainWindowController {
         }
     }
 
-    /// The session of `account`: the shown one, or the one opened for it.
+    /// The session of `account`: the shown one, or the one opened for it; nil for an account whose store cannot be read,
+    /// and for one not signed in on this Mac, which is refused and said so.
     func session(of account: AccountKey) async -> AccountSession? {
         if let session, session.surface.key == account {
+            guard isSignedIn(account) else {
+                refuseSignedOut(account)
+                return nil
+            }
             return session
         }
-        return await openAccount(account)
+        switch await openAccount(account) {
+        case .opened(let opened):
+            return opened
+        case .notSignedIn:
+            refuseSignedOut(account)
+            return nil
+        case .unreadable:
+            return nil
+        }
     }
 
     /// Puts a View Source window on screen and keeps it until it closes.

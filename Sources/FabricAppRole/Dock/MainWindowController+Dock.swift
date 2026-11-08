@@ -12,12 +12,23 @@ extension MainWindowController {
     package func showMentions(of account: AccountKey) {
         bringForward()
         if let session, session.surface.key == account {
+            guard isSignedIn(account) else {
+                refuseSignedOut(account)
+                return
+            }
             chooseMentionsTab()
             return
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
-            guard let opened = await opener(account) else {
+            let opened: AccountSession
+            switch await opener(account) {
+            case .opened(let session):
+                opened = session
+            case .notSignedIn:
+                self?.refuseSignedOut(account)
+                return
+            case .unreadable:
                 self?.showLastState()
                 return
             }

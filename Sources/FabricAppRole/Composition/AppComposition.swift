@@ -1,3 +1,4 @@
+internal import AppKit
 internal import FabricAccount
 internal import FabricAPI
 package import FabricCore
@@ -107,7 +108,7 @@ package final class AppComposition {
         }
         let window = MainWindowController(parts: parts)
         window.openAccount = { [weak self] account in
-            await self?.session(for: account)
+            await self?.opening(for: account) ?? .unreadable
         }
         self.window = window
         window.present()
@@ -349,6 +350,23 @@ package final class AppComposition {
         dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
     }
 
+    /// The window's way to another account (a notification's click, a link, the Dock, the account menu): its session,
+    /// opened once, for an account the registry lists as signed in now; an account signed out or removed is refused and
+    /// its cached session dropped, so nothing of it is shown again whatever named it.
+    private func opening(for account: AccountKey) async -> AccountOpening {
+        guard let process else {
+            return .unreadable
+        }
+        guard await process.ownableAccounts().contains(where: { $0.key == account }) else {
+            dropSession(of: account)
+            return .notSignedIn
+        }
+        guard let session = await session(for: account) else {
+            return .unreadable
+        }
+        return .opened(session)
+    }
+
     /// The session of `account`, opened once (`openSession(for:)`). The session is about to be shown, so drafts are
     /// sealed with its account's key from now on.
     private func session(for account: AccountKey) async -> AccountSession? {
@@ -362,17 +380,19 @@ package final class AppComposition {
     /// The session of `account`, opened once and not shown (Settings opens the panes of an account the window does not
     /// show this way): its surface over the process, its relay started in the running group, the freshness board seeded
     /// from its store before any of its models reads it, and its next call's camera the one Settings pinned. Drafts stay
-    /// sealed with the shown account's key.
+    /// sealed with the shown account's key. Only an account the registry lists as signed in has a session: a cached one
+    /// of an account that left is dropped, not returned.
     private func openSession(for account: AccountKey) async -> AccountSession? {
         guard let process else {
             return nil
         }
-        if let open = sessions[account] {
-            return open
-        }
         let rows = await process.ownableAccounts()
         guard let window, let row = rows.first(where: { $0.key == account }) else {
+            dropSession(of: account)
             return nil
+        }
+        if let open = sessions[account] {
+            return open
         }
         guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
             return nil
@@ -384,6 +404,9 @@ package final class AppComposition {
         let start = await CallIntake.start(of: surface.readers)
         if let open = sessions[account] {
             return open
+        }
+        guard await process.ownableAccounts().contains(where: { $0.key == account }) else {
+            return nil
         }
         let capabilities = LiveCapabilities(
             AccountCapabilities(
@@ -545,6 +568,10 @@ package final class AppComposition {
         let rows = await process.ownableAccounts()
         let previous = window?.signedInAccounts ?? []
         window?.signedInAccounts = rows
+        let remaining = Set(rows.map(\.key))
+        for account in sessions.keys where !remaining.contains(account) {
+            dropSession(of: account)
+        }
         for row in rows {
             sessions[row.key]?.accountChanged(row)
         }
@@ -553,6 +580,20 @@ package final class AppComposition {
         }
         await followDeparture(from: previous, to: rows, process)
         window?.settings?.showAccounts()
+    }
+
+    /// Forgets the session of `account`, which is no longer signed in (signed out or removed, 3.19): its composers stop
+    /// announcing typing and its galleries close, and no navigation, Settings pane or window list reaches it again. The
+    /// window that shows it moves away in `followDeparture`.
+    private func dropSession(of account: AccountKey) {
+        guard let session = sessions.removeValue(forKey: account) else {
+            return
+        }
+        session.composing.releaseAll()
+        for gallery in session.galleries.values {
+            gallery.close()
+        }
+        Log.ui.notice("the session of an account that is no longer signed in was dropped")
     }
 
     /// The account the window shows is no longer signed in (signed out or removed, 3.19): the window switches to the next
