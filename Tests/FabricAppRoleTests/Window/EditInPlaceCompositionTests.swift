@@ -97,4 +97,73 @@ struct EditInPlaceCompositionTests {
         #expect(rest == .resting)
         #expect(kinds == before)
     }
+
+    /// Up in the empty box while the newest own message is loaded but scrolled out of view above the list (thirty later
+    /// messages from Alice follow it): the list scrolls until the whole edited row shows, so the focused editor, its
+    /// band and Cancel and Save Changes are all in the viewport, as Slack brings the edited message into view.
+    @Test func upBringsAnOwnMessageAboveTheViewportIntoView() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let later = (0..<30).map { SceneMessage.text("$later-\($0):fabric.test", in: room, body: "later \($0)", at: 1_700_000_200_000 + Int64($0) * 1_000) }
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")] + later)
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let timeline = window.timeline
+        await bench.scene.settle { timeline.displayed.contains { TimelineActionsTests.isOwnMessage($0) } }
+        let composer = try #require(window.pane.composer)
+        let table = timeline.table
+        table.layoutSubtreeIfNeeded()
+        let index = try #require(timeline.displayed.firstIndex { TimelineActionsTests.isOwnMessage($0) })
+        let hidden = !table.visibleRect.intersects(table.rect(ofRow: index))
+        let geometry = "row \(table.rect(ofRow: index)) of \(table.bounds) in \(table.visibleRect), \(timeline.displayed.count) rows, index \(index)"
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        let editorView = try #require(timeline.inlineEditor)
+        table.layoutSubtreeIfNeeded()
+        let shown = (
+            editor: editorView.convert(editorView.bounds, to: table), visible: table.visibleRect,
+            focused: window.window?.firstResponder === window.pane.inlineEditor?.composer.textView
+        )
+        await bench.close()
+
+        // Assert
+        #expect(hidden, "\(geometry)")
+        #expect(shown.focused)
+        #expect(shown.visible.insetBy(dx: -0.5, dy: -0.5).contains(shown.editor), "editor \(shown.editor) outside \(shown.visible)")
+    }
+
+    /// Up right after sending, with the list following the newest message: the newest row grows downward by the editor's
+    /// band and its buttons, and the list keeps following it, so Cancel and Save Changes stay in view; when the edit takes
+    /// a second line the row grows again and still ends inside the viewport, with the list still at its end.
+    @Test func upAtTheLiveEdgeKeepsTheGrowingRowInView() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(
+            rooms: 1, messages: 30, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine", at: 1_700_000_200_000)])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let timeline = window.timeline
+        let composer = try #require(window.pane.composer)
+        let table = timeline.table
+        table.layoutSubtreeIfNeeded()
+        let index = try #require(timeline.displayed.lastIndex { TimelineActionsTests.isOwnMessage($0) })
+        let resting = table.rect(ofRow: index).height
+        let scrolls = table.bounds.height > table.visibleRect.height
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        let editor = try #require(window.pane.inlineEditor)
+        table.layoutSubtreeIfNeeded()
+        let opened = (row: table.rect(ofRow: index), visible: table.visibleRect, end: table.bounds.height)
+        editor.composer.textView.insertText("\nand a second line", replacementRange: NSRange(location: editor.composer.textView.string.utf16.count, length: 0))
+        table.layoutSubtreeIfNeeded()
+        let grown = (row: table.rect(ofRow: index), visible: table.visibleRect, end: table.bounds.height)
+        await bench.close()
+
+        // Assert
+        #expect(scrolls)
+        #expect(opened.row.height > resting && grown.row.height > opened.row.height)
+        #expect(opened.row.maxY <= opened.visible.maxY + 0.5 && opened.visible.maxY >= opened.end - 2, "\(opened)")
+        #expect(grown.row.maxY <= grown.visible.maxY + 0.5 && grown.visible.maxY >= grown.end - 2, "\(grown)")
+    }
 }
