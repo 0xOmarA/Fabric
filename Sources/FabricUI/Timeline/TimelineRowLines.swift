@@ -289,6 +289,10 @@ nonisolated package enum TimelineRowLines {
         case .awaitingDecryption:
             drawing.lines.append(
                 RowLine(text: L10n.timelineAwaitingDecryption() + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+        case .location(let location) where !location.body.revealForDisplay().isEmpty:
+            // The place in the sender's words, as the message's body, not the kind's bare name.
+            drawing.lines.append(
+                RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .location, .poll:
             drawing.lines.append(
                 RowLine(text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))

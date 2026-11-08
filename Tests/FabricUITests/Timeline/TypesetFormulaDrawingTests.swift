@@ -75,6 +75,27 @@ struct TypesetFormulaDrawingTests {
         #expect(pixels.filter(\.isInked).count * 10 > pixels.count, "\(pixels.filter(\.isInked).count) of \(pixels.count)")
     }
 
+    /// The words after a link keep the body's ink: drawing the link's run leaves its blue as the context's fill, and the
+    /// runs after it, which take the context's colour, must start from the body's colour again (CoreText draws them in
+    /// whatever fill the link left).
+    @Test func wordsAfterALinkKeepTheBodysColour() throws {
+        // Arrange
+        let text = try Self.prepared(#"<a href="https://example.org/design">example.org/design</a> and the words after it"#)
+        let link = try #require(text.interactiveRegions.first?.rects.first)
+        let after = CGRect(x: link.x + link.width + 6, y: link.y, width: max(text.size.width - link.x - link.width - 6, 1), height: link.height)
+        let view = Self.view(showing: text)
+
+        // Act
+        let linkInk = try Self.pixels(in: CGRect(x: link.x, y: link.y, width: link.width, height: link.height), of: view).filter(\.isInked)
+        let afterInk = try Self.pixels(in: after, of: view).filter(\.isInked)
+
+        // Assert
+        let blueAfter = afterInk.filter { $0.isBlue }.count
+        #expect(linkInk.contains { $0.isBlue })
+        #expect(afterInk.count > 50)
+        #expect(blueAfter == 0)
+    }
+
     /// A closed spoiler around a typeset formula covers it: none of the formula's red ink shows over the spoiler or a
     /// point above or below it, not even an antialiased edge past the line box, and the formula's rectangle is the
     /// spoiler's colour throughout; once the spoiler is revealed, the red formula shows in more than a tenth of its
@@ -124,5 +145,10 @@ private struct Pixel {
     /// Whether the pixel shows the red formula's ink.
     var isRed: Bool {
         isInked && red > 0.6 && green < 0.4 && blue < 0.4
+    }
+
+    /// Whether the pixel shows a link's blue ink.
+    var isBlue: Bool {
+        isInked && blue > red + 0.25 && blue > 0.35
     }
 }
