@@ -15,6 +15,12 @@ extension OwnerParts {
     /// previous lease is written at once, then after every commit) and its state, the conditions, the credential store's
     /// follow-ups, the refresh timer, the wakeup forwarders, the cross-process commit signal, and in the agent the
     /// `app.lock` check at every commit.
+    ///
+    /// Building the helpers takes their subscriptions: the commit follower's and the poster's to the feed, and the
+    /// refresh timer's to the lease's moments. The lease builds the helpers before its sync loop starts, and that loop's
+    /// first request asks the server not to wait (`timeout = 0`), so a subscription taken inside a helper's task could
+    /// miss the first commit. The timer would then never hear that the first segment committed, and would not refresh
+    /// the token at half its lifetime until a path change or a wake.
     func helpers(
         teardown: @escaping @Sendable (TeardownRequest) -> Void, requested: @escaping @Sendable () -> TeardownRequest?
     ) -> [@Sendable () async -> Void] {
@@ -24,6 +30,7 @@ extension OwnerParts {
         let custodian = environment.custodian
         let poster = CommitSignalPoster(
             feed: feed, signals: environment.signals, account: account, clock: .continuous(of: environment.time))
+        let commits = feed.subscribeToEveryCommit()
         var helpers: [@Sendable () async -> Void] = [
             { await owner.watchdog.watch() },
             { await owner.freshness.follow(owner.processConditions) },
@@ -40,14 +47,16 @@ extension OwnerParts {
                     owner.importWakeups.publish(())
                 }
             },
-            { await owner.followCommits(teardown: teardown) },
+            { await owner.followCommits(commits, teardown: teardown) },
             { await poster.run() },
         ]
         if case .agent(let store, _) = crashLoop {
             helpers.append { await owner.publishYieldLiveness(store: store, requested: requested) }
         }
         if case .running(let refresher) = refresher {
-            helpers.append { await ProactiveRefreshTimer(refresher: refresher, time: owner.environment.time).run(owner.refreshMoments.subscribe()) }
+            let timer = ProactiveRefreshTimer(refresher: refresher, time: environment.time)
+            let moments = refreshMoments.subscribe()
+            helpers.append { await timer.run(moments) }
         }
         return helpers
     }
@@ -55,9 +64,9 @@ extension OwnerParts {
     /// Follows commits for the lease: every commit wakes the drain; the first committed final segment is a refresh
     /// moment and clears the agent's crash-loop count; in the agent a UI role holding `app.lock` at a commit boundary
     /// is handled like `yieldRequested` (backbone 3.3: a lost signal costs at most the response in flight), unless the
-    /// environment's owner never yields at its boundaries (the test host that ignores yields).
-    func followCommits(teardown: @escaping @Sendable (TeardownRequest) -> Void) async {
-        let subscription = feed.subscribeToEveryCommit()
+    /// environment's owner never yields at its boundaries (the test host that ignores yields). `subscription` is the
+    /// feed's subscription to every commit, taken when the helpers were built.
+    func followCommits(_ subscription: ChangeSubscription, teardown: @escaping @Sendable (TeardownRequest) -> Void) async {
         var firstSegment = FirstSegment.awaiting
         for await _ in subscription.wakeups {
             let records = subscription.drain()
