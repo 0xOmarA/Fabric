@@ -23,8 +23,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// The actions the shell answers until a surface package registers its own. Share My Screen… is not among them until
     /// the A105 repair's screen-share entry point lands, so it stays a disabled stub.
     package static let answered: Set<FabricMenuAction> = [
-        .openSettings, .newMessage, .newGroupOrRoom, .browsePublicRooms, .searchConversations, .findInConversation, .toggleDetails, .showSpace,
-        .showMessagesScope, .showPeople,
+        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleDetails,
+        .showSpace, .showMessagesScope, .showPeople,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
@@ -37,6 +37,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .openSettings: return .settings
         case .newMessage: return .newMessage
         case .newGroupOrRoom: return .newRoom
+        case .createSpace: return .createSpace
         case .browsePublicRooms: return .joinRoom
         case .searchConversations: return .search
         case .findInConversation: return .findInConversation
@@ -75,7 +76,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showFabricHelp: return .help
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
-        case .createSpace, .pasteAsFormattedMarkdown, .showUnread, .showMentions,
+        case .pasteAsFormattedMarkdown, .showUnread, .showMentions,
             .toggleCompactRows, .toggleShowTimes, .toggleJoinsAndLeaves, .editLastMessage, .toggleUserTag, .newTag, .copyConversationLink,
             .goToPinned, .goToFirstUnpinned, .jumpToDate, .verifyPerson, .forgetConversation, .removeFromList, .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
@@ -108,6 +109,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func newMessage(_ sender: Any?) { run(.newMessage, sender) }
     /// File › New Group or Room….
     @objc package func newGroupOrRoom(_ sender: Any?) { run(.newGroupOrRoom, sender) }
+    /// File › Create Space….
+    @objc package func createSpace(_ sender: Any?) { run(.createSpace, sender) }
     /// File › Browse Public Rooms….
     @objc package func browsePublicRooms(_ sender: Any?) { run(.browsePublicRooms, sender) }
     /// Edit › Find › Search.

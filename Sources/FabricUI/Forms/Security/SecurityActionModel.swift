@@ -97,6 +97,15 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
+    /// Whether an action runs or waits for its confirmation: `begin` ignores every action meanwhile, so the pane's
+    /// controls and the input sheets' Continue wait too, rather than take input that would be dropped.
+    package var isBusy: Bool {
+        switch state {
+        case .idle, .finished: false
+        case .confirming, .running: true
+        }
+    }
+
     /// Whether `action` is offered: a button whose action is not is drawn disabled with the reason as help text.
     package func availability(of action: SecurityAction) -> ActionAvailability {
         capabilities.availability(of: action.accountAction)
