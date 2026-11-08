@@ -369,6 +369,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         layoutJumpPill()
     }
 
+    /// The count the jump pill shows, or nil while it is hidden (tests and diagnostics).
+    package var jumpPillCount: Int? {
+        newMessagesPill.isHidden ? nil : unseenBelow
+    }
+
     /// Hides the jump pill and forgets the unseen count.
     func hideJumpPill() {
         unseenBelow = 0

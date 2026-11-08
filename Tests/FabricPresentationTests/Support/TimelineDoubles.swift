@@ -94,6 +94,22 @@ struct NoEchoes: EchoSource {
     }
 }
 
+/// An echo clock that always reads one instant.
+struct FixedEchoClock: EchoClock {
+    /// The instant.
+    let instant: ServerInstant
+
+    /// A clock reading `instant`.
+    init(_ instant: ServerInstant) {
+        self.instant = instant
+    }
+
+    /// The instant.
+    func now() -> ServerInstant {
+        instant
+    }
+}
+
 /// Timeline contexts over a presentation store.
 extension PresentationStore {
     /// A timeline context of the store's account with `frames`, `pagination` and `warm`, formatting in UTC with the
@@ -101,15 +117,16 @@ extension PresentationStore {
     @MainActor
     func timelineContext(
         frames: TestFrames, pagination: RecordingPagination = RecordingPagination(), warm: WarmTimelines = WarmTimelines(),
-        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches(), feed: ChangeFeed? = nil
+        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches(), feed: ChangeFeed? = nil,
+        echoes: any EchoSource = NoEchoes(), clock: any EchoClock = FixedEchoClock(ServerInstant(milliseconds: 1_700_000_200_000))
     ) -> TimelineContext {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
             account: Self.account, ownUser: Self.me, ownDevice: Self.device, reader: reader ?? readers, feed: feed ?? self.feed, scheduler: frames,
             pagination: pagination,
-            events: events, echoes: NoEchoes(), freshness: FreshnessBoard(), warm: warm,
-            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
+            events: events, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
+            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
     }
 }
 

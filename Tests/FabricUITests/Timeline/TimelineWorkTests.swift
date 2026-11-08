@@ -80,9 +80,8 @@ struct TimelineWorkTests {
         await store.release()
     }
 
-    /// ES-B3: opening a room with empty caches makes four reads (its window, its room's capabilities, its status line's
-    /// readers and its conversation intro) and lays out
-    /// only that window, the same work for a room of 120 messages and one of 1,200: each of the window's 100 messages
+    /// ES-B3: opening a room with empty caches makes two reads before its rows show (its window and its room's
+    /// capabilities; the status line's readers and the intro start once the rows are on screen) and lays out only that window, the same work for a room of 120 messages and one of 1,200: each of the window's 100 messages
     /// measured once off the main actor, the first screen's rows typeset once, no row measured on the main actor and no
     /// read on the main thread.
     @Test func coldRoomSwitchMakesTheSameTwoReadsAndLayoutWorkWhateverTheRoomsSize() async throws {
@@ -102,7 +101,7 @@ struct TimelineWorkTests {
         // Assert
         #expect(smallRun.messages == TimelineRows.page.value)
         #expect(largeRun == smallRun)
-        #expect(smallRun.readsBeforeRows == 4)
+        #expect(smallRun.readsBeforeRows == 2)
         #expect(smallRun.measured == smallRun.messages)
         #expect(smallRun.prepared > 0)
         #expect(smallRun.prepared < smallRun.messages)

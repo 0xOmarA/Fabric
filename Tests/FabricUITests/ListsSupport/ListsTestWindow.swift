@@ -58,7 +58,8 @@ final class TimelineWindow {
     /// `reader` when given and the store's readers otherwise, and whose text layout counts its work on `meter`.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
-        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout()
+        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
+        today: any TranscriptDayReading = UnknownTranscriptDay()
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -74,7 +75,7 @@ final class TimelineWindow {
         let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled }, today: today)
         timeline = TimelineViewController(environment: environment)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -83,8 +84,8 @@ final class TimelineWindow {
         window.layoutIfNeeded()
     }
 
-    /// A timeline model of `room` over the store, reading at this window's frames.
-    func model(of room: RoomId, warm: WarmTimelines = WarmTimelines()) -> TimelineModel {
+    /// A timeline model of `room` over the store, reading at this window's frames, opened at `anchor`.
+    func model(of room: RoomId, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
@@ -92,7 +93,7 @@ final class TimelineWindow {
             scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
-        return TimelineModel(context: context, room: room, thread: .main)
+        return TimelineModel(context: context, room: room, thread: .main, anchor: anchor)
     }
 
     /// Shows `room`'s timeline and runs frames until its rows are on the table.

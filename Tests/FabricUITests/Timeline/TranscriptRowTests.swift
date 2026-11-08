@@ -1,8 +1,11 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricStore
+import FabricStrings
 import FabricSync
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -50,6 +53,8 @@ struct TranscriptRowTests {
 
     /// A message the push rules highlighted takes the mention tint across the row and its bar at the leading edge; a
     /// pill of the account's user without the highlight draws no tint, and the account's own messages never take it.
+    /// Hovered or selected, the highlighted row draws `rowHover` over its tint (the tint is opaque in light mode and
+    /// would hide the row view's own hover fill), under the bar.
     @Test func highlightedMessageTakesTheMentionTint() throws {
         // Arrange
         let highlighted = try Self.message("$1", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .highlighted))
@@ -61,10 +66,13 @@ struct TranscriptRowTests {
             TimelineRowLines.drawing(for: row, width: 900, height: 60, context: Self.context(), reveal: .resting).marks.compactMap(Self.fill)
         }
 
+        let hovered = TimelineRowLines.drawing(for: highlighted, width: 900, height: 60, context: Self.context(), reveal: .revealed).marks.compactMap(Self.fill)
+
         // Assert
         #expect(tints[0] == [.mentionRowTint, .mentionBar])
         #expect(tints[1].isEmpty)
         #expect(tints[2].isEmpty)
+        #expect(hovered == [.mentionRowTint, .rowHover, .mentionBar])
     }
 
     /// The day divider says "Today" and "Yesterday" from the current day, the weekday, month and day within its year,
@@ -146,6 +154,156 @@ struct TranscriptRowTests {
         #expect(shown.map(\.1) == [true, false, false, false])
     }
 
+    /// Each sending state of DESIGN 3.12.2 reads its words from the phase and the queue: waits and sends grey, a send
+    /// parked while the account is suspended "Waiting · Account suspended" and never red, an upload with its share,
+    /// and every blocked or failed phase red with its reason; a trust-policy block names the people it waits for, one
+    /// or two by name and three or more by count.
+    @Test func sendingStatesFollowTheTable() throws {
+        // Arrange
+        let people = ["Ava Chen", "Ben Ortiz", "Chloé Moreau"].map(UserText.init)
+        let cases: [(OutgoingPhase, OutgoingQueueState, [UserText])] = [
+            (.queued, .waiting, []),
+            (.waiting(.keyShares), .waiting, []),
+            (.sending, .parked(.accountRestricted), []),
+            (.uploading(done: 40, total: 100), .running, []),
+            (.sent(try EventId("$sent")), .finished, []),
+            (.blocked(.trustPolicy), .parked(.blockedByPolicy), []),
+            (.blocked(.trustPolicy), .parked(.blockedByPolicy), Array(people.prefix(1))),
+            (.blocked(.trustPolicy), .parked(.blockedByPolicy), Array(people.prefix(2))),
+            (.blocked(.trustPolicy), .parked(.blockedByPolicy), people),
+            (.blocked(.fileTooLarge(limit: 100)), .failed(.gaveUp), []),
+            (.failed(.noAnswer), .failed(.gaveUp), []),
+            (.failed(.notJoined), .failed(.gaveUp), []),
+            (.failed(.encryptionUnsupported(algorithm: "m.megolm.v2")), .failed(.gaveUp), []),
+        ]
+
+        // Act
+        let shown = try cases.enumerated().map { index, entry -> String in
+            var echo = OutgoingEchoItem(transaction: try TransactionId("s\(index)"), kind: .message, body: UserText("Hi"), phase: entry.0, queue: entry.1)
+            echo.heldBy = entry.2
+            switch SendingState(echo) {
+            case .status(let words, let progress): return "status " + Self.withoutIsolates(words) + (progress.map { " \($0)" } ?? "")
+            case .failure(let words): return "failure " + Self.withoutIsolates(words)
+            }
+        }
+
+        // Assert
+        #expect(
+            shown == [
+                "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending… 0.4", "status Delivered",
+                "failure Not sent", "failure Not sent · Ava Chen has a new device", "failure Not sent · Ava Chen and Ben Ortiz have new devices",
+                "failure Not sent · 3 people have new devices", "failure Not sent · Too large", "failure Not delivered",
+                "failure Not sent · You left this conversation", "failure Not sent · Encryption not supported",
+            ])
+    }
+
+    /// Of three own messages on their way, the middle one rejected: it grows by the failure line (22 pt) though it is
+    /// not the newest, draws the red glyph centred in the avatar column on the line and "Not delivered" in the text
+    /// column, while the newest keeps "Sending…" in its reserved slot and the oldest shows neither line.
+    @Test func failureLineUnderEveryFailedMessage() throws {
+        // Arrange
+        let rows = TranscriptRuns.placed([
+            try Self.echo("t1", phase: .sending, at: 0), try Self.echo("t2", phase: .failed(.noAnswer), at: 10), try Self.echo("t3", phase: .sending, at: 20),
+        ])
+        let heights = rows.map { TimelineRowMetrics.height(of: $0, textHeight: 18, textWidth: 600) }
+        let sending = TranscriptRuns.placed([
+            try Self.echo("t1", phase: .sending, at: 0), try Self.echo("t2", phase: .sending, at: 10), try Self.echo("t3", phase: .sending, at: 20),
+        ])[1]
+
+        // Act
+        let drawings = zip(rows, heights).map { row, height in
+            TimelineRowLines.drawing(for: row, width: 900, height: height, context: Self.context(), reveal: .resting)
+        }
+        let failure = try #require(drawings[1].lines.first { $0.style == .failure })
+        let glyph = try #require(drawings[1].marks.first { if case .symbol(.exclamationmarkCircleFill, _, _, _) = $0.shape { true } else { false } })
+
+        // Assert
+        #expect(rows.map(\.placement.run) == [.first, .continuation, .continuation])
+        #expect(heights[1] == TimelineRowMetrics.height(of: sending, textHeight: 18, textWidth: 600) + TimelineRowMetrics.statusAbove + TimelineRowMetrics.statusHeight)
+        #expect(failure.text == "Not delivered")
+        #expect(glyph.frame.midX == TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide / 2)
+        #expect(abs(glyph.frame.midY - failure.frame.midY) <= 1)
+        #expect(drawings[2].lines.contains { $0.style == .status && $0.text == "Sending…" })
+        #expect(!drawings[0].lines.contains { $0.style == .status || $0.style == .failure })
+    }
+
+    /// An echo starting a run shows the account's avatar (by its user ID, so the colour does not change when the server
+    /// places it), the account's name and the time the timeline first showed it.
+    @Test func echoNameRowShowsTheAccountAndItsTime() throws {
+        // Arrange
+        var row = try Self.echo("t1", phase: .sending, at: 0)
+        row.placement = RowPlacement(run: .first, statusLine: .reserved, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor Haddad"))))
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: row, width: 900, height: 80, context: Self.context(), reveal: .resting)
+
+        // Assert
+        #expect(drawing.avatar?.user == Self.me.rawValue)
+        #expect(drawing.lines.first { $0.style == .sender }?.text == "Noor Haddad")
+        #expect(drawing.lines.first { $0.style == .secondary }?.text == "9:00 AM")
+    }
+
+    /// The intro states the conversation's encryption once: the encrypted line with its shield, the not-encrypted
+    /// line with the slashed shield, or no line while it is unknown; a one-to-one conversation's sentence names the
+    /// person, a room's names the room.
+    @Test func introStatesEncryptionOnce() throws {
+        // Arrange
+        let room = try RoomId("!intro:fabric.test")
+        let intro = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
+        let statements = [L10n.timelineIntroEncrypted(), L10n.timelineIntroNotEncrypted()]
+        func drawing(_ encryption: IntroEncryption, direct: Bool) -> RowDrawing {
+            let shown = TranscriptIntro(room: room, title: .plain(UserText("Design Review")), direct: direct, encryption: encryption)
+            let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
+            return TimelineRowLines.drawing(for: intro, width: 900, height: TimelineRowMetrics.introHeight, context: context, reveal: .resting)
+        }
+
+        // Act
+        let encrypted = drawing(.encrypted, direct: false)
+        let plain = drawing(.notEncrypted, direct: true)
+        let unknown = drawing(.unknown, direct: false)
+        let symbols = [encrypted, plain, unknown].map { $0.marks.compactMap { mark -> SymbolName? in if case .symbol(let name, _, _, _) = mark.shape { name } else { nil } } }
+
+        // Assert
+        #expect(encrypted.lines.filter { statements.contains($0.text) }.map(\.text) == [L10n.timelineIntroEncrypted()])
+        #expect(plain.lines.filter { statements.contains($0.text) }.map(\.text) == [L10n.timelineIntroNotEncrypted()])
+        #expect(!unknown.lines.contains { statements.contains($0.text) })
+        #expect(symbols == [[.checkmarkShield], [.shieldSlash], []])
+        #expect(encrypted.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Design Review")) })
+        #expect(plain.lines.contains { $0.text == L10n.timelineIntroDirect(person: UserText("Design Review")) })
+        #expect(encrypted.introAvatar != nil)
+    }
+
+    /// Reaction pills that do not fit one line wrap onto the next, as Slack wraps them: in a narrow column twelve
+    /// reactions take more than one line, every one of them is drawn, and the row's height grows by the extra lines.
+    @Test func reactionsWrapRatherThanDrop() throws {
+        // Arrange
+        let keys = ["👍", "❤️", "🎉", "👀", "😂", "🚀", "✅", "🔥", "💯", "🙏", "👏", "🤔"]
+        let reactions = keys.enumerated().map { index, key in ReactionItem(key: key, count: Int64(index + 1), own: .none) }
+        let row = try Self.message("$1", from: Self.alice, at: 0, reactions: reactions)
+        let narrow: CGFloat = 300
+        let narrowText = TimelineRowMetrics.textWidth(inTableOf: narrow)
+
+        // Act
+        let pills = TimelineRowLines.reactionPills(reactions, textWidth: narrowText)
+        let wide = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: 820)
+        let tall = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: narrowText)
+        let drawing = TimelineRowLines.drawing(for: row, width: narrow, height: tall, context: Self.context(), reveal: .resting)
+
+        // Assert
+        #expect(pills.lines > 1)
+        #expect(pills.pills.allSatisfy { $0.x + $0.width <= narrowText.rounded() })
+        #expect(keys.allSatisfy { key in drawing.lines.contains { $0.text == key } })
+        #expect(tall == wide + CGFloat(pills.lines - 1) * (TimelineRowMetrics.reactionsHeight + TimelineRowMetrics.reactionLineGap))
+    }
+
+    /// An own echo of transaction `id` in `phase`, stamped `seconds` after the fixed instant at 9:00 AM.
+    static func echo(_ id: String, phase: OutgoingPhase, at seconds: Int64) throws -> TimelineItem {
+        let transaction = try TransactionId(id)
+        var item = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: phase, queue: .waiting)
+        item.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000 + seconds * 1_000), time: "9:00 AM")
+        return TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(item))
+    }
+
     /// `text` without the bidirectional isolates the strings put around names and times.
     static func withoutIsolates(_ text: String) -> String {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
@@ -161,11 +319,13 @@ struct TranscriptRowTests {
         TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, readers: readers)
     }
 
-    /// A text message of `event` from `sender`, `seconds` after a fixed instant, at 9:00 AM.
-    static func message(_ event: String, from sender: UserId, at seconds: Int64, mentions: MentionsOfYou = .unmentioned) throws -> TimelineItem {
+    /// A text message of `event` from `sender`, `seconds` after a fixed instant, at 9:00 AM, with `reactions`.
+    static func message(
+        _ event: String, from sender: UserId, at seconds: Int64, mentions: MentionsOfYou = .unmentioned, reactions: [ReactionItem] = []
+    ) throws -> TimelineItem {
         let header = EventHeader(
             event: try EventId(event), sender: sender, senderLabel: .named(UserText(sender == me ? "Me" : "Alice")), authorship: sender == me ? .own : .others,
-            timestamp: ServerInstant(milliseconds: 1_700_000_000_000 + seconds * 1_000), time: "9:00 AM", edit: .unedited, reactions: [], thread: .none,
+            timestamp: ServerInstant(milliseconds: 1_700_000_000_000 + seconds * 1_000), time: "9:00 AM", edit: .unedited, reactions: reactions, thread: .none,
             authenticity: .notEncrypted)
         let item = MessageItem(
             header: header, style: .text, document: RichContent.document(plainBody: "text"), mentions: DocumentMentions(users: [], room: .absent),
