@@ -108,9 +108,22 @@ package final class MainSplitViewController: NSSplitViewController {
         nil
     }
 
+    /// The cards follow every layout pass of the controller's view, and every resize of the split view's items (a card
+    /// opening or closing, the list pane collapsing, a divider drag), which the split view arranges without laying the
+    /// controller's view out again.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(itemsResized(_:)), name: NSSplitView.didResizeSubviewsNotification, object: splitView)
+    }
+
     /// The cards follow every layout pass.
     override package func viewDidLayout() {
         super.viewDidLayout()
+        layoutChanged()
+    }
+
+    /// The split view resized its items.
+    @objc private func itemsResized(_ notification: Notification) {
         layoutChanged()
     }
 

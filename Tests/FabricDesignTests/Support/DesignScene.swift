@@ -497,9 +497,24 @@ final class DesignScene {
     }
 
     /// Renders the main window as `request` says into `run`, once it shows what its models hold.
+    ///
+    /// The window takes the request's appearance and size inside a scene operation first, so what follows them (the
+    /// transcript restyles for light and dark and prepares its rows again; a new width measures them again) is done
+    /// before the wait, and the renderer then sets the same appearance and size and nothing changes while it draws.
     func render(_ request: RenderRequest, into run: RenderRunFolder) async throws -> RenderOutput {
         guard let window else {
             throw DesignSceneFailure.noWindow
+        }
+        let appearance = NSAppearance(named: RenderAppearance.name(for: request.key.appearance, contrast: request.key.contrast))
+        let size = NSSize(width: request.key.size.width, height: request.key.size.height)
+        if window.appearance?.name != appearance?.name || window.frame.size != size {
+            await operate("scene.renderAppearance") {
+                window.appearance = appearance
+                if window.frame.size != size {
+                    window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
+                }
+                window.layoutIfNeeded()
+            }
         }
         try await waitForRenderable()
         return try WindowRenderer.render(window, request, into: run)
