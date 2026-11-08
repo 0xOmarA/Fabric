@@ -102,8 +102,10 @@ package enum AgentMarkdown {
             return true
         }
         let next = text[end]
-        let continues = next.isLetter || next.isNumber || next == "-" || next == ":" || next == "[" || next == "]"
-        let dotContinues = next == "." && text.index(after: end) < text.endIndex && text[text.index(after: end)].isLetter
-        return !continues && !dotContinues
+        let continues = next.isLetter || next.isNumber || next == "-" || next == "[" || next == "]"
+        let following = text.index(after: end) < text.endIndex ? text[text.index(after: end)] : nil
+        let portContinues = next == ":" && following?.isNumber == true
+        let dotContinues = next == "." && following?.isLetter == true
+        return !continues && !portContinues && !dotContinues
     }
 }

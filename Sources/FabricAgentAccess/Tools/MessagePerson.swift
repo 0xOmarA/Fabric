@@ -30,11 +30,6 @@ enum MessagePerson: CommandTool {
         /// The message as Markdown; absent to only open the chat.
         let markdown: MessageText?
 
-        /// Whether a message is sent, which needs the account's send action.
-        var hasMessage: Bool {
-            markdown != nil
-        }
-
         /// The shape.
         static let shape = ObjectShape(
             Input.init(account:person:markdown:), .account(\.account), Field("person", \.person, doc: "The person's Matrix ID."),
@@ -72,8 +67,9 @@ enum MessagePerson: CommandTool {
     static let alsoActsIn: Set<ActionClass> = [.membership]
     /// It adds a message, and maybe a chat.
     static let effect = ToolEffect.command(.adds)
-    /// The account may start direct chats, and send text when there is a message.
-    static let gate = ToolGate<Input>.all([.account(.action(.startDirectChat)), .when(\.hasMessage, .account(.action(.sendText)))])
+    /// The account may start direct chats and send text. A gate's condition must name an input field (5.6), and every
+    /// account offered `startDirectChat` is offered `sendText` (ES 1.4.7), so the text action is always asked.
+    static let gate = ToolGate<Input>.all([.account(.action(.startDirectChat)), .account(.action(.sendText))])
 
     /// The send into the chat DC 9.5 picks, the acceptance of the person's invitation, or the chat's creation with its
     /// first message.

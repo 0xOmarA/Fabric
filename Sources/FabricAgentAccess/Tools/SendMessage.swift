@@ -34,16 +34,6 @@ enum SendMessage: CommandTool {
         /// How the message is sent.
         let style: MessageStyle
 
-        /// Whether the message replies to another, which needs the account's reply action.
-        var isReply: Bool {
-            replyTo != nil
-        }
-
-        /// Whether the message goes into a thread, which needs the account's thread action.
-        var isInThread: Bool {
-            threadRoot != nil
-        }
-
         /// The shape.
         static let shape = ObjectShape(
             Input.init(account:conversation:markdown:replyTo:threadRoot:style:), .account(\.account), .conversation(\.conversation),
@@ -79,16 +69,16 @@ enum SendMessage: CommandTool {
     static let actionClass = ActionClass.converse
     /// It adds an event.
     static let effect = ToolEffect.command(.adds)
-    /// The account may send text (and reply, and post in threads, when asked), has joined, and may send
-    /// `m.room.message`. The type is a fixed valid literal; were it refused, no room would hold the gate, so the tool
-    /// fails closed rather than trapping.
+    /// The account may send text, has joined, and may send `m.room.message`. Replying and posting in a thread are
+    /// offered exactly where text is (ES 1.4.7 gives `reply` and `replyInThread` the rules of `sendText`), and a gate's
+    /// condition must name an input field (5.6), so the text action stands for all three. The type is a fixed valid
+    /// literal; were it refused, no room would hold the gate, so the tool fails closed rather than trapping.
     static var gate: ToolGate<Input> {
         guard let message = try? ComposerContent.messageType() else {
             return .room(.membership([]), at: \.conversation)
         }
         return .all([
-            .account(.action(.sendText)), .when(\.isReply, .account(.action(.reply))), .when(\.isInThread, .account(.action(.replyInThread))),
-            .room(.membership([.joined]), at: \.conversation), .room(.sendEvent(message), at: \.conversation),
+            .account(.action(.sendText)), .room(.membership([.joined]), at: \.conversation), .room(.sendEvent(message), at: \.conversation),
         ])
     }
 

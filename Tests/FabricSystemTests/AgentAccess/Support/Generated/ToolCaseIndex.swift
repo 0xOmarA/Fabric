@@ -18,6 +18,12 @@ enum ToolCaseIndex {
         FixtureTallyToolTests.self,
         FixtureWhoamiToolTests.self,
         GetOperationToolTests.self,
+        JoinConversationToolTests.self,
+        MessagePersonToolTests.self,
+        RenameConversationToolTests.self,
+        RespondToInviteToolTests.self,
+        SendMessageToolTests.self,
+        SetDisplayNameToolTests.self,
     ]
     /// The types that declare a read model's leak probe.
     static let leakProbes: [any LeakProbeProvider.Type] = []
