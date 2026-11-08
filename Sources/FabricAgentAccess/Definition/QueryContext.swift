@@ -351,7 +351,46 @@ package struct EventReads: Sendable {
     /// Waits for events of `kinds` after the cursor `after` (from now when `nil`) on every covered account, at most
     /// `timeout` of the injected clock (8.5).
     package func wait(kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
-        try await hub.wait(
-            EventWaitRequest(client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout))
+        try await wait(EventFilter(kinds: kinds, includeMyOwn: includeMyOwn), after: after, timeout: timeout)
+    }
+
+    /// Waits for the events `filter` keeps on the covered accounts it names (every covered account when it names none),
+    /// after the cursor `after`, at most `timeout` of the injected clock (8.5, 15.5).
+    package func wait(_ filter: EventFilter, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
+        let covered = filter.accounts.map { named in accounts.filter { named.contains($0.user) } } ?? accounts
+        return try await hub.wait(
+            EventWaitRequest(
+                client: client, connection: connection, accounts: covered, kinds: filter.kinds, includeMyOwn: filter.includeMyOwn, after: after,
+                timeout: timeout, conversations: filter.conversations, people: filter.people, maxEvents: filter.maxEvents))
+    }
+}
+
+/// What a wait keeps (agent access 15.5): its kinds (refining kinds and `messages_missing` are added), whether the
+/// user's own events are included, and the accounts, conversations and senders it narrows to.
+package struct EventFilter: Sendable, Hashable {
+    /// The kinds named.
+    package let kinds: Set<EventKindName>
+    /// Whether the user's own events are included.
+    package let includeMyOwn: Bool
+    /// The accounts by user ID, `nil` for every covered one.
+    package let accounts: Set<UserId>?
+    /// The conversations, `nil` for every one.
+    package let conversations: Set<RoomId>?
+    /// The senders, `nil` for everyone.
+    package let people: Set<UserId>?
+    /// The most events one answer carries.
+    package let maxEvents: Int
+
+    /// A filter from its parts.
+    package init(
+        kinds: Set<EventKindName>, includeMyOwn: Bool, accounts: Set<UserId>? = nil, conversations: Set<RoomId>? = nil, people: Set<UserId>? = nil,
+        maxEvents: Int = EventHub.maximumEvents
+    ) {
+        self.kinds = kinds
+        self.includeMyOwn = includeMyOwn
+        self.accounts = accounts
+        self.conversations = conversations
+        self.people = people
+        self.maxEvents = maxEvents
     }
 }

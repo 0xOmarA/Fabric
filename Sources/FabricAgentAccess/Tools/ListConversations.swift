@@ -182,7 +182,7 @@ struct LastMessage: ToolOutput, Hashable {
 }
 
 /// Why a message carries no text (agent access 15.4).
-enum DecryptionValue: String, SchemaEnumValue {
+package enum DecryptionValue: String, SchemaEnumValue {
     /// Its key has not arrived.
     case pending
     /// It cannot be decrypted.

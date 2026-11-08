@@ -122,6 +122,12 @@ extension UntrustedText {
         return (UntrustedText(UserText(kept)), kept != characters)
     }
 
+    /// The text as a fold's key part (8.3): two events fold only when their names are the same characters. The key is
+    /// compared in memory within one result and never leaves the process.
+    package var foldKey: String {
+        userText.revealForDisplay()
+    }
+
     /// `text`, or `nil` when it is empty or only whitespace, so an absent name is an absent field, never `""`.
     package static func nonEmpty(_ text: UserText?) -> UntrustedText? {
         guard let text, !text.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

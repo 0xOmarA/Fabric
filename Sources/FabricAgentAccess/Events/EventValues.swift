@@ -203,6 +203,32 @@ package struct ArrivalFacts: Sendable, Hashable {
 
     /// Nothing established.
     package static let unknown = ArrivalFacts()
+
+    /// The facts of a stored event's parts: what an `m.room.member` event changed against the content it replaced
+    /// (the membership, else the display name, else the avatar; a first member event changes the membership), the
+    /// relation (`none` without `m.relates_to`, `nil` for a relation the closed set does not name) and the `msgtype`.
+    package init(parts: ArrivalEventParts) {
+        var change: MemberChange?
+        if parts.type == "m.room.member" {
+            if parts.previousText("membership") == nil || parts.previousText("membership") != parts.contentText("membership") {
+                change = .membership
+            } else if parts.previousText("displayname") != parts.contentText("displayname") {
+                change = .displayName
+            } else if parts.previousText("avatar_url") != parts.contentText("avatar_url") {
+                change = .avatar
+            }
+        }
+        let relation: EventRelation? =
+            switch parts.relation {
+            case .none: EventRelation.none
+            case "m.replace": .replace
+            case "m.annotation": .annotation
+            case "m.thread": .thread
+            case "m.reference": .reference
+            case .some: nil
+            }
+        self.init(memberChange: change, relation: relation, msgtype: parts.msgtype)
+    }
 }
 
 /// One journal row as the hub hands it to the kinds (agent access 8.4): its account, the row's columns and the facts

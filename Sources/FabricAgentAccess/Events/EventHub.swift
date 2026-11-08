@@ -72,10 +72,18 @@ package struct EventWaitRequest: Sendable {
     package let after: String?
     /// The applied timeout; zero answers at once.
     package let timeout: Duration
+    /// The conversations the filter keeps, `nil` for every one: an event of another conversation, or of none, is not
+    /// the wait's.
+    package let conversations: Set<RoomId>?
+    /// The senders the filter keeps, `nil` for everyone.
+    package let people: Set<UserId>?
+    /// The most events one answer carries, at most `EventHub.maximumEvents`; the cursor stops at the last one returned.
+    package let maxEvents: Int
 
     /// A request.
     package init(
-        client: ClientKey, connection: Int, accounts: [AccessGrant], kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration
+        client: ClientKey, connection: Int, accounts: [AccessGrant], kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration,
+        conversations: Set<RoomId>? = nil, people: Set<UserId>? = nil, maxEvents: Int = EventHub.maximumEvents
     ) {
         self.client = client
         self.connection = connection
@@ -84,6 +92,24 @@ package struct EventWaitRequest: Sendable {
         self.includeMyOwn = includeMyOwn
         self.after = after
         self.timeout = timeout
+        self.conversations = conversations
+        self.people = people
+        self.maxEvents = min(max(maxEvents, 1), EventHub.maximumEvents)
+    }
+
+    /// Whether the filter's conversations and people keep `arrival`.
+    func keeps(_ arrival: JournalArrival) -> Bool {
+        if let conversations {
+            guard let room = arrival.room, conversations.contains(room) else {
+                return false
+            }
+        }
+        if let people {
+            guard let sender = arrival.sender, people.contains(sender) else {
+                return false
+            }
+        }
+        return true
     }
 }
 
@@ -261,7 +287,7 @@ package actor EventHub {
             request = narrowed.request
             positions = narrowed.positions
             found = narrowed.found
-            let pass = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents &- found.count)
+            let pass = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
             positions = pass.positions
             found += pass.events
             if !found.isEmpty || clock.now >= deadline {
@@ -280,12 +306,12 @@ package actor EventHub {
                 positions = signalled.positions
                 found = signalled.found
                 try? await clock.sleep(until: min(clock.now.advanced(by: Self.coalescing), deadline))
-                let next = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents)
+                let next = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
                 positions = next.positions
                 found += next.events
-                if !found.isEmpty, found.count < Self.maximumEvents {
+                if !found.isEmpty, found.count < request.maxEvents {
                     try? await clock.sleep(until: min(clock.now.advanced(by: Self.gather), deadline))
-                    let gathered = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents &- found.count)
+                    let gathered = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
                     positions = gathered.positions
                     found += gathered.events
                 }
@@ -439,6 +465,9 @@ package actor EventHub {
         if arrival.flags.contains(.fromMe), !request.includeMyOwn {
             return nil
         }
+        guard request.keeps(arrival) else {
+            return nil
+        }
         let claimed = try await derive(arrival, user: grant.user)
         guard let kind = claimed.kind, let payload = claimed.payload, expanded.contains(kind) else {
             return nil
@@ -511,7 +540,8 @@ extension EventWaitRequest {
     /// This request over `accounts` only.
     fileprivate func covering(_ accounts: [AccessGrant]) -> EventWaitRequest {
         EventWaitRequest(
-            client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout)
+            client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout,
+            conversations: conversations, people: people, maxEvents: maxEvents)
     }
 }
 
