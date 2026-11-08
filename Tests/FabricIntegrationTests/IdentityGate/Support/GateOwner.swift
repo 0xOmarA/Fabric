@@ -82,7 +82,7 @@ final class GateOwner: Sendable {
         let readers = try ReaderPool(store: device.location, connections: ReaderCount(2), profile: .host, sealing: sealing)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: device.custodian.maintainer)
-        let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed), mirror: mirror)
+        let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed, time: device.time.timeSource), mirror: mirror)
         var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody)
         let context = EncryptionContext(
             device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)

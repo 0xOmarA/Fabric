@@ -104,7 +104,8 @@ struct OwnerParts: Sendable {
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
-        let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed), mirror: mirror, initial: await mirror.state)
+        let custody = GateCustody(
+            gate: IdentityGateObserver(readers: readers, feed: feed, time: environment.time), mirror: mirror, initial: await mirror.state)
         let assembly: OwnerAssembly
         do {
             assembly = try OwnerAssembly(

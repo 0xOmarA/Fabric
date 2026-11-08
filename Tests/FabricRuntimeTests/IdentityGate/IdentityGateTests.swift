@@ -3,6 +3,7 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -211,15 +212,15 @@ struct IdentityGateObserverTests {
         // Arrange
         let unit = try await GateUnit.make()
         _ = try await unit.acquire(in: try GateUnit.boot(0x04))
-        let observer = IdentityGateObserver(readers: try unit.fixture.readers(), feed: unit.feed)
+        let observer = IdentityGateObserver(readers: try unit.fixture.readers(), feed: unit.feed, time: ManualTimeSource().timeSource)
 
         // Act
-        let pendingWait = Task { try await observer.awaitConfirmed() }
+        let pendingWait = Task { await observer.awaitConfirmed() }
         pendingWait.cancel()
-        let cancelled = try await pendingWait.value
-        let confirmedWait = Task { try await observer.awaitConfirmed() }
+        let cancelled = await pendingWait.value
+        let confirmedWait = Task { await observer.awaitConfirmed() }
         try await unit.write { txn throws(StoreFailure) in try IdentityBindingStore.confirmGate(in: &txn) }
-        let confirmed = try await confirmedWait.value
+        let confirmed = await confirmedWait.value
 
         // Assert
         #expect(cancelled == .ended)

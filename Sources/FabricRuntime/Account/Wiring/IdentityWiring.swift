@@ -147,14 +147,18 @@ package final class GateCustody: SendCustody {
         }
     }
 
-    /// Returns once the gate is confirmed and the mirror writable (or the waiting task ends). Once the gate is confirmed
+    /// Returns once the gate is confirmed and the mirror writable, or once the waiting task is cancelled. A gate read
+    /// that fails is no answer: the gate's wait reads again (`IdentityGateObserver.awaitConfirmed()`), so outbound crypto
+    /// never runs before the gate is confirmed for this boot session, whatever the mirror says. Once the gate is confirmed
     /// it subscribes to the mirror's changes before it reads the mirror's state, so a mirror that turns writable between
     /// the two wakes the wait: read first, the change would go to no one, and the wait would last until the next change,
     /// which may never come in the lease (key uploads, key claims, to-device sends and channel repairs wait here). Each
     /// change is a reason to read the state again, never the state itself: changes queued before the first read are
     /// older than what it found.
     package func awaitOutboundAllowed() async {
-        _ = try? await gate.awaitConfirmed()
+        guard case .confirmed = await gate.awaitConfirmed() else {
+            return
+        }
         let changes = mirror.stateChanges()
         if case .writable = await mirror.state {
             return
