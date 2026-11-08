@@ -522,11 +522,7 @@ enum SideBySide {
         let fabricWidth = Int((Double(fabric.width) * Double(height) / Double(fabric.height)).rounded())
         let gap = 16
         let width = capture.width + gap + fabricWidth
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = unsafe CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
+        guard let context = ViewTreeIsland.bitmapContext(width: width, height: height) else {
             throw RenderFailure.encoding
         }
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
