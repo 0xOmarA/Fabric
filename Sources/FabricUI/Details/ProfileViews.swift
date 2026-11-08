@@ -26,14 +26,19 @@ package final class ProfileBodyView: NSView {
     private let clock = NSImageView()
     /// The Local Time line.
     package let localTime = detailsLabel("", font: DetailsType.identity)
-    /// The buttons, in the content's order.
+    /// The buttons, in the content's order; the call split button's entry is its call segment.
     package private(set) var buttons: [DetailsPillButton] = []
+    /// The call split button, where the content has one.
+    package private(set) var callSplit: DetailsCallSplitButton?
     /// The cards.
     package private(set) var cardViews: [DetailsCardView] = []
     /// What the controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
     /// The overflow button's menu (Copy User ID, Block or Unblock, Report…), made when the button is clicked.
     package var overflowMenu: (@MainActor () -> NSMenu?)?
+    /// The call split button's menu (the header's: Video Call, Voice Call, Share My Screen…), made when its chevron is
+    /// clicked.
+    package var callMenu: (@MainActor () -> NSMenu?)?
 
     /// A body of `content` with `inset` side insets, its controls sending `command`.
     package init(content: ProfileContent, inset: CGFloat, command: @escaping @MainActor (DetailsCommand) -> Void) {
@@ -76,6 +81,8 @@ package final class ProfileBodyView: NSView {
         status.toolTip = content.status
         localTime.stringValue = content.localTime.map { L10n.detailsLocalTime(time: $0) } ?? ""
         buttons.forEach { $0.removeFromSuperview() }
+        callSplit?.removeFromSuperview()
+        callSplit = nil
         buttons = content.buttons.map { button in
             let pill: DetailsPillButton
             switch button {
@@ -83,10 +90,16 @@ package final class ProfileBodyView: NSView {
                 pill = DetailsPillButton(symbol: .bubbleLeft, title: L10n.detailsMessage())
                 pill.setAccessibilityLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
-            case .call:
-                pill = DetailsPillButton(symbol: .phone, title: L10n.detailsCall(), chevron: true)
-                pill.setAccessibilityLabel(L10n.detailsCall())
-                pill.action = #selector(callClicked(_:))
+            case .call(let item):
+                let split = DetailsCallSplitButton(item: item)
+                split.onMenu = { [weak self] chevron in
+                    self?.callMenu?()?.popUp(positioning: nil, at: CGPoint(x: 0, y: chevron.bounds.maxY + 4), in: chevron)
+                }
+                callSplit = split
+                addSubview(split)
+                split.call.target = self
+                split.call.action = #selector(callClicked(_:))
+                return split.call
             case .overflow:
                 pill = DetailsPillButton(symbol: .ellipsis, title: nil)
                 pill.setAccessibilityLabel(L10n.detailsMoreActions())
@@ -186,20 +199,25 @@ package final class ProfileBodyView: NSView {
         }
         if !buttons.isEmpty {
             y += 16
-            let fixed = buttons.filter { content.buttons[buttons.firstIndex(of: $0) ?? 0] == .overflow }.reduce(CGFloat(0)) { $0 + $1.fittingWidth }
-            let stretching = buttons.filter { content.buttons[buttons.firstIndex(of: $0) ?? 0] == .message }.count
+            let width = { (index: Int) -> CGFloat in
+                if case .call = self.content.buttons[index], let split = self.callSplit {
+                    return split.fittingWidth
+                }
+                return self.buttons[index].fittingWidth
+            }
+            let stretching = content.buttons.count { $0 == .message }
+            let fixed = content.buttons.indices.filter { content.buttons[$0] != .message }.reduce(CGFloat(0)) { $0 + width($1) }
             let gaps = CGFloat(buttons.count - 1) * DetailsMetrics.pillGap
             var x = inset
             for (index, button) in buttons.enumerated() {
-                let buttonWidth: CGFloat
-                if content.buttons[index] == .message, stretching > 0 {
-                    let others = buttons.enumerated().filter { content.buttons[$0.offset] == .call }.reduce(CGFloat(0)) { $0 + $1.element.fittingWidth }
-                    buttonWidth = (textWidth - fixed - others - gaps) / CGFloat(stretching)
-                } else {
-                    buttonWidth = button.fittingWidth
-                }
+                let buttonWidth = content.buttons[index] == .message && stretching > 0 ? (textWidth - fixed - gaps) / CGFloat(stretching) : width(index)
                 if apply {
-                    button.frame = CGRect(x: x, y: y, width: buttonWidth, height: DetailsMetrics.pillHeight)
+                    let frame = CGRect(x: x, y: y, width: buttonWidth, height: DetailsMetrics.pillHeight)
+                    if case .call = content.buttons[index], let split = callSplit {
+                        split.frame = frame
+                    } else {
+                        button.frame = frame
+                    }
                 }
                 x += buttonWidth + DetailsMetrics.pillGap
             }
@@ -287,7 +305,7 @@ package final class ProfileBodyView: NSView {
         command(.message)
     }
 
-    /// The call button.
+    /// The call split button's call segment: what the header's call segment does in this state.
     @objc private func callClicked(_ sender: Any?) {
         command(.call)
     }

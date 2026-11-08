@@ -188,7 +188,7 @@ nonisolated package enum DetailsPresence: Sendable, Hashable {
 /// ```swift
 /// let profile = ProfileContent(
 ///     context: .person("Alice Chen"), photo: .personMonogram(userID: alice, name: "Alice Chen"), name: "Alice Chen",
-///     userID: alice, isVerified: false, presence: .online, status: nil, localTime: nil, buttons: [.call, .overflow], cards: cards)
+///     userID: alice, isVerified: false, presence: .online, status: nil, localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: cards)
 /// ```
 nonisolated package struct ProfileContent: Sendable, Hashable {
     /// The conversation the panel belongs to, named in its context row; nil for a page pushed inside the sheet.
@@ -231,6 +231,16 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
 }
 
 extension ProfileContent {
+    /// The call split button's state, `.hidden` where the profile has none.
+    package var call: CallToolbarItem {
+        for button in buttons {
+            if case .call(let item) = button {
+                return item
+            }
+        }
+        return .hidden
+    }
+
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         ProfileContent(
@@ -251,8 +261,8 @@ nonisolated package enum ProfileContext: Sendable, Hashable {
 nonisolated package enum ProfileButton: Sendable, Hashable {
     /// Message (the person page).
     case message
-    /// The call split button (the Person kind).
-    case call
+    /// The call split button (the Person kind), in the state the header's call split button has.
+    case call(CallToolbarItem)
     /// The overflow (`ellipsis`).
     case overflow
 }

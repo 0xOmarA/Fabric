@@ -97,15 +97,27 @@ extension MainWindowController {
 
     /// The header's title and Conversation › Conversation Details…: opens the shown conversation's details in their form,
     /// and leaves them as they are when they are open or opening already (3.7.1 item 4); nothing over a preview or an
-    /// invitation.
-    package func openConversationDetails() {
-        guard let session, let room = session.shownRoom, details.room != room || details.form == .none, details.opening != room else {
+    /// invitation. With `tab`, the sheet opens on that tab, and the conversation's sheet, when open, turns to it: the
+    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs.
+    package func openConversationDetails(tab: DetailsTab? = nil) {
+        guard let session, let room = session.shownRoom, details.opening != room else {
+            return
+        }
+        if details.room == room, details.form != .none {
+            if let tab {
+                details.sheet?.select(tab)
+            }
             return
         }
         switch conversation {
-        case .joined, .held: openDetails(of: room, in: session)
+        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about)
         case .invited, .none: return
         }
+    }
+
+    /// The header's facepile (3.7.2): the shown conversation's details sheet on its Members tab, which it never closes.
+    func showDetailsMembers() {
+        openConversationDetails(tab: .members)
     }
 
     /// Whether View › Show Details applies (3.13.1): while details are open or opening, which it closes, or while a
@@ -141,10 +153,10 @@ extension MainWindowController {
         return menu
     }
 
-    /// Reads `room`'s facts and opens its details in their form; with `shownOnly`, only while `room` is still shown.
-    /// Whatever was open closes first; the open holds a ticket, and shows nothing once a later open or a close took
-    /// another.
-    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true) {
+    /// Reads `room`'s facts and opens its details in their form, a sheet on `tab` where it has one; with `shownOnly`,
+    /// only while `room` is still shown. Whatever was open closes first; the open holds a ticket, and shows nothing once
+    /// a later open or a close took another.
+    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about) {
         closeDetails()
         let ticket = details.ticket
         details.opening = room
@@ -172,7 +184,7 @@ extension MainWindowController {
             guard self.session === session, !shownOnly || session.shownRoom == room else {
                 return
             }
-            self.openSheet(of: room, facts: facts, settings: settings, session: session)
+            self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
         }
     }
 
@@ -214,11 +226,12 @@ extension MainWindowController {
         return facts.peer?.user
     }
 
-    /// Opens the details sheet of `room`.
-    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, session: AccountSession) {
+    /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab).
+    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, tab: DetailsTab, session: AccountSession) {
         details.room = room
         details.facts = facts
-        let sheet = DetailsSheetController(content: sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session), settings: settings) {
+        let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
+        let sheet = DetailsSheetController(content: content, tab: tab, settings: settings) {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
@@ -290,6 +303,9 @@ extension MainWindowController {
         panel.body.overflowMenu = { [weak self] in
             self?.personMenu(of: peer, in: room)
         }
+        panel.body.callMenu = { [weak self] in
+            self?.callMenu()
+        }
         details.panel = panel
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
@@ -308,7 +324,25 @@ extension MainWindowController {
         let photo = facts.peer?.avatar.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
         return DetailsPlan.profile(
             of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
-            account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session))
+            account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
+            call: profileCall(of: room, in: session))
+    }
+
+    /// The panel's call split button state: the header's, whose call facts are the shown conversation's; none for
+    /// another conversation's panel.
+    private func profileCall(of room: RoomId, in session: AccountSession) -> CallToolbarItem {
+        session.shownRoom == room ? menuRules.callItem : .hidden
+    }
+
+    /// The window's call facts changed (a call rang, started or ended; the connection or the user's power moved): the
+    /// open profile panel's call split button takes the header's new state.
+    func refreshProfileCall() {
+        guard let session, let room = details.room, let panel = details.panel, let facts = details.facts,
+            let peer = Self.directPeer(of: facts), panel.content.call != profileCall(of: room, in: session)
+        else {
+            return
+        }
+        panel.show(panelContent(of: peer, in: room, facts: facts, session: session))
     }
 
     /// The open details' facts changed (a commit: the favourite, the notification level, the room's power, name or
@@ -959,10 +993,11 @@ package enum DetailsPlan {
     }
 
     /// The profile panel of the one-to-one conversation with `peer` named `name` (3.13.3, the Person kind), the
-    /// conversation named `conversation` in its context row, their full `photo` once it arrived.
+    /// conversation named `conversation` in its context row, their full `photo` once it arrived. Its call split button
+    /// is the header's, in the header's state `call` (3.7.2's call facts): absent where the header has none.
     package static func profile(
         of peer: UserId, name: String, conversation: String? = nil, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
-        switches: DetailsSwitches = .standard
+        switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden
     ) -> ProfileContent {
         let joined = facts.membership == .joined
         var conversationRows: [DetailsRow] = []
@@ -987,8 +1022,8 @@ package enum DetailsPlan {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget)]))
         }
         var buttons: [ProfileButton] = []
-        if joined, account.availability(of: .placeCall) == .offered {
-            buttons.append(.call)
+        if joined, call != .hidden {
+            buttons.append(.call(call))
         }
         buttons.append(.overflow)
         return ProfileContent(

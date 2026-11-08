@@ -131,6 +131,7 @@ extension MainWindowController: MenuBarFacts {
                 name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
                 images: headerImages.images))
         conversationCard.showsHeader = true
+        refreshProfileCall()
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot and
@@ -268,7 +269,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items
-    /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile the members and its
+    /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile their Members tab and its
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
     /// field searches.
     func configureShell() {
@@ -285,7 +286,7 @@ extension MainWindowController: MenuBarFacts {
             self?.showDetails()
         }
         header.onMembers = { [weak self] in
-            self?.showMembers()
+            self?.showDetailsMembers()
         }
         header.onCall = { [weak self] in
             self?.pressCall()

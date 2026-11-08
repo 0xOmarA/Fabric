@@ -300,7 +300,8 @@ package final class DetailsSheetHeaderView: NSView {
 
 /// An outlined pill of the sheet's pills row and the profile's buttons row (3.13.2, 3.13.3): 28 pt tall, radius 6,
 /// `cardBackground` with a 1 pt `controlEdge`, a leading symbol, an optional 13 pt Semibold title and an optional 9 pt
-/// `chevron.down`.
+/// `chevron.down`. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
+/// split and draws only its hover. A disabled pill draws its symbol and title in `disabledGlyph`.
 package final class DetailsPillButton: NSButton {
     /// The leading symbol.
     package var symbol: SymbolName {
@@ -316,6 +317,8 @@ package final class DetailsPillButton: NSButton {
     }
     /// Whether the pill ends in a chevron.
     private let chevron: Bool
+    /// Whether the pill draws its own fill and edge; a split button's segment does not.
+    private let outlined: Bool
     /// The symbol's view.
     private let glyph = NSImageView()
     /// The title's view.
@@ -329,17 +332,18 @@ package final class DetailsPillButton: NSButton {
         didSet { needsLayout = true }
     }
 
-    /// A pill with `symbol`, an optional `title` and an optional chevron.
-    package init(symbol: SymbolName, title: String?, chevron: Bool = false) {
+    /// A pill with `symbol`, an optional `title` and an optional chevron; `outlined` false for a split button's segment.
+    package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true) {
         self.symbol = symbol
         label = title
         self.chevron = chevron
+        self.outlined = outlined
         super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
         isBordered = false
         self.title = ""
         wantsLayer = true
         layer?.addSublayer(edge)
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = outlined ? 6 : 0
         layer?.cornerCurve = .continuous
         chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
         for view in [glyph, words, chevronGlyph] {
@@ -381,14 +385,26 @@ package final class DetailsPillButton: NSButton {
         } else {
             glyph.frame = CGRect(x: (bounds.width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
         }
-        glyph.contentTintColor = FabricColor.resolved(symbolInk, in: appearance).color
-        words.textColor = FabricColor.resolved(.bodyText, in: appearance).color
-        chevronGlyph.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        let ink: ColourRole = isEnabled ? .bodyText : .disabledGlyph
+        glyph.contentTintColor = FabricColor.resolved(isEnabled ? symbolInk : .disabledGlyph, in: appearance).color
+        words.textColor = FabricColor.resolved(ink, in: appearance).color
+        chevronGlyph.contentTintColor = FabricColor.resolved(ink, in: appearance).color
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = FabricColor.resolved(hovered ? .rowHover : .cardBackground, in: appearance).color.cgColor
-        edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        let hover = hovered && isEnabled
+        if outlined {
+            layer?.backgroundColor = FabricColor.resolved(hover ? .rowHover : .cardBackground, in: appearance).color.cgColor
+            edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        } else {
+            layer?.backgroundColor = hover ? FabricColor.resolved(.rowHover, in: appearance).color.cgColor : nil
+        }
+        edge.isHidden = !outlined
         CATransaction.commit()
+    }
+
+    /// A pill drawn again when it is enabled or disabled.
+    override package var isEnabled: Bool {
+        didSet { needsLayout = true }
     }
 
     /// Colours follow the appearance.

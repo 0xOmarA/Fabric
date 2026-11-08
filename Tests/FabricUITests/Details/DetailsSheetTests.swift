@@ -167,7 +167,7 @@ struct DetailsSheetTests {
         // Arrange
         let content = ProfileContent(
             context: .person("Alice Chen"), photo: .personMonogram(userID: "@alice:example.org", name: "Alice Chen"), name: "Alice Chen",
-            userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call, .overflow], cards: [])
+            userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: [])
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
 

@@ -77,6 +77,9 @@ package final class AccountSession {
     package let viewing: MediaViewing
     /// Where the shown composer's typing notifications go (the composer holds it weakly).
     package let composing: ComposingCommands
+    /// The account's "Send read receipts" choice, which a conversation never switched follows for its typing
+    /// notifications as for its receipts ([D17]).
+    package let receiptChoice: AccountReceiptChoice
     /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
@@ -155,7 +158,9 @@ package final class AccountSession {
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
         let key = surface.key
-        composing.sendsTyping = { room in conversations.value(.readReceipts, of: room, account: key) != false }
+        let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
+        receiptChoice = choice
+        composing.sendsTyping = { room in Self.sendsTyping(in: room, of: key, conversations: conversations, choice: choice) }
         serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
@@ -549,6 +554,13 @@ package final class AccountSession {
     private func migrationChanged(_ progress: MigrationProgress) {
         migrationBanner.show(progress)
         services.pane.showBanner(banner)
+    }
+
+    /// Whether `room` of `account` sends typing notifications: as its Send Read Receipts switch reads, the conversation's
+    /// own value where it was turned, else the account's receipt choice, which covers typing notifications too ([D17]).
+    /// Before the choice is read, none is sent.
+    static func sendsTyping(in room: RoomId, of account: AccountKey, conversations: ConversationPreferences, choice: AccountReceiptChoice) -> Bool {
+        conversations.value(.readReceipts, of: room, account: account) ?? choice.sendsPublic ?? false
     }
 }
 

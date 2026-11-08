@@ -329,7 +329,8 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// View › Members, and the header's facepile: the shown room's members in the right card, which stays open.
+    /// The members command: the shown room's members in the right card, which stays open. The header's facepile opens
+    /// the details sheet's Members tab instead (`showDetailsMembers`).
     func showMembers() {
         guard let session, let room = session.shownRoom else {
             return

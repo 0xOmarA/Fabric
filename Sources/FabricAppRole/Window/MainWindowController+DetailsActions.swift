@@ -36,8 +36,9 @@ extension MainWindowController {
             closeDetails()
             confirmLeave(room, of: session)
         case .forget:
+            let name = detailsName(of: room, facts: details.facts, in: session)
             closeDetails()
-            confirmForget(room, in: session)
+            confirmForget(room, named: name, in: session)
         case .favourite:
             if session.shownRoom == room {
                 togglePin()
@@ -193,10 +194,10 @@ extension MainWindowController {
         }
     }
 
-    /// Forget Conversation… on a conversation the account is no longer in (3.13.17): asks once, then forgets it through
+    /// Forget Conversation… on a conversation the account is no longer in (3.13.17): asks once about `name`, the name the
+    /// details showed it by (named before they close, whose facts go with them), then forgets it through
     /// `RoomActions.forget`; once the server agreed the conversation leaves the window.
-    private func confirmForget(_ room: RoomId, in session: AccountSession) {
-        let name = detailsName(of: room, facts: details.facts, in: session)
+    private func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
         let question = Confirmation(message: L10n.detailsForgetQuestion(name: name), detail: L10n.detailsForgetDetail(), confirmTitle: L10n.detailsForgetConfirm())
         parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
