@@ -189,7 +189,8 @@ nonisolated package struct RowMark: Equatable {
         case rounded(radius: CGFloat, fill: ColourRole?, edge: ColourRole?)
         /// A symbol drawn as a template in `colour`, centred in the frame.
         case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
-        /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent).
+        /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent; the
+        /// card shadow's tight layer draws it).
         case raised(radius: CGFloat, fill: ColourRole, edge: ColourRole?)
     }
 
@@ -229,9 +230,10 @@ nonisolated package struct RowMark: Equatable {
             }
         case .raised(let radius, let fill, let edge):
             let shape = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
-            if let context = NSGraphicsContext.current?.cgContext {
+            // The card shadow's tight layer (0 1 2), the nearest token to Slack's pill shadow; none under Increase Contrast.
+            if let context = NSGraphicsContext.current?.cgContext, let shadow = CardShadow.shadows(in: DesignAppearance(NSAppearance.currentDrawing())).first {
                 context.saveGState()
-                context.setShadow(offset: CGSize(width: 0, height: -1), blur: 3, color: NSColor.black.withAlphaComponent(0.08).cgColor)
+                context.setShadow(offset: CGSize(width: 0, height: -shadow.offsetY), blur: shadow.blur, color: shadow.colour.color.cgColor)
                 FabricColor.color(fill).setFill()
                 shape.fill()
                 context.restoreGState()

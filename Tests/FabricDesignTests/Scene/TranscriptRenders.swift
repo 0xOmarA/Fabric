@@ -34,7 +34,9 @@ struct TranscriptRenders {
     ]
 
     /// Each conversation in light and dark: every render draws timeline rows, the room's own words and at least one
-    /// run's avatar, and its sidecar and the transcript's findings are written.
+    /// run's avatar, and its sidecar and the transcript's findings are written. With cross-signed people at most one
+    /// shown row draws the authenticity warning (Priya's laptop, a device her identity never signed, is the corpus's one
+    /// real warning); with identityless people more than one does.
     @Test(arguments: TranscriptRenders.conversations)
     func transcriptRendersTheConversation(_ conversation: TranscriptConversation) async throws {
         // Arrange
@@ -66,7 +68,6 @@ struct TranscriptRenders {
         #expect(!run.value.avatars.contains(false), "no run shows its avatar")
         switch conversation.senders {
         case .crossSigned:
-            // Priya's laptop, a device her identity never signed, is the one sender of the corpus whose warning is real.
             #expect(run.value.shields.allSatisfy { $0 <= 1 }, "shields on ordinary senders: \(run.value.shields)")
         case .identityless:
             #expect(run.value.shields.allSatisfy { $0 > 1 }, "the unverified senders draw no warning: \(run.value.shields)")

@@ -75,13 +75,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// window sets it as it opens and closes the thread card.
     package var openThreadRoot: EventId? {
         didSet {
-            guard openThreadRoot != oldValue, isViewLoaded else {
-                return
-            }
-            for root in [oldValue, openThreadRoot].compactMap({ $0 }) {
-                if let row = index(of: .item(.event(root))), let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
-                    rowView.thread = root == openThreadRoot ? .openBeside : .closed
-                }
+            if openThreadRoot != oldValue, isViewLoaded {
+                retintThreadRoots(oldValue, openThreadRoot)
             }
         }
     }
@@ -597,6 +592,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         placeHoverBar()
         placeStickyDate()
         viewportChanged()
+    }
+
+    /// Tells the loaded rows of `closed` and `opened`, the roots whose threads closed and opened, whether they root the
+    /// open thread.
+    private func retintThreadRoots(_ closed: EventId?, _ opened: EventId?) {
+        for root in [closed, opened].compactMap({ $0 }) {
+            if let index = index(of: .item(.event(root))), let rowView = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView {
+                rowView.thread = root == opened ? .openBeside : .closed
+            }
+        }
     }
 
     /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first

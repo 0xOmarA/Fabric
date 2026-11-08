@@ -80,7 +80,7 @@ struct TypesetFormulaDrawingTests {
     /// whatever fill the link left).
     @Test func wordsAfterALinkKeepTheBodysColour() throws {
         // Arrange
-        let text = try Self.prepared(#"<a href="https://example.org/design">example.org/design</a> and the words after it"#)
+        let text = try Self.prepared(#"<a href="mailto:design@example.org">design@example.org</a> and the words after it"#)
         let link = try #require(text.interactiveRegions.first?.rects.first)
         let after = CGRect(x: link.x + link.width + 6, y: link.y, width: max(text.size.width - link.x - link.width - 6, 1), height: link.height)
         let view = Self.view(showing: text)
