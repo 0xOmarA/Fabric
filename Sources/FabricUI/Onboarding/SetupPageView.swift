@@ -9,7 +9,10 @@ internal import FabricMedia
 ///
 /// A page change keeps the text fields and the region pop-up the window made: the one being edited stays in the window
 /// with its text, caret and selection, and a page with another title moves focus to its first empty field or method
-/// button when the focus was on the page.
+/// button when the focus was on the page. A busy state disables the fields, which ends the editing; when it ends on a
+/// page that keeps its title, the focus goes back: to the refused field with its text selected after a refusal of input
+/// (3.22.13), otherwise to the field that was being edited, with its caret and selection, so the user types again
+/// without clicking.
 ///
 /// ```swift
 /// let view = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage)
@@ -72,6 +75,11 @@ package final class SetupPageView: NSView {
     private var focusesPage = true
     /// The window the page is in, as `viewWillMove(toWindow:)` last said.
     private weak var hostWindow: NSWindow?
+    /// The field being edited when a busy state began, and its selection, which the focus goes back to when it ends.
+    private var editedBeforeBusy: (id: SetupFieldID, selection: NSRange)?
+    /// Whether the next layout gives the focus back: a busy state ended, or a refusal of input appeared, on a page that
+    /// kept its title.
+    private var returnsFocus = false
 
     /// A page view drawing `page`, with `appIcon` as step 1's header.
     package init(page: SetupPage, appIcon: NSImage?) {
@@ -106,8 +114,20 @@ package final class SetupPageView: NSView {
         guard page != self.page else {
             return
         }
-        if page.title != self.page.title {
+        let shown = self.page
+        if !shown.isBusy, page.isBusy {
+            editedBeforeBusy = editingField().flatMap { editing in
+                fields.first { $0.value === editing.field }.map { ($0.key, editing.selection) }
+            }
+        }
+        if page.title != shown.title {
             focusesPage = true
+            returnsFocus = false
+        } else if !page.isBusy, shown.isBusy || (page.refusedField != nil && page.notice != shown.notice) {
+            returnsFocus = true
+        }
+        if !page.isBusy, !returnsFocus {
+            editedBeforeBusy = nil
         }
         self.page = page
         rebuild()
@@ -321,6 +341,40 @@ package final class SetupPageView: NSView {
         }
         placeRows(originX: ((bounds.width - rowWidth) / 2).rounded())
         focusIfPending()
+        returnFocusIfPending()
+    }
+
+    /// Gives the focus back after a busy state or with a new refusal of input, when it is on the page or nowhere (a
+    /// disabled field leaves it on the window): the refused field takes it with its text selected; otherwise the field
+    /// edited before the busy state takes it with its selection; otherwise, with the focus nowhere, the page's first
+    /// empty field or method button does.
+    private func returnFocusIfPending() {
+        guard returnsFocus, let hostWindow else {
+            return
+        }
+        returnsFocus = false
+        let edited = editedBeforeBusy
+        editedBeforeBusy = nil
+        let responder = hostWindow.firstResponder
+        let nowhere = responder == nil || responder === hostWindow
+        guard nowhere || (responder as? NSView)?.isDescendant(of: self) == true else {
+            return
+        }
+        if let id = page.refusedField, let view = field(id), view.isEnabled {
+            if view.currentEditor() == nil {
+                hostWindow.makeFirstResponder(view)
+            }
+            view.currentEditor()?.selectAll(nil)
+        } else if let edited, let view = field(edited.id), view.isEnabled {
+            if view.currentEditor() == nil {
+                hostWindow.makeFirstResponder(view)
+            }
+            let length = (view.stringValue as NSString).length
+            let location = min(edited.selection.location, length)
+            view.currentEditor()?.selectedRange = NSRange(location: location, length: min(edited.selection.length, length - location))
+        } else if nowhere, let target = initialFocus {
+            hostWindow.makeFirstResponder(target)
+        }
     }
 
     /// Moves focus to the page's first empty field or method button when a new page asked for it and the window is on

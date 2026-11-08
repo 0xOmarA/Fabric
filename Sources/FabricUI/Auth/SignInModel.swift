@@ -115,15 +115,21 @@ package final class SignInModel: StateModel<SignInState> {
         discover(input)
     }
 
-    /// Use Anyway of the `confirmingServer` callout (DESIGN 3.22.4, 3.22.13): the server's `.well-known` could not be
-    /// used (the spec's `FAIL_PROMPT`), so the server named on step 1 is looked up as the homeserver itself,
-    /// `https://<server name>`, without `.well-known`, the spec's prompt answered with that address. Step 1's Matrix ID
-    /// and server name stay, so the method page still names them. Does nothing on any other page, or when step 1 gave
-    /// an address, which has no `.well-known` to skip.
+    /// Use Anyway of the `confirmingServer` callout (DESIGN 3.22.4, 3.22.13), the spec's `FAIL_PROMPT` answered: where
+    /// `.well-known` named a homeserver and only its `m.identity_server` lacked a `base_url`, that homeserver is looked
+    /// up with no identity server; otherwise the server's `.well-known` could not be used, so the server named on step 1
+    /// is looked up as the homeserver itself, `https://<server name>`, without `.well-known`. Step 1's Matrix ID and
+    /// server name stay, so the method page still names them. Does nothing on any other page, or when step 1 gave an
+    /// address, which has no `.well-known` to skip.
     package func useServerAnyway() {
-        guard case .confirmingServer = state, let input = lookedUp, let server = Self.server(of: input),
-            let homeserver = try? HomeserverURL(validating: "https://\(server.rawValue)")
-        else {
+        guard case .confirmingServer(let problem) = state, let input = lookedUp else {
+            return
+        }
+        if case .identityServerBaseURLMissing(let homeserver) = problem {
+            discover(.url(homeserver))
+            return
+        }
+        guard let server = Self.server(of: input), let homeserver = try? HomeserverURL(validating: "https://\(server.rawValue)") else {
             return
         }
         discover(.url(homeserver))

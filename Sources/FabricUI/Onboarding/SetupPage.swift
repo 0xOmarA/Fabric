@@ -49,6 +49,20 @@ nonisolated package struct SetupPage: Sendable, Equatable {
         }.first
     }
 
+    /// The field a refusal of input concerns: the last field above the refusal, which the notice sits under (3.22.2).
+    /// Its text is selected when the refusal appears, so the user types it again (3.22.13).
+    package var refusedField: SetupFieldID? {
+        guard let index = parts.firstIndex(where: { if case .notice(.refusal) = $0 { true } else { false } }) else {
+            return nil
+        }
+        return parts[..<index].reversed().lazy.compactMap { part -> SetupFieldID? in
+            if case .field(let field) = part {
+                return field.id
+            }
+            return nil
+        }.first
+    }
+
     /// Whether the page draws anything in `inputError` (3.22.13): only a refusal of what the user typed does.
     package var marksInputError: Bool {
         notice?.isRefusalOfInput ?? false

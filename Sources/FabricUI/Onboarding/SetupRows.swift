@@ -107,7 +107,7 @@ struct SetupRowBuilder {
         if let kicker = page.kicker {
             rows.append(textRow(.kicker, SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .center), lines: 1))
         }
-        rows.append(textRow(.title, SetupText.title(page.title), lines: 2))
+        rows.append(textRow(.title, SetupText.title(page.title, fitting: width), lines: 2))
         if let body = page.body {
             rows.append(textRow(.body, SetupText.body(body), lines: 3))
         }
@@ -321,12 +321,14 @@ struct SetupRowBuilder {
         }
     }
 
-    /// A method button the column's width.
+    /// A method button the column's width, its title at the size every method of the page fits at (the main window's
+    /// list pane steps them down together), 36 pt tall unless its title has to wrap.
     private func methodRow(_ method: SetupMethod) -> SetupRow {
-        let button = SetupMethodButton(method: method, contrast: contrast)
+        let size = SetupMethodButton.titleSize(for: page.methods, width: width)
+        let button = SetupMethodButton(method: method, contrast: contrast, titleSize: size, width: width)
         button.isEnabled = !page.isBusy
         host.bind(button, to: method.action)
-        return SetupRow(kind: .method, height: SetupMethodButton.height, views: [button]) { frame in
+        return SetupRow(kind: .method, height: button.fittedHeight, views: [button]) { frame in
             button.frame = frame
         }
     }

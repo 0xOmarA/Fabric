@@ -41,22 +41,26 @@ struct SetupWindowRenders {
         }
     }
 
-    /// The method page and step 1 as the main window's list pane shows them at its default 260 pt: the column narrows
-    /// to 220 pt, and the fields, the region pop-up, the method buttons, Create Account… and the footer stay inside it.
+    /// The method pages and step 1 as the main window's list pane shows them at its default 260 pt and its least 200
+    /// pt: the column narrows to 220 and 160 pt, and the fields, the region pop-up, the method buttons (an OAuth
+    /// server's "Continue with matrix.example.org" and "Sign In with Another Device…" among them), Create Account… and
+    /// the footer stay inside it.
     @Test func listPanePagesRender() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.listPane()
-        let size = DesignSize(width: 260, height: 640)
+        let sizes = [DesignSize(width: 260, height: 640), DesignSize(width: 200, height: 640)]
 
         // Act
-        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)
+        let outputs = try sizes.map { size in (size, try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)) }
 
         // Assert
-        #expect(outputs.count == pages.count * 2)
-        for output in outputs.map(\.output) {
-            #expect(output.sidecar.render.size == size)
-            #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
+        for (size, rendered) in outputs {
+            #expect(rendered.count == pages.count * 2)
+            for output in rendered.map(\.output) {
+                #expect(output.sidecar.render.size == size)
+                #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
+            }
         }
     }
 
@@ -191,9 +195,11 @@ enum SetupRenderPages {
         "list-pane-step1": [.server: "example.org"],
     ]
 
-    /// The pages the list pane renders draw: the method page with a number typed and the region pop-up under it, and
-    /// step 1's callout.
+    /// The pages the list pane renders draw: the method page with a number typed and the region pop-up under it, an
+    /// OAuth server's method page under a long name with the device grant, and step 1's callout.
     static func listPane() throws -> [(String, SetupPage)] {
+        let longName = SetupContext(serverName: "matrix.example.org", values: [.server: "matrix.example.org"])
+        let oauth = try oauth(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)])
         var context = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "07700 900123", .password: "x"])
         context.region = PhoneRegion(code: "GB")
         let password = legacy([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)], guest: true)
@@ -201,6 +207,7 @@ enum SetupRenderPages {
             .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
         return [
             ("list-pane-methods", SetupPages.page(for: .choosing(password, nil), context: context)),
+            ("list-pane-oauth", SetupPages.page(for: .choosing(oauth, nil), context: longName)),
             ("list-pane-step1", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: context)),
         ]
     }

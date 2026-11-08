@@ -129,6 +129,63 @@ struct SetupFlowControllerTests {
         #expect(flow.backend.calls.filter { $0 == .deviceGrant }.count == 2)
     }
 
+    /// A request disables the page's fields, which ends their editing (3.22.2's busy state); when it fails, the focus
+    /// comes back without a click: to step 1's field after "Couldn't find a Matrix server…" and after the callout, with
+    /// the caret where it was, and to the password after "The account or password is incorrect.", its text selected so
+    /// what is typed next replaces it (3.22.13).
+    @Test func focusComesBackWhenARequestFails() async throws {
+        // Arrange
+        let typo = try ServerName("exmaple.org")
+        let unshared = try ServerName("example.net")
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { input in
+            switch input {
+            case .serverName(typo): .failed(.versionsUnreachable(.serverUnavailable(status: 502)))
+            case .serverName(unshared): .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503)))
+            default: .ready(Self.passwordServer)
+            }
+        }
+        script.password = { () async throws(SignInFailure) -> SignedInSession in throw .wrongCredentials }
+        let missing = SetupFlowHarness(script)
+        let callout = SetupFlowHarness(script)
+        let wrong = SetupFlowHarness(script)
+        try missing.type("exmaple.org", into: .server)
+        try callout.type("example.net", into: .server)
+        await Self.signedInTo("example.org", flow: wrong)
+        try wrong.type("noor", into: .account)
+        try wrong.type("secret", into: .password)
+
+        // Act
+        missing.controller.perform(.submitServer)
+        callout.controller.perform(.submitServer)
+        wrong.controller.perform(.signInWithPassword)
+        let busyEditors = [missing, callout, wrong].map { flow in
+            flow.draw()
+            return flow.controller.pageView.page.fields.lazy.compactMap { flow.controller.pageView.field($0.id)?.currentEditor() }.first
+        }
+        let busy = [missing, callout, wrong].map(\.controller.pageView.page.isBusy)
+        for flow in [missing, callout, wrong] {
+            await flow.settle()
+        }
+        let password = try #require(wrong.controller.pageView.field(.password))
+        let selected = password.currentEditor()?.selectedRange
+        try SetupFlowHarness.type("t", into: password, laying: wrong.controller.view)
+
+        // Assert
+        #expect(busy == [true, true, true])
+        #expect(busyEditors.allSatisfy { $0 == nil }, "a busy page left a field being edited")
+        #expect(missing.controller.pageView.page.notice == .weather(SetupCopy.noServer("exmaple.org"), []))
+        #expect(callout.controller.pageView.page.notice == SetupPages.callout(.wellKnownUnavailable(.serverUnavailable(status: 503)), context: callout.controller.context))
+        for flow in [missing, callout] {
+            let server = try #require(flow.controller.pageView.field(.server))
+            #expect(server.currentEditor() != nil && flow.window.firstResponder === server.currentEditor())
+            #expect(server.currentEditor()?.selectedRange == NSRange(location: 11, length: 0))
+        }
+        #expect(wrong.controller.pageView.page.notice == .refusal(SetupCopy.wrongAccountOrPassword))
+        #expect(selected == NSRange(location: 0, length: 6))
+        #expect(password.stringValue == "t")
+    }
+
     /// The callout of a server whose `.well-known` answered 503: Use Anyway goes on to the server at its own address, and
     /// so does Continue on the same text, so the callout never comes back; Change clears it and selects the field's
     /// text, which stays selected when the page is drawn again.
@@ -165,6 +222,39 @@ struct SetupFlowControllerTests {
         #expect(change.model.state == .askingServer(nil))
         #expect(change.controller.pageView.page.notice == nil)
         #expect(server.currentEditor()?.selectedRange == NSRange(location: 0, length: 11))
+    }
+
+    /// The callout of a `.well-known` that names a homeserver and an `m.identity_server` without `base_url` (DESIGN
+    /// 3.22.13): Use Anyway, and Continue on the same text, go on with the delegated homeserver, not the server name's
+    /// own address, and with no identity server.
+    @Test func useAnywayGoesOnWithTheDelegatedHomeserverWhenOnlyTheIdentityServerLacksItsAddress() async throws {
+        // Arrange
+        let delegated = try HomeserverURL(validating: "https://matrix-client.example.org")
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { input in
+            if input == .url(delegated) { .ready(Self.passwordServer) } else { .prompt(.identityServerBaseURLMissing(homeserver: delegated)) }
+        }
+        let anyway = SetupFlowHarness(script)
+        let again = SetupFlowHarness(script)
+        for flow in [anyway, again] {
+            await Self.signedInTo("example.org", flow: flow)
+        }
+        let callout = anyway.controller.pageView.page.notice
+
+        // Act
+        anyway.controller.perform(.useServerAnyway)
+        again.controller.perform(.submitServer)
+        for flow in [anyway, again] {
+            await flow.settle()
+        }
+
+        // Assert
+        let change = SetupLink(SetupCopy.change, action: .changeServer)
+        #expect(callout == .callout(SetupCopy.settingsUnavailable("example.org"), [SetupLink(SetupCopy.useAnyway, action: .useServerAnyway), change]))
+        for flow in [anyway, again] {
+            #expect(flow.backend.calls.filter { if case .discover = $0 { true } else { false } }.last == .discover(.url(delegated)))
+            #expect(flow.controller.pageView.page.title == SetupCopy.signInTo("example.org"))
+        }
     }
 
     /// A Matrix ID on step 1 gives a method page without the account field, and Continue signs that Matrix ID in with
@@ -333,6 +423,12 @@ final class SetupFlowHarness {
     func settle() async {
         await model.settled()
         await controller.reset?.settled()
+        controller.refresh()
+        controller.view.layoutSubtreeIfNeeded()
+    }
+
+    /// Draws the page of the model's state now, as the next layout pass does while a request still runs.
+    func draw() {
         controller.refresh()
         controller.view.layoutSubtreeIfNeeded()
     }

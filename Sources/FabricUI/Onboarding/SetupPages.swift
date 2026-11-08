@@ -140,7 +140,7 @@ nonisolated package enum SetupPages {
         switch problem {
         case .identityServerInvalid, .identityServerUnreachable:
             return .callout(SetupCopy.identityServerUnusable(server), [change])
-        case .wellKnownInvalid, .wellKnownUnavailable:
+        case .wellKnownInvalid, .wellKnownUnavailable, .identityServerBaseURLMissing:
             return .callout(SetupCopy.settingsUnavailable(server), [anyway, change])
         case .insecurePublicHost:
             return .callout(AuthCopy.insecureWarning, [anyway, change])

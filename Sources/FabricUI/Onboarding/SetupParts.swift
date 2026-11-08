@@ -53,13 +53,67 @@ enum SetupText {
 
     /// The title: `setupTitle` (26 pt Bold) in `nameText`, centred.
     static func title(_ text: String) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: titleAttributes)
+    }
+
+    /// The title's attributes: `setupTitle` in `nameText`, centred, wrapping at word boundaries.
+    private static var titleAttributes: [NSAttributedString.Key: Any] {
         var attributes = FabricFont.attributes(.setupTitle)
         attributes[.foregroundColor] = FabricColor.color(.nameText)
         let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
         attributes[.paragraphStyle] = paragraph
+        return attributes
+    }
+
+    /// The smallest size a title steps down to in the main window's narrow list pane.
+    static let minimumTitleSize: CGFloat = 16
+
+    /// The title at the largest size from `setupTitle`'s 26 pt down to 16 pt at which every word fits `width` and the
+    /// whole fits two lines, so a long server name is never broken inside or cut off in the list pane; the 16 pt title
+    /// when nothing larger fits. In the setup window's 360 pt column every title keeps its 26 pt.
+    static func title(_ text: String, fitting width: CGFloat) -> NSAttributedString {
+        let full = titleAttributes
+        guard let font = full[.font] as? NSFont else {
+            return title(text)
+        }
+        var size = font.pointSize.rounded(.down)
+        var attributes = full
+        while size > minimumTitleSize, !fits(text, attributes, width: width, lines: 2) {
+            size -= 1
+            attributes = scaled(full, by: size / font.pointSize)
+        }
         return NSAttributedString(string: text, attributes: attributes)
+    }
+
+    /// Whether `text` in `attributes`, drawn as the title's label draws it (`SetupLabel`, whose cell pads the text),
+    /// fits `width` in at most `lines` lines with no word wider than the width.
+    private static func fits(_ text: String, _ attributes: [NSAttributedString.Key: Any], width: CGFloat, lines: Int) -> Bool {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard words.allSatisfy({ SetupLabel(NSAttributedString(string: String($0), attributes: attributes), lines: 1).fittingWidth <= width }) else {
+            return false
+        }
+        let line = SetupLabel(NSAttributedString(string: "X", attributes: attributes), lines: 1).height(forWidth: width)
+        let whole = SetupLabel(NSAttributedString(string: text, attributes: attributes)).height(forWidth: width)
+        return whole <= line * CGFloat(lines) + 0.5
+    }
+
+    /// `attributes` with the font, line height and tracking scaled by `factor`.
+    private static func scaled(_ attributes: [NSAttributedString.Key: Any], by factor: CGFloat) -> [NSAttributedString.Key: Any] {
+        var attributes = attributes
+        if let font = attributes[.font] as? NSFont {
+            attributes[.font] = NSFont(descriptor: font.fontDescriptor, size: (font.pointSize * factor).rounded()) ?? font
+        }
+        if let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+            paragraph.minimumLineHeight = (paragraph.minimumLineHeight * factor).rounded()
+            paragraph.maximumLineHeight = (paragraph.maximumLineHeight * factor).rounded()
+            attributes[.paragraphStyle] = paragraph
+        }
+        if let kern = attributes[.kern] as? NSNumber {
+            attributes[.kern] = kern.doubleValue * Double(factor)
+        }
+        return attributes
     }
 
     /// The body: `setupBody` (13 pt) in `metaText`, centred, with emphasised runs in Semibold `nameText`; or the
@@ -252,16 +306,37 @@ enum SetupButtonFlow {
 /// A method button of the setup window (DESIGN 3.22.2, registered with `CustomViewAudit`): 36 pt, the column's width,
 /// outlined as Slack's provider buttons are (8 pt radius, 1 pt `controlEdge`, `cardBackground`, `rowHover` on hover and
 /// while pressed), or in the prominent form filled `primaryGreen` with its label in `onPrimary`; its image at 16 pt, 8
-/// pt, then the label in Semibold, the pair centred. Never glass.
+/// pt, then the label in Semibold, the pair centred on one line. In the main window's narrow list pane the page's
+/// method titles step down together from 14 to 12 pt so they stay alike; a button whose image and title still do not
+/// fit at 12 pt drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so no
+/// label is ever cut or crowded into the 36 pt. Never glass.
 package final class SetupMethodButton: NSButton {
-    /// The button's height.
+    /// The button's height when its title takes one line.
     static let height: CGFloat = 36
     /// The corner radius.
     static let radius: CGFloat = 8
+    /// The least space between the content and each side edge.
+    static let inset: CGFloat = 10
+    /// The space above and below a title that wraps.
+    static let wrappedPadding: CGFloat = 9
+    /// The side of the server's tile and of a picture before the title.
+    static let imageSide: CGFloat = 16
+    /// The gap between the image and the title.
+    static let imageGap: CGFloat = 8
+    /// The title's sizes, largest first: 14 pt in the setup window, down to 12 pt in the narrow list pane.
+    static let titleSizes: [CGFloat] = [14, 13, 12]
     /// What the button offers.
     let method: SetupMethod
     /// The display options' contrast.
     let contrast: ContrastSetting
+    /// The title's size, the same for every method button of the page.
+    let titleSize: CGFloat
+    /// Whether the image shows: dropped only when it and the title do not fit together at the smallest size.
+    let showsImage: Bool
+    /// Whether the title wraps onto more than one line, because it does not fit the width on its own.
+    let wraps: Bool
+    /// The height the button takes: 36 pt, or what its wrapped lines need.
+    let fittedHeight: CGFloat
     /// The 1 pt `controlEdge`, inside the bounds.
     private let edge = InsideEdgeLayer()
     /// Whether the pointer is over the button.
@@ -269,10 +344,15 @@ package final class SetupMethodButton: NSButton {
         didSet { applyLook() }
     }
 
-    /// A button for `method`.
-    init(method: SetupMethod, contrast: ContrastSetting) {
+    /// A button for `method`, `width` wide, its title at `titleSize` (`titleSize(for:width:)` of the page's methods).
+    init(method: SetupMethod, contrast: ContrastSetting, titleSize: CGFloat = SetupMethodButton.titleSizes[0], width: CGFloat = .greatestFiniteMagnitude) {
         self.method = method
         self.contrast = contrast
+        self.titleSize = titleSize
+        let room = width - 2 * Self.inset
+        showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
+        wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
+        fittedHeight = wraps ? max(Self.height, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : Self.height
         super.init(frame: .zero)
         isBordered = false
         bezelStyle = .regularSquare
@@ -280,7 +360,7 @@ package final class SetupMethodButton: NSButton {
         wantsLayer = true
         layer?.addSublayer(edge)
         title = method.title
-        imagePosition = method.image == .none ? .noImage : .imageLeading
+        imagePosition = showsImage ? .imageLeading : .noImage
         imageHugsTitle = true
         setAccessibilityLabel(method.title)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
@@ -335,18 +415,51 @@ package final class SetupMethodButton: NSButton {
             in: bounds, radius: Self.radius, width: prominent ? 0 : 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         let ink: ColourRole = prominent ? .onPrimary : .nameText
         let inkColour = FabricColor.resolved(ink, in: appearance).color.withAlphaComponent(isEnabled ? 1 : 0.45)
+        attributedTitle = NSAttributedString(string: method.title, attributes: Self.titleAttributes(size: titleSize, colour: inkColour))
+        contentTintColor = inkColour
+        image = showsImage ? methodImage(in: appearance).map(Self.spaced) : nil
+    }
+
+    /// The title's attributes at `size`: Semibold, centred, wrapping at word boundaries.
+    static func titleAttributes(size: CGFloat, colour: NSColor = .labelColor) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        attributedTitle = NSAttributedString(
-            string: method.title,
-            attributes: [.font: FabricFont.font(size: 14, weight: .semibold, design: .standard), .foregroundColor: inkColour, .paragraphStyle: paragraph])
-        contentTintColor = inkColour
-        image = methodImage(in: appearance).map(Self.spaced)
+        paragraph.lineBreakMode = .byWordWrapping
+        return [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: colour, .paragraphStyle: paragraph]
+    }
+
+    /// The width `method`'s title takes on one line at `size`, with its image and the gap after it where `image` says.
+    static func contentWidth(of method: SetupMethod, size: CGFloat, image: Bool) -> CGFloat {
+        let text = (method.title as NSString).size(withAttributes: titleAttributes(size: size)).width.rounded(.up)
+        return text + (image ? imageWidth(of: method).map { $0 + imageGap } ?? 0 : 0)
+    }
+
+    /// The width of `method`'s image: 16 pt for the server's tile and a picture, the symbol's own width at 15 pt.
+    static func imageWidth(of method: SetupMethod) -> CGFloat? {
+        switch method.image {
+        case .none: nil
+        case .symbol(let name): FabricSymbol.image(SymbolUse(name, 15))?.size.width.rounded(.up) ?? imageSide
+        case .serverTile, .picture: imageSide
+        }
+    }
+
+    /// The height `method`'s title takes wrapped at `width`.
+    static func titleHeight(of method: SetupMethod, size: CGFloat, width: CGFloat) -> CGFloat {
+        let text = NSAttributedString(string: method.title, attributes: titleAttributes(size: size))
+        return text.boundingRect(with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            .height.rounded(.up)
+    }
+
+    /// The largest title size at which every one of `methods` fits a button `width` wide on one line with its image, so
+    /// a page's method titles stay alike; the smallest size when one does not fit even then.
+    static func titleSize(for methods: [SetupMethod], width: CGFloat) -> CGFloat {
+        let room = width - 2 * inset
+        return titleSizes.first { size in methods.allSatisfy { contentWidth(of: $0, size: size, image: true) <= room } } ?? titleSizes[titleSizes.count - 1]
     }
 
     /// `image` with 8 pt of clear space after it, the gap between a method's image and its label.
     private static func spaced(_ image: NSImage) -> NSImage {
-        let size = NSSize(width: image.size.width + 8, height: image.size.height)
+        let size = NSSize(width: image.size.width + imageGap, height: image.size.height)
         let spaced = NSImage(size: size, flipped: false) { _ in
             image.draw(in: NSRect(origin: .zero, size: image.size))
             return true

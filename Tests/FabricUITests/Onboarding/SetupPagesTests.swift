@@ -213,7 +213,11 @@ struct SetupPagesTests {
     /// The main window's list pane shows the same pages at 200 to 420 pt (260 by default): the column narrows to keep
     /// 20 pt on each side, and every view of the column (fields, the region pop-up, method buttons, Create Account…
     /// with its lead-in, a weather line with Try Again, the callout with its buttons, the QR code) and both footer
-    /// buttons stay inside the page; at the setup window's 560 pt the column keeps its 360 pt.
+    /// buttons stay inside the page; at the setup window's 560 pt the column keeps its 360 pt. The labels fit too: from
+    /// the default 260 pt up, every method button draws its image and title on one line 10 pt clear of its edges, with
+    /// "Sign In with Another Device…" and "Continue with matrix.example.org" the longest; at 200 pt a title that cannot
+    /// share the line drops its image or wraps onto lines the button grows to hold; and no title breaks a word or loses
+    /// a line ("Sign in to matrix.example.org").
     @Test func pagesFitTheListPane() throws {
         // Arrange
         var context = Self.named
@@ -223,12 +227,16 @@ struct SetupPagesTests {
             DeviceAuthorizationResponse(
                 deviceCode: DeviceCode("device"), userCode: "482913", verificationURI: "https://auth.example.org/device", verificationURIComplete: nil,
                 expiresIn: 600))
+        let longName = SetupContext(serverName: "matrix.example.org", values: [.server: "matrix.example.org"])
+        let oauth = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]))
         let pages = [
+            ("oauth", SetupPages.page(for: .choosing(oauth, nil), context: longName)),
             ("methods", SetupPages.page(for: .choosing(Self.everyMethod(), .connection(.offline)), context: context)),
             ("callout", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: Self.named)),
             ("grant", SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)),
         ]
         var outside: [String] = []
+        var unfitted: [String] = []
         var widths: [CGFloat: CGFloat] = [:]
 
         // Act
@@ -243,12 +251,45 @@ struct SetupPagesTests {
                 for (kind, frame) in placed where frame.minX < -0.5 || frame.maxX > width + 0.5 {
                     outside.append("\(name) at \(width): \(kind) \(frame)")
                 }
+                unfitted += Self.unfittedLabels(in: view, oneLine: width >= 260).map { "\(name) at \(width): \($0)" }
             }
         }
 
         // Assert
         #expect(outside.isEmpty, "\(outside)")
+        #expect(unfitted.isEmpty, "\(unfitted)")
         #expect(widths == [200: 160, 260: 220, 420: 360, 560: 360])
+    }
+
+    /// The labels of `view`'s page that do not fit, measured from what each draws: a method button whose image and title
+    /// take more than its width less 10 pt on each side on one line (or, where `oneLine` is false, whose wrapped title
+    /// is not held by its height or still has its image), and a title with a word wider than its label draws (the
+    /// label's cell pads the text) or more lines than its height shows.
+    static func unfittedLabels(in view: SetupPageView, oneLine: Bool) -> [String] {
+        var unfitted: [String] = []
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        for button in descendants(of: view.column).compactMap({ $0 as? SetupMethodButton }) {
+            let room = button.frame.width - 20
+            let content = button.attributedTitle.size().width + (button.image?.size.width ?? 0)
+            if content <= room + 0.5, button.frame.height == 36 {
+                continue
+            }
+            let lines = button.attributedTitle.boundingRect(with: NSSize(width: room, height: .greatestFiniteMagnitude), options: options).height
+            if oneLine || button.image != nil || lines + 16 > button.frame.height {
+                unfitted.append("\(button.method.title) takes \(content) of \(room) in \(button.frame.size)")
+            }
+        }
+        for label in descendants(of: view.column).compactMap({ $0 as? SetupLabel }) where label.stringValue == view.page.title {
+            let text = label.attributedStringValue
+            let words = text.string.split(separator: " ").map { word in
+                SetupLabel(text.attributedSubstring(from: (text.string as NSString).range(of: String(word))), lines: 1).fittingWidth
+            }
+            let height = SetupLabel(text).height(forWidth: label.frame.width)
+            if (words.max() ?? 0) > label.frame.width || height > label.frame.height + 0.5 {
+                unfitted.append("title \(text.string) of \(words.max() ?? 0) wide, \(height) high in \(label.frame.size)")
+            }
+        }
+        return unfitted
     }
 
     /// Every view below `view`, controls counted whole.
