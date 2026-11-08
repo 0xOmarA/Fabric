@@ -1,0 +1,364 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The main window's shell as the production composition builds it (DESIGN.md 3.3, C30, C31, CR-W14-1): the compact
+/// chrome, the field holding the rail and the split view, the three split items, the toolbar's items, the gutters and
+/// the edge-to-edge switch, the list pane's snap, the right card's collapse rule and the conversation card's slots.
+/// Windows stay off screen; geometry is read back from the laid-out views.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct WindowShellTests {
+    /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
+    /// unified toolbar with no separator, the 760 x 480 minimum, and "Fabric" as the title with no conversation shown.
+    @Test func mainWindowChromeIsCompact() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+
+        // Act
+        controller.present()
+
+        // Assert
+        #expect(window.styleMask.contains(.fullSizeContentView))
+        #expect(window.titlebarAppearsTransparent)
+        #expect(window.titleVisibility == .hidden)
+        #expect(window.toolbarStyle == .unifiedCompact)
+        #expect(window.titlebarSeparatorStyle == .none)
+        #expect(window.contentMinSize == NSSize(width: 760, height: 480))
+        #expect(window.title == "Fabric")
+    }
+
+    /// The toolbar holds Show Sidebar, a flexible space, the Back and Forward capsule, the centred search field and a
+    /// flexible space, in that order; it cannot be customised, shows icons only, and has no in-call item with no call.
+    @Test func toolbarItemsAreInOrder() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let toolbar = try #require(controller.window?.toolbar)
+
+        // Act
+        controller.present()
+        let identifiers = toolbar.items.map(\.itemIdentifier)
+
+        // Assert
+        #expect(identifiers == [.toggleSidebar, .flexibleSpace, MainToolbar.backForward, MainToolbar.search, .flexibleSpace])
+        #expect(toolbar.centeredItemIdentifiers == [MainToolbar.search])
+        #expect(toolbar.allowsUserCustomization == false)
+        #expect(toolbar.displayMode == .iconOnly)
+        let live = InCallItemContent(room: try RoomId("!call:fabric.test"), label: .duration(.seconds(12)), picture: .audioOnly, peer: UserText("Alice"))
+        #expect(MainToolbar.identifiers(for: .shown(call: .shown(live))).last == MainToolbar.inCall)
+        #expect(MainToolbar.identifiers(for: .hidden).isEmpty)
+    }
+
+    /// The window's root is the field holding exactly the rail and the split view; the split's items are the list pane
+    /// (a sidebar item, 260 pt by default, 56 to 420), the conversation card (at least 400 pt) and the right card
+    /// (320 to 520 pt, collapsed), every one without a titlebar separator, and the divider takes no width.
+    @Test func splitItemsAreListConversationRightCard() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+
+        // Act
+        controller.present()
+        window.layoutIfNeeded()
+        let split = controller.split
+        let field = try #require(window.contentView as? FieldView)
+
+        // Assert
+        #expect(field.subviews.count == 2)
+        #expect(field.subviews.first === controller.shell.rail)
+        #expect(field.subviews.last === split.view)
+        #expect(split.splitViewItems.map(\.behavior) == [.sidebar, .default, .default])
+        #expect(split.listItem.minimumThickness == 56)
+        #expect(split.listItem.maximumThickness == 420)
+        #expect(split.conversationItem.minimumThickness == 400)
+        #expect(split.rightCardItem.minimumThickness == 320)
+        #expect(split.rightCardItem.maximumThickness == 520)
+        #expect(split.rightCardItem.isCollapsed)
+        #expect(split.splitView.dividerThickness == 0)
+        #expect(split.splitViewItems.allSatisfy { $0.titlebarSeparatorStyle == .none })
+        #expect(abs(split.listItem.viewController.view.frame.width - 260) < 1)
+    }
+
+    /// At 1440 x 900 the shell floats: the rail is 72 pt wide from the band down, the split view starts at x 72 and
+    /// stops 8 pt above the bottom, and the conversation card sits 8 pt after the list pane and 8 pt before the
+    /// trailing edge; with the right card open, the two cards leave 8 pt between them.
+    @Test func cardsFloatWithEightPointGutters() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        window.layoutIfNeeded()
+
+        // Act
+        let rail = controller.shell.rail.frame
+        let splitFrame = controller.split.view.frame
+        let list = controller.split.listItem.viewController.view.convert(controller.split.listItem.viewController.view.bounds, to: nil)
+        let closedCard = controller.shell.conversationCard.card.convert(controller.shell.conversationCard.card.bounds, to: nil)
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let openCard = controller.shell.conversationCard.card.convert(controller.shell.conversationCard.card.bounds, to: nil)
+        let rightCard = controller.shell.rightCard.card.convert(controller.shell.rightCard.card.bounds, to: nil)
+
+        // Assert
+        #expect(rail == CGRect(x: 0, y: 40, width: 72, height: 860))
+        #expect(splitFrame == CGRect(x: 72, y: 40, width: 1368, height: 852))
+        #expect(abs(closedCard.minX - list.maxX - 8) < 0.5)
+        #expect(abs(1440 - closedCard.maxX - 8) < 0.5)
+        #expect(abs(closedCard.minY - 8) < 0.5)
+        #expect(abs(rightCard.minX - openCard.maxX - 8) < 0.5, "\(openCard) \(rightCard)")
+        #expect(abs(1440 - rightCard.maxX - 8) < 0.5)
+        #expect(controller.shell.layout == .floating)
+    }
+
+    /// Below 980 pt the shell goes edge to edge: no bottom gutter, the conversation card meets the list pane and the
+    /// trailing edge, and the list pane takes the edge-to-edge corners; at 980 pt it floats.
+    @Test func shellGoesEdgeToEdgeBelowTheThreshold() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+
+        // Act
+        window.setContentSize(NSSize(width: 979, height: 720))
+        window.layoutIfNeeded()
+        let narrowLayout = controller.shell.layout
+        let narrowSplit = controller.split.view.frame
+        let narrowField = controller.shell.field.bounds
+        let narrowCorners = controller.shell.listPane.corners
+        let narrowCard = controller.shell.conversationCard.card.frame
+        window.setContentSize(NSSize(width: 980, height: 720))
+        window.layoutIfNeeded()
+        let wideLayout = controller.shell.layout
+
+        // Assert
+        #expect(narrowLayout == .edgeToEdge)
+        #expect(narrowSplit.height == narrowField.height - 40, "\(narrowSplit) in \(narrowField)")
+        #expect(narrowCorners == .edgeToEdge)
+        #expect(narrowCard.minX == 0)
+        #expect(wideLayout == .floating)
+    }
+
+    /// Nothing is drawn at a divider: the split view's pixels just after the list pane's divider and the cards' divider
+    /// are clear in light and dark, so the field shows in the gutters (3.3.3's `dividersAreInvisibleAndDraggable`, its
+    /// render half), read at each divider's first pixel of gutter. The system's sidebar glass around the list pane would
+    /// otherwise draw a 1 pt edge there.
+    @Test func dividersDrawNothing() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let splitView = controller.split.splitView
+        let dividers = splitView.arrangedSubviews.dropLast().filter { !$0.isHidden }.map(\.frame.maxX)
+
+        // Act
+        var alphas: [CGFloat] = []
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            window.appearance = NSAppearance(named: appearance)
+            let rep = try #require(splitView.bitmapImageRepForCachingDisplay(in: splitView.bounds))
+            splitView.cacheDisplay(in: splitView.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / splitView.bounds.width
+            for x in dividers {
+                alphas.append(rep.colorAt(x: Int((x + 0.25) * scale), y: rep.pixelsHigh / 2)?.alphaComponent ?? 1)
+            }
+        }
+
+        // Assert
+        #expect(dividers.count == 2)
+        #expect(alphas.allSatisfy { $0 == 0 }, "\(alphas) \(splitView.arrangedSubviews.map { "\($0.frame) \(String(describing: $0.layer?.masksToBounds))" })")
+    }
+
+    /// A drag of the list pane's divider ending below 200 pt snaps to the 56 pt icon-only list; from the icon-only list
+    /// a drag ending above 128 pt snaps to 200 pt (3.3.3's cases).
+    @Test func listPaneSnapsToIconOnlyBelow200() {
+        // Arrange
+        let fromWide: [CGFloat] = [150, 199, 200, 230]
+        let fromIconOnly: [CGFloat] = [120, 130]
+
+        // Act
+        let wide = fromWide.map { MainSplitViewController.snappedListWidth($0, from: 260) }
+        let iconOnly = fromIconOnly.map { MainSplitViewController.snappedListWidth($0, from: 56) }
+
+        // Assert
+        #expect(wide == [56, 56, 200, 230])
+        #expect(iconOnly == [56, 200])
+    }
+
+    /// Below 1100 pt, opening the right card collapses the list pane and closing it brings the pane back; at 1100 pt the
+    /// pane stays; a collapse the person made stays after the card closes.
+    @Test func rightCardCollapsesListPaneBelow1100() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        let split = controller.split
+
+        // Act
+        window.setContentSize(NSSize(width: 1099, height: 800))
+        window.layoutIfNeeded()
+        split.showRightCard(true)
+        let collapsedBelow = split.listItem.isCollapsed
+        split.showRightCard(false)
+        let backAfterClosing = !split.listItem.isCollapsed
+        window.setContentSize(NSSize(width: 1100, height: 800))
+        window.layoutIfNeeded()
+        split.showRightCard(true)
+        let collapsedAt = split.listItem.isCollapsed
+        split.showRightCard(false)
+        split.toggleListPane()
+        split.showRightCard(true)
+        split.showRightCard(false)
+        let personsCollapseStays = split.listItem.isCollapsed
+
+        // Assert
+        #expect(collapsedBelow)
+        #expect(backAfterClosing)
+        #expect(collapsedAt == false)
+        #expect(personsCollapseStays)
+    }
+
+    /// The rail stays where it is when the list pane collapses, and the conversation card then starts 8 pt after it.
+    @Test func railStaysWhenListPaneCollapses() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        window.layoutIfNeeded()
+        let railBefore = controller.shell.rail.frame
+
+        // Act
+        controller.split.toggleListPane()
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let card = controller.shell.conversationCard.card.convert(controller.shell.conversationCard.card.bounds, to: nil)
+
+        // Assert
+        #expect(controller.shell.rail.frame == railBefore)
+        #expect(controller.shell.field.subviews.contains { $0 === controller.shell.rail })
+        #expect(abs(card.minX - 80) < 0.5)
+    }
+
+    /// Stand-in controllers registered in the conversation card's slots appear in the card: the header at the top, 78
+    /// pt tall while a conversation shows; the composer at the bottom; the overlay from the header's foot down.
+    @Test func contentPaneSlotsHostRegisteredViews() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        let composer = SlotContent()
+        let overlay = SlotContent()
+
+        // Act
+        controller.slots.fill(.composer, with: composer)
+        controller.slots.fill(.overlay, with: overlay)
+        controller.conversationCard.showsHeader = true
+        window.layoutIfNeeded()
+        controller.conversationCard.view.layoutSubtreeIfNeeded()
+        let card = controller.conversationCard.view.bounds
+        let header = try #require(controller.slots.controller(in: .header)).view.frame
+        controller.slots.clear(.overlay)
+
+        // Assert
+        #expect(header == CGRect(x: 0, y: 0, width: card.width, height: 78))
+        #expect(composer.view.frame.maxY == card.height)
+        #expect(overlay.view.frame.minY == 78)
+        #expect(overlay.parent == nil)
+        #expect(composer.view.isDescendant(of: controller.shell.conversationCard.card))
+    }
+
+    /// The right card's own header is 78 pt with its foot level with the conversation header's, and shows the title
+    /// and subtitle it is given; a header registered in the card's header slot takes its place at the same frame, and
+    /// a registered composer sits at the card's foot with the body ending above it; its close button closes the card.
+    @Test func sideCardSlotsHostRegisteredViews() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.conversationCard.showsHeader = true
+        let side = controller.sideCard
+        let header = SlotContent()
+        let composer = SlotContent()
+
+        // Act
+        side.header.show(title: "Threads", subtitle: "Design Review")
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        side.view.layoutSubtreeIfNeeded()
+        controller.conversationCard.view.layoutSubtreeIfNeeded()
+        let ownHeader = side.header.convert(side.header.bounds, to: nil)
+        let conversationHeader = try #require(controller.slots.controller(in: .header)).view
+        let conversationFoot = conversationHeader.convert(conversationHeader.bounds, to: nil).minY
+        side.slots.fill(.header, with: header)
+        side.slots.fill(.composer, with: composer)
+        side.view.layoutSubtreeIfNeeded()
+        let card = side.view.bounds
+        let ownHeaderHidden = side.header.isHidden
+        side.header.close.performClick(nil)
+
+        // Assert
+        #expect(ownHeader.height == 78)
+        #expect(abs(ownHeader.minY - conversationFoot) < 0.5)
+        #expect(side.header.title == "Threads")
+        #expect(header.view.frame == CGRect(x: 0, y: 0, width: card.width, height: 78))
+        #expect(ownHeaderHidden)
+        #expect(composer.view.frame.maxY == card.height)
+        #expect(side.body.view.frame.minY == 78)
+        #expect(side.body.view.frame.maxY == composer.view.frame.minY)
+        #expect(controller.split.isRightCardShown == false)
+    }
+
+    /// Escape with focus inside the right card closes it: the cancel command sent from the card's body travels up
+    /// the responder chain to the card; sent from the conversation card, it leaves the right card open.
+    @Test func escapeClosesTheRightCardFromInsideIt() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let cancel = #selector(NSResponder.cancelOperation(_:))
+
+        // Act
+        _ = controller.conversationCard.view.tryToPerform(cancel, with: nil)
+        let openAfterConversationEscape = controller.split.isRightCardShown
+        let handled = controller.sideCard.body.view.tryToPerform(cancel, with: nil)
+
+        // Assert
+        #expect(openAfterConversationEscape)
+        #expect(handled)
+        #expect(controller.split.isRightCardShown == false)
+    }
+}
+
+/// A controller a slot holds in a check.
+final class SlotContent: NSViewController {
+    /// A plain view.
+    override func loadView() {
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+    }
+}

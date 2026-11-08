@@ -30,11 +30,13 @@ nonisolated package struct CallFacts: Sendable, Equatable {
     package let camera: MuteState
     /// The media session, while the call holds one.
     package let session: MediaSessionID?
+    /// What the call's streams do: hold, the negotiated controls, sharing and the peer's pictures.
+    package let streams: CallMediaFacts
 
     /// Facts from their parts.
     package init(
         room: RoomId, call: CallID, stage: CallStage, media: FabricVoIP.CallMedia, counterpart: CallCounterpart,
-        microphone: MuteState, camera: MuteState, session: MediaSessionID?
+        microphone: MuteState, camera: MuteState, session: MediaSessionID?, streams: CallMediaFacts = .none
     ) {
         self.room = room
         self.call = call
@@ -44,6 +46,7 @@ nonisolated package struct CallFacts: Sendable, Equatable {
         self.microphone = microphone
         self.camera = camera
         self.session = session
+        self.streams = streams
     }
 
     /// The facts of `snapshot`. An ended session keeps what `previous` knew about the call, because the phase
@@ -52,31 +55,32 @@ nonisolated package struct CallFacts: Sendable, Equatable {
     package init(_ snapshot: CallSessionSnapshot, after previous: CallFacts?) {
         let room = snapshot.call.room
         let call = snapshot.call.call
+        let streams = CallMediaFacts(snapshot.phase)
         switch snapshot.phase {
         case .preparingInvite(let setup):
             self.init(
                 room: room, call: call, stage: .preparing, media: setup.media, counterpart: CallCounterpart(setup.target),
-                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession)
+                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession, streams: streams)
         case .inviting(let invite):
             self.init(
                 room: room, call: call, stage: .calling, media: invite.media, counterpart: CallCounterpart(invite.target),
-                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession)
+                microphone: invite.mute.microphone, camera: invite.mute.camera, session: snapshot.phase.mediaSession, streams: streams)
         case .incoming(let invite):
             self.init(
                 room: room, call: call, stage: .incoming, media: invite.media, counterpart: .user(invite.caller.user),
-                microphone: .unmuted, camera: .unmuted, session: nil)
+                microphone: .unmuted, camera: .unmuted, session: nil, streams: streams)
         case .answering(let invite, _, _):
             self.init(
                 room: room, call: call, stage: .answering, media: invite.media, counterpart: .user(invite.caller.user),
-                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession)
+                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession, streams: streams)
         case .connecting(let party, _):
             self.init(
                 room: room, call: call, stage: .connecting, media: party.media, counterpart: .user(party.remote.user),
-                microphone: party.mute.microphone, camera: party.mute.camera, session: party.session)
+                microphone: party.mute.microphone, camera: party.mute.camera, session: party.session, streams: streams)
         case .connected(let party, let state):
             self.init(
                 room: room, call: call, stage: .connected(state.quality), media: party.media,
-                counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session)
+                counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session, streams: streams)
         case .renegotiating(let party, let negotiation):
             let stage: CallStage =
                 switch negotiation.purpose {
@@ -85,11 +89,12 @@ nonisolated package struct CallFacts: Sendable, Equatable {
                 }
             self.init(
                 room: room, call: call, stage: stage, media: party.media,
-                counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session)
+                counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session, streams: streams)
         case .ended(let reason):
             self.init(
                 room: room, call: call, stage: .ended(reason), media: previous?.media ?? .voice,
-                counterpart: previous?.counterpart ?? .anyMember, microphone: previous?.microphone ?? .unmuted, camera: previous?.camera ?? .unmuted, session: nil)
+                counterpart: previous?.counterpart ?? .anyMember, microphone: previous?.microphone ?? .unmuted, camera: previous?.camera ?? .unmuted, session: nil,
+                streams: CallMediaFacts(placedBySharing: previous?.streams.placedBySharing ?? false))
         }
     }
 

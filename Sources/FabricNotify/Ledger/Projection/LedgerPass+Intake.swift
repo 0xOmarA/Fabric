@@ -237,12 +237,13 @@ extension LedgerPass {
         return .thread(root: rootId)
     }
 
-    /// Whether the app shows `roomId` (any account's view of it counts only when it is this account's).
+    /// Whether the app shows `roomId` in any timeline the window shows (any account's view of it counts only when it is
+    /// this account's).
     func isShowing(_ roomId: RoomId) -> Bool {
-        guard case .app(let app) = attention, case .showing(let timeline) = app.timeline else {
+        guard case .app(let app) = attention else {
             return false
         }
-        return timeline.account == configuration.accountKey && timeline.room == roomId
+        return app.shownTimelines.contains { timeline in timeline.account == configuration.accountKey && timeline.room == roomId }
     }
 
     /// Whether this transaction decides catch-up candidates itself (a final segment or a fetched page), rather

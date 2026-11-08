@@ -79,6 +79,22 @@ extension RoomId: EdgeIdentifier {
     package var edgeText: String { rawValue }
 }
 
+/// A server name crosses the edge as `matrix-server-name` (`join_conversation`'s `via`, a directory's server, an account's homeserver).
+extension ServerName: EdgeIdentifier {
+    /// The format name.
+    package static var format: StaticString { "matrix-server-name" }
+    /// A host name, an IPv4 address or a bracketed IPv6 address, with an optional port (the spec's server name grammar).
+    package static var pattern: StaticString { "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$" }
+
+    /// Parses `edgeText` by the spec's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The server name.
+    package var edgeText: String { rawValue }
+}
+
 /// An event ID crosses the edge as `matrix-event-id`.
 extension EventId: EdgeIdentifier {
     /// `matrix-event-id`.
@@ -178,23 +194,6 @@ extension Field where Value == ConversationRef {
     package static func conversation(_ property: any KeyPath<Object, ConversationRef> & Sendable) -> Field {
         Field("conversation", property, doc: "The conversation, by room ID (!...) or alias (#...).")
     }
-}
-
-/// A server name crosses the edge as `matrix-server-name` (a directory's server, an account's homeserver), parsed by
-/// the engine's grammar.
-extension ServerName: EdgeIdentifier {
-    /// `matrix-server-name`.
-    package static var format: StaticString { "matrix-server-name" }
-    /// A host name or IP literal and an optional port.
-    package static var pattern: StaticString { "^[A-Za-z0-9.:\\[\\]-]+$" }
-
-    /// Parses with the engine's grammar.
-    package init(edgeText: String) throws(IdentifierError) {
-        try self.init(edgeText)
-    }
-
-    /// The name's text.
-    package var edgeText: String { rawValue }
 }
 
 /// A device ID crosses the edge as `matrix-device-id` (the account's own device on this Mac). Outputs only.

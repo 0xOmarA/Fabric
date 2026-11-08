@@ -39,7 +39,7 @@ struct GuestWindowCompositionTests {
         open.window.perform(.newMessage)
         open.window.perform(.newRoom)
         let forms = open.window.statistics.formsPresented
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
@@ -265,7 +265,7 @@ struct GuestWindowCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
         guard case .invite(let model) = open.window.form?.kind else {
@@ -362,7 +362,7 @@ struct GuestWindowCompositionTests {
         }
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer != .unknown }
+        await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
         guard open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) else {
             Issue.record("the room's call would go to \(open.session.callPeer)")
             await open.close()

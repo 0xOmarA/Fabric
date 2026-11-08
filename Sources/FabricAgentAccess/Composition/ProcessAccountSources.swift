@@ -3,9 +3,10 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 internal import FabricNet
+package import FabricSearch
 package import FabricRuntime
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 internal import os
 
 /// The production facts and reads of agent access (agent access 4.10, 5.6, 6.0, 6.1): every account's capabilities
@@ -67,7 +68,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         let room: RoomId
         switch reference {
         case .room(let id): room = id
-        case .alias(let alias): room = try await resolve(alias, on: grant)
+        case .alias(let alias): room = try await resolve(alias, under: grant).room
         }
         let readers = try await readers(of: grant.account)
         let reading: RoomVisibilityReading
@@ -83,7 +84,8 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
     }
 
     /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read); an
-    /// event the store does not hold and an event of a room the grant hides both answer `event_not_found`.
+    /// event the store does not hold, an event of a room the grant hides and one of a room the user is no longer in all
+    /// answer `event_not_found`.
     package func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         let readers = try await readers(of: grant.account)
         let room: RoomId?
@@ -102,7 +104,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
             throw .eventNotFound
         }
         do {
-            return try await visibleRoom(.room(room), in: Set(OwnMembership.allCases), under: grant)
+            return try await visibleRoom(.room(room), in: [.joined, .invited], under: grant)
         } catch {
             if case .conversationNotFound = error {
                 throw .eventNotFound
@@ -178,9 +180,17 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
-    /// The room an alias names, as `grant`'s homeserver answers (6.2); an alias it does not know is
-    /// `conversation_not_found`, an unreachable server `server_unreachable`.
-    private func resolve(_ alias: RoomAlias, on grant: AccessGrant) async throws(ToolError) -> RoomId {
+    /// `person`'s profile (6.2) through the people directory's own lookup: found, `M_NOT_FOUND`, or no answer.
+    package func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
+        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
+            throw .waitingForOwner
+        }
+        return await ServerPeopleDirectory(account: grant.account, user: grant.user, sender: sender).profile(of: person)
+    }
+
+    /// The room an alias names and the servers it names for joining, as `grant`'s homeserver answers (6.2); an alias it
+    /// does not know is `conversation_not_found`, an unreachable server `server_unreachable`.
+    package func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
         let registered: RegisteredAccount?
         do {
             registered = try await access.registry.accounts().first { $0.key == grant.account }
@@ -196,7 +206,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         await access.attachCredentialsForReads(of: grant.account)
         let reader = DirectoryReader(device: OwnDevice(user: registered.userId, device: registered.deviceId, account: grant.account), sender: sender)
         do throws(NetworkFailure) {
-            return try await reader.resolve(alias).room
+            return try await reader.resolve(alias)
         } catch {
             throw ToolError(directory: error, server: alias.server, notFound: .conversationNotFound)
         }
@@ -209,8 +219,8 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 /// model never lists a room the resolver would answer `conversation_not_found` for. A room the user left is one a tool
 /// may name when it asks for left rooms (`read_messages`, `get_conversation`, 15.3, 15.4): its last known state.
 package struct RoomVisibilityReading: Sendable {
-    /// The membership as a room gate names it; absent for a room the store does not hold or holds as knocked or
-    /// banned, which no tool may name.
+    /// The membership as the resolver names it: knocked, left and banned rooms are `left`; absent for a room the store
+    /// does not hold, which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
     let encrypted: Bool
@@ -237,8 +247,8 @@ package struct RoomVisibilityReading: Sendable {
         switch try facts.ownMembership(of: room, in: snapshot) {
         case .known(.joined): membership = .joined
         case .known(.invited): membership = .invited
-        case .known(.left): membership = .left
-        case .known(.knocked), .known(.banned), .confirmedAbsent, .unknown, .unavailable: membership = nil
+        case .known(.knocked), .known(.left), .known(.banned): membership = .left
+        case .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {
         case .encrypted: return RoomVisibilityReading(membership: membership, encrypted: true)

@@ -25,9 +25,10 @@ struct SideListsTests {
         return window
     }
 
-    /// Two joined top-level spaces, one of which contains a joined sub-space, and an ordinary room: the rail shows Home
-    /// and the two top-level spaces only, and choosing a space filters the room list to it.
-    @Test func spacesRailShowsHomeAndTopLevelSpacesOnly() async throws {
+    /// The rail's space region shows the joined top-level spaces only (a subspace and a plain room are not tiles; Home
+    /// is the rail's tab, not a tile), one tile each; clicking a tile chooses that space as the list's scope, and
+    /// clicking the chosen tile again shows every conversation (DESIGN.md 3.5.1).
+    @Test func spacesRegionShowsTopLevelSpacesAndTheChosenTileTogglesTheScope() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let work = try RoomId("!work:example.org")
@@ -48,15 +49,18 @@ struct SideListsTests {
         // Act
         await frames.run { rail.displayed.count == 2 && scheduler.state == .paused }
         window.layoutIfNeeded()
-        let titles = (0..<rail.table.numberOfRows).compactMap { rail.title(at: $0) }
-        let workRow = rail.displayed.firstIndex { $0.id == work }.map { $0 + 1 } ?? 0
-        rail.table.selectRowIndexes(IndexSet(integer: workRow), byExtendingSelection: false)
-        rail.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        let titles = rail.displayed.indices.compactMap { rail.title(at: $0) }
+        let tiles = rail.tiles.count
+        rail.click(work)
+        let ringedAfterChoosing = rail.tiles.filter(\.isChosen).count
+        rail.click(work)
 
         // Assert
         #expect(Set(rail.displayed.map(\.id)) == [work, play])
-        #expect(titles.first == "Home")
-        #expect(Set(titles.dropFirst()) == ["Work", "Play"])
+        #expect(Set(titles) == ["Work", "Play"])
+        #expect(tiles == 2)
+        #expect(ringedAfterChoosing == 1)
+        #expect(rail.tiles.allSatisfy { !$0.isChosen })
         #expect(chosen == [.space(work), .all])
         window.close()
         await store.release()

@@ -101,6 +101,7 @@ extension GateFailure {
         switch self {
         case .notSupported(let fact), .needsFullAccount(let fact), .factsUnknown(let fact), .notPermittedInConversation(let fact): fact
         case .notInConversation(let membership): GateFact(text: "membership:\(membership.rawValue)")
+        case .noPendingInvite: GateFact(text: "membership:invited")
         }
     }
 }

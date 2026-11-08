@@ -9,6 +9,7 @@ internal import FabricSync
 internal import FabricTextLayout
 package import FabricUI
 internal import FabricStore
+internal import FabricStrings
 internal import os
 
 /// Fabric's menu commands of the main window (ES 1.8.8): each one is enabled exactly when it can act on what the window
@@ -17,9 +18,9 @@ internal import os
 ///
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
-/// | New Message, New Room, Join Room, Search All Rooms, Quick Switcher, Toggle Inspector | an account is shown | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
+/// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown (and not locked, but for Details) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
 /// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
-/// | Reply, Reply in Thread, React | the selected timeline row offers it | the composer's reply; a reaction chosen from the quick reactions |
+/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it (the thread card's rows offer no Reply in Thread) | that card's composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
 /// | Space 1 to 9 | the rail has that many spaces | the list filtered to the space |
@@ -37,9 +38,17 @@ extension MainWindowController: MenuCommandHandling {
             true
         case .jumpToLatest:
             timeline.model != nil
-        case .newMessage, .newRoom, .joinRoom, .searchAllRooms, .quickSwitcher, .toggleInspector:
-            session != nil
-        case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
+        case .newMessage, .newRoom, .joinRoom:
+            session != nil && lockedSlots.state == .active
+        case .searchAllRooms, .search, .home, .directMessages:
+            session != nil && lockedSlots.state == .active
+        case .findInConversation:
+            session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
+        case .toggleInspector:
+            offersDetails
+        case .roomInfo:
+            showsConversationWithDetails
+        case .threads, .members, .markAsRead, .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil
         case .bigger:
             TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
@@ -67,8 +76,10 @@ extension MainWindowController: MenuCommandHandling {
             selectedRowOffers(.replyInThread)
         case .react:
             selectedRowOffers(.react)
-        case .startVoiceCall, .startVideoCall, .showCallWindow:
+        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow:
             canPerformCall(command)
+        case .togglePin, .toggleLowPriority, .toggleAlerts:
+            menuRules.isEnabled(command)
         }
     }
 
@@ -87,11 +98,19 @@ extension MainWindowController: MenuCommandHandling {
         case .newRoom: presentCreateRoom()
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
-        case .quickSwitcher: showQuickSwitcher()
-        case .toggleInspector: inspectorItem.isCollapsed.toggle()
+        case .search:
+            toolbar.scopeSearch(.account)
+            focus.focus(.searchField)
+        case .findInConversation: findInConversation()
+        case .home: session?.chooseView(.home)
+        case .directMessages: session?.chooseView(.directMessages)
+        case .toggleInspector: toggleDetails()
+        case .togglePin: togglePin()
+        case .toggleLowPriority: toggleLowPriority()
+        case .toggleAlerts: toggleAlerts()
         case .threads: showThreads()
         case .members: showMembers()
-        case .roomInfo: showRoomInfo()
+        case .roomInfo: openConversationDetails()
         case .markAsRead: markShownRoomRead()
         case .leaveRoom: leaveShownRoom()
         case .jumpToFirstUnread: jumpToFirstUnread()
@@ -105,11 +124,11 @@ extension MainWindowController: MenuCommandHandling {
         case .previousUnread: traverse(.previous, rooms: .unread)
         case .nextUnread: traverse(.next, rooms: .unread)
         case .space(let slot): session?.selectSpace(slot)
-        case .reply: timeline.replyToMessage(nil)
-        case .replyInThread: timeline.replyInThread(nil)
-        case .react: timeline.reactToMessage(nil)
+        case .reply: messageTimeline.replyToMessage(nil)
+        case .replyInThread: messageTimeline.replyInThread(nil)
+        case .react: messageTimeline.reactToMessage(nil)
         case .help: openHelp()
-        case .startVoiceCall, .startVideoCall, .showCallWindow: performCall(command)
+        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
         }
     }
 
@@ -155,25 +174,11 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Go › Quick Switcher: the switcher over the account's rooms, shown with focus in its field.
-    private func showQuickSwitcher() {
-        guard let session else {
-            return
-        }
-        let switcher = QuickSwitcherController(
-            source: QuickSwitchRooms(readers: session.surface.readers, directory: session.surface.searches.directory, listed: session.list.displayed.map(\.id), locale: parts.locale),
-            presentation: parts.presentation)
-        switcher.delegate = self
-        quickSwitcher = switcher
-        if case .onScreen = parts.presentation {
-            switcher.show(focus: focus)
-        }
-    }
-
     // MARK: Room commands
 
-    /// Whether the keyboard-selected timeline row offers `action`.
+    /// Whether the keyboard-selected row of the card with focus offers `action`.
     private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
+        let timeline = messageTimeline
         let row = timeline.table.selectedRow
         guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
@@ -181,6 +186,17 @@ extension MainWindowController: MenuCommandHandling {
         return TimelineRowAction.available(
             for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
             .contains(action)
+    }
+
+    /// The timeline the message commands act on: the thread card's while focus is inside the open card, the
+    /// conversation's otherwise.
+    var messageTimeline: TimelineViewController {
+        guard case .thread = inspector.content, split.isRightCardShown, let focused = window?.firstResponder as? NSView,
+            focused.isDescendant(of: threadCard.view)
+        else {
+            return timeline
+        }
+        return threadCard.timeline
     }
 
     /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
@@ -255,7 +271,7 @@ extension MainWindowController: MenuCommandHandling {
                         session.showNoRoom()
                     }
                     if self?.inspector.content.room == room {
-                        self?.inspector.clear()
+                        self?.clearInspector()
                     }
                 case .refused(let refusal):
                     self?.parts.prompts.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
@@ -306,14 +322,30 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Inspector
 
-    /// Shows `controller` as `content` in the inspector and the inspector itself.
-    private func inspect(_ content: InspectorContent, controller: NSViewController) {
+    /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
+    func inspect(_ content: InspectorContent, controller: NSViewController) {
+        yieldProfilePanel()
+        releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
-        inspectorItem.isCollapsed = false
+        sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
+        split.showRightCard(true)
     }
 
-    /// View › Members: the shown room's members.
-    private func showMembers() {
+    /// The right card's title for `content`.
+    static func sideCardTitle(of content: InspectorContent) -> String {
+        switch content {
+        case .empty, .roomInfo: L10n.sideCardDetails()
+        case .members: L10n.sideCardMembers()
+        case .threads: L10n.sideCardThreads()
+        case .search: L10n.sideCardSearch()
+        case .profile: L10n.sideCardProfile()
+        case .thread: L10n.threadCardTitle()
+        }
+    }
+
+    /// The members command: the shown room's members in the right card, which stays open. The header's facepile opens
+    /// the details sheet's Members tab instead (`showDetailsMembers`).
+    func showMembers() {
         guard let session, let room = session.shownRoom else {
             return
         }
@@ -325,13 +357,14 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// View › Threads: the shown room's threads, with the server's thread list fetched through the lease; choosing one
-    /// shows it in the timeline.
+    /// opens it in the thread card, which takes the list's place beside the conversation (DESIGN.md 3.9).
     private func showThreads() {
         guard let session, let room = session.shownRoom else {
             return
         }
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak session] root in
-            session?.show(room, anchor: .liveEnd, thread: .thread(root: root))
+        let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
+        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] root in
+            self?.openThread(root, in: conversation)
         }
         threads.show(
             ThreadListModel(
@@ -343,8 +376,10 @@ extension MainWindowController: MenuCommandHandling {
         inspect(.threads(room), controller: threads)
     }
 
-    /// Room › Room Info: the shown room's settings form, read from the store, below the room's other forms.
-    private func showRoomInfo() {
+    /// The revision 2 room info in the right card: the shown room's settings form, read from the store, below the room's
+    /// other forms. No control of the window opens it any more (the details took its place, 3.13); its forms' wiring is
+    /// still exercised through it.
+    package func showRoomInfo() {
         guard let session, let room = session.shownRoom else {
             return
         }
@@ -373,13 +408,51 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Edit › Search All Rooms: the search pane in the inspector, focus in its field.
+    /// Edit › Find › Find in Conversation and the header's Find: the toolbar's search field scoped to the shown
+    /// conversation, focused (3.6.1).
+    private func findInConversation() {
+        guard let room = session?.shownRoom else {
+            return
+        }
+        toolbar.scopeSearch(.conversation(room.rawValue, name: header.content?.name ?? room.rawValue))
+        focus.focus(.searchField)
+    }
+
+    /// Whether the shown conversation's messages can be searched: it is joined or held (an invite or a preview has none
+    /// stored).
+    private var conversationHasMessages: Bool {
+        switch conversation {
+        case .joined, .held: true
+        case .invited, .none: false
+        }
+    }
+
+    /// The toolbar's search field was submitted: the results of `text` in `scope` in the right card.
+    func runSearch(_ text: String, scope: ToolbarSearchScope) {
+        guard canPerform(.searchAllRooms) else {
+            return
+        }
+        let searched: SearchScope
+        switch scope {
+        case .account:
+            searched = .account
+        case .conversation(let id, _):
+            guard let room = try? RoomId(id) else {
+                return
+            }
+            searched = .rooms(SearchRooms(single: room))
+        }
+        showSearch()
+        (inspector.shown as? SearchPaneController)?.search(for: text, scope: searched)
+    }
+
+    /// The search pane in the right card, focus in its field (the results of the toolbar's search field).
     private func showSearch() {
         guard let session else {
             return
         }
         if case .search = inspector.content, let pane = inspector.shown as? SearchPaneController {
-            inspectorItem.isCollapsed = false
+            split.showRightCard(true)
             pane.focusField(in: window)
             return
         }
@@ -471,6 +544,20 @@ extension MainWindowController: MenuCommandHandling {
         applyTextSize(size)
     }
 
+    /// Restyles the timeline in `appearance` when the window's appearance changes between light and dark, so the ink
+    /// the text layout bakes into the lines follows it; the shown room's rows are prepared again.
+    func followAppearance(_ appearance: Appearance) {
+        guard textLayout.style.appearance != appearance else {
+            return
+        }
+        textLayout.restyle(StyleSheet(textSize: textLayout.style.textSize, appearance: appearance))
+        guard let model = timeline.model, let session else {
+            return
+        }
+        timeline.hide()
+        timeline.show(model, history: session.surface.pagination)
+    }
+
     /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
     /// at the new size (cached layouts are keyed by the old style and never reused).
     func applyTextSize(_ size: TextSize) {
@@ -493,15 +580,6 @@ extension MainWindowController: MenuCommandHandling {
         if case .onScreen = parts.presentation {
             controller.showWindow(nil)
         }
-    }
-}
-
-/// The quick switcher's choice opens the room.
-extension MainWindowController: QuickSwitcherDelegate {
-    /// Shows `item`'s room, focus in its composer as after a pointer click in the list.
-    package func quickSwitcher(_ switcher: QuickSwitcherController, didChoose item: QuickSwitcherItem) {
-        quickSwitcher = nil
-        session?.open(item.room, origin: .pointer)
     }
 }
 

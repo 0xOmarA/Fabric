@@ -114,7 +114,7 @@ extension SentNoticeBackingTests {
         }.value
 
         // Act
-        await sent.registered(command.id, client: Self.client, room: room, on: world.account)
+        await sent.registered(command.id, client: Self.client, on: world.account)
         try await world.sync(SourcesWorld.images)
         let pendingBeforeTheInbox = await sent.pendingCount(on: world.account)
         _ = try await operations.submit(command)

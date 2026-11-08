@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import FabricUI
 import Foundation
 
 /// A render's two passes (DESIGN.md 5.4 step 5).
@@ -32,19 +33,42 @@ enum GlassEmulation {
     /// glass emulated and the window controls painted active.
     static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
         let contentGlass = glassViews(in: contentView, excluding: nil)
+        let bezelButtons = glassBezels(in: contentView)
+        // A glass container draws its own offscreen fallback, in the window's appearance, under its glass: the
+        // backdrop leaves it out too, or dark glass in a light render (the ring mirror over the list pane) blurs it in.
+        let containers = glassContainers(in: contentView)
         for glass in contentGlass {
             glass.isHidden = true
+        }
+        for button in bezelButtons {
+            button.isHidden = true
+        }
+        for container in containers {
+            container.isHidden = true
         }
         contentView.needsDisplay = true
         let backdropRep = try WindowRenderer.snapshot(contentView, scale: scale)
         for glass in contentGlass {
             glass.isHidden = false
         }
+        for button in bezelButtons {
+            button.isHidden = false
+        }
+        for container in containers {
+            container.isHidden = false
+        }
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
         let systemGlass = glassViews(in: frameView, excluding: contentView)
         let platters = (contentGlass + systemGlass).map { glass in
-            Platter(glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, scale: scale), inToolbar: systemGlass.contains(glass))
+            let inToolbar = systemGlass.contains(glass)
+            let leaves = !inToolbar && isDark(glass) != dark
+            return Platter(
+                glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, inToolbar: inToolbar, leaves: leaves, scale: scale),
+                inToolbar: inToolbar, coveredByContent: holdsListPane(glass))
+        }
+        let bezels = bezelButtons.map { button in
+            BezelPlatter(button: button, rect: button.convert(button.bounds, to: nil), parts: bezelParts(of: button, leaves: isDark(button) != dark, scale: scale))
         }
         let final = try WindowRenderer.snapshot(frameView, scale: scale)
         guard let plain = final.copy() as? NSBitmapImageRep else {
@@ -63,19 +87,113 @@ enum GlassEmulation {
                 y: (contentView.isFlipped ? contentView.bounds.height - backdropRect.maxY : backdropRect.minY) * CGFloat(scale),
                 width: backdropRect.width * CGFloat(scale), height: backdropRect.height * CGFloat(scale)
             ).integral
+            let glassDark = platter.inToolbar ? dark : isDark(platter.glass)
+            // Glass takes its look from what is behind it: toolbar glass over a dark band (the main window's field) is
+            // dark glass in both appearances, white 24 percent over the band with white glyphs (2.6.12's stand-ins,
+            // 2.8: `toolbarGlassInk`), as the system draws it on screen.
+            let onDarkBand = platter.inToolbar && !preference && Platters.isDark(backdrop, in: pixels)
+            if platter.coveredByContent {
+                // The system's sidebar glass under the list pane's opaque wash: on screen nothing of it shows (R6), so
+                // the field it hides offscreen, its fallback's hairline just outside its edge included, is drawn back
+                // from the backdrop and the wash over it.
+                Platters.restore(rect: platter.rect.insetBy(dx: -1, dy: -1), from: backdrop, contentView: contentView, scale: scale)
+                for part in platter.parts {
+                    Platters.draw(part, ink: nil, dark: dark)
+                }
+                continue
+            }
             if preference && platter.inToolbar {
                 Platters.paintFlat(rect: platter.rect, radius: platter.glass.cornerRadius, dark: dark)
+            } else if onDarkBand {
+                Platters.paint(
+                    rect: platter.rect, radius: platter.glass.cornerRadius, backdrop: backdrop, backdropPixels: pixels, dark: true, tint: platter.glass.tintColor,
+                    veil: 0.24)
             } else {
-                Platters.paint(rect: platter.rect, radius: platter.glass.cornerRadius, backdrop: backdrop, backdropPixels: pixels, dark: dark, tint: platter.glass.tintColor)
+                Platters.paint(rect: platter.rect, radius: platter.glass.cornerRadius, backdrop: backdrop, backdropPixels: pixels, dark: glassDark, tint: platter.glass.tintColor)
             }
             for part in platter.parts {
-                let ink: NSColor? = platter.inToolbar ? .labelColor : nil
-                Platters.draw(part, ink: ink, dark: dark)
+                let ink: NSColor?
+                if onDarkBand {
+                    ink = dark ? NSColor(srgbHex: "#FBEFFF") : .white
+                } else {
+                    ink = platter.inToolbar ? .labelColor : nil
+                }
+                Platters.draw(part, ink: ink, dark: glassDark || onDarkBand)
+            }
+        }
+        for bezel in bezels {
+            let backdropRect = contentView.convert(bezel.rect, from: nil)
+            let pixels = CGRect(
+                x: backdropRect.minX * CGFloat(scale),
+                y: (contentView.isFlipped ? contentView.bounds.height - backdropRect.maxY : backdropRect.minY) * CGFloat(scale),
+                width: backdropRect.width * CGFloat(scale), height: backdropRect.height * CGFloat(scale)
+            ).integral
+            let glassDark = isDark(bezel.button)
+            Platters.paint(rect: bezel.rect, radius: bezel.radius, backdrop: backdrop, backdropPixels: pixels, dark: glassDark, tint: bezel.tint)
+            for part in bezel.parts {
+                Platters.draw(part, ink: nil, dark: glassDark)
             }
         }
         WindowControls.paintActive(in: frameView, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
         return RenderPasses(plain: plain, critic: final)
+    }
+
+    /// The glyph and words of a glass bezel button: the whole button, or, when its appearance differs from the window's,
+    /// its image and text subviews one by one, without the bezel's offscreen fallback.
+    static func bezelParts(of button: NSButton, leaves: Bool, scale: Int) -> [PlatterPart] {
+        let pieces: [NSView] = leaves ? button.subviews.filter { !$0.isHidden && ($0 is NSImageView || $0 is NSTextField) } : [button]
+        return pieces.compactMap { piece in
+            guard piece.bounds.width > 0, let rep = try? WindowRenderer.snapshot(piece, scale: scale) else {
+                return nil
+            }
+            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil))
+        }
+    }
+
+    /// Whether `view` draws in a dark appearance: a view under one that sets its own appearance (the call window and
+    /// the ring mirror over the list pane, dark in both appearances) keeps it whatever the render's appearance. A glass
+    /// view reports the window's appearance as its own, so its content (or a button's last subview) is read instead.
+    static func isDark(_ view: NSView) -> Bool {
+        let probe = (view as? NSGlassEffectView)?.contentView ?? view.subviews.last ?? view
+        return probe.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    /// The shown glass bezel buttons (`bezelStyle = .glass`) under `root`: offscreen they draw no bezel at all, so the
+    /// critic pass paints each as glass, filled with its `bezelColor` at the primary prominence (DESIGN.md 5.4).
+    static func glassBezels(in root: NSView) -> [NSButton] {
+        var found: [NSButton] = []
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton, button.bezelStyle == .glass, button.isBordered, !button.isHiddenOrHasHiddenAncestor, button.bounds.width > 0 {
+                found.append(button)
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found
+    }
+
+    /// The shown glass containers under `root`.
+    static func glassContainers(in root: NSView) -> [NSGlassEffectContainerView] {
+        var found: [NSGlassEffectContainerView] = []
+        func walk(_ view: NSView) {
+            if let container = view as? NSGlassEffectContainerView, !container.isHiddenOrHasHiddenAncestor {
+                found.append(container)
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found
+    }
+
+    /// Whether `glass` is the system's sidebar glass holding the list pane, whose wash covers it whole (2.9.5).
+    static func holdsListPane(_ glass: NSGlassEffectView) -> Bool {
+        func holds(_ view: NSView) -> Bool {
+            view.identifier == ShellIdentifier.listPane || view.subviews.contains(where: holds)
+        }
+        return holds(glass)
     }
 
     /// The shown glass views under `root`, skipping the subtree of `excluded`.
@@ -96,10 +214,22 @@ enum GlassEmulation {
 
     /// The pieces of a glass view's content drawn again over the emulated platter: toolbar buttons and labels on their
     /// own (offscreen a label draws fainter than its symbol, so each is brought to full strength separately), else the
-    /// whole content view.
-    private static func parts(of glass: NSGlassEffectView, scale: Int) -> [PlatterPart] {
+    /// whole content view. In the toolbar a button's symbol is drawn from its image, centred in the button, because the
+    /// system's toolbar buttons draw through hosted layers that an offscreen snapshot leaves empty; a disabled one
+    /// draws at 42 percent, as the system dims it (3.3.2). The search field is snapshotted whole (its glyph and its
+    /// placeholder).
+    private static func parts(of glass: NSGlassEffectView, inToolbar: Bool, leaves: Bool, scale: Int) -> [PlatterPart] {
         var pieces: [NSView] = []
+        var glyphs: [NSButton] = []
         func collect(_ view: NSView) {
+            if inToolbar, view is NSSearchField {
+                pieces.append(view)
+                return
+            }
+            if inToolbar, let button = view as? NSButton, button.image != nil {
+                glyphs.append(button)
+                return
+            }
             let name = NSStringFromClass(type(of: view))
             if name == "NSToolbarButton" || name == "NSToolbarLabelStack" {
                 pieces.append(view)
@@ -110,16 +240,67 @@ enum GlassEmulation {
         let holder = glass.contentView ?? glass.subviews.first { NSStringFromClass(type(of: $0)).contains("ContentHolder") }
         if let holder {
             collect(holder)
-            if pieces.isEmpty {
-                pieces = [holder]
+            if pieces.isEmpty && glyphs.isEmpty {
+                // Glass whose content takes another appearance than the window (the call window's and the ring mirror's
+                // dark glass in a light render) draws its offscreen fallback in the window's appearance behind a
+                // snapshot of the whole content, so its pieces are snapshotted one by one.
+                pieces = leaves ? holder.subviews.filter { !$0.isHidden } : [holder]
             }
         }
-        return pieces.compactMap { piece in
+        let strength = holder.map(disabledStrength(of:)) ?? 1
+        let snapshots: [PlatterPart] = pieces.compactMap { piece in
             guard !piece.isHiddenOrHasHiddenAncestor, piece.bounds.width > 0, let rep = try? WindowRenderer.snapshot(piece, scale: scale) else {
                 return nil
             }
-            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil))
+            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil), strength: strength)
         }
+        let symbols: [PlatterPart] = glyphs.compactMap { button in
+            guard !button.isHiddenOrHasHiddenAncestor, button.bounds.width > 0 else {
+                return nil
+            }
+            return glyph(of: button)
+        }
+        return snapshots + symbols
+    }
+
+    /// How strongly the content of a glass view's `holder` draws once brought to full strength: where its buttons are
+    /// all disabled (a call control while the call is on hold or connecting), the alpha its glyph is tinted with, so a
+    /// `disabledGlyph` (tertiary label) glyph keeps its faint look instead of being lifted to opaque with everything
+    /// else; 1 otherwise, and for a glyph whose tint is opaque (an on control's dark glyph on its dimmed disc).
+    private static func disabledStrength(of holder: NSView) -> CGFloat {
+        let shown = holder.subviews.filter { !$0.isHidden }
+        let controls = shown.compactMap { $0 as? NSButton }
+        guard !controls.isEmpty, controls.allSatisfy({ !$0.isEnabled }),
+            let tint = shown.compactMap({ ($0 as? NSImageView)?.contentTintColor }).first
+        else {
+            return 1
+        }
+        var alpha: CGFloat = 1
+        holder.effectiveAppearance.performAsCurrentDrawingAppearance {
+            alpha = tint.usingColorSpace(.sRGB)?.alphaComponent ?? 1
+        }
+        return alpha
+    }
+
+    /// `button`'s image drawn opaque and centred in the button's bounds at the window's scale, with the strength of its state.
+    private static func glyph(of button: NSButton) -> PlatterPart? {
+        guard let image = button.image else {
+            return nil
+        }
+        let size = button.bounds.size
+        guard let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            return nil
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSColor.clear.setFill()
+        CGRect(origin: .zero, size: size).fill(using: .copy)
+        let drawn = CGRect(x: (size.width - image.size.width) / 2, y: (size.height - image.size.height) / 2, width: image.size.width, height: image.size.height)
+        image.draw(in: drawn.integral, from: .zero, operation: .sourceOver, fraction: 1)
+        NSColor.black.setFill()
+        CGRect(origin: .zero, size: size).fill(using: .sourceAtop)
+        NSGraphicsContext.restoreGraphicsState()
+        return PlatterPart(image: rep, rect: button.convert(button.bounds, to: nil), strength: button.isEnabled ? 1 : 0.42)
     }
 
     /// One glass view to paint.
@@ -132,6 +313,35 @@ enum GlassEmulation {
         let parts: [PlatterPart]
         /// Whether it belongs to the toolbar rather than the content.
         let inToolbar: Bool
+        /// Whether opaque content covers it whole, so none of the glass shows (the list pane's wash).
+        let coveredByContent: Bool
+    }
+}
+
+/// One glass bezel button to paint.
+private struct BezelPlatter {
+    /// The button.
+    let button: NSButton
+    /// Its rect in window coordinates.
+    let rect: NSRect
+    /// Its glyph and words, snapshotted before the final pass.
+    let parts: [PlatterPart]
+
+    /// The bezel's corner: a capsule or a circle.
+    var radius: CGFloat {
+        rect.height / 2
+    }
+
+    /// The fill of a primary tint, resolved in the button's appearance.
+    @MainActor var tint: NSColor? {
+        guard button.tintProminence == .primary, let colour = button.bezelColor else {
+            return nil
+        }
+        var resolved = colour
+        button.effectiveAppearance.performAsCurrentDrawingAppearance {
+            resolved = NSColor(cgColor: colour.cgColor) ?? colour
+        }
+        return resolved
     }
 }
 
@@ -150,6 +360,8 @@ struct PlatterPart {
     let image: NSBitmapImageRep
     /// Where it goes, in window coordinates.
     let rect: NSRect
+    /// How strongly it draws once brought to full strength: 1, or 0.42 for a disabled toolbar button.
+    var strength: CGFloat = 1
 }
 
 /// Painting emulated glass platters (the tint values reproduce the owner's dark captures: the composer field #3C3C3C
@@ -157,7 +369,7 @@ struct PlatterPart {
 @MainActor
 enum Platters {
     /// Paints a platter at `rect` from `backdropPixels` of `backdrop`.
-    static func paint(rect: NSRect, radius: CGFloat, backdrop: CGImage, backdropPixels: CGRect, dark: Bool, tint: NSColor?) {
+    static func paint(rect: NSRect, radius: CGFloat, backdrop: CGImage, backdropPixels: CGRect, dark: Bool, tint: NSColor?, veil: CGFloat? = nil) {
         guard let context = NSGraphicsContext.current?.cgContext else {
             return
         }
@@ -182,6 +394,8 @@ enum Platters {
         }
         if let tint {
             tint.withAlphaComponent(0.92).setFill()
+        } else if let veil {
+            NSColor.white.withAlphaComponent(veil).setFill()
         } else {
             (dark ? NSColor.white.withAlphaComponent(0.13) : NSColor.white.withAlphaComponent(0.62)).setFill()
         }
@@ -194,6 +408,32 @@ enum Platters {
             edge.lineWidth = 0.5
             edge.stroke()
         }
+    }
+
+    /// Whether the backdrop's `pixels` (Core Image's coordinates, as `paint` crops them) average to a dark colour (relative luminance below 0.3): glass over them takes
+    /// its dark look.
+    static func isDark(_ backdrop: CGImage, in pixels: CGRect) -> Bool {
+        let source = CIImage(cgImage: backdrop)
+        let average = source.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: pixels)])
+        guard let sample = GlassEmulation.images.createCGImage(average, from: CGRect(x: 0, y: 0, width: 1, height: 1)),
+            let colour = NSBitmapImageRep(cgImage: sample).colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB)
+        else {
+            return false
+        }
+        let luminance = 0.2126 * colour.redComponent + 0.7152 * colour.greenComponent + 0.0722 * colour.blueComponent
+        return luminance < 0.3
+    }
+
+    /// Draws the backdrop's pixels under `rect` (window coordinates) back over the frame view's pass.
+    static func restore(rect: NSRect, from backdrop: CGImage, contentView: NSView, scale: Int) {
+        let local = contentView.convert(rect, from: nil)
+        let top = contentView.isFlipped ? local.minY : contentView.bounds.height - local.maxY
+        let pixels = CGRect(x: local.minX * CGFloat(scale), y: top * CGFloat(scale), width: local.width * CGFloat(scale), height: local.height * CGFloat(scale))
+            .integral
+        guard let piece = backdrop.cropping(to: pixels) else {
+            return
+        }
+        NSImage(cgImage: piece, size: rect.size).draw(in: rect, from: .zero, operation: .copy, fraction: 1)
     }
 
     /// Glass over a flat window background (a settings toolbar's selected pane): the veil and rim without a backdrop.
@@ -227,7 +467,7 @@ enum Platters {
             }
             return true
         }
-        drawn.draw(in: part.rect)
+        drawn.draw(in: part.rect, from: .zero, operation: .sourceOver, fraction: part.strength)
     }
 
     /// `image` with its alpha scaled so its strongest pixel is opaque: offscreen, glyphs on glass draw in the

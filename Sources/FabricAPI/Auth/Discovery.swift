@@ -94,10 +94,10 @@ package struct DiscoveryMachine: Sendable {
         }
     }
 
-    /// Validates `base_url` and the identity server of a `.well-known` document: a declared identity server whose
-    /// `base_url` is not an `https` URL ends discovery (`FAIL_ERROR`); a valid one is checked in parallel with
-    /// `/versions`. (An `m.identity_server` without `base_url` already failed the document's decoding, which is the
-    /// prompt of step 6's `FAIL_PROMPT`.)
+    /// Validates `base_url` and the identity server of a `.well-known` document: an `m.identity_server` without
+    /// `base_url` asks the user, naming the homeserver to go on with (step 6's `FAIL_PROMPT`); a declared identity
+    /// server whose `base_url` is not an `https` URL ends discovery (`FAIL_ERROR`); a valid one is checked in parallel
+    /// with `/versions`.
     private mutating func adopt(_ document: ClientWellKnown, fallback: HomeserverURL) -> DiscoveryStep {
         let base: HomeserverURL
         do {
@@ -107,6 +107,9 @@ package struct DiscoveryMachine: Sendable {
             case .insecurePublicHost: return finish(.failed(.insecurePublicHost))
             case .malformed, .unsupportedScheme: return finish(.failed(.baseURLInvalid))
             }
+        }
+        if document.identityServerLacksBaseURL {
+            return finish(.prompt(.identityServerBaseURLMissing(homeserver: base)))
         }
         guard let declared = document.identityServerBaseURL else {
             phase = .awaitingVersions(base: base, identity: .none, answers: VersionAnswers(identityStatus: .notAsked))

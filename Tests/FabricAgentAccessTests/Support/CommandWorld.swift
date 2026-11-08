@@ -6,6 +6,7 @@ import FabricJSON
 import FabricMCP
 import FabricMCPRelay
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestTime
@@ -380,6 +381,16 @@ struct NoStoreReads: AccountReadSource {
     /// An account the registry does not hold.
     func standing(under grant: AccessGrant) async -> AccountStanding? {
         nil
+    }
+
+    /// No alias.
+    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
+        throw .conversationNotFound
+    }
+
+    /// No profile.
+    func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
+        .notFound
     }
 }
 

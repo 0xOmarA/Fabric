@@ -54,17 +54,28 @@ package final class AccountHealthBanner {
     private var started = false
     /// Called when the selected banner changed.
     package var changed: () -> Void = {}
+    /// The account's session as last read (`active` until read), which the window's locked state follows.
+    package private(set) var presentation = SessionPresentation.active
+    /// Called when `presentation` changed.
+    package var presentationChanged: (SessionPresentation) -> Void = { _ in }
     /// The selection last shown.
     package private(set) var selection = BannerSelection.none
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
+    ///
+    /// The presentation starts from the lock the composition's restriction board holds for the account, which it reads
+    /// from the registry before the first frame, so a window showing a locked account after a relaunch is locked from
+    /// its first frame ([S20], DESIGN.md 3.3.5) rather than once the session's registry read lands.
     package init(account: AccountKey, inputs: HealthInputs, security: @escaping () -> SecurityModel, actions: any BannerActions) {
         self.account = account
         self.inputs = inputs
         securitySource = security
         self.actions = actions
         model = HealthBannerModel(time: inputs.time)
+        if case .restricted(.locked, _) = inputs.restrictions.report(of: account) {
+            presentation = .restricted(.locked)
+        }
     }
 
     /// Starts following the account's facts.
@@ -180,7 +191,8 @@ package final class AccountHealthBanner {
         let sessionFact: SessionPresentation =
             switch session?.state {
             case .some(.account(let presentation)): presentation
-            case .some(.loading), .some(.notRegistered), .some(.registryUnreadable), .none: .active
+            case .some(.loading), .none: presentation
+            case .some(.notRegistered), .some(.registryUnreadable): .active
             }
         let identity: OwnIdentityState =
             switch security?.content {
@@ -188,6 +200,10 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: .loading
             }
         model.update(BannerFacts(session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow))
+        if sessionFact != presentation {
+            presentation = sessionFact
+            presentationChanged(sessionFact)
+        }
         followSelection()
     }
 

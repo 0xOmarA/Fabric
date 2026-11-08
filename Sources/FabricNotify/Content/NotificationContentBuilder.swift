@@ -171,7 +171,7 @@ package struct NotificationContentBuilder: Sendable {
         let sound: NotificationSound
         switch key.kind {
         case .verificationRequest:
-            category = .verificationRequest
+            category = Self.verificationCategory(of: text)
             target = .verification(digest)
             sound = .standard
         case .responseNotSent:
@@ -192,6 +192,15 @@ package struct NotificationContentBuilder: Sendable {
             identifier: try identifier(.alert(key.kind, digest: digest, generation: generation)),
             group: NotificationGroup(account: account, room: roomNid, threadRoot: nil), category: category, text: shown, sound: sound,
             interruption: .active, destination: NotificationDestination(account: account, target: target), relevance: .other)
+    }
+
+    /// The category of a verification alert with `text`: Verify and Ignore when the request offers a method Fabric
+    /// supports, Ignore alone when it offers none (DESIGN 3.27.3).
+    static func verificationCategory(of text: NotificationText) -> NotificationCategory {
+        guard case .verificationRequest(_, _, supportedMethod: false) = text else {
+            return .verificationRequest
+        }
+        return .verificationRequestUnsupported
     }
 
     /// The identifier of `subject` in this account's store.

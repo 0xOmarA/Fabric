@@ -165,13 +165,16 @@ package enum AccountGate: Sendable, Hashable {
     }
 }
 
-/// The account's own membership a room gate may require.
+/// The account's own membership a room gate may require, and the memberships the grant's resolver names a room in
+/// (agent access 4.10: joined, invited, left).
 package enum OwnMembership: String, Sendable, Hashable, CaseIterable {
     /// Joined.
     case joined
     /// Invited.
     case invited
-    /// Left, or removed: a room whose last known state a tool may read (`read_messages`, `get_conversation`, 15).
+    /// No longer in the room: left, removed, banned, or asking to join again after any of these. No gate requires it;
+    /// the resolver names such a room so a gate can say how the account stands there (`not_in_conversation`,
+    /// `no_pending_invite`) and an operation's answer can still name the room it acted in.
     case left
 }
 
@@ -191,6 +194,9 @@ package enum PowerAction: String, Sendable, Hashable, CaseIterable {
 package enum RoomGate: Sendable, Hashable {
     /// The account's membership is one of these.
     case membership(Set<OwnMembership>)
+    /// The account holds a pending invitation to the room (`respond_to_invite`, 15.11): any other known membership is
+    /// `no_pending_invite`, so a client tells "no invitation" from "no such conversation".
+    case pendingInvite
     /// Power to send this message event type (the encrypted type's level in an encrypted room).
     case sendEvent(EventType)
     /// Power to send this state event type under the empty state key.
@@ -203,6 +209,8 @@ package enum RoomGate: Sendable, Hashable {
         switch self {
         case .membership(let allowed):
             return Self.membershipVerdict(capabilities.membership, allowed: allowed)
+        case .pendingInvite:
+            return Self.inviteVerdict(capabilities.membership)
         case .sendEvent(let type):
             return Self.sendVerdict(capabilities.send(type), key: type.rawValue, capabilities)
         case .sendState(let type):
@@ -228,6 +236,15 @@ package enum RoomGate: Sendable, Hashable {
             return .fails(.notInConversation(allowed.contains(.joined) ? .joined : .invited))
         case .unknown:
             return .fails(.factsUnknown(GateFact(text: "membership:unknown")))
+        }
+    }
+
+    /// A pending invitation: invited holds; another known membership is `noPendingInvite`; unknown is unknown.
+    private static func inviteVerdict(_ membership: CapabilityMembership) -> GateVerdict {
+        switch membership {
+        case .notJoined(.invited): .holds
+        case .joined, .notJoined: .fails(.noPendingInvite)
+        case .unknown: .fails(.factsUnknown(GateFact(text: "membership:unknown")))
         }
     }
 
@@ -291,6 +308,8 @@ package enum GateFailure: Sendable, Hashable {
     case notPermittedInConversation(GateFact)
     /// The account's membership is not the one needed.
     case notInConversation(OwnMembership)
+    /// The account holds no pending invitation to the room.
+    case noPendingInvite
 
     /// The tool error this failure answers.
     package var toolError: ToolError {
@@ -300,6 +319,7 @@ package enum GateFailure: Sendable, Hashable {
         case .factsUnknown(let fact): .factsUnknown(fact)
         case .notPermittedInConversation(let fact): .notPermittedInConversation(fact)
         case .notInConversation(let membership): .notInConversation(membership)
+        case .noPendingInvite: .noPendingInvite
         }
     }
 }

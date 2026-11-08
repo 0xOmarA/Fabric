@@ -7,9 +7,9 @@ internal import FabricRuntime
 package import FabricUI
 internal import os
 
-/// The window's sign-in (ES 1.4.3, EI 1.9): the sign-in form over the process's production sign-in
+/// The window's sign-in (ES 1.4.3, EI 1.9): the setup window's pages (DESIGN 3.22) over the process's production sign-in
 /// (`SignInComposition`: EI's `SignInFlows`, the account's creation through `AccountCreation` with the app's store step
-/// and `CreationRecovery`), and the registration form when the user creates an account on a legacy server. Shown in place
+/// and `CreationRecovery`), and the Create Account page when the user creates an account on a legacy server. Shown in place
 /// of an account when the registry holds none. The test host's `signIn` line drives the same composition's model.
 ///
 /// Every request goes through the process's one request coordinator with anonymous scope; browser stages (OAuth,
@@ -95,9 +95,11 @@ package final class SignInSurface: FrameClient {
             let form = RegistrationModel(
                 backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(), deviceName: Self.deviceName)
             registration = form
-            controller.show(FormHosting.registration(form)) { [weak self] in
+            let server = model.serverName ?? options.homeserver.url.host() ?? options.homeserver.url.absoluteString
+            let page = SetupRegistrationController(model: form, server: server, appIcon: NSApplication.shared.applicationIconImage) { [weak self] in
                 self?.leaveRegistration()
             }
+            controller.show(page, back: nil)
         case .askingServer, .discovering, .confirmingServer, .choosing, .working, .showingDeviceGrant, .signedIn:
             guard registration != nil else {
                 return

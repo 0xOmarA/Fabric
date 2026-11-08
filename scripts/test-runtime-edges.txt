@@ -51,6 +51,8 @@ Tests/FabricDesignTests/ -> FabricToolingTests  # everyDesignSuiteIsInExactlyOne
 Localization/ -> FabricStringsTests FabricUITests/Design  # the strings tests check en.strings against the generated catalogue; ThemeTests reads en.strings to prove no theme choice exists
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)
+Packaging/AppIcon-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's light export
+Packaging/AppIcon-Dark-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's dark export
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
 scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it
 scripts/bundle-test-driver.sh -> FabricPlatformChecks  # assembles the platform checks' interface driver
@@ -66,6 +68,7 @@ Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # D
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
+Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)
 Sources/FabricSync/Send/Media/Prepare/ -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the attachment preparation core against nio (AA 7.7)
 Sources/FabricSync/Media/AttachmentReads.swift -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the in-memory attachment reads against nio (AA 7.6)
 

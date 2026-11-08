@@ -79,6 +79,30 @@ package struct RoomFactsRepository: AgentRoomReadable {
         }.value
     }
 
+    /// Which of `people` the room's member index shows joined or invited: one point read of each, so the cost follows
+    /// `people` (the IDs a message writes), never the room's size.
+    package func presentMembers(among people: Set<UserId>) async throws(StoreFailure) -> Set<UserId> {
+        guard !people.isEmpty else {
+            return []
+        }
+        return try await readers.read { [room] snapshot throws(StoreFailure) -> Set<UserId> in
+            guard case .interned(let nid) = try snapshot.lookup(room.id) else {
+                return []
+            }
+            var present: Set<UserId> = []
+            for person in people {
+                guard case .interned(let user) = try snapshot.lookup(person),
+                    let membership = try snapshot.query(MemberRowQuery.byUser, Parameters(nid, user)).first?.membership,
+                    membership == .join || membership == .invite
+                else {
+                    continue
+                }
+                present.insert(person)
+            }
+            return present
+        }.value
+    }
+
     /// What the user may do in the room (DC 9.7).
     package func capabilities() async throws(StoreFailure) -> RoomCapabilities {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.capabilities(of: room, in: snapshot) }

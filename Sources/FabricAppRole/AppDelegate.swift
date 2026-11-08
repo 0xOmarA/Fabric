@@ -2,9 +2,9 @@ package import AppKit
 package import FabricCore
 internal import FabricUI
 
-/// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4), installed before `finishLaunching`.
+/// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4; DESIGN.md 3.28), installed before `finishLaunching`.
 ///
-/// It builds the main menu and the window shell in `applicationWillFinishLaunching`, and hands everything that needs
+/// It builds the window shell and installs its menu bar in `applicationWillFinishLaunching`, and hands everything that needs
 /// the role's structured work to the role's one task through `AppEvents`: `x-fabric-open:` URLs (F-PN5: on cold
 /// launch and while running), every activation (the activation queue reads the request rows), and termination,
 /// which becomes `.terminateLater` while the runtime runs so every account yields before the process ends. Closing the
@@ -26,12 +26,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The main menu and the window shell, before the first event is handled.
     package func applicationWillFinishLaunching(_ notification: Notification) {
         autoreleasepool {
-            let menu = MainMenuBuilder.build()
-            NSApplication.shared.mainMenu = menu.menu
-            NSApplication.shared.servicesMenu = menu.servicesMenu
-            NSApplication.shared.windowsMenu = menu.windowsMenu
-            NSApplication.shared.helpMenu = menu.helpMenu
-            composition.prepareWindow()
+            let bar = composition.prepareWindow().menuBar
+            NSApplication.shared.mainMenu = bar.menu
+            NSApplication.shared.servicesMenu = bar.servicesMenu
+            NSApplication.shared.windowsMenu = bar.windowsMenu
+            NSApplication.shared.helpMenu = bar.helpMenu
         }
     }
 
@@ -55,6 +54,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate {
             composition.window?.showWindow(nil)
         }
         return true
+    }
+
+    /// The Dock menu (DESIGN.md 3.28.2): Not Delivered while a message is not delivered, Mentions with Show All Mentions,
+    /// and New Message, built from the Dock's last read of every account's store.
+    package func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        autoreleasepool {
+            composition.dock?.menu()
+        }
     }
 
     /// Closing the last window leaves the app running (its Dock tile reopens the window).

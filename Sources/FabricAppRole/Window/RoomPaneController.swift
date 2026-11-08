@@ -43,6 +43,10 @@ package final class RoomPaneController: NSViewController {
     package var navigate: (LinkResolution) -> Void = { _ in }
     /// Reacts to an event (the window asks which reaction, then sends it).
     package var react: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// A row's reactions, replies bar or reply context asked for something (DESIGN.md C49 to C54).
+    package var interaction: (RowInteraction, TimelineItem, TimelineKey, NSView?) -> Void = { _, _, _, _ in }
+    /// Opens the thread of a root in the thread card with focus in its composer (DESIGN.md C54).
+    package var openThread: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
@@ -64,6 +68,10 @@ package final class RoomPaneController: NSViewController {
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
     /// The Copy Link reads still running.
     private let linkReads = ModelTasks()
+    /// The call capsule over the bottom trailing corner of the card while the call window is hidden (DESIGN.md 3.25.2).
+    package private(set) var callCapsule: CallCapsuleView?
+    /// What the call capsule shows.
+    private var capsuleContent: CallCapsuleContent?
 
     /// A pane over the window's timeline controller.
     package init(timeline: TimelineViewController) {
@@ -96,17 +104,19 @@ package final class RoomPaneController: NSViewController {
         composerScroll.borderType = .noBorder
         container.addSubview(composerScroll)
         status.alignment = .center
-        status.textColor = LegacyStyle.color(.secondaryLabel)
+        status.font = FabricFont.font(.emptyTitle)
+        status.textColor = FabricColor.color(.metaText)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container
         apply(content)
     }
 
-    /// Frames the banner, the timeline, the notice, the composer and the status line.
+    /// Frames the banner, the timeline, the notice, the composer, the status line and the call capsule.
     package override func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
+        callCapsule?.frame = CallCapsuleView.frame(in: bounds, accessoryTop: accessoryTop)
         var top = bounds.height
         if let banner {
             let height = max(banner.fittingSize.height, 28)
@@ -172,6 +182,45 @@ package final class RoomPaneController: NSViewController {
     package func showStatus(_ text: String) {
         timeline.hide()
         apply(.status(text))
+    }
+
+    /// Shows the call capsule for `content`, its presses going to `onPress`, or takes it away with `nil`: 16 pt from the
+    /// card's trailing edge, 8 pt above the composer or the bar in its place (16 pt above the card's bottom edge without
+    /// one), with 44 pt kept free under the newest message while it shows, so no row lies under it.
+    package func showCallCapsule(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
+        guard content != capsuleContent else {
+            return
+        }
+        capsuleContent = content
+        guard let content else {
+            callCapsule?.removeFromSuperview()
+            callCapsule = nil
+            timeline.bottomInset = 0
+            return
+        }
+        if let callCapsule {
+            callCapsule.show(name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration)
+        } else {
+            let capsule = CallCapsuleView(
+                name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration, onPress: onPress)
+            callCapsule = capsule
+            view.addSubview(capsule)
+        }
+        timeline.bottomInset = CallCapsuleView.listInset
+        view.needsLayout = true
+    }
+
+    /// The top of the composer, or of the bar in its place, in the pane's coordinates; nil while the pane shows a status.
+    private var accessoryTop: CGFloat? {
+        switch content {
+        case .room(let composer):
+            if case .bar = standing {
+                return Self.composerHeight
+            }
+            return Self.composerHeight + (composer.noticeLabel.isHidden ? 0 : Self.noticeHeight)
+        case .status:
+            return nil
+        }
     }
 
     /// Shows `view` as the banner above the timeline, or removes the banner.
@@ -265,10 +314,11 @@ extension RoomPaneController: TimelineActionHandling {
         case .replyInThread:
             switch TimelineRowAction.threadReply(on: item, in: timeline.thread) {
             case .withheld: return
-            case .newThread(let root): composer?.beginThread(root: root, rooting: TimelineRowHeader.header(of: item.content)?.rooting ?? .related)
-            case .withinThread(let root, let target): composer?.beginReply(to: target, thread: .thread(root: root))
+            case .newThread(let root): openThread(root, timeline)
+            case .withinThread(let root, let target):
+                composer?.beginReply(to: target, thread: .thread(root: root))
+                focusComposer()
             }
-            focusComposer()
         case .edit:
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
@@ -306,6 +356,11 @@ extension RoomPaneController: TimelineActionHandling {
     /// still being sent.
     private func copyText(of item: TimelineItem) {
         MessagePasteboard.copyText(of: item, to: pasteboard)
+    }
+
+    /// A row's interaction goes to the window, which toggles reactions, opens the picker, the thread card or the original.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        self.interaction(interaction, item, timeline, anchor)
     }
 
     /// A pill opens its destination in the timeline's account; a web link opens in the default browser.

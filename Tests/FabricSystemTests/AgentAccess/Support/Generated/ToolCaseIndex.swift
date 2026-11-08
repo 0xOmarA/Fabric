@@ -20,13 +20,23 @@ enum ToolCaseIndex {
         GetConversationToolTests.self,
         GetMyProfileToolTests.self,
         GetOperationToolTests.self,
+        JoinConversationToolTests.self,
         ListAccountsToolTests.self,
         ListConversationsToolTests.self,
+        MessagePersonToolTests.self,
         ReadMessagesToolTests.self,
+        RenameConversationToolTests.self,
+        RespondToInviteToolTests.self,
         SearchPeopleToolTests.self,
         SearchPublicRoomsToolTests.self,
+        SendMessageToolTests.self,
+        SetDisplayNameToolTests.self,
         WaitForEventsToolTests.self,
     ]
     /// The types that declare a read model's leak probe.
-    static let leakProbes: [any LeakProbeProvider.Type] = []
+    static let leakProbes: [any LeakProbeProvider.Type] = [
+        DirectChatChoicesProbe.self,
+        IgnoredPeopleProbe.self,
+        OwnDisplayNamesProbe.self,
+    ]
 }

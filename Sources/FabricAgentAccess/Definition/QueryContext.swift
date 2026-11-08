@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricMCP
 package import FabricRuntime
+package import FabricSearch
 package import FabricSync
 package import FabricStore
 package import FabricWork
@@ -146,6 +147,25 @@ package struct AccountReads: Sendable, Hashable {
         await source.standing(under: grant)
     }
 
+    /// The room of `event` through the grant's resolver (4.10): `event_not_found` for an event the store does not hold
+    /// or one of a room the grant hides, so a reply or thread target is checked against its conversation.
+    package func visibleRoom(ofEvent event: EventId) async throws(ToolError) -> VisibleRoom {
+        try await source.visibleRoom(ofEvent: event, under: grant)
+    }
+
+    /// The room an alias names and the servers to join it through, as the account's homeserver answers (6.2), for a
+    /// conversation the account may not have joined yet; an unknown alias is `conversation_not_found`. It names a room
+    /// without resolving it for reading: a body reads a room only through `visibleRoom`.
+    package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
+        try await source.resolve(alias, under: grant)
+    }
+
+    /// `person`'s profile as the servers answer `GET /profile` (6.2): found with the display name, `notFound` only for
+    /// `M_NOT_FOUND`, and `failed` or `cancelled` when no server answered, which says nothing about the person.
+    package func profile(of person: UserId) async throws(ToolError) -> ProfileLookup {
+        try await source.profile(of: person, under: grant)
+    }
+
     /// The media handle `handle` opened with `tokens`, and the room of its event resolved again under the grant now
     /// (4.6, 4.8): a handle does not seal the room, so one issued before its room was hidden (encryption turned on,
     /// "Include encrypted conversations" turned off) answers `event_not_found`, like an event the store does not hold.
@@ -178,6 +198,10 @@ package protocol AccountReadSource: Sendable {
     func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads
     /// `grant`'s account's standing now (15.1).
     func standing(under grant: AccessGrant) async -> AccountStanding?
+    /// The room `alias` names and its servers, as `grant`'s homeserver answers.
+    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
+    /// `person`'s profile, as `grant`'s homeserver answers.
+    func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup
 }
 
 /// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.

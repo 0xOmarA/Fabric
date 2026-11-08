@@ -98,11 +98,13 @@ package enum NotificationCategory: String, Sendable, Equatable, CaseIterable {
     case summary
     /// Verify, Ignore.
     case verificationRequest
-    /// Open.
+    /// Ignore only: a verification request whose methods hold none Fabric offers (DESIGN 3.27.3, PN 1.7.10, CR-W14-23).
+    case verificationRequestUnsupported
+    /// No actions; a click opens the conversation (DESIGN 3.27.2: the default click is the HIG's Open).
     case responseNotSent
-    /// Open.
+    /// No actions; a click opens the conversation.
     case quarantinedActivity
-    /// Open (health notices, W8.1).
+    /// No actions; a click opens the notice's fix (health notices, W8.1).
     case health
     /// No actions.
     case unsupportedCall

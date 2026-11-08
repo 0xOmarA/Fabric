@@ -275,7 +275,7 @@ private struct SigningUnit {
         let progress = CountedKeyUploadWaits(BackupRowWaiter(readers: try fixture.readers(), feed: feed, time: time.timeSource))
         let context = IdentityOperationContext(
             device: own, sender: sender,
-            editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender)),
+            editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender), device: own.device),
             backupJobs: BackupJobs(), progress: progress, creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
         return SigningUnit(

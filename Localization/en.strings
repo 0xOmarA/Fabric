@@ -103,6 +103,13 @@
 /* @args requester:user */
 "verificationRequestUser" = "%1$@ wants to verify";
 
+/* Body of the notification for a request to verify from another of the account's own devices that offers no method Fabric supports. */
+"verificationRequestOwnDeviceUnsupported" = "Another of your devices wants to verify, but it doesn't offer a method Fabric supports.";
+
+/* Body of the notification for a request to verify from another user whose device offers no method Fabric supports. */
+/* @args requester:user */
+"verificationRequestUserUnsupported" = "%1$@ wants to verify, but their device doesn't offer a method Fabric supports.";
+
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 
@@ -161,25 +168,25 @@
 "roomTitleInvitation" = "Invitation from %1$@";
 
 /* The microphone button while the microphone sends. */
-"callMuteMicrophone" = "Mute microphone";
+"callMuteMicrophone" = "Mute";
 
 /* The microphone button while the microphone is muted. */
-"callUnmuteMicrophone" = "Unmute microphone";
+"callUnmuteMicrophone" = "Unmute";
 
 /* The camera button while the camera sends. */
-"callCameraOff" = "Turn camera off";
+"callCameraOff" = "Turn Off Camera";
 
 /* The camera button while the camera is off. */
-"callCameraOn" = "Turn camera on";
+"callCameraOn" = "Turn On Camera";
 
-/* The screen share button. */
-"callShareScreen" = "Share screen";
+/* The screen share control while no share runs; the wording of the Conversation menu's item. */
+"callShareScreen" = "Share My Screen";
 
-/* The button that ends the call. */
-"callHangUp" = "Hang up";
+/* Tooltip and accessibility label of the control that ends the call. */
+"callHangUp" = "End Call";
 
-/* The button that opens the device menu. */
-"callDevices" = "Call devices";
+/* The call window's more control, which opens the hold item and the device menu. */
+"callDevices" = "More";
 
 /* The button that answers an incoming call. */
 "callAnswer" = "Answer";
@@ -200,19 +207,19 @@
 "callWindowTitle" = "Call";
 
 /* The status while local media and the offer are prepared. */
-"callStatusPreparing" = "Starting the call";
+"callStatusPreparing" = "Calling…";
 
 /* The status of an outgoing call that has not been answered. */
-"callStatusCalling" = "Calling";
+"callStatusCalling" = "Calling…";
 
 /* The status of an incoming call that has not been answered. */
 "callStatusIncoming" = "Incoming call";
 
 /* The status while the answer is prepared. */
-"callStatusAnswering" = "Answering";
+"callStatusAnswering" = "Connecting…";
 
 /* The status while the connection is being established. */
-"callStatusConnecting" = "Connecting";
+"callStatusConnecting" = "Connecting…";
 
 /* The status of a call with media flowing. */
 "callStatusConnected" = "Connected";
@@ -224,7 +231,7 @@
 "callStatusPoor" = "Connected, media is barely flowing";
 
 /* The status while the call restarts its connection. */
-"callStatusReconnecting" = "Reconnecting";
+"callStatusReconnecting" = "Reconnecting…";
 
 /* The status after the user ended the call. */
 "callEndedLocal" = "Call ended";
@@ -255,6 +262,116 @@
 
 /* The status of a call that ended because its messages could not be sent. */
 "callEndedSignalling" = "Fabric could not reach the server";
+
+/* The word on the call window's red End capsule. */
+"callEnd" = "End";
+
+/* The screen share control while a share runs. */
+"callStopSharing" = "Stop Sharing";
+
+/* The more menu's item that puts the call on hold. */
+"callHoldCall" = "Hold Call";
+
+/* The more menu's item that takes the call off hold. */
+"callResumeCall" = "Resume Call";
+
+/* The call's status while this side holds it, in the call window's status line and held label. */
+"callOnHold" = "On hold";
+
+/* The call's status while the other side holds it. */
+/* @args person:user */
+"callPeerHeld" = "%1$@ put the call on hold";
+
+/* The call window's name capsule while the other side shares its screen. */
+/* @args person:user */
+"callPeerSharing" = "%1$@ is sharing their screen";
+
+/* Accessibility label of the remote picture while the other side's camera is off. */
+/* @args person:user */
+"callPeerCameraOff" = "%1$@'s camera is off";
+
+/* Accessibility label of the remote picture while the other side shares its screen. */
+/* @args person:user */
+"callPeerScreen" = "%1$@'s screen";
+
+/* Accessibility label of the remote picture while the other side's camera is on. */
+/* @args person:user */
+"callPeerCamera" = "%1$@'s camera";
+
+/* The capsule on the self view while this side shares its screen. */
+"callSharingScreen" = "Sharing Screen";
+
+/* Accessibility label of the self view showing this side's camera. */
+"callYourCamera" = "Your camera";
+
+/* Help text of a call control that is disabled while the call is on hold. */
+"callHeldReason" = "The call is on hold";
+
+/* Help text of a call control that is disabled until the call connects. */
+"callAvailableOnConnect" = "Available when the call connects";
+
+/* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
+"callAnotherCallReason" = "You're in another call";
+
+/* Tooltip of the call window's name capsule, which opens the call's conversation. */
+"callShowConversation" = "Show Conversation";
+
+/* Tooltip of the controls that bring the call window back. */
+"callShowCallWindow" = "Show Call Window";
+
+/* The ended call window's button that closes it. */
+"callClose" = "Close";
+
+/* The ended call window's button that calls the person again. */
+"callCallBack" = "Call Back";
+
+/* Title of a call window, for the Window menu, Mission Control and VoiceOver. */
+/* @args person:user */
+"callWindowTitleWith" = "Call with %1$@";
+
+/* The ring mirror's kind line for a video call. */
+"ringVideoCall" = "Video Call";
+
+/* The ring mirror's kind line for a voice call. */
+"ringVoiceCall" = "Voice Call";
+
+/* The ring mirror's kind line for a call placed by sharing a screen. */
+"ringScreenSharing" = "Screen Sharing";
+
+/* The ring mirror's button that answers the call. */
+"ringAccept" = "Accept";
+
+/* VoiceOver's announcement and the group label of the ring mirror for a video call. */
+/* @args person:user */
+"ringVideoCallFrom" = "Video call from %1$@";
+
+/* VoiceOver's announcement and the group label of the ring mirror for a voice call. */
+/* @args person:user */
+"ringVoiceCallFrom" = "Voice call from %1$@";
+
+/* VoiceOver's announcement and the group label of the ring mirror for a call placed by sharing. */
+/* @args person:user */
+"ringScreenSharingFrom" = "Screen sharing from %1$@";
+
+/* The in-call item's label while the call rings for the user; it answers. */
+"inCallJoin" = "Join";
+
+/* The in-call item's label while the call rings for the other person. */
+"inCallCalling" = "Calling…";
+
+/* The in-call item's label from the answer until the call connects. */
+"inCallConnecting" = "Connecting…";
+
+/* The in-call item's label while either side holds the call. */
+"inCallOnHold" = "On Hold";
+
+/* Accessibility label of the in-call item and the call capsule's avatar. */
+/* @args person:user */
+"inCallLabel" = "Call with %1$@";
+
+/* Tooltip of the in-call item while it answers the call. */
+/* @args person:user */
+"inCallAnswerFrom" = "Answer the Call from %1$@";
 
 /* The title of a room's media gallery window. */
 "galleryTitle" = "Media and files";
@@ -601,7 +718,377 @@
 "menuExportLogs" = "Export Logs…";
 
 /* Help menu item that exports the logs with instructions for reporting a problem. */
-"menuReportProblem" = "Report a Problem";
+"menuReportProblem" = "Report a Problem…";
+
+/* File menu item that opens the New Group or Room form. */
+"menuNewGroupOrRoom" = "New Group or Room…";
+
+/* File menu item that opens the form creating a space. */
+"menuCreateSpace" = "Create Space…";
+
+/* File menu item that opens the public room directory. */
+"menuBrowsePublicRooms" = "Browse Public Rooms…";
+
+/* File menu item that prints the shown conversation. */
+"menuPrint" = "Print…";
+
+/* Edit menu item that deletes the selection. */
+"menuDelete" = "Delete";
+
+/* Edit › Find menu item that focuses the sidebar's search field. */
+"menuSearch" = "Search";
+
+/* Edit › Find menu item that searches inside the shown conversation. */
+"menuFindInConversation" = "Find in Conversation";
+
+/* Edit menu item that opens the system's character viewer. */
+"menuEmojiAndSymbols" = "Emoji & Symbols";
+
+/* Format menu item that adds a link to the selected text of the composer. */
+"menuAddLink" = "Add Link…";
+
+/* View menu item that shows or hides the sidebar. */
+"menuShowSidebar" = "Show Sidebar";
+
+/* View menu item that opens the details panel of the shown conversation. */
+"menuShowDetails" = "Show Details";
+
+/* View menu item that closes the details panel. */
+"menuHideDetails" = "Hide Details";
+
+/* View menu item that shows every conversation (the Filter menu's Messages scope). */
+"menuMessagesScope" = "Messages";
+
+/* View menu item that shows only unread conversations. */
+"menuUnreadFilter" = "Unread";
+
+/* View menu item that shows only conversations with one person. */
+"menuPeopleFilter" = "People";
+
+/* View menu item that shows the list of mentions. */
+"menuMentionsFilter" = "Mentions";
+
+/* View menu item that switches the list to compact rows. */
+"menuUseCompactRows" = "Use Compact Rows";
+
+/* View menu item that shows each message's time in the transcript. */
+"menuShowTimes" = "Show Times";
+
+/* View menu item that shows people joining and leaving in the transcript. */
+"menuShowJoinsAndLeaves" = "Show Joins and Leaves";
+
+/* View menu item that puts the window in full screen. */
+"menuEnterFullScreen" = "Enter Full Screen";
+
+/* Title of the Conversation menu. */
+"menuConversation" = "Conversation";
+
+/* Conversation menu item that replies to the selected message. */
+"menuReplyEllipsis" = "Reply…";
+
+/* Conversation menu item that replies to the selected message in its thread. */
+"menuReplyInThreadEllipsis" = "Reply in Thread…";
+
+/* Conversation menu item that opens the tapback picker on the selected message. */
+"menuTapback" = "Tapback…";
+
+/* Conversation menu item that edits the account's last message. */
+"menuEditLastMessage" = "Edit Last Message";
+
+/* Conversation menu item that marks a read conversation as unread. */
+"menuMarkAsUnread" = "Mark as Unread";
+
+/* Conversation menu item that stops alerts for the conversation. */
+"menuHideAlerts" = "Hide Alerts";
+
+/* Conversation menu item that brings back alerts for the conversation. */
+"menuShowAlerts" = "Show Alerts";
+
+/* Conversation menu item that pins the conversation. */
+"menuPin" = "Pin";
+
+/* Conversation menu item that unpins the conversation. */
+"menuUnpin" = "Unpin";
+
+/* Conversation menu item that moves the conversation to Low Priority. */
+"menuMoveToLowPriority" = "Move to Low Priority";
+
+/* Conversation menu item that takes the conversation out of Low Priority. */
+"menuRemoveFromLowPriority" = "Remove from Low Priority";
+
+/* Conversation menu item holding the account's tags. */
+"menuTags" = "Tags";
+
+/* Conversation menu item that copies a link to the conversation. */
+"menuCopyConversationLink" = "Copy Link to Conversation";
+
+/* Conversation menu item and toolbar Call menu item that places a call sharing a screen or window. */
+"menuShareMyScreen" = "Share My Screen…";
+
+/* Conversation menu item that opens the next conversation of the list. */
+"menuNextConversation" = "Next Conversation";
+
+/* Conversation menu item that opens the previous conversation of the list. */
+"menuPreviousConversation" = "Previous Conversation";
+
+/* Conversation menu item that opens the first conversation after the pinned ones. */
+"menuFirstUnpinned" = "First Unpinned";
+
+/* Conversation menu item that asks for a date and shows the conversation there. */
+"menuJumpToDate" = "Jump to Date…";
+
+/* Conversation menu item that verifies the person of the conversation, when no name is known. */
+"menuVerify" = "Verify…";
+
+/* Conversation menu item that leaves the conversation. */
+"menuLeaveConversation" = "Leave Conversation…";
+
+/* Conversation menu item that forgets a conversation the account is no longer in. */
+"menuForgetConversation" = "Forget Conversation…";
+
+/* Conversation menu item that takes a conversation the account was removed from out of the list. */
+"menuRemoveFromList" = "Remove from List…";
+
+/* Window menu item that brings the main window forward. */
+"menuFabricWindow" = "Fabric";
+
+/* Help menu item that shows how to contact the server's support. */
+"menuContactServerSupport" = "Contact Server Support…";
+
+/* Accessibility label of the toolbar's call menu, and its Video Call item. */
+"toolbarVideoCall" = "Video Call";
+
+/* The toolbar Call menu's Voice Call item. */
+"toolbarVoiceCall" = "Voice Call";
+
+/* Title and accessibility label of the toolbar's call item while it joins a call in the shown conversation. */
+"toolbarJoin" = "Join";
+
+/* Accessibility hint of the toolbar's Join item while the call rings for the user. */
+"toolbarJoinAnswersHint" = "Answers the call";
+
+/* Accessibility hint of the toolbar's Join item while the call is under way. */
+"toolbarJoinShowsCallHint" = "Shows the call window";
+
+/* Accessibility label and tooltip of the toolbar's Back button. */
+"toolbarBack" = "Back";
+
+/* Accessibility label and tooltip of the toolbar's Forward button. */
+"toolbarForward" = "Forward";
+
+/* Title of the toolbar's in-call item while a call runs; it brings the call window forward. */
+"toolbarInCall" = "In Call";
+
+/* Accessibility label of the toolbar's search field. */
+"toolbarSearch" = "Search";
+
+/* Placeholder of the toolbar's search field, naming the window's account's server. */
+/* @args server:text */
+"toolbarSearchPlaceholder" = "Search %1$@";
+
+/* Label and tooltip of the rail's Home tab. */
+"railHome" = "Home";
+
+/* Label of the rail's direct messages tab. */
+"railDirectMessages" = "DMs";
+
+/* Label of the rail's Mentions tab. */
+"railMentions" = "Mentions";
+
+/* Accessibility label of the rail, the column of tiles on the window's leading edge. */
+"railNavigation" = "Navigation";
+
+/* Accessibility label and tooltip of the rail's + circle, which opens the create menu. */
+"railCreate" = "Create";
+
+/* The conversation header's Messages tab. */
+"headerTabMessages" = "Messages";
+
+/* The conversation header's Threads tab. */
+"headerTabThreads" = "Threads";
+
+/* The conversation header's Pins tab. */
+"headerTabPins" = "Pins";
+
+/* The conversation header's Files tab. */
+"headerTabFiles" = "Files";
+
+/* Accessibility label of the conversation header. */
+"headerLabel" = "Conversation header";
+
+/* Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot). */
+"sideCardThreads" = "Threads";
+
+/* Title of the right card while it shows a conversation's members. */
+"sideCardMembers" = "Members";
+
+/* Title of the right card while it shows a conversation's details. */
+"sideCardDetails" = "Details";
+
+/* Title of the right card while it shows the results of a search of every conversation. */
+"sideCardSearch" = "Search Results";
+
+/* Title of the right card while it shows a person's profile. */
+"sideCardProfile" = "Profile";
+
+/* Tooltip and accessibility label of the right card's close button (Escape closes the card too). */
+"sideCardClose" = "Close";
+
+/* Tooltip of the conversation header's title button, which opens the conversation's details. */
+"headerDetailsTooltip" = "Conversation Details ⌥⌘I";
+
+/* Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts. */
+"headerAlerts" = "Alerts";
+
+/* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
+"headerFind" = "Find in Conversation ⌥⌘F";
+
+/* Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu. */
+"headerMore" = "More";
+
+/* The header's facepile, read by VoiceOver: the conversation's joined member count. */
+/* @args count:int */
+"headerMemberCount" = "%1$d members";
+
+/* The "Not encrypted" badge after a conversation's name in its header. */
+"headerNotEncrypted" = "Not encrypted";
+
+/* The header menu's first item, which opens the conversation's details (View > Show Details). */
+"headerConversationDetails" = "Conversation Details…";
+
+/* Tooltip of the conversation header's star while the conversation is not a favourite. */
+"headerAddToFavourites" = "Add to Favourites";
+
+/* Tooltip of the conversation header's star while the conversation is a favourite. */
+"headerRemoveFromFavourites" = "Remove from Favourites";
+
+/* Tooltip and accessibility label of the header's call segment, which starts a voice call with the person. */
+/* @args person:user */
+"headerStartVoiceCall" = "Start Voice Call with %1$@";
+
+/* Tooltip and accessibility label of the header's call chevron, which opens Video Call, Voice Call and Share My Screen. */
+"headerCallOptions" = "Call Options";
+
+/* Title of the header's call button while a call in the conversation rings for the user; it answers the call. */
+"headerJoinCall" = "Join";
+
+/* Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window. */
+"headerShowCall" = "Show Call";
+
+/* The header call menu's Video Call item. */
+"headerVideoCall" = "Video Call";
+
+/* The header call menu's Voice Call item. */
+"headerVoiceCall" = "Voice Call";
+
+/* The header's facepile, read by VoiceOver while people wait to join: the joined member count and the requests. */
+/* @args count:int, asked:int */
+"headerMemberCountWithRequests" = "%1$d members, %2$d asked to join";
+
+/* Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation. */
+/* @args conversation:user */
+"toolbarSearchInConversation" = "Search in %1$@";
+
+/* The profile menu's Status item, which opens Settings > Accounts with the status field focused. */
+"profileMenuStatus" = "Status…";
+
+/* The profile menu's checkmark item that shares or hides the user's online presence. */
+"profileMenuShowOnline" = "Show When I'm Online";
+
+/* The profile menu's View Profile item, which shows the user's own profile in the right card. */
+"profileMenuViewProfile" = "View Profile";
+
+/* The profile menu's Sign Out item, which starts signing the account out of this Mac. */
+"profileMenuSignOut" = "Sign Out…";
+
+/* The profile menu's item for a guest account, which starts removing the guest account from this Mac. */
+"profileMenuRemoveGuest" = "Remove Guest Account…";
+
+/* The profile menu's presence line while the user shows as online. */
+"profileMenuOnline" = "Online";
+
+/* The profile menu's presence line while the user does not show as online. */
+"profileMenuOffline" = "Offline";
+
+/* The account menu's subtitle of a guest account: its user ID, then the word Guest. */
+/* @args user:text */
+"accountMenuGuestSubtitle" = "%1$@ · Guest";
+
+/* The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID. */
+"accountMenuGuest" = "Guest";
+
+/* The account menu's Add Account item, which opens Settings > Accounts' add flow. */
+"accountMenuAddAccount" = "Add Account…";
+
+/* The Cancel button of the sheet a room link with action=join shows. */
+"joinLinkCancel" = "Cancel";
+
+/* The default button of the Join sheet. */
+"joinLinkJoin" = "Join";
+
+/* The default button of the Ask to join sheet. */
+"joinLinkAskToJoin" = "Ask to Join";
+
+/* Placeholder of the Ask to join sheet's message field. */
+"joinLinkMessagePlaceholder" = "Add a message (optional)";
+
+/* Title of the Join sheet for a room with no name or address. */
+"joinLinkTitleUnnamed" = "Join this conversation?";
+
+/* Title of the Ask to join sheet for a room with no name or address. */
+"knockLinkTitleUnnamed" = "Ask to join this conversation?";
+
+/* The Ask to join sheet's last line. */
+"knockLinkManagers" = "The people who manage it decide whether to let you in.";
+
+/* The sentence of the explanation sheet a guest account gets for Hide Alerts. */
+"guestAlertsExplanation" = "Guest accounts can't change alerts.";
+
+/* The sentence of the explanation sheet a guest account gets for a link to a room that asks to join. */
+"guestKnockExplanation" = "Guest accounts can't ask to join conversations.";
+
+/* The button that closes a guest's explanation sheet. */
+"guestNotNow" = "Not Now";
+
+/* The button of a guest's explanation sheet that starts creating a full account. */
+"guestCreateAccount" = "Create Account…";
+
+/* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
+/* @args number:int */
+"menuGoToPinned" = "Go to Pinned %1$d";
+
+/* Conversation menu item that verifies the person of the conversation; the argument is their name. */
+/* @args name:user */
+"menuVerifyPerson" = "Verify %1$@…";
+
+/* Title of the Join sheet; the argument is the room's name or address. */
+/* @args room:user */
+"joinLinkTitle" = "Join “%1$@”?";
+
+/* Title of the Ask to join sheet; the argument is the room's name or address. */
+/* @args room:user */
+"knockLinkTitle" = "Ask to join “%1$@”?";
+
+/* The Join and Ask to join sheets' first line; the arguments are the room's address and member count. */
+/* @args address:text, count:int */
+"joinLinkAddressAndCount" = "%1$@ · %2$d people";
+
+/* The Join and Ask to join sheets' first line when the member count is not known; the argument is the room's address. */
+/* @args address:text */
+"joinLinkAddress" = "%1$@";
+
+/* The Join and Ask to join sheets' first line when the room has no address; the argument is its member count. */
+/* @args count:int */
+"joinLinkCount" = "%1$d people";
+
+/* The Join sheet's line with several accounts signed in; the argument is the account's user ID. */
+/* @args user:text */
+"joinLinkJoiningAs" = "You're joining as %1$@.";
+
+/* The Ask to join sheet's line with several accounts signed in; the argument is the account's user ID. */
+/* @args user:text */
+"knockLinkAskingAs" = "You're asking as %1$@.";
+
 
 /* Notice above the composer when a send could not be recorded because the disk is full. */
 "composerSendFailedDiskFull" = "Your message wasn't sent because the disk is full. It's back in the composer.";
@@ -963,6 +1450,109 @@
 /* @args count:int */
 "a11yThreadReplies" = "%1$d replies in thread";
 
+/* The reply context in a rich reply's name row: who the original is from (DESIGN.md C52). */
+/* @args name:user */
+"actionsRepliedTo" = "replied to %1$@";
+
+/* The reply context of a reply to a message from someone the account blocked (DESIGN.md C52). */
+"actionsRepliedToMessage" = "replied to a message";
+
+/* The replies bar's count when a thread has one reply (DESIGN.md C53). */
+"actionsRepliesOne" = "1 reply";
+
+/* The replies bar's count of a thread's replies (DESIGN.md C53). */
+/* @args count:int */
+"actionsReplies" = "%1$d replies";
+
+/* The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53). */
+/* @args count:int */
+"actionsRepliesAtLeast" = "%1$d+ replies";
+
+/* The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53). */
+/* @args day:text, time:text */
+"actionsLastReply" = "Last reply %1$@ at %2$@";
+
+/* The replies bar's trailing words while it is hovered (DESIGN.md C53). */
+"actionsViewThread" = "View thread";
+
+/* The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51). */
+"actionsAddReaction" = "Add Reaction";
+
+/* The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51). */
+"actionsForward" = "Forward";
+
+/* The hover bar's More button, which opens the message menu (DESIGN.md C51). */
+"actionsMoreActions" = "More Actions";
+
+/* The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51). */
+/* @args key:text */
+"actionsReactWith" = "React with %1$@";
+
+/* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
+/* @args action:text, keys:text */
+"actionsTooltipWithKeys" = "%1$@  %2$@";
+
+/* A reply quote whose original is waiting for its keys (DESIGN.md C52). */
+"actionsQuoteWaiting" = "Waiting for this message…";
+
+/* A reply quote whose original is not loaded (DESIGN.md C52). */
+"actionsQuoteNotLoaded" = "Original message not loaded";
+
+/* A reply quote whose original was removed (DESIGN.md C52). */
+"actionsQuoteRemoved" = "Message removed";
+
+/* A reply quote whose original Fabric has no words for (DESIGN.md C52). */
+"actionsQuoteMessage" = "Message";
+
+/* A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52). */
+"actionsQuoteBlocked" = "Message from someone you blocked";
+
+/* The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52). */
+"actionsShowOriginal" = "Show Original";
+
+/* A reply quote whose original came from a device its owner has not verified (DESIGN.md C52). */
+/* @args name:user */
+"actionsQuoteUnverified" = "Sent from a device %1$@ hasn't verified";
+
+/* A reaction pill's tooltip: who reacted with which reaction (DESIGN.md C49). */
+/* @args names:text, reaction:text */
+"actionsReactedWith" = "%1$@ reacted with %2$@";
+
+/* The name a reaction pill's tooltip gives the account itself (DESIGN.md C49). */
+"actionsReactorYou" = "You";
+
+/* A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49). */
+"actionsClickToRemove" = "Click to remove your reaction";
+
+/* The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49). */
+/* @args count:int, reaction:text */
+"actionsPeopleReactedWith" = "%1$d people reacted with %2$@";
+
+/* The thread card's title (DESIGN.md C54). */
+"threadCardTitle" = "Thread";
+
+/* The thread card's close button (DESIGN.md C54). */
+"threadCardClose" = "Close Thread";
+
+/* The thread card's more button, which opens the root's message menu (DESIGN.md C54). */
+"threadCardMore" = "Thread Actions";
+
+/* The thread card composer's placeholder (DESIGN.md C54). */
+"threadCardReplyPlaceholder" = "Reply…";
+
+/* The thread card's VoiceOver landmark label (DESIGN.md C54). */
+/* @args replies:text */
+"threadCardLabel" = "Thread, %1$@";
+
+/* The message menu's item that opens the reaction picker (DESIGN.md C65). */
+"actionsMenuAddReaction" = "Add Reaction…";
+
+/* The message menu's item that edits the account's own message in place (DESIGN.md C65). */
+"actionsMenuEditMessage" = "Edit Message";
+
+/* The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65). */
+"actionsMenuUndoSend" = "Undo Send…";
+
 /* Message action: reply. */
 "actionReply" = "Reply";
 
@@ -1037,9 +1627,6 @@
 
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
-
-/* The spaces rail's first entry, which shows every room. */
-"spacesRailHome" = "Home";
 
 /* Accessibility label of a room's member list. */
 "memberListLabel" = "Members";
@@ -1135,3 +1722,317 @@
 
 /* The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81). */
 "designStoreHeadline" = "Fabric Can't Read This Account";
+
+/* Header of the Dock menu's section of conversations holding a message that was not delivered (DESIGN.md 3.28.2). */
+"dockNotDelivered" = "Not Delivered";
+
+/* Header of the Dock menu's section of conversations with recent mentions (DESIGN.md 3.28.2). */
+"dockMentions" = "Mentions";
+
+/* Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2). */
+"dockShowAllMentions" = "Show All Mentions";
+
+/* What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3). */
+"dockSubmenuAnnouncement" = "menu";
+
+/* What VoiceOver adds after a Dock menu item that cannot be chosen now (DESIGN.md 3.28.3). */
+"dockDimmedAnnouncement" = "dimmed";
+
+/* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
+"detailsSheetLabel" = "Conversation Details";
+
+/* VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2). */
+"detailsSpaceSheetLabel" = "Space Details";
+
+/* Tooltip and accessibility label of the close button of the details sheet and the profile panel. */
+"detailsClose" = "Close";
+
+/* Tooltip and accessibility label of the back button of a page pushed inside the details sheet or the profile panel. */
+"detailsBack" = "Back";
+
+/* The details sheet's About tab. */
+"detailsTabAbout" = "About";
+
+/* The details sheet's Members tab, followed by the member count. */
+"detailsTabMembers" = "Members";
+
+/* The details sheet's Settings tab. */
+"detailsTabSettings" = "Settings";
+
+/* VoiceOver reading of the Members tab while people wait to join: the member count and the requests. */
+/* @args count:int, requests:int */
+"detailsTabMembersRequests" = "Members, %1$d, %2$d asked to join";
+
+/* VoiceOver help of the Settings tab's mark when the room's version should be upgraded. */
+"detailsUpgradeRecommended" = "Upgrade recommended";
+
+/* Tooltip of the details sheet's favourite pill while the conversation is not a favourite. */
+"detailsFavouriteAdd" = "Add to Favourites";
+
+/* Tooltip of the details sheet's favourite pill while the conversation is a favourite. */
+"detailsFavouriteRemove" = "Remove from Favourites";
+
+/* The notification level in effect when the room's default notifies for every message. */
+"detailsLevelEveryMessage" = "Every Message";
+
+/* The notification level in effect when the room's default notifies for mentions and keywords only. */
+"detailsLevelMentions" = "Mentions and Keywords";
+
+/* The notification level in effect while Hide Alerts is chosen. */
+"detailsLevelHidden" = "Alerts Hidden";
+
+/* The notification level menu's default item when the room's default notifies for every message. */
+"detailsUseDefaultEvery" = "Use Default (Every Message)";
+
+/* The notification level menu's default item when the room's default notifies for mentions and keywords. */
+"detailsUseDefaultMentions" = "Use Default (Mentions and Keywords)";
+
+/* Subtitle of the notification level menu's default item. */
+"detailsUseDefaultSubtitle" = "Follows your notification settings";
+
+/* The notification level menu's item that notifies for every message in a mentions-only room. */
+"detailsNotifyEvery" = "Notify for Every Message";
+
+/* Subtitle of Notify for Every Message in the notification level menu. */
+"detailsNotifyEverySubtitle" = "Notify for every new message";
+
+/* The notification level menu's item that hides the conversation's alerts. */
+"detailsHideAlerts" = "Hide Alerts";
+
+/* Subtitle of Hide Alerts when mentions and keywords still notify. */
+"detailsHideAlertsMentionsSubtitle" = "Mentions and keywords still notify";
+
+/* Subtitle of Hide Alerts when nothing from the conversation notifies. */
+"detailsHideAlertsNothingSubtitle" = "Nothing from this conversation notifies";
+
+/* The label of the About tab's Name row. */
+"detailsName" = "Name";
+
+/* The label of the About tab's Topic row. */
+"detailsTopic" = "Topic";
+
+/* The Topic row's placeholder when the conversation has no topic and the user may set one. */
+"detailsAddTopic" = "Add a topic";
+
+/* The label of the About tab's Address row, which shows the canonical alias. */
+"detailsAddress" = "Address";
+
+/* The trailing link of a details row that changes it. */
+"detailsEdit" = "Edit";
+
+/* The Address row's trailing link, which copies the conversation's link. */
+"detailsCopyLink" = "Copy Link";
+
+/* The Encryption row of an encrypted conversation. */
+"detailsEncrypted" = "Encrypted";
+
+/* The Encryption row of a conversation without encryption. */
+"detailsNotEncrypted" = "Not encrypted";
+
+/* The Encryption row's subtitle when the conversation's history is shared with new members. */
+"detailsHistoryShared" = "Earlier messages may be shared with new members";
+
+/* The switch row for the per-conversation read receipt setting. */
+"detailsSendReadReceipts" = "Send Read Receipts";
+
+/* The switch row for showing joins and leaves in the conversation. */
+"detailsShowJoinsAndLeaves" = "Show Joins and Leaves";
+
+/* The About tab's action that reports the conversation to the server's administrators. */
+"detailsReportConversation" = "Report Conversation…";
+
+/* The destructive action that leaves the conversation. */
+"detailsLeave" = "Leave this Conversation";
+
+/* The destructive action that forgets a conversation the user is no longer in. */
+"detailsForget" = "Forget Conversation…";
+
+/* The destructive action that removes a conversation the user is no longer in from the list. */
+"detailsRemoveFromList" = "Remove from List…";
+
+/* The Space kind's static row with the space's joined member count. */
+"detailsMembersRow" = "Members";
+
+/* The Space kind's row that opens the space browser. */
+"detailsBrowseConversations" = "Browse Conversations";
+
+/* The Space kind's action that invites people to the space. */
+"detailsInvitePeople" = "Invite People…";
+
+/* The Space kind's action that adds conversations to the space. */
+"detailsAddConversations" = "Add Conversations…";
+
+/* The Space kind's destructive action that leaves the space. */
+"detailsLeaveSpace" = "Leave Space…";
+
+/* The Members tab's first row, which opens Invite People. */
+"detailsAddPeople" = "Add People";
+
+/* The Members tab's line while the member list is partial. */
+"detailsLoadingAllMembers" = "Loading all members…";
+
+/* The Members tab's group of people who asked to join. */
+"detailsGroupAskedToJoin" = "Asked to Join";
+
+/* The Members tab's group of joined members. */
+"detailsGroupJoined" = "Joined";
+
+/* The Members tab's group of invited people. */
+"detailsGroupInvited" = "Invited";
+
+/* The words after the user's own name in the Members tab. */
+"detailsYou" = "(you)";
+
+/* The role of a room creator in room version 12 or later. */
+"detailsRoleCreator" = "Creator";
+
+/* The role of a member at power 100 or more. */
+"detailsRoleAdmin" = "Admin";
+
+/* The role of a member at power 50 or more. */
+"detailsRoleModerator" = "Moderator";
+
+/* Accessibility label of a member row's ⋯ button, which opens the member menu. */
+/* @args name:user */
+"detailsMemberMore" = "More actions for %1$@";
+
+/* VoiceOver reading of an invited member's row. */
+/* @args name:user */
+"detailsInvitedMember" = "%1$@, invited";
+
+/* The title of the profile panel. */
+"detailsProfile" = "Profile";
+
+/* The caption over the Person kind's card of rows that act on the one-to-one conversation. */
+"detailsThisConversation" = "This Conversation";
+
+/* The Person kind's notification level row. */
+"detailsNotifications" = "Notifications";
+
+/* The Person kind's action that verifies the person. */
+/* @args name:user */
+"detailsVerifyPerson" = "Verify %1$@…";
+
+/* The static row for a verified person. */
+"detailsVerified" = "Verified";
+
+/* The disclosure row that lists the conversations the user shares with the person. */
+"detailsSharedConversations" = "Shared Conversations";
+
+/* The disclosure row that opens Server Administration for the person. */
+"detailsServerAdministration" = "Server Administration";
+
+/* The person page's first button, which opens the one-to-one conversation. */
+"detailsMessage" = "Message";
+
+/* Accessibility label of the person page's Message button. */
+/* @args name:user */
+"detailsMessagePerson" = "Message %1$@";
+
+/* Tooltip and accessibility label of the profile's call button. */
+"detailsCall" = "Call";
+
+/* Tooltip and accessibility label of the profile's overflow button. */
+"detailsMoreActions" = "More";
+
+/* The profile's presence line for someone online. */
+"detailsOnline" = "Online";
+
+/* The profile's presence line for someone away. */
+"detailsAway" = "Away";
+
+/* The profile's Local Time line. */
+/* @args time:text */
+"detailsLocalTime" = "%1$@ local time";
+
+/* Title of the details page that explains a conversation's encryption. */
+"detailsEncryptionPage" = "Encryption";
+
+/* The Encryption page's sentence under the Encrypted row. */
+"detailsEncryptedExplanation" = "Messages in this conversation are end-to-end encrypted.";
+
+/* The Encryption page's sentence when the conversation's history is shared with new members. */
+"detailsSharedHistoryExplanation" = "Messages sent now may be shared with people who join this conversation later, because its history is shared with new members.";
+
+/* The Encryption page's row choosing who receives this conversation's message keys. */
+"detailsSendKeysTo" = "Send message keys to:";
+
+/* The key sharing item that follows the account's choice, naming that choice. */
+/* @args policy:text */
+"detailsKeysUseDefault" = "Use Default (%1$@)";
+
+/* The key sharing item that sends keys to devices their owners verified. */
+"detailsKeysVerifiedDevices" = "Devices Their Owners Verified";
+
+/* The key sharing item that also sends keys to people who have not set up verification. */
+"detailsKeysUnverifiedPeople" = "Also People Who Don't Verify";
+
+/* The key sharing item that sends keys only to people the user verified. */
+"detailsKeysVerifiedPeople" = "Only People I've Verified";
+
+/* What sending keys to devices their owners verified means. */
+"detailsKeysVerifiedDevicesEffect" = "Devices their owners haven't verified can't read your new messages here.";
+
+/* What also sending keys to people who don't verify means. */
+"detailsKeysUnverifiedPeopleEffect" = "People who haven't set up verification can read your new messages on any of their devices.";
+
+/* What sending keys only to verified people means. */
+"detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Caption of Shared Conversations while the list holds only what this Mac knows. */
+"detailsSharedOnThisMac" = "Showing conversations on this Mac.";
+
+/* Caption of Shared Conversations when the server did not answer. */
+"detailsSharedServerFailed" = "Your server didn't list shared conversations; showing the ones on this Mac.";
+
+/* Shared Conversations with nothing shared. */
+"detailsSharedNone" = "You aren't in any conversation with this person.";
+
+/* The action that asks the server for more of a list. */
+"detailsShowMore" = "Show More";
+
+/* The action that asks the server again after it did not answer. */
+"detailsTryAgain" = "Try Again";
+
+/* Title of the space details page that adds the user's conversations to the space. */
+"detailsAddConversationsPage" = "Add Conversations";
+
+/* Add Conversations with nothing left to add. */
+"detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
+
+/* The profile overflow menu item that copies the person's user ID. */
+"detailsCopyUserID" = "Copy User ID";
+
+/* The profile overflow menu item that blocks the person. */
+/* @args name:user */
+"detailsBlockPerson" = "Block %1$@…";
+
+/* The profile overflow menu item that unblocks the person. */
+/* @args name:user */
+"detailsUnblockPerson" = "Unblock %1$@";
+
+/* The profile overflow menu item that reports the person. */
+"detailsReportPerson" = "Report…";
+
+/* The question before blocking a person. */
+/* @args name:user */
+"detailsBlockQuestion" = "Block %1$@?";
+
+/* What blocking a person does. */
+"detailsBlockDetail" = "You won't see their messages or invitations, and they aren't told.";
+
+/* The button that blocks a person. */
+"detailsBlockConfirm" = "Block";
+
+/* The question before forgetting a conversation the user is no longer in. */
+/* @args name:text */
+"detailsForgetQuestion" = "Forget “%1$@”?";
+
+/* What forgetting a conversation does. */
+"detailsForgetDetail" = "Its messages are removed from this Mac and from your account. You can't undo this.";
+
+/* The button that forgets a conversation. */
+"detailsForgetConfirm" = "Forget";
+
+/* The space tile's menu item that opens the space's details. */
+"menuSpaceDetails" = "Space Details…";

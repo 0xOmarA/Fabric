@@ -5,8 +5,8 @@ import FabricStrings
 import FabricUI
 import Testing
 
-/// Panels and sheets shown off screen (ES 1.13, E8; backbone 3.7, CR-W13-41): the quick switcher, the autocomplete
-/// popup and the composer's sheets are recorded and never ordered, while focus and answers take their usual path.
+/// Panels and sheets shown off screen (ES 1.13, E8; backbone 3.7, CR-W13-41): the autocomplete popup and the
+/// composer's sheets are recorded and never ordered, while focus and answers take their usual path.
 @MainActor
 struct SurfacePresentationTests {
     /// A window with a composer stand-in that has focus, never ordered on screen.
@@ -26,32 +26,6 @@ struct SurfacePresentationTests {
             focus.register(composer, as: .mainComposer(ComposerFixture.room), in: window)
             focus.focus(.mainComposer(ComposerFixture.room))
         }
-    }
-
-    /// The quick switcher shown off screen takes focus into its field and is recorded, and its panel is never ordered;
-    /// closing it is recorded and gives focus back.
-    @Test func quickSwitcherShownOffscreenTakesFocusAndIsNeverOrdered() {
-        // Arrange
-        let fixture = PromptWindow()
-        let surfaces = SurfaceRecorder()
-        let switcher = QuickSwitcherController(source: FocusCoordinatorTests.FixedRooms(rooms: []), presentation: .offscreen(surfaces))
-
-        // Act
-        switcher.show(focus: fixture.focus)
-        let recordedShown = surfaces.isVisible(.quickSwitcher)
-        let ordered = switcher.panel.isVisible
-        let editor = switcher.field.currentEditor()
-        let ownerWhileShown = fixture.focus.current
-        switcher.close()
-
-        // Assert
-        #expect(recordedShown)
-        #expect(ordered == false)
-        #expect(editor != nil && switcher.panel.firstResponder === editor)
-        #expect(ownerWhileShown == .quickSwitcher)
-        #expect(surfaces.isVisible(.quickSwitcher) == false)
-        #expect(surfaces.events == [.shown(.quickSwitcher), .hidden(.quickSwitcher)])
-        #expect(fixture.focus.current == .mainComposer(ComposerFixture.room))
     }
 
     /// The autocomplete popup shown off screen is recorded with its suggestions and never ordered; Escape records it

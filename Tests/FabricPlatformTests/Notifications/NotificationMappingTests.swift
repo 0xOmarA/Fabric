@@ -10,8 +10,10 @@ import UserNotifications
 /// fields of a request, the delivered list read back with health tags, the permission states and the decoding of
 /// responses. Nothing here touches the notification center, which needs an application bundle.
 struct NotificationMappingTests {
-    /// Every category has exactly the actions, identifiers, options and placeholder of PN 1.8.6.
-    @Test func categoriesMatchTheTableOfTheDesign() {
+    /// Every category has exactly the actions, identifiers, options and placeholder of DESIGN 3.27.2's HIG table: no
+    /// category adds an Open button (the default click opens), a request without a supported method offers Ignore
+    /// alone, and the agent-access categories have no action.
+    @Test func notificationActionsFollowTheHIGTable() {
         // Arrange
         let vocabulary = CategoryVocabulary.base
 
@@ -27,17 +29,18 @@ struct NotificationMappingTests {
                 "fab1.a.request [] ",
                 "fab1.a.sent [] New activity",
                 "fab1.a.step [] ",
-                "health [open:Open:foreground] ",
+                "health [] ",
                 "invite [accept:Accept:, decline:Decline:destructive] Invitation",
                 "message [reply:Reply:text, markRead:Mark as Read:] Message",
                 "missedCall [callBack:Call Back:foreground] Missed call",
                 "placeholder [markRead:Mark as Read:] Message",
-                "quarantinedActivity [open:Open:foreground] New activity",
-                "responseNotSent [open:Open:foreground] Message not sent",
+                "quarantinedActivity [] New activity",
+                "responseNotSent [] Message not sent",
                 "ring [answer:Answer:foreground, decline:Decline:destructive] Call",
                 "summary [markRead:Mark as Read:] Messages",
                 "unsupportedCall [] Call",
                 "verificationRequest [verify:Verify:foreground, ignore:Ignore:] Verification request",
+                "verificationRequestUnsupported [ignore:Ignore:] Verification request",
             ])
     }
 

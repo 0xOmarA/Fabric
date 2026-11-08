@@ -175,7 +175,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts)
+            timeZone: macZone.parts, appActivity: ActiveApplication())
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -784,6 +784,18 @@ final class AppScene {
         try await apply([delta], in: account)
     }
 
+    /// Stores `room`'s `m.tag` room account data holding exactly `tags`, as a sync's room `account_data` delivers it.
+    func tag(_ room: RoomId, _ tags: [String], in account: AccountKey) async throws {
+        let members = tags.map { #""\#($0)":{}"# }.joined(separator: ",")
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"m.tag","content":{"tags":{\#(members)}}}"#.utf8)).root)
+        let me = Self.me
+        try await writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try RoomAccountDataIngest.apply([event], room: room, account: me, in: &txn)
+            }
+        }
+    }
+
     /// Applies `deltas` in one commit with the room-list projections, each in its room's isolation.
     private func apply(_ deltas: [RoomDelta], in account: AccountKey) async throws {
         let ingest = RoomStateIngest(account: Self.me)
@@ -1021,16 +1033,23 @@ final class AppScene {
                     #"{"event_id":"$\#(local)-avatar","type":"m.room.avatar","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"url":"mxc://fabric.test/\#(avatar)"}}"#,
                     in: room.room))
         }
-        for (index, extra) in room.state.enumerated() {
+        let keyed = room.state.enumerated().filter { !$0.element.stateKey.isEmpty }
+        for (index, extra) in room.state.enumerated() where extra.stateKey.isEmpty {
             state.append(
                 try event(
                     #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"\#(extra.sender.rawValue)","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
                     in: room.room))
         }
-        for (index, user) in ([me, alice] + room.others).enumerated() {
+        for (index, user) in ([me, alice] + room.others).enumerated() where !keyed.contains(where: { $0.element.stateKey == user.rawValue }) {
             state.append(
                 try event(
                     #"{"event_id":"$\#(local)-member\#(index)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#,
+                    in: room.room))
+        }
+        for (index, extra) in keyed {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"\#(extra.stateKey)","sender":"\#(extra.sender.rawValue)","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
                     in: room.room))
         }
         return RoomDelta(
@@ -1246,7 +1265,7 @@ enum SceneSyncHistory: Sendable {
     case gapAbove(String)
 }
 
-/// One further state event of a scene room, with an empty state key.
+/// One further state event of a scene room, with an empty state key unless a test names one (a member's own event).
 struct SceneState: Sendable {
     /// Its event type.
     let type: String
@@ -1254,6 +1273,8 @@ struct SceneState: Sendable {
     let content: String
     /// Its sender: Alice unless a test names another (an upgrade's tombstone or create event from another server).
     var sender: UserId = AppScene.alice
+    /// Its state key: empty, or a member's user ID for a member event that replaces the scene's plain join.
+    var stateKey: String = ""
 }
 
 /// One message a scene places.
