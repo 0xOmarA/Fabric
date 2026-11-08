@@ -122,7 +122,7 @@ package final class RoomListRowView: NSTableRowView {
     package var partFrames: RowPartFrames {
         RowPartFrames(
             glyph: glyph.isHidden ? nil : glyph.frame, avatar: avatar.isHidden ? nil : avatar.frame, name: name.frame, pill: pill?.isHidden == false ? pill?.frame : nil,
-            trailing: trailingViews.map(\.frame), selection: selectionRect)
+            trailing: trailingViews.filter { !$0.isHidden }.map(\.frame), selection: selectionRect)
     }
 
     /// Shows `item` at `density` and `listSize`, its avatar image from `avatars` (its monogram until the image is
@@ -374,7 +374,7 @@ package final class RoomListRowView: NSTableRowView {
     private func layoutCompact() {
         let height = bounds.height
         let column = MetricToken.listGlyphColumn.numbers
-        let columnWidth = column[1] - column[0] + 2
+        let columnWidth = column[1] - column[0]
         let side = avatar.side
         avatar.frame = NSRect(x: column[0] + (columnWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side)
         if let image = glyph.image {
@@ -428,7 +428,7 @@ package final class RoomListRowView: NSTableRowView {
             dot.frame = NSRect(x: x - side, y: (centreY - side / 2).rounded(), width: side, height: side)
             x = dot.frame.minX - FabricMetric[.listTrailingGap]
         }
-        let nameX = density == .compact ? MetricToken.listGlyphColumn.numbers[1] + 10 : 62
+        let nameX = density == .compact ? MetricToken.listGlyphColumn.numbers[1] + 8 : 62
         let kept = TrailingMark.kept(trailing, slotWidth: { marks in CGFloat(marks.count) * 18 }, available: x - nameX)
         for (mark, view) in zip(trailing, trailingViews).reversed() {
             guard kept.contains(mark), let image = view.image else {
@@ -581,7 +581,7 @@ package struct RowPartFrames: Equatable {
     package let name: NSRect
     /// The count pill, when shown.
     package let pill: NSRect?
-    /// The trailing glyphs.
+    /// The trailing glyphs shown.
     package let trailing: [NSRect]
     /// The selection and hover pill.
     package let selection: NSRect

@@ -73,7 +73,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
     /// The row heights by kind: they change only with the density or the list size (3.4.1).
-    private var heights = RowHeightCache()
+    package private(set) var heights = RowHeightCache()
     /// Counts for tests and diagnostics.
     package private(set) var statistics = RoomListViewStatistics()
 
@@ -278,12 +278,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The Filter menu (DESIGN.md 3.5.7): Unread, and Tags › listing the user tags of the listed rooms by display name
     /// with a checkmark on the chosen one, only when there is one.
     package func filterMenu() -> NSMenu {
+        filterMenu(tags: Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+    }
+
+    /// The Filter menu over `tags`, the account's user tags by display name.
+    package func filterMenu(tags: [String]) -> NSMenu {
         let menu = NSMenu()
         let unread = NSMenuItem(title: L10n.menuUnreadFilter(), action: #selector(toggleUnreadFilter(_:)), keyEquivalent: "")
         unread.target = self
         unread.state = filter.unread ? .on : .off
         menu.addItem(unread)
-        let tags = Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         if !tags.isEmpty {
             let item = NSMenuItem(title: L10n.listFilterTags(), action: nil, keyEquivalent: "")
             let submenu = NSMenu()
@@ -590,6 +594,8 @@ nonisolated package enum RowHeightKind: Sendable, Hashable {
 nonisolated package struct RowHeightCache: Sendable {
     /// The heights computed so far.
     private var heights: [Key: CGFloat] = [:]
+    /// How many heights were computed rather than looked up (tests and diagnostics).
+    package private(set) var computed = 0
 
     /// An empty cache.
     package init() {}
@@ -600,6 +606,7 @@ nonisolated package struct RowHeightCache: Sendable {
         if let height = heights[key] {
             return height
         }
+        computed += 1
         let height: CGFloat =
             switch kind {
             case .room: density.rowHeight(listSize)

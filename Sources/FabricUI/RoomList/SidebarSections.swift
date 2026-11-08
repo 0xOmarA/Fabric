@@ -100,6 +100,14 @@ nonisolated package struct SidebarHeader: Sendable, Equatable {
     package let first: Bool
     /// How many conversations it holds, for VoiceOver ("Favourites, 2 conversations, expanded").
     package let count: Int
+
+    /// A header from its parts.
+    package init(section: SidebarSectionID, collapsed: Bool, first: Bool, count: Int) {
+        self.section = section
+        self.collapsed = collapsed
+        self.first = first
+        self.count = count
+    }
 }
 
 /// What the list shows of its rooms: the filter the user chose on top of the scope (DESIGN.md 3.5.7).
