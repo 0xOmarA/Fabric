@@ -1894,8 +1894,8 @@ row (CR17).
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
-| `mentionSelfFill`, `mentionSelfText` | #FBE7A6; text #5A4300 | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #3D2D00 | #F2B634 28%; #FFE6A6 | the mention row | L 7.63 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
-| `mentionOtherFill`, `mentionOtherText` | #E5F0FA; text #0F5C99 | #1D9BD1 16%, renders #1A313D; text #4CB4DE | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.04 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
+| `mentionSelfFill`, `mentionSelfText` | #FDF5DD; text #5A4300 | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #3D2D00 | #F2B634 28%; #FFE6A6 | the mention row | L 8.62 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
+| `mentionOtherFill`, `mentionOtherText` | #E8F5FA; text #0F5C99 | #1D9BD1 16%, renders #1A313D; text #4CB4DE | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.27 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
 | `reactionFill`, `reactionEdge`, `reactionCountOther` | #1D1C1D 5%; no edge; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
 | `ownReactionFill`, `ownReactionEdge`, `reactionCountOwn` | #E3F0FB; 1 pt #1D6FB3; count #135C98 | #0B6A96; 1 pt #1D9BD1; count #DDF4FF | #E3F0FB; 1.5 pt #0B4F84; count #0B4F84 | #0B5C83; 1.5 pt #5CC0E6; count #FFFFFF | card | L 6.02 m, D 5.25 m, L IC 7.35, D IC 7.31; edge on the card L 5.28, D 5.37 m | C49, C50 |
