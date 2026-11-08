@@ -412,7 +412,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
-        present(.directory(model), controller: FormHosting.directory(model))
+        present(.directory(model), controller: FormHosting.directory(model, server: session.surface.account.userId.server.rawValue))
     }
 
     /// Shows `controller` as the window of the form `kind`, replacing the form shown before.

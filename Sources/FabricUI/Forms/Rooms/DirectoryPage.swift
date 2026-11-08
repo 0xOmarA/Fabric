@@ -150,6 +150,7 @@ package final class DirectoryPageController: NSViewController {
         let title = FormKit.label(FormsCopy.browseTitle, font: FabricFont.font(.headerTitle), ink: .nameText)
         let chip = FilterChip(title: FormsCopy.onServer(server))
         chip.menu = serverMenu()
+        chip.isHidden = server.isEmpty
         let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self

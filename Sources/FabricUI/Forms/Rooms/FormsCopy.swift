@@ -167,7 +167,7 @@ nonisolated package enum FormsCopy {
 
     /// The search field's placeholder naming the chosen server.
     package static func searchRooms(on server: String) -> String {
-        "Search rooms on \(server)"
+        server.isEmpty ? "Search rooms" : "Search rooms on \(server)"
     }
 
     /// The empty directory's title.
