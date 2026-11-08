@@ -89,8 +89,7 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
     func perform(in open: OpenWindow) async throws -> WindowGuestEffect {
         switch self {
         case .localSearch:
-            open.window.perform(.searchAllRooms)
-            let pane = try #require(open.window.inspector.shown as? SearchPaneController)
+            let pane = try #require(open.window.search)
             pane.search(for: "message")
             await ServerSearchListingCompositionTests.untilResults(of: pane.model, in: open) { _ in true }
             let events = ServerSearchListingCompositionTests.events(of: pane.model)

@@ -85,7 +85,7 @@ extension MainWindowController {
             server = .localOnly
             reach = .guest
         }
-        let model = SearchModel(session: surface.searches.messageSession(), server: server)
+        let model = SearchModel(session: surface.searches.messageSession(), server: server, census: census)
         let key = surface.key
         let results = SearchResultsViewController(account: key, scheduler: scheduler, describer: describer, census: census) { [weak self] destination in
             self?.openSearchResult(destination)
@@ -227,7 +227,7 @@ extension MainWindowController {
     }
 
     /// Find in Conversation: the field scoped to the shown conversation, focused.
-    func findInConversation() {
+    package func findInConversation() {
         guard let session, let room = session.shownRoom else {
             return
         }

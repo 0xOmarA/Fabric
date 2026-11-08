@@ -35,7 +35,7 @@ package final class SearchModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The query tasks.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The sequence of the newest query started.
     private var newest: UInt64 = 0
     /// What the field shows.
@@ -46,8 +46,9 @@ package final class SearchModel: Observable {
     /// for this model's account until Fabric relaunches (DESIGN.md 3.6.4).
     private var serverUnsupported = false
 
-    /// A search over `session`, searching older history through `server`.
-    package init(session: any SearchQuerying, server: SearchServerSide) {
+    /// A search over `session`, searching older history through `server`, its tasks counted in `census`.
+    package init(session: any SearchQuerying, server: SearchServerSide, census: ResourceCensus = .standalone()) {
+        tasks = ModelTasks(census: census)
         self.session = session
         self.server = server
     }

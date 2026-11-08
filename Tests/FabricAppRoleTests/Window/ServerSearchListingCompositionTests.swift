@@ -156,9 +156,10 @@ struct ServerSearchListingCompositionTests {
         #expect(filter == [rooms[2].rawValue])
     }
 
-    /// A homeserver without `POST /search` (404 `M_UNRECOGNIZED`) ends the server search as unrecognized, not as a
-    /// failure a retry could cure, so the surface can say the server does not search (DESIGN 4.4, W14.4).
-    @Test func serverWithoutSearchEndsTheServerSearchAsUnrecognized() async throws {
+    /// A homeserver without `POST /search` (404 `M_UNRECOGNIZED`) ends the server search as unsupported, not as a
+    /// failure a retry could cure: the results card's server row goes, its footnote says the server does not search, and
+    /// the next query offers no server search (DESIGN.md 3.6.4).
+    @Test func serverThatDoesNotSearchHidesTheRowAndSaysSo() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.sync(
@@ -174,10 +175,20 @@ struct ServerSearchListingCompositionTests {
         model.searchServer()
         await Self.untilResults(of: model, in: open) { $0.server != .searching }
         let progress = Self.results(of: model)?.server
+        let results = try #require(open.window.search?.results)
+        await open.scene.settle { results.content?.server.footnote != nil && results.content?.server.footnote != .searchesHistory(server: "fabric.test") }
+        let server = results.content?.server
+        let words = results.content.flatMap { $0.server.footnote }.map(SearchWords.footnote)
+        await open.scene.settled { open.window.search?.search(for: "note") }
+        await Self.untilResults(of: model, in: open) { $0.query.text.revealForDisplay() == "note" }
+        let next = Self.results(of: model)?.server
         await open.close()
 
         // Assert
-        #expect(progress == .failed(.unrecognized))
+        #expect(progress == .unsupported)
+        #expect(server?.row == nil)
+        #expect(words == "fabric.test doesn't search older messages.")
+        #expect(next == .unsupported)
     }
 
     /// The pane Edit › Search All Rooms shows, its search started for `text`; its model is the one the window composed.
@@ -187,10 +198,9 @@ struct ServerSearchListingCompositionTests {
     /// server-search tasks keep the scene busy until they hand their answer back. Built from the test's own task, they
     /// would run untracked, and the scene could come to rest before the server's page was applied.
     static func searchPane(of open: OpenWindow, for text: String) async throws -> SearchModel {
-        await open.scene.settled { open.window.perform(.searchAllRooms) }
-        let pane = try #require(open.window.inspector.shown as? SearchPaneController)
-        pane.search(for: text)
-        return pane.model
+        let search = try #require(open.window.search)
+        await open.scene.settled { search.search(for: text) }
+        return search.model
     }
 
     /// Returns once `model` shows results that satisfy `done`, settling `open`'s scene (`AppScene.settle(until:)`, woken by
@@ -215,7 +225,7 @@ struct ServerSearchListingCompositionTests {
     /// Whether the server search stopped without listing: never offered, or its page failed.
     static func stopped(_ progress: ServerSearchProgress) -> Bool {
         switch progress {
-        case .notOffered, .failed: true
+        case .notOffered, .failed, .unsupported: true
         case .offered, .searching, .more, .finished: false
         }
     }

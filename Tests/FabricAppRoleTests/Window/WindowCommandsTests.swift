@@ -388,24 +388,25 @@ struct WindowCommandsTests {
         #expect(creation.request.initialState?.map(\.type) == ["m.room.encryption"])
     }
 
-    /// Edit › Search All Rooms shows the search pane in the inspector, and a query lists the one local hit, which stays
-    /// the only one once the composition is at rest.
-    @Test func searchAllRoomsShowsThePaneWhoseQueryListsTheOneLocalHit() async throws {
+    /// A search of the window opens the results card in the split view, before the conversation card, and its query
+    /// lists the one local hit, which stays the only one once the composition is at rest.
+    @Test func searchOpensTheResultsCardWhoseQueryListsTheOneLocalHit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        await open.scene.settled { open.window.perform(.searchAllRooms) }
-        let pane = try #require(open.window.inspector.shown as? SearchPaneController)
+        let pane = try #require(open.window.search)
 
         // Act
-        pane.search(for: "message")
+        await open.scene.settled { pane.search(for: "message") }
         await open.scene.settle { !pane.results.displayed.isEmpty }
         let rest = await open.scene.rest()
         let hits = pane.results.displayed.map(\.hit.event)
-        let content = open.window.inspector.content
+        let items = open.window.split.splitViewItems.map(\.viewController)
         await open.close()
 
         // Assert
-        #expect(content == .search)
+        #expect(items.count == 4)
+        #expect(items[1] === pane.presenter.host)
+        #expect(items[2] === open.window.split.conversationItem.viewController)
         #expect(rest == .resting)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
@@ -547,12 +548,15 @@ struct WindowCommandsTests {
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], first))))
     }
 
-    /// Edit › Search All Rooms shows the search pane in the inspector; a query lists the local hit.
-    @Test func searchAllRoomsListsTheLocalHit() async throws {
+    /// Edit › Search All Rooms focuses the toolbar's field, unscoped, and leaves the inspector alone; a search lists the
+    /// local hit.
+    @Test func searchAllRoomsFocusesTheFieldAndASearchListsTheLocalHit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.window.perform(.searchAllRooms)
-        let pane = open.window.inspector.shown as? SearchPaneController
+        let focused = open.window.window?.firstResponder === open.window.searchField.field
+            || (open.window.window?.firstResponder as? NSTextView)?.delegate === open.window.searchField.field
+        let pane = open.window.search
 
         // Act
         pane?.search(for: "message")
@@ -561,7 +565,8 @@ struct WindowCommandsTests {
         await open.close()
 
         // Assert
-        #expect(open.window.inspector.content == .search)
+        #expect(focused)
+        #expect(open.window.inspector.content == .empty)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
