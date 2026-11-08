@@ -34,11 +34,13 @@ struct ComposerLayoutTests {
     /// Strikethrough and after Bulleted List) 6 pt from their neighbours.
     @MainActor
     @Test func toolsStandWhereSlacksStand() {
+        // Arrange
+        let items = ComposerFormattingRow.items.count
+
         // Act
         let tools = ComposerLayout.toolCells()
         let bar = ComposerLayout.cells(
-            count: ComposerFormattingRow.items.count, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading,
-            ruleGap: ComposerLayout.formattingRuleGap)
+            count: items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading, ruleGap: ComposerLayout.formattingRuleGap)
 
         // Assert
         #expect(tools.cells == [9, 41, 73, 105, 150])

@@ -9918,6 +9918,46 @@ What changed from revision 2:
   retired). Encryption footers use `shield.slash`, never a padlock: a padlock now means a room people must be
   invited to or ask to join [D40].
 
+#### 3.11.0 Slack's box (revision 4, 2026-11-08)
+
+The owner's bar for the composer is Slack's own box, identical but for Liquid Glass. Where 3.11.1 to 3.11.11 give other
+numbers, these win; they were measured from Slack at 1x (`composer/018`, `composer/039`, `composer/022`, the owner's
+`02-dm-composer-dark`) and are pinned by `composerHeightsAreSlacks`, `toolsStandWhereSlacksStand` and
+`composerGeometryMatchesSpec`.
+
+- Box: one glass rectangle, radius 8, with a 1 pt edge drawn inside it (`composerEdge`, `composerEdgeFocused` while the
+  field has the focus). Its sides are in line with the messages' avatars (`TimelineRowMetrics.leadingInset`, 20 pt);
+  its bottom is 20 pt above the card's. Keyboard focus (Tab, F6) adds Slack's ring: a 1 pt `focusRing` line on the edge
+  and a 3 pt halo at 35 percent outside (`keyboardFocusDrawsTheRingAndAClickOnlyTheEdge`).
+- Always two parts: the text over the tool row; the one-row layout of 3.11.4 is retired with its checks
+  (`composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`).
+  Heights: 80 pt with one line and no bar, 118 pt with the formatting bar, plus 22 pt per further line (15/22 text),
+  plus the context bands; capped at 40 percent of the card as before.
+- Top to bottom: the context bands (notice 36 pt or 52 pt, upload 36 pt, reply 48 pt), each Slack's attached band
+  (`composerBand`, none in dark) with a 1 pt `composerEdge` rule under it; the formatting bar (39 pt from the box's top,
+  Slack's 38 pt band, no rule under it); the text, 13 pt from the sides, 9 pt under the box's top or 8 pt under a band,
+  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt.
+- Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
+  4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
+  Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
+  `composerFormatGlyph` with the focus, `composerGlyphIdle` without. Quote and Code Block are Slack's drawn glyphs. In a
+  box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
+- Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
+  apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
+  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent.
+- Send: Slack's send half, 32 x 28 pt, radius 4, 6 pt from the trailing edge, its paper plane pointing right;
+  `primaryGreen` with a white glyph when Return would send, otherwise the glyph in `composerGlyphIdle` on no fill. Fabric
+  schedules nothing, so Slack's chevron is not drawn.
+- Placeholder in `composerPlaceholder` at the text's size: "Message #design-review" for a room anyone can join (the "#"
+  written as Slack writes it), the sidebar's lock against the name for one people must be invited to, the name alone
+  for a person, "(not encrypted)" kept at the end.
+- Hint: Slack's "**Shift + Return** to add a new line" (or "**Shift + Return** to send" while Return breaks the line),
+  under the box at its trailing edge, only while there is text Return would send. The strip is 16 pt from 4 pt under
+  the box to the card's bottom.
+- The thread card's box is the same box with "Reply…"; it follows the last reply while the thread is shorter than the
+  card, as Slack's thread pane does, and rests at the card's foot once the replies fill it
+  (`threadBoxFollowsTheRepliesThenRestsAtTheFoot`).
+
 #### 3.11.1 Placement
 
 - One composer per card: the conversation card's composer (`FocusOwner.mainComposer`) and the thread card's

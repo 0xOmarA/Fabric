@@ -18,9 +18,7 @@ package final class ComposerFormattingPreference {
                 return
             }
             observers = observers.filter { $0.target != nil }
-            for observer in observers {
-                observer.changed()
-            }
+            observers.forEach { $0.changed() }
         }
     }
     /// The surfaces following the choice.

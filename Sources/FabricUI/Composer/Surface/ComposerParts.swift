@@ -177,12 +177,11 @@ package final class ComposerSendButton: NSButton {
     }
 
     /// Slack's send glyph: `paperplane.fill` turned to point right, as a template the button tints.
-    private static let plane: NSImage? = {
-        guard let symbol = FabricSymbol.image(SymbolUse(.paperplaneFill, 16)) else {
-            return nil
-        }
-        let side: CGFloat = 20
-        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+    private static let plane: NSImage? = FabricSymbol.image(SymbolUse(.paperplaneFill, 16)).map(pointingRight)
+
+    /// `symbol` turned an eighth of a turn clockwise in a 20 pt square, so the paper plane points right as Slack's does.
+    nonisolated private static func pointingRight(_ symbol: NSImage) -> NSImage {
+        let image = NSImage(size: CGSize(width: 20, height: 20), flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }
@@ -193,7 +192,7 @@ package final class ComposerSendButton: NSButton {
         }
         image.isTemplate = true
         return image
-    }()
+    }
 
     /// Re-resolves the colours for the appearance.
     override package func viewDidChangeEffectiveAppearance() {

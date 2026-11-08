@@ -290,7 +290,7 @@ enum ComposerFormatGlyph {
     /// A template image drawn by `draw` in a flipped 16 pt canvas.
     private static func template(_ draw: @escaping () -> Void) -> NSImage {
         let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
-            NSColor.black.setStroke()
+            FabricColor.color(.composerGlyph).setStroke()
             draw()
             return true
         }
