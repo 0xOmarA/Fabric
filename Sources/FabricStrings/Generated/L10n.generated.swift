@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "088ecc0689a4fdbd7634c233007a4fa86de833f41c6b356a93bede6af014b51e"
+    package static let baseDigest = "7a5a0f2c0783c8dcab296b1f6252c5a4103f3dcbb67fb19e07f3555120cefee8"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1048,6 +1048,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Button that cancels a composer prompt.
     case composerCancel
+
+    /// Button under a message edited in place that leaves the message as it was.
+    case composerEditCancel
+
+    /// Button under a message edited in place that saves the edit.
+    case composerEditSave
+
+    /// VoiceOver label of the field that edits a message in place.
+    case composerEditLabel
 
     /// Title of the prompt shown when very long text is pasted into the composer.
     case composerSendAsFileTitle
@@ -3694,6 +3703,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerCancel:
             L10nTemplate(segments: [
                 .literal("Cancel"),
+            ])
+        case .composerEditCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .composerEditSave:
+            L10nTemplate(segments: [
+                .literal("Save Changes"),
+            ])
+        case .composerEditLabel:
+            L10nTemplate(segments: [
+                .literal("Edit message"),
             ])
         case .composerSendAsFileTitle:
             L10nTemplate(segments: [
@@ -8314,6 +8335,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerCancel(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerCancel, arguments: [])
+    }
+
+    /// Button under a message edited in place that leaves the message as it was.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditCancel, arguments: [])
+    }
+
+    /// Button under a message edited in place that saves the edit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditSave, arguments: [])
+    }
+
+    /// VoiceOver label of the field that edits a message in place.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditLabel, arguments: [])
     }
 
     /// Title of the prompt shown when very long text is pasted into the composer.

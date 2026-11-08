@@ -18,8 +18,11 @@ extension ComposerController {
         guard case .editing = model.phase, !textView.hasMarkedText() else {
             return
         }
-        let attached = sendAttachments()
         let document = textView.document
+        guard !endUnchangedEdit(document) else {
+            return
+        }
+        let attached = sendAttachments()
         guard !document.blocks.isEmpty else {
             if attached {
                 model.finishAttachmentSend()

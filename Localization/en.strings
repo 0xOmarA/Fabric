@@ -1105,6 +1105,15 @@
 /* Button that cancels a composer prompt. */
 "composerCancel" = "Cancel";
 
+/* Button under a message edited in place that leaves the message as it was. */
+"composerEditCancel" = "Cancel";
+
+/* Button under a message edited in place that saves the edit. */
+"composerEditSave" = "Save Changes";
+
+/* VoiceOver label of the field that edits a message in place. */
+"composerEditLabel" = "Edit message";
+
 /* Title of the prompt shown when very long text is pasted into the composer. */
 "composerSendAsFileTitle" = "This text is too long to paste. Send it as a file?";
 

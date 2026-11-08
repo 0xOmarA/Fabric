@@ -1,0 +1,160 @@
+package import AppKit
+package import FabricCore
+internal import FabricPresentation
+internal import FabricSync
+
+/// A message edited in place (DESIGN.md C61, Slack's `composer/047`): the editor stands in the message's row, over its
+/// name and body, from the top of the avatar to Cancel and Save Changes; the row takes the editor's height and Slack's
+/// faint row tint; the avatar stays in its column. The editor lives in the table, so it scrolls with its row, and it is
+/// placed again each time the table tiles its rows.
+extension TimelineViewController {
+    /// The box's top above the avatar's top, as Slack raises it.
+    static let inlineEditRaise: CGFloat = 2
+    /// The space under Cancel and Save Changes to the row's bottom.
+    static let inlineEditBottom: CGFloat = 10
+
+    /// Shows `editor` in the row of `event`, replacing an editor shown before; whether the row is shown.
+    @discardableResult
+    package func showInlineEditor(_ editor: InlineEditorView, for event: EventId) -> Bool {
+        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+            return false
+        }
+        let cover = InlineEditCover(editor: editor)
+        let item = displayed[index].id
+        let previous = inlineEdit?.item
+        inlineEdit = InlineEditPlacement(item: item, cover: cover)
+        table.inlineEditCover = cover
+        table.onTile = { [weak self] in
+            self?.placeInlineEditor()
+        }
+        hideHoverBar()
+        if let previous, previous != item {
+            remeasure(previous)
+        }
+        inlineEditorHeightChanged()
+        return true
+    }
+
+    /// Takes the editor away; its row takes its message's height again.
+    package func hideInlineEditor() {
+        guard let inlineEdit else {
+            return
+        }
+        self.inlineEdit = nil
+        table.inlineEditCover = nil
+        table.onTile = {}
+        remeasure(inlineEdit.item)
+    }
+
+    /// The editor shown, if any.
+    package var inlineEditor: InlineEditorView? {
+        inlineEdit?.cover.editor
+    }
+
+    /// The editor's height changed (its text took or gave back a line): its row takes the new height.
+    package func inlineEditorHeightChanged() {
+        guard let inlineEdit, let height = inlineEditHeight(of: inlineEdit.item), let index = displayed.firstIndex(where: { $0.id == inlineEdit.item })
+        else {
+            return
+        }
+        heights[inlineEdit.item] = height
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        placeInlineEditor()
+    }
+
+    /// The edited row's height: the editor's, raised to the avatar's top, with Slack's space under the buttons; `nil` for
+    /// every other row.
+    func inlineEditHeight(of item: TimelineRowID) -> CGFloat? {
+        guard let inlineEdit, inlineEdit.item == item else {
+            return nil
+        }
+        let editor = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1))
+        return TimelineRowMetrics.runTop - Self.inlineEditRaise + editor + Self.inlineEditBottom
+    }
+
+    /// Frames the cover over its row and the editor in the row's text column; hides them while the row is not in the
+    /// list (it scrolled out of the loaded window, or another timeline shows).
+    func placeInlineEditor() {
+        guard let inlineEdit else {
+            return
+        }
+        guard let index = displayed.firstIndex(where: { $0.id == inlineEdit.item }) else {
+            inlineEdit.cover.isHidden = true
+            return
+        }
+        let row = table.rect(ofRow: index)
+        inlineEdit.cover.isHidden = false
+        inlineEdit.cover.frame = row
+        let leading = TimelineRowMetrics.textLeading
+        let width = max(min(row.width - leading - TimelineRowMetrics.trailingInset, TimelineRowMetrics.readableMeasure), 1)
+        let height = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1))
+        let top = TimelineRowMetrics.runTop - Self.inlineEditRaise
+        inlineEdit.cover.editor.frame = CGRect(x: leading, y: top, width: width, height: height)
+    }
+
+    /// Measures the row of `item` again at the current width, as it is shown when not edited.
+    private func remeasure(_ item: TimelineRowID) {
+        guard let model, let width = layoutWidth, let index = displayed.firstIndex(where: { $0.id == item }) else {
+            return
+        }
+        heights[item] = height(of: displayed[index], width: width, key: model.key)
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+    }
+}
+
+/// The edited row and the view over it.
+struct InlineEditPlacement {
+    /// The row.
+    let item: TimelineRowID
+    /// The view over it.
+    let cover: InlineEditCover
+}
+
+/// The view over an edited row: Slack's faint tint across the row, opaque from the text column on so the message's own
+/// name and body don't show around the editor, with the editor inside.
+final class InlineEditCover: NSView {
+    /// The editor.
+    let editor: InlineEditorView
+
+    /// A cover holding `editor`.
+    init(editor: InlineEditorView) {
+        self.editor = editor
+        super.init(frame: .zero)
+        addSubview(editor)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Rows count from the top, as the table does.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The card under the text column, then the row tint across the row.
+    override func draw(_ dirtyRect: NSRect) {
+        let column = TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2
+        FabricColor.color(.cardBackground).setFill()
+        CGRect(x: column, y: 0, width: max(bounds.width - column, 0), height: bounds.height).fill()
+        FabricColor.color(.rowHover).setFill()
+        bounds.fill(using: .sourceOver)
+    }
+
+    /// The editor, and nothing behind it takes clicks over the cover.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // `point` is in the table's coordinates, which share the cover's orientation.
+        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        guard bounds.contains(local) else {
+            return nil
+        }
+        return editor.hitTest(local) ?? self
+    }
+
+    /// The editor is the cover's one accessibility child.
+    override func accessibilityChildren() -> [Any]? {
+        [editor]
+    }
+}

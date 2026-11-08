@@ -88,6 +88,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
     /// stay the same (the thread card sizes its list to its rows).
     package var rowHeightsChanged: @MainActor () -> Void = {}
+    /// The message edited in place over its row, if any (DESIGN.md C61).
+    var inlineEdit: InlineEditPlacement?
     /// The height of each shown row.
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.
@@ -394,6 +396,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The height of `item`'s row at `width`.
     func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey) -> CGFloat {
+        if let edited = inlineEditHeight(of: item.id) {
+            return edited
+        }
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
         return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
     }

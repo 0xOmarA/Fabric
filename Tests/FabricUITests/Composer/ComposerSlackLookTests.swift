@@ -6,7 +6,7 @@ import Testing
 
 /// The parts of Slack's message box the layout numbers don't cover (DESIGN.md 3.11.3 to 3.11.8): the keyboard focus
 /// ring, the formatting bar giving way to its More menu in a narrow box, the one formatting choice every box follows,
-/// the placeholder's "#", and the tools while a message is edited.
+/// the placeholder's "#" and the new-line hint.
 @MainActor
 struct ComposerSlackLookTests {
     /// A Tab key press, the keyboard's way into the field.
@@ -197,28 +197,6 @@ struct ComposerSlackLookTests {
         #expect(ComposerPlaceholderTests.plain(texts[0]) == "Message #glass (not encrypted)")
         #expect(texts[1].hasPrefix("Message \u{FFFC}") && texts[1].hasSuffix("design-review") && !texts[1].contains("#"))
         #expect(texts[2] == "Message Ava Chen")
-    }
-
-    /// While a message is edited the tools and Send are disabled and grey to Slack's idle grey; when the edit ends they
-    /// are the tool row's glyph colour again.
-    @Test func editingGreysAndDisablesTheTools() throws {
-        // Arrange
-        let fixture = ComposerControllerFixture()
-        let surface = ComposerSurfaceTests.surface(fixture)
-        let tools = [surface.plusButton, surface.formattingButton, surface.emojiButton, surface.mentionButton, surface.commandsButton]
-        let message = EditableMessage(
-            event: try EventId("$own"), document: RichDocument(blocks: [.paragraph([.text("hi")])]), mentions: DocumentMentions(users: [], room: .absent))
-
-        // Act
-        fixture.controller.beginEdit(of: message)
-        let editing = (tints: tools.map(\.tint), enabled: (tools + [surface.sendButton]).map(\.isEnabled))
-        fixture.controller.composerShouldCancelReplyOrEdit(fixture.controller.textView)
-
-        // Assert
-        #expect(editing.tints == Array(repeating: ColourRole.composerGlyphIdle, count: 5))
-        #expect(editing.enabled == Array(repeating: false, count: 6))
-        #expect(tools.map(\.tint) == Array(repeating: ColourRole.composerGlyph, count: 5))
-        #expect(tools.map(\.isEnabled) == Array(repeating: true, count: 5))
     }
 }
 

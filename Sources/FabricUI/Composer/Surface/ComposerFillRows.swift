@@ -234,7 +234,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             shown = places.cells.firstIndex { $0 + ComposerLayout.cell > limit - ComposerLayout.cell - ComposerLayout.cellGap } ?? cells.count
         }
         shownCount = shown
-        let centre = ComposerLayout.formattingBarHeight / 2 + 0.5
+        let centre = bounds.height / 2 + 0.5
         for (index, cell) in cells.enumerated() {
             cell.isHidden = index >= shown
             cell.frame = CGRect(x: places.cells[index], y: centre - ComposerLayout.cell / 2, width: ComposerLayout.cell, height: ComposerLayout.cell)

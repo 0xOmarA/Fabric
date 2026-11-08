@@ -462,14 +462,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingButton.isUnderlined = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setAccessibilityValue(formattingShown ? "shown" : "hidden")
-        let editing: Bool
-        if case .edit = composer.model.mode { editing = true } else { editing = false }
-        for control in [plusButton, formattingButton, emojiButton, mentionButton, commandsButton, sendButton] as [NSButton] {
-            control.isEnabled = !editing
-        }
-        for tool in [plusButton, formattingButton, emojiButton, mentionButton, commandsButton] {
-            tool.tint = editing ? .composerGlyphIdle : .composerGlyph
-        }
         edge.focused = textFocused
         let setting = composer.textView.returnSetting
         if shownHint?.setting != setting {
@@ -888,18 +880,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         composer?.window?.makeFirstResponder(view)
-        switch ComposerFormattingRow.items[sender.tag] {
-        case .bold: view.toggleComposerBold(sender)
-        case .italic: view.toggleComposerItalic(sender)
-        case .underline: view.toggleComposerUnderline(sender)
-        case .strikethrough: view.toggleComposerStrikethrough(sender)
-        case .link: view.insertComposerLink(sender)
-        case .bulletedList: view.toggleComposerBulletedList(sender)
-        case .numberedList: view.toggleComposerNumberedList(sender)
-        case .quote: view.toggleComposerQuote(sender)
-        case .inlineCode: view.toggleComposerInlineCode(sender)
-        case .codeBlock: view.toggleComposerCodeBlock(sender)
-        }
+        view.applyFormat(ComposerFormattingRow.items[sender.tag], sender: sender)
         refreshFormatting()
     }
 

@@ -48,6 +48,8 @@ package final class ThreadCardController: NSViewController {
     package var newestOwnMessage: (TimelineViewController) -> EditableMessageLookup = { _ in .none }
     /// The relay the timeline sends its actions through.
     private let relay: ThreadActionRelay
+    /// The reply edited in place in the card, if any (DESIGN.md C61).
+    package private(set) var inlineEditor: InlineEditor?
 
     /// A card whose timeline `makeTimeline` builds over the action handler and the typing handler it is given: keys
     /// typed while the card's timeline has focus go to the card's composer, never the conversation's.
@@ -169,8 +171,45 @@ package final class ThreadCardController: NSViewController {
         composerSurface.show(subject: updated.composerSubject)
     }
 
+    /// Edits `message` in place in its row of the card (DESIGN.md C61), with focus in the editor; the card's box keeps
+    /// its draft and stays live. An edit already open ends first, with nothing saved.
+    package func editInPlace(_ message: EditableMessage) {
+        guard let composer else {
+            return
+        }
+        endInlineEdit()
+        let editor = InlineEditor(message: message, from: composer)
+        guard timeline.showInlineEditor(editor.view, for: message.event) else {
+            return
+        }
+        inlineEditor = editor
+        editor.composer.window = hostWindow
+        editor.onEnd = { [weak self, weak editor] in
+            guard let self, let editor, self.inlineEditor === editor else {
+                return
+            }
+            self.endInlineEdit()
+            self.focusComposer()
+        }
+        editor.onHeightChanged = { [weak self] in
+            self?.timeline.inlineEditorHeightChanged()
+            self?.view.needsLayout = true
+        }
+        hostWindow?.makeFirstResponder(editor.composer.textView)
+    }
+
+    /// Takes the edit in place away, if one is open.
+    private func endInlineEdit() {
+        guard inlineEditor != nil else {
+            return
+        }
+        inlineEditor = nil
+        timeline.hideInlineEditor()
+    }
+
     /// Takes the thread away: the timeline lets go of its model and the composer of its view.
     package func clear() {
+        endInlineEdit()
         timeline.threadRoot = nil
         timeline.hide()
         composerSurface.bind(nil)
@@ -211,8 +250,7 @@ package final class ThreadCardController: NSViewController {
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
             }
-            composer.beginEdit(of: EditableMessage(event: event, document: message.document, mentions: message.mentions))
-            focusComposer()
+            editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .delete, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
             fallback?.perform(action, on: item, in: key)
         }
@@ -353,5 +391,10 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
     /// A guest reached for an upload.
     func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
         card?.host?.composer(composer, needsFullAccountFor: action)
+    }
+
+    /// Up in the card's empty box: the reply is edited in place in the card.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        card?.editInPlace(message)
     }
 }

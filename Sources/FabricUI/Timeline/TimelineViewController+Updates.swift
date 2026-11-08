@@ -137,7 +137,7 @@ extension TimelineViewController {
         }
         let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
         var changed = IndexSet()
-        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) {
+        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
             let item = displayed[index]
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 continue

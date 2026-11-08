@@ -14,6 +14,23 @@ package final class TimelineTableView: NSTableView {
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
     /// Whether the table is the window's first responder, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
+    /// A message edited in place, over its row (DESIGN.md C61): drawn above the rows, first to take clicks over its
+    /// frame, and after its row among the accessibility children.
+    package var inlineEditCover: NSView? {
+        didSet {
+            guard inlineEditCover !== oldValue else {
+                return
+            }
+            oldValue?.removeFromSuperview()
+            if let inlineEditCover {
+                inlineEditCover.wantsLayer = true
+                inlineEditCover.layer?.zPosition = 1
+                addSubview(inlineEditCover)
+            }
+        }
+    }
+    /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
+    package var onTile: () -> Void = {}
 
     /// A configured, empty table.
     package init() {
@@ -51,9 +68,31 @@ package final class TimelineTableView: NSTableView {
     }
 
     /// The loaded row views are the table's accessibility children (ES 1.8.9: one element per row, labelled and with
-    /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use.
+    /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use. A
+    /// message edited in place follows them.
     package override func accessibilityChildren() -> [Any]? {
-        loadedRowViews()
+        guard let inlineEditCover, !inlineEditCover.isHidden else {
+            return loadedRowViews()
+        }
+        return loadedRowViews() + [inlineEditCover]
+    }
+
+    /// Places what floats over the rows once they are tiled.
+    package override func tile() {
+        super.tile()
+        onTile()
+    }
+
+    /// A click over a message edited in place reaches the editor before the rows under it.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        if let inlineEditCover, !inlineEditCover.isHidden {
+            // `point` is in the clip view's coordinates, which share the table's orientation.
+            let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+            if inlineEditCover.frame.contains(local), let hit = inlineEditCover.hitTest(local) {
+                return hit
+            }
+        }
+        return super.hitTest(point)
     }
 
     /// The row views AppKit has loaded, in row order.
