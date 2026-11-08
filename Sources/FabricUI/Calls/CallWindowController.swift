@@ -7,8 +7,10 @@ package import FabricCore
 /// view, a transparent titlebar and no visible title, so Slack's aubergine title band runs under the traffic lights as
 /// Slack's huddle window does. Its appearance is `.darkAqua` in both system appearances, so labels and menus take their
 /// dark look over the aubergine. The large window opens at 960 x 600 pt, resizable down to 480 x 300, centred on the
-/// main window's screen; the small window is Slack's mini window, 388 x 270 pt, not resizable, at the top trailing
-/// corner of that screen's visible frame, 16 pt in. The call's media chooses the size until the user switches it with
+/// main window's screen; the small window is Slack's mini window, 388 x 270 pt, its smallest and largest size, at the
+/// top trailing corner of that screen's visible frame, 16 pt in. Both keep the resizable style, so the title bar's zoom
+/// button stays Slack's green in the small window (`huddles/037`) instead of the system's disabled grey; zooming the
+/// small window shows the large one, as its size button does. The call's media chooses the size until the user switches it with
 /// the title's size button. Each size's frame is saved as the user moves or resizes the window and when it closes, and
 /// the next window of that size opens there (`CallWindowPlacement`). Closing the panel only hides it: the session belongs
 /// to the registry, and ending the call is End's request (V4). The controller reports the close to its owner, which
@@ -92,14 +94,13 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         switch wanted {
         case .large:
             framed = .video
-            window.styleMask.insert(.resizable)
             window.contentMinSize = CallWindowLayout.videoMinimum
+            window.contentMaxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         case .small:
             framed = .audio
-        }
-        if framed == .audio {
-            window.styleMask.remove(.resizable)
+            // One size, smallest and largest: the window keeps `.resizable`, so its zoom button stays enabled and green.
             window.contentMinSize = CallWindowLayout.audioSize
+            window.contentMaxSize = CallWindowLayout.audioSize
         }
         framedAs = framed
         let titlebar = window.frame.height - window.contentLayoutRect.height
@@ -146,6 +147,16 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         case .held:
             minimisedChanged(room, false)
         }
+    }
+
+    /// The zoom button of the small window shows the large window, as the title's size button does; the large window
+    /// zooms as any window does.
+    package func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool {
+        guard callViewController.windowSize == .small, callViewController.content.layout != .ended else {
+            return true
+        }
+        callViewController.toggleSize()
+        return false
     }
 
     /// The user minimised the panel: the call goes on and the capsule shows.

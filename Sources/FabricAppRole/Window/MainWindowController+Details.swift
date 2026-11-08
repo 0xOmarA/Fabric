@@ -332,15 +332,23 @@ extension MainWindowController {
         session.shownRoom == room ? menuRules.callItem : .hidden
     }
 
-    /// The window's call facts changed (a call rang, started or ended; the connection or the user's power moved): the
-    /// open profile panel's call split button takes the header's new state.
+    /// The window's call facts changed (a call rang, started or ended; the connection, the user's power or the room's
+    /// members moved): the open profile panel's call split button takes the header's new state. Once a third member has
+    /// joined, the conversation has no sole other person to draw the panel again from, so the panel keeps its person
+    /// and only its call button follows: the in-call state while the call lasts, and no button once it ended (3.25.1).
     func refreshProfileCall() {
-        guard let session, let room = details.room, let panel = details.panel, let facts = details.facts,
-            let peer = Self.directPeer(of: facts), panel.content.call != profileCall(of: room, in: session)
-        else {
+        guard let session, let room = details.room, let panel = details.panel else {
             return
         }
-        panel.show(panelContent(of: peer, in: room, facts: facts, session: session))
+        let call = profileCall(of: room, in: session)
+        guard panel.content.call != call else {
+            return
+        }
+        if let facts = details.facts, let peer = Self.directPeer(of: facts) {
+            panel.show(panelContent(of: peer, in: room, facts: facts, session: session))
+        } else {
+            panel.show(panel.content.with(call: call))
+        }
     }
 
     /// The open details' facts changed (a commit: the favourite, the notification level, the room's power, name or

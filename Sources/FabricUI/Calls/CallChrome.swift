@@ -65,11 +65,11 @@ final class CallBandView: NSView {
     }
 }
 
-/// One [Call control] in Slack's huddle toolbar (DESIGN.md 3.25.4): a filled shape with an 18 pt glyph, the 44 pt
+/// One [Call control] in Slack's huddle toolbar (DESIGN.md 3.25.4): a filled shape with an 18 pt glyph, the 47 pt
 /// rounded square (radius 8) of the large window or the 48 pt circle of the small window. On (the microphone live, the
 /// camera on, a share running) the fill is `callControlOn` under the dark `callControlOnGlyph`; off it is
-/// `callControlOff` under the white slashed glyph. The camera carries a 27 pt chevron segment after a hairline divider,
-/// as Slack's split buttons do, which opens the device menu. Disabled, an on fill is dimmed halfway to `callStage` and an
+/// `callControlOff` under the white slashed glyph. The camera is Slack's 77 pt split: its main segment 42 pt, then a
+/// hairline divider and the chevron segment, which opens the device menu. Disabled, an on fill is dimmed halfway to `callStage` and an
 /// off glyph is `disabledGlyph`, so the row shows what a resume restores. The transparent button over the shape takes the
 /// click, the focus and VoiceOver.
 ///
@@ -80,7 +80,7 @@ final class CallBandView: NSView {
 package final class CallControlCircle: NSView {
     /// The control's outline.
     package enum Shape: Equatable {
-        /// The large window's 44 pt rounded square, radius 8.
+        /// The large window's 47 pt rounded square, radius 8.
         case roundedSquare
         /// The small window's 48 pt circle.
         case circle
@@ -181,9 +181,14 @@ package final class CallControlCircle: NSView {
         nil
     }
 
-    /// The control's width: the shape, and the chevron segment when it shows one.
+    /// Whether the control draws Slack's split: a chevron segment that shows.
+    private var isSplit: Bool {
+        chevron != nil && showsChevron
+    }
+
+    /// The control's width: the shape's side, or Slack's 77 pt split while the chevron segment shows.
     package var width: CGFloat {
-        shape.side + (chevron == nil || !showsChevron ? 0 : CallWindowLayout.chevronSegment)
+        isSplit ? CallWindowLayout.splitControl : shape.side
     }
 
     /// Shows `state`: the fill and the glyph of the state in their colours, and the button's label and enablement.
@@ -204,14 +209,15 @@ package final class CallControlCircle: NSView {
         let side = shape.side
         disc.frame = bounds
         disc.layer?.cornerRadius = shape.radius(side: side)
-        let main = CGRect(x: 0, y: 0, width: side, height: bounds.height)
+        let mainWidth = isSplit ? CallWindowLayout.splitMain : side
+        let main = CGRect(x: 0, y: 0, width: mainWidth, height: bounds.height)
         glyph.frame = main
         button.frame = main
         guard let chevron else {
             return
         }
-        divider.frame = CGRect(x: side, y: 12, width: 1, height: max(0, bounds.height - 24))
-        let segment = CGRect(x: side, y: 0, width: max(0, bounds.width - side), height: bounds.height)
+        divider.frame = CGRect(x: mainWidth, y: 12, width: 1, height: max(0, bounds.height - 24))
+        let segment = CGRect(x: mainWidth + 1, y: 0, width: max(0, bounds.width - mainWidth - 1), height: bounds.height)
         chevronGlyph.frame = segment
         chevron.frame = segment
     }
@@ -456,8 +462,9 @@ package final class CallTitleView: NSView {
 
 /// One participant's tile of the call window's stage, as Slack's huddle tiles (`huddles/013`, `huddles/037`): the
 /// picture (the camera or the shared screen, aspect fill) over the person's avatar, which fills the tile while no
-/// picture shows; a dark name pill at the bottom leading corner of a large tile; Slack's invited badge (a paper plane)
-/// while the peer has not answered.
+/// picture shows; a dark name pill at the bottom leading corner of a large tile; while the call still rings for the
+/// peer, Slack's invited look: a grey veil over the picture or avatar and the lilac paper plane badge flush in the top
+/// leading corner.
 package final class CallParticipantTile: NSView {
     /// Whose tile it is.
     package enum Role: Equatable {
@@ -477,10 +484,20 @@ package final class CallParticipantTile: NSView {
     package let pillWords = NSTextField(labelWithString: "")
     /// The pill's muted microphone glyph.
     private let pillGlyph = NSImageView()
-    /// The invited badge.
-    private let badge = NSView()
-    /// The badge's glyph.
-    private let badgeGlyph = NSImageView()
+    /// The invited badge: Slack's lilac square flush in the tile's top leading corner, only its bottom trailing corner
+    /// rounded (`huddles/037`).
+    package let badge = NSView()
+    /// The badge's paper plane.
+    package let badgeGlyph = NSImageView()
+    /// The grey veil over an invited peer's picture or avatar, under the badge, as Slack dims the tile of a person the
+    /// call still rings for.
+    package let invitedDim = NSView()
+    /// The badge's side (`huddles/037`: 52 px of a 2x capture).
+    package static let badgeSide: CGFloat = 26
+    /// The radius of the badge's bottom trailing corner.
+    package static let badgeRadius: CGFloat = 4
+    /// The paper plane's point size: its ink about 15 pt, as Slack's (`huddles/037`: 16 x 14 pt).
+    package static let badgeGlyphSize: CGFloat = 14.5
     /// The avatar, rebuilt when the tile's side changes.
     private var avatar: AvatarView?
     /// The avatar's content.
@@ -505,14 +522,19 @@ package final class CallParticipantTile: NSView {
         pillGlyph.imageScaling = .scaleNone
         pillGlyph.image = FabricSymbol.image(SymbolUse(.micSlashFill, 12, .medium))
         badge.wantsLayer = true
-        badge.layer?.cornerRadius = 6
+        badge.layer?.cornerRadius = Self.badgeRadius
+        badge.layer?.maskedCorners = [.layerMaxXMinYCorner]
+        badge.isHidden = true
         badgeGlyph.imageScaling = .scaleNone
-        badgeGlyph.image = FabricSymbol.image(SymbolUse(.paperplane, 12, .medium))
+        badgeGlyph.imageAlignment = .alignCenter
+        badgeGlyph.image = FabricSymbol.image(SymbolUse(.paperplane, Self.badgeGlyphSize, .medium))
         badge.addSubview(badgeGlyph)
-        [pill, badge].forEach(addSubview)
+        invitedDim.wantsLayer = true
+        invitedDim.isHidden = true
+        [invitedDim, pill, badge].forEach(addSubview)
         pill.addSubview(pillGlyph)
         pill.addSubview(pillWords)
-        [pillWords, pillGlyph, badge, badgeGlyph].forEach { $0.setAccessibilityElement(false) }
+        [pillWords, pillGlyph, badge, badgeGlyph, invitedDim].forEach { $0.setAccessibilityElement(false) }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         paint()
@@ -529,6 +551,7 @@ package final class CallParticipantTile: NSView {
         self.muted = muted
         pillGlyph.isHidden = !muted
         badge.isHidden = !invited
+        invitedDim.isHidden = !invited
         if self.face != face {
             self.face = face
             avatar?.removeFromSuperview()
@@ -548,7 +571,7 @@ package final class CallParticipantTile: NSView {
             view.removeFromSuperview()
             view.frame = bounds
             view.autoresizingMask = [.width, .height]
-            addSubview(view, positioned: .below, relativeTo: pill)
+            addSubview(view, positioned: .below, relativeTo: invitedDim)
         }
     }
 
@@ -585,7 +608,7 @@ package final class CallParticipantTile: NSView {
             avatar?.removeFromSuperview()
             let made = AvatarView(side: side, surface: .card)
             made.show(face)
-            addSubview(made, positioned: .below, relativeTo: picture ?? pill)
+            addSubview(made, positioned: .below, relativeTo: picture ?? invitedDim)
             avatar = made
         }
         avatar?.frame = CGRect(x: ((bounds.width - side) / 2).rounded(), y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
@@ -606,7 +629,8 @@ package final class CallParticipantTile: NSView {
         pillGlyph.frame = CGRect(x: 12, y: 0, width: 12, height: height)
         let wordsHeight = ceil(pillWords.fittingSize.height)
         pillWords.frame = CGRect(x: 12 + glyphWidth, y: ((height - wordsHeight) / 2).rounded(), width: wordsWidth, height: wordsHeight)
-        badge.frame = CGRect(x: 4, y: bounds.height - 4 - 22, width: 22, height: 22)
+        invitedDim.frame = bounds
+        badge.frame = CGRect(x: 0, y: bounds.height - Self.badgeSide, width: Self.badgeSide, height: Self.badgeSide)
         badgeGlyph.frame = badge.bounds
     }
 
@@ -622,6 +646,7 @@ package final class CallParticipantTile: NSView {
             layer?.backgroundColor = FabricColor.color(.callBandLight).cgColor
             pill.layer?.backgroundColor = FabricColor.color(.callPill).cgColor
             badge.layer?.backgroundColor = FabricColor.color(.callControlOn).cgColor
+            invitedDim.layer?.backgroundColor = FabricColor.color(.callInvitedDim).cgColor
         }
         pillWords.textColor = FabricColor.color(.onPrimary)
         pillGlyph.contentTintColor = FabricColor.color(.onPrimary)

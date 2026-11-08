@@ -200,7 +200,8 @@ struct CallShellCompositionTests {
     /// `phone.fill` while Alice's call rings for the user, and pressing it through the toolbar answers through the
     /// production registry; "Connecting…" until ICE connects; then the duration on the scene's clock, ticking each second
     /// with no new snapshot; a press then, with the call window closed, brings the window back and takes the docked bar
-    /// away; and the item is gone the moment the call ends while the ended window stays.
+    /// away; and the item is gone the moment the call ends while the ended window stays. VoiceOver, walking the window's
+    /// accessibility tree, reads the item labelled "Call with Alice" with the value "Join", then the duration in words.
     @Test func inCallItemFollowsTheCall() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -214,6 +215,7 @@ struct CallShellCompositionTests {
         await open.scene.settle { toolbar.inCallContent?.label == .join && toolbar.currentIdentifiers.contains(MainToolbar.inCall) }
         let item = try #require(toolbar.item(MainToolbar.inCall))
         let join = (title: item.title, symbol: toolbar.inCallContent?.symbol, tip: item.toolTip, label: item.label)
+        let joinSpoken = Self.spokenValue(labelled: join.label, in: open.window.window)
         let look = (style: item.style, tint: item.backgroundTintColor, bordered: item.isBordered)
         let prepared = open.scene.callMedia.engine.prepared.count
         Self.press(item)
@@ -228,6 +230,7 @@ struct CallShellCompositionTests {
         let second = toolbar.item(MainToolbar.inCall)?.title
         await open.scene.time.advance(by: .seconds(4))
         let fiveSeconds = (title: toolbar.item(MainToolbar.inCall)?.title, shown: toolbar.currentIdentifiers.contains(MainToolbar.inCall))
+        let fiveSpoken = Self.spokenValue(labelled: join.label, in: open.window.window)
         calls.coordinator.window(for: room)?.close()
         await open.scene.settle { open.window.shell.dockBar is CallCapsuleView }
         Self.press(try #require(toolbar.item(MainToolbar.inCall)))
@@ -248,6 +251,8 @@ struct CallShellCompositionTests {
         #expect(connecting == "Connecting\u{2026}")
         #expect(second == "0:01")
         #expect(fiveSeconds.title == "0:05" && fiveSeconds.shown)
+        #expect(joinSpoken == "Join")
+        #expect(fiveSpoken == CallDurationText.spoken(.seconds(5), locale: .current) && fiveSpoken != "0:05", "\(String(describing: fiveSpoken))")
         #expect(broughtBack)
         #expect(endedWindow == .ended)
     }
@@ -505,6 +510,34 @@ struct CallShellCompositionTests {
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
         await calls.registry.deliver(.connection(.connected), from: session)
+    }
+
+    /// The value VoiceOver reads for the element labelled `label` in `window`, found by walking the window's
+    /// accessibility tree from the window down, as an assistive app walks it; nil when no element has the label.
+    static func spokenValue(labelled label: String, in window: NSWindow?) -> String? {
+        func walk(_ element: Any) -> String?? {
+            let view = element as? NSView
+            let other = element as? NSAccessibilityElement
+            if (view?.accessibilityLabel() ?? other?.accessibilityLabel()) == label {
+                return .some((view?.accessibilityValue() ?? other?.accessibilityValue()) as? String)
+            }
+            let children = view?.accessibilityChildren() ?? other?.accessibilityChildren() ?? []
+            for child in children {
+                if let found = walk(child) {
+                    return found
+                }
+            }
+            return nil
+        }
+        guard let window else {
+            return nil
+        }
+        for child in window.accessibilityChildren() ?? [] {
+            if let found = walk(child) {
+                return found
+            }
+        }
+        return nil
     }
 
     /// Presses `item` as a click on it does: its action to its target.

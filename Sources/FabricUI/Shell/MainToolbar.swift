@@ -24,6 +24,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package let search = NSSearchToolbarItem(itemIdentifier: MainToolbar.search)
     /// What the in-call item shows (3.25.2), while it shows.
     package private(set) var inCallContent: InCallItemContent?
+    /// The window the toolbar is in, whose title bar holds the view VoiceOver reads for the in-call item.
+    package weak var window: NSWindow?
     /// What the toolbar shows.
     package private(set) var state = ToolbarState.shown(call: .none)
     /// Whether Back and Forward have somewhere to go.
@@ -146,6 +148,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             inCallContent = content
             if let item = item(Self.inCall) {
                 Self.show(content, in: item)
+                speak(content)
             }
         } else {
             inCallContent = nil
@@ -234,6 +237,50 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         item.label = content.accessibilityLabel
         item.toolTip = content.toolTip
         item.isEnabled = content.isEnabled
+    }
+
+    /// Gives VoiceOver the in-call item's value: "Join", "Calling", "Connecting", the duration in words ("12 minutes, 4
+    /// seconds") or "On hold" (3.25.2). The system draws the prominent item in a view of its own and offers no value for
+    /// it, so the value goes on that view: the accessibility element holding the button that sends the item's action
+    /// here, found under the window's accessibility children (the toolbar's view among them). The view exists once the
+    /// window has laid the item out, so a first showing lays the window out now; the view keeps the value while the
+    /// item's title changes each second, and a new view (the item inserted again) is given it by the next showing.
+    /// Setting the value posts no announcement, so the per-second change is never spoken.
+    private func speak(_ content: InCallItemContent) {
+        guard let window else {
+            return
+        }
+        var element = inCallElement(in: window)
+        if element == nil {
+            window.layoutIfNeeded()
+            element = inCallElement(in: window)
+        }
+        element?.setAccessibilityValue(content.accessibilityValue())
+    }
+
+    /// The accessibility element VoiceOver reads for the in-call item in `window`.
+    private func inCallElement(in window: NSWindow) -> NSView? {
+        for case let view as NSView in window.accessibilityChildren() ?? [] {
+            if let found = inCallElement(in: view, nearest: nil) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// The nearest accessibility element at or above the button under `view` whose press reaches `callPressed(_:)`,
+    /// `nearest` being the nearest one above `view`.
+    private func inCallElement(in view: NSView, nearest: NSView?) -> NSView? {
+        let nearest = view.isAccessibilityElement() ? view : nearest
+        if let control = view as? NSControl, control.target === self, control.action == #selector(callPressed(_:)) {
+            return nearest
+        }
+        for sub in view.subviews {
+            if let found = inCallElement(in: sub, nearest: nearest) {
+                return found
+            }
+        }
+        return nil
     }
 
     /// The items the toolbar may hold.

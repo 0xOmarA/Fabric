@@ -14,14 +14,15 @@ nonisolated package enum CallWindowSize: Sendable, Equatable {
 ///
 /// Frames are in the window's content coordinates with the origin at the bottom left, as AppKit lays out an unflipped
 /// view. The large window is Slack's large huddle window measured at its own scale (`huddles/013` is a 1x capture: its
-/// traffic lights are 12 px): a 36 pt title band and a 60 pt control band of 44 pt rounded squares, 12 pt apart and
-/// centred on the window, Leave 16 pt from the trailing edge, and between the bands the stage with equal square tiles
-/// side by side, 18 pt apart, two thirds of the stage high. The small window is Slack's mini window (`huddles/037`, a 2x
+/// traffic lights are 12 px): a 36 pt title band and a 60 pt control band of 47 pt rounded squares, 9 pt apart (a 56 pt
+/// pitch), 4 pt above the window's bottom and centred on the window, the split controls 77 pt wide with their divider
+/// 42 pt in, Leave 16 pt from the trailing edge, and between the bands the stage with equal square tiles side by side,
+/// 18 pt apart, two thirds of the stage high. The small window is Slack's mini window (`huddles/037`, a 2x
 /// capture): the title on a 30 pt band, the stage 2 pt in from the sides with 78 pt tiles 8 pt apart, and a centred row
 /// of 48 pt circles 8 pt apart with Leave, 80 x 45 pt, 14 pt above the bottom.
 ///
 /// ```swift
-/// let layout = CallWindowLayout(size: bounds.size, window: .large, controls: [71, 71, 44, 44], leave: 74, bands: true)
+/// let layout = CallWindowLayout(size: bounds.size, window: .large, controls: [77, 77, 47, 47], leave: 74, bands: true)
 /// leave.frame = layout.leave
 /// ```
 nonisolated package struct CallWindowLayout: Sendable, Equatable {
@@ -37,14 +38,18 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
     package static let smallTitleBand: CGFloat = 30
     /// The large window's control band.
     package static let controlBand: CGFloat = 60
-    /// A large window control's side: Slack's 44 pt rounded square.
-    package static let control: CGFloat = 44
+    /// A large window control's side: Slack's 47 pt rounded square (`huddles/013`: y 846 to 892).
+    package static let control: CGFloat = 47
     /// A large window control's corner radius.
     package static let controlRadius: CGFloat = 8
-    /// The chevron segment of a split control.
-    package static let chevronSegment: CGFloat = 27
-    /// The space between the large window's controls.
-    package static let controlGap: CGFloat = 12
+    /// A split control's width: Slack's microphone and camera splits are 77 pt (`huddles/013`: x 514 to 590).
+    package static let splitControl: CGFloat = 77
+    /// A split control's main segment, before its divider: Slack's divider stands 42 pt in (`huddles/013`: x 556).
+    package static let splitMain: CGFloat = 42
+    /// The space between the large window's controls: Slack's squares stand on a 56 pt pitch.
+    package static let controlGap: CGFloat = 9
+    /// The large window's row above its bottom edge: Slack's squares end 4 pt above the window's foot.
+    package static let rowBottom: CGFloat = 4
     /// The distance of Leave from the large window's trailing edge, and the space kept between the controls and Leave.
     package static let edge: CGFloat = 16
     /// A small window control's side: Slack's 48 pt circle.
@@ -116,7 +121,7 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
             titleBand = bands ? CGRect(x: 0, y: size.height - top, width: size.width, height: top) : .zero
             controlBand = bands ? CGRect(x: 0, y: 0, width: size.width, height: bottom) : .zero
             stage = CGRect(x: 0, y: bottom, width: size.width, height: max(0, size.height - top - bottom))
-            let rowY = ((Self.controlBand - Self.control) / 2).rounded()
+            let rowY = Self.rowBottom
             let total = widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * Self.controlGap
             let leaveX = size.width - Self.edge - leaveWidth
             let start = min(((size.width - total) / 2).rounded(), leaveX - Self.edge - total)

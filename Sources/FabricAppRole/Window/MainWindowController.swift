@@ -258,6 +258,7 @@ package final class MainWindowController: NSWindowController {
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
+        toolbar.window = window
         window.setContentSize(Self.initialSize)
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in

@@ -241,6 +241,20 @@ extension ProfileContent {
         return .hidden
     }
 
+    /// This profile with its call split button in the state `call`: the button replaced, or gone for `.hidden`. A profile
+    /// with no call button gains none, since the membership that withheld it has not changed.
+    package func with(call: CallToolbarItem) -> ProfileContent {
+        let shown: [ProfileButton] = buttons.compactMap { button in
+            guard case .call = button else {
+                return button
+            }
+            return call == .hidden ? nil : .call(call)
+        }
+        return ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: shown, cards: cards)
+    }
+
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         ProfileContent(

@@ -318,11 +318,13 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Call window and docked call bar.
     case paperplane = "paperplane"
     /// 2.8: Call window and docked call bar.
-    case arrowDownRightAndArrowUpLeftSquare = "arrow.down.right.and.arrow.up.left.square"
+    case arrowDownRightAndArrowUpLeftRectangle = "arrow.down.right.and.arrow.up.left.rectangle"
     /// 2.8: Call window and docked call bar.
-    case arrowUpLeftAndArrowDownRightSquare = "arrow.up.left.and.arrow.down.right.square"
+    case arrowUpLeftAndArrowDownRightRectangle = "arrow.up.left.and.arrow.down.right.rectangle"
     /// 2.8: Call window and docked call bar.
     case arrowUpForwardSquare = "arrow.up.forward.square"
+    /// 2.8: Call window and docked call bar.
+    case square = "square"
     /// 2.8: Monogram fallback, a person whose name yields no character (C28).
     case personFill = "person.fill"
 

@@ -19,8 +19,9 @@ import Testing
 struct CallReplicaRenders {
     /// The large window at Slack's large huddle window's own size: `huddles/013` is a 1x capture (its traffic lights are
     /// 12 px across), so the window is 1558 x 897 pt. Its title band is 36 pt and its control band 60 pt, the bands'
-    /// gradients run as Slack's (the control band dark at its leading end, the title band light), the controls are 44 pt
-    /// rounded squares, and the two tiles are equal squares side by side.
+    /// gradients run as Slack's (the control band dark at its leading end, the title band light), the controls are 47 pt
+    /// rounded squares 4 pt above the window's foot (Slack's y 846 to 892 of 897), and the two tiles are equal squares
+    /// side by side.
     @Test func callWindowBesideSlacksHuddleWindow() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls-replica")
@@ -43,26 +44,39 @@ struct CallReplicaRenders {
         // Assert
         #expect(output.sidecar.views.contains { $0.region == .callControls })
         #expect(bands.title.height == 36 && bands.controls.height == 60)
-        #expect(row.dropLast().allSatisfy { $0.frame.height == 44 && $0.frame.minY == 8 })
+        #expect(row.dropLast().allSatisfy { $0.frame.height == 47 && $0.frame.minY == 4 })
         #expect(tiles.count == 2 && tiles.allSatisfy { $0.width == $0.height && $0.width == tiles.first?.width })
         #expect((controlEnds.first??.red ?? 1) < (controlEnds.last??.red ?? 0), "the control band runs dark to light: \(String(describing: controlEnds))")
     }
 
-    /// The small window beside Slack's mini huddle window (`huddles/037`, a 2x capture of a 388 x 270 pt window).
+    /// The small window beside Slack's mini huddle window (`huddles/037`, a 2x capture of a 388 x 270 pt window), in
+    /// 037's own state: the call still rings for the peer, whose tile is veiled under Slack's invited badge
+    /// (`replica-mini-window`). The row of a voice call waits for the answer's facts (3.25.5), so the connected window is
+    /// rendered beside the same capture too, for its full row (`replica-mini-window-connected`).
     @Test func audioWindowBesideSlacksMiniWindow() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls-replica")
-        let facts = CallWindowRenders.facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: CallWindowRenders.offered))
-        let shown = CallWindowRenders.Shown(name: "replica-mini-window", facts: facts)
-        let window = try #require(CallWindowRenders.window(for: shown).window)
+        let ringing = CallWindowRenders.Shown(name: "replica-mini-window", facts: CallWindowRenders.facts(.calling, media: .voice, streams: .none))
+        let connected = CallWindowRenders.Shown(
+            name: "replica-mini-window-connected",
+            facts: CallWindowRenders.facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: CallWindowRenders.offered)))
+        let ringingController = CallWindowRenders.window(for: ringing)
+        let ringingWindow = try #require(ringingController.window)
+        let connectedWindow = try #require(CallWindowRenders.window(for: connected).window)
 
         // Act
-        let output = try Self.render(window, state: shown.name, appearance: .light, into: folder)
-        _ = try CallReplica.sideBySide(output, reference: "huddles/037-mini-window-two-tiles-2024-light.png")
+        var outputs: [RenderOutput] = []
+        for (shown, window) in [(ringing, ringingWindow), (connected, connectedWindow)] {
+            let output = try Self.render(window, state: shown.name, appearance: .light, into: folder)
+            _ = try CallReplica.sideBySide(output, reference: "huddles/037-mini-window-two-tiles-2024-light.png")
+            outputs.append(output)
+        }
+        let invited = ringingController.callViewController.tile(.peer)
 
         // Assert
-        #expect(output.sidecar.views.contains { $0.region == .callAudioControls })
-        #expect(window.contentView?.frame.size == CGSize(width: 388, height: 270))
+        #expect(outputs.allSatisfy { output in output.sidecar.views.contains { $0.region == .callAudioControls } })
+        #expect([ringingWindow, connectedWindow].allSatisfy { $0.contentView?.frame.size == CGSize(width: 388, height: 270) })
+        #expect(invited.map { !$0.badge.isHidden && !$0.invitedDim.isHidden } == true)
     }
 
     /// The ring mirror at the list pane's foot beside Slack's incoming huddle invitation (`huddles/049`, dark).

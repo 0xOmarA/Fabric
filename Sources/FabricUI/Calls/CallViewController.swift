@@ -60,6 +60,16 @@ package final class CallViewController: NSViewController {
     private let titleView = CallTitleView()
     /// The size button at the title band's trailing end.
     package let sizeButton = NSButton(title: "", target: nil, action: nil)
+    /// The size button's side.
+    static let sizeButtonSide: CGFloat = 28
+    /// The size glyph's point size in the large window: its ink 20 pt wide, as Slack's (`huddles/013`: x 1516 to 1535).
+    static let largeSizeGlyph: CGFloat = 17.5
+    /// The size glyph's point size in the small window: its ink 17 pt wide, as Slack's (`huddles/037`: x 697 to 730 px).
+    static let smallSizeGlyph: CGFloat = 14.5
+    /// The size glyph's centre from the large window's trailing edge (`huddles/013`: 32 pt).
+    static let largeSizeCentre: CGFloat = 32
+    /// The size glyph's centre from the small window's trailing edge (`huddles/037`: 31 pt).
+    static let smallSizeCentre: CGFloat = 31
     /// The status pill.
     private let statusPill = CallStatusPill()
     /// The small window's stage: Slack's mini window draws its stage as an inset panel between the title and the row.
@@ -542,8 +552,10 @@ package final class CallViewController: NSViewController {
         titleBand.isHidden = !large || titleView.isHidden
         controlBand.isHidden = !large || !chrome || ended
         sizeButton.isHidden = ended || !chrome
-        let symbol: SymbolName = large ? .arrowDownRightAndArrowUpLeftSquare : .arrowUpLeftAndArrowDownRightSquare
-        sizeButton.image = FabricSymbol.image(SymbolUse(symbol, 15, .regular))
+        // Slack's size glyph is a landscape rectangle, its ink 20 x 17 pt in the large window and 17 x 14.5 pt in the
+        // mini window (`huddles/013`, `huddles/037`).
+        let symbol: SymbolName = large ? .arrowDownRightAndArrowUpLeftRectangle : .arrowUpLeftAndArrowDownRightRectangle
+        sizeButton.image = FabricSymbol.image(SymbolUse(symbol, large ? Self.largeSizeGlyph : Self.smallSizeGlyph, .regular))
         let sizeLabel = large ? CallStrings.showSmallWindow : CallStrings.showLargeWindow
         sizeButton.toolTip = sizeLabel
         sizeButton.setAccessibilityLabel(sizeLabel)
@@ -700,7 +712,10 @@ package final class CallViewController: NSViewController {
         let titleHeight: CGFloat = 22
         titleView.frame = CGRect(
             x: ((size.width - titleWidth) / 2).rounded(), y: (layout.titleCentreY - titleHeight / 2).rounded(), width: titleWidth, height: titleHeight)
-        sizeButton.frame = CGRect(x: size.width - 12 - 24, y: (layout.titleCentreY - 12).rounded(), width: 24, height: 24)
+        let sizeCentre = large ? Self.largeSizeCentre : Self.smallSizeCentre
+        sizeButton.frame = CGRect(
+            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2).rounded(), width: Self.sizeButtonSide,
+            height: Self.sizeButtonSide)
         stageFill.frame = layout.stage
         remoteHolder.frame = layout.stage
         heldDim.frame = layout.stage

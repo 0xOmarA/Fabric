@@ -7,7 +7,7 @@ internal import FabricVoIP
 ///
 /// 244 x 124 pt, radius 8, as Slack's card. One sentence, as Slack's "<name> is inviting you to a huddle": the caller's
 /// 20 pt avatar inline at its start, the name in Bold, "is inviting you to a video call" (a voice call, to see their
-/// screen) in 15 pt, wrapping. Decline and Accept sit right-aligned along the card's bottom, 16 pt in, 8 pt apart:
+/// screen) in 15 pt, wrapping under the first line's text, past the avatar. Decline and Accept sit right-aligned along the card's bottom, 16 pt in, 8 pt apart:
 /// 34 pt rectangles of radius 6, Decline translucent white with white words (Slack's Not Now), Accept white with Slack's
 /// blue words after the headphones glyph (Slack's Join). Accept is the default button. Where the room refuses the user
 /// `m.call.answer` Decline is drawn alone in Accept's place at the trailing end.
@@ -108,7 +108,8 @@ package final class RingMirrorView: NSView {
     }
 
     /// The sentence of `content`: the caller's name in Bold, then the invitation, then " · " and the called account
-    /// when two or more are signed in; the first line indented past the inline avatar.
+    /// when two or more are signed in; every line indented past the inline avatar, so the second line starts under the
+    /// first line's text and not under the avatar, as Slack's invitation hangs its sentence (`huddles/049`, `huddles/050`).
     static func sentence(_ content: RingMirrorContent, name: UserText) -> NSAttributedString {
         let shown = name.revealForDisplay()
         var words = content.kind.sentence(name)
@@ -117,6 +118,7 @@ package final class RingMirrorView: NSView {
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.firstLineHeadIndent = avatarSide + avatarGap
+        paragraph.headIndent = avatarSide + avatarGap
         paragraph.lineBreakMode = .byWordWrapping
         let ink = FabricColor.color(.glassLabel)
         let text = NSMutableAttributedString(string: words, attributes: [.font: CallType.mirrorSentence, .foregroundColor: ink, .paragraphStyle: paragraph])

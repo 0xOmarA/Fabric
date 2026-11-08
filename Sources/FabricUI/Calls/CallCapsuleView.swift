@@ -8,7 +8,8 @@ package import FabricVoIP
 /// A 56 pt bar the width of the window, under the rail, the list pane and the cards, in the list pane's opaque colour
 /// as Slack's bar takes its sidebar's. At its leading end, 16 pt in: Slack's headphones glyph and "Call with Ava Chen"
 /// in 17 pt Bold white. At its trailing end, 16 pt in and 8 pt apart: the microphone (a call need Slack's bar leaves to
-/// its window, drawn as Slack's square buttons), Show Call Window (Slack's pop-out square), and the red Leave.
+/// its window, drawn as Slack's square buttons), Show Call Window (Slack's pop-out: two stacked squares, the front one
+/// holding an arrow), and the red Leave.
 ///
 /// ```swift
 /// let bar = CallCapsuleView(name: name, face: face, microphone: .unmuted, held: false, duration: "1:02") { control in … }
@@ -70,7 +71,7 @@ package final class CallCapsuleView: NSView {
             button.action = action
             button.identifier = NSUserInterfaceItemIdentifier(identifier)
         }
-        showWindowButton.image = FabricSymbol.image(SymbolUse(.arrowUpForwardSquare, 17, .regular))
+        showWindowButton.image = Self.popOutImage()
         showWindowButton.toolTip = CallStrings.showCallWindow
         [glyph, title, muteButton, showWindowButton, endButton].forEach(addSubview)
         show(name: name, face: face, microphone: microphone, held: held, duration: duration)
@@ -80,6 +81,35 @@ package final class CallCapsuleView: NSView {
     /// Views are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The pop-out glyph's point size: its front square's ink 15 pt across, as Slack's (`huddles/038`).
+    static let popOutGlyph: CGFloat = 17.5
+    /// How far the pop-out's back square stands down and leading of its front square.
+    static let popOutOffset: CGFloat = 6
+
+    /// Slack's pop-out (`huddles/038`, Show Call Window): a square holding an arrow up and forward in front of a second
+    /// square behind it, down and leading, the back square's hidden part cut away, its ink 21 pt across. A template, so
+    /// the button's tint colours it.
+    static func popOutImage() -> NSImage? {
+        guard let front = FabricSymbol.image(SymbolUse(.arrowUpForwardSquare, popOutGlyph, .regular)),
+            let back = FabricSymbol.image(SymbolUse(.square, popOutGlyph, .regular))
+        else {
+            return nil
+        }
+        let offset = popOutOffset
+        let size = NSSize(width: front.size.width + offset, height: front.size.height + offset)
+        let image = NSImage(size: size, flipped: false) { _ in
+            back.draw(in: CGRect(origin: .zero, size: back.size))
+            let place = CGRect(x: offset, y: offset, width: front.size.width, height: front.size.height)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(roundedRect: place.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            front.draw(in: place)
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     /// Shows the peer, the microphone's state and whether the call is held.

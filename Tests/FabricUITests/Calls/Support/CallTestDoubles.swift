@@ -332,3 +332,40 @@ extension CallFacts {
             session: session.map(MediaSessionID.init), streams: streams ?? CallMediaFacts(cameraTrack: media == .video))
     }
 }
+
+/// The ink of an image: the size of the box holding its pixels at least a third opaque, drawn at four times its size,
+/// in points; what a glyph measures on screen, where the image's own size adds the symbol's margins.
+@MainActor
+enum GlyphInk {
+    /// The ink of `image`, zero for none.
+    static func size(of image: NSImage?) -> CGSize {
+        guard let image, image.size.width > 0, image.size.height > 0 else {
+            return .zero
+        }
+        let scale: CGFloat = 4
+        let big = NSSize(width: (image.size.width * scale).rounded(.up), height: (image.size.height * scale).rounded(.up))
+        let drawn = NSImage(size: big, flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
+        guard let data = drawn.tiffRepresentation, let rep = NSBitmapImageRep(data: data) else {
+            return .zero
+        }
+        let width = rep.pixelsWide
+        let height = rep.pixelsHigh
+        let perPoint = CGFloat(width) / image.size.width
+        var minX = width, minY = height, maxX = -1, maxY = -1
+        for y in 0..<height {
+            for x in 0..<width where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.33 {
+                minX = min(minX, x)
+                maxX = max(maxX, x)
+                minY = min(minY, y)
+                maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX else {
+            return .zero
+        }
+        return CGSize(width: CGFloat(maxX - minX + 1) / perPoint, height: CGFloat(maxY - minY + 1) / perPoint)
+    }
+}

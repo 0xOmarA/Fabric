@@ -180,6 +180,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case callDockLeave
     /// 2.6.10; used by 3.25 the tiles' name pills and the status pill on the call window's stage
     case callPill
+    /// 2.6.10; used by 3.25 the veil over the tile of a peer the call still rings for (`huddles/037`)
+    case callInvitedDim
     /// 2.6.10; used by 3.25 the ring mirror's Accept label and glyph on its white fill
     case ringAcceptInk
     /// 2.6.10; used by 3.25 call controls that are on: microphone, camera, screen share
@@ -283,6 +285,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .callLeave: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xC0144B), .hex(0xC0144B))
         case .callDockLeave: ColourDefinition(.hex(0xE01E5A), .hex(0xB4143F), .hex(0xC0144B), .hex(0x9E0F36))
         case .callPill: ColourDefinition(.black(0.75), .black(0.75), .black(0.85), .black(0.85))
+        case .callInvitedDim: ColourDefinition(.black(0.5), .black(0.5), .black(0.6), .black(0.6))
         case .ringAcceptInk: ColourDefinition(.hex(0x1264A3), .hex(0x1264A3), .hex(0x0B4F84), .hex(0x0B4F84))
         case .callControlOn: ColourDefinition(.hex(0xF8EBFC), .hex(0xF8EBFC), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .callControlOnGlyph: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x000000), .hex(0x000000))
