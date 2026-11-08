@@ -91,6 +91,26 @@ struct ListsStore: Sendable {
         }
     }
 
+    /// Records an invite to `room` from Bob with the stripped events of `stripped` (JSON texts) after Bob's own invite
+    /// event for the account, as a sync's `rooms.invite` section stores it.
+    @concurrent
+    func invite(_ room: RoomId, stripped: [String]) async throws {
+        let own = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#
+        let events = try ([own] + stripped).map { text in
+            Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(text.utf8)).root)
+        }
+        let delta = RoomDelta(
+            room: room, section: .invite(StrippedRoomState(events: events)), state: .after(StateBlock(events: []), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
     /// Places `messages` at the live ends of their rooms in one live sync commit.
     @discardableResult
     @concurrent

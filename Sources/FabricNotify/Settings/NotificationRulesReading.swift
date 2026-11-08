@@ -122,6 +122,19 @@ package enum NotificationRulesReading {
         NotificationSettingsEditor.roomSetting(of: room, rules: try rules(of: account, in: snapshot))
     }
 
+    /// Which of `rooms` read Hide Alerts on (`RoomNotificationState.alertsHidden`) under `account`'s stored push rules,
+    /// the rules read once for them all: the room list's muted rows (DESIGN.md 3.4.4) in the list's own snapshot.
+    package static func roomsWithAlertsHidden(_ rooms: [RoomId], account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> Set<RoomId>
+    {
+        let rules = try rules(of: account, in: snapshot)
+        return Set(
+            rooms.filter { room in
+                RoomNotificationState(room: room, setting: NotificationSettingsEditor.roomSetting(of: room, rules: rules), defaultLevel: .everyMessage)
+                    .alertsHidden
+            })
+    }
+
     /// The push rules of `account`'s user in `snapshot`.
     static func rules(of account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PushRuleset {
         try snapshot.query(GlobalAccountDataQuery.ofType, "m.push_rules").first

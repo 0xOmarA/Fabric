@@ -136,8 +136,8 @@ package final class AccountSession {
         avatars = RepositoryRoomAvatars(repository: surface.media.repository)
         list = RoomListViewController(
             environment: RoomListEnvironment(
-                scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
-                avatars: avatars, open: { room, origin in opener(room, origin) }))
+                scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
+                listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
@@ -551,12 +551,9 @@ package final class AccountSession {
         services.pane.showStatus(AppCopy.noRoomSelected)
     }
 
-    /// Selects `room`'s row when the list shows it; the selection change finds the room already shown.
+    /// Selects `room`'s row in the list (once it shows it), without opening it again.
     private func selectRow(of room: RoomId) {
-        guard let index = list.displayed.firstIndex(where: { $0.id == room }), list.table.selectedRow != index else {
-            return
-        }
-        list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        list.select(room)
     }
 
     /// Reports the event of an `around` anchor once the timeline shows its row.

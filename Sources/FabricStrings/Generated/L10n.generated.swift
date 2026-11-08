@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "89889d23a9d7f1e38a0c01da4310cc56b328c161808fd02aea1237ea339b931f"
+    package static let baseDigest = "fad0bc17eac5d9c5c7bdf3ba80bbe88148733836edc51d0d6a327177df560259"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1466,6 +1466,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Room list line while the account's rooms are first being loaded.
     case roomListLoading
 
+    /// Room list section of pending invitations and requests to join (DESIGN.md 3.4.3).
+    case listSectionInvitations
+
+    /// Room list section of the conversations carrying the Favourites tag.
+    case listSectionFavourites
+
+    /// Room list section of joined rooms that are not direct conversations and carry no tag.
+    case listSectionRooms
+
+    /// Room list section of direct conversations.
+    case listSectionDirectMessages
+
+    /// Room list section of conversations moved to Low Priority.
+    case listSectionLowPriority
+
+    /// Grey suffix after the name of a conversation the user was removed from.
+    case listRowRemoved
+
+    /// Grey suffix after the name of a conversation the user was banned from.
+    case listRowBanned
+
+    /// Tooltip and label of the list header's Filter button while no filter is on.
+    case listFilter
+
+    /// Tooltip and label of the list header's Filter button while a filter is on, naming it ("Filter: Unread").
+    case listFilterOn
+
+    /// Filter menu submenu listing the account's user tags.
+    case listFilterTags
+
+    /// VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded").
+    case a11yListSectionExpanded
+
+    /// VoiceOver label of a collapsed section header of the room list.
+    case a11yListSectionCollapsed
+
+    /// VoiceOver label of the DMs view's Unread switch.
+    case a11yUnreadOnly
+
+    /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
+    case spaceMenuBrowse
+
+    /// VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu").
+    case a11ySpaceMenu
+
+    /// Part of a room's VoiceOver label: its alerts are hidden.
+    case a11yAlertsHidden
+
+    /// Part of a room's VoiceOver label: a message could not be delivered.
+    case a11yNotDelivered
+
+    /// The list pane's capsule that scrolls to a conversation with an unread mention out of view.
+    case listUnreadMentions
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie below the visible rows.
+    case a11yUnreadMentionsBelow
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
+    case a11yUnreadMentionsAbove
+
     /// List status line while Fabric catches up with what happened while it was away.
     case listCatchingUp
 
@@ -1474,6 +1534,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     case roomPreviewFromUnverifiedDevice
+
+    /// Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you").
+    case roomPreviewInvitation
 
     /// Part of a room's VoiceOver label: how many mentions are unread.
     case a11yMentionCount
@@ -3974,6 +4037,94 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Loading rooms…"),
             ])
+        case .listSectionInvitations:
+            L10nTemplate(segments: [
+                .literal("Invitations"),
+            ])
+        case .listSectionFavourites:
+            L10nTemplate(segments: [
+                .literal("Favourites"),
+            ])
+        case .listSectionRooms:
+            L10nTemplate(segments: [
+                .literal("Rooms"),
+            ])
+        case .listSectionDirectMessages:
+            L10nTemplate(segments: [
+                .literal("Direct Messages"),
+            ])
+        case .listSectionLowPriority:
+            L10nTemplate(segments: [
+                .literal("Low Priority"),
+            ])
+        case .listRowRemoved:
+            L10nTemplate(segments: [
+                .literal("removed"),
+            ])
+        case .listRowBanned:
+            L10nTemplate(segments: [
+                .literal("banned"),
+            ])
+        case .listFilter:
+            L10nTemplate(segments: [
+                .literal("Filter"),
+            ])
+        case .listFilterOn:
+            L10nTemplate(segments: [
+                .literal("Filter: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .listFilterTags:
+            L10nTemplate(segments: [
+                .literal("Tags"),
+            ])
+        case .a11yListSectionExpanded:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" conversations, expanded"),
+            ])
+        case .a11yListSectionCollapsed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" conversations, collapsed"),
+            ])
+        case .a11yUnreadOnly:
+            L10nTemplate(segments: [
+                .literal("Unread only"),
+            ])
+        case .spaceMenuBrowse:
+            L10nTemplate(segments: [
+                .literal("Browse Conversations"),
+            ])
+        case .a11ySpaceMenu:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", space menu"),
+            ])
+        case .a11yAlertsHidden:
+            L10nTemplate(segments: [
+                .literal("alerts hidden"),
+            ])
+        case .a11yNotDelivered:
+            L10nTemplate(segments: [
+                .literal("not delivered"),
+            ])
+        case .listUnreadMentions:
+            L10nTemplate(segments: [
+                .literal("Unread mentions"),
+            ])
+        case .a11yUnreadMentionsBelow:
+            L10nTemplate(segments: [
+                .literal("Unread mentions below"),
+            ])
+        case .a11yUnreadMentionsAbove:
+            L10nTemplate(segments: [
+                .literal("Unread mentions above"),
+            ])
         case .listCatchingUp:
             L10nTemplate(segments: [
                 .literal("Updating…"),
@@ -3986,6 +4137,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message from an unverified device"),
+            ])
+        case .roomPreviewInvitation:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" invited you"),
             ])
         case .a11yMentionCount:
             L10nTemplate(segments: [
@@ -8567,6 +8723,172 @@ package enum L10n {
         resolver.render(.roomListLoading, arguments: [])
     }
 
+    /// Room list section of pending invitations and requests to join (DESIGN.md 3.4.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listSectionInvitations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listSectionInvitations, arguments: [])
+    }
+
+    /// Room list section of the conversations carrying the Favourites tag.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listSectionFavourites(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listSectionFavourites, arguments: [])
+    }
+
+    /// Room list section of joined rooms that are not direct conversations and carry no tag.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listSectionRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listSectionRooms, arguments: [])
+    }
+
+    /// Room list section of direct conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listSectionDirectMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listSectionDirectMessages, arguments: [])
+    }
+
+    /// Room list section of conversations moved to Low Priority.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listSectionLowPriority(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listSectionLowPriority, arguments: [])
+    }
+
+    /// Grey suffix after the name of a conversation the user was removed from.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listRowRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listRowRemoved, arguments: [])
+    }
+
+    /// Grey suffix after the name of a conversation the user was banned from.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listRowBanned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listRowBanned, arguments: [])
+    }
+
+    /// Tooltip and label of the list header's Filter button while no filter is on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilter, arguments: [])
+    }
+
+    /// Tooltip and label of the list header's Filter button while a filter is on, naming it ("Filter: Unread").
+    ///
+    /// - Parameters:
+    ///   - filter: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterOn(filter: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterOn, arguments: [.plain(filter)])
+    }
+
+    /// Filter menu submenu listing the account's user tags.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterTags(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterTags, arguments: [])
+    }
+
+    /// VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded").
+    ///
+    /// - Parameters:
+    ///   - section: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yListSectionExpanded(section: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yListSectionExpanded, arguments: [.plain(section), .integer(count)])
+    }
+
+    /// VoiceOver label of a collapsed section header of the room list.
+    ///
+    /// - Parameters:
+    ///   - section: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yListSectionCollapsed(section: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
+    }
+
+    /// VoiceOver label of the DMs view's Unread switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadOnly, arguments: [])
+    }
+
+    /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceMenuBrowse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceMenuBrowse, arguments: [])
+    }
+
+    /// VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu").
+    ///
+    /// - Parameters:
+    ///   - space: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySpaceMenu(space: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySpaceMenu, arguments: [.plain(space)])
+    }
+
+    /// Part of a room's VoiceOver label: its alerts are hidden.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAlertsHidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAlertsHidden, arguments: [])
+    }
+
+    /// Part of a room's VoiceOver label: a message could not be delivered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yNotDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yNotDelivered, arguments: [])
+    }
+
+    /// The list pane's capsule that scrolls to a conversation with an unread mention out of view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listUnreadMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listUnreadMentions, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie below the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMentionsBelow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMentionsBelow, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMentionsAbove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMentionsAbove, arguments: [])
+    }
+
     /// List status line while Fabric catches up with what happened while it was away.
     ///
     /// - Parameters:
@@ -8590,6 +8912,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewFromUnverifiedDevice(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewFromUnverifiedDevice, arguments: [.user(sender)])
+    }
+
+    /// Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you").
+    ///
+    /// - Parameters:
+    ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewInvitation(inviter: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewInvitation, arguments: [.user(inviter)])
     }
 
     /// Part of a room's VoiceOver label: how many mentions are unread.

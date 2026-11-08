@@ -1591,6 +1591,70 @@
 /* Room list line while the account's rooms are first being loaded. */
 "roomListLoading" = "Loading rooms…";
 
+/* Room list section of pending invitations and requests to join (DESIGN.md 3.4.3). */
+"listSectionInvitations" = "Invitations";
+
+/* Room list section of the conversations carrying the Favourites tag. */
+"listSectionFavourites" = "Favourites";
+
+/* Room list section of joined rooms that are not direct conversations and carry no tag. */
+"listSectionRooms" = "Rooms";
+
+/* Room list section of direct conversations. */
+"listSectionDirectMessages" = "Direct Messages";
+
+/* Room list section of conversations moved to Low Priority. */
+"listSectionLowPriority" = "Low Priority";
+
+/* Grey suffix after the name of a conversation the user was removed from. */
+"listRowRemoved" = "removed";
+
+/* Grey suffix after the name of a conversation the user was banned from. */
+"listRowBanned" = "banned";
+
+/* Tooltip and label of the list header's Filter button while no filter is on. */
+"listFilter" = "Filter";
+
+/* Tooltip and label of the list header's Filter button while a filter is on, naming it ("Filter: Unread"). */
+/* @args filter:text */
+"listFilterOn" = "Filter: %1$@";
+
+/* Filter menu submenu listing the account's user tags. */
+"listFilterTags" = "Tags";
+
+/* VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded"). */
+/* @args section:text, count:int */
+"a11yListSectionExpanded" = "%1$@, %2$d conversations, expanded";
+
+/* VoiceOver label of a collapsed section header of the room list. */
+/* @args section:text, count:int */
+"a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
+
+/* VoiceOver label of the DMs view's Unread switch. */
+"a11yUnreadOnly" = "Unread only";
+
+/* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
+"spaceMenuBrowse" = "Browse Conversations";
+
+/* VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu"). */
+/* @args space:text */
+"a11ySpaceMenu" = "%1$@, space menu";
+
+/* Part of a room's VoiceOver label: its alerts are hidden. */
+"a11yAlertsHidden" = "alerts hidden";
+
+/* Part of a room's VoiceOver label: a message could not be delivered. */
+"a11yNotDelivered" = "not delivered";
+
+/* The list pane's capsule that scrolls to a conversation with an unread mention out of view. */
+"listUnreadMentions" = "Unread mentions";
+
+/* VoiceOver label of the list's capsule while the unread mentions lie below the visible rows. */
+"a11yUnreadMentionsBelow" = "Unread mentions below";
+
+/* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
+"a11yUnreadMentionsAbove" = "Unread mentions above";
+
 /* List status line while Fabric catches up with what happened while it was away. */
 "listCatchingUp" = "Updating…";
 
@@ -1600,6 +1664,10 @@
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
+
+/* Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you"). */
+/* @args inviter:user */
+"roomPreviewInvitation" = "%1$@ invited you";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:text */

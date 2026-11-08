@@ -87,7 +87,7 @@ struct RoomAvatarLifetimeTests {
     static func row(showing item: RoomListItem, avatars: any RoomAvatarImages) -> RoomListRowView {
         autoreleasepool {
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 320, height: 52))
-            row.configure(item, density: .comfortable, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars)
+            row.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars)
             return row
         }
     }
