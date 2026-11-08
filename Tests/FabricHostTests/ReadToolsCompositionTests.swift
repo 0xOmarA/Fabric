@@ -125,11 +125,14 @@ struct ReadToolsCompositionTests {
     }
 
     /// The same gap in an encrypted room, the client's grant including encrypted conversations: a read asks for the
-    /// fill and waits; the user then turns "Include encrypted conversations" off, and the server answers the fill with
-    /// m1, m2 and the start of the room. The read applies the grant as it is after its wait and answers
-    /// `conversation_not_found`, as a new call would (4.6, 4.10; the breach: the read checked the grant only when it
-    /// began, and answered the encrypted room's messages, with the history its fill placed, after the grant hid it).
-    @Test func readMessagesAppliesAGrantNarrowedDuringItsFillWait() async throws {
+    /// fill and waits; the user then turns "Include encrypted conversations" off, and the wait ends either way: the
+    /// server answers the fill with m1, m2 and the start of the room, or the read's 4 seconds pass with the fill still
+    /// held. The read applies the grant as it is after its wait and answers `conversation_not_found`, as a new call would
+    /// (4.6, 4.10; the breach: the read checked the grant only when it began, and answered the encrypted room's
+    /// messages, with the history its fill placed or with the page read before the wait and `older: loading`, after the
+    /// grant hid it).
+    @Test(arguments: [FillWaitEnd.fillAnswered, .waitRanOut])
+    func readMessagesAppliesAGrantNarrowedDuringItsFillWait(end: FillWaitEnd) async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-narrowed")
         let serving = try await world.serve()
@@ -153,9 +156,14 @@ struct ReadToolsCompositionTests {
             "setAgentGrantOptions",
             ["client": .string(CompositionWorld.client), "account": .string(world.account.rawValue), "options": ["encrypted": "excluded"]])
         try await world.settle()
-        let older: JSONValue = ["chunk": [ReadToolsSyncs.paged("$m2", at: 2), ReadToolsSyncs.paged("$m1", at: 1)], "start": "p-gap"]
-        world.host.server.enqueue(.response(.json(status: 200, older)), for: ReadToolsSyncs.history)
-        world.host.server.release(ReadToolsSyncs.history)
+        switch end {
+        case .fillAnswered:
+            let older: JSONValue = ["chunk": [ReadToolsSyncs.paged("$m2", at: 2), ReadToolsSyncs.paged("$m1", at: 1)], "start": "p-gap"]
+            world.host.server.enqueue(.response(.json(status: 200, older)), for: ReadToolsSyncs.history)
+            world.host.server.release(ReadToolsSyncs.history)
+        case .waitRanOut:
+            await world.manual.advance(by: .seconds(4))
+        }
         try await world.settle()
         let answer = answered.withLock { $0 }?[member: "result"] ?? .null
         await connection.connection.close(.clientExited)
@@ -167,6 +175,18 @@ struct ReadToolsCompositionTests {
         #expect(beforeTheNarrowing == nil)
         #expect(ReadToolsSyncs.errorCode(answer) == "conversation_not_found")
         #expect(ReadToolsSyncs.ids(answer[member: "structuredContent"][member: "messages"]).isEmpty)
+    }
+
+    /// How a read's history-fill wait ends: the server answers the held fill, or the read's 4 seconds pass with the
+    /// fill still held.
+    enum FillWaitEnd: String, Sendable, CustomTestStringConvertible {
+        /// The server answers the fill with m1, m2 and the start of the room.
+        case fillAnswered
+        /// The injected clock passes the read's 4-second wait; the fill stays held.
+        case waitRanOut
+
+        /// The case's name.
+        var testDescription: String { rawValue }
     }
 
     /// Calls `read_messages` for the latest page of `!room` as request `id` in a tracked task, settles the host, notes
