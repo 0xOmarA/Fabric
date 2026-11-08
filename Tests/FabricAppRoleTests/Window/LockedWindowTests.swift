@@ -100,6 +100,68 @@ struct LockedWindowTests {
         #expect(content == .empty)
     }
 
+    /// A lock that arrives with the details sheet open closes it, and a lock that arrives with a thread open in the right
+    /// card lets go of the thread: its header leaves the slot and its timeline and composer let go of it (DESIGN.md
+    /// 3.20.6).
+    @Test func lockClosesTheDetailsAndReleasesTheThread() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        let window = open.window
+        let process = try #require(open.composition.process)
+        let key = open.account.key
+        try await open.show(open.rooms[1])
+        await open.scene.settle { window.headerFacts != nil }
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let detailsBefore = window.details.form
+
+        // Act
+        process.restrictions.apply(.restricted(key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let detailsLocked = window.details.form
+        let sheetAttached = window.window?.attachedSheet != nil
+        process.restrictions.apply(.lifted(key))
+        await open.scene.settle { window.lockedSlots.state == .active }
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let threadBefore = ThreadCardCompositionTests.cardIsOpen(open)
+        process.restrictions.apply(.restricted(key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let threadReleased = ThreadCardCompositionTests.cardIsGone(open)
+        let content = window.inspector.content
+        await open.close()
+
+        // Assert
+        #expect(detailsBefore == .sheet)
+        #expect(detailsLocked == DetailsForm.none)
+        #expect(!sheetAttached)
+        #expect(threadBefore)
+        #expect(threadReleased)
+        #expect(content == .empty)
+    }
+
+    /// While the account is locked, opening a thread (as the replies bar, Reply in Thread or a thread link asks once a
+    /// read ends) opens nothing: no thread card, no right card, no thread kept alive (DESIGN.md 3.20.6).
+    @Test func lockedWindowOpensNoThread() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        let window = open.window
+        let process = try #require(open.composition.process)
+        try await open.showRoomWithRows(open.rooms[0])
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+
+        // Act
+        window.openThread(ThreadCardCompositionTests.root, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
+        await open.commandsSettled()
+        let gone = ThreadCardCompositionTests.cardIsGone(open)
+        let content = window.inspector.content
+        await open.close()
+
+        // Assert
+        #expect(gone)
+        #expect(content == .empty)
+    }
+
     /// A lock the board reports while the session shows another state over it (a soft logout, which outranks a
     /// restriction in the session's presentation, so neither the session's state nor the card changes) still shows the
     /// locked views: the window follows the restriction board itself.
