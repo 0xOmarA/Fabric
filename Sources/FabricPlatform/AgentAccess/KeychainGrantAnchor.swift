@@ -7,9 +7,9 @@ package import FabricRuntime
 /// grant rows the MACs of its grant set as last written (`current`) and as being written (`next`).
 ///
 /// This is the item's reader, which the agent's `AgentAccessGrants` holds: it can only read. The app writes the item
-/// through `AccessGrantWriter` with `KeychainGrantAnchorWriter` (stage, rows, promote), a separate type that lint AA-L6
-/// refuses in every file the agent role builds from. The value is not secret (MACs under keys derived from each
-/// account's sealing key), but EI's backend carries every item value as `SecretBytes`, so this file is on
+/// through `AccessGrantWriter` with `KeychainGrantAnchorWriter` (stage, rows, promote), a separate type that lint L36
+/// (AA-L6) refuses in every file the agent role builds from. The value is not secret (MACs under keys derived from
+/// each account's sealing key), but EI's backend carries every item value as `SecretBytes`, so this file is on
 /// `scripts/reveal-allowlist.txt` for the one read of the value. Production passes EI's system backend; tests pass the
 /// memory Keychain, so no test touches the login Keychain.
 ///
