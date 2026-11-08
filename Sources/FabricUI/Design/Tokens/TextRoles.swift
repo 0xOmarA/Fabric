@@ -106,6 +106,10 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case introBody
     /// introEncryption ("Messages here are …"): 13 regular, one line (3.14).
     case introEncryption
+    /// introPersonTitle (a direct conversation intro's name): 18 bold, one line ([C39]; [SM67]; Slack's DM intro, `owner/02`).
+    case introPersonTitle
+    /// introButton (the direct conversation intro's View Profile): 15 bold, one line ([C39]; [SM67]).
+    case introButton
     /// headerTitle (conversation and right-card titles): 18 black, one line ([C35]; [SM22]).
     case headerTitle
     /// headerTopic: 14 regular, one line ([C35]; [SM23]).
@@ -352,6 +356,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introTitle: TextStyle(21, .black, lines: .atMost(2), lineHeight: .exact(28))
         case .introBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(19))
         case .introEncryption: TextStyle(13, .regular, lines: .atMost(1))
+        case .introPersonTitle: TextStyle(18, .bold, lines: .atMost(1))
+        case .introButton: TextStyle(15, .bold, lines: .atMost(1))
         case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
         case .headerTopic: TextStyle(14, .regular, lines: .atMost(1))
         case .headerSubtitle: TextStyle(12.5, .regular, lines: .atMost(1))
@@ -504,6 +510,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introTitle: .role(.fixed(.nameText))
         case .introBody: .role(.fixed(.metaText))
         case .introEncryption: .role(.fixed(.metaText))
+        case .introPersonTitle: .role(.fixed(.bodyText))
+        case .introButton: .role(.fixed(.nameText))
         case .headerTitle: .role(.fixed(.nameText))
         case .headerTopic: .role(.fixed(.metaText))
         case .headerSubtitle: .role(.fixed(.metaText))

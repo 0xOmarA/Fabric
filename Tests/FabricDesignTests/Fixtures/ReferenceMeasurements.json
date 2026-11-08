@@ -1241,6 +1241,31 @@
      "slackMax": 10
     }
    ]
+  },
+  {
+   "id": "SM67",
+   "file": "owner/02",
+   "region": "the direct conversation intro",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "introPersonTitle",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 18,
+     "slackMin": 18,
+     "slackMax": 18
+    },
+    {
+     "kind": "fontSize",
+     "name": "introButton",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 15,
+     "slackMin": 15,
+     "slackMax": 15
+    }
+   ]
   }
  ],
  "colours": [
