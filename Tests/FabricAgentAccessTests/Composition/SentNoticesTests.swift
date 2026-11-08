@@ -14,7 +14,8 @@ import Testing
 /// on the injected clock; a send still running waits for the next change, a failed one and a silent grant post nothing,
 /// and an account no longer granted drops its pending sends. A send nothing names stays while its submission runs, also
 /// when the submission returns while that read is suspended, and is dropped once it returned. `SendNoticingOperations`
-/// registers an agent's message sends before submitting them and marks them submitted after, and nothing else.
+/// registers an agent's message sends (a direct chat's creation with its first message among them) before submitting
+/// them and marks them submitted after, and nothing else.
 struct SentNoticesTests {
     /// The account.
     private static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -45,17 +46,17 @@ struct SentNoticesTests {
         await time.settle()
 
         // Act
-        await sent.registered(first, client: Self.client, room: Self.design, on: Self.account)
+        await sent.registered(first, client: Self.client, on: Self.account)
         sends.set(first, .sent(Self.designRoom), on: Self.account)
         await time.settle()
-        await sent.registered(second, client: Self.client, room: Self.design, on: Self.account)
-        await sent.registered(other, client: Self.client, room: Self.ops, on: Self.account)
+        await sent.registered(second, client: Self.client, on: Self.account)
+        await sent.registered(other, client: Self.client, on: Self.account)
         await time.advance(by: .seconds(599))
         sends.set(second, .sent(Self.designRoom), on: Self.account)
         sends.set(other, .sent(Self.opsRoom), on: Self.account)
         await time.settle()
         await time.advance(by: .seconds(1))
-        await sent.registered(later, client: Self.client, room: Self.design, on: Self.account)
+        await sent.registered(later, client: Self.client, on: Self.account)
         sends.set(later, .sent(Self.designRoom), on: Self.account)
         await time.settle()
         let left = await sent.pendingCount(on: Self.account)
@@ -85,8 +86,8 @@ struct SentNoticesTests {
         await time.settle()
 
         // Act
-        await sent.registered(running, client: Self.client, room: Self.design, on: Self.account)
-        await sent.registered(failing, client: Self.client, room: Self.ops, on: Self.account)
+        await sent.registered(running, client: Self.client, on: Self.account)
+        await sent.registered(failing, client: Self.client, on: Self.account)
         sends.set(running, .pending, on: Self.account)
         sends.set(failing, .ended, on: Self.account)
         await time.settle()
@@ -122,14 +123,14 @@ struct SentNoticesTests {
         await time.settle()
 
         // Act
-        await sent.registered(early, client: Self.client, room: Self.design, on: Self.account)
+        await sent.registered(early, client: Self.client, on: Self.account)
         sends.set(early, .unknown, on: Self.account)
         await time.settle()
         let pendingBeforeTheInbox = await sent.pendingCount(on: Self.account)
         await sent.submitted(early, on: Self.account)
         sends.set(early, .sent(Self.designRoom), on: Self.account)
         await time.settle()
-        await sent.registered(gone, client: Self.client, room: Self.ops, on: Self.account)
+        await sent.registered(gone, client: Self.client, on: Self.account)
         await sent.submitted(gone, on: Self.account)
         sends.set(gone, .unknown, on: Self.account)
         await time.settle()
@@ -161,7 +162,7 @@ struct SentNoticesTests {
         await time.settle()
 
         // Act
-        await sent.registered(command, client: Self.client, room: Self.design, on: Self.account)
+        await sent.registered(command, client: Self.client, on: Self.account)
         sends.set(command, .unknown, on: Self.account)
         await reads.untilHeld(atLeast: 1)
         await sent.submitted(command, on: Self.account)
@@ -198,10 +199,10 @@ struct SentNoticesTests {
         await time.settle()
 
         // Act
-        await sent.registered(quiet, client: Self.client, room: Self.design, on: Self.account)
+        await sent.registered(quiet, client: Self.client, on: Self.account)
         sends.set(quiet, .sent(Self.designRoom), on: Self.account)
         await time.settle()
-        await sent.registered(dropped, client: Self.client, room: Self.design, on: Self.account)
+        await sent.registered(dropped, client: Self.client, on: Self.account)
         await sent.follow([])
         let pendingAfterUngrant = await sent.pendingCount(on: Self.account)
         await sent.stop()
@@ -213,7 +214,8 @@ struct SentNoticesTests {
     }
 
     /// The gateway's command side registers an agent's message send before submitting it and withdraws it when the
-    /// submission fails; a reaction, a user's message and another kind are not registered.
+    /// submission fails: a message event, and a direct chat created with its first message (`message_person` to someone
+    /// new); a reaction, a user's message, a direct chat opened with no message and another kind are not registered.
     @Test func noticingOperationsRegisterOnlyAgentMessageSends() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -231,10 +233,14 @@ struct SentNoticesTests {
         let users = try Self.send("m.room.message", origin: .ui)
         let membership = try Command(MembershipCommand(room: Self.design, action: .leave), lane: .serial(.room(Self.design)), origin: origin)
         let refused = try Self.send("m.room.message", origin: origin)
+        let carol = try UserId("@carol:example.org")
+        let created = try Command(
+            OpenDMCommand(user: carol, firstMessage: FirstMessage(content: ["msgtype": "m.text", "body": "Hello carol"])), lane: .independent, origin: origin)
+        let opened = try Command(OpenDMCommand(user: carol), lane: .independent, origin: origin)
 
         // Act
         let account = try await source.operations(for: Self.account)
-        for command in [message, reaction, users, membership] {
+        for command in [message, reaction, users, membership, created, opened] {
             _ = try await account.submit(command)
         }
         let registered = await sent.pendingCount(on: Self.account)
@@ -243,8 +249,8 @@ struct SentNoticesTests {
         let registeredOnFailure = await sent.pendingCount(on: other)
 
         // Assert
-        #expect(registered == 1)
-        #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id])
+        #expect(registered == 2)
+        #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id, created.id, opened.id])
         #expect(registeredOnFailure == 0)
     }
 

@@ -34,7 +34,10 @@ package enum AgentCommands {
     static let finalStateColumn = SealedColumn(module: WorkModule.id, table: "agent_command", column: "final_state")
 
     /// Keeps `payload` and `origin`, those of agent-access command `id` of `kind`, and trims to the newest `retained`.
-    static func record(
+    /// Besides the importer, a kind that queues a dependent send for an agent's command inside the store records it here
+    /// under the send's own ID (a direct chat's first message, `sync.openDM` version 2), so how that send ended is kept
+    /// once the engine deletes its row, as for any agent command.
+    package static func record(
         _ id: CommandID, kind: InboxCommandKind, payload: JSONValue, origin: CommandOrigin, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let sealed = try txn.seal(payload.encoded(), column: payloadColumn, rowKey: id.bytes)

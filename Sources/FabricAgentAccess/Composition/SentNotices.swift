@@ -57,9 +57,10 @@ package actor SentNotices {
         self.notices = notices
     }
 
-    /// Registers a send about to be submitted: `command` of `client` on `account`, in `room`.
-    package func registered(_ command: CommandID, client: ClientKey, room: RoomId, on account: AccountKey) {
-        pending[account, default: [:]][command] = PendingSend(client: client, room: room, phase: .submitting)
+    /// Registers a send about to be submitted: `command` of `client` on `account`. Its conversation is the one its
+    /// reading names once it was sent, so a direct chat created with its first message is noticed in the chat it made.
+    package func registered(_ command: CommandID, client: ClientKey, on account: AccountKey) {
+        pending[account, default: [:]][command] = PendingSend(client: client, phase: .submitting)
     }
 
     /// Marks a registered send whose submission returned: the inbox or the store names it from now on, so a later read
@@ -68,7 +69,7 @@ package actor SentNotices {
         guard let send = pending[account]?[command] else {
             return
         }
-        pending[account]?[command] = PendingSend(client: send.client, room: send.room, phase: .submitted)
+        pending[account]?[command] = PendingSend(client: send.client, phase: .submitted)
     }
 
     /// Forgets a send whose submission failed.
@@ -141,7 +142,7 @@ package actor SentNotices {
         guard case .notify(let name) = await choices.choice(of: send.client, on: account) else {
             return
         }
-        let conversation = SentConversation(account: account, client: send.client, room: send.room)
+        let conversation = SentConversation(account: account, client: send.client, room: room.nid)
         let now = clock.now
         if let last = lastPosted[conversation], now < last.advanced(by: Self.coalescing) {
             return
@@ -156,8 +157,6 @@ package actor SentNotices {
 private struct PendingSend: Sendable {
     /// The client whose call sent it.
     let client: ClientKey
-    /// The conversation.
-    let room: RoomId
     /// Whether its submission returned.
     let phase: SubmissionPhase
 }
@@ -176,8 +175,8 @@ private struct SentConversation: Sendable, Hashable {
     let account: AccountKey
     /// The client.
     let client: ClientKey
-    /// The conversation.
-    let room: RoomId
+    /// The conversation, by its nid in the account's store.
+    let room: RoomNid
 }
 
 /// What committed data says about one registered send (agent access 4.2).
@@ -252,8 +251,9 @@ package struct GrantSendNoticeChoices: SendNoticeChoices {
 }
 
 /// The command side the gateway submits through, registering every agent message send with `SentNotices` before it
-/// is submitted (agent access 4.2): a `sync.sendRoomEvent` command of agent-access origin whose event is a message
-/// (`m.room.message`, `m.sticker`).
+/// is submitted (agent access 4.2): a command of agent-access origin that sends a message, a `sync.sendRoomEvent` whose
+/// event is one (`m.room.message`, `m.sticker`) or a `sync.openDM` that creates a chat with its first message
+/// (`message_person` to someone new, the riskiest send of all), which is noticed once that message reached the server.
 package struct SendNoticingOperations: OperationsSource {
     /// The production command side.
     private let base: any OperationsSource
@@ -287,10 +287,10 @@ private struct SendNoticingAccount: AccountOperations {
     /// Registers `command` when it is an agent's message send, then submits it and marks it submitted; a failed
     /// submission withdraws it.
     func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
-        guard let send = Self.messageSend(command) else {
+        guard let client = Self.messageSender(command) else {
             return try await base.submit(command)
         }
-        await sends.registered(command.id, client: send.client, room: send.room, on: account)
+        await sends.registered(command.id, client: client, on: account)
         let receipt: CommandReceipt
         do {
             receipt = try await base.submit(command)
@@ -317,24 +317,26 @@ private struct SendNoticingAccount: AccountOperations {
         base.changes()
     }
 
-    /// The client and room of `command` when it is an agent's message send.
-    private static func messageSend(_ command: Command) -> MessageSend? {
-        guard command.kind == SendRoomEventCommand.kind, case .agentAccess(let origin) = command.origin,
-            let document = try? JSONDocument.parse(command.payload.encoded()), let payload = try? SendRoomEventCommand(json: document.root),
-            messageTypes.contains(payload.eventType.rawValue)
-        else {
+    /// The client whose call made `command` when it is an agent's message send: a message event, or a direct chat
+    /// created with its first message.
+    private static func messageSender(_ command: Command) -> ClientKey? {
+        guard case .agentAccess(let origin) = command.origin, let document = try? JSONDocument.parse(command.payload.encoded()) else {
             return nil
         }
-        return MessageSend(client: origin.client, room: payload.room)
+        switch command.kind {
+        case SendRoomEventCommand.kind:
+            guard let payload = try? SendRoomEventCommand(json: document.root), messageTypes.contains(payload.eventType.rawValue) else {
+                return nil
+            }
+        case OpenDMCommand.kind:
+            guard let payload = try? OpenDMCommand(json: document.root), payload.firstMessage != nil else {
+                return nil
+            }
+        default:
+            return nil
+        }
+        return origin.client
     }
-}
-
-/// An agent's message send: the client and the conversation.
-private struct MessageSend: Sendable {
-    /// The client.
-    let client: ClientKey
-    /// The conversation.
-    let room: RoomId
 }
 
 extension ProcessOperationsSource: SendStatusSource {
@@ -351,10 +353,27 @@ extension ProcessOperationsSource: SendStatusSource {
         case .failed, .cancelled:
             return .ended
         case .succeeded(let success):
-            guard let room = try? RoomEventSuccess(json: JSONDocument.parse(success.value.encoded()).root) else {
+            guard let room = Self.sentRoom(of: success) else {
                 return .ended
             }
-            return try await sentRoom(room.room, on: account)
+            return try await sentRoom(room, on: account)
+        }
+    }
+
+    /// The conversation a succeeded send's value names, once its message has an event: a sent message's room, or the
+    /// chat a direct chat's creation made for its first message; none for a success without a sent message.
+    private static func sentRoom(of success: RegisteredSuccess) -> RoomId? {
+        guard let document = try? JSONDocument.parse(success.value.encoded()) else {
+            return nil
+        }
+        switch success.kind {
+        case OpenDMCommand.kind:
+            guard let created = try? DirectChatSuccess(json: document.root), created.event != nil else {
+                return nil
+            }
+            return created.room
+        default:
+            return (try? RoomEventSuccess(json: document.root))?.room
         }
     }
 

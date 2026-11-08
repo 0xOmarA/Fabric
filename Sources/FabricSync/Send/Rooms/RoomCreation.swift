@@ -80,9 +80,12 @@ struct RoomCreationSteps: Sendable {
     }
 
     /// Queues a direct chat's first message (`OpenDMCommand` version 2) in `room` as the import of its send would: one
-    /// send intent on the room's lane and its `outgoing` row at the intent's lane position, keyed by the message's
-    /// transaction, so the send waits for the join, the encryption and the members like any first message (DC 12.4) and
-    /// is never queued twice.
+    /// send intent on the room's lane, of the message's own send ID and of the creation's own source (so an agent's
+    /// message is that agent's operation, whose park the attention notice and Settings' "Needs you" show), and its
+    /// `outgoing` row at the intent's lane position, keyed by the message's transaction, so the send waits for the join,
+    /// the encryption and the members like any first message (DC 12.4) and is never queued twice. For an agent's
+    /// command the send is also kept as that agent's command (`AgentCommands`), so how it ended stays known once the
+    /// engine deletes its row: a message the user cancelled or dismissed reads as not sent, never as on its way.
     private func queueFirstMessage(_ message: FirstMessage, in room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let type: EventType
         do throws(IdentifierError) {
@@ -90,10 +93,11 @@ struct RoomCreationSteps: Sendable {
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.message is not a valid event type"))
         }
+        let source = try Self.creationSource(of: txn)
         let payload = SendRoomEventPayload(room: room, lane: .room, transaction: message.transaction, eventType: type, target: .none, media: .none, stage: .fresh)
-        let id = IntentID.random()
+        let id = IntentID(message.send)
         let new = NewIntent<SendRoomEventKind>(
-            id: id, payload: payload, key: IdempotencyKey(kind: SendRoomEventKind.id, natural: id.bytes), source: .internalWork, dependencies: [],
+            id: id, payload: payload, key: IdempotencyKey(kind: SendRoomEventKind.id, natural: id.bytes), source: source, dependencies: [],
             trace: TraceID.random())
         guard case .inserted(let inserted) = try sends.insert(new, in: &txn) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a direct chat's first send intent ID already exists"))
@@ -103,6 +107,19 @@ struct RoomCreationSteps: Sendable {
                 transaction: message.transaction, intent: inserted, room: room, laneSequence: try LanePosition.of(inserted, in: txn), kind: .message,
                 target: .none, thread: .main, content: message.content),
             in: &txn)
+        if case .command(let origin) = source, case .agentAccess = origin {
+            let command = SendRoomEventCommand(room: room, transaction: message.transaction, eventType: type, content: message.content)
+            try AgentCommands.record(message.send, kind: InboxCommandKind(SendRoomEventCommand.kind.rawValue), payload: command.jsonValue(), origin: origin, in: &txn)
+        }
+    }
+
+    /// The source of the creation whose step `txn` commits (its commit origin names its intent), which its first
+    /// message's send takes; internal work when the transaction names none.
+    private static func creationSource(of txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentSource {
+        guard case .intent(let creation, _) = txn.origin, case .found(let source) = try IntentRecords.source(of: creation, in: txn) else {
+            return .internalWork
+        }
+        return source
     }
 
     /// Queues the `m.direct` edit listing `room` for `user`; false when the edit cannot be built.
@@ -156,11 +173,16 @@ struct RoomCreationSteps: Sendable {
             throw .classified(.localFault)
         }
         let request = try await requestWithAddresses(payload, trace: trace)
+        let room: RoomId
         do {
-            return try await sender.send(CreateRoom(request: request), scope: device.scope, options: SendOptions(trace: trace)).value.roomId
+            room = try await sender.send(CreateRoom(request: request), scope: device.scope, options: SendOptions(trace: trace)).value.roomId
         } catch {
             throw RemoteFailure(error)
         }
+        if case .fail = RoomCreationCrashPoints.afterCreateBeforeRecord.reach() {
+            throw .classified(.ownershipLost)
+        }
+        return room
     }
 
     /// The stored request, with an `invite_3pid` object per address invitee built with the identity session's
@@ -224,6 +246,13 @@ struct RoomCreationSteps: Sendable {
         }
         return .absent
     }
+}
+
+/// The crash point of the room-creation kinds (DC 20.3; armed only in debug builds).
+enum RoomCreationCrashPoints {
+    /// After the server created the room, before the creation's recording commits: the owner's run ends as a lost lease
+    /// would, and the next one reads the room back by its idempotency key instead of creating a second one.
+    static let afterCreateBeforeRecord = CrashPoint("room.afterCreateBeforeRecord")
 }
 
 /// The steps of the room-creation kinds.

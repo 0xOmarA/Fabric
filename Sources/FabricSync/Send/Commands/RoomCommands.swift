@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricJSON
+package import FabricStore
 package import FabricWork
 
 /// Sets one state key (DC 12.1 `sync.setState`): name, topic, avatar, join rules, history visibility, guest
@@ -239,36 +240,42 @@ package struct OpenDMCommand: CommandPayload {
 }
 
 /// The first message of a direct chat Fabric creates (`OpenDMCommand` version 2): an `m.room.message` content built
-/// before the room exists (`ComposerContent.messageContent`) and the transaction its send keeps for life, chosen when
-/// the command is made, so its outgoing row and its event are found by that transaction after any restart.
+/// before the room exists (`ComposerContent.messageContent`), the transaction its send keeps for life and the ID of
+/// that send, both chosen when the command is made, so its outgoing row, its event and its send's intent are found by
+/// them after any restart. The send's intent takes that ID, and for an agent's command the store keeps how it ended
+/// under it (`AgentCommands`), so the operation reads the message's own end: sent, not sent, or still on its way.
 package struct FirstMessage: Sendable, Hashable, JSONCodable {
     /// The send's transaction.
     package let transaction: TransactionId
+    /// The send's ID: its intent's identity.
+    package let send: CommandID
     /// The `m.room.message` content, without a relation.
     package let content: JSONObject
 
-    /// A first message of `content` with a fresh transaction.
+    /// A first message of `content` with a fresh transaction and send ID.
     package init(content: JSONObject) {
-        self.init(transaction: .generate(), content: content)
+        self.init(transaction: .generate(), send: .random(), content: content)
     }
 
     /// A first message from its parts.
-    package init(transaction: TransactionId, content: JSONObject) {
+    package init(transaction: TransactionId, send: CommandID, content: JSONObject) {
         self.transaction = transaction
+        self.send = send
         self.content = content
     }
 
-    /// Decodes `{"txn", "content"}`.
+    /// Decodes `{"txn", "send", "content"}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         transaction = try json.decode(TransactionId.self, at: "txn")
+        send = try CommandID(hex: try json.member("send"), rule: "sync.openDM.message.send")
         guard case .object(let object) = try json.member("content").value() else {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.openDM.message.content")))
         }
         content = object
     }
 
-    /// Encodes `{"txn", "content"}`.
+    /// Encodes `{"txn", "send", "content"}`.
     package func jsonValue() -> JSONValue {
-        ["txn": transaction.jsonValue(), "content": .object(content)]
+        ["txn": transaction.jsonValue(), "send": send.hexValue, "content": .object(content)]
     }
 }
