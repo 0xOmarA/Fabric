@@ -54,6 +54,8 @@ nonisolated struct EventClassifier {
             }
         case .missing(let missing):
             .missing(missing)
+        case .blocked:
+            .blocked
         }
     }
 
@@ -218,8 +220,17 @@ nonisolated struct EventClassifier {
     private func reply(of event: SourceEvent) -> ReplyMark {
         switch event.reply {
         case .none: .none
-        case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source)))
+        case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source), thread: Self.threadRoot(of: source)))
         }
+    }
+
+    /// The root of the thread a stored reply target is a reply in; nil for the main timeline, an assignment still
+    /// waiting on its related event, and a target not stored or hidden.
+    private static func threadRoot(of source: ReferencedSource) -> EventId? {
+        guard case .stored(let original) = source, case .thread(let root) = original.assignment else {
+            return nil
+        }
+        return root
     }
 
     /// The message item of the shown revision `shown`, with its document and the mentions it makes.
@@ -308,11 +319,16 @@ nonisolated struct EventClassifier {
             case .noReplies: .none
             case .summary(let summary): .root(replies: summary.replies, participation: summary.participation)
             }
-        return EventHeader(
+        var header = EventHeader(
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
             reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
+        if case .root = thread, let repliers = event.repliers {
+            let moment = LastReplyText.moment(of: repliers.latest, formatter: formatter)
+            header.replies = RepliesSummary(repliers: repliers.repliers, day: moment.day, time: moment.time)
+        }
+        return header
     }
 
     /// The authenticity of the content the row shows: a decrypted edit's when its replacement applies, the event's

@@ -37,6 +37,15 @@ nonisolated struct TimelineBuilder {
         return withReadMarker(withDays(placed), position: page.readPosition)
     }
 
+    /// The row `event` shows as on its own (a thread's root over the thread's rows): nil when it shows nothing of its
+    /// own (a folded edit, a membership change, an event the classifier hides).
+    func item(of event: SourceEvent) -> TimelineItem? {
+        guard case .visible(let content) = classifier.classify(event) else {
+            return nil
+        }
+        return TimelineItem(id: .item(.event(event.id)), content: content)
+    }
+
     /// The classification of one row.
     private func entry(_ row: SourceRow) -> BuilderEntry {
         switch row.content {

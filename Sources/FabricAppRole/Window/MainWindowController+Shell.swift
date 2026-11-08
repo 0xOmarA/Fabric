@@ -120,6 +120,7 @@ extension MainWindowController: MenuBarFacts {
     /// and the title keep what they show until the new conversation's facts are read.
     func followShownConversation() {
         conversationWatch = nil
+        closeThreadOutsideShownRoom()
         conversation = .none
         guard let session, let room = session.shownRoom else {
             shownFacts = nil

@@ -20,7 +20,6 @@ nonisolated package enum TimelineRowLines {
                 return []
             }
             return headerLines(sender: TimelineText.sender(header.senderLabel).revealForDisplay(), detail: header.time, textWidth: textWidth)
-                + footerLines(header: header, rowHeight: height, textWidth: textWidth)
         case .echo:
             guard case .outgoing(let echo) = item.content else {
                 return []
@@ -29,10 +28,14 @@ nonisolated package enum TimelineRowLines {
         case .compact:
             let summary = TimelineText.summary(of: item.content, context: context)
             let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
-            let frame = NSRect(x: inset, y: 4, width: max(textWidth - timeWidth, 0), height: 18)
+            let top = TimelineRowMetrics.compactLineTop
+            let height = TimelineRowMetrics.headerHeight
+            let frame = NSRect(x: inset, y: top, width: max(textWidth - timeWidth, 0), height: height)
             return [
                 RowLine(text: summary, frame: frame, style: .summary),
-                RowLine(text: time, frame: NSRect(x: inset + textWidth - timeWidth, y: 4, width: timeWidth, height: 18), style: .secondary, alignment: .trailing),
+                RowLine(
+                    text: time, frame: NSRect(x: inset + textWidth - timeWidth, y: top, width: timeWidth, height: height), style: .secondary,
+                    alignment: .trailing),
             ]
         case .gap:
             let summary = TimelineText.summary(of: item.content, context: context)
@@ -54,30 +57,6 @@ nonisolated package enum TimelineRowLines {
             RowLine(text: sender, frame: NSRect(x: inset, y: top, width: max(textWidth - timeWidth, 0), height: height), style: .sender),
             RowLine(text: detail, frame: NSRect(x: inset + textWidth - timeWidth, y: top, width: timeWidth, height: height), style: .secondary, alignment: .trailing),
         ]
-    }
-
-    /// The reactions and thread lines below a message or media row's content.
-    private static func footerLines(header: EventHeader, rowHeight: CGFloat, textWidth: CGFloat) -> [RowLine] {
-        var lines: [RowLine] = []
-        let inset = TimelineRowMetrics.leadingInset
-        var cursor = rowHeight - TimelineRowMetrics.verticalPadding
-        if case .root(let replies, _) = header.thread {
-            cursor -= TimelineRowMetrics.threadHeight
-            let count: Int64 =
-                switch replies {
-                case .exact(let value), .approximate(atLeast: let value): value
-                }
-            lines.append(
-                RowLine(
-                    text: L10n.a11yThreadReplies(count: Int(clamping: count)),
-                    frame: NSRect(x: inset, y: cursor, width: textWidth, height: TimelineRowMetrics.threadHeight), style: .secondary))
-        }
-        if !header.reactions.isEmpty {
-            cursor -= TimelineRowMetrics.reactionsHeight
-            let text = header.reactions.map { "\($0.key) \($0.count)" }.joined(separator: "   ")
-            lines.append(RowLine(text: text, frame: NSRect(x: inset, y: cursor, width: textWidth, height: TimelineRowMetrics.reactionsHeight), style: .secondary))
-        }
-        return lines
     }
 
     /// The send state an echo row shows.
