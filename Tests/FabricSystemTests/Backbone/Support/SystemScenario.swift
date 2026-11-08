@@ -4,6 +4,7 @@ import FabricTestHarness
 import FabricTestScratch
 import Foundation
 import Synchronization
+import Testing
 
 /// tuwunel behind the fault proxy and one test root shared by `FabricHost` processes (backbone 1.5; PN 4.4): the
 /// starting point of every backbone system test.
@@ -149,17 +150,52 @@ final class SystemScenario: Sendable {
             .requiring(status: 200..<300, path: "join")
     }
 
-    /// Waits until the server lists `account`'s device keys (its owner ran the first key upload).
-    func waitForDeviceKeys(of account: SystemAccount, timeout: Duration = .seconds(60)) async throws {
+    /// Waits until `account`'s host has published its device keys, then checks that the server lists them. Each step
+    /// waits on a request, never on a timer:
+    ///
+    /// - a hold rule named for the account (`times: 1`) catches the host's next `POST /keys/upload`, which carries the
+    ///   account's token (the host is provisioned with the test's token);
+    /// - the proxy's log is read once: when every upload logged since the last look reached the proxy before the rule
+    ///   (none carries the hold), the rule is removed, and an upload it caught meanwhile is waited for and let go;
+    ///   when one carries the hold, or none came yet, the wait is for the hold to catch the answer, which is then let
+    ///   go and the rule removed;
+    /// - the uploads since the last look are awaited until the proxy finished them; one answered 200 ends the wait,
+    ///   and otherwise the same steps wait for the next upload.
+    ///
+    /// A single `/keys/query` read must then list the device.
+    func waitForDeviceKeys(of account: SystemAccount) async throws {
         let user = account.user
-        try await eventually("the device keys of \(user.userID.rawValue) are published", timeout: timeout, interval: .milliseconds(100)) {
-            let response = try await instance.request(
-                RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.userID.rawValue): []]]),
-                as: user
-            ).requiring(status: 200..<300, path: "keys/query")
-            let devices = try response.document().root.member("device_keys").member(JSONKey(user.userID.rawValue))
-            return devices[JSONKey(user.deviceID.rawValue)] != nil
+        let hold = "device-keys-\(user.userID.rawValue)"
+        let path = "/_matrix/client/v3/keys/upload"
+        let isUpload: @Sendable (ProxyLogEntry) -> Bool = { $0.method == "POST" && $0.path == path && $0.accessToken == user.accessToken }
+        var since = 0
+        while true {
+            let rule = try await proxy.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/upload$", token: user.accessToken), .hold(name: hold, until: .release), times: 1)
+            let logged = try await proxy.log(since: since).filter(isUpload)
+            if !logged.isEmpty, !logged.contains(where: { $0.faults.contains("hold") }) {
+                try await proxy.removeRule(rule)
+                if try await proxy.log(since: since).contains(where: { isUpload($0) && $0.faults.contains("hold") }) {
+                    try await proxy.awaitPending(.holdsNamed(hold), .atLeast(1))
+                    _ = try await proxy.release(name: hold)
+                }
+            } else {
+                try await proxy.awaitPending(.holdsNamed(hold), .atLeast(1))
+                _ = try await proxy.release(name: hold)
+                try await proxy.removeRule(rule)
+            }
+            let answered = try await proxy.finishedLog(since: since, where: isUpload)
+            if answered.contains(where: { $0.status == 200 }) {
+                break
+            }
+            since = (answered.map(\.index).max() ?? since - 1) + 1
         }
+        let response = try await instance.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.userID.rawValue): []]]),
+            as: user
+        ).requiring(status: 200..<300, path: "keys/query")
+        let devices = try response.document().root.member("device_keys").member(JSONKey(user.userID.rawValue))
+        try #require(devices[JSONKey(user.deviceID.rawValue)] != nil, "the server lists the device keys of \(user.userID.rawValue)")
     }
 
     /// A room `peer` created (encrypted when asked) with `account` invited and joined, once `account`'s device keys

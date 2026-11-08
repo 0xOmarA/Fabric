@@ -21,7 +21,8 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     /// The requested variant or operation cannot work (an OAuth server without a known URL, an admin request
     /// on a server without admin room).
     case invalidVariant(reason: String)
-    /// A condition did not hold within its timeout (see `eventually`).
+    /// A condition did not hold within its timeout: a bounded wait of an opt-in or report suite, or a server or process
+    /// that did not get ready.
     case timedOut(what: String)
     /// A wait that has no deadline ended because its task was cancelled (the test's time limit or the run's
     /// watchdog); `what` names what it waited for.

@@ -34,7 +34,10 @@ package enum AgentCommands {
     static let finalStateColumn = SealedColumn(module: WorkModule.id, table: "agent_command", column: "final_state")
 
     /// Keeps `payload` and `origin`, those of agent-access command `id` of `kind`, and trims to the newest `retained`.
-    static func record(
+    /// Besides the importer, a kind that queues a dependent send for an agent's command inside the store records it here
+    /// under the send's own ID (a direct chat's first message, `sync.openDM` version 2), so how that send ended is kept
+    /// once the engine deletes its row, as for any agent command.
+    package static func record(
         _ id: CommandID, kind: InboxCommandKind, payload: JSONValue, origin: CommandOrigin, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let sealed = try txn.seal(payload.encoded(), column: payloadColumn, rowKey: id.bytes)
@@ -44,8 +47,9 @@ package enum AgentCommands {
     }
 
     /// Records how the intent of `header` ended, in the transaction that deletes its row, before the row goes; an
-    /// intent no kept agent command names (every user and internal intent) changes nothing. A failed row keeps its
-    /// terminal reason, any other row that did not succeed ends `cancelled`, and a success keeps the intent's last state
+    /// intent no kept agent command names (every user and internal intent) changes nothing. A failed row, or one whose
+    /// failure its owner took in the failing transaction, keeps its terminal reason, any other row that did not succeed
+    /// ends `cancelled`, and a success keeps the intent's last state
     /// (sealed), which is what its kind reads its success from (`sync.setState` the event the server returned).
     static func recordEnd(of header: IntentHeader, _ deletion: IntentDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
         let command = header.id.bytes
@@ -55,6 +59,7 @@ package enum AgentCommands {
         let end: IntentEnd
         switch (deletion, header.state, header.terminalReason) {
         case (.afterSuccess, _, _): end = .succeeded
+        case (.failure(let reason), _, _): end = .failed(reason)
         case (.removal, .failed, .known(let reason)): end = .failed(reason)
         case (.removal, .failed, .absent), (.removal, .failed, .unreadable): end = .failed(.localFault)
         case (.removal, .pending, _), (.removal, .parked, _), (.removal, .awaitingObservation, _), (.removal, .succeeded, _), (.removal, .cancelled, _):
@@ -112,6 +117,9 @@ enum IntentDeletion: Sendable {
     case afterSuccess
     /// It is cancelled, dismissed, discarded or superseded (`IntentWrites.delete`).
     case removal
+    /// It failed for good and its kind's failure owner took the failure (`FailureHandling.handledByOwner`), so the row
+    /// goes in the failing transaction: it ended failed with this reason, never cancelled.
+    case failure(TerminalReason)
 }
 
 /// An agent-access command's kept payload, or why there is none.

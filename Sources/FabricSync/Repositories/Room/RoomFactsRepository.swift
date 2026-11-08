@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricE2EE
+package import FabricJSON
 package import FabricProtocol
 package import FabricStore
 
@@ -50,9 +51,55 @@ package struct RoomFactsRepository: AgentRoomReadable {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.members(of: room, in: snapshot) }
     }
 
+    /// Which of `people` the room's member index shows joined or invited: one point read of each, so the cost follows
+    /// `people` (the IDs a message writes), never the room's size.
+    package func presentMembers(among people: Set<UserId>) async throws(StoreFailure) -> Set<UserId> {
+        guard !people.isEmpty else {
+            return []
+        }
+        return try await readers.read { [room] snapshot throws(StoreFailure) -> Set<UserId> in
+            guard case .interned(let nid) = try snapshot.lookup(room.id) else {
+                return []
+            }
+            var present: Set<UserId> = []
+            for person in people {
+                guard case .interned(let user) = try snapshot.lookup(person),
+                    let membership = try snapshot.query(MemberRowQuery.byUser, Parameters(nid, user)).first?.membership,
+                    membership == .join || membership == .invite
+                else {
+                    continue
+                }
+                present.insert(person)
+            }
+            return present
+        }.value
+    }
+
     /// What the user may do in the room (DC 9.7).
     package func capabilities() async throws(StoreFailure) -> RoomCapabilities {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.capabilities(of: room, in: snapshot) }
+    }
+
+    /// The content of the room's current state event of `type` at `stateKey` as the store holds it (agent access 7.9,
+    /// CR-W12-112): `known` with the content, `confirmedAbsent` when the room's state coverage proves no such event, and
+    /// `unknown` when the store has not loaded that type, so a tool that would set the state decides "already done" only
+    /// from content it read, never from an absence it cannot vouch for.
+    package func stateContent(of type: EventType, at stateKey: StateKey) async throws(StoreFailure) -> Knowledge<JSONValue> {
+        try await readers.read { [room] snapshot throws(StoreFailure) in
+            guard case .interned(let nid) = try snapshot.lookup(room.id) else {
+                return .unknown(.notYetLoaded)
+            }
+            if let content = try RoomSettingsReading.stateContent(room: nid, type: type.rawValue, stateKey: stateKey.rawValue, in: snapshot) {
+                guard let value = try? content.value() else {
+                    throw .corruptRow(RowLocation(module: .sync, column: "event.raw", defect: .undecodableJSON))
+                }
+                return .known(value)
+            }
+            switch try RoomSettingsReading.absence(of: type.rawValue, in: nid, in: snapshot) {
+            case .confirmed: return .confirmedAbsent
+            case .unknown(let reason): return .unknown(reason)
+            }
+        }.value
     }
 
     /// Runs `body` with the account's `RoomFacts` on one snapshot; a store bound to no user is a broken invariant.

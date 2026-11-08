@@ -51,7 +51,7 @@ enum HostProbes {
         case .storage: try storage(snapshot)
         case .agentOperations: try agentOperations(snapshot)
         case .arrivalJournal: try arrivalJournal(snapshot)
-        case .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .bridgeTransfers:
+        case .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .bridgeTransfers, .accessSteps:
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the controller answers this probe"))
         case .devices:
             ["devices": .array(try snapshot.query(DeviceProbe.all, NoBindings()).map { ["user": .string($0.user), "device": .string($0.device)] })]

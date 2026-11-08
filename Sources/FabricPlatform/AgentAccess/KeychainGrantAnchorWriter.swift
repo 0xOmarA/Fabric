@@ -4,7 +4,7 @@ package import FabricRuntime
 
 /// The app's writer of the Keychain item `agent-access.grant-anchor` (agent access 4.3): `AccessGrantWriter` stages an
 /// account's next MAC, writes the rows, then promotes it, and Forget All Apps deletes the item. Only the app role builds
-/// one; lint AA-L6 refuses this type in `FabricAgentAccess`, `FabricAgentRole` and every other file of
+/// one; lint L36 (AA-L6) refuses this type in `FabricAgentAccess`, `FabricAgentRole` and every other file of
 /// `FabricPlatform/AgentAccess`, so no agent-process code can write the anchor. It reads the item through
 /// `KeychainGrantAnchor`, so the one reveal of the value stays in that file.
 ///

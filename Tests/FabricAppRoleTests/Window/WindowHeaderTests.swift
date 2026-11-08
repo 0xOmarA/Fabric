@@ -12,6 +12,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
+import FabricVoIP
 import Foundation
 import Testing
 
@@ -80,6 +81,7 @@ struct WindowHeaderTests {
 
         // Act
         open.session.chooseFilter(.people)
+        await open.scene.settle { open.session.listModel.filter == .people && !open.session.list.displayed.contains { $0.id == open.rooms[1] } }
         try await open.showHeader(of: open.rooms[1])
         let hidden = (title: open.window.window?.title, header: open.window.header.content?.name)
         open.session.showNoRoom()
@@ -159,46 +161,76 @@ struct WindowHeaderTests {
     /// The path of the shown room's `m.favourite` tag.
     static let favouritePath = "/_matrix/client/v3/user/@me:fabric.test/rooms/!room0:fabric.test/tags/m.favourite"
 
-    /// The facepile opens the members in the right card and never closes it; its count is the room's joined count and
-    /// its faces leave the user out once three others are joined.
+    /// The facepile opens the details sheet on its Members tab, the one member list of the conversation (DESIGN.md 3.7.2,
+    /// 3.13.1), never the right card's; with the sheet open on another tab it turns it to Members and never closes it.
+    /// Its count is the room's joined count and its faces leave the user out once three others are joined.
     @Test func headerFacepileOpensTheMembers() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
         try await open.showHeader(of: open.rooms[0])
         let members = open.window.header.content?.members
+        let window = open.window
 
         // Act
-        open.window.header.facepileButton.performClick(nil)
-        let first = (open.window.inspector.content, open.window.split.isRightCardShown)
-        open.window.header.facepileButton.performClick(nil)
-        let second = (open.window.inspector.content, open.window.split.isRightCardShown)
+        window.header.facepileButton.performClick(nil)
+        await open.commandsSettled()
+        let first = (form: window.details.form, tab: window.details.sheet?.selectedTab, inspector: window.inspector.content)
+        window.details.sheet?.select(.about)
+        window.header.facepileButton.performClick(nil)
+        await open.commandsSettled()
+        let second = (form: window.details.form, tab: window.details.sheet?.selectedTab, room: window.details.room)
         await open.close()
 
         // Assert
         #expect(members?.count == 3)
         #expect(members?.faces.count == 3)
-        #expect(first.0 == .members(open.rooms[0]))
-        #expect(first.1)
-        #expect(second.0 == .members(open.rooms[0]))
-        #expect(second.1)
+        #expect(first.form == .sheet)
+        #expect(first.tab == .members)
+        #expect(first.inspector != .members(open.rooms[0]))
+        #expect(second.form == .sheet)
+        #expect(second.tab == .members)
+        #expect(second.room == open.rooms[0])
     }
 
-    /// The header's menu holds the Conversation menu's items, titled, keyed and shown as the menu bar's are.
-    @Test func headerMenuMatchesTheConversationMenu() async throws {
+    /// The header's ⋯ menu holds the Conversation menu's row items, Copy Link, Jump to Date…, Verify… and the leave or
+    /// held item, each shown exactly when the menu bar shows it with its title, key and action, for a member and a guest,
+    /// over a joined and a held conversation; it adds exactly Conversation Details… and Find in Conversation.
+    @Test(arguments: [TokenAccess.member, .guest])
+    func headerMenuMatchesTheConversationMenu(_ access: TokenAccess) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        try await open.showHeader(of: open.rooms[0])
-        let bar = open.items(of: try open.conversationMenu())
+        let open = try await OpenWindow.launch(rooms: 2, access: access) { scene, account in
+            try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
+        }
+        let subset = [
+            FabricMenuAction.togglePin, .toggleRead, .toggleLowPriority, .copyConversationLink, .jumpToDate, .verifyPerson, .leaveConversation,
+            .forgetConversation, .removeFromList,
+        ].map(\.selector)
+        func describe(_ items: [NSMenuItem]) -> [String] {
+            items.filter { !$0.isHidden && $0.action.map(subset.contains) == true }.map { "\($0.title) \($0.keyEquivalent) \($0.action.map(NSStringFromSelector) ?? "")" }
+                .sorted()
+        }
 
         // Act
-        let header = try #require(open.window.header.headerMenu())
-        let shown = header.items.filter { !$0.isHidden && !$0.isSeparatorItem }
+        var readings: [(header: [String], bar: [String], extras: [String], tags: Bool, barTags: Bool)] = []
+        for (room, expecting) in [(open.rooms[0], ShownExpectation.joined), (open.rooms[1], .held)] {
+            try await open.show(room, expecting: expecting)
+            let header = try #require(open.window.headerMenu())
+            let bar = try open.conversationMenu().items
+            let shown = header.items.filter { !$0.isHidden && !$0.isSeparatorItem }
+            let extras = shown.filter { $0.submenu == nil && $0.action.map(subset.contains) != true }.map(\.title)
+            readings.append(
+                (describe(header.items), describe(bar), extras, shown.contains { $0.submenu != nil },
+                 bar.contains { $0.identifier == FabricMenuBar.tagsIdentifier && !$0.isHidden }))
+        }
         await open.close()
 
         // Assert
-        #expect(shown.map(\.title) == bar.titles)
-        #expect(shown.map(\.keyEquivalent) == bar.items.filter { !$0.isHidden }.map(\.keyEquivalent))
-        #expect(shown.map(\.action) == bar.items.filter { !$0.isHidden }.map(\.action))
+        for reading in readings {
+            #expect(reading.header == reading.bar)
+            #expect(reading.extras == ["Conversation Details…", "Find in Conversation"])
+            #expect(reading.tags == reading.barTags)
+        }
+        #expect(readings.first?.header.isEmpty == false)
     }
 
     /// Where the placing fact holds (two joined members) the header shows the call split button, ready, its segment the
@@ -377,7 +409,8 @@ struct WindowHeaderTests {
         #expect(shown == .profile(AppScene.me))
     }
 
-    /// The account tile's menu lists the signed-in account with its user ID, checked, then Add Account… and Settings….
+    /// The account tile's menu lists the signed-in account, checked, then Add Account… and Settings…; an account no
+    /// member event names is titled with its user ID and has no subtitle, so the ID is never shown twice.
     @Test func accountMenuListsTheAccountsWithTheWindowsChecked() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -389,7 +422,110 @@ struct WindowHeaderTests {
         // Assert
         #expect(menu.items.map { $0.isSeparatorItem ? "-" : $0.title } == [AppScene.me.rawValue, "-", "Add Account…", "Settings…"])
         #expect(menu.items.first?.state == NSControl.StateValue.on)
-        #expect(menu.items.first?.subtitle == AppScene.me.rawValue)
+        #expect(menu.items.first?.subtitle == nil)
+    }
+
+    /// When no order fits after the last stored favourite (one at order 1), the header's star gives the favourites fresh
+    /// orders spread over the range in their order, the new one last: 0.25 and 0.5 for the two stored, 0.75 for the
+    /// shown room.
+    @Test func headerStarRenumbersTheFavouritesWhenNoOrderFitsAfterThem() async throws {
+        // Arrange
+        let paths = (0..<3).map { "/_matrix/client/v3/user/@me:fabric.test/rooms/!room\($0):fabric.test/tags/m.favourite" }
+        let open = try await OpenWindow.launch(rooms: 3) { scene, account in
+            try await scene.tag(try RoomId("!room1:fabric.test"), tags: #"{"m.favourite":{"order":0.2}}"#, in: account.key)
+            try await scene.tag(try RoomId("!room2:fabric.test"), tags: #"{"m.favourite":{"order":1}}"#, in: account.key)
+            scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-tags"}"#)
+            for room in 0..<3 {
+                scene.transport.answer(.get, "/_matrix/client/v3/user/@me:fabric.test/rooms/!room\(room):fabric.test/tags", status: 200, body: #"{"tags":{}}"#)
+            }
+            for path in paths {
+                scene.transport.answer(.put, path, status: 200, body: "{}")
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showHeader(of: open.rooms[0])
+
+        // Act
+        open.window.header.star.performClick(nil)
+        var orders: [Double?] = []
+        for path in [paths[1], paths[2], paths[0]] {
+            let write = await open.scene.transport.firstWrite(under: path)
+            orders.append(write.flatMap { try? JSONDocument.parse($0.seen.body).root["order"]?.number().double() })
+        }
+        await open.commandsSettled()
+        let recorded = open.window.statistics.pinsRecorded
+        await open.close()
+
+        // Assert
+        #expect(orders == [0.25, 0.5, 0.75])
+        #expect(recorded == 1)
+    }
+
+    /// The header's call split button and the menu bar never disagree (3.29.6): where the menu bar's Start Voice Call is
+    /// enabled the button is ready, and its main segment places a voice call, not a video one; once the call runs, the
+    /// button shows the call and the menu bar offers no new call but Call Window.
+    @Test func callSplitButtonAndMenuBarNeverDisagree() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let bar = try open.conversationMenu()
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle {
+            open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) && window.header.content?.call == .menu(.enabled)
+        }
+        let ready = (window.header.content?.call, open.items(of: bar).enabled("Start Voice Call"), window.header.callButton.isEnabled)
+
+        // Act
+        window.header.callButton.performClick(nil)
+        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
+        await open.scene.settle { open.session.calls.live[open.rooms[0]] != nil && window.header.content?.call != .menu(.enabled) }
+        let plans = open.scene.callMedia.engine.plans
+        let running = (window.header.content?.call, open.items(of: bar).enabled("Start Voice Call"), window.canPerform(.showCallWindow))
+        await open.close()
+
+        // Assert
+        #expect(ready.0 == .menu(.enabled))
+        #expect(ready.1)
+        #expect(ready.2)
+        #expect(plans == [CapturePlan(audio: .microphone, video: .none)])
+        guard case .join(let join) = running.0 else {
+            Issue.record("the header's call button does not show the running call: \(String(describing: running.0))")
+            return
+        }
+        #expect(join.purpose == .showCall)
+        #expect(running.1 == false)
+        #expect(running.2)
+    }
+
+    /// While a call rings for the user (its invite arriving in an incremental `/sync` after the stored position) the
+    /// header's call segment reads Join and answers it through the call's own path: the microphone is prepared and the
+    /// answer sent.
+    @Test func headerJoinAnswersTheRingingCall() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.syncGlobalAccountData(type: "org.fabric.test.position", content: "{}", in: account.key)
+        }
+        await open.waitUntilOwned()
+        let window = open.window
+        try await open.showHeader(of: room)
+        let invite = SceneMessage.callInvite("$ring:fabric.test", call: "ringing-call", in: room, at: 1_700_000_100_000).json()
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"ring1","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(invite)],"limited":false}}}}}"#)
+        await open.scene.settle {
+            if case .join(let join) = window.header.content?.call { join.purpose == .answer } else { false }
+        }
+
+        // Act
+        window.header.callButton.performClick(nil)
+        await open.scene.settle { !open.scene.callMedia.engine.prepared.isEmpty }
+        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
+        let prepared = open.scene.callMedia.engine.prepared.count
+        await open.close()
+
+        // Assert
+        #expect(prepared == 1)
     }
 
     /// A key whose item is hidden beeps or explains (3.29.5): ⌥⌘M for a guest with a conversation shown explains that
@@ -508,6 +644,14 @@ extension OpenWindow {
         let group = window.toolbar.item(MainToolbar.backForward) as? NSToolbarItemGroup
         let items = group?.subitems ?? []
         return (items.first { $0.itemIdentifier == MainToolbar.back }?.isEnabled ?? false, items.first { $0.itemIdentifier == MainToolbar.forward }?.isEnabled ?? false)
+    }
+}
+
+extension SceneMessage {
+    /// The event as a `/sync` timeline carries it.
+    func json() -> String {
+        let key = stateKey.map { #","state_key":"\#($0)""# } ?? ""
+        return #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)\#(key)}"#
     }
 }
 

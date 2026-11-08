@@ -4,8 +4,9 @@ internal import FabricSync
 internal import Observation
 
 /// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their disambiguated names,
-/// whether the list is complete, and the room's pending third-party invitations (`PendingThirdPartyInvites`), which
-/// the full list shows in its Invited group.
+/// paged; the requests to join (`knock`) apart, since they lead the list; how many members are invited and how many
+/// ask to join, so a paged list counts every group in full; whether the list is complete; and the room's pending
+/// third-party invitations (`PendingThirdPartyInvites`), which the full list shows in its Invited group.
 ///
 /// A lazily loaded room's list is partial, and it says so: the model carries DC's `Completeness`, so the view labels
 /// the list "loading all members" instead of presenting a partial list as the room's members (STARTUP-09,
@@ -97,7 +98,17 @@ package final class MemberListModel: Observable {
             return
         }
         let current = query.parameters
-        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows)))
+        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows), leading: current.leading))
+    }
+
+    /// The joined members the list leads with, read whatever page holds them (`MemberListOutput.leading`): the Members
+    /// tab's creators, admins and moderators, which the page's user-ID order would otherwise leave on a later page.
+    package func lead(_ users: [UserId]) {
+        let current = query.parameters
+        guard current.leading != users else {
+            return
+        }
+        query.update(MemberListParameters(room: current.room, rows: current.rows, leading: users))
     }
 
     /// Takes one application of the query.
@@ -162,16 +173,26 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             let coverage = try snapshot.query(MemberCoverageQuery.ofRoom, nid.value).first
         else {
             return MemberListPage(
-                members: [], completeness: .partial(.notYetLoaded), present: .notCounted, more: .complete,
+                members: [], knocking: [], completeness: .partial(.notYetLoaded), present: .notCounted, invited: 0, knocks: 0, more: .complete,
                 pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
         }
         let limit = try parameters.rows.limit()
         let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
         let page = Array(rows.prefix(limit.value))
+        let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(nid.value, Int64(limit.value)))
+        var leading: [MemberListItem] = []
+        for user in parameters.leading {
+            if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(nid.value, user.rawValue)).first {
+                leading.append(MemberListItem(row: row))
+            }
+        }
+        let invited = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.invite.rawValue)).first ?? 0
+        let knocks = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.knock.rawValue)).first ?? 0
         return MemberListPage(
-            members: page.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
-            present: coverage.present.map(MemberCount.counted) ?? .notCounted, more: rows.count > limit.value ? .available : .complete,
-            pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
+            members: page.map { MemberListItem(row: $0) }, knocking: knocking.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
+            present: coverage.present.map(MemberCount.counted) ?? .notCounted, invited: Int(invited), knocks: Int(knocks),
+            more: rows.count > limit.value ? .available : .complete, pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot),
+            leading: leading)
     }
 
     /// The items and their diff.
@@ -187,7 +208,8 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             case .partial(let reason): .partial(reason)
             }
         return MemberListOutput(
-            items: page.members, diff: diff, coverage: coverage, present: page.present, more: page.more, pendingInvites: page.pendingInvites)
+            items: page.members, knocking: page.knocking, diff: diff, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
+            more: page.more, pendingInvites: page.pendingInvites, leading: page.leading)
     }
 }
 
@@ -197,20 +219,37 @@ nonisolated package struct MemberListParameters: Sendable, Equatable {
     package let room: RoomId
     /// How many members to read.
     package let rows: PageRows
+    /// The joined members read whatever page holds them.
+    package let leading: [UserId]
+
+    /// Parameters of `rows` members of `room`, besides the joined members of `leading`.
+    package init(room: RoomId, rows: PageRows, leading: [UserId] = []) {
+        self.room = room
+        self.rows = rows
+        self.leading = leading
+    }
 }
 
 /// One snapshot's members.
 nonisolated package struct MemberListPage: Sendable {
     /// The page's members.
     package let members: [MemberListItem]
+    /// The members asking to join, up to a page of them.
+    package let knocking: [MemberListItem]
     /// Whether the store's member list is complete.
     package let completeness: Completeness
     /// Joined and invited members.
     package let present: MemberCount
+    /// Invited members, all of them.
+    package let invited: Int
+    /// Members asking to join, all of them.
+    package let knocks: Int
     /// Whether more members follow the page.
     package let more: PageMore
     /// The room's pending third-party invitations.
     package let pendingInvites: PendingThirdPartyInvites
+    /// The joined members the parameters lead with, in their order, wherever the page reaches.
+    package var leading: [MemberListItem] = []
 }
 
 /// One member as the list shows it.
@@ -231,6 +270,14 @@ nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
         label = row.name.map { .named(UserText($0)) } ?? .userId(row.user)
         avatar = row.avatar.map(RoomAvatar.media) ?? .none
     }
+
+    /// An item of these parts.
+    package init(id: UserId, membership: Membership, label: SenderLabel, avatar: RoomAvatar) {
+        self.id = id
+        self.membership = membership
+        self.label = label
+        self.avatar = avatar
+    }
 }
 
 /// The count of joined and invited members.
@@ -245,16 +292,42 @@ nonisolated package enum MemberCount: Sendable, Equatable {
 nonisolated package struct MemberListOutput: Sendable {
     /// The members.
     package let items: [MemberListItem]
+    /// The members asking to join, up to a page of them, which `items` leaves out.
+    package let knocking: [MemberListItem]
     /// The change from the members shown before.
     package let diff: ListDiff
     /// Whether the list is complete.
     package let coverage: MemberListCoverage
     /// Joined and invited members.
     package let present: MemberCount
+    /// Invited members, all of them, whether or not the page reached them.
+    package let invited: Int
+    /// Members asking to join, all of them.
+    package let knocks: Int
     /// Whether more members follow.
     package let more: PageMore
     /// The room's pending third-party invitations, for the Invited group.
     package let pendingInvites: PendingThirdPartyInvites
+    /// The joined members the list leads with (`MemberListModel.lead(_:)`), whether or not the page reached them; the
+    /// page holds them too when it reaches them.
+    package let leading: [MemberListItem]
+
+    /// An output of these parts.
+    package init(
+        items: [MemberListItem], knocking: [MemberListItem] = [], diff: ListDiff, coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
+        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = []
+    ) {
+        self.items = items
+        self.knocking = knocking
+        self.diff = diff
+        self.coverage = coverage
+        self.present = present
+        self.invited = invited
+        self.knocks = knocks
+        self.more = more
+        self.pendingInvites = pendingInvites
+        self.leading = leading
+    }
 }
 
 /// Whether a shown member list is the room's complete list (backbone 5.5; STARTUP-09).

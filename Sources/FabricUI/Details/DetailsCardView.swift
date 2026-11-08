@@ -1,0 +1,674 @@
+package import AppKit
+internal import FabricStrings
+
+/// The details' geometry (DESIGN.md 3.13.2, 3.13.3, 3.13.5), one place for every number the sheet, the panel and their
+/// cards lay out by.
+nonisolated package enum DetailsMetrics {
+    /// The sheet's width.
+    package static let sheetWidth: CGFloat = 560
+    /// The sheet's tallest height.
+    package static let sheetMaxHeight: CGFloat = 640
+    /// The sheet's smallest height.
+    package static let sheetMinHeight: CGFloat = 400
+    /// What the sheet leaves of the window's height.
+    package static let sheetWindowMargin: CGFloat = 80
+    /// The sheet's title row.
+    package static let titleRow: CGFloat = 56
+    /// The sheet's pills row.
+    package static let pillsRow: CGFloat = 36
+    /// The sheet's tab row, its hairline included.
+    package static let tabRow: CGFloat = 34
+    /// The sheet's side insets.
+    package static let sideInset: CGFloat = 24
+    /// The close and back buttons' side.
+    package static let closeSide: CGFloat = 28
+    /// The close button's distance from the sheet's top and trailing edges.
+    package static let closeInset: CGFloat = 16
+    /// The pills' height.
+    package static let pillHeight: CGFloat = 28
+    /// The gap between pills.
+    package static let pillGap: CGFloat = 8
+    /// The body's first card under the hairline.
+    package static let bodyTop: CGFloat = 16
+    /// The gap between cards.
+    package static let cardGap: CGFloat = 12
+    /// The space after the last card.
+    package static let bodyFoot: CGFloat = 24
+    /// A card's corner radius.
+    package static let cardRadius: CGFloat = 12
+    /// A row's side insets inside its card.
+    package static let rowInset: CGFloat = 16
+    /// A label row's smallest height.
+    package static let labelRowMinimum: CGFloat = 56
+    /// The space above and below a label row's text.
+    package static let labelRowPadding: CGFloat = 12
+    /// Every other row's height.
+    package static let row: CGFloat = 44
+    /// A subtitle row with one line of subtitle.
+    package static let subtitleRowOne: CGFloat = 58
+    /// The Name row's avatar.
+    package static let identityAvatar: CGFloat = 48
+    /// The title row's avatar for a group or a space.
+    package static let titleAvatar: CGFloat = 28
+    /// A member row and the Add People row.
+    package static let memberRow: CGFloat = 52
+    /// A group header of the Members tab.
+    package static let groupHeader: CGFloat = 28
+    /// A member's avatar and the Add People tile.
+    package static let memberAvatar: CGFloat = 36
+    /// A conversation row's height (Shared Conversations, Add Conversations…).
+    package static let conversationRow: CGFloat = 32
+    /// A conversation row's avatar.
+    package static let conversationAvatar: CGFloat = 20
+    /// The member row's hover ⋯ button.
+    package static let memberMore: CGFloat = 26
+    /// The profile panel's header, its hard edge at the bottom.
+    package static let panelHeader: CGFloat = 78
+    /// The profile panel's title row.
+    package static let panelTitleRow: CGFloat = 44
+    /// The profile body's side insets.
+    package static let panelInset: CGFloat = 20
+    /// The profile photo's largest side.
+    package static let photoMaximum: CGFloat = 240
+    /// The profile photo's corner radius.
+    package static let photoRadius: CGFloat = 12
+
+    /// The sheet's height in a window `windowHeight` tall: min(640, the window's height minus 80), at least 400.
+    package static func sheetHeight(windowHeight: CGFloat) -> CGFloat {
+        max(sheetMinHeight, min(sheetMaxHeight, windowHeight - sheetWindowMargin))
+    }
+
+    /// The sheet's fixed header height: the title row, the pills row where it shows, and the tab row where there are
+    /// tabs.
+    package static func headerHeight(pills: Bool, tabs: Bool) -> CGFloat {
+        titleRow + (pills ? pillsRow : 0) + (tabs ? tabRow : 0)
+    }
+}
+
+/// The details' type (3.13.2, 3.13.3): each through `FabricFont` at the sizes the section names.
+@MainActor
+enum DetailsType {
+    /// The sheet's title and the profile's name: 22 pt Bold.
+    static var title: NSFont { FabricFont.font(size: 22, weight: .bold, design: .standard) }
+    /// A label row's label: 13 pt Bold.
+    static var label: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
+    /// A row's title and a label row's value: 14 pt.
+    static var row: NSFont { FabricFont.font(size: 14, weight: .regular, design: .standard) }
+    /// A link and a tab: 13 pt Semibold.
+    static var link: NSFont { FabricFont.font(size: 13, weight: .semibold, design: .standard) }
+    /// A tab's count: 13 pt Regular.
+    static var count: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
+    /// Subtitles, roles, presence and the context row: 12.5 pt.
+    static var meta: NSFont { FabricFont.font(size: 12.5, weight: .regular, design: .standard) }
+    /// A card's caption: 12 pt Semibold.
+    static var caption: NSFont { FabricFont.font(size: 12, weight: .semibold, design: .standard) }
+    /// A member's name: 14 pt Bold.
+    static var memberName: NSFont { FabricFont.font(size: 14, weight: .bold, design: .standard) }
+    /// Add People: 14 pt Semibold.
+    static var addPeople: NSFont { FabricFont.font(size: 14, weight: .semibold, design: .standard) }
+    /// A group header: 13 pt Semibold.
+    static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .semibold, design: .standard) }
+    /// The profile panel's title: 17 pt Bold.
+    static var panelTitle: NSFont { FabricFont.font(size: 17, weight: .bold, design: .standard) }
+    /// The profile's identity lines: 13 pt.
+    static var identity: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
+}
+
+/// A one-line label for the details, not selectable, not editable, truncating at its tail.
+@MainActor
+func detailsLabel(_ text: String, font: NSFont, lines: Int = 1) -> NSTextField {
+    let field = lines == 1 ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
+    field.font = font
+    field.maximumNumberOfLines = lines
+    field.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+    field.cell?.truncatesLastVisibleLine = true
+    field.isSelectable = false
+    field.drawsBackground = false
+    field.isBordered = false
+    return field
+}
+
+/// A details card (C67, DESIGN.md 3.13.2): `cardBackground` with radius 12 and a 1 pt `hairline` edge, its rows in the
+/// forms 3.13.2 names, separated by hairlines inset 16 pt; an optional caption sits above the card.
+///
+/// ```swift
+/// let view = DetailsCardView(card: card) { command in window.perform(command) }
+/// view.frame.size.height = view.height(forWidth: 512)
+/// ```
+package final class DetailsCardView: NSView {
+    /// The card.
+    package let card: DetailsCard
+    /// One view per row.
+    package let rowViews: [DetailsRowView]
+    /// The caption over the card.
+    private let caption: NSTextField?
+    /// The card's surface: its fill, radius and edge.
+    private let surface = NSView()
+    /// The 1 pt `hairline` edge.
+    private let edge = InsideEdgeLayer()
+    /// The separators between rows.
+    private var separators: [CALayer] = []
+
+    /// A card view of `card`, its controls sending `command`.
+    package init(card: DetailsCard, command: @escaping @MainActor (DetailsCommand) -> Void) {
+        self.card = card
+        rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
+        caption = card.caption.map { detailsLabel($0, font: DetailsType.caption) }
+        super.init(frame: CGRect(x: 0, y: 0, width: 512, height: 100))
+        surface.wantsLayer = true
+        surface.layer?.cornerRadius = DetailsMetrics.cardRadius
+        surface.layer?.cornerCurve = .continuous
+        surface.layer?.masksToBounds = true
+        surface.layer?.addSublayer(edge)
+        if let caption {
+            addSubview(caption)
+        }
+        addSubview(surface)
+        for view in rowViews {
+            surface.addSubview(view)
+        }
+        setAccessibilityElement(false)
+    }
+
+    /// Cards are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The caption's height and the gap under it.
+    private var captionHeight: CGFloat {
+        caption == nil ? 0 : 22
+    }
+
+    /// The card's height at `width`: the caption, then every row's height.
+    package func height(forWidth width: CGFloat) -> CGFloat {
+        captionHeight + rowViews.reduce(0) { $0 + $1.height(forWidth: width) }
+    }
+
+    /// Lays the caption, the surface and the rows out top to bottom, with a hairline between rows.
+    override package func layout() {
+        super.layout()
+        let width = bounds.width
+        if let caption {
+            caption.sizeToFit()
+            caption.frame = CGRect(x: 0, y: 0, width: width, height: caption.frame.height)
+        }
+        surface.frame = CGRect(x: 0, y: captionHeight, width: width, height: max(bounds.height - captionHeight, 0))
+        let appearance = DesignAppearance(effectiveAppearance)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        separators.forEach { $0.removeFromSuperlayer() }
+        separators = []
+        var y: CGFloat = 0
+        let flippedHeight = surface.bounds.height
+        for (index, view) in rowViews.enumerated() {
+            let height = view.height(forWidth: width)
+            view.frame = CGRect(x: 0, y: flippedHeight - y - height, width: width, height: height)
+            y += height
+            if index < rowViews.count - 1 {
+                let line = CALayer()
+                line.frame = CGRect(x: DetailsMetrics.rowInset, y: flippedHeight - y, width: width - 2 * DetailsMetrics.rowInset, height: 1)
+                line.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+                surface.layer?.addSublayer(line)
+                separators.append(line)
+            }
+        }
+        surface.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
+        edge.place(in: surface.bounds, radius: DetailsMetrics.cardRadius, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
+        CATransaction.commit()
+        caption?.textColor = FabricColor.resolved(.metaText, in: appearance).color
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}
+
+/// One row of a details card, drawn in its form (3.13.2): label, switch, disclosure, value, static value, subtitle or
+/// action row.
+package final class DetailsRowView: NSView {
+    /// The row.
+    package let row: DetailsRow
+    /// What the row's control does.
+    private let command: @MainActor (DetailsCommand) -> Void
+    /// The title, or a label row's label.
+    package let title: NSTextField
+    /// A label row's value, a trailing value or a subtitle.
+    package let detail: NSTextField?
+    /// A disclosure's or static row's subtitle.
+    package let subtitle: NSTextField?
+    /// The leading symbol, if any.
+    private let symbol: NSImageView?
+    /// The trailing chevron of a disclosure.
+    private let chevron: NSImageView?
+    /// The leading avatar of the Name row.
+    private let avatar: AvatarView?
+    /// The trailing link of a label row.
+    package let link: NSButton?
+    /// The trailing switch of a switch row.
+    package let toggle: NSSwitch?
+    /// The trailing pop-up of the notification level row.
+    package let popUp: NSPopUpButton?
+
+    /// A view of `row` whose control sends `command`.
+    package init(row: DetailsRow, command: @escaping @MainActor (DetailsCommand) -> Void) {
+        self.row = row
+        self.command = command
+        var detail: NSTextField?
+        var subtitle: NSTextField?
+        var symbol: NSImageView?
+        var chevron: NSImageView?
+        var avatar: AvatarView?
+        var link: NSButton?
+        var toggle: NSSwitch?
+        var popUp: NSPopUpButton?
+        switch row {
+        case .label(let label):
+            title = detailsLabel(label.label, font: DetailsType.label)
+            detail = detailsLabel(label.value, font: DetailsType.row, lines: 8)
+            if let content = label.avatar {
+                let view = AvatarView(side: DetailsMetrics.identityAvatar, surface: .card)
+                view.show(content)
+                avatar = view
+            }
+            if let linked = label.link {
+                let button = NSButton(title: linked.title, target: nil, action: nil)
+                button.isBordered = false
+                button.setAccessibilityRole(.link)
+                link = button
+            }
+        case .toggle(let text, let isOn, _):
+            title = detailsLabel(text, font: DetailsType.row)
+            let control = NSSwitch()
+            control.controlSize = .small
+            control.state = isOn ? .on : .off
+            control.setAccessibilityLabel(text)
+            toggle = control
+        case .disclosure(let disclosure):
+            title = detailsLabel(disclosure.title, font: DetailsType.row)
+            detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
+            subtitle = disclosure.subtitle.map { detailsLabel($0, font: DetailsType.meta) }
+            symbol = disclosure.symbol.map { Self.glyph($0) }
+            let image = NSImageView()
+            image.image = FabricSymbol.image(SymbolUse(.chevronRight, 11, .semibold))
+            chevron = image
+        case .notificationLevel(let text, let level, let menu):
+            title = detailsLabel(text, font: DetailsType.row)
+            let button = NSPopUpButton(frame: .zero, pullsDown: true)
+            button.controlSize = .small
+            button.menu = DetailsNotificationMenuBuilder.menu(menu, current: level, title: level.title)
+            button.setAccessibilityLabel(text)
+            popUp = button
+        case .staticValue(let glyph, let text, let value):
+            title = detailsLabel(text, font: DetailsType.row)
+            detail = value.map { detailsLabel($0, font: DetailsType.row) }
+            symbol = glyph.map { Self.glyph($0) }
+        case .action(let text, let glyph, _, _):
+            title = detailsLabel(text, font: DetailsType.row)
+            symbol = glyph.map { Self.glyph($0) }
+        case .choice(let choice):
+            title = detailsLabel(choice.title, font: DetailsType.row)
+            let button = NSPopUpButton(frame: .zero, pullsDown: false)
+            button.controlSize = .small
+            for (index, item) in choice.items.enumerated() {
+                let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                menuItem.tag = index
+                button.menu?.addItem(menuItem)
+                if index == choice.separatorAfter {
+                    button.menu?.addItem(.separator())
+                }
+            }
+            button.select(button.menu?.items.first { $0.tag == choice.chosen && !$0.isSeparatorItem })
+            button.setAccessibilityLabel(choice.title)
+            popUp = button
+        case .note(let text):
+            title = detailsLabel(text, font: DetailsType.meta, lines: 0)
+        case .conversation(let conversation):
+            title = detailsLabel(conversation.name, font: DetailsType.row)
+            let view = AvatarView(side: DetailsMetrics.conversationAvatar, surface: .card)
+            view.show(conversation.avatar)
+            avatar = view
+        }
+        self.detail = detail
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.chevron = chevron
+        self.avatar = avatar
+        self.link = link
+        self.toggle = toggle
+        self.popUp = popUp
+        super.init(frame: CGRect(x: 0, y: 0, width: 512, height: DetailsMetrics.row))
+        for view in [avatar, symbol, title, detail, subtitle, chevron, link, toggle, popUp] as [NSView?] {
+            if let view {
+                addSubview(view)
+            }
+        }
+        link?.target = self
+        link?.action = #selector(linkClicked(_:))
+        toggle?.target = self
+        toggle?.action = #selector(toggled(_:))
+        for item in popUp?.menu?.items ?? [] where !item.isSeparatorItem {
+            item.target = self
+            item.action = #selector(levelChosen(_:))
+        }
+        configureAccessibility()
+    }
+
+    /// Rows are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// A 15 pt leading symbol.
+    private static func glyph(_ name: SymbolName) -> NSImageView {
+        let view = NSImageView()
+        view.image = FabricSymbol.image(SymbolUse(name, 15))
+        return view
+    }
+
+    /// VoiceOver: a static row reads as one text, a disclosure and an action as buttons, a subtitle appended to the
+    /// label.
+    private func configureAccessibility() {
+        switch row {
+        case .staticValue(_, let text, let value):
+            setAccessibilityElement(true)
+            setAccessibilityRole(.staticText)
+            setAccessibilityLabel([text, value].compactMap { $0 }.joined(separator: ", "))
+            subviews.forEach { $0.setAccessibilityElement(false) }
+        case .disclosure(let disclosure):
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel([disclosure.title, disclosure.value, disclosure.subtitle].compactMap { $0 }.joined(separator: ", "))
+            subviews.forEach { $0.setAccessibilityElement(false) }
+        case .action(let text, _, _, _):
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(text)
+            subviews.forEach { $0.setAccessibilityElement(false) }
+        case .conversation(let conversation):
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(conversation.name)
+            subviews.forEach { $0.setAccessibilityElement(false) }
+        case .label(let label):
+            title.setAccessibilityElement(false)
+            detail?.setAccessibilityLabel("\(label.label), \(label.value)")
+        case .toggle, .notificationLevel, .choice:
+            title.setAccessibilityElement(false)
+        case .note:
+            break
+        }
+    }
+
+    /// The row's height at `width` (3.13.2): a label row fits its label and value with 12 pt above and below, at least
+    /// 56 pt and at least its avatar with the same padding; a subtitle row is 58 pt; every other row 44 pt.
+    package func height(forWidth width: CGFloat) -> CGFloat {
+        switch row {
+        case .label:
+            let textWidth = labelTextWidth(in: width)
+            let labelHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+            let valueHeight = detail?.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height ?? 0
+            let text = DetailsMetrics.labelRowPadding * 2 + labelHeight + 2 + valueHeight
+            let avatarHeight = avatar == nil ? 0 : DetailsMetrics.identityAvatar + 2 * DetailsMetrics.labelRowPadding
+            return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight)
+        case .disclosure where subtitle != nil:
+            return DetailsMetrics.subtitleRowOne
+        case .note:
+            let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * DetailsMetrics.rowInset, 40), height: .greatestFiniteMagnitude)).height
+            return (textHeight + 2 * DetailsMetrics.labelRowPadding).rounded(.up)
+        case .conversation:
+            return DetailsMetrics.conversationRow
+        case .toggle, .disclosure, .notificationLevel, .staticValue, .action, .choice:
+            return DetailsMetrics.row
+        }
+    }
+
+    /// The text column's leading edge: after the avatar or symbol where there is one.
+    private var textLeading: CGFloat {
+        if case .conversation = row {
+            return DetailsMetrics.rowInset + DetailsMetrics.conversationAvatar + 10
+        }
+        if avatar != nil {
+            return DetailsMetrics.rowInset + DetailsMetrics.identityAvatar + 12
+        }
+        if symbol != nil {
+            return DetailsMetrics.rowInset + 15 + 10
+        }
+        return DetailsMetrics.rowInset
+    }
+
+    /// A label row's text width: the row less its insets, its avatar and its link.
+    private func labelTextWidth(in width: CGFloat) -> CGFloat {
+        let linkWidth = link.map { $0.attributedTitle.size().width.rounded(.up) + 12 } ?? 0
+        return max(width - textLeading - DetailsMetrics.rowInset - linkWidth, 40)
+    }
+
+    /// Places the row's parts in its form.
+    override package func layout() {
+        super.layout()
+        applyColours()
+        let width = bounds.width
+        let height = bounds.height
+        let leading = textLeading
+        let trailing = width - DetailsMetrics.rowInset
+        switch row {
+        case .label:
+            let textWidth = labelTextWidth(in: width)
+            let labelHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+            title.frame = CGRect(x: leading, y: DetailsMetrics.labelRowPadding, width: textWidth, height: labelHeight)
+            if let detail {
+                let valueHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+                detail.frame = CGRect(x: leading, y: title.frame.maxY + 2, width: textWidth, height: valueHeight)
+            }
+            if let avatar {
+                avatar.frame = CGRect(x: DetailsMetrics.rowInset, y: DetailsMetrics.labelRowPadding, width: DetailsMetrics.identityAvatar, height: DetailsMetrics.identityAvatar)
+            }
+            if let link {
+                let size = link.attributedTitle.size()
+                link.frame = CGRect(x: trailing - size.width.rounded(.up), y: DetailsMetrics.labelRowPadding, width: size.width.rounded(.up), height: labelHeight)
+            }
+        case .note:
+            let textWidth = max(width - 2 * DetailsMetrics.rowInset, 40)
+            let textHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+            title.frame = CGRect(x: DetailsMetrics.rowInset, y: DetailsMetrics.labelRowPadding, width: textWidth, height: textHeight)
+        case .conversation:
+            let side = DetailsMetrics.conversationAvatar
+            avatar?.frame = CGRect(x: DetailsMetrics.rowInset, y: ((height - side) / 2).rounded(), width: side, height: side)
+            title.sizeToFit()
+            title.frame = CGRect(x: leading, y: ((height - title.frame.height) / 2).rounded(), width: max(trailing - leading, 0), height: title.frame.height)
+        default:
+            var right = trailing
+            if let chevron {
+                chevron.frame = CGRect(x: right - 9, y: (height - 14) / 2, width: 9, height: 14)
+                right = chevron.frame.minX - 8
+            }
+            if let toggle {
+                let size = toggle.fittingSize
+                toggle.frame = CGRect(x: right - size.width, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
+                right = toggle.frame.minX - 12
+            }
+            if let popUp {
+                popUp.sizeToFit()
+                var size = popUp.frame.size
+                if case .choice = row {
+                    // The title keeps its words; a long choice ("Use Default (…)") truncates inside its pop-up instead.
+                    title.sizeToFit()
+                    size.width = min(size.width, max(right - leading - title.frame.width - 12, 80))
+                }
+                popUp.frame = CGRect(x: right - size.width, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
+                right = popUp.frame.minX - 12
+            }
+            if let detail {
+                detail.sizeToFit()
+                let detailWidth = min(detail.frame.width, max(right - leading - 80, 40))
+                detail.frame = CGRect(x: right - detailWidth, y: ((height - detail.frame.height) / 2).rounded(), width: detailWidth, height: detail.frame.height)
+                right = detail.frame.minX - 12
+            }
+            if let symbol {
+                symbol.frame = CGRect(x: DetailsMetrics.rowInset, y: (height - 18) / 2, width: 15, height: 18)
+            }
+            title.sizeToFit()
+            let titleHeight = title.frame.height
+            if let subtitle {
+                subtitle.sizeToFit()
+                let pair = titleHeight + 2 + subtitle.frame.height
+                let top = ((height - pair) / 2).rounded()
+                title.frame = CGRect(x: leading, y: top, width: max(right - leading, 0), height: titleHeight)
+                subtitle.frame = CGRect(x: leading, y: title.frame.maxY + 2, width: max(right - leading, 0), height: subtitle.frame.height)
+                subtitle.toolTip = subtitle.stringValue
+            } else {
+                title.frame = CGRect(x: leading, y: ((height - titleHeight) / 2).rounded(), width: max(right - leading, 0), height: titleHeight)
+            }
+        }
+    }
+
+    /// Every colour in the row's appearance.
+    private func applyColours() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        func ink(_ role: ColourRole) -> NSColor {
+            FabricColor.resolved(role, in: appearance).color
+        }
+        title.textColor = ink(.bodyText)
+        subtitle?.textColor = ink(.metaText)
+        chevron?.contentTintColor = ink(.metaText)
+        symbol?.contentTintColor = ink(.bodyText)
+        switch row {
+        case .label(let label):
+            detail?.textColor = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
+            if let link, let linked = label.link {
+                link.attributedTitle = NSAttributedString(string: linked.title, attributes: [.font: DetailsType.link, .foregroundColor: ink(.link)])
+            }
+        case .action(_, _, let isDestructive, _):
+            title.textColor = isDestructive ? ink(.destructive) : ink(.link)
+            symbol?.contentTintColor = isDestructive ? ink(.destructive) : ink(.link)
+        case .staticValue, .disclosure:
+            detail?.textColor = ink(.metaText)
+            symbol?.contentTintColor = ink(.metaText)
+        case .note:
+            title.textColor = ink(.metaText)
+        case .toggle, .notificationLevel, .choice, .conversation:
+            break
+        }
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// A click on a disclosure or action row sends its command; a static row does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        guard let action = rowCommand else {
+            super.mouseUp(with: event)
+            return
+        }
+        command(action)
+    }
+
+    /// VoiceOver's press on a disclosure or action row.
+    override package func accessibilityPerformPress() -> Bool {
+        guard let action = rowCommand else {
+            return false
+        }
+        command(action)
+        return true
+    }
+
+    /// The command a click on the row sends: a disclosure's page or an action.
+    package var rowCommand: DetailsCommand? {
+        switch row {
+        case .disclosure(let disclosure): disclosure.command
+        case .action(_, _, _, let action): action
+        case .conversation(let conversation): conversation.command
+        case .label, .toggle, .notificationLevel, .staticValue, .choice, .note: nil
+        }
+    }
+
+    /// The label row's link.
+    @objc private func linkClicked(_ sender: NSButton) {
+        if case .label(let label) = row, let linked = label.link {
+            command(linked.command)
+        }
+    }
+
+    /// The switch moved.
+    @objc private func toggled(_ sender: NSSwitch) {
+        if case .toggle(_, _, let which) = row {
+            command(.toggle(which, sender.state == .on))
+        }
+    }
+
+    /// A notification level, or an item of a row of choices, was chosen.
+    @objc private func levelChosen(_ sender: NSMenuItem) {
+        switch row {
+        case .notificationLevel(_, _, let menu) where menu.levels.indices.contains(sender.tag):
+            command(.notificationLevel(menu.levels[sender.tag]))
+        case .choice(let choice) where choice.items.indices.contains(sender.tag):
+            command(choice.items[sender.tag].command)
+        default:
+            return
+        }
+    }
+}
+
+/// The notification level menu (3.13.4): two-line items with a leading symbol and a checkmark on the current level.
+@MainActor
+package enum DetailsNotificationMenuBuilder {
+    /// The menu for `menu` with `current` checked; a pull-down's first item is its title, `title`.
+    package static func menu(_ menu: DetailsNotificationMenu, current: DetailsNotificationLevel, title: String) -> NSMenu {
+        let result = NSMenu()
+        let titleItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        titleItem.isHidden = false
+        result.addItem(titleItem)
+        for (index, level) in menu.levels.enumerated() {
+            let item = NSMenuItem(title: Self.title(of: level, in: menu), action: nil, keyEquivalent: "")
+            item.subtitle = Self.subtitle(of: level, in: menu)
+            item.image = FabricSymbol.image(SymbolUse(Self.symbol(of: level), 13.5))
+            item.state = level == current ? .on : .off
+            item.tag = index
+            result.addItem(item)
+        }
+        return result
+    }
+
+    /// The item's title.
+    static func title(of level: DetailsNotificationLevel, in menu: DetailsNotificationMenu) -> String {
+        switch level {
+        case .defaultLevel(.everyMessage): L10n.detailsUseDefaultEvery()
+        case .defaultLevel(.mentionsAndKeywords): L10n.detailsUseDefaultMentions()
+        case .everyMessage: L10n.detailsNotifyEvery()
+        case .hidden: L10n.detailsHideAlerts()
+        }
+    }
+
+    /// The item's subtitle.
+    static func subtitle(of level: DetailsNotificationLevel, in menu: DetailsNotificationMenu) -> String {
+        switch level {
+        case .defaultLevel: L10n.detailsUseDefaultSubtitle()
+        case .everyMessage: L10n.detailsNotifyEverySubtitle()
+        case .hidden: menu.hideKeepsMentions ? L10n.detailsHideAlertsMentionsSubtitle() : L10n.detailsHideAlertsNothingSubtitle()
+        }
+    }
+
+    /// The item's symbol: `bell`, `bell.badge` or `bell.slash`.
+    static func symbol(of level: DetailsNotificationLevel) -> SymbolName {
+        switch level {
+        case .defaultLevel: .bell
+        case .everyMessage: .bellBadge
+        case .hidden: .bellSlash
+        }
+    }
+}

@@ -2,24 +2,3 @@
 # line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the run-17 package that makes the wait event-driven.
 # `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only shrinks. Converting a site leaves
 # the highest number of its class in that file stale: delete that line.
-Sources/FabricTestHarness/Support/Eventually.swift:eventually#1  # I-HARNESS: eventually poll
-Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
-Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#2  # I-HARNESS: eventuallyFinds poll
-Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#1  # I-HARNESS: timeout and interval helper
-Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#2  # I-HARNESS: timeout and interval helper
-Sources/FabricTestHarness/Support/WithinDeadline.swift:within-deadline#1  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/Support/SystemScenario.swift:eventually#1  # H-PROCESS-RIG: eventually poll
-Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/AccountSetup.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/AccountSetup.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/CenterRecords.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
-Tests/FabricSystemTests/PN/Support/MentionsTwin.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
