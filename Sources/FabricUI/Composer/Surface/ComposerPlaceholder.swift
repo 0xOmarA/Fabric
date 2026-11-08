@@ -109,7 +109,7 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
     }
 }
 
-extension ComposerSubject {
+nonisolated extension ComposerSubject {
     /// The subject the conversation header shows: its name, its kind's glyph (none for a person) and its "Not
     /// encrypted" fact, so the placeholder, the badge and the room row never disagree.
     package init(header: ConversationHeaderContent) {
