@@ -111,7 +111,7 @@ struct FormsRenders {
                     words += ["Alice Chen", "@ava:matrix.org", "Searching example.org"]
                 case "add-people-chips":
                     sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(unknown: "bob")])
-                    words += ["Alice Chen", "Cancel", "Add"]
+                    words += ["Alice Chen", "Add"]
                 default:
                     sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(user: ava, name: "Ava Stone")])
                     sheet.add()

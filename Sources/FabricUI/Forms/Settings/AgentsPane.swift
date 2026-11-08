@@ -211,7 +211,7 @@ struct AgentsPane: View {
                     )
                     .padding(.bottom, 10)
                 } else if facts.access == .known(false) {
-                    PrefsText(AgentsCopy.turnOn, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 10)
+                    PrefsText(AgentsCopy.turnOn, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 10)
                 }
             }
             Group {
@@ -259,7 +259,7 @@ struct AgentsPane: View {
     private func row(_ app: AgentAppRow, chosen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsText(app.status, role: .prefsDescription, colour: .fixed(.metaText))
+            PrefsText(app.status, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)

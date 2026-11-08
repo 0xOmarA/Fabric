@@ -437,7 +437,7 @@ package struct PrefsListCard<Row: View>: View {
         }
         .frame(maxWidth: PreferencesRows.measure)
         .background(rows.isEmpty ? Color.clear : colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: rows.isEmpty ? PrefsEmptyWell.radius : FabricMetric[.bannerRadius], style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(rows.isEmpty ? Color.clear : colour(.hairline), lineWidth: 1))
     }
@@ -521,6 +521,8 @@ package struct PrefsEmptyWell: View {
 
     /// The well's minimum height.
     package static let height: CGFloat = 48
+    /// The well's corner radius.
+    package static let radius: CGFloat = 8
     /// The glyph.
     package static let symbol = SymbolUse(.infoCircle, 18)
 
@@ -533,6 +535,6 @@ package struct PrefsEmptyWell: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast))))
+        .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast))))
     }
 }

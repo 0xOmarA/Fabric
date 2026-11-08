@@ -162,7 +162,7 @@ struct SessionsView: View {
                 } else {
                     PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
                 }
-                PrefsText(caption(of: session), role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1)
+                PrefsText(caption(of: session), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

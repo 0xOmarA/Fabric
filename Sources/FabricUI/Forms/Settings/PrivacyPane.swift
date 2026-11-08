@@ -315,7 +315,7 @@ struct PrivacyPane: View {
                 PrefsSectionDivider()
             }
             if guest {
-                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 12)
+                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
                 EncryptionCard(model: model, guest: guest) { opened in
@@ -363,7 +363,7 @@ private struct BlockedRow: View {
             .accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
             if person.name != nil {
-                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .combine)
@@ -713,14 +713,14 @@ private struct EncryptionCard: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         if let button = content.button {
                             Spacer(minLength: 8)
                             control(button)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         if let button = content.button {
                             control(button)
                         }
@@ -789,7 +789,7 @@ private struct EncryptionStatusStrip: View {
             .padding(.bottom, 12)
         case .running:
             HStack(spacing: 8) {
-                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.metaText))
+                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 ProgressView().controlSize(.small)
             }
             .padding(.bottom, 12)

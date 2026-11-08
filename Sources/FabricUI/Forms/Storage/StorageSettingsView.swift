@@ -99,7 +99,7 @@ struct StoragePane: View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsSection(StorageCopy.onThisMac) {
                 if accounts.isEmpty {
-                    PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.metaText))
+                    PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 } else {
                     PrefsListCard(rows: accounts.map(\.account.key.rawValue), empty: SettingsCopy.signInFirst) { key in
                         if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
@@ -140,7 +140,7 @@ struct StoragePane: View {
                 if let file = model.state.files.first(where: { $0.name == name }) {
                     HStack(spacing: 8) {
                         PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
-                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         Spacer(minLength: 8)
                         Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
                         Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
@@ -170,7 +170,7 @@ private struct StorageAccountRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(SettingsCopy.name(of: account), role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
-                PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
             PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))

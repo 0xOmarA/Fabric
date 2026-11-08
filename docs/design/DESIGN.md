@@ -10752,7 +10752,7 @@ button.
   Rows inside a card have 16 pt side insets and hairlines between them inset 16 pt. Row forms:
   - Label row: a 13 pt Bold label over a 14 pt value in `bodyText` (`metaText` for a placeholder), 12 pt above and
     below, at least 56 pt; a trailing link ("Edit", "Copy Link") in 13 pt Semibold `link` on the label's baseline.
-  - Switch row: 44 pt, the title in 14 pt and an `NSSwitch` (`.small`) trailing.
+  - Switch row: 44 pt, the title in 15 pt and Slack's toggle (the encryption row's) trailing.
   - Disclosure row: 44 pt, an optional 15 pt leading symbol, the title, an optional trailing value in `metaText` and
     `chevron.right` 11 pt in `metaText`; it pushes a page.
   - Value row: 44 pt, the title and a trailing pop-up button (`.small`).
@@ -12812,10 +12812,11 @@ closes.
     bottom.
 - People token field (also used by 3.16.5, 3.17.2 and 3.17.3): Fabric's own view, because `NSTokenField` cannot draw
   an avatar in a token. An `NSView` lays the chips in wrapping lines and ends with an `NSTextView` for the text being
-  typed. A chip, as Slack's (`channel-management/016`): 28 pt tall, radius 4, `otherMentionPillFill`, the person's
-  28 pt [C28] flush at its leading edge, 8 pt, the name in 15 pt `bodyText`, 6 pt, a 9 pt `chevron.down` in `metaText`,
-  8 pt trailing padding; 4 pt between chips and 2 pt between lines; the box is 40 pt tall with one line, as Slack's. The
-  chevron opens the chip's menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
+  typed. A chip, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
+  `otherMentionPillFill`, the person's 32 pt [C28] flush at its leading edge, 8 pt, the name in 18 pt `bodyText`, 8 pt,
+  a 12 pt `xmark` in `bodyText` that removes the chip, 8 pt trailing padding; 4 pt between chips and 2 pt between
+  lines; the box is at least 44 pt tall (Slack's dialog input), its typed text in 18 pt, its editing edge Slack's blue
+  `link`. A click elsewhere on the chip opens its menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
 - Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel in
@@ -12875,8 +12876,9 @@ closes the sheet, sending nothing.
   (`channel-management/006`, `007`), absent when the name is empty. "Who can join" in 15 pt Bold over the
   join-rule radio list (below; each choice's label and description in 15 pt, 4 pt apart, as Slack's visibility list).
   Then, for rooms only, the encryption row: `checkmark.shield` at 14 pt, "End-to-end encryption" in 15 pt Bold with
-  "Can't be turned off later." under it in 13 pt `metaText`, and an `NSSwitch` at the
-  trailing end, on by default. A space carries no messages, so space mode has no encryption row. Then, under its gate,
+  "Can't be turned off later." under it in 13 pt `metaText`, and Slack's toggle (`channel-management/012`: a 56 by 30
+  pt pill, `primaryGreen` with a white 22 pt knob when on, a 1.5 pt `prefsChoiceEdge` edge and knob on `prefsChoiceWell`
+  when off) at the trailing end, on by default. A space carries no messages, so space mode has no encryption row. Then, under its gate,
   the "Add to Design Team" switch row (below). Footer: Back (outlined) and Next.
 - Step 3, People: "People" in 15 pt Bold over the people token field inside a bordered 36 pt box (radius 8,
   growing to four lines), placeholder "Name, Matrix ID or email address" ("Name or Matrix ID" for a guest), with the

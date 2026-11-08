@@ -332,7 +332,7 @@ struct SecurityStatusLine: View {
     /// The sentence and the spinner.
     private var text: some View {
         HStack(spacing: 6) {
-            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             if busy {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             }

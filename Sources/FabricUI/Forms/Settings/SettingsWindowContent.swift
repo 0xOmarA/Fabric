@@ -147,7 +147,7 @@ struct SettingsHeaderView: View {
         if case .account(let key, _) = pane, let account = model.accounts.first(where: { $0.key == key }) {
             PrefsText(SettingsCopy.name(of: account), role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.tail)
                 .layoutPriority(1).accessibilityAddTraits(.isHeader)
-            PrefsText(account.isGuest ? SettingsCopy.guest : account.userId.rawValue, role: .prefsDescription, colour: .fixed(.metaText))
+            PrefsText(account.isGuest ? SettingsCopy.guest : account.userId.rawValue, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 .lineLimit(1).truncationMode(.middle)
         } else {
             PrefsText(SettingsCopy.title(pane), role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1).accessibilityAddTraits(.isHeader)

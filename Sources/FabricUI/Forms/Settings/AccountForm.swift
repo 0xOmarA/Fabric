@@ -781,6 +781,6 @@ package enum SettingsPaneViews {
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).
     package static func line(_ text: String) -> AnyView {
-        AnyView(PrefsText(text, role: .prefsDescription, colour: .fixed(.metaText)))
+        AnyView(PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)))
     }
 }

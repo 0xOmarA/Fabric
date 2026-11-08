@@ -176,7 +176,7 @@ package struct DeviceListCard: View {
                 separator
                 skeleton
             case .failed:
-                PrefsText(DeviceListCopy.readFailed, role: .prefsDescription, colour: .fixed(.metaText)).frame(maxWidth: .infinity, minHeight: 64)
+                PrefsText(DeviceListCopy.readFailed, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).frame(maxWidth: .infinity, minHeight: 64)
             case .listed(let rows):
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     rowView(row)
