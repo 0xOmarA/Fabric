@@ -46,9 +46,11 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         window.delegate = self
     }
 
-    /// The window became key: the pane list's selection takes `prefsNavSelected`.
+    /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
+    /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
         split.list.keyState = .key
+        panes.readAgents()
     }
 
     /// The window resigned key: the selection takes the unemphasised fill.
@@ -102,12 +104,14 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         panes.showAccounts()
     }
 
-    /// Settings opened on `pane`: the app-wide rows read the window's values again, and an agent request's notice
-    /// selects its request.
+    /// Settings opened on `pane`: the app-wide rows read the window's values again, the agent requests are read again
+    /// for Agents and its count, and an agent request's notice selects its request.
     package func opened(_ pane: SettingsPane) {
         panes.preferencesChanged()
         if case .agents(let request) = pane {
             panes.selectRequest(request?.text)
+        } else {
+            panes.readAgents()
         }
     }
 }
@@ -133,6 +137,12 @@ package final class SettingsPanes {
     private var logs: LogExportModel?
     /// Each account's models.
     private var accounts: [AccountKey: SettingsAccountModels] = [:]
+    /// The sessions opened for a pane (`SettingsWindowParts.openSession`), kept so their panes draw from them.
+    private var openedForPanes: [AccountKey: AccountSession] = [:]
+    /// The space each account's folder takes on this Mac, measured once per account when Storage first lists it.
+    private var usage: [AccountKey: ObservedValue<Int64?>] = [:]
+    /// The agent reads started, so only the newest one's answer is shown.
+    private var agentReads = 0
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
     /// The accounts whose sessions are being opened for a pane.
@@ -154,6 +164,7 @@ package final class SettingsPanes {
         showAccounts()
         measure()
         readAgents()
+        followPane()
     }
 
     /// The app-wide rows.
@@ -210,9 +221,10 @@ package final class SettingsPanes {
     }
 
     /// The pane list's rows: the registry's accounts in its order, each with its open session's display name and access
-    /// (which follows a guest's upgrade); before the registry's first answer, the open sessions.
+    /// (which follows a guest's upgrade); before the registry's first answer, the open sessions, which do not yet say
+    /// that a kept account row's account signed out.
     private func publishAccounts() {
-        let opened = window.sessions()
+        let opened = openSessions()
         let rows: [SettingsAccount] =
             if let rows = self.rows {
                 rows.map { row in
@@ -228,8 +240,34 @@ package final class SettingsPanes {
                         access: SettingsAccountModels.access(of: session))
                 }
             }
-        settings.showAccounts(rows)
+        settings.showAccounts(rows, complete: self.rows != nil)
         followBadges()
+    }
+
+    /// The open sessions: the window's, and those opened for a pane.
+    private func openSessions() -> [AccountSession] {
+        let shown = window.sessions()
+        return shown + openedForPanes.values.filter { session in !shown.contains { $0.surface.key == session.surface.key } }
+    }
+
+    /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current.
+    private func followPane() {
+        let pane = withObservationTracking {
+            settings.pane
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.later {
+                    guard let self else {
+                        return
+                    }
+                    if case .agents = self.settings.pane {
+                        self.readAgents()
+                    }
+                    self.followPane()
+                }
+            }
+        }
+        _ = pane
     }
 
     /// Add Account…: the window's sign-in.
@@ -241,11 +279,11 @@ package final class SettingsPanes {
     package func view(for pane: SettingsPane) -> SettingsPaneBody {
         switch pane {
         case .account(let key, let tab):
-            guard let models = models(of: key) else {
+            guard case .ready(let models) = paneState(of: key) else {
                 return SettingsPaneViews.line(waitingLine(for: key))
             }
             switch tab {
-            case .accountInformation: return SettingsPaneViews.accountInformation(models.form)
+            case .accountInformation: return SettingsPaneViews.accountInformation(models.form, settings: settings)
             case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
@@ -253,7 +291,7 @@ package final class SettingsPanes {
             guard let account = settings.chosenAccount else {
                 return SettingsPaneViews.line(SettingsCopy.signInFirst)
             }
-            guard let models = models(of: account.key) else {
+            guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
             guard let notifications = models.notifications else {
@@ -270,19 +308,22 @@ package final class SettingsPanes {
             guard let account = settings.chosenAccount else {
                 return SettingsPaneViews.line(SettingsCopy.signInFirst)
             }
-            guard let models = models(of: account.key) else {
+            guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
             return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser)
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
-            return SettingsPaneViews.storage(storage(), accounts: settings.accounts.map { account in
-                StorageAccountFigures(account: account, used: accounts[account.key]?.used)
-            })
+            return SettingsPaneViews.storage(storage(), accounts: storageFigures())
         case .advanced:
             return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
         }
+    }
+
+    /// Storage's figures: each listed account with the bytes its folder takes, once measured.
+    package func storageFigures() -> [StorageAccountFigures] {
+        settings.accounts.map { account in StorageAccountFigures(account: account, used: used(by: account.key)) }
     }
 
     /// The models of `key`'s account, once a pane built them.
@@ -295,24 +336,27 @@ package final class SettingsPanes {
         unopenable.contains(key) ? SettingsCopy.accountUnavailable : SettingsCopy.accountLoading
     }
 
-    /// The models of `key`'s account, built the first time; an account whose session is not open has it opened, and the
-    /// pane draws again once it is.
-    private func models(of key: AccountKey) -> SettingsAccountModels? {
+    /// Where `key`'s panes stand: its models, built the first time; an account whose session is not open has it opened
+    /// (once, however often its panes draw meanwhile) and its panes say so until it is, or say it cannot be.
+    package func paneState(of key: AccountKey) -> SettingsAccountPaneState {
         _ = sessionsOpened.value
         if let existing = accounts[key] {
-            return existing
+            return .ready(existing)
         }
-        guard let session = window.sessions().first(where: { $0.surface.key == key }) else {
+        guard let session = openSessions().first(where: { $0.surface.key == key }) else {
+            if unopenable.contains(key) {
+                return .unavailable
+            }
             open(key)
-            return nil
+            return .opening
         }
         let made = SettingsAccountModels(session: session, parts: window)
         accounts[key] = made
         made.start { [weak self] in self?.publishAccounts() }
-        return made
+        return .ready(made)
     }
 
-    /// Opens `key`'s session for its panes, once.
+    /// Opens `key`'s session for its panes, once; the panes draw again when it opened or could not be.
     private func open(_ key: AccountKey) {
         guard !unopenable.contains(key), opening.insert(key).inserted else {
             return
@@ -324,12 +368,41 @@ package final class SettingsPanes {
                 return
             }
             opening.remove(key)
-            if session == nil {
+            if let session {
+                openedForPanes[key] = session
+            } else {
                 unopenable.insert(key)
             }
             sessionsOpened.value += 1
             publishAccounts()
         }
+    }
+
+    /// The bytes `key`'s folder takes on this Mac, once measured: measured the first time Storage lists the account,
+    /// whether or not any of its panes was built, and drawn again when the figure arrives.
+    private func used(by key: AccountKey) -> Int64? {
+        if let figure = usage[key] {
+            return figure.value
+        }
+        let figure = ObservedValue<Int64?>(nil)
+        usage[key] = figure
+        let folder = window.accountFolder(key)
+        tasks.spawn {
+            figure.value = await Self.size(of: folder)
+        }
+        return figure.value
+    }
+
+    /// The bytes the files under `folder` take; nothing for an account with no folder on this Mac.
+    @concurrent private static func size(of folder: URL?) async -> Int64 {
+        guard let folder, let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else {
+            return 0
+        }
+        var total: Int64 = 0
+        while let file = walk.nextObject() as? URL {
+            total += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
+        }
+        return total
     }
 
     /// The storage pane's damaged files' model.
@@ -400,14 +473,19 @@ package final class SettingsPanes {
         }
     }
 
-    /// Reads agent access and the apps, for the pane and the Agents row's count.
-    private func readAgents() {
+    /// Reads agent access and the apps, for the pane and the Agents row's count; only the newest read's answer is shown.
+    package func readAgents() {
+        agentReads += 1
+        let read = agentReads
         let parts = window.agents
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let access = await parts.access()
             let apps = await parts.apps(await accounts().map(\.key))
-            self?.showAgents {
+            guard let self, agentReads == read else {
+                return
+            }
+            showAgents {
                 $0.access = access
                 $0.apps = apps
             }
@@ -428,7 +506,7 @@ package final class SettingsPanes {
         badgeGeneration += 1
         let generation = badgeGeneration
         let keys = Set(settings.accounts.map(\.key))
-        let sessions = window.sessions().filter { keys.contains($0.surface.key) }
+        let sessions = openSessions().filter { keys.contains($0.surface.key) }
         let unverified = withObservationTracking {
             sessions.contains { session in
                 session.capabilities.current.tokenAccess == .member && Self.isUnverified(session.settings.security.content)
@@ -498,4 +576,15 @@ package final class SettingsPanes {
         }
         return nil
     }
+}
+
+/// Where an account's Settings panes stand (3.24): its models once its session is open; opening while the session a
+/// pane asked for opens; unavailable when it could not be opened.
+package enum SettingsAccountPaneState {
+    /// The account's models.
+    case ready(SettingsAccountModels)
+    /// Its session is being opened.
+    case opening
+    /// Its session could not be opened.
+    case unavailable
 }

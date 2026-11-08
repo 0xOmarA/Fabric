@@ -90,8 +90,14 @@ package final class SettingsModel: Observable {
         memory.tab(of: account) ?? .accountInformation
     }
 
-    /// Opens Settings on `pane`, focusing `focus` once the pane shows. An account row's pane chooses its account.
-    package func open(_ pane: SettingsPane, focus: SettingsFocus? = nil) {
+    /// Opens Settings on `pane`, focusing `focus` once the pane shows. An account row's pane chooses its account; any
+    /// other pane chooses `account`, the one the opener names or else the account of the main window that opened it
+    /// (3.24, "When Settings opens, the chosen account is the one the opener names, else the account of the main window
+    /// that was key last, else the first account"), so Notifications and Privacy & Security show that account.
+    package func open(_ pane: SettingsPane, focus: SettingsFocus? = nil, account: AccountKey? = nil) {
+        if let account, case .pane = pane.row {
+            choose(account)
+        }
         select(pane)
         registrar.withMutation(of: self, keyPath: \.focus) {
             storedFocus = focus
@@ -101,11 +107,14 @@ package final class SettingsModel: Observable {
         }
     }
 
-    /// Opens Settings on the window's chosen account's row, on the tab it showed last: Settings… with no pane named, and
-    /// the openers whose fix lives in an account's form. With no account signed in it opens Notifications.
-    package func openAccounts(preferring shown: AccountKey?) {
-        let account = shown.flatMap { key in storedAccounts.first { $0.key == key } } ?? chosenAccount
-        open(account.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
+    /// Opens Settings on `shown`'s row (the account menu's and the profile menu's Settings…), else on the window's chosen
+    /// account's row, on the tab it showed last, focusing `focus`; with no account at all it opens Notifications.
+    package func openAccounts(preferring shown: AccountKey?, focus: SettingsFocus? = nil) {
+        guard let account = shown ?? chosenAccount?.key else {
+            open(.notifications, focus: focus)
+            return
+        }
+        open(.account(account, tab: tab(of: account)), focus: focus)
     }
 
     /// Shows `pane` in the open window. An account row chooses its account and keeps its tab for the next opening.
@@ -150,13 +159,15 @@ package final class SettingsModel: Observable {
 
     /// The signed-in accounts changed (sign-in, sign-out, a guest's upgrade, a new display name): the account rows follow
     /// the registry's order, and a chosen account row whose account signed out gives way to the first account, or to
-    /// Notifications when none is left.
-    package func showAccounts(_ accounts: [SettingsAccount]) {
+    /// Notifications when none is left. A `complete` list is the registry's answer; before it, the rows are only the
+    /// accounts whose sessions are open, so an account missing from them has not signed out and its kept row stays chosen
+    /// (a relaunch restores it once the registry answers).
+    package func showAccounts(_ accounts: [SettingsAccount], complete: Bool = true) {
         registrar.withMutation(of: self, keyPath: \.accounts) {
             storedAccounts = accounts
         }
         registrar.withMutation(of: self, keyPath: \.chosenAccount) {}
-        guard case .account(let account, _) = storedPane, !accounts.contains(where: { $0.key == account }) else {
+        guard complete, case .account(let account, _) = storedPane, !accounts.contains(where: { $0.key == account }) else {
             return
         }
         select(accounts.first.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)

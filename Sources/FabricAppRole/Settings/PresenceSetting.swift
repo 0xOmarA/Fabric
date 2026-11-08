@@ -34,6 +34,10 @@ package final class PresenceSetting {
     private let tasks: ModelTasks
     /// The choice as last read, or as the user just made it.
     package private(set) var showOnline = OnlineVisibility.notRead
+    /// The status message as last read, or as the user just set it; nil until read.
+    package private(set) var statusMessage: String?
+    /// The message the user set that the store does not hold yet.
+    private var pendingStatus: String?
     /// The user's choice the store does not hold yet: reads that still show the earlier choice are not shown, so the
     /// checkbox does not flip back while the owner imports the command.
     private var pending: OnlineVisibility?
@@ -75,11 +79,47 @@ package final class PresenceSetting {
         return .recorded
     }
 
+    /// Records the user's status message (`status_msg`, 3.24.2's Status field), keeping the presence the user chose;
+    /// an empty message clears it.
+    package func setStatus(_ text: String) async -> PresenceChoiceOutcome {
+        let status: PresenceStatusChoice
+        if text.isEmpty {
+            status = .cleared
+        } else {
+            do throws(PresenceStatusTextError) {
+                status = .message(try PresenceStatusText(text))
+            } catch {
+                return .invalidStatus
+            }
+        }
+        do throws(CommandSubmitFailure) {
+            let presence: OwnPresence
+            do throws(StoreFailure) {
+                presence = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
+            } catch {
+                throw .storage(error)
+            }
+            _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: presence, status: status)))
+        } catch {
+            Log.ui.error("the status message could not be recorded: \(String(describing: error), privacy: .public)")
+            return .notRecorded(error)
+        }
+        pendingStatus = text
+        applyStatus(text)
+        return .recorded
+    }
+
     /// Reads the stored choice.
     private func read() async {
         do {
-            let chosen = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
+            let (chosen, message) = try await readers.read { snapshot throws(StoreFailure) in
+                (try PresenceOutbox.chosen(in: snapshot), try PresenceOutbox.statusMessage(in: snapshot))
+            }.value
             statistics.reads += 1
+            if pendingStatus == nil || pendingStatus == message {
+                pendingStatus = nil
+                applyStatus(message)
+            }
             let stored: OnlineVisibility = chosen == .offline ? .hidden : .shown
             if let pending, pending != stored {
                 return
@@ -91,6 +131,15 @@ package final class PresenceSetting {
             statistics.reads += 1
             apply(.unreadable)
         }
+    }
+
+    /// Shows `message`, telling the field when it changed.
+    private func applyStatus(_ message: String) {
+        guard message != statusMessage else {
+            return
+        }
+        statusMessage = message
+        changed()
     }
 
     /// Shows `visibility`, telling the checkbox when it changed.
@@ -130,6 +179,8 @@ package enum PresenceChoiceOutcome: Sendable, Equatable {
     case recorded
     /// It could not be recorded; nothing changed.
     case notRecorded(CommandSubmitFailure)
+    /// The status message is longer than a status may be; nothing was recorded.
+    case invalidStatus
 }
 
 /// Counts of one account's presence setting.

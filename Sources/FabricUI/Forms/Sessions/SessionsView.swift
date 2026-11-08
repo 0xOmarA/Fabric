@@ -132,7 +132,7 @@ struct SessionsView: View {
     /// device's sign-out as the pointer does.
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
-        let current = chosen ?? ids.first
+        let current = DeviceChoice.current(chosen, in: ids)
         return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
@@ -179,7 +179,7 @@ struct SessionsView: View {
 
     /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
     @ViewBuilder private func buttons(_ sessions: [DeviceSession]) -> some View {
-        if let session = sessions.first(where: { $0.id == (chosen ?? sessions.first?.id) }) {
+        if let session = sessions.first(where: { $0.id == DeviceChoice.current(chosen, in: sessions.map(\.id)) }) {
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SessionsCopy.rename) {
                     newName = session.name?.revealForDisplay() ?? ""
@@ -232,6 +232,15 @@ struct SessionsView: View {
 
 /// Which device the Devices card's arrow keys choose.
 nonisolated package enum DeviceChoice {
+    /// The device the card highlights and the buttons act on: the one chosen while it is still listed, else the first,
+    /// so a chosen device that was signed out or renamed away from the list never leaves the card without a selection.
+    package static func current(_ chosen: DeviceId?, in devices: [DeviceId]) -> DeviceId? {
+        guard let chosen, devices.contains(chosen) else {
+            return devices.first
+        }
+        return chosen
+    }
+
     /// The device `step` rows from `current` among `devices`, kept inside the list; the first device when none is chosen.
     package static func moved(from current: DeviceId?, in devices: [DeviceId], by step: Int) -> DeviceId? {
         guard !devices.isEmpty else {

@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricStore
 import FabricTestTime
 import Testing
 
@@ -17,9 +18,10 @@ import Testing
 struct SettingsPaneRowsTests {
     /// An overview of `identity` and `recovery` whose key storage reads `keyStorage`.
     static func overview(
-        _ identity: OwnIdentityState, recovery: SecretStorageState = .loaded(.configured), keyStorage: CryptoConfigurationVerdict = .consistent
+        _ identity: OwnIdentityState, recovery: SecretStorageState = .loaded(.configured), keyStorage: CryptoConfigurationVerdict = .consistent,
+        backup: ServerKeyBackup = .present
     ) -> SecurityOverview {
-        SecurityOverview(identity: identity, recovery: recovery, keyStorage: keyStorage, flows: [])
+        SecurityOverview(identity: identity, recovery: recovery, keyStorage: keyStorage, backup: backup, flows: [])
     }
 
     /// An unverified Mac is offered Verify This Mac… only while another device can verify it; with recovery set up and no
@@ -45,17 +47,23 @@ struct SettingsPaneRowsTests {
         #expect(reset.link == .action(SecurityCopy.resetIdentity, .resetIdentity))
     }
 
-    /// Key backup reads the key storage verdict: on and trusted shows the checkbox on (a click turns it off), turned off
-    /// shows it off (a click turns it on), and a backup this Mac cannot read offers the recovery key and Reset Key Backup….
+    /// Key backup reads the key storage verdict and whether the server holds a backup: an existing, trusted backup shows
+    /// the checkbox on (a click turns it off); turned off, or no backup on the server although recovery is set up (the
+    /// verdict is then `consistent`), shows it off (a click turns it on); a backup not read yet shows the loading line;
+    /// and a backup this Mac cannot read offers the recovery key and Reset Key Backup….
     @Test func keyBackupRowFollowsTheVerdict() {
         // Arrange
         let on = Self.overview(.verified, keyStorage: .consistent)
         let off = Self.overview(.verified, keyStorage: .backupDisabledByPreference)
+        let none = Self.overview(.verified, keyStorage: .consistent, backup: .absent)
+        let unread = Self.overview(.verified, keyStorage: .consistent, backup: .notRead)
         let untrusted = Self.overview(.verified, keyStorage: .backupUntrusted)
 
         // Act
         let onRow = EncryptionRows.backup(on)
         let offRow = EncryptionRows.backup(off)
+        let noneRow = EncryptionRows.backup(none)
+        let unreadRow = EncryptionRows.backup(unread)
         let untrustedRow = EncryptionRows.backup(untrusted)
 
         // Assert
@@ -63,9 +71,34 @@ struct SettingsPaneRowsTests {
         #expect(onRow.toggle?.action == .disableBackup)
         #expect(onRow.line == PrivacyCopy.backupOn)
         #expect(offRow.toggle?.action == .enableBackup)
+        #expect(noneRow.toggle?.isOn == false)
+        #expect(noneRow.toggle?.action == .enableBackup)
+        #expect(noneRow.line == PrivacyCopy.backupOff)
+        #expect(unreadRow.toggle == nil)
+        #expect(unreadRow.line == PrivacyCopy.backupLoading)
         #expect(untrustedRow.toggle == nil)
         #expect(untrustedRow.button == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
         #expect(untrustedRow.link == .action(SecurityCopy.resetBackup, .resetBackup))
+    }
+
+    /// A first read of the security overview that failed is said, with Try Again, instead of leaving This Mac, Recovery
+    /// and Key backup on their loading lines; a later read that failed keeps the last overview, and no read yet is loading.
+    @Test func encryptionCardSaysAFailedRead() {
+        // Arrange
+        let overview = Self.overview(.verified)
+
+        // Act
+        let failed = EncryptionRead(.failed(.diskFull))
+        let kept = EncryptionRead(.failedKeeping(overview, .diskFull))
+        let loading = EncryptionRead(.loading)
+        let none = EncryptionRead(nil)
+
+        // Assert
+        #expect(failed == .failed)
+        #expect(failed.overview == nil)
+        #expect(kept == .read(overview))
+        #expect(loading == .loading)
+        #expect(none == .loading)
     }
 
     /// Recovery that is set up offers Change Recovery Key… and Enter Recovery Key…, and a key storage that misses secrets
@@ -116,13 +149,37 @@ struct SettingsPaneRowsTests {
 
         // Act
         let pasted = coordinator.added(["deploy", " outage", "fabric"])
-        coordinator.follow(["fabric", "deploy", "outage", "synced"], editing: true)
+        coordinator.follow(["fabric", "deploy", "outage", "synced"], editing: true, settled: true)
         let deleted = coordinator.removed(now: ["fabric"])
 
         // Assert
         #expect(pasted == [.addKeyword("deploy"), .addKeyword("outage")])
         #expect(deleted == [.removeKeyword("deploy"), .removeKeyword("outage")])
         #expect(coordinator.known == ["fabric", "synced"])
+    }
+
+    /// A read that lags behind the field's writes in flight loses none of its edits: deleting a keyword just added,
+    /// before its write landed, removes it, and adding back a keyword just deleted adds it again.
+    @Test func keywordFieldKeepsItsEditsInFlightAcrossALaggingRead() {
+        // Arrange
+        let coordinator = KeywordTokenField.Coordinator(keywords: ["fabric"], change: { _ in })
+
+        // Act
+        let add = coordinator.added(["deploy"])
+        coordinator.follow(["fabric"], editing: true, settled: false)
+        let undoAdd = coordinator.removed(now: ["fabric"])
+        let remove = coordinator.removed(now: [])
+        coordinator.follow(["fabric", "deploy"], editing: true, settled: false)
+        let readd = coordinator.added(["fabric"])
+        coordinator.follow(["deploy"], editing: true, settled: false)
+        let known = coordinator.known
+
+        // Assert
+        #expect(add == [.addKeyword("deploy")])
+        #expect(undoAdd == [.removeKeyword("deploy")])
+        #expect(remove == [.removeKeyword("fabric")])
+        #expect(readd == [.addKeyword("fabric")])
+        #expect(known == ["fabric"])
     }
 
     /// Keyword edits made while a change is in flight wait for it and then go out in order, none dropped.
@@ -202,6 +259,26 @@ struct SettingsPaneRowsTests {
         #expect(pastEnd == devices[2])
         #expect(up == devices[0])
         #expect(none == devices[0])
+    }
+
+    /// The Devices card keeps a device chosen after the chosen one was signed out: the first listed device takes its
+    /// place, so the card stays highlighted and Rename… and Sign Out… stay under it.
+    @Test func devicesKeepAChoiceAfterTheChosenDeviceGoes() throws {
+        // Arrange
+        let devices = try ["APPROLEDEV", "PIXEL8"].map { try DeviceId($0) }
+        let signedOut = try DeviceId("OLDLAPTOP")
+
+        // Act
+        let afterSignOut = DeviceChoice.current(signedOut, in: devices)
+        let kept = DeviceChoice.current(devices[1], in: devices)
+        let none = DeviceChoice.current(nil, in: devices)
+        let empty = DeviceChoice.current(signedOut, in: [])
+
+        // Assert
+        #expect(afterSignOut == devices[0])
+        #expect(kept == devices[1])
+        #expect(none == devices[0])
+        #expect(empty == nil)
     }
 
     /// Copy Setup writes agent access 3.9's set-up for each target with the helper's path, and the Agents row counts the

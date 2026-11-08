@@ -177,6 +177,24 @@ nonisolated package enum AppCopy {
     package static let clearMediaCacheQuestion = Confirmation(
         message: "Clear the media cache?", detail: "Downloaded pictures, videos and files are removed from this Mac. Fabric downloads them again when you open them.",
         confirmTitle: "Clear Media Cache")
+    /// The question before Sign Out… signs `user` out of this Mac (3.24.2).
+    package static func signOutQuestion(_ user: String) -> Confirmation {
+        Confirmation(
+            message: "Sign out of \(user)?",
+            detail: "This Mac's conversations and keys for this account are removed. Sign in again to use it; earlier encrypted messages need your recovery key or another device.",
+            confirmTitle: "Sign Out")
+    }
+
+    /// The question before Remove Guest Account… (3.22.11).
+    package static let removeGuestQuestion = Confirmation(
+        message: "Remove this guest account?", detail: "It can't be signed into again. Other people will see that you left.", confirmTitle: "Remove")
+    /// A sign-out that could not start.
+    package static func signOutFailed(_ user: String) -> String {
+        "Fabric couldn't sign out of \(user). Try again."
+    }
+
+    /// A guest removal that could not start.
+    package static let removeGuestFailed = "Fabric couldn't remove this guest account. Try again."
     /// The Media pane's automatic download label.
     package static let automaticDownloadLabel = "Download encrypted pictures automatically:"
     /// An automatic download limit.

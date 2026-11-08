@@ -49,6 +49,46 @@ package final class AccountDepartureSlot {
     }
 }
 
+/// Presents a guest's Create an Account sheet (3.22.11): W14.11 registers one in the `GuestUpgradeSlot`, since it builds
+/// after the Settings window whose guest form draws Create Account….
+@MainActor
+package protocol GuestUpgradePresenting: AnyObject {
+    /// Shows the upgrade of the guest `account`.
+    func presentUpgrade(of account: AccountKey)
+}
+
+/// The slot a guest's Account Information opens W14.11's Create an Account sheet through (3.24.2). While nothing is
+/// registered the slot is empty and Create Account… is not drawn: a button that could open nothing is not offered
+/// (owner decision 15).
+@MainActor
+package final class GuestUpgradeSlot {
+    /// The registered presenter.
+    private weak var presenter: (any GuestUpgradePresenting)?
+
+    /// An empty slot.
+    package init() {}
+
+    /// Whether a presenter is registered.
+    package var isFilled: Bool {
+        presenter != nil
+    }
+
+    /// W14.11 registers its presenter.
+    package func register(_ presenter: any GuestUpgradePresenting) {
+        self.presenter = presenter
+    }
+
+    /// Opens the upgrade of `account`; answers whether a presenter took it.
+    @discardableResult
+    package func present(for account: AccountKey) -> SlotAnswer {
+        guard let presenter else {
+            return .empty
+        }
+        presenter.presentUpgrade(of: account)
+        return .handled
+    }
+}
+
 /// Whether a slot's filler took a request.
 nonisolated package enum SlotAnswer: Sendable, Equatable {
     /// The filler handled it.

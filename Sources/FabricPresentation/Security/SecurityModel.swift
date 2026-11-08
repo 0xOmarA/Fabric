@@ -49,6 +49,11 @@ package final class SecurityModel: Observable {
         query.statistics
     }
 
+    /// Reads the overview again (Try Again after a failed read).
+    package func reread() {
+        query.refresh()
+    }
+
     /// Takes one application.
     private func applied(_ application: QueryApplication<SecurityOverview>) {
         let next: SecurityContent =
@@ -95,7 +100,8 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
         let configuration = try AccountCryptoConfiguration.read(for: device, secretStorage: load, in: snapshot)
         return SecurityOverview(
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
-            keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot))
+            keyStorage: CryptoConfigurationVerdict.judge(configuration), backup: ServerKeyBackup(configuration.backup),
+            flows: try VerificationFlowReader(device: device).flows(in: snapshot))
     }
 
     /// The overview as read; there is nothing to diff.
@@ -135,14 +141,20 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// The account's key storage as the configuration verdict judges it (EI 1.26), with its one repair (`repair`), which
     /// the pane offers as a security action (`SecurityRepairOffer`).
     package let keyStorage: CryptoConfigurationVerdict
+    /// Whether the server holds a key backup, as last read. The verdict judges a backup only when one exists, so a
+    /// `consistent` verdict says nothing about whether keys are backed up; this does.
+    package let backup: ServerKeyBackup
     /// The open and recent verification flows.
     package let flows: [FlowSummary]
 
     /// An overview from its parts.
-    package init(identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary]) {
+    package init(
+        identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, backup: ServerKeyBackup, flows: [FlowSummary]
+    ) {
         self.identity = identity
         self.recovery = recovery
         self.keyStorage = keyStorage
+        self.backup = backup
         self.flows = flows
     }
 
@@ -155,6 +167,25 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
             .backupKeyMismatchesBackupVersion, .publicKeysNotPublished, .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys,
             .backupUntrusted:
             false
+        }
+    }
+}
+
+/// Whether the account's server holds a key backup (`GET /room_keys/version`), as last read.
+nonisolated package enum ServerKeyBackup: Sendable, Equatable {
+    /// Not read yet.
+    case notRead
+    /// The server has no backup.
+    case absent
+    /// The server has a current backup version.
+    case present
+
+    /// The presence of the configuration's backup.
+    package init(_ backup: BackupConfiguration) {
+        switch backup {
+        case .notRead: self = .notRead
+        case .absent: self = .absent
+        case .version: self = .present
         }
     }
 }

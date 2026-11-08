@@ -15,10 +15,23 @@ package import Foundation
 /// panes over the process's parts the composition handed over (`WindowProcessParts`), and each account's
 /// authentication sheet is the window's form window while an operation waits for the user.
 extension MainWindowController {
-    /// Opens Settings on `pane`; asked before the process is open (during the launch), it opens as soon as the
-    /// composition handed the process's parts over.
-    package func openSettings(_ pane: SettingsPane) {
-        settingsModel.open(pane)
+    /// Opens Settings on `pane`, for `account` when the opener names one and else for the account this window shows, so
+    /// Notifications and Privacy & Security show that account (3.24); asked before the process is open (during the
+    /// launch), it opens as soon as the composition handed the process's parts over.
+    package func openSettings(_ pane: SettingsPane, account: AccountKey? = nil, focus: SettingsFocus? = nil) {
+        settingsModel.open(pane, focus: focus, account: account ?? session?.surface.key)
+        showSettingsWindow(on: pane)
+    }
+
+    /// Opens Settings on the row of the account this window shows, on the tab it showed last (the account menu's and the
+    /// profile menu's Settings…); Notifications while the window shows no account.
+    func openShownAccountSettings() {
+        settingsModel.openAccounts(preferring: session?.surface.key)
+        showSettingsWindow(on: settingsModel.pane)
+    }
+
+    /// Builds the Settings window once and shows it on `pane`, or waits for the process's parts.
+    func showSettingsWindow(on pane: SettingsPane) {
         guard let process = processParts else {
             settingsPending = true
             return
@@ -30,6 +43,31 @@ extension MainWindowController {
         statistics.settingsOpened += 1
         if case .onScreen = parts.presentation {
             controller.showWindow(nil)
+        }
+    }
+
+    /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
+    /// signs the account out of this Mac (or removes the guest) through the process; a departure that could not start
+    /// says so on the Settings window (3.24.2, 3.22.11).
+    func askToLeave(_ account: AccountKey, guest: Bool) {
+        guard let process = processParts else {
+            return
+        }
+        let user = signedInAccounts.first { $0.key == account }?.userId.rawValue ?? account.rawValue
+        let question = guest ? AppCopy.removeGuestQuestion : AppCopy.signOutQuestion(user)
+        let shown = settings?.window
+        parts.prompts.confirm(question, on: shown) { [weak self] answer in
+            guard case .confirmed = answer, let self else {
+                return
+            }
+            statistics.departuresConfirmed += 1
+            let leave = process.leaveAccount
+            tasks.spawn { [weak self] in
+                guard await !leave(account, guest) else {
+                    return
+                }
+                self?.parts.prompts.inform(guest ? AppCopy.removeGuestFailed : AppCopy.signOutFailed(user), on: self?.settings?.window)
+            }
         }
     }
 
@@ -64,8 +102,8 @@ extension MainWindowController {
                 pasteboard.setString(text, forType: .string)
             },
             addAccount: process.addAccount,
-            accountAction: { _, _ in },
-            departures: process.departures)
+            leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
+            departures: process.departures, guestUpgrades: process.guestUpgrades)
     }
 
     /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
@@ -162,8 +200,12 @@ package struct WindowProcessParts {
     package let openSession: (AccountKey) async -> AccountSession?
     /// Opens the sign-in for another account (Settings' Add Account…).
     package let addAccount: () -> Void
+    /// Signs an account out of this Mac (a guest: removes it), once the user confirmed; whether the departure started.
+    package let leaveAccount: (AccountKey, Bool) async -> Bool
     /// W14.13's departure consent, which Account Information's account-ending buttons open.
     package let departures: AccountDepartureSlot
+    /// W14.11's Create an Account sheet, which a guest's Account Information opens.
+    package let guestUpgrades: GuestUpgradeSlot
     /// An account's folder on this Mac, which Storage measures.
     package let accountFolder: (AccountKey) -> URL?
     /// The tasks Settings' writes run in.
@@ -174,7 +216,8 @@ package struct WindowProcessParts {
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> [RegisteredAccount] = { [] },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
-        departures: AccountDepartureSlot = AccountDepartureSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
+        leaveAccount: @escaping (AccountKey, Bool) async -> Bool = { _, _ in false }, departures: AccountDepartureSlot = AccountDepartureSlot(),
+        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
@@ -185,7 +228,9 @@ package struct WindowProcessParts {
         self.accounts = accounts
         self.openSession = openSession
         self.addAccount = addAccount
+        self.leaveAccount = leaveAccount
         self.departures = departures
+        self.guestUpgrades = guestUpgrades
         self.accountFolder = accountFolder
     }
 }

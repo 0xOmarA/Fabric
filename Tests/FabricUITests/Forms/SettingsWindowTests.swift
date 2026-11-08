@@ -63,6 +63,52 @@ struct SettingsWindowTests {
         #expect(afterAva == .notifications)
     }
 
+    /// Before the registry answers, the rows are only the open sessions: a kept account row whose session is not open
+    /// stays chosen and kept, and gives way only once the registry's own list leaves its account out.
+    @Test func keptAccountRowWaitsForTheRegistrysList() {
+        // Arrange
+        let memory = MemorySettingsMemory()
+        memory.lastRow = .account(ben.key)
+        let model = SettingsModel(memory: memory)
+
+        // Act
+        model.showAccounts([ava], complete: false)
+        let beforeTheRegistry = model.pane
+        let keptBefore = memory.lastRow
+        model.showAccounts([ava], complete: true)
+        let afterTheRegistry = model.pane
+
+        // Assert
+        #expect(beforeTheRegistry == .account(ben.key, tab: .accountInformation))
+        #expect(keptBefore == .account(ben.key))
+        #expect(afterTheRegistry == .account(ava.key, tab: .accountInformation))
+    }
+
+    /// Opening a pane for a named account chooses that account for the per-account panes; an account row's pane keeps
+    /// its own account; Settings… with the shown account opens that account's row on its last tab.
+    @Test func openersChooseTheirAccount() {
+        // Arrange
+        let model = SettingsModel()
+        model.showAccounts([ava, ben])
+        model.select(.account(ben.key, tab: .devices))
+        model.select(SettingsPaneRow.pane(.calls))
+
+        // Act
+        model.open(.notifications, account: ava.key)
+        let named = model.chosenAccount?.key
+        model.open(.account(ben.key, tab: .devices), account: ava.key)
+        let row = model.chosenAccount?.key
+        model.openAccounts(preferring: ava.key, focus: .statusField)
+        let shown = model.pane
+        let focus = model.focus
+
+        // Assert
+        #expect(named == ava.key)
+        #expect(row == ben.key)
+        #expect(shown == .account(ava.key, tab: .accountInformation))
+        #expect(focus == .statusField)
+    }
+
     /// The chosen row and each account's last tab come back in a new window over the same memory, as after a relaunch.
     @Test func chosenRowAndTabsAreRestored() {
         // Arrange

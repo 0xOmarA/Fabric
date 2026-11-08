@@ -95,7 +95,7 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
             }
             return .destination(.call(account, roomID, call.call, .open))
         case .verification:
-            return .destination(.settings(.privacyAndSecurity))
+            return .destination(.settings(.privacyAndSecurity, account: account))
         case .account:
             return .destination(.settings(.account(account, tab: .accountInformation)))
         }

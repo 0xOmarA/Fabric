@@ -120,20 +120,31 @@ nonisolated package struct AgentAppsReader: Sendable {
         return rows
     }
 
-    /// A decided client's line: what its verified grants allow, "Not allowed" for a refusal, "Approval damaged" when its
-    /// grants do not verify.
+    /// A decided client's line: what its verified grants allow; "Not allowed" for a refusal; "Approval damaged" when its
+    /// grants do not verify; "Can't check now" when it holds no verified grant while an account's key cannot be read (its
+    /// grants there are set aside, agent access 4.3); "No access" when no grant of it is in effect (access is off, or it
+    /// holds none), so an app is never said to read what it cannot.
     static func status(of client: AccessClientRecord, grants: GrantSetReading) -> String {
         guard case .approved = client.decision else {
             return AgentsCopy.notAllowed
         }
-        guard case .verified(let set) = grants else {
+        let set: VerifiedGrantSet
+        switch grants {
+        case .accessOff:
+            return AgentsCopy.noAccess
+        case .registryUnreadable, .anchorUnverified:
             return AgentsCopy.approvalDamaged
+        case .verified(let verified):
+            set = verified
         }
         let held = set.grants[client.identity.key] ?? []
-        if held.isEmpty {
-            return set.damaged.contains { $0.client == client.identity.key } ? AgentsCopy.approvalDamaged : AgentsCopy.canRead
+        if !held.isEmpty {
+            return held.contains { $0.body.scope == .readAndSend } ? AgentsCopy.canReadAndSend : AgentsCopy.canRead
         }
-        return held.contains { $0.body.scope == .readAndSend } ? AgentsCopy.canReadAndSend : AgentsCopy.canRead
+        if set.damaged.contains(where: { $0.client == client.identity.key }) {
+            return AgentsCopy.approvalDamaged
+        }
+        return set.keyUnavailable.isEmpty ? AgentsCopy.noAccess : AgentsCopy.cantCheck
     }
 
     /// A client key in lowercase hexadecimal, the card's row identity.

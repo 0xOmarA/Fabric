@@ -334,6 +334,7 @@ package final class AppComposition {
                     self.presentSignIn(process, in: window)
                 }
             },
+            leaveAccount: { account, guest in await SettingsDeparture.leave(account, guest: guest, runtime: process.runtime) },
             accountFolder: { key in process.system.paths.account(key).directory })
     }
 

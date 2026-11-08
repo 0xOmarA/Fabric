@@ -42,7 +42,7 @@ struct NotificationSettingsView: View {
                 whatToNotify(snapshot)
                 PrefsSectionDivider()
                 PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
-                    KeywordTokenField(keywords: snapshot.keywords) { edits in model.applyKeywords(edits) }
+                    KeywordTokenField(keywords: snapshot.keywords, settled: model.state.pending == nil) { edits in model.applyKeywords(edits) }
                         .frame(width: PreferencesRows.measure, height: 28)
                     PrefsText(NotificationCopy.keywordsHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
                 }
@@ -164,8 +164,10 @@ private struct ExceptionRow: View {
 /// The keywords' token field (3.24.5): one token per keyword content rule; a comma or Return adds the typed keyword,
 /// deleting a token removes its rule.
 struct KeywordTokenField: NSViewRepresentable {
-    /// The keywords the account's rules hold.
+    /// The keywords the account's rules hold, as last read.
     let keywords: [String]
+    /// Whether no change of the pane is in flight, so the last read holds every edit the field made.
+    let settled: Bool
     /// Applies the edits of one token change, in order.
     let change: ([NotificationSettingChoice]) -> Void
 
@@ -182,9 +184,10 @@ struct KeywordTokenField: NSViewRepresentable {
     /// Shows the keywords unless the person is typing; the coordinator learns the account's keywords either way.
     func updateNSView(_ field: NSTokenField, context: Context) {
         context.coordinator.change = change
-        context.coordinator.follow(keywords, editing: field.currentEditor() != nil)
-        if field.currentEditor() == nil {
-            field.objectValue = keywords
+        let editing = field.currentEditor() != nil
+        context.coordinator.follow(keywords, editing: editing, settled: settled)
+        if !editing {
+            field.objectValue = context.coordinator.shown
         }
     }
 
@@ -194,6 +197,11 @@ struct KeywordTokenField: NSViewRepresentable {
     }
 
     /// Turns token edits into rule changes.
+    ///
+    /// The account's keywords are read again after each write lands, so a read can lag behind the field's own edits
+    /// that are still in flight. The coordinator keeps those edits until a read shows them (or, once nothing is in
+    /// flight and the person stopped typing, until the field shows the account's list again), so deleting a keyword
+    /// just added removes it and adding one just deleted adds it back.
     @MainActor
     final class Coordinator: NSObject, NSTokenFieldDelegate {
         /// The edits of a token change.
@@ -202,6 +210,10 @@ struct KeywordTokenField: NSViewRepresentable {
         private(set) var known: [String]
         /// The tokens the field showed after the last change.
         private(set) var shown: [String]
+        /// Keywords the field added that no read has shown yet.
+        private var added: [String] = []
+        /// Keywords the field removed that a read still shows.
+        private var removed: Set<String> = []
 
         /// A coordinator over `keywords`.
         init(keywords: [String], change: @escaping ([NotificationSettingChoice]) -> Void) {
@@ -210,12 +222,20 @@ struct KeywordTokenField: NSViewRepresentable {
             self.change = change
         }
 
-        /// The account's keywords were read again. While the person types, the field keeps its tokens, and a keyword
-        /// that arrived from another device is known but not shown, so no keystroke removes it.
-        func follow(_ keywords: [String], editing: Bool) {
-            known = keywords
+        /// The account's keywords were read again. The field's own edits stay known until a read shows them; while the
+        /// person types, the field keeps its tokens, and a keyword that arrived from another device is known but not
+        /// shown, so no keystroke removes it.
+        func follow(_ keywords: [String], editing: Bool, settled: Bool) {
+            if settled, !editing {
+                added = []
+                removed = []
+            } else {
+                added.removeAll { keywords.contains($0) }
+                removed = removed.filter { keywords.contains($0) }
+            }
+            known = keywords.filter { !removed.contains($0) } + added
             if !editing {
-                shown = keywords
+                shown = known
             }
         }
 
@@ -244,6 +264,8 @@ struct KeywordTokenField: NSViewRepresentable {
                 }
                 known.append(trimmed)
                 shown.append(trimmed)
+                removed.remove(trimmed)
+                added.append(trimmed)
                 edits.append(.addKeyword(trimmed))
             }
             return edits
@@ -254,6 +276,8 @@ struct KeywordTokenField: NSViewRepresentable {
             let gone = shown.filter { !tokens.contains($0) && known.contains($0) }
             shown = tokens
             known.removeAll { gone.contains($0) }
+            added.removeAll { gone.contains($0) }
+            removed.formUnion(gone)
             return gone.map(NotificationSettingChoice.removeKeyword)
         }
     }

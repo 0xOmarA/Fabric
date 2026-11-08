@@ -82,6 +82,8 @@ nonisolated package enum PrivacyCopy {
     package static let backupWaits = "Key backup can change once recovery is repaired."
     /// The backup's state is being read.
     package static let backupLoading = "Checking your key backup…"
+    /// The encryption settings could not be read.
+    package static let encryptionUnreadable = "Fabric couldn't read this account's encryption settings."
     /// The guest line.
     package static let guestLine = "With a full account you can also choose who may invite you, block people, verify this Mac and set up recovery and key backup."
 
@@ -94,6 +96,25 @@ nonisolated package enum PrivacyCopy {
     package static func unblock(_ name: String) -> String {
         "Unblock \(name)"
     }
+
+    /// The blocked people are being read.
+    package static let blockedLoading = "Reading the people you blocked…"
+    /// The blocked people could not be read.
+    package static let blockedUnreadable = "Fabric couldn't read the people you blocked."
+    /// An unblock that could not be recorded.
+    package static func unblockFailed(_ name: String) -> String {
+        "Fabric couldn't unblock \(name)."
+    }
+
+    /// A block that could not be recorded.
+    package static func blockFailed(_ name: String) -> String {
+        "Fabric couldn't block \(name)."
+    }
+
+    /// A block of the account's own user.
+    package static let blockSelf = "You can't block yourself."
+    /// A block or unblock a guest asked for.
+    package static let blockNeedsFullAccount = "Blocking people needs a full account."
 }
 
 /// A person on the blocked list.
@@ -110,6 +131,48 @@ nonisolated package struct BlockedPerson: Sendable, Hashable {
     }
 }
 
+/// The Blocked people card (3.24.6): loading until the ignore list is first read, the people, or a read that failed.
+nonisolated package enum BlockedCard: Sendable, Hashable {
+    /// The first read has not answered.
+    case loading
+    /// The people, sorted.
+    case listed([BlockedPerson])
+    /// The first read failed.
+    case failed
+
+    /// The people the card lists.
+    package var people: [BlockedPerson] {
+        if case .listed(let people) = self {
+            return people
+        }
+        return []
+    }
+
+    /// The card's line while it lists nobody: the read in progress, no one blocked, or the read that failed.
+    package var line: String {
+        switch self {
+        case .loading: PrivacyCopy.blockedLoading
+        case .listed: PrivacyCopy.noBlocked
+        case .failed: PrivacyCopy.blockedUnreadable
+        }
+    }
+}
+
+/// A block or unblock that did not happen: the sentence under the card, and the action Try Again repeats when asking
+/// again can help.
+nonisolated package struct BlockFailure: Sendable, Hashable {
+    /// Why it failed.
+    package let sentence: String
+    /// What Try Again does, or nothing.
+    package let retry: PrivacyAction?
+
+    /// A failure of its parts.
+    package init(sentence: String, retry: PrivacyAction?) {
+        self.sentence = sentence
+        self.retry = retry
+    }
+}
+
 /// What Privacy & Security shows for the chosen account (3.24.6). A row whose value is nil is absent.
 nonisolated package struct PrivacyFacts: Sendable, Equatable {
     /// The account.
@@ -118,17 +181,22 @@ nonisolated package struct PrivacyFacts: Sendable, Equatable {
     package var server: String
     /// Allow invitations, on servers that advertise v1.18 (full accounts).
     package var allowInvitations: Bool?
-    /// The blocked people, sorted by name (full accounts); nil while absent.
-    package var blocked: [BlockedPerson]?
+    /// The blocked people card (full accounts); nil while absent.
+    package var blocked: BlockedCard?
+    /// The last block or unblock that failed, until the next one.
+    package var blockFailure: BlockFailure?
     /// The chosen key-sharing policy's index in `PrivacyCopy.sharingPolicies`, when the composition can write it.
     package var sharingPolicy: Int?
 
     /// Facts of their parts.
-    package init(account: SettingsAccount, server: String, allowInvitations: Bool?, blocked: [BlockedPerson]?, sharingPolicy: Int?) {
+    package init(
+        account: SettingsAccount, server: String, allowInvitations: Bool?, blocked: BlockedCard?, blockFailure: BlockFailure? = nil, sharingPolicy: Int?
+    ) {
         self.account = account
         self.server = server
         self.allowInvitations = allowInvitations
         self.blocked = blocked
+        self.blockFailure = blockFailure
         self.sharingPolicy = sharingPolicy
     }
 }
@@ -143,6 +211,8 @@ nonisolated package enum PrivacyAction: Sendable, Hashable {
     case block(String)
     /// Choose the key-sharing policy.
     case sharingPolicy(Int)
+    /// Read the blocked people again (Try Again on a failed read).
+    case readBlocked
 }
 
 /// Privacy & Security's model: the chosen account's facts and the action its rows carry out; the encryption card's
@@ -222,18 +292,26 @@ struct PrivacyPane: View {
                 }
                 PrefsSectionDivider()
             }
-            if let blocked = facts.blocked {
+            if let card = facts.blocked {
+                let blocked = card.people
                 PrefsSection(PrivacyCopy.blocked, description: PrivacyCopy.blockedDescription) {
                     PrefsListCard(
-                        rows: blocked.map(\.userId), empty: PrivacyCopy.noBlocked,
+                        rows: blocked.map(\.userId), empty: card.line,
                         removal: PrefsRowRemoval(
                             label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
-                        add: PrefsButton(PrivacyCopy.blockSomeone) { blocking = "" }
+                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { blocking = "" }
                     ) { id in
                         BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
                     }
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 8)
+                    if card == .failed {
+                        PrefsErrorLine(PrivacyCopy.blockedUnreadable) { model.perform(.readBlocked) }.padding(.bottom, 8)
+                    }
+                    if let failure = facts.blockFailure {
+                        PrefsErrorLine(failure.sentence, retry: failure.retry.map { action in { model.perform(action) } }).padding(.bottom, 8)
+                    }
                 }
+                .padding(.bottom, 2)
                 PrefsSectionDivider()
             }
             if guest {
@@ -459,8 +537,9 @@ package enum EncryptionRows {
         }
     }
 
-    /// Key backup's row from the verdict: the checkbox while the backup is on and trusted or turned off; the recovery key
-    /// and Reset Key Backup… while this Mac cannot use the backup.
+    /// Key backup's row from the verdict and whether the server holds a backup: the checkbox on only while a backup
+    /// exists and is trusted (a click turns it off); off while it is turned off or the server has none (a click turns it
+    /// on, which creates one); the recovery key and Reset Key Backup… while this Mac cannot use the backup.
     package static func backup(_ overview: SecurityOverview?) -> EncryptionRow {
         guard let overview else {
             return EncryptionRow(line: PrivacyCopy.backupLoading)
@@ -469,7 +548,11 @@ package enum EncryptionRows {
         case .loading:
             return EncryptionRow(line: PrivacyCopy.backupLoading)
         case .consistent:
-            return EncryptionRow(line: PrivacyCopy.backupOn, toggle: EncryptionToggle(isOn: true))
+            switch overview.backup {
+            case .notRead: return EncryptionRow(line: PrivacyCopy.backupLoading)
+            case .absent: return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
+            case .present: return EncryptionRow(line: PrivacyCopy.backupOn, toggle: EncryptionToggle(isOn: true))
+            }
         case .backupDisabledByPreference:
             return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
         case .backupUntrusted, .backupKeyMismatchesBackupVersion:
@@ -485,6 +568,35 @@ package enum EncryptionRows {
 
     /// Message keys' row: Export Keys… and Import Keys….
     package static let messageKeys = [EncryptionControl.sheet(PrivacyCopy.exportKeys, .exportKeys), .sheet(PrivacyCopy.importKeys, .importKeys)]
+}
+
+/// Where the encryption card's read of the account's security overview stands: still loading, read (also when a later
+/// read failed and the last answer stays shown), or failed before any answer, which the card says with Try Again in
+/// place of This Mac, Recovery and Key backup instead of leaving their loading lines up for good.
+package enum EncryptionRead: Equatable {
+    /// The first read has not answered.
+    case loading
+    /// The overview to show.
+    case read(SecurityOverview)
+    /// The first read failed.
+    case failed
+
+    /// The state of `content`; no model reads as loading.
+    package init(_ content: SecurityContent?) {
+        switch content {
+        case .loaded(let overview), .failedKeeping(let overview, _): self = .read(overview)
+        case .failed: self = .failed
+        case .loading, nil: self = .loading
+        }
+    }
+
+    /// The overview, once read.
+    package var overview: SecurityOverview? {
+        if case .read(let overview) = self {
+            return overview
+        }
+        return nil
+    }
 }
 
 /// The encryption card's status strip (EI E7): what a destructive action loses while it waits for the user, the spinner
@@ -549,15 +661,22 @@ private struct EncryptionCard: View {
 
     /// The card's rows.
     private var card: some View {
-        let overview = loaded
+        let read = EncryptionRead(model.security?.content)
+        let overview = read.overview
         return VStack(alignment: .leading, spacing: 0) {
             if !guest {
-                row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
-                divider
-                row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
-                divider
-                row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
-                divider
+                if case .failed = read {
+                    PrefsErrorLine(PrivacyCopy.encryptionUnreadable) { model.security?.reread() }
+                        .padding(.vertical, 14).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
+                    divider
+                } else {
+                    row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
+                    divider
+                    row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
+                    divider
+                    row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
+                    divider
+                }
             }
             HStack(alignment: .center, spacing: 8) {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
@@ -584,14 +703,6 @@ private struct EncryptionCard: View {
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
         .padding(.bottom, 10)
-    }
-
-    /// The overview, once read.
-    private var loaded: SecurityOverview? {
-        switch model.security?.content {
-        case .loaded(let overview), .failedKeeping(let overview, _): overview
-        default: nil
-        }
     }
 
     /// A card row: 14 pt above and below, 16 pt at the sides, the title in `prefsLabel`, 4 pt, the status line with its

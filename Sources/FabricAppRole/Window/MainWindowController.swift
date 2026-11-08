@@ -125,7 +125,7 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             settingsPending = false
-            openSettings(settingsModel.pane)
+            showSettingsWindow(on: settingsModel.pane)
         }
     }
     /// Whether Settings was asked for before the process was open.
@@ -425,8 +425,8 @@ extension MainWindowController: DestinationNavigating {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
             }
-        case .settings(let pane):
-            openSettings(pane)
+        case .settings(let pane, let account):
+            openSettings(pane, account: account)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
         case .room(let account, .alias(let alias), let via):
             openLink(RoomLink(room: .alias(alias), event: nil, via: via, intent: .open), of: account)
@@ -581,6 +581,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var exportSheetsPresented = 0
     /// Times Settings was opened.
     package var settingsOpened = 0
+    /// Times the account menu asked for the sign-in of another account.
+    package var addAccountRequests = 0
+    /// Sign Out… or Remove Guest Account… confirmed in Settings.
+    package var departuresConfirmed = 0
     /// Times Help was opened.
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).

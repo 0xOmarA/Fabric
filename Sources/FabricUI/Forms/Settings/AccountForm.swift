@@ -86,6 +86,104 @@ nonisolated package enum AccountFormCopy {
     package static func manageAccountHelp(_ server: String) -> String {
         "Change your password, email and phone, or deactivate your account, on \(server)'s website."
     }
+
+    /// The Status field's label.
+    package static let status = "Status"
+    /// The Status field's placeholder.
+    package static let statusPlaceholder = "Add a status"
+    /// The Status field's help while Show when I'm online is off.
+    package static let statusNeedsOnline = "People see your status only while Show when I'm online is on."
+    /// A name that could not be changed.
+    package static let nameFailed = "Fabric couldn't change your name."
+    /// A status that could not be changed.
+    package static let statusFailed = "Fabric couldn't change your status."
+    /// Show when I'm online that could not be changed.
+    package static let showOnlineFailed = "Fabric couldn't change whether people see you online."
+    /// Share my time zone that could not be changed.
+    package static let timeZoneFailed = "Fabric couldn't change whether people see your time zone."
+    /// A change that needs a full account.
+    package static let needsFullAccount = "This needs a full account."
+    /// The Change Password sheet's title.
+    package static let changePasswordTitle = "Change Password"
+    /// Current Password.
+    package static let currentPassword = "Current Password"
+    /// New Password.
+    package static let newPassword = "New Password"
+    /// Verify Password.
+    package static let verifyPassword = "Verify Password"
+    /// The help line under New Password (client-server `_index.md` "Password management").
+    package static let passwordHelp = "Use at least 8 characters with upper- and lower-case letters, a number and a symbol."
+    /// The checkbox that signs the other devices out.
+    package static let signOutOthers = "Sign out of your other devices"
+    /// New and Verify differ.
+    package static let passwordsDiffer = "The passwords don't match."
+    /// The sheet's end.
+    package static let passwordChanged = "Your password was changed."
+    /// A password change that failed.
+    package static let passwordFailed = "Fabric couldn't change your password."
+    /// Cancel.
+    package static let cancel = "Cancel"
+    /// Continue.
+    package static let continueTitle = "Continue"
+    /// Done.
+    package static let done = "Done"
+
+    /// The parts a new password still needs, as a sentence ("Add a number and a symbol.").
+    package static func passwordNeeds(_ parts: [String]) -> String {
+        guard let last = parts.last, parts.count > 1 else {
+            return "Add \(parts.first ?? "more characters")."
+        }
+        return "Add \(parts.dropLast().joined(separator: ", ")) and \(last)."
+    }
+
+    /// The server refused the new password as too weak.
+    package static func passwordTooWeak(_ server: String) -> String {
+        "\(server) says this password is too weak."
+    }
+}
+
+/// A row of the form whose write to the server can fail (3.24 "Pane layout": the failure shows as an inline error line
+/// under the row, which returns to the stored value).
+nonisolated package enum AccountFormRow: Sendable, Hashable {
+    /// The Name field.
+    case name
+    /// Show when I'm online.
+    case showOnline
+    /// The Status field.
+    case status
+    /// Share my time zone.
+    case timeZone
+}
+
+/// A write of the form that failed: the row, why, what Try Again does (nothing when asking again gets the same
+/// answer), and the attempt it was, so the row draws its stored value again after each failure.
+nonisolated package struct AccountFormFailure: Sendable, Hashable {
+    /// The row.
+    package let row: AccountFormRow
+    /// Why, ending with a period.
+    package let sentence: String
+    /// What Try Again does.
+    package let retry: AccountFormAction?
+    /// The failure's number.
+    package let attempt: Int
+
+    /// A failure of its parts.
+    package init(row: AccountFormRow, sentence: String, retry: AccountFormAction?, attempt: Int) {
+        self.row = row
+        self.sentence = sentence
+        self.retry = retry
+        self.attempt = attempt
+    }
+}
+
+/// Where the Change Password sheet stands (3.24.2).
+nonisolated package enum PasswordSheetState: Sendable, Hashable {
+    /// The fields, with the sentence under New Password (a weak password) or under the buttons (any other end).
+    case editing(newPassword: String?, other: String?)
+    /// Continue sent the change.
+    case sending
+    /// "Your password was changed." and Done.
+    case changed
 }
 
 /// How an account changes its password (3.24.1).
@@ -156,11 +254,16 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var signOutAll: Bool
     /// Whether Deactivate Account… is offered.
     package var deactivate: Bool
+    /// The status message (full accounts, once read); nil while absent.
+    package var status: String?
+    /// The last write that failed, until the next write of the form.
+    package var failure: AccountFormFailure?
 
     /// Facts of their parts.
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
-        password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool
+        password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
+        failure: AccountFormFailure? = nil
     ) {
         self.account = account
         self.server = server
@@ -174,6 +277,13 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         self.createAccount = createAccount
         self.signOutAll = signOutAll
         self.deactivate = deactivate
+        self.status = status
+        self.failure = failure
+    }
+
+    /// The failure of `row`, when the last failed write was its.
+    package func failure(of row: AccountFormRow) -> AccountFormFailure? {
+        failure?.row == row ? failure : nil
     }
 }
 
@@ -181,12 +291,19 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
 nonisolated package enum AccountFormAction: Sendable, Hashable {
     /// Set the display name.
     case setName(String)
+    /// Set the status message; empty clears it.
+    case setStatus(String)
     /// Show when I'm online.
     case showOnline(Bool)
     /// Share my time zone.
     case shareTimeZone(Bool)
-    /// Change Password….
+    /// Change Password…: opens its sheet.
     case changePassword
+    /// The sheet's Continue: the current password (empty when not asked), the new one, and whether the other devices
+    /// are signed out.
+    case submitPassword(current: String, new: String, signOutOthers: Bool)
+    /// The sheet's Cancel or Done.
+    case closePasswordSheet
     /// Manage Account….
     case manageAccount
     /// Sign Out… (or Remove Guest Account…).
@@ -211,6 +328,8 @@ package final class AccountFormModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The facts.
     private var storedFacts: AccountFormFacts
+    /// The Change Password sheet, while it shows.
+    private var storedPasswordSheet: PasswordSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
 
@@ -235,6 +354,22 @@ package final class AccountFormModel: Observable {
             storedFacts = facts
         }
     }
+
+    /// The Change Password sheet, while it shows.
+    package var passwordSheet: PasswordSheetState? {
+        registrar.access(self, keyPath: \.passwordSheet)
+        return storedPasswordSheet
+    }
+
+    /// Shows the Change Password sheet in `state`, or closes it.
+    package func showPasswordSheet(_ state: PasswordSheetState?) {
+        guard state != storedPasswordSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.passwordSheet) {
+            storedPasswordSheet = state
+        }
+    }
 }
 
 /// Account Information (3.24.2): profile, online status, time zone, email and phone, password, and the account-ending
@@ -242,6 +377,8 @@ package final class AccountFormModel: Observable {
 struct AccountInformationTab: View {
     /// The form.
     let model: AccountFormModel
+    /// The window's navigation, whose focus request the Status field takes.
+    let settings: SettingsModel?
 
     /// The tab.
     var body: some View {
@@ -260,6 +397,12 @@ struct AccountInformationTab: View {
                     PrefsCheckboxRow(
                         AccountFormCopy.showOnline, help: AccountFormCopy.showOnlineHelp,
                         isOn: Binding(get: { showOnline }, set: { model.perform(.showOnline($0)) }))
+                    failureLine(facts, .showOnline)
+                    if let status = facts.status {
+                        StatusFieldRow(value: status, enabled: showOnline, settings: settings) { model.perform(.setStatus($0)) }
+                            .id(facts.failure(of: .status)?.attempt ?? 0)
+                        failureLine(facts, .status)
+                    }
                 }
             }
             if let share = facts.shareTimeZone {
@@ -268,6 +411,7 @@ struct AccountInformationTab: View {
                     PrefsCheckboxRow(
                         AccountFormCopy.shareTimeZone, help: AccountFormCopy.shareTimeZoneHelp,
                         isOn: Binding(get: { share }, set: { model.perform(.shareTimeZone($0)) }))
+                    failureLine(facts, .timeZone)
                 }
             }
             if let contacts = facts.contacts {
@@ -291,6 +435,16 @@ struct AccountInformationTab: View {
                 departures(facts)
             }
         }
+        .sheet(isPresented: Binding(get: { model.passwordSheet != nil }, set: { if !$0 { model.perform(.closePasswordSheet) } })) {
+            ChangePasswordSheet(model: model)
+        }
+    }
+
+    /// The inline error line under `row` when its last write failed, with Try Again where asking again can help.
+    @ViewBuilder private func failureLine(_ facts: AccountFormFacts, _ row: AccountFormRow) -> some View {
+        if let failure = facts.failure(of: row) {
+            PrefsErrorLine(failure.sentence, retry: failure.retry.map { action in { model.perform(action) } }).padding(.bottom, 10)
+        }
     }
 
     /// The profile: the name field (or value) and the Matrix ID beside the 64 pt photo.
@@ -301,7 +455,10 @@ struct AccountInformationTab: View {
                     if facts.nameEditable {
                         PrefsFieldRow(
                             AccountFormCopy.name, value: Binding(get: { facts.displayName }, set: { model.perform(.setName($0)) }),
-                            width: AccountFormLayout.fields)
+                            width: AccountFormLayout.fields
+                        )
+                        .id(facts.failure(of: .name)?.attempt ?? 0)
+                        failureLine(facts, .name)
                     } else {
                         PrefsValueRow(AccountFormCopy.name, value: facts.displayName)
                         PrefsText(AccountFormCopy.nameManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
@@ -353,6 +510,154 @@ struct AccountInformationTab: View {
             if facts.deactivate {
                 Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.controlSize(.large).accessibilityLabel(AccountFormCopy.deactivate)
             }
+        }
+    }
+}
+
+/// Account Information's Status field (3.24.2): "Add a status" until one is set, committed on Return or when it loses
+/// focus, cleared by emptying it, reverted by Escape; disabled while Show when I'm online is off, with the help that
+/// says why; focused when the profile menu's Status… opened the form.
+private struct StatusFieldRow: View {
+    /// The stored status message.
+    let value: String
+    /// Whether Show when I'm online is on.
+    let enabled: Bool
+    /// The window's navigation, whose focus request the field takes.
+    let settings: SettingsModel?
+    /// Writes a committed message.
+    let commit: (String) -> Void
+    /// The text between commits.
+    @State private var draft: PrefsFieldDraft
+    /// Whether the field has focus.
+    @FocusState private var focused: Bool
+
+    /// A field over `value`.
+    init(value: String, enabled: Bool, settings: SettingsModel?, commit: @escaping (String) -> Void) {
+        self.value = value
+        self.enabled = enabled
+        self.settings = settings
+        self.commit = commit
+        _draft = State(initialValue: PrefsFieldDraft(stored: value))
+    }
+
+    /// The row.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
+            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
+                .frame(width: PreferencesRows.measure).padding(.top, 6).focused($focused)
+                .onSubmit(save)
+                .onExitCommand { draft.revert() }
+                .onChange(of: focused) { _, isFocused in
+                    if !isFocused {
+                        save()
+                    }
+                }
+                .onChange(of: value) { _, newValue in
+                    if newValue != draft.stored {
+                        draft.storedChanged(to: newValue)
+                    }
+                }
+                .disabled(!enabled)
+                .accessibilityLabel(AccountFormCopy.status)
+            if !enabled {
+                PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
+            }
+        }
+        .padding(.bottom, 10)
+        .onAppear(perform: takeFocus)
+        .onChange(of: settings?.focus) { _, _ in takeFocus() }
+    }
+
+    /// Writes the typed text when it changed.
+    private func save() {
+        if let committed = draft.commit() {
+            commit(committed)
+        }
+    }
+
+    /// Takes the focus a destination asked for (the profile menu's Status…).
+    private func takeFocus() {
+        guard settings?.focus == .statusField, enabled else {
+            return
+        }
+        focused = true
+        settings?.focusHandled()
+    }
+}
+
+/// The Change Password sheet (3.24.2, [C67]): Current Password (left empty by an account that signed in without one;
+/// the server's own stage then asks), New Password with the strength help, Verify Password,
+/// "Sign out of your other devices" (off by default), Cancel and Continue, enabled once the fields are filled and New
+/// and Verify match; then "Your password was changed." and Done.
+private struct ChangePasswordSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// Current Password.
+    @State private var current = ""
+    /// New Password.
+    @State private var new = ""
+    /// Verify Password.
+    @State private var verify = ""
+    /// Sign out of your other devices.
+    @State private var signOutOthers = false
+
+    /// The sheet.
+    var body: some View {
+        let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
+        VStack(alignment: .leading, spacing: 12) {
+            PrefsText(AccountFormCopy.changePasswordTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+            if case .changed = state {
+                PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
+                HStack {
+                    Spacer()
+                    Button(AccountFormCopy.done) { model.perform(.closePasswordSheet) }.keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
+                }
+            } else {
+                fields(state)
+            }
+        }
+        .padding(20).frame(width: 420)
+    }
+
+    /// The fields, the checkbox and the buttons.
+    @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
+        let sending = state == .sending
+        let differ = !verify.isEmpty && new != verify
+        secure(AccountFormCopy.currentPassword, $current)
+        secure(AccountFormCopy.newPassword, $new)
+        if case .editing(.some(let weak), _) = state {
+            PrefsErrorLine(weak)
+        }
+        PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
+        secure(AccountFormCopy.verifyPassword, $verify)
+        if differ {
+            PrefsErrorLine(AccountFormCopy.passwordsDiffer)
+        }
+        Toggle(AccountFormCopy.signOutOthers, isOn: $signOutOthers).toggleStyle(.checkbox).accessibilityLabel(AccountFormCopy.signOutOthers)
+        if case .editing(_, .some(let other)) = state {
+            PrefsErrorLine(other)
+        }
+        HStack {
+            if sending {
+                ProgressView().controlSize(.small)
+            }
+            Spacer()
+            Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
+            Button(AccountFormCopy.continueTitle) {
+                model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
+            }
+            .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
+            .disabled(sending || new.isEmpty || new != verify)
+        }
+        .disabled(sending)
+    }
+
+    /// A secure field with its label.
+    private func secure(_ label: String, _ text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+            SecureField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(label)
         }
     }
 }
@@ -455,9 +760,9 @@ package enum SettingsPaneViews {
         AnyView(NotificationSettingsView(model: model, actions: actions, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
     }
 
-    /// Account Information.
-    package static func accountInformation(_ form: AccountFormModel) -> AnyView {
-        AnyView(AccountInformationTab(model: form))
+    /// Account Information; the Status field takes `settings`' focus request.
+    package static func accountInformation(_ form: AccountFormModel, settings: SettingsModel? = nil) -> AnyView {
+        AnyView(AccountInformationTab(model: form, settings: settings))
     }
 
     /// Server Settings.

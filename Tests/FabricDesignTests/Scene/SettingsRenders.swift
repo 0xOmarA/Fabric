@@ -75,6 +75,34 @@ struct SettingsRenders {
         #expect(run.value.last?.title == "Accounts")
     }
 
+    /// The Privacy & Security row's dot follows the open account's security overview (`settingsNavBadgesFollowTheirFacts`):
+    /// once Fabric reads an identity that has not verified this Mac (Noor's first device published it before Fabric
+    /// signed in), the row carries the dot; the render shows it, light and dark.
+    @Test func privacyDotFollowsTheOpenAccountsVerification() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            try await DesignCorpus.publishNoorsIdentity(in: scene)
+            let session = try await scene.signIn()
+            await Self.answerAccountReads(of: session, in: scene)
+            let window = try await Self.open(.privacyAndSecurity, in: scene)
+            let model = try #require(scene.composition.window?.settings?.model)
+            try await scene.settle("the Privacy & Security dot") { model.badges.macUnverified }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s24", state: "privacy-and-security-unverified-mac", appearance: appearance, size: Self.size)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
+            }
+            return (model.badges.badge(of: .privacyAndSecurity), outputs)
+        }
+
+        // Assert
+        #expect(run.value.0 == .dot)
+        #expect(run.value.1.count == 2)
+    }
+
     /// Opens Settings on `pane` through the window inside a scene operation; the Settings window, never shown.
     static func open(_ pane: SettingsPane, in scene: DesignScene) async throws -> NSWindow {
         let controller = try #require(scene.composition.window)

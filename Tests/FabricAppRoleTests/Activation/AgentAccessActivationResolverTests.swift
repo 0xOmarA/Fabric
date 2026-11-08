@@ -36,6 +36,21 @@ struct AgentAccessActivationResolverTests {
             .destination(.settings(.agents(request: nil))),
         ])
     }
+
+    /// A verification notice of one account opens Privacy & Security for that account, not for whichever account
+    /// Settings chose last (DESIGN.md 3.24, "Rows that belong to one account").
+    @Test func verificationNoticeOpensPrivacyForItsAccount() async throws {
+        // Arrange
+        let resolver = StoreActivationResolver(lookups: NoDestinations())
+        let ben = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        let url = ActivationURL(.notification(NotificationDestination(account: ben, target: .verification(AlertKeyDigest(of: .verificationFlow("flow"))))))
+
+        // Act
+        let resolved = await resolver.destination(of: url)
+
+        // Assert
+        #expect(resolved == .destination(.settings(.privacyAndSecurity, account: ben)))
+    }
 }
 
 /// A store that resolves nothing: an agent-access URL needs none of it.

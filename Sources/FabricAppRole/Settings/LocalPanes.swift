@@ -5,14 +5,15 @@ package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
 internal import FabricNotify
+internal import FabricRuntime
 internal import FabricStore
 package import FabricPresentation
 package import FabricUI
 internal import os
 
-/// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security, its
-/// notification pane once the account's facts were read, and the space its store uses on this Mac. The form and the
-/// privacy pane follow the account's profile, presence, contacts and ignore list as they change.
+/// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security and its
+/// notification pane once the account's facts were read. The form and the privacy pane follow the account's profile,
+/// presence, contacts and ignore list as they change.
 package final class SettingsAccountModels {
     /// The account's session.
     package let session: AccountSession
@@ -24,10 +25,18 @@ package final class SettingsAccountModels {
     private let storedNotifications = ObservedValue<NotificationSettingsModel?>(nil)
     /// The notification pane's line while it is read or after it failed.
     private let storedLine = ObservedValue(AppCopy.notificationsLoading)
-    /// The bytes the account's store uses, once measured.
-    private let storedUsed = ObservedValue<Int64?>(nil)
-    /// The blocked people, once read.
-    private var blocked: [BlockedPerson] = []
+    /// The ignore list as last read.
+    private var blockedRead = BlockedRead.reading
+    /// Unblocks recorded that no read has shown yet: hidden from the card until the list echoes them.
+    private var unblocking: Set<String> = []
+    /// Blocks recorded that no read has shown yet: shown on the card until the list echoes them.
+    private var blocking: Set<String> = []
+    /// The last block or unblock that failed.
+    private var blockFailure: BlockFailure?
+    /// The last write of the form that failed.
+    private var formFailure: AccountFormFailure?
+    /// The form's failures so far, so each one redraws its row from the stored value.
+    private var formFailures = 0
     /// The form, once built.
     private var builtForm: AccountFormModel?
     /// Privacy & Security, once built.
@@ -86,11 +95,6 @@ package final class SettingsAccountModels {
         storedLine.value
     }
 
-    /// The bytes the account's store uses, once measured.
-    package var used: Int64? {
-        storedUsed.value
-    }
-
     /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane
     /// list follows.
     func start(renamed: @escaping @MainActor () -> Void) {
@@ -107,9 +111,7 @@ package final class SettingsAccountModels {
         settings.notificationsChanged = { [weak self] in self?.followNotifications() }
         settings.startNotifications()
         followNotifications()
-        tasks.spawn { [weak self] in
-            await self?.measure()
-        }
+        followBlocked()
         tasks.spawn { [weak self] in
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
@@ -158,33 +160,49 @@ package final class SettingsAccountModels {
         storedLine.value = line
     }
 
-    /// Reads the ignore list.
+    /// Reads the ignore list again whenever the account's account data changes, so a block or unblock shows once sync
+    /// echoes it and one made on another device appears.
+    private func followBlocked() {
+        let subscription = session.surface.feed.subscribe([.accountData])
+        tasks.spawn { [weak self] in
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.readBlocked()
+            }
+        }
+    }
+
+    /// Reads the ignore list: the card lists it with the blocks recorded and not yet echoed, without the unblocks
+    /// recorded and not yet echoed; a first read that failed says so, and a later one keeps the last list.
     private func readBlocked() async {
-        guard !isGuest, let users = try? await session.surface.ignoredUsers.list() else {
+        guard !isGuest else {
             return
         }
-        blocked = users.map { BlockedPerson(userId: $0.rawValue, name: nil) }.sorted { $0.userId < $1.userId }
+        do throws(StoreFailure) {
+            let ids = try await session.surface.ignoredUsers.list().map(\.rawValue)
+            blockedRead = .read(ids)
+            unblocking = unblocking.filter { ids.contains($0) }
+            blocking = blocking.filter { !ids.contains($0) }
+        } catch {
+            Log.ui.error("the blocked people could not be read: \(String(describing: error), privacy: .public)")
+            if case .reading = blockedRead {
+                blockedRead = .failed
+            }
+        }
         privacy.show(privacyFacts())
     }
 
-    /// Measures the account's folder on this Mac.
-    private func measure() async {
-        guard let folder = parts.accountFolder(session.surface.key) else {
-            return
+    /// The Blocked people card now.
+    private var blockedCard: BlockedCard {
+        switch blockedRead {
+        case .reading:
+            return .loading
+        case .failed:
+            return .failed
+        case .read(let ids):
+            let shown = Set(ids).subtracting(unblocking).union(blocking)
+            return .listed(shown.sorted().map { BlockedPerson(userId: $0, name: nil) })
         }
-        storedUsed.value = await Self.size(of: folder)
-    }
-
-    /// The bytes the files under `folder` take.
-    @concurrent private static func size(of folder: URL) async -> Int64 {
-        guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else {
-            return 0
-        }
-        var total: Int64 = 0
-        while let file = walk.nextObject() as? URL {
-            total += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
-        }
-        return total
     }
 
     /// The account's row.
@@ -230,24 +248,78 @@ package final class SettingsAccountModels {
                 }
             }
         let actions = settings.accountSecurity.actions
-        let password: PasswordOffer? =
-            if guest {
-                nil
-            } else {
-                switch actions.password {
-                case .native: nil
-                case .accountPage: .accountPage
-                case .notOffered(.noAccountManagementPage): .noAccountPage
-                case .notOffered: .managed
-                case .needsFullAccount: nil
-                case .unknown: nil
-                }
-            }
+        let password: PasswordOffer? = guest ? nil : Self.passwordOffer(actions.password)
         let departures = parts.departures.isFilled && !guest
         return AccountFormFacts(
             account: account, server: server, displayName: name, nameEditable: editable, showOnline: online, shareTimeZone: guest ? nil : zone,
-            contacts: contacts, password: password, signOut: false, createAccount: false, signOutAll: departures && actions.signOutEverywhere == .native,
-            deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation))
+            contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
+            signOutAll: departures && actions.signOutEverywhere == .native,
+            deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
+            status: guest ? nil : settings.presence.statusMessage, failure: formFailure)
+    }
+
+    /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
+    /// disabled until the server's facts were read; the account page or its absence on OAuth; a line when the server
+    /// manages it.
+    static func passwordOffer(_ offer: AccountActionOffer) -> PasswordOffer? {
+        switch offer {
+        case .native: .change
+        case .accountPage: .accountPage
+        case .notOffered(.noAccountManagementPage): .noAccountPage
+        case .notOffered: .managed
+        case .needsFullAccount: nil
+        case .unknown: .unknown
+        }
+    }
+
+    /// The Change Password sheet after `outcome`: done; the fields again with why under New Password or the buttons; or
+    /// closed when the account page took over or the user cancelled the server's own step.
+    static func passwordSheet(after outcome: PasswordChangeOutcome, server: String) -> PasswordSheetState? {
+        switch outcome {
+        case .changed:
+            .changed
+        case .tooWeak(let shortfall):
+            .editing(newPassword: AccountFormCopy.passwordNeeds(shortfall.unmet.map(AuthCopy.requirement)), other: nil)
+        case .refusedAsWeakByServer:
+            .editing(newPassword: AccountFormCopy.passwordTooWeak(server), other: nil)
+        case .openedAccountPage:
+            nil
+        case .notPermittedByServer:
+            .editing(newPassword: nil, other: AccountFormCopy.passwordManaged(server))
+        case .needsFullAccount:
+            .editing(newPassword: nil, other: AccountFormCopy.needsFullAccount)
+        case .cancelled:
+            .editing(newPassword: nil, other: nil)
+        case .serverFactsUnknown, .ended:
+            .editing(newPassword: nil, other: AccountFormCopy.passwordFailed)
+        }
+    }
+
+    /// The failure line of a profile write's `outcome` on `row`, or none when it was applied.
+    static func failure(of outcome: ProfileEditOutcome, row: AccountFormRow, retry: AccountFormAction, server: String, attempt: Int) -> AccountFormFailure? {
+        let sentence = row == .name ? AccountFormCopy.nameFailed : AccountFormCopy.timeZoneFailed
+        switch outcome {
+        case .done:
+            return nil
+        case .notPermittedByServer:
+            return AccountFormFailure(row: row, sentence: row == .name ? AccountFormCopy.nameManaged(server) : sentence, retry: nil, attempt: attempt)
+        case .needsFullAccount:
+            return AccountFormFailure(row: row, sentence: AccountFormCopy.needsFullAccount, retry: nil, attempt: attempt)
+        case .tooLarge, .unreadableImage:
+            return AccountFormFailure(row: row, sentence: sentence, retry: nil, attempt: attempt)
+        case .failed(let notice):
+            return AccountFormFailure(row: row, sentence: sentence + " " + AuthCopy.connection(notice), retry: retry, attempt: attempt)
+        }
+    }
+
+    /// The failure line of a presence write's `outcome` on `row`, or none when it was recorded.
+    static func failure(of outcome: PresenceChoiceOutcome, row: AccountFormRow, retry: AccountFormAction, attempt: Int) -> AccountFormFailure? {
+        let sentence = row == .status ? AccountFormCopy.statusFailed : AccountFormCopy.showOnlineFailed
+        switch outcome {
+        case .recorded: return nil
+        case .notRecorded: return AccountFormFailure(row: row, sentence: sentence, retry: retry, attempt: attempt)
+        case .invalidStatus: return AccountFormFailure(row: row, sentence: sentence, retry: nil, attempt: attempt)
+        }
     }
 
     /// Whether an action is offered at all.
@@ -260,19 +332,59 @@ package final class SettingsAccountModels {
 
     /// Privacy & Security's facts.
     private func privacyFacts() -> PrivacyFacts {
-        PrivacyFacts(account: account, server: server, allowInvitations: nil, blocked: isGuest ? nil : blocked, sharingPolicy: nil)
+        PrivacyFacts(
+            account: account, server: server, allowInvitations: nil, blocked: isGuest ? nil : blockedCard, blockFailure: isGuest ? nil : blockFailure,
+            sharingPolicy: nil)
     }
 
-    /// Carries out a form action.
+    /// Shows the outcome of a write of the form: its failure line, or none once a write of the form succeeded.
+    private func ended(_ failure: (Int) -> AccountFormFailure?) {
+        formFailures += 1
+        formFailure = failure(formFailures)
+        refreshForm()
+    }
+
+    /// Carries out a form action. A write runs at once and its failure shows under its row, which returns to the stored
+    /// value (`failedSettingsWriteRestoresTheRowAndSaysWhy`).
     private func perform(_ action: AccountFormAction) {
         let settings = session.settings
+        let server = server
         switch action {
         case .setName(let name):
-            tasks.spawn { _ = await settings.profile.setDisplayName(name) }
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.setDisplayName(name)
+                self?.ended { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
+            }
+        case .setStatus(let text):
+            tasks.spawn { [weak self] in
+                let outcome = await settings.presence.setStatus(text)
+                self?.ended { Self.failure(of: outcome, row: .status, retry: action, attempt: $0) }
+            }
         case .showOnline(let show):
-            tasks.spawn { _ = await settings.presence.setShowOnline(show) }
+            tasks.spawn { [weak self] in
+                let outcome = await settings.presence.setShowOnline(show)
+                self?.ended { Self.failure(of: outcome, row: .showOnline, retry: action, attempt: $0) }
+            }
         case .shareTimeZone(let share):
-            tasks.spawn { _ = await settings.profile.shareTimeZone(share ? .share : .stopSharing) }
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.shareTimeZone(share ? .share : .stopSharing)
+                self?.ended { Self.failure(of: outcome, row: .timeZone, retry: action, server: server, attempt: $0) }
+            }
+        case .changePassword:
+            form.showPasswordSheet(.editing(newPassword: nil, other: nil))
+        case .submitPassword(let current, let new, let signOutOthers):
+            form.showPasswordSheet(.sending)
+            tasks.spawn { [weak self] in
+                let outcome = await settings.accountSecurity.changePassword(
+                    current: current.isEmpty ? nil : current, new: new, otherSessions: signOutOthers ? .signOut : .keep)
+                self?.form.showPasswordSheet(Self.passwordSheet(after: outcome, server: server))
+            }
+        case .closePasswordSheet:
+            form.showPasswordSheet(nil)
+        case .signOut:
+            parts.leaveAccount(session.surface.key, isGuest)
+        case .createAccount:
+            parts.guestUpgrades.present(for: session.surface.key)
         case .manageAccount:
             if case .accountPage(let url) = settings.accountSecurity.actions.password {
                 parts.openURL(url)
@@ -284,8 +396,6 @@ package final class SettingsAccountModels {
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
-        case .signOut, .changePassword, .createAccount:
-            parts.accountAction(action, session.surface.key)
         }
     }
 
@@ -298,24 +408,67 @@ package final class SettingsAccountModels {
             guard let user = try? UserId(id) else {
                 return
             }
-            blocked.removeAll { $0.userId == id }
+            unblocking.insert(id)
+            blocking.remove(id)
+            blockFailure = nil
             privacy.show(privacyFacts())
             tasks.spawn { [weak self] in
-                _ = await backend.unignore(user, capabilities: capabilities)
-                await self?.readBlocked()
+                let outcome = await backend.unignore(user, capabilities: capabilities)
+                guard let self else {
+                    return
+                }
+                if let failure = Self.blockFailure(of: outcome, action: action, sentence: PrivacyCopy.unblockFailed(id)) {
+                    unblocking.remove(id)
+                    blockFailure = failure
+                }
+                await readBlocked()
             }
         case .block(let id):
             guard let user = try? UserId(id) else {
                 return
             }
+            blockFailure = nil
+            privacy.show(privacyFacts())
             tasks.spawn { [weak self] in
-                _ = await backend.ignore(user, capabilities: capabilities)
-                await self?.readBlocked()
+                let outcome = await backend.ignore(user, capabilities: capabilities)
+                guard let self else {
+                    return
+                }
+                if let failure = Self.blockFailure(of: outcome, action: action, sentence: PrivacyCopy.blockFailed(id)) {
+                    blockFailure = failure
+                } else {
+                    unblocking.remove(id)
+                    blocking.insert(id)
+                }
+                await readBlocked()
             }
+        case .readBlocked:
+            tasks.spawn { [weak self] in await self?.readBlocked() }
         case .allowInvitations, .sharingPolicy:
             return
         }
     }
+
+    /// The failure line of a block or unblock's `outcome`, or none when it was recorded: Try Again only where asking
+    /// again can help.
+    static func blockFailure(of outcome: IgnoreOutcome, action: PrivacyAction, sentence: String) -> BlockFailure? {
+        switch outcome {
+        case .recorded: nil
+        case .refusedOwnUser: BlockFailure(sentence: PrivacyCopy.blockSelf, retry: nil)
+        case .needsFullAccount: BlockFailure(sentence: PrivacyCopy.blockNeedsFullAccount, retry: nil)
+        case .failed: BlockFailure(sentence: sentence, retry: action)
+        }
+    }
+}
+
+/// The ignore list as Settings last read it.
+enum BlockedRead {
+    /// The first read has not answered.
+    case reading
+    /// The user IDs.
+    case read([String])
+    /// The first read failed.
+    case failed
 }
 
 /// What the Settings panes act through: the registry's signed-in accounts and their open sessions, the window's
@@ -371,10 +524,40 @@ package struct SettingsWindowParts {
     package let copyText: (String) -> Void
     /// Opens the window's sign-in for another account.
     package let addAccount: () -> Void
-    /// The account actions whose sheets live with the main window (Change Password…, Create Account…).
-    package let accountAction: (AccountFormAction, AccountKey) -> Void
+    /// Asks, then signs an account out of this Mac (`true`: a guest, removed instead): Sign Out… and Remove Guest
+    /// Account….
+    package let leaveAccount: (AccountKey, Bool) -> Void
     /// W14.13's departure consent.
     package let departures: AccountDepartureSlot
+    /// W14.11's Create an Account sheet.
+    package let guestUpgrades: GuestUpgradeSlot
+}
+
+/// Sign Out… and Remove Guest Account… once the person confirmed them in Settings (3.24.2, 3.22.11): only that
+/// confirmation constructs the consent the departure takes (BB 5.4).
+enum SettingsDeparture {
+    /// Signs `account` out of this Mac through the logout journal, or removes the guest `account` and leaves its
+    /// conversations; whether the departure started.
+    static func leave(_ account: AccountKey, guest: Bool, runtime: ProcessRuntime) async -> Bool {
+        guard !guest else {
+            let consent = DestructiveConsent(confirming: .account(account))
+            switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: true) {
+            case .removalStarted, .upgradeFinished:
+                return true
+            case .unavailable, .notAGuest, .failed:
+                Log.ui.notice("a guest account could not be removed")
+                return false
+            }
+        }
+        do throws(LogoutStartFailure) {
+            let consent = DestructiveConsent(confirming: .account(account))
+            _ = try await runtime.journal.beginLogout(account, consent: consent)
+            return true
+        } catch {
+            Log.ui.error("the sign-out could not start: \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
 }
 
 /// Clear Media Cache… once the person confirmed it (3.24.7): only that confirmation constructs the consent the deletion

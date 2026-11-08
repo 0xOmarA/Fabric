@@ -26,8 +26,10 @@ nonisolated package enum Destination: Sendable, Hashable {
     case user(AccountKey, UserId)
     /// A call action from a notification.
     case call(AccountKey, RoomId, CallID, CallAction)
-    /// A settings pane (for example the background-delivery fix from a health banner).
-    case settings(SettingsPane)
+    /// A settings pane (for example the background-delivery fix from a health banner), with the account it concerns when
+    /// the opener names one (a verification notice of that account): Notifications and Privacy & Security then show that
+    /// account rather than whichever one Settings chose last (DESIGN.md 3.24, "Rows that belong to one account").
+    case settings(SettingsPane, account: AccountKey? = nil)
 }
 
 /// A room or an event a link names, as the window opens it.

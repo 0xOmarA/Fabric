@@ -46,6 +46,10 @@ nonisolated package enum AgentsCopy {
     package static let notAllowed = "Not allowed"
     /// An app whose approval does not verify.
     package static let approvalDamaged = "Approval damaged"
+    /// An approved app that holds no grant in effect.
+    package static let noAccess = "No access"
+    /// An approved app whose grants cannot be checked while an account's key cannot be read.
+    package static let cantCheck = "Can't check now"
     /// The line under the card when a notice's request is no longer waiting.
     package static let requestGone = "This request is no longer waiting."
 

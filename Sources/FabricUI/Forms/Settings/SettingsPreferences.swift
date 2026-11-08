@@ -1,3 +1,4 @@
+internal import AppKit
 internal import SwiftUI
 
 /// A capture permission as Settings › Calls reads it, without ever asking (E5).
@@ -167,6 +168,55 @@ package final class SettingsLocalModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.facts) {
             storedFacts = facts
+        }
+    }
+}
+
+/// The inline error line (2.11 part 1) under a Settings row whose read or write failed: an outline
+/// `exclamationmark.triangle` in `metaText`, one sentence in `prefsDescription` ending with a period, and Try Again where
+/// asking again can help.
+struct PrefsErrorLine: View {
+    /// The sentence.
+    let sentence: String
+    /// Try Again's action, where the failure can be retried.
+    let retry: (() -> Void)?
+    /// The display options' contrast, for the glyph.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// A line saying `sentence`, with Try Again when `retry` is given.
+    init(_ sentence: String, retry: (() -> Void)? = nil) {
+        self.sentence = sentence
+        self.retry = retry
+    }
+
+    /// The line; Try Again moves under the sentence when both do not fit the measure.
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                line
+                button
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                line
+                button
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The glyph and the sentence.
+    private var line: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(nsImage: FabricSymbol.image(PrefsFieldRow.errorSymbol) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
+        }
+    }
+
+    /// Try Again, when the failure can be retried.
+    @ViewBuilder private var button: some View {
+        if let retry {
+            Button(AccountFormCopy.tryAgain, action: retry).controlSize(.large).accessibilityLabel(AccountFormCopy.tryAgain)
         }
     }
 }
