@@ -42,9 +42,7 @@ package final class ShellRootController: NSViewController {
                 return
             }
             oldValue?.removeFromSuperview()
-            if let bar = dockBar {
-                field.addSubview(bar)
-            }
+            dockBar.map(field.addSubview)
             field.needsLayout = true
             viewIfLoaded?.needsLayout = true
         }
