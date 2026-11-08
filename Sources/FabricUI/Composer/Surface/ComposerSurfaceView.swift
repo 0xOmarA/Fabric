@@ -94,6 +94,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let toolRule = ComposerFillView(fill: .composerEdge, radius: 0)
     /// The box's edge, over everything inside the glass.
     package let edge = ComposerEdgeView()
+    /// The keyboard focus ring round the box, outside the glass.
+    package let focusRing = ComposerFocusRingView()
+    /// Whether the field took the focus from the keyboard (Tab or F6), which draws Slack's focus ring round the box; a
+    /// click into the field only darkens the edge.
+    package private(set) var keyboardFocused = false {
+        didSet {
+            guard keyboardFocused != oldValue else {
+                return
+            }
+            needsLayout = true
+        }
+    }
+    /// The event that moved the focus into the field; tests answer it.
+    package var focusEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
     /// The tools' symbol size: Slack's 16 pt glyphs.
     package static let toolSymbol: CGFloat = 16
     /// Send.
@@ -172,6 +186,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         glass.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer")
         glass.contentView = content
         addSubview(glassContainer)
+        focusRing.isHidden = true
+        addSubview(focusRing)
         buildContent()
         buildStrip()
         formatting.observe(self) { [weak self] in
@@ -589,6 +605,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         glassContainer.frame = glassFrame
         glass.frame = CGRect(origin: .zero, size: glassFrame.size)
         edge.frame = CGRect(origin: .zero, size: glassFrame.size)
+        focusRing.frame = glassFrame.insetBy(dx: -ComposerFocusRingView.halo, dy: -ComposerFocusRingView.halo)
+        focusRing.isHidden = !(keyboardFocused && textFocused) || replacement != nil
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
         let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, sendButton]
@@ -699,7 +717,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             composer?.textView.setAccessibilityPlaceholderValue(placeholder.spoken)
             composer?.textView.setAccessibilityLabel(placeholder.spoken)
         }
-        placeholderField.frame = CGRect(x: textFrame.minX, y: textFrame.minY, width: textFrame.width, height: ComposerLayout.lineHeight)
+        // A label draws its text 2 pt inside its frame; the frame starts 2 pt early so the placeholder stands where typed
+        // text starts.
+        placeholderField.frame = CGRect(x: textFrame.minX - 2, y: textFrame.minY, width: textFrame.width + 4, height: ComposerLayout.lineHeight)
     }
 
     /// The placeholder drawn as Slack writes it, in `composerPlaceholder` at the text's 15 pt: "Message #design-review"
@@ -890,6 +910,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             // Hiding the glass resigns the field without anyone leaving it; the row is hidden with it and keeps the
             // focus it showed until the field really loses or gains the focus.
             self?.textFocused = focused || view?.isHiddenOrHasHiddenAncestor == true
+            if view?.isHiddenOrHasHiddenAncestor != true {
+                self?.keyboardFocused = focused && ComposerFocusSource.isKeyboard(self?.focusEvent())
+            }
             self?.refreshFormatting()
         }
         view.contentChanged = { [weak self] in

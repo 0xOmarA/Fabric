@@ -184,7 +184,11 @@ package final class ComposerFormattingRow: ComposerBandView {
                 separators.append(line)
                 addSubview(line)
             }
-            let cell = ComposerSymbolButton(symbol: SymbolUse(item.symbol, 15), tint: .composerFormatGlyph, label: item.label)
+            let symbol = SymbolUse(item.symbol, item.cellSize)
+            let cell = ComposerSymbolButton(symbol: symbol, tint: .composerFormatGlyph, label: item.label)
+            if let drawn = ComposerFormatGlyph.image(for: item) {
+                cell.image = drawn
+            }
             cell.tag = index
             cell.target = target
             cell.action = action
@@ -265,6 +269,80 @@ package final class ComposerFormattingRow: ComposerBandView {
     }
 }
 
+/// Slack's own glyphs for the two formats SF Symbols has no match for, drawn as templates the cell tints: Quote, a bar
+/// beside three lines (the middle one longer), and Code Block, "</>" breaking the top left corner of a rounded frame.
+@MainActor
+enum ComposerFormatGlyph {
+    /// The glyph's canvas, Slack's 16 pt icon box.
+    static let side: CGFloat = 16
+    /// The stroke, Slack's at 1x.
+    static let stroke: CGFloat = 1.3
+
+    /// The drawn glyph for `format`, or `nil` where the cell keeps its SF Symbol.
+    static func image(for format: ComposerFormat) -> NSImage? {
+        switch format {
+        case .quote: template(drawQuote)
+        case .codeBlock: template(drawCodeBlock)
+        default: nil
+        }
+    }
+
+    /// A template image drawn by `draw` in a flipped 16 pt canvas.
+    private static func template(_ draw: @escaping () -> Void) -> NSImage {
+        let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
+            NSColor.black.setStroke()
+            draw()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// The bar from top to bottom and three lines beside it: short, long, short.
+    private static func drawQuote() {
+        let path = NSBezierPath()
+        path.lineWidth = stroke
+        path.lineCapStyle = .butt
+        path.move(to: CGPoint(x: 2.5, y: 1))
+        path.line(to: CGPoint(x: 2.5, y: 15))
+        for (y, length) in [(2.75, 8.5), (8, 11.0), (13.25, 8.5)] as [(CGFloat, CGFloat)] {
+            path.move(to: CGPoint(x: 5.5, y: y))
+            path.line(to: CGPoint(x: 5.5 + length, y: y))
+        }
+        path.stroke()
+    }
+
+    /// "</>" at the top left, and the frame round the rest: from after the "</>" along the top, down the right side,
+    /// along the bottom and up the left side to under the "</>".
+    private static func drawCodeBlock() {
+        let code = NSBezierPath()
+        code.lineWidth = stroke
+        code.lineJoinStyle = .round
+        code.move(to: CGPoint(x: 3.5, y: 1.5))
+        code.line(to: CGPoint(x: 1, y: 4))
+        code.line(to: CGPoint(x: 3.5, y: 6.5))
+        code.move(to: CGPoint(x: 6.75, y: 0.5))
+        code.line(to: CGPoint(x: 5, y: 7.5))
+        code.move(to: CGPoint(x: 8.25, y: 1.5))
+        code.line(to: CGPoint(x: 10.75, y: 4))
+        code.line(to: CGPoint(x: 8.25, y: 6.5))
+        code.stroke()
+        let frame = NSBezierPath()
+        frame.lineWidth = stroke
+        frame.lineJoinStyle = .round
+        let radius: CGFloat = 1.5
+        frame.move(to: CGPoint(x: 12.5, y: 2.5))
+        frame.line(to: CGPoint(x: 15 - radius, y: 2.5))
+        frame.appendArc(from: CGPoint(x: 15, y: 2.5), to: CGPoint(x: 15, y: 2.5 + radius), radius: radius)
+        frame.line(to: CGPoint(x: 15, y: 14.5 - radius))
+        frame.appendArc(from: CGPoint(x: 15, y: 14.5), to: CGPoint(x: 15 - radius, y: 14.5), radius: radius)
+        frame.line(to: CGPoint(x: 1.5 + radius, y: 14.5))
+        frame.appendArc(from: CGPoint(x: 1.5, y: 14.5), to: CGPoint(x: 1.5, y: 14.5 - radius), radius: radius)
+        frame.line(to: CGPoint(x: 1.5, y: 9.5))
+        frame.stroke()
+    }
+}
+
 /// One cell of the formatting row: a Format menu item.
 nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     /// Bold, ⌘B.
@@ -287,6 +365,16 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     case inlineCode
     /// Code Block.
     case codeBlock
+
+    /// The cell's symbol size: Slack's letters (B, I, U, S) stand 14 pt tall, a size larger than its other glyphs, and its
+    /// "</>" is 16 pt wide.
+    package var cellSize: CGFloat {
+        switch self {
+        case .bold, .italic, .underline, .strikethrough: 19
+        case .inlineCode: 11
+        default: 15
+        }
+    }
 
     /// The cell's symbol.
     package var symbol: SymbolName {

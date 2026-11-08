@@ -65,8 +65,8 @@ nonisolated package enum ComposerLayout {
     package static let listGap: CGFloat = 10
     /// The strip's height: the typing line and the new-line hint under the box.
     package static let stripHeight: CGFloat = 16
-    /// The strip's bottom edge above the card's bottom edge, so it starts 3 pt under the box.
-    package static let stripBottom: CGFloat = 1
+    /// The strip's bottom edge on the card's bottom edge, so it starts 4 pt under the box.
+    package static let stripBottom: CGFloat = 0
     /// One line of text, the 22 pt line of `composerText`.
     package static let lineHeight: CGFloat = 22
     /// The text from the box's top edge with no band above it.

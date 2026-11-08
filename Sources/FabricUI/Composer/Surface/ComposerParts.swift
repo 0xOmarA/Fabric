@@ -178,10 +178,10 @@ package final class ComposerSendButton: NSButton {
 
     /// Slack's send glyph: `paperplane.fill` turned to point right, as a template the button tints.
     private static let plane: NSImage? = {
-        guard let symbol = FabricSymbol.image(SymbolUse(.paperplaneFill, 14)) else {
+        guard let symbol = FabricSymbol.image(SymbolUse(.paperplaneFill, 16)) else {
             return nil
         }
-        let side: CGFloat = 18
+        let side: CGFloat = 20
         let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
@@ -248,6 +248,50 @@ package final class ComposerEdgeView: ComposerFillView {
     /// Clicks pass to the parts under the edge.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         nil
+    }
+}
+
+/// Slack's keyboard focus ring round the message box (`composer/051`): a 1 pt line in `focusRing` along the box's edge
+/// and a 3 pt halo of it at 35 percent outside, following the box's radius. It shows only while the field has the
+/// focus from the keyboard.
+package final class ComposerFocusRingView: ComposerFlippedView {
+    /// The halo's width outside the box.
+    package static let halo: CGFloat = 3
+
+    /// Clicks pass to the box.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The halo, then the line on the box's edge.
+    override package func draw(_ dirtyRect: NSRect) {
+        let colour = FabricColor.color(.focusRing)
+        let box = bounds.insetBy(dx: Self.halo, dy: Self.halo)
+        let halo = NSBezierPath(
+            roundedRect: box.insetBy(dx: -Self.halo / 2, dy: -Self.halo / 2), xRadius: ComposerLayout.radius + Self.halo / 2,
+            yRadius: ComposerLayout.radius + Self.halo / 2)
+        halo.lineWidth = Self.halo
+        colour.withAlphaComponent(0.35).setStroke()
+        halo.stroke()
+        let line = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: ComposerLayout.radius - 0.5, yRadius: ComposerLayout.radius - 0.5)
+        line.lineWidth = 1
+        colour.setStroke()
+        line.stroke()
+    }
+}
+
+/// Where the focus came from when the field took it: Tab, Shift-Tab and F6 are the keyboard's ways in; a click, a
+/// keystroke that forwards typing from the transcript, or the app placing the focus are not.
+nonisolated package enum ComposerFocusSource {
+    /// The key codes of Tab and F6.
+    private static let keys: Set<UInt16> = [48, 97]
+
+    /// Whether `event` moved the focus by keyboard navigation.
+    package static func isKeyboard(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown else {
+            return false
+        }
+        return keys.contains(event.keyCode)
     }
 }
 
