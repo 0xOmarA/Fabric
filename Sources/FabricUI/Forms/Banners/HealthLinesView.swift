@@ -52,9 +52,9 @@ package final class HealthLinesView: NSView {
         rows.forEach { $0.removeFromSuperview() }
         let actions = actions
         if lines.count <= Self.maximumRows {
-            rows = lines.map { HealthLineRowView(line: $0, palette: .listPane) { action in Self.perform(action, actions: actions, from: nil) } }
+            rows = lines.map { HealthLineRowView(line: $0, palette: .listPane) { action in Self.perform(action, actions: actions) } }
         } else {
-            let first = HealthLineRowView(line: lines[0], palette: .listPane) { action in Self.perform(action, actions: actions, from: nil) }
+            let first = HealthLineRowView(line: lines[0], palette: .listPane) { action in Self.perform(action, actions: actions) }
             let more = HealthLineRowView(moreCount: lines.count - 1) { [weak self] row in self?.showAll(from: row) }
             rows = [first, more]
         }
@@ -103,8 +103,8 @@ package final class HealthLinesView: NSView {
         }
     }
 
-    /// Carries out a line's button; Details… shows the sentence in a popover from the row.
-    private static func perform(_ action: HealthLine.Action, actions: any BannerActions, from row: HealthLineRowView?) {
+    /// Carries out a line's fix; Details… shows its sentence from the row itself.
+    private static func perform(_ action: HealthLine.Action, actions: any BannerActions) {
         switch action {
         case .fix(let button): actions.perform(button)
         case .details: break
@@ -130,7 +130,7 @@ private final class RowAnchor {
 /// The popover of every line (C36's "N more…").
     private func showAll(from row: HealthLineRowView) {
         let actions = actions
-        let list = HealthLinesPopoverController(lines: lines) { action in Self.perform(action, actions: actions, from: nil) }
+        let list = HealthLinesPopoverController(lines: lines) { action in Self.perform(action, actions: actions) }
         present(list, from: row)
     }
 
@@ -160,16 +160,6 @@ private final class RowAnchor {
             return
         }
         popover.show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
-    }
-
-    /// Whether the popover of every line shows (tests).
-    package var showsPopover: Bool {
-        popover?.contentViewController != nil
-    }
-
-    /// The popover's content (tests).
-    package var popoverContent: NSViewController? {
-        popover?.contentViewController
     }
 }
 
