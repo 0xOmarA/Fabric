@@ -82,6 +82,7 @@ package final class SetupFlowController: NSViewController {
         if case .askingServer = state {
             context.route = .methods
             context.retry = nil
+            context.unfilled = nil
             self.reset = nil
         }
         pageView.show(page(for: state))
@@ -101,6 +102,9 @@ package final class SetupFlowController: NSViewController {
     /// being edited stays in the window, so typing goes on.
     package func edit(_ field: SetupFieldID, text: String) {
         context.values[field] = text
+        if context.unfilled == field {
+            context.unfilled = nil
+        }
         pageView.show(page(for: model.state))
     }
 
@@ -123,6 +127,12 @@ package final class SetupFlowController: NSViewController {
             model.phoneRegion = region
             pageView.show(page(for: model.state))
         case .signInWithPassword:
+            if let empty = emptyPasswordField() {
+                context.unfilled = empty
+                pageView.show(page(for: model.state))
+                return
+            }
+            context.unfilled = nil
             attempt(action)
             model.signIn(user: context.enteredUser ?? context.values[.account] ?? "", password: context.values[.password] ?? "")
         case .continueWithOAuth:
@@ -176,6 +186,15 @@ package final class SetupFlowController: NSViewController {
         }
         lookedUpText = text
         model.submitServer(text)
+    }
+
+    /// The first field the password sign-in needs that holds no text: the account, when step 1 gave no Matrix ID, then
+    /// the password.
+    private func emptyPasswordField() -> SetupFieldID? {
+        if context.enteredUser == nil, !context.holdsText(.account) {
+            return .account
+        }
+        return context.holdsText(.password) ? nil : .password
     }
 
     /// Remembers `action` as the attempt Try Again repeats.

@@ -721,9 +721,10 @@ package final class SetupLabel: NSTextField {
         false
     }
 
-    /// How far the cell draws the text in from the label's leading edge.
+    /// How far the text starts in from the label's leading edge: the cell's inset and the text container's 2 pt line
+    /// fragment padding.
     var textInset: CGFloat {
-        cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0
+        (cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
     }
 
     /// The width the label takes on one line.

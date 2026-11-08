@@ -192,9 +192,10 @@ enum SetupNoticeRow {
     }
 
     /// The callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`, measured at the
-    /// capture's scale): a `SetupCalloutPlate` in `signInNoteFill` with its pointer up toward the field, the sentence in 15
-    /// pt `bodyText` on 22 and its actions as Slack's links ("Change") in 15 pt `link` on the next line, 16 pt apart; the
-    /// sentence and the first link both start 16 pt inside the plate.
+    /// replica's scale): a `SetupCalloutPlate` in `signInNoteFill` with its pointer up toward the field, the sentence in
+    /// 15 pt `bodyText` on 22 and its actions as Slack's links ("Change") in 15 pt `link` on the next line, 16 pt apart;
+    /// the sentence and the first link both start at the plate's text inset, where Slack's start (27.5 px in at the
+    /// capture's 1800 px).
     @MainActor
     private static func calloutRow(_ text: String, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let plate = SetupCalloutPlate(contrast: host.contrast)
@@ -206,7 +207,6 @@ enum SetupNoticeRow {
         let top = SetupCalloutPlate.pointerHeight + SetupCalloutPlate.topPadding
         let textWidth = host.rowWidth - 2 * inset
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth + 2 * label.textInset))
-        let titleInsets = buttons.map { button in ((button.frame.width - button.attributedTitle.size().width) / 2).rounded() }
         let origins = SetupButtonFlow.origins(of: buttons, from: inset, to: host.rowWidth - inset, gap: 16, rowGap: 0)
         let linksHeight = buttons.isEmpty ? 0 : max(SetupText.lineHeight, origins.height)
         let height = top + textHeight + linksHeight + SetupCalloutPlate.bottomPadding
@@ -214,7 +214,7 @@ enum SetupNoticeRow {
         return SetupRow(kind: .callout, height: height, views: [plate]) { frame in
             plate.frame = frame
             label.frame = CGRect(x: inset - label.textInset, y: top, width: textWidth + 2 * label.textInset, height: textHeight)
-            place(buttons, at: origins.points, titleInsets: titleInsets, top: linksTop)
+            place(buttons, at: origins.points, top: linksTop)
         }
     }
 
@@ -236,12 +236,14 @@ enum SetupNoticeRow {
         return buttons
     }
 
-    /// Places each link button so its title starts at its origin's x, on the line its origin's y starts under `top`.
+    /// Places each link button, whose title starts at its leading edge, at its origin's x, its title on the 22 pt line
+    /// its origin's y starts under `top`, `SetupCalloutPlate.linkDrop` under the frame's centred place so its baseline is
+    /// a text line's.
     @MainActor
-    private static func place(_ buttons: [NSButton], at origins: [CGPoint], titleInsets: [CGFloat], top: CGFloat) {
-        for (button, (origin, titleInset)) in zip(buttons, zip(origins, titleInsets)) {
+    private static func place(_ buttons: [NSButton], at origins: [CGPoint], top: CGFloat) {
+        for (button, origin) in zip(buttons, origins) {
             let lineTop = top + origin.y
-            button.frame.origin = CGPoint(x: origin.x - titleInset, y: (lineTop + (SetupText.lineHeight - button.frame.height) / 2).rounded())
+            button.frame.origin = CGPoint(x: origin.x, y: lineTop + ((SetupText.lineHeight - button.frame.height) / 2).rounded() + SetupCalloutPlate.linkDrop)
         }
     }
 
@@ -810,12 +812,15 @@ package final class SetupCalloutPlate: NSView {
     static let pointerCentre: CGFloat = 36
     /// The plate's corner radius.
     static let radius: CGFloat = 4
-    /// Where the sentence and the first link start inside the plate.
-    static let textInset: CGFloat = 16
-    /// The space between the plate's top and the sentence's line.
-    static let topPadding: CGFloat = 12
-    /// The space between the last line and the plate's bottom.
-    static let bottomPadding: CGFloat = 8
+    /// Where the sentence's and the links' glyphs start inside the plate: Slack's 27.5 px at the replica's 2.18 px per pt.
+    static let textInset: CGFloat = 12
+    /// The space between the plate's top and the sentence's line, so its capitals start 14.7 pt down as Slack's.
+    static let topPadding: CGFloat = 7
+    /// The space between the links' line and the plate's bottom, so the plate ends 24.5 pt under the links' capitals.
+    static let bottomPadding: CGFloat = 10.5
+    /// How much lower than centred a link's 18 pt frame sits on its 22 pt line, so the links' lines are 22.25 pt apart
+    /// from the sentence's as Slack's are.
+    static let linkDrop: CGFloat = 2.5
     /// The display options' contrast.
     let contrast: ContrastSetting
 

@@ -235,6 +235,35 @@ struct SetupFlowControllerTests {
         #expect(server.currentEditor() != nil && flow.window.firstResponder === server.currentEditor())
     }
 
+    /// The method page's Continue stays pressable over empty fields, as Slack's sign-in button does (`states/001`): over an
+    /// empty password it sends nothing and refuses the field with "Enter your password.", which goes when the user types
+    /// into it; the account field, when the page has one, is asked for first.
+    @Test func continueOverAnEmptyPasswordAsksForIt() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+        let callsBefore = flow.backend.calls
+
+        // Act
+        flow.controller.perform(.signInWithPassword)
+        let noAccount = flow.controller.pageView.page
+        try flow.type("noor", into: .account)
+        flow.controller.perform(.signInWithPassword)
+        let noPassword = flow.controller.pageView.page
+        try flow.type("s", into: .password)
+        let typing = flow.controller.pageView.page
+
+        // Assert
+        #expect(pressable == true)
+        #expect(noAccount.notice == .refusal(SetupCopy.enterAccount) && noAccount.refusedField == .account, "\(String(describing: noAccount.notice))")
+        #expect(noPassword.notice == .refusal(SetupCopy.enterPassword) && noPassword.refusedField == .password, "\(String(describing: noPassword.notice))")
+        #expect(typing.notice == nil, "\(String(describing: typing.notice))")
+        #expect(flow.backend.calls == callsBefore, "\(flow.backend.calls)")
+    }
+
     /// Tab from a button of the page (3.22.5) moves to the page's next control in reading order and Shift-Tab back, in a
     /// window that never recalculates its key-view loop; with Keyboard Navigation off, Tab stops only at the fields, so
     /// from the password it goes round to the account, past Continue and the links under it.

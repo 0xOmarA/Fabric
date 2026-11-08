@@ -35,6 +35,8 @@ nonisolated package struct SetupContext: Sendable, Equatable {
     /// The attempt Try Again repeats: the last method the window started. None when the attempt that failed started
     /// elsewhere, and then no Try Again is drawn.
     package var retry: SetupAction?
+    /// The field Continue found empty, which the page asks to be filled until it is typed into.
+    package var unfilled: SetupFieldID?
 
     /// A context with nothing typed.
     package init(

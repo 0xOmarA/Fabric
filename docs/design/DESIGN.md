@@ -14669,7 +14669,11 @@ On step 2:
   connection notice, an account not created, an abandoned registration, an internal fault): AuthCopy's sentence as a
   weather line in the notice slot, with Try Again where the same request can work.
 
-Refusals of input, the only states drawn in `inputError`: the wrong-password sentences, "This code is incorrect or has
+Continue on the method page stays pressable over empty fields, as Slack's sign-in button does (`states/001`); there it
+sends nothing and refuses the first empty field: "Enter your Matrix ID, email or phone number." under the account
+field, or "Enter your password." under the password, until the user types into it.
+
+Refusals of input, the only states drawn in `inputError`: the wrong-password sentences, the empty-field sentences above, "This code is incorrect or has
 expired.", "That code isn't right.", the Create Account page's unmet-parts sentences and "example.org says this
 password is too weak.", "The passwords don't match.", "Enter an email address." and "Enter a phone number.". Check:
 `inputErrorsOnlyForWhatWasTyped` (new).
