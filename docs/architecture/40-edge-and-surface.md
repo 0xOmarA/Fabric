@@ -3446,26 +3446,42 @@ lists a room version with `restricted` (version 8 on) or `additional_creators` (
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●  (Filter)  │ (Compose)        ( title chip )             (Video Call)   │
-├──────────────────┼───────────────────────────────────────────┬───────────────┤
-│ Search field     │ status card slot [C20]                    │ Details       │
-│ Conversation     │ Transcript (NSTableView)                  │ (inspector    │
-│ list             │ overlay slot (reply overlay, photo grid)  │  column,      │
-│ (NSTableView)    │ composer slot [C13] / [C14]               │  300 pt)      │
-└──────────────────┴───────────────────────────────────────────┴───────────────┘
+│ ● ● ●  (▤)        (‹ ›) ( ⌕ Search example.org )        (in-call item)       │ band 40: the field
+│ ┌──┐ ╭────────────────╮ ╭──────────────────────────────╮ ╭──────────────╮    │
+│ │E │ │ list pane      │ │ header slot [C35] (78 pt)    │ │ right card   │    │
+│ │⌂ │ │ (the wash,     │ │ status card slot [C37]       │ │ (thread [C54]│    │
+│ │💬│ │  2.9.5)        │ │ transcript                   │ │  or profile  │    │
+│ │@ │ │                │ │ overlay slot                 │ │  [S13])      │    │
+│ │+ │ │                │ │ composer slot [C55] / [C60]  │ │              │    │
+│ └──┘ ╰────────────────╯ ╰──────────────────────────────╯ ╰──────────────╯    │
+└──────────────────────────────────────────────────────────────────────────────┘
+ rail   list pane          conversation card                right card
 ```
 
-(CR-W14-1.) Two panes plus an inspector column that resizes the transcript:
-`MainSplitViewController` (FabricUI `Shell/`) holds the sidebar item (320 pt, 96
-to 420, the narrow snap below 220), the content item (400 pt at least, its
-safe-area insets not adjusted) and the details panel as an inspector item (300
-pt, collapsed until Details opens; in a window too narrow for all three the
-sidebar collapses first). The toolbar is DESIGN.md 3.3's (`MainToolbar`: Filter,
-Compose, the title chip [C16] as the centred item, the call item [D26]), and the
-content pane exposes three slots later packages fill without editing the shell
-(`ContentPaneSlots`: the status card, the composer, the overlay). The thread view
-and search results leave the inspector: threads go to the reply overlay
-[C27], search to the sidebar's field (DESIGN.md 3.6). Navigation is typed:
+(CR-W14-64, revising CR-W14-1 for DESIGN.md revision 3.) The window's content view
+controller is `ShellRootController` (FabricUI `Shell/`), whose view is the field
+(`FieldView`, C30): it holds exactly the rail (`RailView`, C31, x 0 to 72 below the
+40 pt band) and the split view. `MainSplitViewController` holds the list pane
+(`ListPaneController`: the wash over the whole sidebar item, the account's list
+on it; 260 pt, 200 to 420, a drag below 200 snapping to the 56 pt icon-only list),
+the conversation card and the right card (`CardHostController`s drawing a
+`FloatingCardView` each; the right card 400 pt, 320 to 520, collapsed until a
+thread, a profile or another of its contents opens; below 1100 pt opening it
+collapses the list pane, and closing it brings the pane back only when the shell
+collapsed it). The split view (`ShellSplitView`) has a clear 0 pt divider whose
+drag area covers the 8 pt gutter; in the floating layout it stops 8 pt above the
+window's bottom and each card insets itself 8 pt from the list pane, the rail or
+the window edge and 4 pt from an edge it shares with the other card; below 980 pt,
+or when `ShellLayout.floatingAllowed` is false, the shell is edge to edge. The
+toolbar is DESIGN.md 3.3.2's compact one (`MainToolbar`: Show Sidebar, Back and
+Forward in one group, the centred `NSSearchToolbarItem`, and the in-call item
+while a call runs). The conversation card's content is `ConversationCardController`,
+whose `ContentPaneSlots` (header, status card, composer, overlay) are laid out
+inside the card; the shell fills the header slot with the conversation header
+(`ConversationHeaderView`, C35). The space tiles are the rail's region
+(`SpacesRailViewController`, moved to `Shell/`); the list pane holds only the
+list. Threads and profiles open in the right card; search results are W14.18's
+results card (DESIGN.md 3.6). Navigation is typed:
 
 ```swift
 /// Where navigation goes: parsed from `matrix:` URIs, matrix.to links, notification activations,
@@ -3874,7 +3890,7 @@ package enum FocusOwner: Sendable, Hashable {
     case overlayComposer(RoomId, root: EventId)
     /// The field of a message being edited in place [C26].
     case editField(RoomId, EventId)
-    /// The sidebar's search field (DESIGN.md 3.6), which replaces the quick switcher and the room filter.
+    /// The toolbar's search field (DESIGN.md 3.3.2, 3.6), which replaces the quick switcher and the room filter.
     case searchField
     /// A sheet or popover.
     case transient(TransientSurface)
