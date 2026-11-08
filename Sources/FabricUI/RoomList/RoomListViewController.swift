@@ -33,15 +33,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The list header.
     package let header = ListHeaderView()
     /// The scroll view.
-    private let scrollView = NSScrollView()
+    private let scrollView = ListScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
+    /// The observations of the table's and the clip view's frames, which recheck the mentions capsule.
+    private var frameObservations: [NotificationObservation] = []
     /// The table.
     package let table = RoomListTableView(identifier: "rooms")
     /// The status line.
     private let status = RowTextView()
     /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
     package let mentionsCapsule = UnreadMentionsCapsule()
+    /// Whether the capsule is in the view tree (only while it shows).
+    private var capsulePlacement = CapsulePlacement.detached
     /// The timer task of a pointer hold.
     private let tasks = ModelTasks()
     /// The list shown.
@@ -97,6 +101,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package override func loadView() {
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = false
         scrollView.documentView = table
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -129,14 +134,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(scrollView)
         container.addSubview(status)
         mentionsCapsule.isHidden = true
+        mentionsCapsule.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
         mentionsCapsule.button.target = self
         mentionsCapsule.button.action = #selector(scrollToUnreadMention(_:))
-        container.addSubview(mentionsCapsule)
         view = container
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
         ) { [weak self] in
             self?.scrolled()
+        }
+        table.postsFrameChangedNotifications = true
+        scrollView.contentView.postsFrameChangedNotifications = true
+        frameObservations = [table, scrollView.contentView].map { observed in
+            NotificationObservation(center: .default, names: [NSView.frameDidChangeNotification], object: observed, delivery: .duringPost) { [weak self] in
+                self?.updateMentionsCapsule()
+            }
         }
     }
 
@@ -416,14 +428,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Shows the capsule while a row with an unread mention is out of view, pointing at it, centred 8 pt above the
-    /// list's bottom (above the status line when it shows).
+    /// list's bottom (above the status line when it shows). A hidden capsule leaves the view tree, so no glass of it
+    /// is ever drawn.
     private func updateMentionsCapsule() {
         guard isViewLoaded, let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visibleRows) else {
             mentionsCapsule.isHidden = true
+            if case .attached = capsulePlacement {
+                mentionsCapsule.removeFromSuperview()
+                capsulePlacement = .detached
+            }
             return
         }
         if mentionsCapsule.direction != direction || mentionsCapsule.isHidden {
             mentionsCapsule.show(direction)
+        }
+        if case .detached = capsulePlacement {
+            view.addSubview(mentionsCapsule)
+            capsulePlacement = .attached
         }
         mentionsCapsule.isHidden = false
         let size = mentionsCapsule.intrinsicContentSize
@@ -669,6 +690,16 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
+/// The list's scroll view: overlay scrollers whatever the pointing device, as Slack's sidebar never gives a scroller
+/// track any of its width, so rows keep their geometry (3.4.4) on every Mac.
+private final class ListScrollView: NSScrollView {
+    /// Always overlay: the system's style changes (a mouse plugged in) do not narrow the rows.
+    override var scrollerStyle: NSScroller.Style {
+        get { super.scrollerStyle }
+        set { super.scrollerStyle = .overlay }
+    }
+}
+
 /// The kinds of rows the list's heights differ by.
 nonisolated package enum RowHeightKind: Sendable, Hashable {
     /// A conversation.
@@ -802,6 +833,14 @@ nonisolated private enum RefreshRequest {
     case none
     /// Yes: the next frame applies waiting moves.
     case requested
+}
+
+/// Whether the mentions capsule is in the list's view tree.
+nonisolated private enum CapsulePlacement {
+    /// Out of it: hidden.
+    case detached
+    /// In it: shown.
+    case attached
 }
 
 /// Whether the controller restores the selection itself.
