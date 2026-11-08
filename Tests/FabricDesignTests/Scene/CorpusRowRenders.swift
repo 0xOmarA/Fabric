@@ -28,9 +28,7 @@ struct CorpusRowRenders {
         CorpusRowRender(.aliceDirect, room: .aliceDirect, surface: "s8", state: "row-2-alice-direct", media: [.avatar(.alice)]),
         CorpusRowRender(.bobDirect, room: .bobDirect, surface: "s8", state: "row-3-bob-direct"),
         CorpusRowRender(parts: [.designReview(.conversation)], room: .designReview, surface: "s3", state: "row-4-design-review"),
-        CorpusRowRender(
-            parts: [.designReview(.relations)], room: .designReview, surface: "s8", state: "row-4-relations", own: .reactionsAndReplies,
-            at: .aroundReactions),
+        CorpusRowRender(parts: [.designReview(.relations)], room: .designReview, surface: "s8", state: "row-4-relations", own: .reactionsAndReplies, at: .threadRoot),
         CorpusRowRender(
             parts: [.designReview(.files)], room: .designReview, surface: "s8", state: "row-4-files",
             media: (6..<10).map(CorpusMedia.designReviewPhoto) + [.benImage], own: .fileRows, at: .around(.designReviewAudio)),

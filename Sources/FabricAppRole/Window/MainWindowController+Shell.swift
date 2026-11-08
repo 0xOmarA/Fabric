@@ -74,6 +74,7 @@ extension MainWindowController: MenuBarFacts {
     /// `show(session:)` starts at the account's scope) puts the search field back on the whole account (3.6.1).
     func followShownConversation() {
         conversationWatch = nil
+        closeThreadOutsideShownRoom()
         conversation = .none
         if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
             toolbar.scopeSearch(.account)

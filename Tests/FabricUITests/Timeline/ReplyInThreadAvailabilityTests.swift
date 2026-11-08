@@ -49,9 +49,9 @@ struct ReplyInThreadAvailabilityTests {
         #expect(rootableTarget == .newThread(root: Self.message))
     }
 
-    /// In a thread's view every row offers Reply in Thread, and it answers within the thread: a thread reply keeps the
-    /// thread's root, never itself.
-    @Test func replyInThreadInAThreadViewKeepsTheThreadsRoot() throws {
+    /// In a thread's view no row offers Reply in Thread (3.8.5: every message there belongs to the thread); the rule
+    /// still names the thread's root for a row there, never the row itself.
+    @Test func replyInThreadAbsentInsideAThreadsView() throws {
         // Arrange
         let reply = try Self.row(Self.message, rooting: .related)
         let thread = ThreadSelection.thread(root: Self.root)
@@ -61,7 +61,8 @@ struct ReplyInThreadAvailabilityTests {
         let target = TimelineRowAction.threadReply(on: reply, in: thread)
 
         // Assert
-        #expect(actions.contains(.replyInThread))
+        #expect(!actions.contains(.replyInThread))
+        #expect(actions.contains(.reply))
         #expect(target == .withinThread(root: Self.root, replyingTo: Self.message))
     }
 }

@@ -20,7 +20,7 @@ internal import os
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown (and not locked, but for Details) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
 /// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
-/// | Reply, Reply in Thread, React | the selected timeline row offers it | the composer's reply; a reaction chosen from the quick reactions |
+/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it (the thread card's rows offer no Reply in Thread) | that card's composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
 /// | Space 1 to 9 | the rail has that many spaces | the list filtered to the space |
@@ -122,9 +122,9 @@ extension MainWindowController: MenuCommandHandling {
         case .previousUnread: traverse(.previous, rooms: .unread)
         case .nextUnread: traverse(.next, rooms: .unread)
         case .space(let slot): session?.selectSpace(slot)
-        case .reply: timeline.replyToMessage(nil)
-        case .replyInThread: timeline.replyInThread(nil)
-        case .react: timeline.reactToMessage(nil)
+        case .reply: messageTimeline.replyToMessage(nil)
+        case .replyInThread: messageTimeline.replyInThread(nil)
+        case .react: messageTimeline.reactToMessage(nil)
         case .help: openHelp()
         case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
         }
@@ -178,8 +178,9 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Room commands
 
-    /// Whether the keyboard-selected timeline row offers `action`.
+    /// Whether the keyboard-selected row of the card with focus offers `action`.
     private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
+        let timeline = messageTimeline
         let row = timeline.table.selectedRow
         guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
@@ -187,6 +188,17 @@ extension MainWindowController: MenuCommandHandling {
         return TimelineRowAction.available(
             for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
             .contains(action)
+    }
+
+    /// The timeline the message commands act on: the thread card's while focus is inside the open card, the
+    /// conversation's otherwise.
+    var messageTimeline: TimelineViewController {
+        guard case .thread = inspector.content, split.isRightCardShown, let focused = window?.firstResponder as? NSView,
+            focused.isDescendant(of: threadCard.view)
+        else {
+            return timeline
+        }
+        return threadCard.timeline
     }
 
     /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
@@ -261,7 +273,7 @@ extension MainWindowController: MenuCommandHandling {
                         session.showNoRoom()
                     }
                     if self?.inspector.content.room == room {
-                        self?.inspector.clear()
+                        self?.clearInspector()
                     }
                 case .refused(let refusal):
                     self?.parts.prompts.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
@@ -314,6 +326,7 @@ extension MainWindowController: MenuCommandHandling {
 
     /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
     func inspect(_ content: InspectorContent, controller: NSViewController) {
+        releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
         split.showRightCard(true)
@@ -327,6 +340,7 @@ extension MainWindowController: MenuCommandHandling {
         case .threads: L10n.sideCardThreads()
         case .search: L10n.sideCardSearch()
         case .profile: L10n.sideCardProfile()
+        case .thread: L10n.threadCardTitle()
         }
     }
 
@@ -343,13 +357,14 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// View › Threads: the shown room's threads, with the server's thread list fetched through the lease; choosing one
-    /// shows it in the timeline.
+    /// opens it in the thread card, which takes the list's place beside the conversation (DESIGN.md 3.9).
     private func showThreads() {
         guard let session, let room = session.shownRoom else {
             return
         }
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak session] root in
-            session?.show(room, anchor: .liveEnd, thread: .thread(root: root))
+        let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
+        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] root in
+            self?.openThread(root, in: conversation)
         }
         threads.show(
             ThreadListModel(
