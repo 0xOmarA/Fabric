@@ -725,7 +725,7 @@ final class SearchSkeletonRowView: SearchRowView {
 
 /// The empty state of a tab (3.6.6), as Slack's "Nothing turned up" (`gallery-2026-11/01-desktop-app/slack-product-search`):
 /// no symbol; the title in 17 pt Bold `nameText` and "Check the spelling or try a new search." in 15 pt `bodyText`,
-/// centred, 72 pt from the top.
+/// centred, 100 pt from the top.
 final class SearchEmptyRowView: SearchRowView {
     /// The title.
     private let title = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
@@ -758,7 +758,7 @@ final class SearchEmptyRowView: SearchRowView {
     /// Centres the state.
     override func layout() {
         super.layout()
-        title.frame = CGRect(x: 18, y: 72, width: max(bounds.width - 36, 0), height: 24)
+        title.frame = CGRect(x: 18, y: 100, width: max(bounds.width - 36, 0), height: 24)
         hint.frame = CGRect(x: 18, y: title.frame.maxY + 2, width: max(bounds.width - 36, 0), height: 22)
     }
 }

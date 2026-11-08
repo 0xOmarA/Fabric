@@ -219,6 +219,31 @@ struct RoomFormSheetsTests {
         #expect(memberWords.filter { $0 == FormsCopy.onlyAdmins }.count == 6)
     }
 
+    /// In the details sheet the Settings tab fills the body under the header, however tall its cards are, so every card
+    /// can be scrolled to; it was once sized to its 320 pt minimum, cutting the third card through.
+    @Test func settingsTabFillsTheDetailsSheetsBody() throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let form = RoomSettingsTabController(
+            model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource))
+        let content = DetailsSheetContent(
+            title: "Plans", kind: .room(isPublic: false), notEncrypted: true, star: .off, notifications: .defaultLevel(.everyMessage),
+            members: DetailsMembersTab(count: 2, requests: 0), settings: .plain, about: [])
+        let sheet = DetailsSheetController(content: content, tab: .settings, settings: form) { _ in }
+
+        // Act
+        let window = sheet.makeWindow(windowHeight: 900)
+        window.layoutIfNeeded()
+        let header = sheet.header.frame.height
+        let scroll = try #require(Self.views(of: NSScrollView.self, in: form.view).first)
+
+        // Assert
+        #expect(form.view.frame.height == 640 - header)
+        #expect(form.view.frame.width == 580)
+        #expect(scroll.frame.height == form.view.frame.height)
+        #expect((scroll.documentView?.frame.height ?? 0) > scroll.frame.height)
+    }
+
     /// The join sheet's room card reads the address and member count, and is absent with neither (3.15.5).
     @Test func joinSheetCardNeedsAnAddressOrACount() {
         // Arrange
