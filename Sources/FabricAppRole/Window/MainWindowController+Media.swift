@@ -14,34 +14,26 @@ internal import os
 /// as media messages.
 ///
 /// Opening goes through FabricUI's `MediaViewing` (the original fetched at user priority past the automatic limits,
-/// a local file only, C92); in-process tests keep windows off screen, so there the original is fetched and closed
-/// without a viewer, which still proves the fetch.
+/// a local file only, C92), whose windows belong to the account and close when it leaves; in-process tests keep those
+/// windows off screen, made and counted but never ordered front.
 extension MainWindowController {
-    /// Opens `item` of `timeline`'s account in its viewer; a failure tells the user why nothing opened.
+    /// Opens `item` of `timeline`'s account in its viewer; a failure tells the user why nothing opened. A file whose
+    /// account left while it was fetched opens nothing and says nothing.
     func openMedia(_ item: MediaItem, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let entry = GalleryEntry(item)
         statistics.mediaOpens += 1
-        switch parts.presentation {
-        case .onScreen:
-            let viewing = session.viewing
-            tasks.spawn { [weak self] in
-                if case .failure(let failure) = await viewing.open(entry) {
-                    self?.mediaOpenFailed(failure)
-                }
-            }
-        case .offscreen:
-            let opener = session.mediaOpener
-            tasks.spawn { [weak self] in
-                do throws(MediaOpenFailure) {
-                    let file = try await opener.open(entry)
-                    file.close()
-                    self?.statistics.mediaFilesOpened += 1
-                } catch {
-                    self?.mediaOpenFailed(error)
-                }
+        let viewing = session.viewing
+        tasks.spawn { [weak self] in
+            switch await viewing.open(entry) {
+            case .shown:
+                self?.statistics.mediaFilesOpened += 1
+            case .failed(let failure):
+                self?.mediaOpenFailed(failure)
+            case .closed:
+                break
             }
         }
     }

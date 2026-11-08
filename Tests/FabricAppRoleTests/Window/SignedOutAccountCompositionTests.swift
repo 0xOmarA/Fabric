@@ -160,6 +160,7 @@ struct SignedOutAccountCompositionTests {
         await open.commandsSettled()
         let sessions = window.openedSessions().map(\.surface.key)
         let live = (census.counter(AccountSurface.liveSurfaces).current, census.counter(AppComposition.liveHelpers).current)
+        let sealedWith = open.composition.process?.sealing.shownAccount
         await open.close()
 
         // Assert
@@ -167,6 +168,7 @@ struct SignedOutAccountCompositionTests {
         #expect(live.0 == 1)
         #expect(live.1 == 1)
         #expect(window.session?.surface.key == open.account.key)
+        #expect(sealedWith == open.account.key)
         #expect(open.scene.prompts.informations == [AppCopy.accountNotSignedIn])
     }
 
@@ -281,6 +283,7 @@ struct SignedOutAccountCompositionTests {
         let first = try #require(window.signedInAccounts.first { $0.key == open.account.key })
         window.navigate(to: .room(second, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle { window.session?.surface.key == second && window.header.content?.conversation == WindowAccountSwitchTests.others[0].rawValue }
+        let sealedWith = open.composition.process?.sealing.shownAccount
 
         // Act
         window.signedInAccounts = [first]
@@ -293,11 +296,185 @@ struct SignedOutAccountCompositionTests {
         await open.close()
 
         // Assert
+        #expect(sealedWith == second)
         #expect(shown.0 == second)
         #expect(shown.1 == WindowAccountSwitchTests.others[0])
         #expect(shown.2 != .profile(AppScene.alice))
         #expect(shown.3 != .mentions)
         #expect(open.scene.prompts.informations == Array(repeating: AppCopy.accountNotSignedIn, count: 3))
+    }
+
+    /// A removed account's Quick Look windows close (they show its files, decrypted ones of an encrypted room), and its
+    /// file whose download finishes after it left opens no window and says nothing; the first account's Quick Look window
+    /// stays open.
+    @Test func aRemovedAccountsViewersCloseAndItsLateFileOpensNone() async throws {
+        // Arrange
+        let others = WindowAccountSwitchTests.others
+        let kept = Self.image("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
+        let open = try await OpenWindow.launch(rooms: 2, extra: [kept]) { scene, _ in
+            let second = try await scene.signInSecondAccount()
+            try await scene.join(others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
+            try await scene.sync(
+                [Self.image("$shown:fabric.test", media: "shown", in: others[0]), Self.image("$late:fabric.test", media: "late", in: others[0])], in: second.key)
+            Self.answerDownloads(of: "kept", on: scene.transport)
+            Self.answerDownloads(of: "shown", on: scene.transport)
+        }
+        let window = open.window
+        let first = open.session
+        try await open.showRoomWithRows(open.rooms[0])
+        window.pane.openRow(try Self.mediaRow("$kept:fabric.test", in: window), in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
+        await open.scene.settle { window.statistics.mediaFilesOpened == 1 }
+        window.navigate(to: .room(AppScene.secondAccount, .room(others[0]), via: []))
+        await open.scene.settle {
+            window.session?.surface.key == AppScene.secondAccount && window.session?.shownRoom == others[0] && Self.shownMediaRow("$late:fabric.test", in: window) != nil
+        }
+        let second = try #require(window.session)
+        let key = TimelineKey(account: AppScene.secondAccount, room: others[0], thread: .main)
+        window.pane.openRow(try Self.mediaRow("$shown:fabric.test", in: window), in: key)
+        await open.scene.settle { window.statistics.mediaFilesOpened == 2 }
+        window.pane.openRow(try Self.mediaRow("$late:fabric.test", in: window), in: key)
+        await open.scene.settle { open.scene.transport.paths.contains { $0.contains("/download/fabric.test/late") } }
+        window.navigate(to: .room(open.account.key, .room(open.rooms[0]), via: []))
+        await open.scene.settle { window.session?.surface.key == open.account.key && window.header.content?.conversation == open.rooms[0].rawValue }
+        let before = (first.viewing.quickLookWindows, second.viewing.quickLookWindows)
+
+        // Act
+        try await Self.retireTheSecondAccount(in: open)
+        await open.scene.settle { second.viewing.quickLookWindows == 0 }
+        Self.answerDownloads(of: "late", on: open.scene.transport)
+        await open.commandsSettled()
+        let after = (first.viewing.quickLookWindows, second.viewing.quickLookWindows, second.viewing.playerWindows, window.statistics.mediaFilesOpened)
+        await open.close()
+
+        // Assert
+        #expect(before.0 == 1)
+        #expect(before.1 == 1)
+        #expect(after.0 == 1)
+        #expect(after.1 == 0)
+        #expect(after.2 == 0)
+        #expect(after.3 == 2)
+        #expect(open.scene.prompts.informations.isEmpty)
+    }
+
+    /// A registry that cannot be read at launch is said in place of an account, never taken for "no account is signed
+    /// in": no sign-in shows. Once it can be read again (here at the app's next activation), the window shows the
+    /// signed-in account and seals drafts with its key.
+    @Test func anUnreadableRegistryAtLaunchShowsNoSignInAndTheAccountOnceItReads() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        try await scene.join([SceneRoom(room: try RoomId("!room0:fabric.test"), name: "Room 0")], in: account.key)
+        try UnreadableRegistry.make(under: scene.paths)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let window = try #require(composition.window)
+        let waiting = (window.pane.content.statusText, composition.signIn == nil, window.session == nil, window.signedInAccounts.isEmpty)
+
+        // Act
+        try UnreadableRegistry.restore(under: scene.paths)
+        await composition.activated()
+        await scene.settle { window.session != nil }
+        let shown = (window.session?.surface.key, window.signedInAccounts.map(\.key), composition.signIn == nil, composition.process?.sealing.shownAccount)
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(waiting.0 == AppCopy.accountsListUnreadable)
+        #expect(waiting.1)
+        #expect(waiting.2)
+        #expect(waiting.3)
+        #expect(shown.0 == account.key)
+        #expect(shown.1 == [account.key])
+        #expect(shown.2)
+        #expect(shown.3 == account.key)
+        #expect(composition.unreadableRegistryReads == 1)
+    }
+
+    /// A registry that cannot be read right after a sign-in is said in place of the new account (not as a store that
+    /// cannot be read); once the registry changes and reads again, the window shows the new account.
+    @Test func aRegistryUnreadableAfterASignInShowsTheNewAccountOnceItReads() async throws {
+        // Arrange
+        let scene = try AppScene()
+        SignInCompositionTests.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        let composition = scene.composition()
+        let paths = scene.paths
+        composition.signInFinished = { _ in
+            try? UnreadableRegistry.make(under: paths)
+        }
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let window = try #require(composition.window)
+        let process = try #require(composition.process)
+        let signIn = try #require(composition.signIn)
+        signIn.model.submitServer(SignInCompositionTests.server)
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+
+        // Act
+        signIn.model.signIn(user: "me", password: "secret")
+        await scene.settle { window.pane.content.statusText == AppCopy.accountsListUnreadable || SignInCompositionTests.hasStopped(signIn.model.state) }
+        let waiting = (window.pane.content.statusText, window.session == nil, composition.signIn == nil, scene.milestones.index(of: "signedIn") == nil)
+        try UnreadableRegistry.restore(under: paths)
+        process.signals.post(.accountsChanged)
+        await scene.settle { window.session != nil }
+        let shown = window.session?.surface.account
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(waiting.0 == AppCopy.accountsListUnreadable)
+        #expect(waiting.1)
+        #expect(waiting.2)
+        #expect(waiting.3)
+        #expect(shown?.userId == AppScene.me)
+        #expect(scene.milestones.index(of: "signedIn") != nil)
+    }
+
+    /// Settings opening the panes of an account the window does not show gets that account's open session while the
+    /// registry cannot be read, and nothing is dropped: an unreadable registry never takes a session away.
+    @Test func settingsKeepsAnOpenSessionWhileTheRegistryCannotBeRead() async throws {
+        // Arrange
+        let open = try await Self.launchWithSecretMessage()
+        let window = open.window
+        try await Self.openAndLeaveTheSecondAccount(in: open)
+        let parts = try #require(window.processParts)
+
+        // Act
+        try UnreadableRegistry.make(under: open.scene.paths)
+        let opened = await parts.openSession(AppScene.secondAccount)
+        let sessions = Set(window.openedSessions().map(\.surface.key))
+        let reads = open.composition.unreadableRegistryReads
+        try UnreadableRegistry.restore(under: open.scene.paths)
+        await open.close()
+
+        // Assert
+        #expect(opened?.surface.key == AppScene.secondAccount)
+        #expect(sessions == [open.account.key, AppScene.secondAccount])
+        #expect(reads == 1)
+    }
+
+    /// A plain image message `id` of alice's in `room`, whose original is `mxc://fabric.test/<media>`.
+    static func image(_ id: String, media: String, in room: RoomId) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id, type: "m.room.message",
+            content: #"{"msgtype":"m.image","body":"\#(media).png","url":"mxc://fabric.test/\#(media)","info":{"mimetype":"image/png"}}"#,
+            timestamp: 1_700_000_300_000)
+    }
+
+    /// Answers the download of `mxc://fabric.test/<media>` with its bytes, at the authenticated and the legacy endpoint.
+    static func answerDownloads(of media: String, on transport: CountingTransport) {
+        transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/\(media)", status: 200, body: #"{"file":"\#(media)"}"#)
+        transport.answer(.get, pathPrefix: "/_matrix/media/v3/download/fabric.test/\(media)", status: 200, body: #"{"file":"\#(media)"}"#)
+    }
+
+    /// The media row of `event` in the window's timeline.
+    static func mediaRow(_ event: String, in window: MainWindowController) throws -> TimelineItem {
+        try #require(shownMediaRow(event, in: window))
+    }
+
+    /// The media row of `event` in the window's timeline, if it shows.
+    static func shownMediaRow(_ event: String, in window: MainWindowController) -> TimelineItem? {
+        window.timeline.displayed.first { if case .media(let media) = $0.content { media.header.event.rawValue == event } else { false } }
     }
 
     /// Shows `room` of `account` with its rows and opens the View Source window of its first message.

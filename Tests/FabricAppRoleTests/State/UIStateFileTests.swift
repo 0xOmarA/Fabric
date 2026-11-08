@@ -77,7 +77,7 @@ struct UIStateFileTests {
             refused = true
         }
         let afterRefusal = try? await drafts.draft(for: key)
-        sealing.show(FixedSealing())
+        sealing.show(FixedSealing(), of: key.account)
         try await drafts.save(document, for: key)
         let saved = try await drafts.draft(for: key)
 

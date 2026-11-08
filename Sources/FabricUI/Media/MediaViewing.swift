@@ -8,9 +8,13 @@ package import FabricPresentation
 /// with Quick Look" of ES 1.5.4. A failure comes back as a `MediaOpenFailure` for the caller to show; the
 /// viewers never raise an alert of their own.
 ///
+/// The viewers belong to one account. When it leaves (signed out or removed), `closeAll()` closes every window of
+/// it, each releasing its decrypted file, and from then on nothing opens: a fetch that finishes later releases its
+/// file and shows no window.
+///
 /// ```swift
 /// let viewing = MediaViewing(opener: MediaOpener(files: repository))
-/// if case .failure(let failure) = await viewing.open(entry) { show(failure) }
+/// if case .failed(let failure) = await viewing.open(entry) { show(failure) }
 /// ```
 package final class MediaViewing {
     /// Fetches the original.
@@ -19,12 +23,25 @@ package final class MediaViewing {
     private let quickLook: QuickLookPresenter
     /// The video and audio windows.
     private let players: AVMediaViewers
+    /// Whether `closeAll()` ran: nothing opens any more.
+    private var closed = false
 
-    /// Viewing over `opener`, with its own Quick Look presenter and player windows.
-    package init(opener: MediaOpener, quickLook: QuickLookPresenter = QuickLookPresenter(), players: AVMediaViewers = AVMediaViewers()) {
+    /// Viewing over `opener`, with its own Quick Look windows and player windows, which reach the screen as
+    /// `presentation` says.
+    package init(opener: MediaOpener, presentation: SurfacePresentation = .onScreen) {
         self.opener = opener
-        self.quickLook = quickLook
-        self.players = players
+        quickLook = QuickLookPresenter(presentation: presentation)
+        players = AVMediaViewers(presentation: presentation)
+    }
+
+    /// How many Quick Look windows are open.
+    package var quickLookWindows: Int {
+        quickLook.count
+    }
+
+    /// How many player windows are open.
+    package var playerWindows: Int {
+        players.count
     }
 
     /// The viewer an entry of `kind` opens in.
@@ -35,20 +52,36 @@ package final class MediaViewing {
         }
     }
 
-    /// Fetches the original of `entry` and shows it; the failure says why nothing was shown.
-    package func open(_ entry: GalleryEntry) async -> Result<Viewer, MediaOpenFailure> {
+    /// Fetches the original of `entry` and shows it; the failure says why nothing was shown. Once the viewers were
+    /// closed for good, the file fetched is released and nothing is shown.
+    package func open(_ entry: GalleryEntry) async -> MediaViewingOutcome {
+        guard !closed else {
+            return .closed
+        }
         let file: OpenedFile
         do {
             file = try await opener.open(entry)
         } catch {
-            return .failure(error)
+            return closed ? .closed : .failed(error)
+        }
+        guard !closed else {
+            file.close()
+            return .closed
         }
         let viewer = Self.viewer(for: entry.kind)
         switch viewer {
         case .player: players.show(file)
         case .quickLook: quickLook.show(file)
         }
-        return .success(viewer)
+        return .shown(viewer)
+    }
+
+    /// Closes every Quick Look and player window for good (the account left): each releases its plaintext, and no
+    /// later `open(_:)` shows anything.
+    package func closeAll() {
+        closed = true
+        quickLook.closeAll()
+        players.closeAll()
     }
 
     /// Which viewer showed a file.
@@ -58,4 +91,14 @@ package final class MediaViewing {
         /// The Quick Look panel.
         case quickLook
     }
+}
+
+/// How `MediaViewing.open(_:)` ended.
+package enum MediaViewingOutcome: Sendable, Equatable {
+    /// The file shows in this viewer.
+    case shown(MediaViewing.Viewer)
+    /// Nothing shows, for this reason, which the caller tells the user.
+    case failed(MediaOpenFailure)
+    /// The viewers were closed for good (the account left): nothing shows and nothing is said.
+    case closed
 }

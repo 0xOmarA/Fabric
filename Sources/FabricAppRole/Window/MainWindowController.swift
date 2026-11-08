@@ -171,6 +171,9 @@ package final class MainWindowController: NSWindowController {
     package var openedSessions: () -> [AccountSession] = { [] }
     /// Opens the session of another account for a navigation, or says why there is none.
     package var openAccount: (AccountKey) async -> AccountOpening = { _ in .unreadable }
+    /// Told when the window is about to show an account's session, before its drafts are restored: the composition
+    /// seals drafts with that account's key from then on. Opening a session, or refusing one, changes nothing.
+    package var accountShown: (AccountKey) -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -387,6 +390,7 @@ package final class MainWindowController: NSWindowController {
     /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
     package func show(session: AccountSession, restoring: Bool = true) {
         leaveShownAccount(for: session)
+        accountShown(session.surface.key)
         self.session = session
         dismissStorePage()
         toolbar.scopeSearch(.account)
@@ -452,9 +456,11 @@ package final class MainWindowController: NSWindowController {
         accounts.forEach { $0.composing.releaseAll() }
     }
 
-    /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
+    /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
+    /// of accounts); a store page that was up goes.
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
+        dismissStorePage()
         session = nil
         shell.rail.showSpaces(nil)
         settings?.showAccounts()

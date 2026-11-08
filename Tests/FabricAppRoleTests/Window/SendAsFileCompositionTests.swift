@@ -177,6 +177,71 @@ struct SendAsFileCompositionTests {
         #expect(open.scene.prompts.informations == told)
     }
 
+    /// Send as File is once per message across a relaunch also when the file's outgoing row is gone and only the store's
+    /// link of its transaction ID to its event (`event_txn`, DC 3.3) says it was sent: sync placed the file's event, echoed
+    /// under the file's transaction ID, while the message it replaces stayed (its removal failed). After the relaunch, Send
+    /// as File on the leftover message uploads and sends nothing and only removes the message.
+    @Test func placedFileIsNotSentAgainAfterARelaunch() async throws {
+        // Arrange
+        let room = SendQueueCompositionTests.room
+        let open = try await SendQueueCompositionTests.launch { transport in
+            transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        }
+        let (send, row) = try await Self.refusedReply(in: open)
+        let file = MainWindowController.fileTransaction(replacing: send.transaction)
+        open.window.dropReplacedMessage = { _, _, _ in throw CommandSubmitFailure.diskFull }
+        open.window.pane.perform(.sendAsFile, on: row, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.commandsSettled()
+        let recorded = await SendQueueCompositionTests.storedItem(file, in: open)
+        open.scene.transport.answer(.get, SendQueueCompositionTests.syncPath, status: 200, body: Self.placing(file))
+        let placed = await SendQueueCompositionTests.settledItem(file, in: open) { _ in false }
+        let told = open.scene.prompts.informations
+        await open.close()
+        open.composition.window?.close()
+        let milestones = RecordedMilestones()
+        let relaunched = open.scene.composition(recording: milestones)
+        let run = open.scene.launch(relaunched)
+        await open.scene.settle { milestones.index(of: "firstFrame") != nil }
+        await milestones.waitFor("runtimeStarted")
+        let again = OpenWindow(scene: open.scene, composition: relaunched, run: run, account: open.account, rooms: [room])
+        await again.waitUntilOwned()
+        await again.openRoom(room)
+        var leftover: TimelineItem?
+        await open.scene.settle {
+            leftover = again.window.timeline.displayed.first {
+                if case .outgoing(let echo) = $0.content, echo.transaction == send.transaction, case .failed = echo.phase { true } else { false }
+            }
+            return leftover != nil
+        }
+
+        // Act
+        again.window.pane.perform(.sendAsFile, on: try #require(leftover), in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: again) { _ in false }
+        await again.commandsSettled()
+        let items = try await again.session.surface.echoes.echoes(in: room)
+        let transport = open.scene.transport
+        let requests = (transport.count(.put, SendQueueCompositionTests.sendPrefix + file.rawValue), transport.count(.post, UploadLimitCompositionTests.createPath))
+        await again.close()
+
+        // Assert
+        #expect(recorded != nil)
+        #expect(placed == .gone)
+        #expect(told == [AppCopy.replacedMessageNotDropped])
+        #expect(gone == .gone)
+        #expect(items.isEmpty)
+        #expect(requests.0 == 0)
+        #expect(requests.1 == 0)
+        #expect(again.window.statistics.filesSent == 0)
+        #expect(again.window.statistics.repeatedSendsAsFile == 1)
+        #expect(open.scene.prompts.informations == told)
+    }
+
+    /// A sync batch that places the file sent under `transaction` in the room as the account's own event, echoed under
+    /// that transaction ID.
+    static func placing(_ transaction: TransactionId) -> String {
+        #"{"next_batch":"placed","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$file:fabric.test","type":"m.room.message","sender":"@me:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.file","body":"message.txt","url":"mxc://fabric.test/upload1"},"unsigned":{"transaction_id":"\#(transaction.rawValue)"}}]}}}}}"#
+    }
+
     /// Submits a reply to alice's message that the server refuses, opens the room and returns the send and its row once
     /// the row shows it failed.
     static func refusedReply(in open: OpenWindow) async throws -> (SendRoomEventCommand, TimelineItem) {
@@ -197,3 +262,4 @@ struct SendAsFileCompositionTests {
         return (send, try #require(row))
     }
 }
+

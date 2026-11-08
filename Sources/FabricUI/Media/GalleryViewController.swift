@@ -167,7 +167,7 @@ package final class GalleryViewController: NSViewController {
     private func open(_ entry: GalleryEntry) {
         let viewing = viewing
         tasks.spawn { [weak self] in
-            if case .failure(let failure) = await viewing.open(entry) {
+            if case .failed(let failure) = await viewing.open(entry) {
                 self?.onOpenFailure(failure)
             }
         }

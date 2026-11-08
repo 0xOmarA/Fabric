@@ -13627,11 +13627,18 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   switches to the next account in the menu's order, or to the sign-in window
   [S22] when none is left, with an empty inspector. Whenever an account
   leaves, everything of it goes at once: its View Source windows, galleries,
-  call window and ring mirror close, its calls are hung up, its Back and
-  Forward history is forgotten, and its background work stops. A registry
-  that cannot be read signs no one out: every account stays, and a
+  Quick Look and player windows (a file of it still downloading opens
+  none), call window and ring mirror close, its calls are hung up, its Back
+  and Forward history is forgotten, and its background work stops. A
+  registry that cannot be read signs no one out: every account stays, and a
   destination that needs the registry says "Fabric can't read the list of
-  accounts on this Mac right now". Check: `lockedAccountStillSwitches`;
+  accounts on this Mac right now". When the window has nothing it may show
+  without the registry (at launch, after a sign-in, or when the shown
+  account left), it says so in place of an account, never the sign-in, and
+  shows the accounts once the registry reads again (at its next change or
+  the app's next activation). Drafts are sealed with the key of the account
+  the window shows, switched only when it shows another account, never
+  when an account is opened or refused. Check: `lockedAccountStillSwitches`;
   `removingTheShownAccountSwitchesToTheNext`;
   `SignedOutAccountCompositionTests`.
 - Guest accounts: the same shell. Actions that need a full account are

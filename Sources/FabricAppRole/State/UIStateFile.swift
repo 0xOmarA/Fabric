@@ -99,25 +99,38 @@ nonisolated package enum StoredSelection: Sendable, Equatable {
 }
 
 /// The sealing key `ui.sqlite` seals drafts with: the shown account's, which the window switches when it shows another
-/// account. Without a shown account (no account signed in yet) a seal is refused as `interactionRequired`, so a draft
-/// is never written unsealed.
+/// account (never when an account is only opened, or refused). Without a shown account (no account signed in yet) a
+/// seal is refused as `interactionRequired`, so a draft is never written unsealed.
 nonisolated package final class ShownAccountSealing: SealingKeyProvider {
-    /// The shown account's provider, if any.
-    private let current = Mutex<(any SealingKeyProvider)?>(nil)
+    /// The shown account and its provider, if any.
+    private let current = Mutex<ShownSealing?>(nil)
 
     /// A provider with no account shown.
     package init() {}
 
-    /// Seals with `provider` from now on.
-    package func show(_ provider: any SealingKeyProvider) {
-        current.withLock { $0 = provider }
+    /// Seals with `provider`, the key of `account`, from now on.
+    package func show(_ provider: any SealingKeyProvider, of account: AccountKey) {
+        current.withLock { $0 = ShownSealing(account: account, provider: provider) }
+    }
+
+    /// The account whose key seals drafts now, if any.
+    package var shownAccount: AccountKey? {
+        current.withLock { $0?.account }
     }
 
     /// The shown account's key, or unavailable.
     package func currentSealingKey() -> SealingKeyRead {
-        guard let provider = current.withLock({ $0 }) else {
+        guard let shown = current.withLock({ $0 }) else {
             return .unavailable(.interactionRequired)
         }
-        return provider.currentSealingKey()
+        return shown.provider.currentSealingKey()
     }
+}
+
+/// The account whose key seals drafts, with its provider.
+nonisolated private struct ShownSealing: Sendable {
+    /// The account.
+    let account: AccountKey
+    /// Its sealing key.
+    let provider: any SealingKeyProvider
 }

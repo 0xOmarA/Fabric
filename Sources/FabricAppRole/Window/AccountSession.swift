@@ -160,7 +160,7 @@ package final class AccountSession {
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
         mediaOpener = MediaOpener(files: surface.media.repository)
-        viewing = MediaViewing(opener: mediaOpener)
+        viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
         let key = surface.key

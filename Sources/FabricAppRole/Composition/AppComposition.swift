@@ -70,6 +70,12 @@ package final class AppComposition {
     /// Runs after an account's surface opened and before its session is kept, while the account may still leave or
     /// another open may finish first; nothing in the app. Tests retire the account here.
     package var surfaceOpened: @MainActor (AccountKey) async -> Void = { _ in }
+    /// Runs when the sign-in created an account, before the registry is read to show it; nothing in the app. Tests make
+    /// the registry unreadable here.
+    package var signInFinished: @MainActor (AccountKey) async -> Void = { _ in }
+    /// What the window shows once the registry can be read again, while it says the list of accounts cannot be read
+    /// (`showAccountsUnreadable(awaiting:in:)`); nil otherwise.
+    private var awaitingAccounts: AwaitedContent?
     /// The account helpers running (`app.accountHelpers`, backbone 6.4): one per opened account from its helpers' start
     /// until its session is dropped or the app quits.
     package static let liveHelpers = CensusName("app.accountHelpers")
@@ -122,6 +128,9 @@ package final class AppComposition {
         let window = MainWindowController(parts: parts)
         window.openAccount = { [weak self] account in
             await self?.opening(for: account) ?? .unreadable
+        }
+        window.accountShown = { [weak self] account in
+            self?.windowShows(account)
         }
         self.window = window
         window.present()
@@ -183,11 +192,15 @@ package final class AppComposition {
     /// runtime runs it reads the permission for the activation at once. AppKit activates the app before the process is
     /// opened and the first frame drawn, so an activation heard during the launch is kept and given to the runtime when it
     /// starts (after the first frame, so no permission prompt precedes it, C83); without that the launch's activation,
-    /// usually the only one, would never ask for a permission that is still `notDetermined`.
+    /// usually the only one, would never ask for a permission that is still `notDetermined`. While the window says the
+    /// list of accounts cannot be read, the registry is read again, as at its next change.
     package func activated() async {
         switch phase {
         case .running:
             await process?.runtime.activated()
+            if awaitingAccounts != nil, let process {
+                await accountsChanged(process)
+            }
         case .launching:
             earlyActivation = .heard
         case .quitting, .ended, .failed:
@@ -230,9 +243,24 @@ package final class AppComposition {
     }
 
     /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in when no
-    /// account exists, or the unreadable state.
+    /// account exists, or the unreadable state. A registry that cannot be read is said so, never taken for "no account is
+    /// signed in": the window shows no sign-in and waits to show the accounts until the registry can be read.
     private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
-        let accounts = await process.ownableAccounts()
+        let accounts: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            accounts = try await process.signedInAccounts()
+        } catch {
+            unreadableRegistryReads += 1
+            Log.launch.error("the registry could not be read at launch: \(String(describing: error), privacy: .public)")
+            showAccountsUnreadable(awaiting: .launchContent, in: window)
+            return
+        }
+        await showContent(of: accounts, process, in: window)
+    }
+
+    /// Shows the content of the signed-in `accounts`: the account of the last selection with that room, else the first
+    /// account, or the sign-in when none is signed in.
+    private func showContent(of accounts: [RegisteredAccount], _ process: AppProcess, in window: MainWindowController) async {
         window.signedInAccounts = accounts
         let selection: StoredSelection
         do {
@@ -250,18 +278,53 @@ package final class AppComposition {
             presentSignIn(process, in: window)
             return
         }
-        guard let session = await session(for: shown) else {
-            window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == shown })
+        guard let session = await show(shown, of: accounts, in: window, awaiting: .launchContent) else {
             return
         }
-        window.show(session: session)
         if case .room(let account, let room) = selection, account == shown {
             session.show(room, anchor: .liveEnd, thread: .main)
         }
     }
 
-    /// Shows the sign-in in place of an account (no account is signed in on this Mac).
+    /// Shows the session of `account`, one of the signed-in `accounts`, in place of what the window shows, and returns
+    /// it. Without one the window says why: the store page when its store cannot be read (or when it left meanwhile, which
+    /// the departure's `accountsChanged` then follows), or that the accounts cannot be read, waiting to show `awaited`.
+    private func show(
+        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent
+    ) async -> AccountSession? {
+        switch await openingSession(for: account) {
+        case .opened(let session):
+            window.show(session: session)
+            return session
+        case .accountsUnreadable:
+            showAccountsUnreadable(awaiting: awaited, in: window)
+        case .unreadable, .notSignedIn:
+            window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
+        }
+        return nil
+    }
+
+    /// Says in place of an account that the list of accounts on this Mac cannot be read (never the sign-in, which would
+    /// invite signing in again to an account that is signed in), and shows `awaited` once the registry can be read: at
+    /// its next change or the app's next activation.
+    private func showAccountsUnreadable(awaiting awaited: AwaitedContent, in window: MainWindowController) {
+        awaitingAccounts = awaited
+        window.showStatus(AppCopy.accountsListUnreadable)
+    }
+
+    /// The window is about to show `account`: drafts are sealed with its key from now on, and the window no longer waits
+    /// for the accounts.
+    private func windowShows(_ account: AccountKey) {
+        awaitingAccounts = nil
+        guard let process else {
+            return
+        }
+        process.sealing.show(process.environment.custodian.sealingKey(for: account), of: account)
+    }
+
+    /// Shows the sign-in in place of an account (no account is signed in on this Mac, or Add Account…).
     private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
+        awaitingAccounts = nil
         let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { [weak self] account in
             await self?.signedIn(account)
         }
@@ -272,25 +335,27 @@ package final class AppComposition {
         }
     }
 
-    /// Sign-in created `account`: the window shows it in place of the sign-in.
+    /// Sign-in created `account`: the window shows it in place of the sign-in. While the registry cannot be read the
+    /// window says so and shows the account once it can be read.
     private func signedIn(_ account: AccountKey) async {
-        guard let window else {
+        guard let window, let process else {
             return
         }
         signIn = nil
-        if let process {
-            do throws(RegistryFailure) {
-                window.signedInAccounts = try await process.signedInAccounts()
-            } catch {
-                unreadableRegistryReads += 1
-                Log.ui.error("the registry could not be read after a sign-in: \(String(describing: error), privacy: .public)")
-            }
-        }
-        guard let session = await session(for: account) else {
-            window.showStoreUnavailable(AppCopy.storeUnavailable, of: window.signedInAccounts.first { $0.key == account })
+        await signInFinished(account)
+        let rows: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            rows = try await process.signedInAccounts()
+        } catch {
+            unreadableRegistryReads += 1
+            Log.ui.error("the registry could not be read after a sign-in: \(String(describing: error), privacy: .public)")
+            showAccountsUnreadable(awaiting: .account(account), in: window)
             return
         }
-        window.show(session: session)
+        window.signedInAccounts = rows
+        guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
+            return
+        }
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
     }
 
@@ -387,7 +452,6 @@ package final class AppComposition {
         case .unreadable:
             return .accountsUnreadable
         }
-        process.sealing.show(process.environment.custodian.sealingKey(for: account))
         return await openingSession(for: account)
     }
 
@@ -408,23 +472,13 @@ package final class AppComposition {
         return .listed(row, among: rows)
     }
 
-    /// The session of `account`, opened once (`openSession(for:)`). The session is about to be shown, so drafts are
-    /// sealed with its account's key from now on.
-    private func session(for account: AccountKey) async -> AccountSession? {
-        guard let process else {
-            return nil
-        }
-        process.sealing.show(process.environment.custodian.sealingKey(for: account))
-        return await openSession(for: account)
-    }
-
     /// The session of `account`, opened once and not shown (Settings opens the panes of an account the window does not
     /// show this way): its surface over the process, its relay started in the running group, the freshness board seeded
     /// from its store before any of its models reads it, and its next call's camera the one Settings pinned. Drafts stay
-    /// sealed with the shown account's key. Only an account the registry lists as signed in has a session: a cached one
-    /// of an account that left is dropped, not returned. While the registry cannot be read, an open session is kept and
-    /// returned and none is opened. A surface opened and not kept (the account left meanwhile, or another open of it
-    /// finished first) is closed.
+    /// sealed with the shown account's key until the window shows this one (`windowShows(_:)`). Only an account the
+    /// registry lists as signed in has a session: a cached one of an account that left is dropped, not returned. While
+    /// the registry cannot be read, an open session is kept and returned and none is opened. A surface opened and not
+    /// kept (the account left meanwhile, or another open of it finished first) is closed.
     private func openSession(for account: AccountKey) async -> AccountSession? {
         guard case .opened(let session) = await openingSession(for: account) else {
             return nil
@@ -634,7 +688,8 @@ package final class AppComposition {
     /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     ///
     /// A registry that cannot be read changes nothing: every session stays and the window keeps the accounts it listed,
-    /// so no signed-in account is taken for signed out; the next change it signals is read again.
+    /// so no signed-in account is taken for signed out; the next change it signals is read again. When the window said
+    /// the accounts cannot be read, it now shows what it waited to show.
     private func accountsChanged(_ process: AppProcess) async {
         let rows: [RegisteredAccount]
         do throws(RegistryFailure) {
@@ -656,16 +711,35 @@ package final class AppComposition {
         for session in sessions.values {
             session.calls.signedInAccounts = rows.count
         }
-        await followDeparture(from: previous, to: rows, process)
+        if let awaited = awaitingAccounts, let window {
+            awaitingAccounts = nil
+            await showAwaited(awaited, of: rows, process, in: window)
+        } else {
+            await followDeparture(from: previous, to: rows, process)
+        }
         window?.settings?.showAccounts()
     }
 
+    /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the
+    /// sign-in's, which then counts as shown after its sign-in), if it is still signed in, or else the content of the
+    /// signed-in `rows`.
+    private func showAwaited(_ awaited: AwaitedContent, of rows: [RegisteredAccount], _ process: AppProcess, in window: MainWindowController) async {
+        switch awaited {
+        case .account(let account) where rows.contains(where: { $0.key == account }):
+            if let session = await show(account, of: rows, in: window, awaiting: awaited) {
+                parts.recording.record(.signedIn(account, session.surface.account.deviceId))
+            }
+        case .account, .launchContent:
+            await showContent(of: rows, process, in: window)
+        }
+    }
+
     /// Forgets the session of `account`, which is no longer signed in (signed out or removed, 3.19): its composers stop
-    /// announcing typing, its galleries, View Source windows, call window and ring mirror close, the window forgets its
-    /// Back and Forward history, and no navigation, Settings pane or window list reaches it again. Then its calls are
-    /// hung up, its helpers (the relay, the call work, the media) stop and its surface closes, so a later open of the
-    /// account starts all of them once again rather than beside the old ones. The window that shows it moves away in
-    /// `followDeparture`.
+    /// announcing typing, its galleries, Quick Look and player windows (each releasing its decrypted file; a file still
+    /// being fetched opens none), View Source windows, call window and ring mirror close, the window forgets its Back and
+    /// Forward history, and no navigation, Settings pane or window list reaches it again. Then its calls are hung up, its
+    /// helpers (the relay, the call work, the media) stop and its surface closes, so a later open of the account starts
+    /// all of them once again rather than beside the old ones. The window that shows it moves away in `followDeparture`.
     private func dropSession(of account: AccountKey) {
         guard let session = sessions.removeValue(forKey: account) else {
             return
@@ -674,6 +748,7 @@ package final class AppComposition {
         for gallery in session.galleries.values {
             gallery.close()
         }
+        session.viewing.closeAll()
         window?.forget(account)
         let calls = session.calls
         calls.closeSurfaces()
@@ -702,11 +777,7 @@ package final class AppComposition {
             presentSignIn(process, in: window)
             return
         }
-        guard let session = await session(for: next.key) else {
-            window.showStoreUnavailable(AppCopy.storeUnavailable, of: next)
-            return
-        }
-        window.show(session: session)
+        _ = await show(next.key, of: rows, in: window, awaiting: .launchContent)
     }
 
     /// The agent registrar of `process`, unless registration is skipped.
@@ -776,6 +847,14 @@ nonisolated private enum HelperEnd: Sendable {
     case stopped
     /// A helper's own work ended.
     case ended
+}
+
+/// What the window shows once the registry can be read again.
+nonisolated private enum AwaitedContent: Sendable, Equatable {
+    /// What a launch shows: the last selection's account and room, the first account, or the sign-in.
+    case launchContent
+    /// This account, which the sign-in just created.
+    case account(AccountKey)
 }
 
 /// What the registry says of one account now.

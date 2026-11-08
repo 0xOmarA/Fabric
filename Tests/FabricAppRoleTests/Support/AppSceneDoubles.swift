@@ -110,7 +110,9 @@ final class MemoryKeychain: KeychainBackend {
 /// rests and a wait lasts as long as the machine takes to find a gap between two batches).
 ///
 /// An answer is handed to the process on the wire's own serial queue after `start` returns, in the order the wire
-/// decided the answers; until then it counts as in flight (`answersInFlight`), and the scene is not at rest.
+/// decided the answers; until then it counts as in flight (`answersInFlight`), and the scene is not at rest. A
+/// download's 2xx answer is written to the download's file, as URL loading writes it, so the scripted bytes become the
+/// downloaded file.
 final class HeldTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
@@ -250,7 +252,8 @@ final class HeldTransport: HTTPTransport {
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         let key = "\(request.method) \(path)"
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
-        let waiting = HeldRequest(key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, observer: observer)
+        let waiting = HeldRequest(
+            key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, destination: request.destination, observer: observer)
         let start = state.withLock { $0.start(waiting) }
         arrived.notify()
         deliver(start.deliveries)
@@ -321,6 +324,22 @@ final class HeldTransport: HTTPTransport {
         return requests.count
     }
 
+    /// The response `answer` makes: a JSON body in memory, except a download's whole 2xx body, which is written to the
+    /// download's file as URL loading writes it, its head recorded, and handed over as that file (a download answered
+    /// this way completes with the answer's bytes as the file).
+    private static func response(to answer: ScriptedAnswer, into destination: BodyDestination) -> TransportResponse {
+        let json = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
+        guard case .file(let plan) = destination, case .wholeBody = plan.start, (200..<300).contains(answer.status) else {
+            return TransportResponse(status: answer.status, headers: json, body: .memory(answer.body))
+        }
+        let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/octet-stream")])
+        plan.head.record(ResponseHead(status: answer.status, headers: headers))
+        guard (try? Data(answer.body).write(to: plan.url)) != nil, let file = try? FileByteSource(url: plan.url) else {
+            return TransportResponse(status: answer.status, headers: json, body: .memory(answer.body))
+        }
+        return TransportResponse(status: answer.status, headers: headers, body: .source(file))
+    }
+
     /// Hands each outcome to its observer on another thread, counted in flight until handed over.
     private func deliver(_ deliveries: [Delivery]) {
         guard !deliveries.isEmpty else {
@@ -340,8 +359,7 @@ final class HeldTransport: HTTPTransport {
                 case .answered(let answer):
                     observer.transportReceivedHead()
                     observer.transportReceived(byteCount: answer.body.count)
-                    let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
-                    observer.transportFinished(.response(TransportResponse(status: answer.status, headers: headers, body: .memory(answer.body))))
+                    observer.transportFinished(.response(Self.response(to: answer, into: delivery.destination)))
                 }
             }
         }
@@ -540,8 +558,8 @@ private struct WireState {
         var deliveries: [Delivery] = []
         var ticket: Int?
         switch scripts.decide(for: request) {
-        case .lose: deliveries.append(Delivery(observer: request.observer, outcome: .lost))
-        case .answer(let answer): deliveries.append(Delivery(observer: request.observer, outcome: .answered(answer)))
+        case .lose: deliveries.append(Delivery(observer: request.observer, destination: request.destination, outcome: .lost))
+        case .answer(let answer): deliveries.append(Delivery(observer: request.observer, destination: request.destination, outcome: .answered(answer)))
         case .hold: ticket = held.hold(request)
         }
         if released {
@@ -589,6 +607,8 @@ private enum WireOutcome {
 private struct Delivery {
     /// The exchange's observer.
     let observer: any TransportObserver
+    /// Where the exchange's body goes.
+    let destination: BodyDestination
     /// How the exchange ends.
     let outcome: WireOutcome
 }
@@ -603,6 +623,8 @@ private struct HeldRequest {
     let since: String?
     /// Its body bytes: what a write to account data the wire keeps stores.
     let body: [UInt8]
+    /// Where its response body goes.
+    let destination: BodyDestination
     /// Its exchange's observer.
     let observer: any TransportObserver
 }
@@ -661,7 +683,7 @@ private struct HeldRequests {
                 continue
             }
             requests[ticket] = nil
-            answered.append(Delivery(observer: request.observer, outcome: .answered(reply)))
+            answered.append(Delivery(observer: request.observer, destination: request.destination, outcome: .answered(reply)))
         }
         order.removeAll { requests[$0] == nil }
         return answered
