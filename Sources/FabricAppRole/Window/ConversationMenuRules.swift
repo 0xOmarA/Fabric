@@ -125,7 +125,7 @@ package struct ConversationMenuRules {
                 }
                 return .join(JoinItem(purpose: .answer, enablement: facts.connection == .online ? .enabled : .disabled))
             case .underWay:
-                return .join(JoinItem(purpose: .showCall, enablement: .enabled))
+                return .join(JoinItem(purpose: .showCall, enablement: .enabled, video: facts.callHasVideo))
             }
         }
         guard facts.capabilities.availability(of: .placeCall) == .offered, case .placeable = joined.placing else {
@@ -197,17 +197,20 @@ package struct WindowMenuFacts {
     package let connection: MenuConnection
     /// Whether a responder is registered for an action.
     package let registered: (FabricMenuAction) -> Bool
+    /// Whether the shown conversation's call under way has negotiated video, so its header button draws `video.fill`.
+    package let callHasVideo: Bool
 
     /// Facts of a window.
     package init(
         capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
-        registered: @escaping (FabricMenuAction) -> Bool
+        registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false
     ) {
         self.capabilities = capabilities
         self.conversation = conversation
         self.calls = calls
         self.connection = connection
         self.registered = registered
+        self.callHasVideo = callHasVideo
     }
 }
 

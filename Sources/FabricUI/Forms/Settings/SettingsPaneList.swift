@@ -462,7 +462,7 @@ final class SettingsAccountCell: SettingsRowCell {
     init(account: SettingsAccount) {
         self.account = account
         super.init(frame: .zero)
-        avatar.show(.personMonogram(userID: account.userId.rawValue, name: account.displayName?.revealForDisplay()))
+        avatar.show(.defaultAvatar(userID: account.userId.rawValue))
         name.lineBreakMode = .byTruncatingTail
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         for label in [name, detail] {

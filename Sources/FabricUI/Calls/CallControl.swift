@@ -51,7 +51,7 @@ nonisolated package enum CallControl: String, CaseIterable, Sendable {
         case (.microphone, .on), (.microphone, .notAToggle): .micFill
         case (.camera, .off): .videoSlashFill
         case (.camera, .on), (.camera, .notAToggle): .videoFill
-        case (.screenShare, _): .rectangleOnRectangle
+        case (.screenShare, _): .display
         case (.more, _): .ellipsis
         case (.hangUp, _), (.decline, _): .phoneDownFill
         case (.answer, _), (.callBack, _): .phoneFill

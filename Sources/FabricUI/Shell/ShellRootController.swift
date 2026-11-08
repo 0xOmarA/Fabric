@@ -34,6 +34,23 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
+    /// The docked call bar along the window's foot, under the rail, the list pane and the cards, while a call's window
+    /// is hidden (DESIGN.md 3.25.2, Slack's docked huddle bar): the rail and the split view stop above it.
+    package var dockBar: NSView? {
+        didSet {
+            guard dockBar !== oldValue else {
+                return
+            }
+            oldValue?.removeFromSuperview()
+            if let dockBar {
+                field.addSubview(dockBar)
+            }
+            field.needsLayout = true
+            viewIfLoaded?.needsLayout = true
+        }
+    }
+    /// The docked bar's height.
+    package static let dockBarHeight: CGFloat = 56
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
         didSet {
@@ -84,8 +101,10 @@ package final class ShellRootController: NSViewController {
         layout = Self.layout(width: bounds.width, fullScreen: isFullScreen)
         split.windowWidth = bounds.width
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
-        rail.frame = CGRect(x: 0, y: band, width: railWidth, height: max(bounds.height - band, 0))
-        split.view.frame = CGRect(x: railWidth, y: band, width: max(bounds.width - railWidth, 0), height: max(bounds.height - band - gutter, 0))
+        let bar = dockBar == nil ? 0 : Self.dockBarHeight
+        rail.frame = CGRect(x: 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
+        split.view.frame = CGRect(x: railWidth, y: band, width: max(bounds.width - railWidth, 0), height: max(bounds.height - band - gutter - bar, 0))
+        dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
         placeCards()
     }
 

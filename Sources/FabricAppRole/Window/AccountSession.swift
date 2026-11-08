@@ -375,13 +375,19 @@ package final class AccountSession {
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
-        let scope = listView.tab == .home ? filter : listView.home
+        markChosenSpace()
+        filterChanged()
+    }
+
+    /// Rings the Home view's space in the rail, or none: the Home view's scope, not the filter shown, so the chosen tile
+    /// keeps its ring in DMs and Mentions too, and gets it back when a lock lifts.
+    package func markChosenSpace() {
+        let scope = listView.tab == .home ? listModel.filter : listView.home
         if case .space(let space) = scope {
             rail.mark(space)
         } else {
             rail.mark(nil)
         }
-        filterChanged()
     }
 
     /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current

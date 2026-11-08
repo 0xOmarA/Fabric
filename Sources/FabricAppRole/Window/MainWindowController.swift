@@ -160,6 +160,9 @@ package final class MainWindowController: NSWindowController {
     var settingsPending = false
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
+    /// Where the window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3): the window's own state unless a
+    /// test stands in for the window server, which an off-screen window never reaches.
+    package var presence: () -> MainWindowPresence = { .unknown }
     /// Opens the session of another account for a navigation.
     package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
     /// Window-tracking and input monitors of the attention publisher.

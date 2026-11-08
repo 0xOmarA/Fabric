@@ -34,14 +34,17 @@ package struct CallSurfaceDependencies {
     package let waitsForRoomFacts: Bool
     /// Where the call window's alert shows: a sheet on screen, recorded while the display is held.
     package let alerts: any CallAlertPresenting
+    /// Where the call window's failure texts are announced.
+    package let poster: any AccessibilityPosting
 
     /// Dependencies from their parts.
     package init(
         actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu, menus: any MenuPresenting,
         labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay, ringAnchor: @escaping () -> RingMirrorAnchor = { .screen },
         showConversation: @escaping (RoomId) -> Void = { _ in }, time: TimeSource? = nil, windowFrames: any CallWindowFrames = MemoryCallWindowFrames(),
-        waitsForRoomFacts: Bool = false, alerts: (any CallAlertPresenting)? = nil
+        waitsForRoomFacts: Bool = false, alerts: (any CallAlertPresenting)? = nil, poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
+        self.poster = poster
         self.actions = actions
         self.surfaces = surfaces
         self.deviceMenu = deviceMenu
@@ -270,6 +273,12 @@ package final class CallSurfaceCoordinator {
         reconcile()
     }
 
+    /// Whether the call in `room` has negotiated video in either direction (the large window's call), so the header's
+    /// in-call button draws `video.fill` (3.25.1); nil without a call there.
+    package func hasVideo(in room: RoomId) -> Bool? {
+        facts[room].map { CallWindowContent.layout(of: $0) == .video }
+    }
+
     /// What the in-call item reads now (3.25.2): the account's call that rings for the peer, connects, is live or held,
     /// else one that rings for the user where the room lets the user answer; `nil` with neither.
     package var inCallItem: InCallItemContent? {
@@ -431,7 +440,7 @@ package final class CallSurfaceCoordinator {
         }
         let controller = CallViewController(
             content: content, actions: dependencies.actions, surfaces: dependencies.surfaces, deviceMenu: dependencies.deviceMenu,
-            menus: dependencies.menus, labels: labels, alerts: dependencies.alerts, time: dependencies.time,
+            menus: dependencies.menus, labels: labels, alerts: dependencies.alerts, poster: dependencies.poster, time: dependencies.time,
             showConversation: { [weak self] room in self?.showConversation(room) })
         let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() })
         let window = CallWindowController(room: room, callViewController: controller, placement: placement) { [weak self] closedRoom in

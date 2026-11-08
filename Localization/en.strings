@@ -182,8 +182,8 @@
 /* The screen share control while no share runs; the wording of the Conversation menu's item. */
 "callShareScreen" = "Share My Screen";
 
-/* Tooltip and accessibility label of the control that ends the call. */
-"callHangUp" = "End Call";
+/* Tooltip and accessibility label of the control that ends the call: Slack's red Leave. */
+"callHangUp" = "Leave Call";
 
 /* The call window's more control, which opens the hold item and the device menu. */
 "callDevices" = "More";
@@ -265,6 +265,33 @@
 
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
+
+/* The word on Slack's red Leave button of the call window and the docked call bar, which ends the call. */
+"callLeave" = "Leave";
+
+/* Tooltip and accessibility label of the call window's size button in the large window. */
+"callShowSmallWindow" = "Show Small Window";
+
+/* Tooltip and accessibility label of the call window's size button in the small window. */
+"callShowLargeWindow" = "Show Large Window";
+
+/* The name pill of the user's own tile in the call window when their name is not known. */
+"callYou" = "You";
+
+/* Tooltip and accessibility label of the camera control's chevron, which opens the camera menu. */
+"callChooseCamera" = "Choose Camera";
+
+/* The ring mirror's sentence for a video call, as Slack's invitation reads "… is inviting you to a huddle". */
+/* @args person:user */
+"ringInvitingVideo" = "%1$@ is inviting you to a video call";
+
+/* The ring mirror's sentence for a voice call. */
+/* @args person:user */
+"ringInvitingVoice" = "%1$@ is inviting you to a voice call";
+
+/* The ring mirror's sentence for a call placed by sharing a screen. */
+/* @args person:user */
+"ringInvitingScreen" = "%1$@ is inviting you to see their screen";
 
 /* The screen share control while a share runs. */
 "callStopSharing" = "Stop Sharing";

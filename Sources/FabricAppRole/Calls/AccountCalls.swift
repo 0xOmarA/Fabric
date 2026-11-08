@@ -100,7 +100,8 @@ package final class AccountCalls {
     package init(
         surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, activity: any AppActivitySource, time: TimeSource,
         sender: any RequestSender,
-        recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities
+        recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities,
+        poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
         tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
@@ -132,8 +133,8 @@ package final class AccountCalls {
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
                 actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: SystemCameras(), choice: devices),
-                menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: activity, display: display,
-                time: time, windowFrames: frames, waitsForRoomFacts: true))
+                menus: PopUpMenuPresenter(), labels: UserIdLabels(own: surface.account.userId), activity: activity, display: display,
+                time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster))
         coordinator.follow(registry)
         follow()
         followRoomFacts(feed: surface.feed)

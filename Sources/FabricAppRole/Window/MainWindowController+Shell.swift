@@ -13,6 +13,7 @@ package import FabricUI
 internal import FabricJSON
 internal import FabricVoIP
 internal import os
+internal import QuartzCore
 
 /// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the conversation header and the toolbar follow
 /// the shown conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.
@@ -40,7 +41,8 @@ extension MainWindowController: MenuBarFacts {
         return WindowMenuFacts(
             capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
             connection: session?.health.isOffline == true ? .offline : .online,
-            registered: { action in router.isRegistered(action) })
+            registered: { action in router.isRegistered(action) },
+            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false)
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -83,8 +85,61 @@ extension MainWindowController: MenuBarFacts {
             toolbar.apply(.shown(call: item))
         }
         let coordinator = calls?.coordinator
-        pane.showCallCapsule(coordinator?.capsule) { [weak coordinator] control in
+        showCallBar(coordinator?.capsule) { [weak coordinator] control in
             coordinator?.capsulePressed(control)
+        }
+    }
+
+    /// Shows the docked call bar for `content` along the window's foot, its presses going to `onPress`, or takes it
+    /// away with `nil` (3.25.2): it fades in and out over `quick`, and the rail, the list pane and the cards make room
+    /// for it over `standard`, at once under Reduce Motion.
+    func showCallBar(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
+        let shown = shell.dockBar as? CallCapsuleView
+        guard let content else {
+            if let shown {
+                moveDockBar(nil, leaving: shown)
+            }
+            return
+        }
+        if let shown {
+            shown.onPress = onPress
+            shown.show(name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration)
+            return
+        }
+        let bar = CallCapsuleView(
+            name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration, onPress: onPress)
+        moveDockBar(bar, leaving: nil)
+    }
+
+    /// Puts `bar` at the window's foot in place of `leaving`, with 3.25.2's motion.
+    private func moveDockBar(_ bar: CallCapsuleView?, leaving: CallCapsuleView?) {
+        let options = shell.options.options
+        let split = shell.split.view
+        let before = split.bounds
+        shell.dockBar = bar
+        shell.view.layoutSubtreeIfNeeded()
+        if let bar {
+            bar.wantsLayer = true
+            let fade = FabricMotion.animation(for: .quick, property: .opacity, options: options)
+            fade.fromValue = 0
+            fade.toValue = 1
+            bar.layer?.add(fade, forKey: AnimatedProperty.opacity.rawValue)
+        }
+        if let leaving {
+            leaving.leave()
+            shell.field.addSubview(leaving)
+            leaving.wantsLayer = true
+            let fade = FabricMotion.animation(for: .quick, property: .opacity, options: options)
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.delegate = DockBarRemoval(leaving)
+            leaving.layer?.add(fade, forKey: AnimatedProperty.opacity.rawValue)
+        }
+        if options.motion != .reduced, let layer = split.layer {
+            let move = FabricMotion.animation(for: .standard, property: .bounds, options: options)
+            move.fromValue = NSValue(rect: before)
+            move.toValue = NSValue(rect: split.bounds)
+            layer.add(move, forKey: AnimatedProperty.bounds.rawValue)
         }
     }
 
@@ -97,10 +152,20 @@ extension MainWindowController: MenuBarFacts {
     /// and 8 pt above the list pane's bottom edge (also while the list pane is collapsed), while the window is open, not
     /// minimised and on the active Space; otherwise the screen's bottom trailing corner.
     func ringAnchor() -> RingMirrorAnchor {
-        guard let window, !window.isMiniaturized else {
+        guard let window else {
             return .screen
         }
-        if case .onScreen = parts.presentation, !window.isVisible || !window.isOnActiveSpace {
+        let presence = presence()
+        let minimised = presence.minimised ?? window.isMiniaturized
+        let onActiveSpace: Bool
+        if let fact = presence.shownOnActiveSpace {
+            onActiveSpace = fact
+        } else if case .onScreen = parts.presentation {
+            onActiveSpace = window.isVisible && window.isOnActiveSpace
+        } else {
+            onActiveSpace = true
+        }
+        guard !minimised, onActiveSpace else {
             return .screen
         }
         shell.view.layoutSubtreeIfNeeded()
@@ -723,10 +788,13 @@ extension MainWindowController: MenuBarFacts {
         toolbar.isLocked = isLocked
         shell.rail.isLocked = isLocked
         session?.rail.isEnabled = !isLocked
-        // No view is chosen while the lock hides the list (3.20.6); the list's view comes back with it.
+        // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
+        // with it.
         if isLocked {
             shell.rail.choose(nil)
+            session?.rail.mark(nil)
         } else {
+            session?.markChosenSpace()
             followListScope()
         }
     }
@@ -1067,5 +1135,41 @@ nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
         self.line = line
         self.checked = checked
         self.isKnown = isKnown
+    }
+}
+
+/// Takes the docked call bar out of the window once its fade has run (3.25.2).
+private final class DockBarRemoval: NSObject, CAAnimationDelegate {
+    /// The bar that left.
+    private weak var bar: NSView?
+
+    /// The removal of `bar`.
+    init(_ bar: NSView) {
+        self.bar = bar
+    }
+
+    /// The fade ended: the bar goes.
+    nonisolated func animationDidStop(_ animation: CAAnimation, finished: Bool) {
+        MainActor.assumeIsolated {
+            bar?.removeFromSuperview()
+        }
+    }
+}
+
+/// Where the main window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3); a nil fact is read from the
+/// window itself.
+package struct MainWindowPresence: Equatable {
+    /// Whether the window is minimised.
+    package var minimised: Bool?
+    /// Whether the window is shown on the active Space.
+    package var shownOnActiveSpace: Bool?
+
+    /// Every fact read from the window.
+    package static let unknown = MainWindowPresence(minimised: nil, shownOnActiveSpace: nil)
+
+    /// Presence from its facts.
+    package init(minimised: Bool?, shownOnActiveSpace: Bool?) {
+        self.minimised = minimised
+        self.shownOnActiveSpace = shownOnActiveSpace
     }
 }

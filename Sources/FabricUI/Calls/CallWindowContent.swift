@@ -387,11 +387,11 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
 
 /// The kind of a ringing call (3.25.3, 3.25.7).
 nonisolated package enum RingKind: Sendable, Equatable {
-    /// "Video Call", Accept with `video.fill`.
+    /// A video call.
     case video
-    /// "Voice Call", Accept with `phone.fill`.
+    /// A voice call.
     case voice
-    /// "Screen Sharing", a call placed by sharing; Accept with `phone.fill`, since accepting sends no camera.
+    /// A call placed by sharing a screen; accepting sends no camera.
     case screenSharing
 
     /// The kind line.
@@ -403,11 +403,17 @@ nonisolated package enum RingKind: Sendable, Equatable {
         }
     }
 
-    /// Accept's glyph.
+    /// Accept's glyph: Slack's headphones on its white Join, whatever the kind; the sentence names the kind.
     package var acceptSymbol: SymbolName {
+        .headphones
+    }
+
+    /// The mirror's sentence, as Slack's invitation reads it: "Ava Chen is inviting you to a video call".
+    package func sentence(_ name: UserText) -> String {
         switch self {
-        case .video: .videoFill
-        case .voice, .screenSharing: .phoneFill
+        case .video: CallStrings.ringInvitingVideo(name)
+        case .voice: CallStrings.ringInvitingVoice(name)
+        case .screenSharing: CallStrings.ringInvitingScreen(name)
         }
     }
 

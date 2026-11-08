@@ -218,6 +218,9 @@ package final class ConversationHeaderView: NSView {
     package let callButton = NSButton()
     /// The chevron segment, which opens the call menu.
     package let callChevron = NSButton()
+    /// Slack's green fill of the call button while the conversation's call rings for the user or is under way
+    /// (`huddles/038`): the glyph, the words and the chevron draw white on it.
+    package let callFill = NSView()
     /// The actions capsule.
     package let actionsCapsule = NSGlassEffectView()
     /// The actions capsule's buttons: the bell, Find and More.
@@ -316,6 +319,10 @@ package final class ConversationHeaderView: NSView {
         facepileInner.addSubview(facepileButton)
         facepileCapsule.contentView = facepileInner
         let callInner = NSView()
+        callFill.wantsLayer = true
+        callFill.layer?.cornerCurve = .continuous
+        callFill.isHidden = true
+        callInner.addSubview(callFill)
         callInner.addSubview(callButton)
         callInner.addSubview(callChevron)
         callCapsule.contentView = callInner
@@ -431,7 +438,7 @@ package final class ConversationHeaderView: NSView {
             callButton.isEnabled = enablement == .enabled
             callChevron.isEnabled = enablement == .enabled
         case .join(let join):
-            callButton.image = FabricSymbol.image(SymbolUse(.phoneFill, 14.5))
+            callButton.image = FabricSymbol.image(SymbolUse(join.purpose == .showCall && join.video ? .videoFill : .phoneFill, 14.5))
             switch join.purpose {
             case .answer:
                 callButton.title = L10n.headerJoinCall()
@@ -444,6 +451,7 @@ package final class ConversationHeaderView: NSView {
                 callButton.setAccessibilityLabel(L10n.headerShowCall())
             }
             callButton.isEnabled = join.enablement == .enabled
+            callChevron.isEnabled = join.purpose == .showCall
         }
     }
 
@@ -539,7 +547,7 @@ package final class ConversationHeaderView: NSView {
                 callChevron.isHidden = true
             case .join:
                 main = 30
-                callChevron.isHidden = true
+                callChevron.isHidden = false
             case .menu, .hidden:
                 main = 30
                 callChevron.isHidden = false
@@ -548,6 +556,8 @@ package final class ConversationHeaderView: NSView {
             callChevron.frame = CGRect(x: callButton.frame.maxX, y: 0, width: 16, height: height)
             let capsuleWidth = (callChevron.isHidden ? callButton.frame.maxX : callChevron.frame.maxX) + 3
             callCapsule.frame = CGRect(x: x, y: 0, width: capsuleWidth, height: height)
+            callFill.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: height)
+            callFill.layer?.cornerRadius = callCapsule.cornerRadius
             x = callCapsule.frame.maxX + gap
         }
         bell.isHidden = bell.image == nil
@@ -615,11 +625,16 @@ package final class ConversationHeaderView: NSView {
             }
             switch content?.call {
             case .join:
-                callButton.contentTintColor = FabricColor.color(.callActive)
+                // Slack fills its huddle button green with a white glyph and chevron while the call rings or runs.
+                callFill.isHidden = false
+                callFill.layer?.backgroundColor = FabricColor.color(.callActive).cgColor
+                callButton.contentTintColor = FabricColor.color(.onPrimary)
+                callChevron.contentTintColor = FabricColor.color(.onPrimary)
                 callButton.attributedTitle = NSAttributedString(
                     string: callButton.title,
-                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.glassLabel)])
+                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.onPrimary)])
             case .menu, .hidden, .none:
+                callFill.isHidden = true
                 callButton.contentTintColor = FabricColor.color(.glassLabel)
             }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {

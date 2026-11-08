@@ -19,27 +19,46 @@ nonisolated package enum ScreenPick: Sendable, Equatable {
 /// Share My Screen and the restart of a call placed by sharing.
 ///
 /// Choosing content in the system's picker is the consent to capture it, so nothing asks for the Screen & System Audio
-/// Recording permission first. The picker is active only while a pick waits or a share runs: a closed or failed pick
-/// deactivates it, and so does the capture's end (`ScreenShareCapturer.stop()`). While a share runs, the picker stays this
-/// object's observer, so content the user changes from the system's menu bar item reaches the running stream (3.25.6). The chosen filter is registered with the engine on the main actor
-/// (`registerScreenContent`) and the pick returns the selection that names it. One pick waits at a time; the picker's
-/// observer callbacks may arrive on any thread: a choice is handed to the main thread with the filter, a cancel or a
-/// failure ends the wait through its resumer at once.
+/// Recording permission first. `ScreenSharingActivity` keeps the picker active while a pick waits or a share runs, so a
+/// pick that ends in any way leaves it as the running shares need it. This object observes the picker from the first
+/// pick on: a choice for a new share is registered with the engine (`registerScreenContent`) and the waiting pick
+/// returns the selection that names it; content the user changes from the menu bar item for a running stream reaches
+/// that stream's capture, at its new size; a choice that arrives while no pick waits and no stream names it is
+/// dropped, never registered. One pick waits at a time; the picker's observer callbacks may arrive on any thread: a
+/// choice is handed to the main actor, a cancel or a failure ends the wait through its resumer at once.
 ///
 /// ```swift
 /// if case .picked(let selection) = await picker.pick() { _ = await calls.change(.startSharing(selection), in: room) }
 /// ```
 @MainActor
 package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver {
-    /// The engine the chosen content is registered with.
-    private let engine: WebRTCCallEngine
+    /// Registers the chosen content and names it.
+    private let register: (SCContentFilter) -> ScreenShareSelection
+    /// The picker's activity and the running captures.
+    private let sharing: ScreenSharingActivity
     /// The resumer of the pick waiting for the user, if one is.
     nonisolated private let waiting = Mutex<TrackedResumer<ScreenPick, Never>?>(nil)
+    /// Whether this object observes the system's picker; it stays the observer once it is, for the running streams'
+    /// updates.
+    private var observing = false
 
-    /// A picker registering what the user picks with `engine`.
-    package init(engine: WebRTCCallEngine) {
-        self.engine = engine
+    /// A picker registering what the user picks with `engine`, whose `sharing` keeps the picker active.
+    package convenience init(engine: WebRTCCallEngine) {
+        self.init(sharing: engine.sharing) { filter in
+            engine.registerScreenContent(filter)
+        }
+    }
+
+    /// A picker over `sharing`'s picker, registering the chosen content through `register`.
+    package init(sharing: ScreenSharingActivity, register: @escaping (SCContentFilter) -> ScreenShareSelection) {
+        self.sharing = sharing
+        self.register = register
         super.init()
+    }
+
+    /// Whether a pick waits for the user.
+    package var isWaiting: Bool {
+        waiting.withLock { $0 != nil }
     }
 
     /// Shows the picker and returns once the user chose content or closed it; `unavailable` when a pick is already
@@ -48,30 +67,31 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
         guard waiting.withLock({ $0 == nil }) else {
             return .unavailable
         }
-        let picker = SCContentSharingPicker.shared
+        let picker = sharing.picker
         if !observing {
             picker.add(self)
             observing = true
         }
-        picker.isActive = true
+        sharing.pickBegan()
         let answer = await ExternalWait.wait(on: "calls.screenPicker") { (resumer: TrackedResumer<ScreenPick, Never>) in
             waiting.withLock { $0 = resumer }
             picker.present()
         }
-        switch answer {
-        case .picked: break
-        case .cancelled, .unavailable: picker.isActive = false
-        }
+        sharing.pickEnded()
         return answer
     }
 
-    /// Whether this object observes the system's picker; it stays the observer once it is, for the running stream's
-    /// updates.
-    private var observing = false
-
-    /// The user's choice, on the main thread: registered with the engine, then the waiting pick ends with it.
-    @objc private func picked(_ filter: SCContentFilter) {
-        end(.picked(engine.registerScreenContent(filter)))
+    /// The user's choice, on the main actor: content for the running stream `stream` goes to its capture; content for
+    /// a new share is registered and ends the waiting pick; anything else is dropped.
+    package func chose(_ filter: SCContentFilter, for stream: ObjectIdentifier?) {
+        if let stream {
+            sharing.retarget(stream, to: filter)
+            return
+        }
+        guard isWaiting else {
+            return
+        }
+        end(.picked(register(filter)))
     }
 
     /// The user closed the picker.
@@ -82,16 +102,13 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
         end(.cancelled)
     }
 
-    /// The user chose content for a new share, or changed the running share's content from the system's menu bar item:
-    /// the running stream captures the new content at once.
+    /// The user chose content for a new share, or changed the running share's content from the system's menu bar item.
     nonisolated package func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
-        guard let stream else {
-            performSelector(onMainThread: #selector(picked(_:)), with: filter, waitUntilDone: false)
-            return
-        }
-        stream.updateContentFilter(filter) { error in
-            if let error {
-                Log.voip.notice("the shared content could not change: \(String(describing: error), privacy: .public)")
+        let named = stream.map(ObjectIdentifier.init)
+        let choice = PickerChoice(filter: filter, stream: named)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                self.chose(choice.filter, for: choice.stream)
             }
         }
     }
@@ -103,11 +120,19 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
     }
 
     /// Ends the waiting pick with `answer`.
-    nonisolated private func end(_ answer: ScreenPick) {
+    nonisolated package func end(_ answer: ScreenPick) {
         let resumer = waiting.withLock { waiting in
             defer { waiting = nil }
             return waiting
         }
         _ = resumer?.resume(returning: answer)
     }
+}
+
+/// One choice of the picker's observer, carried to the main actor.
+private struct PickerChoice: @unchecked Sendable {
+    /// The chosen content.
+    let filter: SCContentFilter
+    /// The running stream it is for, if any.
+    let stream: ObjectIdentifier?
 }

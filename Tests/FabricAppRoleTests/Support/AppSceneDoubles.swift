@@ -1391,18 +1391,26 @@ final class HandTimeZone: Sendable {
 typealias CountingTransport = HeldTransport
 
 /// Fabric as the active application, as the user sees it while looking at the window: the ring mirror shows for every
-/// ring (DESIGN.md 3.25.3), whatever the test process's own activation is.
+/// ring (DESIGN.md 3.25.3), whatever the test process's own activation is, until a test makes another application active.
 final class ActiveApplication: AppActivitySource {
-    /// Always active.
-    init() {}
+    /// Whether Fabric is active now.
+    private(set) var current = AppActivity.active
+    /// The observers, in the order they asked.
+    private var observers: [@MainActor (AppActivity) -> Void] = []
 
     /// Active.
-    var current: AppActivity {
-        .active
+    init() {}
+
+    /// Remembers the observer.
+    func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
+        observers.append(onChange)
+        return ActivityObservation()
     }
 
-    /// The activity never changes.
-    func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
-        ActivityObservation()
+    /// Fabric becomes active or stops being active, as an activation change of the system would tell it.
+    @MainActor
+    func set(_ activity: AppActivity) {
+        current = activity
+        observers.forEach { $0(activity) }
     }
 }

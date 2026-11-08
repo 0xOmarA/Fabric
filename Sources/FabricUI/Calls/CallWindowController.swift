@@ -4,12 +4,13 @@ package import FabricCore
 /// The floating panel of a call (DESIGN.md 3.25.4, ES 1.6.7).
 ///
 /// One controller per room shows `CallViewController` in an `NSPanel` at `.floating` level with a full-size content
-/// view, a transparent titlebar and no visible title, so the dark `callStage` runs under the traffic lights as Slack's
-/// huddle window does. Its appearance is `.darkAqua` in both system appearances, so glass, labels and menus take their
-/// dark look over video. The video window opens at 960 x 600 pt, resizable down to 480 x 300, centred on the main
-/// window's screen; the audio window is 360 x 300 pt, not resizable, at the top trailing corner of that screen's visible
-/// frame, 16 pt in. Each layout's frame is saved as the user moves or resizes the window and when it closes, and the
-/// next window of that layout opens there (`CallWindowPlacement`). Closing the panel only hides it: the session belongs
+/// view, a transparent titlebar and no visible title, so Slack's aubergine title band runs under the traffic lights as
+/// Slack's huddle window does. Its appearance is `.darkAqua` in both system appearances, so labels and menus take their
+/// dark look over the aubergine. The large window opens at 960 x 600 pt, resizable down to 480 x 300, centred on the
+/// main window's screen; the small window is Slack's mini window, 388 x 270 pt, not resizable, at the top trailing
+/// corner of that screen's visible frame, 16 pt in. The call's media chooses the size until the user switches it with
+/// the title's size button. Each size's frame is saved as the user moves or resizes the window and when it closes, and
+/// the next window of that size opens there (`CallWindowPlacement`). Closing the panel only hides it: the session belongs
 /// to the registry, and ending the call is End's request (V4). The controller reports the close to its owner, which
 /// forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
@@ -21,8 +22,8 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     private let onClose: (RoomId) -> Void
     /// Where the panel opens and where its frames are kept.
     private let placement: CallWindowPlacement
-    /// The layout the panel is sized for.
-    private var sizedFor: CallLayout?
+    /// The size the panel is sized for.
+    private var sizedFor: CallWindowSize?
     /// The layout whose frame the panel has: the video or the audio window's; the ended window keeps the one it ended in.
     private var framedAs: CallLayout?
     /// Told when the user minimises the panel (`true`) or brings it back from the Dock (`false`): the call capsule shows
@@ -55,7 +56,10 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: panel)
         panel.delegate = self
         callViewController.closeWindow = { [weak panel] in panel?.performClose(nil) }
-        fit(callViewController.content.layout)
+        fit()
+        callViewController.sizeChanged = { [weak self] in
+            self?.fit()
+        }
         panel.title = callViewController.windowTitle
     }
 
@@ -64,34 +68,33 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         nil
     }
 
-    /// Applies new content and sizes the panel for its layout: the video window's frame when the call gains video, the
-    /// audio window's when it has none; the ended window keeps its frame.
+    /// Applies new content and sizes the panel for its size: the large window's frame when the call gains video, the
+    /// small window's when it has none, unless the user chose a size; the ended window keeps its frame.
     package func apply(_ content: CallWindowContent) {
         callViewController.apply(content)
-        fit(content.layout)
+        fit()
         window?.title = callViewController.windowTitle
     }
 
-    /// Sizes and places the panel for `layout`: the saved frame of the layout's windows, else the layout's first place
-    /// on the main window's screen. The ended window keeps the frame the call ended in.
-    private func fit(_ layout: CallLayout) {
-        guard let window, sizedFor != layout else {
+    /// Sizes and places the panel for the controller's size: the saved frame of that size's windows, else its first
+    /// place on the main window's screen. The ended window keeps the frame the call ended in.
+    private func fit() {
+        let wanted = callViewController.windowSize
+        guard let window, sizedFor != wanted else {
             return
         }
         let first = sizedFor == nil
-        sizedFor = layout
+        if callViewController.content.layout == .ended, !first {
+            return
+        }
+        sizedFor = wanted
         let framed: CallLayout
-        switch layout {
-        case .video:
+        switch wanted {
+        case .large:
             framed = .video
             window.styleMask.insert(.resizable)
             window.contentMinSize = CallWindowLayout.videoMinimum
-        case .audio:
-            framed = .audio
-        case .ended:
-            guard first else {
-                return
-            }
+        case .small:
             framed = .audio
         }
         if framed == .audio {

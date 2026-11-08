@@ -215,9 +215,7 @@ struct ExampleMessage: View {
     var body: some View {
         HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
             Image(
-                nsImage: MonogramRenderer.image(
-                    MonogramInitials.person(name: "Ava Chen", userID: Self.ava, side: Self.avatar, locale: .current), hue: MonogramPalette.hue(for: Self.ava),
-                    side: Self.avatar)
+                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: Self.ava), side: Self.avatar)
             )
             .resizable().frame(width: Self.avatar, height: Self.avatar)
             .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)

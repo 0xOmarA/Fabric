@@ -165,16 +165,30 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case disabledGlyph
     /// 2.6.10; used by C55 + circle, C56 fill rows
     case glassFill
-    /// 2.6.10; used by 3.25 video area, the margins of a shared screen, the audio window: Slack's huddle window
-    /// aubergine (its control band, sampled from `huddles/013`), the same in light and dark as Slack's huddle window is
+    /// 2.6.10; used by 3.25 the call window's root, its stage and the margins of a shared screen: Slack's huddle window
+    /// aubergine (`huddles/037`), the same in light and dark as Slack's huddle window is
     case callStage
+    /// 2.6.10; used by 3.25 the call window's bands: the light end of their gradients (`huddles/013`)
+    case callBandLight
+    /// 2.6.10; used by 3.25 the call window's bands and the small window's stage: the dark end of the gradients
+    case callBandDark
+    /// 2.6.10; used by 3.25 call controls that are off, the docked bar's buttons, the ring mirror's Decline: white 20%
+    case callControlOff
+    /// 2.6.10; used by 3.25 Leave in the call window: Slack's Leave red
+    case callLeave
+    /// 2.6.10; used by 3.25 Leave on the docked call bar, which follows the main window's mode as Slack's does
+    case callDockLeave
+    /// 2.6.10; used by 3.25 the tiles' name pills and the status pill on the call window's stage
+    case callPill
+    /// 2.6.10; used by 3.25 the ring mirror's Accept label and glyph on its white fill
+    case ringAcceptInk
     /// 2.6.10; used by 3.25 call controls that are on: microphone, camera, screen share
     case callControlOn
     /// 2.6.10; used by 3.25 `mic.fill`, `video.fill`, `rectangle.on.rectangle` on the disc
     case callControlOnGlyph
     /// 2.6.10; used by 3.25 [Call tile]
     case callTileEdge
-    /// 2.6.10; used by 3.25 header Join and in-call glyphs, the in-call item (2.9.2)
+    /// 2.6.10; used by 3.25 the header's in-call button and the in-call item: Slack's huddle green (`huddles/038`, `huddles/032`)
     case callActive
     /// 2.6.11: monogram initials, white in all four appearances so a person's tile reads the same everywhere.
     case monogramText
@@ -262,12 +276,19 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
         case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
         case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
-        case .callStage: ColourDefinition(.hex(0x3C073C), .hex(0x3C073C), .hex(0x3C073C), .hex(0x3C073C))
-        case .callControlOn: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .callStage: ColourDefinition(.hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B))
+        case .callBandLight: ColourDefinition(.hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B))
+        case .callBandDark: ColourDefinition(.hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B))
+        case .callControlOff: ColourDefinition(.white(0.24), .white(0.24), .white(0.3), .white(0.3))
+        case .callLeave: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xC0144B), .hex(0xC0144B))
+        case .callDockLeave: ColourDefinition(.hex(0xE01E5A), .hex(0xB4143F), .hex(0xC0144B), .hex(0x9E0F36))
+        case .callPill: ColourDefinition(.black(0.75), .black(0.75), .black(0.85), .black(0.85))
+        case .ringAcceptInk: ColourDefinition(.hex(0x1264A3), .hex(0x1264A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .callControlOn: ColourDefinition(.hex(0xF8EBFC), .hex(0xF8EBFC), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .callControlOnGlyph: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x000000), .hex(0x000000))
         case .callTileEdge: ColourDefinition(.white(0.18), .white(0.18), .white(0.5), .white(0.5))
         case .monogramText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
-        case .callActive: ColourDefinition(.system(.systemGreen), .system(.systemGreen), .system(.systemGreen), .system(.systemGreen))
+        case .callActive: ColourDefinition(.hex(0x1EA171), .hex(0x249A68), .hex(0x137A54), .hex(0x1C7F55))
         }
     }
 }

@@ -19,6 +19,22 @@ nonisolated enum CallStrings {
     static var hangUp: String { L10n.callHangUp() }
     /// The word on the End capsule.
     static var end: String { L10n.callEnd() }
+    /// "Leave", the word on Slack's red Leave.
+    static var leave: String { L10n.callLeave() }
+    /// "Show Small Window".
+    static var showSmallWindow: String { L10n.callShowSmallWindow() }
+    /// "Show Large Window".
+    static var showLargeWindow: String { L10n.callShowLargeWindow() }
+    /// "You", the own tile's name when it is not known.
+    static var you: String { L10n.callYou() }
+    /// "Choose Camera", the camera chevron's label.
+    static var chooseCamera: String { L10n.callChooseCamera() }
+    /// "Ava Chen is inviting you to a video call".
+    static func ringInvitingVideo(_ person: UserText) -> String { L10n.ringInvitingVideo(person: person) }
+    /// "Ava Chen is inviting you to a voice call".
+    static func ringInvitingVoice(_ person: UserText) -> String { L10n.ringInvitingVoice(person: person) }
+    /// "Ava Chen is inviting you to see their screen".
+    static func ringInvitingScreen(_ person: UserText) -> String { L10n.ringInvitingScreen(person: person) }
     /// The more control.
     static var more: String { L10n.callDevices() }
     /// The ring mirror's Accept.

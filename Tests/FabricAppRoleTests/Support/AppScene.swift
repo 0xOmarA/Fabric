@@ -95,6 +95,8 @@ final class AppScene {
     let systemSettings = RecordedSettingsPanes()
     /// What the window announced to VoiceOver.
     let announcements = RecordedAnnouncements()
+    /// Whether Fabric counts as the active application: active unless a test makes it otherwise (DESIGN.md 3.25.3).
+    let activity = ActiveApplication()
     /// The Mac's time zone as the scene sets it (Berlin until a test moves it) and the center its changes are posted to.
     let macZone = HandTimeZone(AppScene.berlin)
     /// The operating-system parts.
@@ -177,7 +179,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, appActivity: ActiveApplication(), poster: announcements)
+            timeZone: macZone.parts, appActivity: activity, poster: announcements)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
