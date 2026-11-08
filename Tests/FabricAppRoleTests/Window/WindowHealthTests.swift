@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -21,7 +22,7 @@ struct WindowHealthTests {
 
     /// The tiers of `delivery` and `session`.
     static func tiers(session: SessionPresentation = .active, delivery: DeliveryHealth = .healthy) -> HealthTiers {
-        HealthBanner.tiers(BannerFacts(session: session, delivery: delivery, connectivity: .online, identity: .verified, now: .now))
+        HealthBanner.tiers(BannerFacts(session: session, delivery: delivery, connectivity: .online, identity: .verified, now: ManualTimeSource().timeSource.continuousNow))
     }
 
     /// A pinned notice of `type`.

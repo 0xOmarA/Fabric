@@ -21,7 +21,7 @@ struct HealthTierTests {
 
     /// Facts with `session`, `delivery` and the network gone `offlineFor` ago (nil: online).
     static func facts(session: SessionPresentation = .active, delivery: DeliveryHealth = .healthy, offlineFor: Duration? = nil) -> BannerFacts {
-        let now = ContinuousClock.Instant.now
+        let now = ManualTimeSource().timeSource.continuousNow
         return BannerFacts(
             session: session, delivery: delivery, connectivity: offlineFor.map { .offline(since: now - $0) } ?? .online, identity: .verified, now: now)
     }

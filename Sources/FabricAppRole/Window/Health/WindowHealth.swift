@@ -5,7 +5,6 @@ package import FabricPresentation
 internal import FabricRuntime
 package import FabricSync
 package import FabricUI
-internal import Observation
 
 /// The shown account's trouble in the window (DESIGN.md 3.20): the one tier-3 card [C37] in the conversation card's
 /// status slot, the tier-1 and tier-2 footer lines [C36] in the list pane's bottom accessory, and the locked account's
@@ -39,6 +38,8 @@ package final class WindowHealth {
     private var dismissedNotices: Set<EventId> = []
     /// Whether the card and the footer are in the window.
     private var installed = false
+    /// The notices' re-reads, each on the main actor's next turn.
+    private let tasks = ModelTasks()
     /// The locked state last applied, with the reason its views show.
     private var locked: LockedViewsState = .active
 
@@ -82,12 +83,14 @@ package final class WindowHealth {
         withObservationTracking {
             _ = session.serverNotices.current
         } onChange: { [weak self, weak session] in
-            Task { @MainActor [weak self, weak session] in
-                guard let self, let session, self.session === session else {
-                    return
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self, weak session] in
+                    guard let self, let session, self.session === session else {
+                        return
+                    }
+                    self.follow(session)
+                    self.refresh()
                 }
-                self.follow(session)
-                self.refresh()
             }
         }
     }

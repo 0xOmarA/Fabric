@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
-internal import Observation
+internal import SwiftUI
 
 /// The one banner above the timeline (ES 1.8.11): of everything wrong, the most severe, one at a time.
 ///
