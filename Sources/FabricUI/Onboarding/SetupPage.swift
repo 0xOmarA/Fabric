@@ -373,11 +373,14 @@ nonisolated package struct SetupCheckbox: Sendable, Equatable {
     package let title: String
     /// Whether it is ticked.
     package let isOn: Bool
+    /// What clicking it does.
+    package let action: SetupAction
 
     /// A checkbox.
-    package init(_ title: String, isOn: Bool) {
+    package init(_ title: String, isOn: Bool, action: SetupAction = .toggleSignOutOthers) {
         self.title = title
         self.isOn = isOn
+        self.action = action
     }
 }
 
@@ -453,6 +456,18 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case tryAgain
     /// Open the server's information page in the default browser (`M_USER_LIMIT_EXCEEDED`'s `info_uri`).
     case learnMore(String)
+    /// Forgot Password?'s step 1 Continue: send the email or text.
+    case requestReset
+    /// Forgot Password?'s step 2 Continue: the code was typed or the link followed.
+    case submitResetCode
+    /// Forgot Password?'s step 3 Continue: change the password.
+    case resetPassword
+    /// Resend Email or Resend Code.
+    case resend
+    /// "Sign out of your other devices".
+    case toggleSignOutOthers
+    /// "Your password was changed."'s Sign In: back to the method page.
+    case signInAfterReset
     /// First run: skip the page.
     case skipStep
     /// First run, Verify This Mac: use another device.

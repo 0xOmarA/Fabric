@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricAPI
+internal import FabricAccount
 internal import FabricCore
 
 /// The setup window's pages over the production sign-in (DESIGN 3.22): it shows `SetupPages`' page for the sign-in
@@ -20,6 +21,10 @@ package final class SetupFlowController: NSViewController {
     package let pageView: SetupPageView
     /// Whether the model changed since the page was worked out.
     private var isStale = false
+    /// Forgot Password?'s reset, while its pages show.
+    private var reset: PasswordResetModel?
+    /// Whether the reset's Verify Password differed at the last Continue.
+    private var resetMismatch = false
 
     /// A flow over `model`, with `appIcon` as step 1's header; `openedByAddAccount` makes step 1's leading button Cancel.
     package init(model: SignInModel, appIcon: NSImage?, openedByAddAccount: Bool = false) {
@@ -58,8 +63,10 @@ package final class SetupFlowController: NSViewController {
     /// The page of the model's state now, observed so its next change marks the view stale.
     package func refresh() {
         isStale = false
+        let reset = reset
         let state = withObservationTracking {
-            model.state
+            _ = reset?.state
+            return model.state
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.isStale = true
@@ -70,14 +77,25 @@ package final class SetupFlowController: NSViewController {
         context.enteredUser = model.enteredUser?.rawValue
         if case .askingServer = state {
             context.route = .methods
+            self.reset = nil
         }
-        pageView.show(SetupPages.page(for: state, context: context))
+        pageView.show(page(for: state))
+    }
+
+    /// The page of `state` in the window's context: Forgot Password?'s page while the reset shows, otherwise the sign-in
+    /// state's.
+    private func page(for state: SignInState) -> SetupPage {
+        if context.route == .reset, let reset {
+            return SetupResetPages.page(
+                reset.state, media: reset.media, server: SetupServer(name: context.serverName ?? ""), context: context, mismatch: resetMismatch)
+        }
+        return SetupPages.page(for: state, context: context)
     }
 
     /// Keeps a field's text and redraws the page, whose Continue and region pop-up follow what was typed.
     private func edit(_ field: SetupFieldID, text: String) {
         context.values[field] = text
-        pageView.show(SetupPages.page(for: model.state, context: context))
+        pageView.show(page(for: model.state))
     }
 
     /// Carries out `action` on the model or the window.
@@ -112,13 +130,67 @@ package final class SetupFlowController: NSViewController {
         case .back:
             back()
         case .cancel:
-            model.cancel()
+            if context.route == .reset, let reset {
+                reset.cancel()
+            } else {
+                model.cancel()
+            }
+        case .forgotPassword, .requestReset, .submitResetCode, .resetPassword, .resend, .toggleSignOutOthers, .signInAfterReset:
+            performReset(action)
         case .learnMore(let address):
             if let url = URL(string: address), url.scheme == "https" || url.scheme == "http" {
                 NSWorkspace.shared.open(url)
             }
-        case .forgotPassword, .register, .skipStep, .verifyWithAnotherDevice, .verifyWithRecoveryKey, .copyRecoveryKey, .saveRecoveryKey, .keyWasSaved,
+        case .register, .skipStep, .verifyWithAnotherDevice, .verifyWithRecoveryKey, .copyRecoveryKey, .saveRecoveryKey, .keyWasSaved,
             .turnOnNotifications, .allowBackgroundItem, .finish:
+            break
+        }
+    }
+
+    /// Carries out one of Forgot Password?'s actions (DESIGN 3.22.8).
+    private func performReset(_ action: SetupAction) {
+        switch action {
+        case .forgotPassword:
+            reset = model.makePasswordReset()
+            resetMismatch = false
+            if reset != nil {
+                show(.reset)
+            }
+        case .requestReset:
+            guard let reset else {
+                return
+            }
+            let text = context.values[.resetContact] ?? ""
+            if reset.media == .phone || (reset.media == .emailAndPhone && SignInIdentifier.readsAsNumber(text)) {
+                reset.request(phone: text, country: context.region?.code ?? "")
+            } else {
+                reset.request(email: text)
+            }
+        case .submitResetCode:
+            reset?.submit(code: context.values[.code] ?? "")
+        case .resetPassword:
+            resetMismatch = context.values[.newPassword] != context.values[.verifyPassword]
+            if resetMismatch {
+                pageView.show(page(for: model.state))
+            } else {
+                reset?.reset(newPassword: context.values[.newPassword] ?? "", otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
+            }
+        case .resend:
+            reset?.startOver()
+            performReset(.requestReset)
+        case .toggleSignOutOthers:
+            context.signsOutOtherDevices.toggle()
+            pageView.show(page(for: model.state))
+        case .signInAfterReset:
+            if context.enteredUser == nil {
+                context.values[.account] = context.values[.resetContact]
+                pageView.apply([.account: context.values[.resetContact] ?? ""])
+            }
+            context.values[.password] = ""
+            pageView.apply([.password: ""])
+            reset = nil
+            show(.methods)
+        default:
             break
         }
     }
@@ -136,16 +208,29 @@ package final class SetupFlowController: NSViewController {
         }
     }
 
+    /// Whether `state` is the reset's first page.
+    private static func isFirstStep(_ state: PasswordResetState) -> Bool {
+        if case .askingContact = state {
+            return true
+        }
+        return false
+    }
+
     /// Shows `route`'s page of the method page's family.
     private func show(_ route: SetupRoute) {
         context.route = route
-        pageView.show(SetupPages.page(for: model.state, context: context))
+        refresh()
     }
 
     /// Back: from an uncommon way in to the method page, from Create Account to the methods, from the method page to
     /// step 1.
     private func back() {
+        if context.route == .reset, let reset, reset.state != .askingContact(nil), !Self.isFirstStep(reset.state) {
+            reset.startOver()
+            return
+        }
         if context.route != .methods {
+            reset = nil
             show(.methods)
             return
         }

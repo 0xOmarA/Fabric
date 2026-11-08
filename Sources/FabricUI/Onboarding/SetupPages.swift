@@ -11,6 +11,8 @@ nonisolated package enum SetupRoute: Sendable, Equatable {
     case signInCode
     /// Continue as Guest…'s page.
     case guest
+    /// Forgot Password?'s pages.
+    case reset
 }
 
 /// What the setup window knows besides the sign-in model's state: what step 1 was given, what the fields hold, how the
@@ -28,6 +30,8 @@ nonisolated package struct SetupContext: Sendable, Equatable {
     package var region: PhoneRegion?
     /// The page of the method page's family shown.
     package var route: SetupRoute
+    /// Whether the reset signs the account's other devices out (3.22.8: on by default).
+    package var signsOutOtherDevices = true
 
     /// A context with nothing typed.
     package init(
@@ -150,7 +154,7 @@ nonisolated package enum SetupPages {
             return signInCodePage(server: server, notice: notice, busy: work != nil, context: context)
         case (.guest, _), (_, .guest?):
             return guestPage(server: server, notice: notice, busy: work != nil, context: context)
-        case (.methods, _):
+        case (.methods, _), (.reset, _):
             return MethodPage(options: options, server: server, notice: notice, work: work, context: context).page
         }
     }

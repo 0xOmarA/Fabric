@@ -192,6 +192,95 @@ nonisolated package enum SetupCopy {
         return sentences.joined(separator: " ")
     }
 
+    /// Forgot Password?'s step 1 title.
+    package static let resetTitle = "Reset Your Password"
+    /// The email field.
+    package static let emailAddress = "Email Address"
+    /// The phone field.
+    package static let phoneNumber = "Phone Number"
+    /// The field taking either.
+    package static let emailOrPhone = "Email or Phone Number"
+    /// Step 1's body for email only.
+    package static func resetEmailBody(_ server: String) -> String {
+        "Enter the email address on your account at \(server)."
+    }
+    /// Step 1's body for phone only.
+    package static func resetPhoneBody(_ server: String) -> String {
+        "Enter the phone number on your account at \(server)."
+    }
+    /// Step 1's body for both.
+    package static func resetEitherBody(_ server: String) -> String {
+        "Enter the email address or phone number on your account at \(server)."
+    }
+    /// The status line while the email or text is sent.
+    package static let sending = "Sending…"
+    /// Text that is not an email address.
+    package static let enterEmail = "Enter an email address."
+    /// Text that is not a phone number.
+    package static let enterPhone = "Enter a phone number."
+    /// `M_THREEPID_NOT_FOUND`.
+    package static func noAccountWithAddress(_ server: String) -> String {
+        "\(server) has no account with that address."
+    }
+    /// `M_THREEPID_DENIED` for an email address.
+    package static func refusesEmail(_ server: String) -> String {
+        "\(server) doesn't accept this email address."
+    }
+    /// `M_THREEPID_DENIED` for a phone number.
+    package static func refusesPhone(_ server: String) -> String {
+        "\(server) doesn't accept this phone number."
+    }
+    /// The reset's fallback when the server's flows changed after the probe.
+    package static func resetNotOffered(_ server: String) -> String {
+        "\(server) doesn't offer password reset. Contact your server's administrator."
+    }
+    /// Step 2's title for a code.
+    package static let enterTheCode = "Enter the Code"
+    /// Step 2's title for an email's link.
+    package static let checkEmail = "Check Your Email"
+    /// Step 2's body for a code; it promises no account.
+    package static func sentCode(_ server: String, to address: String) -> String {
+        "If \(server) has an account with \(address), it sent a code there."
+    }
+    /// Step 2's body for a text message's link.
+    package static func sentText(_ server: String, to address: String) -> String {
+        "If \(server) has an account with \(address), it sent a text message there. Follow its link, then click Continue."
+    }
+    /// Step 2's body for an email's link.
+    package static func sentLink(_ server: String, to address: String) -> String {
+        "If \(server) has an account with \(address), it sent a link there. Open the link, then click Continue."
+    }
+    /// The code field.
+    package static let codePlaceholder = "Code"
+    /// A wrong code.
+    package static let wrongCode = "That code isn't right."
+    /// Resend Code.
+    package static let resendCode = "Resend Code"
+    /// Resend Email.
+    package static let resendEmail = "Resend Email"
+    /// The status line while the code is checked.
+    package static let checkingCode = "Checking…"
+    /// The server still refuses the email's stage.
+    package static let openLinkFirst = "Open the link in the email first."
+    /// The reset's session ended.
+    package static let resetSessionExpired = "This reset expired. Go back and start again."
+    /// Too many tries.
+    package static func resetTooManyAttempts(_ server: String) -> String {
+        "\(server) asks you to wait before trying again."
+    }
+    /// Step 3's title.
+    package static let newPasswordTitle = "Choose a New Password"
+    /// The first new-password field.
+    package static let newPasswordPlaceholder = "New Password"
+    /// The checkbox under the new password (3.24.2's wording).
+    package static let signOutOthers = "Sign out of your other devices"
+    /// The status line while the password is changed.
+    package static let changingPassword = "Changing your password…"
+    /// Step 4's title.
+    package static let passwordChanged = "Your password was changed."
+    /// Step 4's primary.
+    package static let signIn = "Sign In"
+
     /// "Step 1 of 3" (3.23), read after the title by VoiceOver.
     package static func step(_ number: Int, of count: Int) -> String {
         "Step \(number) of \(count)"

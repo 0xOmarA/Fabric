@@ -161,6 +161,9 @@ enum SetupRenderPages {
         "step1-no-server": [.server: "example.org"],
         "sign-in-code-refused": [.signInCode: "8F3K-2QLM"],
         "create-account-weak": [.userName: "noor", .newPassword: "password", .verifyPassword: "password"],
+        "reset-not-found": [.resetContact: "noor@example.org"],
+        "reset-wrong-code": [.code: "391 044"],
+        "reset-new-password": [.newPassword: "Lantern-41!", .verifyPassword: "Lantern-14!"],
     ]
 
     /// Every sign-in page the renders draw, by state name.
@@ -218,6 +221,32 @@ enum SetupRenderPages {
             ("create-account-weak", SetupPages.createAccountPage(server: server, problem: .passwordWeak(shortfall), busy: false, context: named)),
             ("device-grant", SetupPages.page(for: .showingDeviceGrant(both, grant), context: named)),
             ("setting-up", SetupPages.page(for: .working(both, .creatingAccount), context: named)),
+        ] + (try reset(named))
+    }
+
+    /// Forgot Password?'s pages: each medium's first page and a refusal, the email's link, the texted code with a wrong
+    /// code, the new password with a mismatch, and the changed page.
+    static func reset(_ named: SetupContext) throws -> [(String, SetupPage)] {
+        let server = SetupServer(name: "example.org")
+        let hosts = ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
+        let email = PasswordResetSession(
+            contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: hosts,
+            interactiveSession: nil)
+        let phone = PasswordResetSession(
+            contact: .phone(try PhoneNumber(country: "GB", number: "+44 7700 900123")),
+            validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit")), hosts: hosts,
+            interactiveSession: nil)
+        var typed = named
+        typed.values[.resetContact] = "noor@example.org"
+        return [
+            ("reset-email", SetupResetPages.page(.askingContact(nil), media: .email, server: server, context: named, mismatch: false)),
+            ("reset-either-refused", SetupResetPages.page(.askingContact(.contactEmpty), media: .emailAndPhone, server: server, context: named, mismatch: false)),
+            ("reset-phone", SetupResetPages.page(.askingContact(nil), media: .phone, server: server, context: named, mismatch: false)),
+            ("reset-not-found", SetupResetPages.page(.askingContact(.contactNotFound), media: .email, server: server, context: typed, mismatch: false)),
+            ("reset-check-email", SetupResetPages.page(.enteringCode(email, nil), media: .email, server: server, context: named, mismatch: false)),
+            ("reset-wrong-code", SetupResetPages.page(.enteringCode(phone, .wrongCode), media: .phone, server: server, context: named, mismatch: false)),
+            ("reset-new-password", SetupResetPages.page(.choosingPassword(email, nil), media: .email, server: server, context: named, mismatch: true)),
+            ("reset-changed", SetupResetPages.page(.changed, media: .email, server: server, context: named, mismatch: false)),
         ]
     }
 }

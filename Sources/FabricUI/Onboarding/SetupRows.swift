@@ -417,6 +417,8 @@ struct SetupRowBuilder {
     private func checkboxRow(_ checkbox: SetupCheckbox) -> SetupRow {
         let box = NSButton(checkboxWithTitle: checkbox.title, target: nil, action: nil)
         box.state = checkbox.isOn ? .on : .off
+        box.isEnabled = !page.isBusy
+        host.bind(box, to: checkbox.action)
         box.sizeToFit()
         return SetupRow(kind: .checkbox, height: box.frame.height, views: [box]) { frame in
             box.frame.origin = CGPoint(x: frame.minX, y: frame.minY)

@@ -1,0 +1,162 @@
+internal import FabricAPI
+package import FabricAccount
+
+/// Forgot Password?'s pages in the setup window (DESIGN 3.22.8), one step per page, each headed by the server's tile:
+/// the address or number the account has, the email's link or the texted code, the new password, and "Your password
+/// was changed." Only what the user typed wrong is a refusal of input; what the server answered about a well-formed
+/// address is a weather line.
+nonisolated package enum SetupResetPages {
+    /// The page of the reset's `state` on `server`, whose probe found `media`; `mismatch` marks a Verify Password that
+    /// differs.
+    package static func page(_ state: PasswordResetState, media: ResetMedia, server: SetupServer, context: SetupContext, mismatch: Bool) -> SetupPage {
+        switch state {
+        case .askingContact(let notice):
+            return contactPage(media: media, server: server, notice: notice, busy: false, context: context)
+        case .requesting:
+            return contactPage(media: media, server: server, notice: nil, busy: true, context: context)
+        case .enteringCode(let session, let notice):
+            return codePage(session, server: server, notice: notice, busy: false, context: context)
+        case .submittingCode(let session):
+            return codePage(session, server: server, notice: nil, busy: true, context: context)
+        case .choosingPassword(_, let notice):
+            return passwordPage(server: server, notice: notice, busy: false, context: context, mismatch: mismatch)
+        case .resetting:
+            return passwordPage(server: server, notice: nil, busy: true, context: context, mismatch: false)
+        case .changed:
+            return SetupPage(
+                header: .success, title: SetupCopy.passwordChanged,
+                footer: SetupFooter(trailing: SetupFooterButton(SetupCopy.signIn, action: .signInAfterReset)))
+        }
+    }
+
+    /// Step 1: the field the probe's media allow, with the region pop-up while it reads as a number.
+    private static func contactPage(media: ResetMedia, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext) -> SetupPage {
+        let field: SetupField
+        let body: String
+        switch media {
+        case .email:
+            field = SetupField(.resetContact, placeholder: SetupCopy.emailAddress)
+            body = SetupCopy.resetEmailBody(server.name)
+        case .phone:
+            field = SetupField(.resetContact, placeholder: SetupCopy.phoneNumber)
+            body = SetupCopy.resetPhoneBody(server.name)
+        case .emailAndPhone:
+            field = SetupField(.resetContact, placeholder: SetupCopy.emailOrPhone)
+            body = SetupCopy.resetEitherBody(server.name)
+        }
+        var parts: [SetupPart] = []
+        let readsAsNumber = SignInIdentifier.readsAsNumber(context.values[.resetContact] ?? "")
+        if media == .phone {
+            parts.append(.regionPopUp(context.region))
+        }
+        parts.append(.field(field))
+        if media == .emailAndPhone, readsAsNumber {
+            parts.append(.regionPopUp(context.region))
+        }
+        if busy {
+            parts.append(.notice(.status(SetupCopy.sending)))
+        } else if let notice = contactNotice(notice, media: media, server: server, readsAsNumber: readsAsNumber) {
+            parts.append(.notice(notice))
+        }
+        return SetupPage(
+            header: .serverTile(server), title: SetupCopy.resetTitle, body: .text(SetupCopy.runs(body, emphasising: server.name)), parts: parts,
+            footer: SetupPages.footer(
+                busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .requestReset, isEnabled: !busy && context.holdsText(.resetContact))),
+            isBusy: busy)
+    }
+
+    /// Step 1's notice: what was typed is refused in `inputError`; what the server said is weather.
+    private static func contactNotice(_ notice: PasswordResetNotice?, media: ResetMedia, server: SetupServer, readsAsNumber: Bool) -> SetupNotice? {
+        let phone = media == .phone || (media == .emailAndPhone && readsAsNumber)
+        switch notice {
+        case nil: return nil
+        case .contactEmpty?, .countryUnusable?: return .refusal(phone ? SetupCopy.enterPhone : SetupCopy.enterEmail)
+        case .contactNotFound?: return .weather(SetupCopy.noAccountWithAddress(server.name), [])
+        case .contactRefused?: return .weather(phone ? SetupCopy.refusesPhone(server.name) : SetupCopy.refusesEmail(server.name), [])
+        case .notOffered?: return .weather(SetupCopy.resetNotOffered(server.name), [])
+        case .connection(let connection)?: return .weather(AuthCopy.connection(connection), [SetupLink(SetupCopy.tryAgain, action: .requestReset)])
+        default: return .weather(SetupCopy.resetNotOffered(server.name), [])
+        }
+    }
+
+    /// Step 2: "Check Your Email" with Resend Email, "Enter the Code" with its field and Resend Code, or the text
+    /// message's link.
+    private static func codePage(_ session: PasswordResetSession, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext) -> SetupPage {
+        let address: String
+        let isPhone: Bool
+        switch session.contact {
+        case .email(let email):
+            address = email
+            isPhone = false
+        case .phone(let number):
+            address = number.number
+            isPhone = true
+        }
+        let typesCode = session.validation.submitURL != nil
+        var parts: [SetupPart] = []
+        let title: String
+        let body: String
+        if typesCode {
+            title = SetupCopy.enterTheCode
+            body = SetupCopy.sentCode(server.name, to: address)
+            parts.append(.field(SetupField(.code, placeholder: SetupCopy.codePlaceholder, kind: .code)))
+            if notice == .wrongCode {
+                parts.append(.notice(.refusal(SetupCopy.wrongCode)))
+            }
+            parts.append(.trailingLink(SetupLink(SetupCopy.resendCode, action: .resend, isEnabled: !busy)))
+        } else if isPhone {
+            title = SetupCopy.enterTheCode
+            body = SetupCopy.sentText(server.name, to: address)
+        } else {
+            title = SetupCopy.checkEmail
+            body = SetupCopy.sentLink(server.name, to: address)
+            parts.append(.centredLink(SetupLink(SetupCopy.resendEmail, action: .resend, isEnabled: !busy)))
+        }
+        if busy {
+            parts.append(.notice(.status(SetupCopy.checkingCode)))
+        } else if notice == .followTheLinkFirst {
+            parts.append(.notice(.weather(SetupCopy.openLinkFirst, [])))
+        } else if let notice, notice != .wrongCode {
+            parts.append(.notice(.weather(codeNotice(notice, server: server), [])))
+        }
+        let ready = !busy && (!typesCode || context.holdsText(.code))
+        return SetupPage(
+            header: .serverTile(server), title: title, body: .text(SetupCopy.runs(body, emphasising: address)), parts: parts,
+            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitResetCode, isEnabled: ready)), isBusy: busy)
+    }
+
+    /// A step 2 notice the server gave about a well-formed code or session, as a weather sentence.
+    private static func codeNotice(_ notice: PasswordResetNotice, server: SetupServer) -> String {
+        switch notice {
+        case .sessionExpired: SetupCopy.resetSessionExpired
+        case .tooManyAttempts: SetupCopy.resetTooManyAttempts(server.name)
+        case .connection(let connection): AuthCopy.connection(connection)
+        default: SetupCopy.resetNotOffered(server.name)
+        }
+    }
+
+    /// Step 3: the new password pair with its help line, and "Sign out of your other devices", on by default.
+    private static func passwordPage(server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext, mismatch: Bool) -> SetupPage {
+        var parts: [SetupPart] = [.field(SetupField(.newPassword, placeholder: SetupCopy.newPasswordPlaceholder, kind: .secure))]
+        switch notice {
+        case .passwordWeak(let shortfall)?: parts.append(.notice(.refusal(SetupCopy.unmet(shortfall))))
+        case .weakPassword?: parts.append(.notice(.refusal(SetupCopy.weakPassword(server.name))))
+        default: parts.append(.line(SetupLine(SetupCopy.passwordHelp, alignment: .leading)))
+        }
+        parts.append(.field(SetupField(.verifyPassword, placeholder: SetupCopy.verifyPasswordPlaceholder, kind: .secure)))
+        if mismatch {
+            parts.append(.notice(.refusal(SetupCopy.passwordsDiffer)))
+        }
+        parts.append(.checkbox(SetupCheckbox(SetupCopy.signOutOthers, isOn: context.signsOutOtherDevices)))
+        if busy {
+            parts.append(.notice(.status(SetupCopy.changingPassword)))
+        } else if case .connection(let connection)? = notice {
+            parts.append(.notice(.weather(AuthCopy.connection(connection), [])))
+        }
+        let filled = context.holdsText(.newPassword) && context.holdsText(.verifyPassword)
+        return SetupPage(
+            header: .serverTile(server), title: SetupCopy.newPasswordTitle, parts: parts,
+            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .resetPassword, isEnabled: !busy && filled)),
+            isBusy: busy)
+    }
+}
