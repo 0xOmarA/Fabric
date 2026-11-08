@@ -36,7 +36,9 @@ struct ExtensionTests {
         await world.finish()
 
         // Assert
-        #expect(listed == ["cancel_operation", "get_operation", "extension_probe"])
+        #expect(listed.last == "extension_probe")
+        #expect(Set(listed.dropLast()).isSubset(of: Set(try AccessCatalog.production().descriptors.map(\.name.rawValue))))
+        #expect(listed.contains("get_operation") && listed.contains("cancel_operation"))
         #expect(world.alice.submitted.map(\.kind) == [ExtensionProbeCommand.kind])
         #expect(read.value(at: "outcome") == ["room": "!design:example.org"])
     }

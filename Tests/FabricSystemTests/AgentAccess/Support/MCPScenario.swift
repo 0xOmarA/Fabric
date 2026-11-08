@@ -277,17 +277,23 @@ final class MCPScenario: Sendable {
         return RequestMark(byHost: marks)
     }
 
-    /// Every state-changing request (any method but `GET`, `/sync` excepted) that alice's running hosts sent since `mark`,
-    /// as `"<method> <path>"`, once each finished: "no request" in a test is this list being empty. A host launched after
-    /// the mark counts from its first request.
+    /// Every state-changing request (any method but `GET`, `/sync` and the reads sent as `POST` excepted) that alice's
+    /// running hosts sent since `mark`, as `"<method> <path>"`, once each finished: "no request" in a test is this list
+    /// being empty. A host launched after the mark counts from its first request.
     func stateChangingRequests(since mark: RequestMark) async throws -> [String] {
         var requests: [String] = []
         for host in runningHosts() {
-            let entries = try await host.listener.finishedLog(since: mark.byHost[host.name] ?? 0) { $0.method != "GET" && $0.path != SystemSync.path }
+            let entries = try await host.listener.finishedLog(since: mark.byHost[host.name] ?? 0) { entry in
+                entry.method != "GET" && entry.path != SystemSync.path && !Self.readsByPost.contains(entry.path)
+            }
             requests += entries.map { "\($0.method) \($0.path)" }
         }
         return requests
     }
+
+    /// The client-server API's reads a client sends as `POST`, which change nothing at the server: a filtered page of
+    /// the public room directory (`list_public_rooms.yaml`) and the user directory's search (`search_user_directory`).
+    static let readsByPost: Set<String> = ["/_matrix/client/v3/publicRooms", "/_matrix/client/v3/user_directory/search"]
 
     /// The hosts running now: the serving agent and, while it runs, the app.
     private func runningHosts() -> [ProcessRigHost] {

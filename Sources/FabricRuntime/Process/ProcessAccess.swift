@@ -104,6 +104,18 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         await current.accounts.ensureSealingKey(of: account)
     }
 
+    /// Makes `account`'s credentials readable in this process for the authenticated idempotent reads any process may
+    /// make (agent access 6.2, BB 3.4: people search, the public room directory, profiles, alias resolution), whoever
+    /// owns the account: only an owner's runtime attaches them, so without this a non-owner's read waits for a token
+    /// forever. The sealing key is made available first; an attachment an owner made is kept, with its refresher.
+    package func attachCredentialsForReads(of account: AccountKey) async {
+        await ensureSealingKey(of: account)
+        guard case .readers(let readers) = await readers(for: account) else {
+            return
+        }
+        await environment.credentials.attachForReads(account, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
+    }
+
     /// The running episode's request sender for `account`, waiting until an episode runs, or `.cancelled` when the
     /// calling task is cancelled first (a call's deadline, which answers the retryable `waiting_for_owner`, agent
     /// access 6.2).

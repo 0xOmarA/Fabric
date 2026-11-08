@@ -276,7 +276,7 @@ struct AgentAccessCompositionTests {
     }
 
     /// A pending wait on the event hub wakes from the account relay alone (`AccessServer.journalChanged`, fed by
-    /// `AccountChangeRelays` in `AgentAccessService.run`): a test-only tool waits for `test_message`, Alice's next
+    /// `AccountChangeRelays` in `AgentAccessService.run`): a test-only tool waits for `message`, Alice's next
     /// `/sync` commits a message in a joined room, and once the coalescing and gather windows pass on the injected
     /// clock the call answers that one event. Nothing else signals the hub, so a relay that drops the change leaves the
     /// call pending until its 15-second timeout. The call runs in a tracked task, so settling the host also waits until
@@ -354,9 +354,9 @@ struct AgentAccessCompositionTests {
 
     /// The fixture catalog's list methods page at the size its `HostAccessCatalog` names (agent access 7.1,
     /// CR-W12-112), checked through the host's parts: `HostAgentAccessServer.parts` given `HostAccessCatalog.withFixtures`'
-    /// entries and page size answers a client's `tools/list` with the catalog's first eight tools and a cursor, and that
-    /// cursor with the rest and none. A `withFixtures` that named production's 50, or parts that dropped the size they
-    /// are given, list every tool on the first page and fail here. The test passes the size to the parts itself, as
+    /// entries and page size answers a client's `tools/list` in pages of eight tools, each with the cursor of the next and
+    /// the last with none, which together list the catalog in its order. A `withFixtures` that named production's 50, or
+    /// parts that dropped the size they are given, list every tool on the first page and fail here. The test passes the size to the parts itself, as
     /// `HostMember` does, so it does not cover `HostMember` passing it: `FixtureNumbersToolTests/toolsListItselfPagesAtEight`
     /// does, over a running `FabricHost --agent-access fixtures`.
     @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
@@ -368,20 +368,25 @@ struct AgentAccessCompositionTests {
         _ = await connection.initialize()
 
         // Act
-        let first = await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)
-        guard case .string(let cursor) = first[member: "result"][member: "nextCursor"] else {
-            await world.stop(serving)
-            Issue.record("the first page of the fixture catalog's tools/list carried no cursor: \(first)")
-            return
-        }
-        let second = await connection.request(3, #"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#)
+        var pages: [[String]] = []
+        var cursor: String?
+        repeat {
+            let params = cursor.map { #"{"cursor":"\#($0)"}"# } ?? "{}"
+            let page = await connection.request(pages.count + 2, #"{"jsonrpc":"2.0","id":\#(pages.count + 2),"method":"tools/list","params":\#(params)}"#)
+            pages.append(Self.toolNames(page))
+            if case .string(let next) = page[member: "result"][member: "nextCursor"] {
+                cursor = next
+            } else {
+                cursor = nil
+            }
+        } while cursor != nil && pages.count <= names.count
         await world.stop(serving)
 
         // Assert
         #expect(names.count > 8)
-        #expect(Self.toolNames(first) == Array(names.prefix(8)))
-        #expect(Self.toolNames(second) == Array(names.dropFirst(8)))
-        #expect(second[member: "result"][member: "nextCursor"] == .null)
+        #expect(pages.count == (names.count + 7) / 8)
+        #expect(pages.dropLast().allSatisfy { $0.count == 8 })
+        #expect(pages.flatMap { $0 } == names)
     }
 
     /// The names of the tools a `tools/list` answer lists, in its order.

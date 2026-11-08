@@ -63,14 +63,17 @@ struct CommandCatalogTests {
             ])
     }
 
-    /// The production catalog builds with the two framework tools, listed in the index's order, `get_operation` at
-    /// Read Only and `cancel_operation` at Read and Send.
+    /// The production catalog builds with the two framework operation tools among its tools, listed in the index's
+    /// order, `get_operation` at Read Only and `cancel_operation` at Read and Send.
     @Test func productionCatalogHoldsTheFrameworkOperationTools() throws {
         // Arrange
         let catalog = try AccessCatalog.production()
 
         // Act
-        let tools = catalog.descriptors.map { "\($0.name.rawValue):\($0.baseScope.rawValue)" }
+        let operations = catalog.descriptors.filter { descriptor in
+            if case .operation = descriptor.kind { true } else { false }
+        }
+        let tools = operations.map { "\($0.name.rawValue):\($0.baseScope.rawValue)" }
 
         // Assert
         #expect(tools == ["cancel_operation:readAndSend", "get_operation:read"])

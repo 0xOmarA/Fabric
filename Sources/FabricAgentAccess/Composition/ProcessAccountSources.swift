@@ -121,6 +121,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
             throw .waitingForOwner
         }
+        await access.attachCredentialsForReads(of: grant.account)
         return DirectoryReads(account: grant.account, user: registered.userId, device: registered.deviceId, sender: sender, readers: readers)
     }
 
@@ -192,6 +193,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
             throw .waitingForOwner
         }
+        await access.attachCredentialsForReads(of: grant.account)
         let reader = DirectoryReader(device: OwnDevice(user: registered.userId, device: registered.deviceId, account: grant.account), sender: sender)
         do throws(NetworkFailure) {
             return try await reader.resolve(alias).room
