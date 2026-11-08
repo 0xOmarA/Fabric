@@ -148,10 +148,19 @@ package final class ThreadCardHeader: NSView {
     }
 }
 
-/// The thread card's rows (DESIGN.md C54): the root first, then the thread's own rows. While the thread's order does not
-/// hold the root yet (its first page is still loading), the root the card was opened from shows first, so the card never
-/// opens on replies without the message they answer.
+/// The thread card's rows (DESIGN.md C54): the root first, then the thread's own rows. The thread's order never holds
+/// the root; the thread window reads it beside its rows in the same snapshot, so its reactions, reply count, edits and
+/// removal show as they happen. Before that first read the root the card was opened from shows, so the card never opens
+/// on replies without the message they answer.
 nonisolated package enum ThreadCardRows {
+    /// The root the card shows: the thread window's once it has read, else the one the card was opened from.
+    package static func root(_ read: ThreadRootRead, opening: TimelineItem?) -> TimelineItem? {
+        switch read {
+        case .read(let root): root
+        case .notRead: opening
+        }
+    }
+
     /// `rows` with `root` first when they do not hold it.
     package static func rows(_ rows: [TimelineItem], root: TimelineItem?) -> [TimelineItem] {
         guard let root, !rows.contains(where: { $0.id == root.id }) else {

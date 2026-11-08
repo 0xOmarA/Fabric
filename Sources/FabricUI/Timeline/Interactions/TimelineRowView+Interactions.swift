@@ -76,12 +76,22 @@ extension TimelineRowView {
         configuration.handler.interact(interaction, on: configuration.item, anchor: anchor)
     }
 
-    /// The reply's context or quote was clicked: the timeline scrolls to the original and flashes it.
+    /// The reply's context or quote was clicked: the timeline scrolls to the original and flashes it; a reply to someone
+    /// the account blocked leads nowhere (DESIGN.md 3.9).
     func showOriginal() {
-        guard let configuration, case .to(let quote) = configuration.item.content.reply else {
+        guard let quote = openableQuote else {
             return
         }
         interact(.showOriginal(quote.event), anchor: nil)
+    }
+
+    /// The quote of the row's rich reply when it leads to its original: a reply row shown with its context, whose original
+    /// is not from someone the account blocked.
+    var openableQuote: ReplyQuote? {
+        guard let configuration, case .to(let quote) = configuration.item.content.reply, let words = replyQuote.words, words.opensOriginal else {
+            return nil
+        }
+        return quote
     }
 
 }

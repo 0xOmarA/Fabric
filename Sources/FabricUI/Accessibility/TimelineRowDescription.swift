@@ -181,13 +181,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// an encrypted room; N03) and that the room's power rules allow (DC 9.7: Delete only once the account may redact its
     /// own events, `redaction.yaml`; while the rules are not known it is left out). While the room's encryption is not
     /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
-    /// `ThreadReplyRule` for the timeline `thread` the row is in: withheld in the main timeline on an event that relates
-    /// to another, offered on every row of a thread's view.
+    /// `ThreadReplyRule` in the main timeline, withheld on an event that relates to another, and is absent from every row
+    /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5).
     package static func available(
         for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, thread: ThreadSelection = .main
     ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
-            guard action != .replyInThread || threadReply(on: item, in: thread) != .withheld else {
+            guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
                 return false
             }
             let account =

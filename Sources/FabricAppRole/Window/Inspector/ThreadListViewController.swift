@@ -116,7 +116,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             case .shown(let content):
                 TimelineText.summary(
                     of: content, context: TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale))
-            case .notShown: AppCopy.threadRootHidden
+            case .notShown, .blocked: AppCopy.threadRootHidden
             case .missing(.fetching): AppCopy.threadRootLoading
             case .missing(.notFound): AppCopy.threadRootNotFound
             case .missing(.forbidden): AppCopy.threadRootForbidden

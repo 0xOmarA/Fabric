@@ -16,6 +16,8 @@ struct ThreadRepliersTests {
     nonisolated static let room = try! RoomId("!repliers:example.org")
     /// A fourth member.
     nonisolated static let carol = try! UserId("@carol:example.org")
+    /// Another room, where a stale relation row names the root.
+    nonisolated static let elsewhere = try! RoomId("!elsewhere:example.org")
 
     /// Four people reply, alice twice (first and last): the root's row names alice, the account and carol, latest first,
     /// bob (the earliest) dropped by the limit, and alice's last reply's day and time (UTC) as the latest reply.
@@ -45,8 +47,64 @@ struct ThreadRepliersTests {
         await store.release()
     }
 
-    /// A reply of `sender` in the root's thread.
-    nonisolated static func reply(_ id: String, from sender: UserId, at timestamp: Int64) -> TestMessage {
+    /// Bob and carol reply, carol last; the account blocked carol: the bar names bob alone and bob's reply's time, as the
+    /// count leaves carol's reply out.
+    @Test func blockedRepliersAreLeftOut() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Repliers", members: [PresentationStore.alice, PresentationStore.bob, Self.carol])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "root", at: 1_700_000_000_000),
+            Self.reply("$r1", from: PresentationStore.bob, at: 1_700_000_060_000),
+            Self.reply("$r2", from: Self.carol, at: 1_700_000_120_000),
+        ])
+        try await store.ignore([Self.carol])
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+
+        // Act
+        await frames.run { model.statistics.applications == 1 }
+        let replies = Self.replies(of: "$root", in: model)
+
+        // Assert
+        #expect(replies?.repliers.map(\.user) == [PresentationStore.bob])
+        #expect(replies?.time == "10:14\u{202F}PM")
+        await store.release()
+    }
+
+    /// A relation row of another room that names the root and still says valid (that room is not recomputed yet) is no
+    /// reply of the root's thread: the bar names bob alone and bob's reply's time, not carol's later stale one.
+    @Test func staleReplyRowOfAnotherRoomIsLeftOut() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Repliers", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.join(Self.elsewhere, name: "Elsewhere", members: [Self.carol])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "root", at: 1_700_000_000_000),
+            Self.reply("$r1", from: PresentationStore.bob, at: 1_700_000_060_000),
+        ])
+        try await store.sync([Self.reply("$stale", from: Self.carol, at: 1_700_000_120_000, in: Self.elsewhere)])
+        try await store.write { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(try EventId("$stale")) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the stale reply is not interned"))
+            }
+            try txn.execute(StaleRelationWrite.revalidate, reference.nid, effect: .bookkeeping)
+        }
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+
+        // Act
+        await frames.run { model.statistics.applications == 1 }
+        let replies = Self.replies(of: "$root", in: model)
+
+        // Assert
+        #expect(replies?.repliers.map(\.user) == [PresentationStore.bob])
+        #expect(replies?.time == "10:14\u{202F}PM")
+        await store.release()
+    }
+
+    /// A reply of `sender` in the root's thread, stored in `room`.
+    nonisolated static func reply(_ id: String, from sender: UserId, at timestamp: Int64, in room: RoomId = room) -> TestMessage {
         TestMessage(
             id, in: room, from: sender, content: #"{"msgtype":"m.text","body":"reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}"#,
             at: timestamp)
@@ -61,4 +119,18 @@ struct ThreadRepliersTests {
             return message.header.replies
         }.first
     }
+}
+
+/// Marks a relation row valid, as a room whose recomputation has not run yet still holds it.
+private enum StaleRelationWrite: StoreStatement {
+    /// The update.
+    case revalidate
+
+    /// The relating event.
+    typealias Bindings = EventNid
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

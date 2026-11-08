@@ -54,6 +54,8 @@ nonisolated struct EventClassifier {
             }
         case .missing(let missing):
             .missing(missing)
+        case .blocked:
+            .blocked
         }
     }
 

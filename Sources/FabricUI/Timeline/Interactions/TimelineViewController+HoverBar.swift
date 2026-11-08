@@ -129,6 +129,25 @@ extension TimelineViewController {
         }
     }
 
+    /// The message menu (C65) of the shown row `id`, built from its item, so it exists whether or not the row is
+    /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
+    /// replies); nil when the row is not shown or offers nothing.
+    package func messageMenu(of id: TimelineRowID) -> NSMenu? {
+        guard let item = displayed.first(where: { $0.id == id }) else {
+            return nil
+        }
+        let actions = TimelineRowAction.available(for: item, capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
+        return MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item) }
+    }
+
+    /// An item of a menu `messageMenu(of:)` built was chosen.
+    @objc func itemMenuAction(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? ItemMenuChoice else {
+            return
+        }
+        perform(choice.action, on: choice.item)
+    }
+
     /// Hands a row's interaction to the app with this timeline; Show Original first scrolls to the original when this
     /// timeline shows it.
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {
@@ -141,5 +160,19 @@ extension TimelineViewController {
             return
         }
         environment.actions.interact(interaction, on: item, in: model.key, anchor: anchor)
+    }
+}
+
+/// A message menu item's action and the item it acts on.
+private final class ItemMenuChoice: NSObject {
+    /// The action.
+    let action: TimelineRowAction
+    /// The item.
+    let item: TimelineItem
+
+    /// A choice of `action` on `item`.
+    init(action: TimelineRowAction, item: TimelineItem) {
+        self.action = action
+        self.item = item
     }
 }

@@ -1320,6 +1320,12 @@
 /* A reply quote whose original Fabric has no words for (DESIGN.md C52). */
 "actionsQuoteMessage" = "Message";
 
+/* A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52). */
+"actionsQuoteBlocked" = "Message from someone you blocked";
+
+/* The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52). */
+"actionsShowOriginal" = "Show Original";
+
 /* A reply quote whose original came from a device its owner has not verified (DESIGN.md C52). */
 /* @args name:user */
 "actionsQuoteUnverified" = "Sent from a device %1$@ hasn't verified";

@@ -361,6 +361,9 @@ nonisolated package indirect enum ReferencedEvent: Sendable, Equatable {
     case notShown
     /// Not stored: a placeholder saying where the fetch by ID stands.
     case missing(MissingEvent)
+    /// From a sender the account blocked (DC 9.9): the timeline hides its row, so nothing of it shows, not even its
+    /// sender's name, and nothing leads to it.
+    case blocked
 }
 
 /// Where the fetch by ID of an event the store lacks stands (DC 8.8, `event_fetch`).

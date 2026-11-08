@@ -181,13 +181,12 @@ package final class MainWindowController: NSWindowController {
         pane = RoomPaneController(timeline: timeline)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
-        threadCard = ThreadCardController { threadActions in
+        threadCard = ThreadCardController { threadActions, threadTyping in
             TimelineViewController(
                 environment: TimelineEnvironment(
                     scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
                     announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
-                    actions: threadActions, media: nil, locale: parts.locale,
-                    typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
+                    actions: threadActions, media: nil, locale: parts.locale, typing: threadTyping, census: census))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
@@ -319,7 +318,7 @@ package final class MainWindowController: NSWindowController {
         inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
         showRail(of: session)
-        inspector.clear()
+        clearInspector()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
@@ -336,7 +335,7 @@ package final class MainWindowController: NSWindowController {
         session = nil
         shell.rail.showSpaces(nil)
         settings?.show(account: nil)
-        inspector.clear()
+        clearInspector()
         sidebar.showStatus(text)
         pane.showStatus(text)
         followShownConversation()

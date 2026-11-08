@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "37b7aee2613756214a8f66076285b02168be1bb7e24dede994fca25299140996"
+    package static let baseDigest = "c80a2115231c70314b2fb7106f28a22cb55f106aceb610552ac14ede63b82d11"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1213,6 +1213,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A reply quote whose original Fabric has no words for (DESIGN.md C52).
     case actionsQuoteMessage
+
+    /// A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52).
+    case actionsQuoteBlocked
+
+    /// The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52).
+    case actionsShowOriginal
 
     /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
     case actionsQuoteUnverified
@@ -3157,6 +3163,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsQuoteMessage:
             L10nTemplate(segments: [
                 .literal("Message"),
+            ])
+        case .actionsQuoteBlocked:
+            L10nTemplate(segments: [
+                .literal("Message from someone you blocked"),
+            ])
+        case .actionsShowOriginal:
+            L10nTemplate(segments: [
+                .literal("Show Original"),
             ])
         case .actionsQuoteUnverified:
             L10nTemplate(segments: [
@@ -6771,6 +6785,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsQuoteMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsQuoteMessage, arguments: [])
+    }
+
+    /// A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteBlocked, arguments: [])
+    }
+
+    /// The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsShowOriginal(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsShowOriginal, arguments: [])
     }
 
     /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).

@@ -15,10 +15,24 @@ nonisolated package struct ReplyQuoteText: Sendable, Equatable {
     package let style: ReplyQuoteStyle
     /// The symbol before the line, for a state that has one.
     package let symbol: SymbolName?
+    /// Whether a click on the context or the quote, and VoiceOver's Show Original, lead to the original: never for a
+    /// reply to someone the account blocked (DESIGN.md 3.9).
+    package let opensOriginal: Bool
+
+    /// Words from their parts.
+    init(name: UserText?, line: String, style: ReplyQuoteStyle, symbol: SymbolName?, opensOriginal: Bool = true) {
+        self.name = name
+        self.line = line
+        self.style = style
+        self.symbol = symbol
+        self.opensOriginal = opensOriginal
+    }
 
     /// The words of `quote` in `context`.
     package static func of(_ quote: ReplyQuote, context: TimelineRowContext) -> ReplyQuoteText {
         switch quote.target {
+        case .blocked:
+            return ReplyQuoteText(name: nil, line: L10n.actionsQuoteBlocked(), style: .state, symbol: nil, opensOriginal: false)
         case .missing:
             return ReplyQuoteText(name: nil, line: L10n.actionsQuoteNotLoaded(), style: .state, symbol: nil)
         case .notShown:

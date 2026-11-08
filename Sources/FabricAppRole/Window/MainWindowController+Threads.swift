@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricSync
@@ -106,6 +106,14 @@ extension MainWindowController {
         threadCard.clear()
     }
 
+    /// Empties the right card's body. A thread shown there closes as its close button closes it: the card hides, its
+    /// header leaves the slot and its timeline and composer let go of the thread, so no dead header stays over an
+    /// empty body and no other account's thread stays alive.
+    func clearInspector() {
+        closeThread()
+        inspector.clear()
+    }
+
     /// Closes the thread card when the conversation shown is not the thread's room any more.
     func closeThreadOutsideShownRoom() {
         guard case .thread(let room, _) = inspector.content, session?.shownRoom != room else {
@@ -116,9 +124,18 @@ extension MainWindowController {
 
     /// ⋯ in the thread card's header: the root's message menu from the button.
     private func showThreadRootMenu(from anchor: NSView) {
-        guard let row = threadCard.timeline.table.rowView(atRow: 0, makeIfNecessary: false) as? TimelineRowView, let menu = row.messageMenu() else {
+        guard let menu = threadRootMenu() else {
             return
         }
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
+    }
+
+    /// The message menu of the open thread's root, built from the root's item whether or not its row is scrolled into
+    /// the card; nil while no thread is open.
+    package func threadRootMenu() -> NSMenu? {
+        guard case .thread(_, let root) = inspector.content else {
+            return nil
+        }
+        return threadCard.timeline.messageMenu(of: .item(.event(root)))
     }
 }

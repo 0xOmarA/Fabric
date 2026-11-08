@@ -42,8 +42,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let hoverBar = TimelineHoverBar()
     /// The row the hover bar shows over, which survives a reload of the rows.
     var hoveredItem: TimelineRowID?
-    /// The root a thread card shows first while the thread's own order does not hold it yet (DESIGN.md 3.9: "the root
-    /// when held"); nil in the conversation card.
+    /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
+    /// (DESIGN.md 3.9: "the root when held"); nil in the conversation card.
     package var threadRoot: TimelineItem? {
         didSet { requestFrame() }
     }
@@ -261,7 +261,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
-            return ThreadCardRows.rows(model.rows, root: threadRoot)
+            let root: TimelineItem? =
+                switch model.thread {
+                case .thread: ThreadCardRows.root(model.threadRoot, opening: threadRoot)
+                case .main: nil
+                }
+            return ThreadCardRows.rows(model.rows, root: root)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()

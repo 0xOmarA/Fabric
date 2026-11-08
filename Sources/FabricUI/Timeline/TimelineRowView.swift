@@ -4,6 +4,7 @@ internal import FabricMedia
 internal import FabricStore
 internal import FabricSync
 package import FabricTextLayout
+internal import FabricStrings
 
 /// One timeline row (ES 1.8.5, 1.8.9): a reusable, layer-backed, manually framed view that only assigns values
 /// computed before it was configured.
@@ -302,17 +303,25 @@ package final class TimelineRowView: NSTableRowView {
         return TimelineRowDescription(item: configuration.item, context: configuration.context).label
     }
 
-    /// The row's actions as custom actions.
+    /// The row's actions as custom actions, and Show Original on a rich reply whose original it leads to (DESIGN.md 3.9).
     package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         guard let configuration else {
             return nil
         }
-        return TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
+        var actions = TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
             NSAccessibilityCustomAction(name: action.title) { [weak self] in
                 self?.perform(action)
                 return true
             }
         }
+        if openableQuote != nil {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.actionsShowOriginal()) { [weak self] in
+                    self?.showOriginal()
+                    return true
+                })
+        }
+        return actions
     }
 
     /// The row's links and pills, and the gap button.

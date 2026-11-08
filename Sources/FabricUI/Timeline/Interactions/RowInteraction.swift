@@ -44,7 +44,8 @@ nonisolated package enum HoverBarCells {
         let sent: Bool =
             if case .item(.event) = item.id { true } else { false }
         let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
-        if gating.adding != .denied, sent {
+        let actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
+        if actions.contains(.react), gating.adding != .denied, sent {
             let leftOut = Set(reactions.filter { reaction in
                 if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
             }.map(\.key))
@@ -59,7 +60,6 @@ nonisolated package enum HoverBarCells {
                 disabled.insert(.addReaction)
             }
         }
-        let actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
         let sending = sendPermission(context)
         if actions.contains(.reply), sending != .denied {
             cells.append(.reply)

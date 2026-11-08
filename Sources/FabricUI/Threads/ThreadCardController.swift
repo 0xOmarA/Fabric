@@ -15,7 +15,7 @@ internal import FabricStrings
 /// interaction goes to the window's handler (`fallback`), which treats them as it treats the conversation's.
 ///
 /// ```swift
-/// let card = ThreadCardController(makeTimeline: { actions in TimelineViewController(environment: environment(actions)) })
+/// let card = ThreadCardController(makeTimeline: { actions, typing in TimelineViewController(environment: environment(actions, typing)) })
 /// card.show(ThreadCardContent(room: room, root: root, roomName: name, kind: .channel), model: model, history: pagination, composer: composer)
 /// ```
 package final class ThreadCardController: NSViewController {
@@ -55,11 +55,14 @@ package final class ThreadCardController: NSViewController {
     /// The composer area's height: the 48 pt box and its margins.
     package static let composerHeight: CGFloat = 72
 
-    /// A card whose timeline `makeTimeline` builds over the action handler it is given.
-    package init(makeTimeline: (any TimelineActionHandling) -> TimelineViewController) {
+    /// A card whose timeline `makeTimeline` builds over the action handler and the typing handler it is given: keys
+    /// typed while the card's timeline has focus go to the card's composer, never the conversation's.
+    package init(makeTimeline: (_ actions: any TimelineActionHandling, _ typing: @escaping (NSEvent) -> TypingDisposition) -> TimelineViewController) {
         let relay = ThreadActionRelay()
         self.relay = relay
-        timeline = makeTimeline(relay)
+        timeline = makeTimeline(relay) { [weak relay] event in
+            relay?.card?.forwardTyping(event) ?? .notHandled
+        }
         super.init(nibName: nil, bundle: nil)
         relay.card = self
     }
@@ -142,6 +145,16 @@ package final class ThreadCardController: NSViewController {
         textObservation = nil
         composer = nil
         content = nil
+    }
+
+    /// A key typed while the card's timeline has focus: a key that types text moves focus into the thread's composer
+    /// and lands there, as typing in the conversation's timeline lands in its composer.
+    package func forwardTyping(_ event: NSEvent) -> TypingDisposition {
+        guard TypingForward.isTyping(event), let composer, hostWindow?.makeFirstResponder(composer.textView) == true else {
+            return .notHandled
+        }
+        composer.textView.keyDown(with: event)
+        return .handled
     }
 
     /// Moves keyboard focus into the thread's composer.

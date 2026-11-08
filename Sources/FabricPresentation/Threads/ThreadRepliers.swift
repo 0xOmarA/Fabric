@@ -60,7 +60,9 @@ nonisolated enum ThreadRepliersRead {
     }
 }
 
-/// A root's repliers, each with the time of their latest reply, the latest first.
+/// A root's repliers, each with the time of their latest reply, the latest first: the replies the count folds, valid and
+/// in the root's home (a relation row of another room can still say valid until that room is recomputed, as
+/// `ShownThreadReplyQuery` says), from senders the account has not blocked.
 nonisolated enum ThreadRepliersQuery: StoreQuery {
     /// The repliers of one root.
     case ofRoot
@@ -78,6 +80,9 @@ nonisolated enum ThreadRepliersQuery: StoreQuery {
         JOIN event AS e ON e.event_nid = r.relating_nid
         JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
         WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
+          AND r.room_nid = (
+            SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
+            WHERE hf.event_nid = ?1)
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         GROUP BY r.sender_nid
         ORDER BY latest_commit DESC, latest_ts DESC
