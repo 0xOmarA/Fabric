@@ -177,6 +177,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerGlyphIdle
     /// 2.6.10; used by C55: the message box's placeholder (Slack's)
     case composerPlaceholder
+    /// 2.6.10; used by C55: the message box's 1 pt edge while its field has the keyboard focus (Slack's)
+    case composerEdgeFocused
+    /// 2.6.10; used by C55: the text typed in the message box, Slack's message text
+    case composerText
     /// 2.6.10; used by 3.25 video area, the margins of a shared screen, the audio window
     case callStage
     /// 2.6.10; used by 3.25 call controls that are on: microphone, camera, screen share
@@ -278,7 +282,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0x9A9B9E), .hex(0x3F3F3F), .hex(0xC4C5C7))
         case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x545558), .hex(0x8A898B), .hex(0x8A8B8E))
-        case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x7D7E81), .hex(0x454447), .hex(0xABABAD))
+        case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))
+        case .composerEdgeFocused: ColourDefinition(.hex(0x1D1C1D, alpha: 0.32), .hex(0xE8E8E8, alpha: 0.38), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
+        case .composerText: ColourDefinition(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .callStage: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21))
         case .callControlOn: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .callControlOnGlyph: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x000000), .hex(0x000000))
