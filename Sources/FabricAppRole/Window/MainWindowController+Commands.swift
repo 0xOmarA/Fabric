@@ -367,30 +367,13 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Edit › Search All Rooms: the search pane in the inspector, focus in its field.
+    /// Search All Rooms: the toolbar's field takes focus, unscoped, showing its recents (3.6.1).
     private func showSearch() {
-        guard let session else {
+        guard session != nil else {
             return
         }
-        if case .search = inspector.content, let pane = inspector.shown as? SearchPaneController {
-            split.showRightCard(true)
-            pane.focusField(in: window)
-            return
-        }
-        let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
-            self?.navigate(to: destination)
-        }
-        let readers = session.surface.readers
-        let server: SearchServerSide =
-            switch session.capabilities.availability(of: .serverSearch) {
-            case .offered:
-                .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
-            case .needsFullAccount, .notOfferedByServer: .localOnly
-            }
-        let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
-        let pane = SearchPaneController(model: model, results: results)
-        inspect(.search, controller: pane)
-        pane.focusField(in: window)
+        searchField.choose(.everywhere, name: nil)
+        focus.focus(.searchField)
     }
 
     // MARK: Forms

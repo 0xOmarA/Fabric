@@ -43,6 +43,10 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     package var scopeChanged: (SearchScopeChoice) -> Void = { _ in }
     /// Called when a space result is chosen (3.6.5: search closes and the space's rail tile is chosen).
     package var spaceChosen: (RoomId) -> Void = { _ in }
+    /// Return or a double-click on a result: it becomes the window's conversation and search closes.
+    package var committed: (Destination) -> Void = { _ in }
+    /// Escape in the list.
+    package var escaped: () -> Void = {}
     /// The header.
     package let header = SearchResultsHeaderView()
     /// The scroll view of the list.
@@ -80,13 +84,17 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// The matching conversations of the query, once read.
     private var conversations: (query: String, value: [SearchConversation])?
     /// The off-main reads.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// Whether a frame is asked for.
     private var frameRequest = ControllerFrameRequest.idle
 
     /// Results of `account`'s searches, applied at `scheduler`'s frames, described by `describer` and opened through
     /// `open`.
-    package init(account: AccountKey, scheduler: any FrameScheduling, describer: (any SearchResultsDescribing)? = nil, open: @escaping (Destination) -> Void) {
+    package init(
+        account: AccountKey, scheduler: any FrameScheduling, describer: (any SearchResultsDescribing)? = nil, census: ResourceCensus = .standalone(),
+        open: @escaping (Destination) -> Void
+    ) {
+        tasks = ModelTasks(census: census)
         self.account = account
         self.scheduler = scheduler
         self.describer = describer
@@ -390,13 +398,28 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         search(query, scope: choice)
     }
 
-    /// A double-click or Return opens the chosen result as the window's conversation.
+    /// A double-click or Return makes the chosen result the window's conversation at that event.
     @objc private func openChosen(_ sender: Any?) {
         let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
         guard items.indices.contains(row) else {
             return
         }
-        open(item: items[row])
+        switch items[row] {
+        case .message(let card): committed(.event(account, card.hit.room, card.hit.event, .main))
+        case .document(let file): committed(.event(account, file.room, file.event, .main))
+        case .conversation(let conversation): committed(.room(account, .room(conversation.room), via: []))
+        default: break
+        }
+    }
+
+    /// Return in the list commits the chosen result.
+    override package func insertNewline(_ sender: Any?) {
+        openChosen(sender)
+    }
+
+    /// Escape in the list closes search.
+    override package func cancelOperation(_ sender: Any?) {
+        escaped()
     }
 
     /// Opens `item` beside the card.
@@ -593,10 +616,12 @@ nonisolated package enum CoverageLabel: Sendable, Equatable {
 
 /// The identifiers the search surfaces name their views with, which the design harness reads as regions and parts.
 nonisolated package enum SearchIdentifier {
+    /// The results card's surface.
+    package static let resultsCardSurface = NSUserInterfaceItemIdentifier("fabric.design.card fabric.part.search-results")
     /// The results card's content.
-    package static let resultsCard = NSUserInterfaceItemIdentifier("fabric.design.card fabric.part.search-results")
+    package static let resultsCard = NSUserInterfaceItemIdentifier("fabric.part.search-results-list")
     /// The results card's header.
     package static let resultsHeader = NSUserInterfaceItemIdentifier("fabric.design.side-card-header fabric.part.search-header")
     /// The suggestions panel's content.
-    package static let suggestions = NSUserInterfaceItemIdentifier("fabric.design.card fabric.part.search-suggestions")
+    package static let suggestions = NSUserInterfaceItemIdentifier("fabric.part.search-suggestions")
 }

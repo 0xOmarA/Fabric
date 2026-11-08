@@ -64,6 +64,12 @@ package final class MainWindowController: NSWindowController {
     package let header = ConversationHeaderView()
     /// The toolbar of 3.3.2.
     package let toolbar = MainToolbar()
+    /// The toolbar's search field, its scope and its suggestions panel (3.6.1, 3.6.2).
+    package let searchField: SearchFieldController
+    /// The shown account's search: the model and the results card (3.6.3).
+    package internal(set) var search: WindowSearch?
+    /// Search's menu responder (Find in Conversation).
+    private var searchMenu: SearchMenuResponder?
     /// Hands the menu bar's actions to their registered responders (the window's delegate).
     package let router = FabricMenuRouter()
     /// The menu bar, whose Conversation and Help menus ask this window what to show.
@@ -178,6 +184,7 @@ package final class MainWindowController: NSWindowController {
         conversationCard = ConversationCardController(pane: pane)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: inspector, options: .shared)
         lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
+        searchField = SearchFieldController(field: toolbar.search.searchField, census: census)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -196,6 +203,12 @@ package final class MainWindowController: NSWindowController {
         }
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        searchField.attach(to: window, host: shell.field)
+        let find = SearchMenuResponder(canFind: { [weak self] in self?.session?.shownRoom != nil }) { [weak self] in
+            self?.findInConversation()
+        }
+        searchMenu = find
+        router.register(find, for: [.findInConversation])
         toolbar.onCall = { [weak self] in
             self?.perform(.showCallWindow)
         }
@@ -293,6 +306,7 @@ package final class MainWindowController: NSWindowController {
         inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
         showRail(of: session)
+        configureSearch(for: session)
         inspector.clear()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)

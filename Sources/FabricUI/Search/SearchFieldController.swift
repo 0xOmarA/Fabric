@@ -1,0 +1,351 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+
+/// The toolbar's search field ([C63], DESIGN.md 3.6.1, 3.6.2): its placeholder naming the account, its scope (Find in
+/// Conversation), the label at its trailing side saying what is searched, and the suggestions panel under it.
+///
+/// Focus shows the recents; each keystroke recomputes the typed rows off the main actor, the newest text's answer alone
+/// applying; ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)`, so the field keeps focus.
+/// Return on the query row submits the search; on a conversation it opens it and clears the field; Escape clears the
+/// field and closes the panel and the results.
+///
+/// ```swift
+/// let search = SearchFieldController(field: toolbar.search.searchField)
+/// search.attach(to: window, host: window.contentView!)
+/// search.onSubmit = { text, scope in results.search(text, scope: scope) }
+/// ```
+package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
+    /// The field.
+    package let field: NSSearchField
+    /// The suggestions panel.
+    package let suggestions = SearchSuggestionsView()
+    /// The label at the field's trailing side while it holds text.
+    package let scopeLabel = NSTextField(labelWithString: "")
+    /// Where the field searches.
+    package private(set) var scope = SearchScopeChoice.everywhere
+    /// The scoped conversation's name, while scoped.
+    package private(set) var scopeName: String?
+    /// The placeholder of an unscoped field: "Search all of example.org".
+    package private(set) var basePlaceholder = ""
+    /// The server the account is on, which the trailing label names while unscoped.
+    package private(set) var serverName = ""
+    /// Where the typed rows' conversations come from.
+    package var describer: (any SearchResultsDescribing)?
+    /// The account's most recently opened conversations, newest first.
+    package var recents: () -> [RoomId] = { [] }
+    /// Whether "Message @user:server" is offered for a user (a guest with no direct conversation with them is not).
+    package var canMessage: (UserId) -> Bool = { _ in true }
+    /// Return on the query row: search `text` in the scope.
+    package var onSubmit: (String, SearchScopeChoice) -> Void = { _, _ in }
+    /// A conversation suggestion was chosen.
+    package var onOpenConversation: (RoomId) -> Void = { _ in }
+    /// "Open #room:server" was chosen.
+    package var onOpenAddress: (RoomAlias) -> Void = { _ in }
+    /// "Message @user:server" was chosen.
+    package var onMessage: (UserId) -> Void = { _ in }
+    /// Escape: the field is cleared; the results close.
+    package var onEscape: () -> Void = {}
+    /// The texts the typed rows were asked for, in order (tests read that each keystroke asked).
+    package private(set) var matchRequests: [String] = []
+    /// What the panel shows.
+    package var content: SearchSuggestionsContent {
+        suggestions.content
+    }
+    /// Whether the field has focus.
+    package private(set) var focused = false
+    /// The view the panel sits in.
+    private weak var host: NSView?
+    /// The window the field is in.
+    private weak var window: NSWindow?
+    /// Follows the window's first responder.
+    private var responderObservation: NSKeyValueObservation?
+    /// The newest text's matches.
+    private var matches: (text: String, value: [SearchConversation]) = ("", [])
+    /// The recents' conversations, once read.
+    private var recentConversations: [SearchConversation] = []
+    /// Whether the field held text at the last change.
+    private var hadText = false
+    /// The off-main reads.
+    private let tasks: ModelTasks
+
+    /// A controller of `field`.
+    package init(field: NSSearchField, census: ResourceCensus = .standalone()) {
+        self.field = field
+        tasks = ModelTasks(census: census)
+        super.init()
+        field.delegate = self
+        scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        scopeLabel.textColor = FabricColor.color(.glassSecondary)
+        scopeLabel.alignment = .right
+        scopeLabel.isHidden = true
+        scopeLabel.setAccessibilityElement(false)
+        field.addSubview(scopeLabel)
+        suggestions.clicked = { [weak self] index in
+            self?.act(on: index)
+        }
+    }
+
+    /// Places the panel over `host` and follows `window`'s focus: the field's focus shows the recents, its loss closes
+    /// the panel and keeps the text.
+    package func attach(to window: NSWindow, host: NSView) {
+        self.host = host
+        self.window = window
+        responderObservation = window.observe(\.firstResponder, options: [.new]) { [weak self] window, _ in
+            MainActor.assumeIsolated {
+                self?.firstResponderChanged(window.firstResponder)
+            }
+        }
+    }
+
+    /// Names the account in the placeholder: "Search all of example.org", or the full user ID when two signed-in
+    /// accounts share the server.
+    package func name(server: String, user: String?) {
+        serverName = server
+        basePlaceholder = user.map { L10n.toolbarSearchPlaceholderUser(user: $0) } ?? L10n.toolbarSearchPlaceholder(server: server)
+        applyPlaceholder()
+    }
+
+    /// Find in Conversation: scopes the field to `room`, named `name` as the composer's placeholder writes it, and
+    /// focuses it.
+    package func scope(to room: RoomId, name: String) {
+        scope = .conversation(room)
+        scopeName = name
+        applyPlaceholder()
+        window?.makeFirstResponder(field)
+        refresh()
+    }
+
+    /// The results card's scope control chose `choice`.
+    package func choose(_ choice: SearchScopeChoice, name: String?) {
+        scope = choice
+        scopeName = choice == .everywhere ? nil : name
+        applyPlaceholder()
+        applyScopeLabel()
+    }
+
+    /// Clears the field, ends the scope and closes the panel.
+    package func clear() {
+        field.stringValue = ""
+        hadText = false
+        scope = .everywhere
+        scopeName = nil
+        applyPlaceholder()
+        applyScopeLabel()
+        hidePanel()
+    }
+
+    /// Shows the panel for the field's text and focus.
+    package func refresh() {
+        let text = field.stringValue
+        applyScopeLabel()
+        guard focused else {
+            hidePanel()
+            return
+        }
+        let matched = matches.text == text ? matches.value : []
+        let content = SearchSuggestionRules.content(
+            text: text, scoped: scope != .everywhere, recents: recentConversations, photos: [], photosExpanded: false, matches: matched,
+            canMessage: canMessage)
+        show(content)
+    }
+
+    // MARK: NSSearchFieldDelegate
+
+    /// The text changed: the first row is selected, the typed rows are asked for again, and clearing the text ends the
+    /// scope.
+    package func controlTextDidChange(_ obj: Notification) {
+        let text = field.stringValue
+        focused = true
+        if text.isEmpty, hadText, scope != .everywhere {
+            scope = .everywhere
+            scopeName = nil
+            applyPlaceholder()
+        }
+        hadText = !text.isEmpty
+        askForMatches(text)
+        refresh()
+    }
+
+    /// ↑ and ↓ move the selection, Return acts on it, Escape clears the field and closes the panel and the results.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(NSResponder.moveDown(_:)):
+            move(by: 1)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            move(by: -1)
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            act(on: suggestions.selection)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            escape()
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Escape: clears the field and closes the panel and the results.
+    package func escape() {
+        clear()
+        onEscape()
+    }
+
+    /// Moves the selection by `step`, within the selectable rows.
+    package func move(by step: Int) {
+        let count = suggestions.content.selectableCount
+        guard count > 0 else {
+            return
+        }
+        suggestions.select(min(max(suggestions.selection + step, 0), count - 1))
+    }
+
+    /// Acts on the selectable row at `index`.
+    package func act(on index: Int) {
+        switch suggestions.content {
+        case .hidden:
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty {
+                submit(text)
+            }
+        case .recents(let recents, _, _):
+            guard recents.indices.contains(index) else {
+                return
+            }
+            let room = recents[index].room
+            clear()
+            onOpenConversation(room)
+        case .typing(let rows):
+            guard rows.indices.contains(index) else {
+                return
+            }
+            switch rows[index] {
+            case .query(let text):
+                submit(text)
+            case .conversation(let conversation):
+                clear()
+                onOpenConversation(conversation.room)
+            case .openAddress(let alias):
+                clear()
+                onOpenAddress(alias)
+            case .messagePerson(let user):
+                clear()
+                onMessage(user)
+            }
+        }
+    }
+
+    /// Submits `text`: the panel closes and the field keeps the text.
+    private func submit(_ text: String) {
+        hidePanel()
+        onSubmit(text, scope)
+    }
+
+    /// Asks for the conversations matching `text`; only the newest text's answer applies.
+    private func askForMatches(_ text: String) {
+        guard let describer, !text.isEmpty, scope == .everywhere else {
+            return
+        }
+        matchRequests.append(text)
+        tasks.spawn { [weak self] in
+            let found = await describer.conversations(matching: text)
+            self?.matched(found, for: text)
+        }
+    }
+
+    /// Takes the conversations matching `text`.
+    private func matched(_ found: [SearchConversation], for text: String) {
+        guard text == field.stringValue else {
+            return
+        }
+        matches = (text, found)
+        refresh()
+    }
+
+    /// The first responder changed: the field's focus shows the recents; any other responder closes the panel.
+    private func firstResponderChanged(_ responder: NSResponder?) {
+        let editing = (responder as? NSTextView).map { $0.delegate === field } ?? false
+        let now = responder === field || editing
+        guard now != focused else {
+            return
+        }
+        focused = now
+        if now {
+            readRecents()
+        }
+        refresh()
+    }
+
+    /// Reads the recents' conversations.
+    private func readRecents() {
+        guard let describer else {
+            return
+        }
+        let rooms = Array(recents().prefix(SearchSuggestionRules.recentLimit))
+        tasks.spawn { [weak self] in
+            let found = await describer.conversations(of: rooms)
+            self?.recentsRead(found.filter { $0.membership != .other })
+        }
+    }
+
+    /// Takes the recents.
+    private func recentsRead(_ found: [SearchConversation]) {
+        recentConversations = found
+        refresh()
+    }
+
+    /// Shows `content` under the field.
+    private func show(_ content: SearchSuggestionsContent) {
+        let selection = content == suggestions.content ? suggestions.selection : 0
+        suggestions.show(content, selection: min(selection, max(content.selectableCount - 1, 0)))
+        guard !suggestions.isHidden, let host else {
+            return
+        }
+        if host.subviews.last !== suggestions {
+            host.addSubview(suggestions, positioned: .above, relativeTo: nil)
+        }
+        suggestions.frame = Self.frame(of: field.convert(field.bounds, to: host), height: suggestions.contentHeight, in: host)
+        suggestions.layoutSubtreeIfNeeded()
+    }
+
+    /// Hides the panel.
+    private func hidePanel() {
+        suggestions.show(.hidden, selection: 0)
+    }
+
+    /// The panel's frame in `host` for a field at `field`: its leading edge on the field's, 6 pt below it, as wide as the
+    /// field but at least 560 pt, kept 8 pt inside the host.
+    package static func frame(of field: CGRect, height: CGFloat, in host: NSView) -> CGRect {
+        let width = min(max(field.width, SearchSuggestionsView.minimumWidth), max(host.bounds.width - 16, 0))
+        let x = min(max(field.minX, 8), max(host.bounds.width - 8 - width, 8))
+        let y = host.isFlipped ? field.maxY + SearchSuggestionsView.gap : field.minY - SearchSuggestionsView.gap - height
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// The placeholder: the account's, or "Search in #name" while scoped.
+    private func applyPlaceholder() {
+        if let scopeName {
+            field.placeholderString = L10n.searchScopedPlaceholder(conversation: UserText(scopeName))
+        } else {
+            field.placeholderString = basePlaceholder
+        }
+    }
+
+    /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
+    /// one conversation.
+    private func applyScopeLabel() {
+        let text = field.stringValue
+        scopeLabel.isHidden = text.isEmpty
+        guard !text.isEmpty else {
+            return
+        }
+        scopeLabel.stringValue = scopeName.map { L10n.searchScopedLabel(conversation: UserText($0)) } ?? serverName
+        scopeLabel.sizeToFit()
+        let width = min(scopeLabel.frame.width, field.bounds.width / 2)
+        scopeLabel.frame = CGRect(
+            x: field.bounds.width - 26 - width, y: (field.bounds.height - scopeLabel.frame.height) / 2, width: width, height: scopeLabel.frame.height)
+    }
+}
