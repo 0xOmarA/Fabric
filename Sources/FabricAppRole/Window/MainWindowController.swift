@@ -93,6 +93,10 @@ package final class MainWindowController: NSWindowController {
     var peerPresenceWatch: PeerPresenceWatch?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
+    /// The page of a store that cannot open, while it is up ([S31]).
+    package private(set) var storePage: FullPageStateView?
+    /// Whether the store page collapsed the list pane, which showing an account expands again.
+    private var storePageCollapsedTheList = false
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -322,6 +326,7 @@ package final class MainWindowController: NSWindowController {
     /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
     package func show(session: AccountSession, restoring: Bool = true) {
         self.session = session
+        dismissStorePage()
         toolbar.scopeSearch(.account)
         if case .hidden = toolbar.state {
             toolbar.apply(.shown(call: .none))
@@ -367,10 +372,43 @@ package final class MainWindowController: NSWindowController {
         followShownConversation()
     }
 
-    /// Shows the full-window state of a store that cannot open ([S31]): the toolbar is hidden.
+    /// Shows the full-window state of a store that cannot open ([S31], DESIGN.md 3.3.5): one card from the rail to the
+    /// trailing gutter holding the store page (its symbol, headline, `text` and Open Storage Settings…), the list pane
+    /// collapsed and the right card closed, the toolbar hidden, and only the account tile on the rail, so another account
+    /// can be chosen. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String) {
         showStatus(text)
         toolbar.apply(.hidden)
+        shell.rail.showsOnlyTheAccount = true
+        split.showRightCard(false)
+        if !split.listItem.isCollapsed {
+            split.listItem.isCollapsed = true
+            storePageCollapsedTheList = true
+        }
+        storePage?.removeFromSuperview()
+        let dark = window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let page = FullPageStateView.storeCannotOpen(
+            sentence: text,
+            actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
+            appearance: dark ? .dark : .light)
+        page.frame = pane.view.bounds
+        page.autoresizingMask = [.width, .height]
+        pane.view.addSubview(page)
+        storePage = page
+    }
+
+    /// Takes down the store page, if it is up.
+    private func dismissStorePage() {
+        guard let page = storePage else {
+            return
+        }
+        page.removeFromSuperview()
+        storePage = nil
+        shell.rail.showsOnlyTheAccount = false
+        if storePageCollapsedTheList {
+            split.listItem.isCollapsed = false
+            storePageCollapsedTheList = false
+        }
     }
 
     /// Shows `controller` (the sign-in form) in place of an account.
@@ -654,6 +692,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
+    /// The locked or active window states the shell showed, in order, each change once (CR-W14-25, [S20]).
+    package var lockStatesShown: [LockedAccountState] = []
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
     /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
     package var linkJoinAnswers: [LinkJoinAnswer] = []

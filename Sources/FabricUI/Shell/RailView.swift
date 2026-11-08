@@ -368,7 +368,7 @@ package final class RailView: NSView {
         let hairlineNumbers = MetricToken.railHairline.numbers
         let hairlineTop = hairlineNumbers[2] - FabricMetric[.toolbarBand]
         hairline.frame = CGRect(x: (bounds.width - hairlineNumbers[0]) / 2, y: hairlineTop, width: hairlineNumbers[0], height: hairlineNumbers[1])
-        hairline.isHidden = !hasSpaces
+        hairline.isHidden = !hasSpaces || showsOnlyTheAccount
         let createTop = bounds.height - FabricMetric[.railCreateFromBottom]
         createTile.frame = CGRect(x: x, y: createTop, width: tile, height: tile)
         let avatarTop = bounds.height - FabricMetric[.railAvatarFromBottom]
@@ -394,6 +394,18 @@ package final class RailView: NSView {
             for label in tabLabels {
                 label.textColor = FabricColor.color(.railLabel)
             }
+        }
+    }
+
+    /// While the window shows the page of a store that cannot open, the rail shows only the account tile, so another
+    /// account can be chosen ([S31], DESIGN.md 3.3.5).
+    package var showsOnlyTheAccount = false {
+        didSet {
+            for view in tabTiles + tabLabels + [createTile, profileTile, hairline, topFade, bottomFade] as [NSView] {
+                view.isHidden = showsOnlyTheAccount
+            }
+            spaceRegion?.isHidden = showsOnlyTheAccount
+            needsLayout = true
         }
     }
 
