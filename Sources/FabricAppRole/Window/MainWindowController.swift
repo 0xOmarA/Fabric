@@ -89,10 +89,26 @@ package final class MainWindowController: NSWindowController {
     private var fullScreenObservation: NotificationObservation?
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
+    /// Follows the shown one-to-one conversation's person's presence.
+    var peerPresenceWatch: PeerPresenceWatch?
+    /// The pictures the conversation header draws.
+    let headerImages = HeaderAvatarImages()
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
-    /// The rooms the window showed, for Go › Back and Forward.
-    package internal(set) var history = NavigationHistory()
+    /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
+    /// switching accounts adds no entry (3.3.2, 3.19).
+    package internal(set) var histories: [AccountKey: NavigationHistory] = [:]
+    /// The shown account's history.
+    package internal(set) var history: NavigationHistory {
+        get {
+            session.flatMap { histories[$0.surface.key] } ?? NavigationHistory()
+        }
+        set {
+            if let key = session?.surface.key {
+                histories[key] = newValue
+            }
+        }
+    }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
     /// The Help window, once opened.
@@ -295,13 +311,16 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.history.visit(entry) },
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
             inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
     }
 
-    /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
-    package func show(session: AccountSession) {
+    /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
+    /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
+    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
+    package func show(session: AccountSession, restoring: Bool = true) {
         self.session = session
+        toolbar.scopeSearch(.account)
         if case .hidden = toolbar.state {
             toolbar.apply(.shown(call: .none))
         }
@@ -324,7 +343,11 @@ package final class MainWindowController: NSWindowController {
         }
         pane.showBanner(session.banner)
         settings?.show(account: session.settings)
-        session.showNoRoom()
+        if restoring, let room = session.shownRoom {
+            session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
+        } else {
+            session.showNoRoom()
+        }
         presentVerifications(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
@@ -466,7 +489,7 @@ extension MainWindowController: DestinationNavigating {
                 self?.showLastState()
                 return
             }
-            self?.show(session: opened)
+            self?.show(session: opened, restoring: false)
             opened.show(room, anchor: anchor, thread: thread)
             self?.parts.recording.record(.navigated(record))
             then(opened)
@@ -620,6 +643,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var pinsRecorded = 0
     /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
     package var beeps = 0
+    /// Account switches the account tile's menu made (3.19).
+    package var accountSwitches = 0
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
     /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
     package var linkJoinAnswers: [LinkJoinAnswer] = []

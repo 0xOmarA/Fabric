@@ -746,6 +746,13 @@ FabricToolingTests.RunnerSuiteSelectionTests/designSuiteRunsTheDesignTargetAndLe
 FabricToolingTests.RunnerScratchPathTests/benchSuiteRunsTheWallClockSuitesFromATestableReleaseBuild | reversed-behaviour | a3beb564 | replaced-by FabricToolingTests.RunnerScratchPathTests/reportRunsTheReportSuitesFromATestableReleaseBuildThenTheBenchReport
 FabricSystemTests.RigTimeTests/aRequestLeavingThroughAnUntrackedWaitAfterASettleFailsTheRigAtOnce | reversed-behaviour | 9a0714d1 | replaced-by FabricSystemTests.RigTimeTests/aRequestHeldBetweenAMembersCoordinatorAndTheServerFailsTheRigsRest, FabricSystemTests.RigTimeTests/aRequestOnAMembersWireAfterASettleWithNoStimulusFailsTheRigAtOnce
 FabricSystemTests.RigTimeTests/aRequestAfterAServerStimulusIsNoViolation | reversed-behaviour | 9a0714d1 | replaced-by FabricSystemTests.RigTimeTests/aRequestOnAMembersWireAfterAServerStimulusIsNoViolation
+FabricIntegrationTests.HarnessSupportTests/eventuallyFindsReturnsTheValueOnceItAppears | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/eventuallyFailsWithTheNameOfTheConditionOnTimeout | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/withinDeadlineFailsAtTheDeadlineWhileItsBodyIgnoresCancellation | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/withinDeadlineEndsOnCancellationWhileItsBodyIgnoresIt | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/withinDeadlineReturnsTheValueOfABodyThatEnds | dead-support | 8f046f44 | retired
+FabricIntegrationTests.PacedFramesTests/cancelledDriveEndsAtOnce | dead-support | 8f046f44 | retired
+FabricIntegrationTests.PacedFramesTests/driveEndsAtItsDeadline | dead-support | 8f046f44 | retired
 FabricAppRoleTests.ExportLogsMenuTests/reportAProblemExportsAndUnofferedCommandsAreDisabled | reversed-behaviour | ec06aaa9 | pending W14.3 (admission of FabricAppRoleTests.ExportLogsMenuTests/reportAProblemExportsAndUnansweredItemsAreDisabled)
 FabricAppRoleTests.WindowCommandsTests/quickSwitcherOffersTheListedRoomsAndOpensTheChosenOne | reversed-behaviour | ec06aaa9 | retired
 FabricUITests.FocusCoordinatorTests/escapeInTheSwitcherReturnsFocusToTheComposer | reversed-behaviour | ec06aaa9 | retired
@@ -756,10 +763,3 @@ FabricUITests.MainMenuTests/textSystemShortcutsKeepTheirStandardActions | revers
 FabricUITests.SurfacePresentationTests/quickSwitcherShownOffscreenTakesFocusAndIsNeverOrdered | reversed-behaviour | ec06aaa9 | retired
 FabricUITests.SideListsTests/spacesRailShowsHomeAndTopLevelSpacesOnly | reversed-behaviour | ec06aaa9 | pending W14.3 (admission of FabricUITests.SideListsTests/spacesRegionShowsTopLevelSpacesAndTheChosenTileTogglesTheScope)
 FabricAppRoleTests.WindowCommandsTests/membersThreadsAndToggleDriveTheInspector | reversed-behaviour | 406030d9 | replaced-by FabricAppRoleTests.WindowCommandsTests/membersAndThreadsDriveTheInspector, FabricAppRoleTests.DetailsCompositionTests/detailsOpenInTheirFormPerKind
-FabricIntegrationTests.HarnessSupportTests/eventuallyFindsReturnsTheValueOnceItAppears | dead-support | 8f046f44 | retired
-FabricIntegrationTests.HarnessSupportTests/eventuallyFailsWithTheNameOfTheConditionOnTimeout | dead-support | 8f046f44 | retired
-FabricIntegrationTests.HarnessSupportTests/withinDeadlineFailsAtTheDeadlineWhileItsBodyIgnoresCancellation | dead-support | 8f046f44 | retired
-FabricIntegrationTests.HarnessSupportTests/withinDeadlineEndsOnCancellationWhileItsBodyIgnoresIt | dead-support | 8f046f44 | retired
-FabricIntegrationTests.HarnessSupportTests/withinDeadlineReturnsTheValueOfABodyThatEnds | dead-support | 8f046f44 | retired
-FabricIntegrationTests.PacedFramesTests/cancelledDriveEndsAtOnce | dead-support | 8f046f44 | retired
-FabricIntegrationTests.PacedFramesTests/driveEndsAtItsDeadline | dead-support | 8f046f44 | retired

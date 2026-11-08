@@ -73,8 +73,9 @@ package enum ConversationMenuReads {
     }
 
     /// What the conversation header shows of `room` (DESIGN.md C35): its topic, whether anyone may join it (the kind
-    /// glyph follows the join rule, never encryption, [D40]), its joined members and their count, and whether it is
-    /// encrypted.
+    /// glyph follows the join rule, never encryption, [D40]), its joined members and their count, the names and
+    /// pictures of the first joined members (the facepile's faces and a one-to-one conversation's person), how many ask
+    /// to join, and whether it is encrypted.
     ///
     /// The count is the server's `m.joined_member_count` while the member list is partial (lazily loaded members), and
     /// the members counted once the list is complete, so it is the room's whole count either way (3.7.2).
@@ -105,7 +106,25 @@ package enum ConversationMenuReads {
         case .unencrypted: encryption = .notEncrypted
         case .unknown: encryption = .settling
         }
-        return StoredHeaderFacts(topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption)
+        var profiles: [StoredHeaderMember] = []
+        for user in joined.prefix(StoredHeaderFacts.profiled) {
+            profiles.append(try profile(of: user, in: room, facts: facts, store: store))
+        }
+        let asked = set.members.count { $0.membership == .knock }
+        return StoredHeaderFacts(
+            topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption, profiles: profiles, asked: asked)
+    }
+
+    /// The display name and picture `user`'s current member event in `room` states.
+    private static func profile<Store: UnreadReading & ~Copyable>(of user: UserId, in room: RoomId, facts: RoomFacts, store: borrowing Store)
+        throws(StoreFailure) -> StoredHeaderMember
+    {
+        guard case .content(let content) = try facts.state(StateTypes.member, stateKey: user.rawValue, of: room, in: store) else {
+            return StoredHeaderMember(user: user, name: nil, avatar: nil)
+        }
+        let name = (try? content["displayname"]?.string()).flatMap { $0.isEmpty ? nil : $0 }
+        let avatar = (try? content["avatar_url"]?.string()).flatMap { try? MxcUri($0) }
+        return StoredHeaderMember(user: user, name: name, avatar: avatar)
     }
 
     /// The room's joined member count, counted without reading the member index's rows: the index's joined members, or
@@ -216,14 +235,49 @@ package struct StoredHeaderFacts: Sendable, Equatable {
     package let joinedCount: Int
     /// Whether the room is encrypted, as settled so far.
     package let encryption: StoredHeaderEncryption
+    /// The names and pictures of the first `profiled` joined members, in `joinedMembers`' order: enough for three faces
+    /// leaving the user out, and for a one-to-one conversation's person.
+    package let profiles: [StoredHeaderMember]
+    /// The members asking to join (`knock`).
+    package let asked: Int
+
+    /// How many joined members' profiles are read.
+    package static let profiled = 4
 
     /// Facts as read; the count is the members' unless given.
-    package init(topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption) {
+    package init(
+        topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption,
+        profiles: [StoredHeaderMember] = [], asked: Int = 0
+    ) {
         self.topic = topic
         self.access = access
         self.joinedMembers = joinedMembers
         self.joinedCount = joinedCount ?? joinedMembers.count
         self.encryption = encryption
+        self.profiles = profiles
+        self.asked = asked
+    }
+
+    /// The profile read of `user`, or one with neither name nor picture.
+    package func profile(of user: UserId) -> StoredHeaderMember {
+        profiles.first { $0.user == user } ?? StoredHeaderMember(user: user, name: nil, avatar: nil)
+    }
+}
+
+/// A member as the header draws them: the display name and picture their member event states.
+package struct StoredHeaderMember: Sendable, Equatable {
+    /// The member.
+    package let user: UserId
+    /// `displayname`, unless empty or absent.
+    package let name: String?
+    /// `avatar_url`, when it is an `mxc:` URI.
+    package let avatar: MxcUri?
+
+    /// A member from its parts.
+    package init(user: UserId, name: String?, avatar: MxcUri?) {
+        self.user = user
+        self.name = name
+        self.avatar = avatar
     }
 }
 
