@@ -157,7 +157,7 @@ struct SetupRowBuilder {
             side = SetupText.headerSymbolSide
         case .avatar(let user, let name):
             let avatar = AvatarView(side: 64, surface: .card, contrast: contrast)
-            avatar.show(.personMonogram(userID: user, name: name))
+            avatar.show(.defaultAvatar(userID: user))
             view = avatar
             side = 64
         }
