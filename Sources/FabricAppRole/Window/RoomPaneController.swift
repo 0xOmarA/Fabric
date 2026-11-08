@@ -157,10 +157,10 @@ package final class RoomPaneController: NSViewController {
         callCapsule?.frame = CallCapsuleView.frame(in: bounds, accessoryTop: accessoryTop)
     }
 
-    /// Gives the composer's upload row the own uploads among all the shown timeline's echoes, and again at their next
-    /// change (DESIGN.md 3.11.8: the row stays while any upload from the card runs). It reads the echoes rather than the
-    /// rows the table shows, which leave them out while the window is away from the live end (scrolled far back, a
-    /// search result, a permalink).
+    /// Gives the composer's upload row the own uploads sent from this card, and again at their next change (DESIGN.md
+    /// 3.11.8: the row stays while any upload from the card runs): the shown timeline's uploading echoes and those the
+    /// composer sent into a thread (Reply in Thread). It reads the model's uploads rather than the rows the table shows,
+    /// which leave them out while the window is away from the live end (scrolled far back, a search result, a permalink).
     private func followUploads() {
         guard let model = timeline.model else {
             uploadsFollowed = nil
@@ -169,7 +169,7 @@ package final class RoomPaneController: NSViewController {
         }
         uploadsFollowed = model
         let echoes = withObservationTracking {
-            model.echoes
+            model.cardUploads
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
                 self?.uploadReads.onNextTurn { [weak self, weak model] in
