@@ -154,9 +154,9 @@ enum CorpusAnchor: Sendable {
     case liveEnd
     /// The rows around the event carrying the medium.
     case around(CorpusMedia)
-    /// The rows around the event the corpus gave the most reactions (row 4's toolbar message), so its pills and the
-    /// replies bar near it are in view.
-    case aroundMostReacted
+    /// The rows around the event the corpus's reactions are on (row 4's twelve on Ben's toolbar message), which the
+    /// live end leaves above the viewport under the 78 pt conversation header.
+    case aroundReactions
 
     /// The timeline anchor in `manifest`'s corpus; a medium no event carried fails.
     func timeline(in manifest: CorpusManifest) throws(CorpusFailure) -> TimelineAnchor {
@@ -168,14 +168,17 @@ enum CorpusAnchor: Sendable {
                 throw .missingRoom("the event carrying \(media)")
             }
             return .around(event)
-        case .aroundMostReacted:
-            let reacted = manifest.expectations.values.joined().compactMap { expectation -> (EventId, Int)? in
-                if case .reactions(let event, let count) = expectation { (event, count) } else { nil }
+        case .aroundReactions:
+            let reacted = manifest.expectations.values.joined().compactMap { expectation -> TimelineAnchor? in
+                guard case .reactions(let event, _) = expectation else {
+                    return nil
+                }
+                return .around(event)
             }
-            guard let event = reacted.max(by: { $0.1 < $1.1 })?.0 else {
-                throw .missingRoom("an event with reactions")
+            guard let anchor = reacted.first else {
+                throw .missingRoom("an event carrying reactions")
             }
-            return .around(event)
+            return anchor
         }
     }
 }

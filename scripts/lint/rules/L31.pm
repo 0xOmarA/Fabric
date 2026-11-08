@@ -1,146 +1,123 @@
-# L31 Reference leak (DESIGN.md 1.3 principle 19, 4.4 and 5.5; W14.17): the reference captures the design is judged
-# against (Slack's public captures, the owner's captures, the approved renders) live outside git in
-# `.build/design-refs/`, and no tracked file may carry one into the repository. A tracked file is a finding when
-#
-# - its path lies under `.build/design-refs/` (a forced add of an ignored file);
-# - its content is byte for byte a file of the references (the same git blob hash, so a renamed or moved copy is
-#   caught), wherever it lies; or
-# - its file name is the `file` of an entry of any `index.json` under the references (the captures' own names).
-#
-# The references are the folder FABRIC_DESIGN_REFS names (lint's own tests), else `.build/design-refs/` of the checked
-# root, else that of the main working tree of the root's repository (a worktree's own `.build` holds none). A Mac
-# without the folder has no captures to leak, and only the path rule applies. A checked folder that is no repository's
-# top level (lint's fixtures) keeps its references in `design-refs/` and counts every other file of it as tracked.
-# One `git rev-parse` decides which, tracked files come from one `git ls-files -s` and the hashes from one
-# `git hash-object --stdin-paths`, so the rule starts the same tools whatever the number of files.
+# L31 Scenarios (BB 1.7; agent access 17.4, 20.1 as AA-L1; CR-W12-110): every tool of the production catalog has its
+# scenario file. For each `enum` or `struct` in Sources/FabricAgentAccess/Tools/*.swift that conforms to QueryTool,
+# PagedTool, CommandTool or OperationTool (the declarations scripts/generate-catalog-index.sh lists, so every one is
+# in the catalog, L38), `Tests/FabricSystemTests/AgentAccess/Tools/<Type>ToolTests.swift` exists, names the tool's
+# wire name (its `static let name: ToolName = "..."`) in a string literal, which is how a test calls it, and registers
+# its `ToolCase` (`extension <Type>ToolTests: ToolCaseProvider` or `struct <Type>ToolTests: ToolCaseProvider`), the
+# only test data the generic tests need from it. A tool's wire name is the one declared directly in its own body or in
+# an extension of it, never in a nested type, so in a file that declares several tools each scenario file is checked
+# against its own tool's name. A tool's file and its scenario file are matched by type name, so the rule sees the
+# whole tree whichever files changed.
 package Lint::Rule::L31;
 
 use strict;
 use warnings;
-use JSON::PP ();
-use File::Find ();
-use Cwd ();
 
-# The references folder, relative to a repository root.
-my $REFERENCES = '.build/design-refs';
-# The references folder of a checked folder that is no repository's top level (lint's fixtures), relative to it.
-my $FIXTURE_REFERENCES = 'design-refs';
+# A tool declaration at the start of a line, as the catalog generator matches it.
+my $TOOL = qr/^\s*(?:package |public |internal )?(?:enum|struct)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:(?:[^{]*[\s,])?\s*(?:QueryTool|PagedTool|CommandTool|OperationTool)(?:[\s,{].*)?$/a;
+# The wire name's declaration.
+my $NAME = qr/static\s+(?:let|var)\s+name\s*:\s*ToolName\s*=\s*"([a-z][a-z0-9_]*)"/a;
+# The head of the wire name's declaration in the code view, where the literal's contents are blanked.
+my $NAME_HEAD = qr/static\s+(?:let|var)\s+name\s*:\s*ToolName\s*=/a;
+# A type or extension, whose body may declare a tool's wire name.
+my $SCOPE = qr/(?<![A-Za-z0-9_.])(?:struct|enum|class|actor|extension)\s+([A-Za-z_][A-Za-z0-9_]*)/a;
+# Every string literal of a line.
+my $LITERAL = qr/"([a-z][a-z0-9_]*)"/a;
+my $TOOLS = qr{^Sources/FabricAgentAccess/Tools/[^/]+\.swift\z};
+my $SCENARIOS = qr{^Tests/FabricSystemTests/AgentAccess/Tools/([A-Za-z_][A-Za-z0-9_]*)\.swift\z};
 
-# realpath($path): the path with its symbolic links resolved, or the path itself when it cannot be resolved.
-sub realpath {
-    my ($path) = @_;
-    my $real = Cwd::realpath($path);
-    return defined $real ? $real : $path;
-}
-
-# repository_kind($tools, $root): `repository` with its git common folder when the root is a repository's top level,
-# else `folder` (lint's fixtures and robustness roots, which lie inside another repository or in none).
-sub repository_kind {
-    my ($tools, $root) = @_;
-    my $asked = $tools->run(['git', '-C', $root, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], okmax => 128);
-    return ('folder') unless $asked->{ok} && $asked->{status} == 0;
-    my @lines = split /\n/, (Lint::slurp($asked->{out}) // '');
-    return ('folder') unless @lines >= 2 && realpath($lines[0]) eq realpath($root);
-    return ('repository', $lines[1]);
-}
-
-# references_folder($root, $kind, $common): the references folder this run reads, or undef when there is none.
-sub references_folder {
-    my ($root, $kind, $common) = @_;
-    if (defined $ENV{FABRIC_DESIGN_REFS} && $ENV{FABRIC_DESIGN_REFS} ne '') {
-        return -d $ENV{FABRIC_DESIGN_REFS} ? $ENV{FABRIC_DESIGN_REFS} : undef;
+# wire_names($file, $full): each type's wire name, keyed by the type, from the first `static let name: ToolName`
+# whose innermost enclosing body is that type's own or an extension's of it.
+sub wire_names {
+    my ($file, $full) = @_;
+    my $text = Lint::SwiftText::text($file);
+    my $string = $text->{text};
+    my @scopes;
+    while ($string =~ /$SCOPE/g) {
+        my ($type, $after) = ($1, pos($string));
+        my $open = Lint::SwiftText::body_open($string, $after);
+        push @scopes, [$type, $open, Lint::SwiftText::matching($string, $open)] if defined $open;
+        pos($string) = $after;
     }
-    return "$root/$FIXTURE_REFERENCES" if $kind eq 'folder' && -d "$root/$FIXTURE_REFERENCES";
-    return undef if $kind eq 'folder';
-    return "$root/$REFERENCES" if -d "$root/$REFERENCES";
-    return undef unless defined $common && $common =~ m{\A(.+)/\.git\z};
-    return -d "$1/$REFERENCES" ? "$1/$REFERENCES" : undef;
-}
-
-# files_under($folder): every regular file under the folder, sorted.
-sub files_under {
-    my ($folder) = @_;
-    my @files;
-    File::Find::find({ no_chdir => 1, wanted => sub { push @files, $File::Find::name if -f $File::Find::name } }, $folder);
-    return sort @files;
+    my $code = Lint::SwiftText::code($file);
+    my %wires;
+    for my $index (0 .. $#$full) {
+        next unless $full->[$index] =~ $NAME;
+        my $wire = $1;
+        next unless $code->[$index] =~ $NAME_HEAD;
+        my $offset = $text->{starts}[$index] + $-[0];
+        my $owner;
+        for my $scope (@scopes) {
+            next unless $scope->[1] < $offset && $offset < $scope->[2];
+            $owner = $scope if !$owner || $scope->[1] > $owner->[1];
+        }
+        $wires{ $owner->[0] } //= $wire if $owner;
+    }
+    return \%wires;
 }
 
 return {
     id => 'L31',
+    bases => ['Sources/FabricAgentAccess/Tools'],
     whole_tree => 1,
-    tools => sub {
-        my ($context) = @_;
-        my $root = $context->{root};
-        return {
-            name => 'references',
-            run => sub {
-                my ($tools) = @_;
-                my ($kind, $common) = repository_kind($tools, $root);
-                my $folder = references_folder($root, $kind, $common);
-                my @references = defined $folder ? files_under($folder) : ();
-                my (@tracked, @unhashed);
-                if ($kind eq 'repository') {
-                    my $listed = $tools->run(['git', '-C', $root, 'ls-files', '-z', '-s']);
-                    return { stage => 'ls-files' } unless $listed->{ok};
-                    for my $record (grep { $_ ne '' } split /\0/, (Lint::slurp($listed->{out}) // '')) {
-                        next unless $record =~ /\A[0-7]+ ([0-9a-f]+) [0-9]+\t(.+)\z/s;
-                        push @tracked, { hash => $1, path => $2 };
-                    }
-                } elsif (@references) {
-                    # A folder that is no repository's top level: every file outside its references counts as tracked.
-                    my $prefix = "$root/$FIXTURE_REFERENCES/";
-                    @unhashed = grep { index($_, $prefix) != 0 } files_under($root);
-                }
-                return { stage => 'done', tracked => \@tracked, hashes => {}, names => {} } unless @references;
-                my %names;
-                for my $index (grep { m{(?:\A|/)index\.json\z} } @references) {
-                    my $entries = eval { JSON::PP->new->decode(Lint::slurp($index) // '') };
-                    next unless ref $entries eq 'ARRAY';
-                    for my $entry (grep { ref $_ eq 'HASH' && defined $_->{file} && !ref $_->{file} } @$entries) {
-                        (my $name = $entry->{file}) =~ s{.*/}{};
-                        $names{$name} = 1 if $name ne '';
-                    }
-                }
-                my @paths = (@references, @unhashed);
-                my $list = "$tools->{work}/L31.paths.txt";
-                open(my $fh, '>', $list) or return { stage => 'list' };
-                print $fh "$_\n" for @paths;
-                close $fh;
-                my $hashed = $tools->run(['git', 'hash-object', '--no-filters', '--stdin-paths'], stdin => $list);
-                return { stage => 'hash-object' } unless $hashed->{ok};
-                my @values = split /\n/, (Lint::slurp($hashed->{out}) // '');
-                return { stage => 'hash-count' } unless @values == @paths;
-                my %hashes;
-                $hashes{ $values[$_] } = 1 for 0 .. $#references;
-                for my $index (0 .. $#unhashed) {
-                    push @tracked, { hash => $values[@references + $index], path => substr($unhashed[$index], length($root) + 1) };
-                }
-                return { stage => 'done', tracked => \@tracked, hashes => \%hashes, names => \%names };
-            },
-        };
+    wants => sub {
+        my ($rel, $kind) = @_;
+        return $kind eq 'swift' && ($rel =~ $TOOLS || $rel =~ $SCENARIOS);
+    },
+    scan => sub {
+        my ($file) = @_;
+        my $rel = $file->rel;
+        my $full = Lint::SwiftText::full($file);
+        if ($rel =~ $TOOLS) {
+            my @tools;
+            for my $index (0 .. $#$full) {
+                push @tools, [$index + 1, $1] if $full->[$index] =~ $TOOL;
+            }
+            return ([]) unless @tools;
+            my $wires = wire_names($file, $full);
+            $_->[2] = $wires->{ $_->[1] } for @tools;
+            return ([], { kind => 'tools', tools => \@tools });
+        }
+        my ($suite) = $rel =~ $SCENARIOS;
+        my (%literals, $registers);
+        for my $line (@$full) {
+            $literals{$1} = 1 while $line =~ /$LITERAL/g;
+            $registers = 1 if $line =~ /^\s*(?:extension|struct)\s+\Q$suite\E\s*:(?:[^{]*[\s,])?\s*ToolCaseProvider(?:[\s,{].*)?$/;
+        }
+        return ([], { kind => 'scenario', suite => $suite, literals => \%literals, registers => $registers ? 1 : 0 });
     },
     finish => sub {
         my ($context) = @_;
-        my $ran = $context->{jobs}{references};
-        return [] unless $ran && $ran->{result};
-        my $job = $ran->{result};
-        if ($job->{stage} ne 'done') {
-            $context->{error}->("L31 could not read the tracked files or the references ($job->{stage})");
-            return [];
+        my (%scenarios, @tools);
+        for my $fact (@{ $context->{facts} }) {
+            my ($key, $rel, $value) = @$fact;
+            if ($value->{kind} eq 'scenario') { $scenarios{ $value->{suite} } = [$rel, $value] }
+            else { push @tools, [$rel, $value] }
         }
         my @findings;
-        for my $file (sort { $a->{path} cmp $b->{path} } @{ $job->{tracked} }) {
-            my $path = $file->{path};
-            (my $name = $path) =~ s{.*/}{};
-            my $why;
-            if (index($path, "$REFERENCES/") == 0) {
-                $why = "a tracked file under $REFERENCES/; reference captures stay outside git (DESIGN.md principle 19)";
-            } elsif ($job->{hashes}{ $file->{hash} }) {
-                $why = "a copy of a reference capture in $REFERENCES/; never track one (DESIGN.md principle 19)";
-            } elsif ($job->{names}{$name}) {
-                $why = "carries the file name of a reference capture listed in a $REFERENCES index.json (DESIGN.md principle 19)";
+        for my $entry (sort { $a->[0] cmp $b->[0] } @tools) {
+            my ($rel, $value) = @$entry;
+            for my $tool (@{ $value->{tools} }) {
+                my ($line, $type) = @$tool;
+                my $suite = "${type}ToolTests";
+                my $scenario = "Tests/FabricSystemTests/AgentAccess/Tools/$suite.swift";
+                my $found = $scenarios{$suite};
+                if (!$found) {
+                    push @findings, { text => Lint::finding('L31', $rel, $line, "tool $type has no scenario file $scenario (agent access 17.4, AA-L1)"),
+                        path => $rel, symbol => $type };
+                    next;
+                }
+                my $wire = $tool->[2];
+                if (!defined $wire || !$found->[1]{literals}{$wire}) {
+                    my $named = defined $wire ? "`$wire`" : 'it (the tool declares no wire name)';
+                    push @findings, { text => Lint::finding('L31', $scenario, 1, "$suite never calls $named by its wire name (agent access 17.4, AA-L1)"),
+                        path => $scenario, symbol => $suite };
+                }
+                if (!$found->[1]{registers}) {
+                    push @findings, { text => Lint::finding('L31', $scenario, 1, "$suite registers no ToolCase (extension $suite: ToolCaseProvider; agent access 17.4, AA-L1)"),
+                        path => $scenario, symbol => $suite };
+                }
             }
-            push @findings, { text => Lint::finding('L31', $path, 1, $why) } if defined $why;
         }
         return \@findings;
     },

@@ -15,7 +15,7 @@
 #                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side
 #   --print-calls       print the `swift test` calls the run would make instead of making them, one line each: the
 #                       call's label, then its selection arguments (the serial flag, --filter and --skip patterns as
-#                       `narrow` builds them, the pass's repetitions, the extra arguments), separated by tabs; exits 0
+#                       `narrow` builds them, the extra arguments), separated by tabs; exits 0
 #                       before anything is written, locked, built or started. Only for the suites above that run
 #                       nothing but `swift test` (unit, integration, interop, calls, system, ui, locale, design,
 #                       keychain, gui, all and cost); the runner's selection tests read it. `unit` prints its one
@@ -51,9 +51,10 @@
 #                below, and writes its own log, event stream and xUnit report, labelled unit-<Bundle> (the history
 #                records them under the `unit` variant); the runner merges the logs into swift-test-unit.log and prints
 #                it when every bundle ended, and the run fails when any bundle failed. With FABRIC_UNIT_BUNDLE_WIDTH=1,
-#                with --coverage (SwiftPM merges the profiles), in `cost` and in admission's passes, `unit` is one
-#                `swift test` call that runs the bundles one after another (cost and admission measure or repeat a test
-#                serially; the selection is the same)
+#                with --coverage (SwiftPM merges the profiles), in `cost` and in admission's serial pass, `unit` is one
+#                `swift test` call that runs the bundles one after another (cost and the serial pass measure a test's
+#                own duration; the selection is the same); admission's parallel pass runs the bundles at once, as
+#                `unit` does
 #   integration  one runtime against tuwunel (FabricIntegrationTests)
 #   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls suites excluded)
 #   calls        the media call tests against aiortc: the suites whose type name ends in CallsTests (CALLS_SUITES,
@@ -87,22 +88,26 @@
 #                Sources/FabricCore) run only their own tests and are listed as wide: the caller applies the tier rule. Targets that only opt-in runs
 #                use are listed as not run. Takes no --filter: it selects its own tests
 #   admit [--base REF]
-#                admission of the change's new and changed tests (docs/TESTING.md section 5, run-17 package
-#                E-ADMIT-GATE): scripts/affected.py --admit selects the enclosing suites of the tests whose own files
-#                differ from the merge base of HEAD and REF (default develop; uncommitted and untracked files included)
-#                and, for a changed test-support module, its self-tests as scripts/support-self-tests.txt declares them
-#                (never its importers). Three passes per suite, each narrowed like `affected`: a repetition pass of
-#                ADMIT_REPETITIONS iterations (`--repeat-until fail`) of every selected suite and self-test at the
-#                default width; a contention pass of ADMIT_CONTENTION_REPETITIONS iterations of the enclosing suites
-#                at 4x the CPU count (SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH), judged on outcomes only; and a
-#                serial pass (COST_SERIAL) of ADMIT_SERIAL_REPETITIONS iterations whose own durations judge each new
-#                test's median against its class target and every test against its class ceiling
-#                (scripts/test-classes.txt). A later pass of a suite runs only when its earlier passes passed. Any
-#                failed or unfinished iteration, an outcome that differs between passes, a test of a changed file that
-#                a pass did not run fully, or a refused suite (named Budget or LongTests, lint L20) refuses admission, and exit 1 says
-#                so; every iteration goes to the history like any run's. The report is scripts/test-report.py --mode
-#                admit: build/admission-report.md, build/admission-work-items.json, <run>/admission-report.json.
-#                Takes no --filter: it selects its own tests. Nothing to admit exits 0 without building
+#                admission of the change's new and changed tests (docs/TESTING.md section 5; run-17 packages
+#                E-ADMIT-GATE and G-ADMIT-ONCE): scripts/affected.py --admit selects the enclosing suites of the tests
+#                whose own files differ from the merge base of HEAD and REF (default develop; uncommitted and untracked
+#                files included) and, for a changed test-support module, its self-tests as scripts/support-self-tests.txt
+#                declares them (never its importers). Two passes, neither repeating a test, each suite narrowed like
+#                `affected`: the parallel pass runs every selected suite and self-test once at the suite's normal width
+#                (`unit` a call per bundle, as it always runs), and every test of a changed file must pass in it; the
+#                serial pass (COST_SERIAL) runs each new test once more, alone (not the rest of its suite), so its own
+#                duration is judged against its class target and ceiling (scripts/test-classes.txt). A suite's serial
+#                pass runs only when its parallel pass passed. No test is run again to look for a flake (the owner's
+#                rule, 2026-11-08): a test is deterministic by construction (an injected clock it moves, no real
+#                network, deterministic rigs), lint rejects real-time waits and polling, and the outcome history fails
+#                any run whose tree holds a pass and a failure of one test (FLAKY). A failed or unfinished test, an
+#                outcome that differs between the passes, a test of a changed file that the parallel pass did not run
+#                or ran skipped, a new test the serial pass did not run or that is over its class target, a planned
+#                suite's pass that failed or made no call (`unit`'s bundles can fail before one starts), or a refused
+#                suite (named Budget or LongTests, lint L20) refuses admission, and exit 1 says so; both passes go to
+#                the history like any run's. The report is scripts/test-report.py --mode admit:
+#                build/admission-report.md, build/admission-work-items.json, <run>/admission-report.json. Takes no
+#                --filter: it selects its own tests. Nothing to admit exits 0 without building
 #   gate [--base REF]
 #                the merge gate, one exit status: `scripts/lint.sh --gate --base REF` (full lint, and no debt list
 #                grown against REF; L6 runs after the build, as in `all`), then `admit`, then every suite of `all`
@@ -245,8 +250,8 @@ RUN_STARTED="$(runner_clock "run start")"
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
-# Every run but admission's contention pass runs at Swift Testing's default width: a width the caller's environment
-# names (an outer admission's contention pass, inherited by a test that starts this runner) never changes it.
+# Every run runs at Swift Testing's default width, admission's parallel pass included: a width the caller's
+# environment names (a person's shell, or an outer run inherited by a test that starts this runner) never changes it.
 unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
 
 SUITE="${1:-}"
@@ -424,13 +429,9 @@ COST=0
 # The serial flag of `cost`, of the admission's serial pass and of `report`, the only runs that measure: in a parallel
 # run a test's duration (and a report suite's figure) includes the others' (docs/TESTING.md 6).
 COST_SERIAL=(--no-parallel)
-# Set while an admission pass runs (repeat, contention or serial): its calls are labelled admit-<pass>-<label> and get
-# PASS_ARGS, the pass's repetitions; the serial pass runs with COST_SERIAL (see the header).
+# Set while an admission pass runs (parallel or serial): its calls are labelled admit-<pass>-<label>; the serial pass
+# runs with COST_SERIAL (see the header). Neither pass repeats a test.
 ADMIT_PASS=""
-PASS_ARGS=()
-ADMIT_REPETITIONS=20
-ADMIT_CONTENTION_REPETITIONS=5
-ADMIT_SERIAL_REPETITIONS=3
 
 # swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
 # event stream and xUnit report into the run folder and listing them in STREAMS (`run_call`); a filter that matches
@@ -447,8 +448,7 @@ swift_test() {
     narrow "$@"
     if [[ $PRINT_CALLS -eq 1 ]]; then
         printf '%s' "$label"
-        printf '\t%s' ${serial[@]+"${serial[@]}"} ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} \
-            ${EXTRA[@]+"${EXTRA[@]}"}
+        printf '\t%s' ${serial[@]+"${serial[@]}"} ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
         printf '\n'
         return 0
     fi
@@ -462,7 +462,7 @@ swift_test() {
     [[ "$suite" == design || "$suite" == design-* ]] && interval="$DESIGN_WATCHDOG_SECONDS"
     run_call "$label" "$interval" console swift test --skip-build "${SWIFT_FLAGS[@]}" ${serial[@]+"${serial[@]}"} \
         --event-stream-output-path "$FABRIC_RUN_DIR/events-$label.jsonl" --xunit-output "$FABRIC_RUN_DIR/xunit-$label.xml" \
-        ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
+        ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
 }
 
 # run_call LABEL INTERVAL console|bundle COMMAND...: runs COMMAND, one `swift test` call or one bundle's test process,
@@ -520,19 +520,21 @@ design_suite() {
 }
 
 # unit_bundles_apply: whether this `unit` call runs one test process per bundle (see `unit` in the header): not at
-# width 1, not with --coverage, not in `cost` or an admission pass, and only when `helper_arguments` can spell every
-# extra argument for the testing helper.
+# width 1, not with --coverage, not in `cost` or admission's serial pass (both measure a test's own duration, so
+# bundles one after another), and only when `helper_arguments` can spell every extra argument for the testing helper.
 unit_bundles_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && -z "$ADMIT_PASS" ]] && helper_arguments
+    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && "$ADMIT_PASS" != serial ]] && helper_arguments
 }
 
 # helper_arguments: sets HELPER_ARGUMENTS to the extra arguments (EXTRA, the caller's filters taken out) as
 # swiftpm-testing-helper takes them, or returns 1 when one of them has no spelling here. `swift test` checks its own
 # options and translates some for the helper, while the helper ignores an argument it does not know: given `swift
-# test`'s `--maximum-repetitions 20`, a bundle repeated its tests until one failed, without end (its spelling is
+# test`'s `--maximum-repetitions N`, a bundle repeated its tests until one failed, without end (its spelling is
 # `--repetitions`, a prototype on Swift 6.4 showed). So a bundle gets only `--repeat-until` and `--skip` as they are
 # and `--maximum-repetitions` as `--repetitions` (each also in its `--option=value` form); any other extra argument
-# keeps `unit` one `swift test` call, which checks it.
+# keeps `unit` one `swift test` call, which checks it. No run of the runner repeats a test by itself: the repetition
+# options are there for a person diagnosing a suspected flake (`scripts/test.sh unit -- --filter X --repeat-until fail
+# --maximum-repetitions N`), which nothing requires.
 helper_arguments() {
     local arguments=(${EXTRA[@]+"${EXTRA[@]}"}) index=0 option
     HELPER_ARGUMENTS=()
@@ -1002,10 +1004,10 @@ if [[ "$SUITE" == gate ]]; then
 fi
 
 # The admission's selection (see the header): scripts/affected.py --admit's shell lines. ADMIT_RUNS holds the
-# "suite<TAB>pattern" lines of the repetition pass, ADMIT_JUDGED those of the contention and serial passes, in the order
-# `all` runs the suites; the JSON plan, which scripts/test-report.py judges the passes with, is ADMIT_PLAN.
+# "suite<TAB>pattern" lines of the parallel pass, ADMIT_NEW those of the serial pass (the new tests alone), in the
+# order `all` runs the suites; the JSON plan, which scripts/test-report.py judges the passes with, is ADMIT_PLAN.
 ADMIT_RUNS=()
-ADMIT_JUDGED=()
+ADMIT_NEW=()
 ADMIT_REFUSED=0
 ADMIT_PLAN="$RUN_TMP/admission.json"
 if [[ "$SUITE" == admit || "$SUITE" == gate ]]; then
@@ -1015,8 +1017,8 @@ if [[ "$SUITE" == admit || "$SUITE" == gate ]]; then
         [[ -n "$line" ]] || continue
         echo "test.sh: admit: $line" >&2
         case "$line" in
-            "admit-run "*) rest="${line#admit-run }"; ADMIT_RUNS+=("${rest%% *}"$'\t'"${rest#* }") ;;
-            "admit-judged "*) rest="${line#admit-judged }"; ADMIT_JUDGED+=("${rest%% *}"$'\t'"${rest#* }") ;;
+            "admit-parallel "*) rest="${line#admit-parallel }"; ADMIT_RUNS+=("${rest%% *}"$'\t'"${rest#* }") ;;
+            "admit-serial "*) rest="${line#admit-serial }"; ADMIT_NEW+=("${rest%% *}"$'\t'"${rest#* }") ;;
             "admit-refused "*) ADMIT_REFUSED=1 ;;
         esac
     done <<< "$SELECTION"
@@ -1058,7 +1060,6 @@ esac
 RUN_ROOT="$TOOLS/run"
 FABRIC_RUN_DIR="$RUN_ROOT/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$FABRIC_RUN_DIR"
-CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR
 if [[ -f "$ADMIT_PLAN" ]]; then
     cp "$ADMIT_PLAN" "$FABRIC_RUN_DIR/admission.json" || fail "cannot keep the admission plan in $FABRIC_RUN_DIR"
@@ -1135,6 +1136,15 @@ SWIFT_FLAGS=("${FABRIC_DEBUG_SWIFT_FLAGS[@]}")
 # The platform suite needs its interface driver before anything is built for the tests, so a missing
 # Accessibility grant stops the run at once with the owner's one-time step.
 [[ "$SUITE" == platform ]] && driver_start
+
+# Agent access's generated indexes follow their files before anything is built (agent access 5.8, 17.5): the
+# production catalog's from the tool files and the generic tests' from the scenario files, so a tool or scenario file
+# added without regenerating is in the build that tests it; lint L38 compares the checked-in indexes. A repository
+# without a generator (the runner's own throwaway repositories) has nothing to regenerate.
+for generator in generate-catalog-index.sh generate-tool-case-index.sh; do
+    [[ -f "$SCRIPT_DIR/$generator" ]] || continue
+    /bin/bash "$SCRIPT_DIR/$generator" || fail "scripts/$generator failed"
+done
 
 # `report` alone needs only its release build (`run_suite report`), so it skips the debug one.
 if [[ "$SUITE" != report ]]; then
@@ -1310,8 +1320,7 @@ report_run() {
     if [[ "$1" == admit ]]; then
         outputs=(--json "$FABRIC_RUN_DIR/admission-report.json" --markdown "$REPO_ROOT/build/admission-report.md"
             --work-items "$REPO_ROOT/build/admission-work-items.json" --admission "$ADMIT_PLAN"
-            --repetitions "$ADMIT_REPETITIONS" --contention-repetitions "$ADMIT_CONTENTION_REPETITIONS"
-            --serial-repetitions "$ADMIT_SERIAL_REPETITIONS")
+            ${ADMIT_FAILED_PASSES[@]+"${ADMIT_FAILED_PASSES[@]}"})
     fi
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
@@ -1320,44 +1329,37 @@ report_run() {
 }
 
 # admission_pass PASS ENTRIES...: runs one admission pass (see the header) over "suite<TAB>pattern" entries, each suite
-# narrowed by its pattern the way `affected` narrows it, skipping the suites ADMIT_FAILED lists (an earlier pass of
-# theirs failed, which refuses the admission already); adds each suite whose pass fails to ADMIT_FAILED.
+# narrowed by its pattern the way `affected` narrows it and each test run once, skipping the suites ADMIT_FAILED lists
+# (their parallel pass failed, which refuses the admission already); adds each suite whose pass fails to ADMIT_FAILED
+# and the pass to ADMIT_FAILED_PASSES, the report's --failed-pass arguments: a pass can fail before it starts a call
+# (`unit`'s bundles without a build, no testing helper), leaving no stream that shows it, so the report refuses each
+# failed pass itself.
 ADMIT_FAILED=" "
+ADMIT_FAILED_PASSES=()
 admission_pass() {
     local entry suite
     ADMIT_PASS="$1"; shift
-    case "$ADMIT_PASS" in
-        repeat) PASS_ARGS=(--repeat-until fail --maximum-repetitions "$ADMIT_REPETITIONS") ;;
-        contention) PASS_ARGS=(--repeat-until fail --maximum-repetitions "$ADMIT_CONTENTION_REPETITIONS") ;;
-        serial) PASS_ARGS=(--maximum-repetitions "$ADMIT_SERIAL_REPETITIONS") ;;
-    esac
     for entry in "$@"; do
         suite="${entry%%$'\t'*}"
         if [[ "$ADMIT_FAILED" == *" $suite "* ]]; then
-            echo "test.sh: admit: the $ADMIT_PASS pass skips $suite, whose earlier pass failed" >&2
+            echo "test.sh: admit: the $ADMIT_PASS pass skips $suite, whose parallel pass failed" >&2
             continue
         fi
         USER_FILTERS=("${entry#*$'\t'}")
-        if [[ "$ADMIT_PASS" == contention ]]; then
-            SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$(( 4 * CPUS )) run_suite "$suite" || ADMIT_FAILED+="$suite "
-        else
-            run_suite "$suite" || ADMIT_FAILED+="$suite "
-        fi
+        run_suite "$suite" || { ADMIT_FAILED+="$suite "; ADMIT_FAILED_PASSES+=(--failed-pass "$ADMIT_PASS" "$suite"); }
     done
     ADMIT_PASS=""
-    PASS_ARGS=()
     USER_FILTERS=()
 }
 
-# run_admission: the three passes of `admit` (see the header) into their own manifest, then their judgement; fails when
-# the admission is refused.
+# run_admission: the two passes of `admit` (see the header) into their own manifest, then their judgement; fails when
+# the admission is refused (a failed pass among the reasons: the report gets each as --failed-pass).
 run_admission() {
     local status=0 all_streams="$STREAMS"
     STREAMS="$FABRIC_RUN_DIR/admission-streams.tsv"
-    admission_pass repeat "${ADMIT_RUNS[@]}"
-    if [[ ${#ADMIT_JUDGED[@]} -gt 0 ]]; then
-        admission_pass contention "${ADMIT_JUDGED[@]}"
-        admission_pass serial "${ADMIT_JUDGED[@]}"
+    admission_pass parallel "${ADMIT_RUNS[@]}"
+    if [[ ${#ADMIT_NEW[@]} -gt 0 ]]; then
+        admission_pass serial "${ADMIT_NEW[@]}"
     fi
     report_run admit || status=1
     STREAMS="$all_streams"
