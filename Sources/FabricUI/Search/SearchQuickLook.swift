@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 package import QuickLookUI
 
 /// The files Quick Look shows one at a time, from the one chosen (DESIGN.md 3.6.2, 3.6.5): a Files tab's files, the All
@@ -62,8 +63,10 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     private var shown: OpenedFile?
     /// Fetches a file's original.
     private let open: @MainActor (GalleryEntry) async -> OpenedFile?
-    /// The fetch of the file being opened.
-    private var opening: Task<Void, Never>?
+    /// The fetches of the files opened.
+    private let tasks = ModelTasks()
+    /// The number of the latest fetch: a fetch that ends after a later step shows nothing.
+    private var latest: UInt64 = 0
     /// Told when the window closed.
     private let onClose: (QuickLookSeriesWindowController) -> Void
 
@@ -106,10 +109,11 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     private func show() {
         let entry = series.current
         window?.title = entry.name.revealForDisplay()
-        opening?.cancel()
-        opening = Task { [weak self, open] in
+        latest &+= 1
+        let fetch = latest
+        tasks.spawn { [weak self, open] in
             let file = await open(entry)
-            guard let self, !Task.isCancelled, self.series.current == entry, let file, let url = file.url else {
+            guard let self, self.latest == fetch, let file, let url = file.url else {
                 file?.close()
                 return
             }
@@ -121,7 +125,8 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
 
     /// Releases the file shown and reports the close.
     package func windowWillClose(_ notification: Notification) {
-        opening?.cancel()
+        latest &+= 1
+        tasks.cancelAll()
         shown?.close()
         shown = nil
         onClose(self)

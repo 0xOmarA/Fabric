@@ -66,8 +66,9 @@ struct ConversationHeaderReadsTests {
     /// While the member list is partly loaded, the header's one-to-one person follows the server's joined count, as the
     /// details' form does: a direct group whose store holds the user and Alice while the server counts three has no
     /// such person; a conversation whose store holds no member event of Bob's while the server counts two and names Bob
-    /// is Bob's; and a one-to-one conversation the user left, whose stored count is still the two from when they were
-    /// in it (a left room's section carries no summary), is still Alice's.
+    /// is Bob's (the base room without its second event, Alice's member event); and a one-to-one conversation the user
+    /// left, whose stored count is still the two from when they were in it (a left room's section carries no summary),
+    /// is still Alice's.
     @Test func soleOtherPersonFollowsTheServersCountWhileTheMemberListIsPartial() async throws {
         // Arrange
         let trio = try await RoomStateHarness.make()
@@ -75,7 +76,6 @@ struct ConversationHeaderReadsTests {
         try await Self.hint(joined: 3, in: trio)
         let bob = try UserId("@bob:example.org")
         let unstored = try await RoomStateHarness.make()
-        // The base room's second event is Alice's member event.
         let withoutAlice = try RoomEvents.baseRoom().enumerated().filter { $0.offset != 1 }.map(\.element)
         try await unstored.apply(try RoomEvents.join(Self.lazy(withoutAlice)))
         try await Self.hint(joined: 2, heroes: [bob], in: unstored)

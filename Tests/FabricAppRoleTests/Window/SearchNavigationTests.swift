@@ -350,11 +350,7 @@ struct SearchNavigationTests {
     /// order) from the chosen one, and Return makes the chosen photo's message the window's conversation.
     @Test func photoResultsOpenTheirMessageAndQuickLookOverTheTabsFiles() async throws {
         // Arrange
-        let notes = SceneMessage(
-            room: try RoomId("!room0:fabric.test"), id: "$notes:fabric.test", type: "m.room.message",
-            content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
-            timestamp: 1_700_000_090_000)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [notes])
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [Self.photoNotes()])
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -447,6 +443,14 @@ struct SearchNavigationTests {
             return nil
         }
         return (photos.count, expanded)
+    }
+
+    /// A document whose name matches "photo": photo-notes.pdf in the first room, older than the photos.
+    static func photoNotes() -> SceneMessage {
+        SceneMessage(
+            room: try! RoomId("!room0:fabric.test"), id: "$notes:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
+            timestamp: 1_700_000_090_000)
     }
 
     /// Image `index` of room 0, one second after the one before it.
