@@ -479,11 +479,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let filterName = filter.tag ?? (filter.unread ? L10n.menuUnreadFilter() : nil)
         switch scope {
         case .account:
-            return ListHeaderContent(title: L10n.railHome(), topic: nil, filter: filterName)
+            return ListHeaderContent(title: L10n.railHome(), topic: nil, filter: filterName, unread: filter.unread)
         case .directMessages:
             return ListHeaderContent(title: L10n.listSectionDirectMessages(), topic: nil, filter: nil, kind: .directMessages, unread: filter.unread)
         case .space(_, let name, let topic):
-            return ListHeaderContent(title: name.map { RoomListText.title($0, locale: environment.locale) } ?? L10n.railHome(), topic: topic, filter: filterName)
+            return ListHeaderContent(
+                title: name.map { RoomListText.title($0, locale: environment.locale) } ?? L10n.railHome(), topic: topic, filter: filterName, unread: filter.unread)
         }
     }
 

@@ -229,7 +229,7 @@ struct SidebarListTests {
     /// 200 pt, where the name would get less than 80 pt, `bell.slash` drops and not delivered and degraded stay.
     @Test func trailingSlotKeepsItsOrderAndDropsByPriority() throws {
         // Arrange
-        let item = try Self.item("Everything", badge: .notify(.exact(3)), alerts: .hidden, health: .degraded, send: .failed)
+        let item = try Self.item("Everything", badge: .highlight(.exact(3)), alerts: .hidden, health: .degraded, send: .failed)
 
         // Act
         let shown = [CGFloat(260), 200].map { width in
@@ -293,7 +293,7 @@ struct SidebarListTests {
     }
 
     /// The header names the scope: "Home" at 46 pt; a space with a topic by its name and the topic's first line at
-    /// 62 pt; a space without one at 46 pt.
+    /// 62 pt; a space without one at 46 pt; the DMs view "Direct Messages" with its Unread switch and no Filter, 62 pt.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 62))
@@ -305,11 +305,14 @@ struct SidebarListTests {
         let space = (header.title, header.topicText, header.height)
         header.show(ListHeaderContent(title: "Book Club", topic: nil, filter: nil))
         let bare = (header.title, header.topicText, header.height)
+        header.show(ListHeaderContent(title: "Direct Messages", topic: nil, filter: nil, kind: .directMessages))
+        let dms = (header.title, header.unreadSwitchShown, header.filter.isHidden, header.height)
 
         // Assert
         #expect(home.0 == "Home" && home.1 == nil && home.2 == 46)
         #expect(space.0 == "Climbing Club" && space.1 == "Weekend trips" && space.2 == 62)
         #expect(bare.0 == "Book Club" && bare.1 == nil && bare.2 == 46)
+        #expect(dms.0 == "Direct Messages" && dms.1 && dms.2 && dms.3 == 62)
     }
 
     /// With no filter, Filter is `line.3.horizontal.decrease` labelled "Filter"; with Unread on it is
@@ -327,6 +330,49 @@ struct SidebarListTests {
         // Assert
         #expect(off.0 == .line3HorizontalDecrease && !off.1 && off.2 == L10n.listFilter())
         #expect(on.0 == .line3HorizontalDecreaseCircleFill && on.1 && on.2 == L10n.listFilterOn(filter: L10n.menuUnreadFilter()))
+    }
+
+    /// The DMs view lists every direct conversation and nothing else, with no section headers: invitations to direct
+    /// conversations first, the server notices room while unread, then the room list's order; with Unread on, only the
+    /// unread ones and the selected one.
+    @Test func dmsViewListsEveryDirectConversation() throws {
+        // Arrange
+        let ava = try Self.item("Ava", direct: true)
+        let items = [
+            try Self.item("Room", badge: .notify(.exact(1))), ava, try Self.item("Bob", badge: .notify(.exact(2)), direct: true),
+            try Self.item("Invite", section: .invites, direct: true), try Self.item("Notices", section: .serverNotices, badge: .notify(.exact(1))),
+            try Self.item("Cleo", direct: true, tags: [Self.tag("work")]),
+        ]
+
+        // Act
+        let all = SidebarLayout.directMessageRows(of: items, selected: nil, filter: SidebarFilter())
+        let unread = SidebarLayout.directMessageRows(of: items, selected: ava.id, filter: SidebarFilter(unread: true))
+
+        // Assert
+        #expect(Self.outline(all) == ["Invite", "Notices", "Ava", "Bob", "Cleo"])
+        #expect(Self.outline(unread) == ["Invite", "Notices", "Ava", "Bob"])
+    }
+
+    /// The DMs view's Unread switch and the Filter menu's Unread are one state: the switch turns the list's filter on,
+    /// the menu item then reads on, choosing it turns the filter off and the switch follows.
+    @Test func unreadSwitchIsTheUnreadFilter() {
+        // Arrange
+        let list = RoomListViewController(
+            environment: RoomListEnvironment(
+                scheduler: FrameScheduler(source: HandFrameSource()), clock: TimeSourceInstantClock(ManualTimeSource().timeSource), poster: RecordingPoster(),
+                locale: Locale(identifier: "en_US_POSIX"), density: .compact, avatars: RecordingRoomAvatars(), open: { _, _ in }))
+        _ = list.view
+
+        // Act
+        list.header.unreadSwitch.performClick(nil)
+        let afterSwitch = (list.filter.unread, list.filterMenu(tags: []).items.first?.state)
+        let menu = list.filterMenu(tags: [])
+        menu.performActionForItem(at: 0)
+        let afterMenu = (list.filter.unread, list.header.unreadSwitch.state)
+
+        // Assert
+        #expect(afterSwitch.0 && afterSwitch.1 == .on)
+        #expect(!afterMenu.0 && afterMenu.1 == .off)
     }
 
     /// The Filter menu holds Unread, checked while on, and Tags › with the user tags only when there are some, the
