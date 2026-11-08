@@ -15,10 +15,9 @@ import Foundation
 /// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it, and `test-verdicts.txt` is
 /// `verdicts` (`listInVerdicts(_:)`), empty at first. `swift test` writes the event stream it is asked for: the file
 /// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; a serial call (`--no-parallel`)
-/// writes `FAKE_SWIFT_SERIAL_EVENTS` and a call given `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH` writes
-/// `FAKE_SWIFT_CONTENTION_EVENTS` instead when they are set, so the passes of an admission run each get a stream of
-/// their own; it exits with `FAKE_SWIFT_TEST_STATUS` (default 0), or for those calls with `FAKE_SWIFT_SERIAL_STATUS` and
-/// `FAKE_SWIFT_CONTENTION_STATUS` when set; each `swift test` call also records, in
+/// writes `FAKE_SWIFT_SERIAL_EVENTS` instead when it is set, so the two passes of an admission run each get a stream of
+/// their own; it exits with `FAKE_SWIFT_TEST_STATUS` (default 0), or for a serial call with `FAKE_SWIFT_SERIAL_STATUS`
+/// when set; each `swift test` call also records, in
 /// `eventFieldsLog`, the value it was given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one),
 /// and in `widthLog` the one for `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. `scripts/lint.sh` exits with
 /// `FAKE_LINT_STATUS` (default 0), or, when called with `--rules L6` (the runner's second lint, after its build), with
@@ -307,10 +306,6 @@ struct RunnerStandIns {
                     *" --no-parallel "*)
                         events="${FAKE_SWIFT_SERIAL_EVENTS:-$events}"; status="${FAKE_SWIFT_SERIAL_STATUS:-$status}" ;;
                 esac
-                if [[ -n "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH-}" ]]; then
-                    events="${FAKE_SWIFT_CONTENTION_EVENTS:-$events}"
-                    status="${FAKE_SWIFT_CONTENTION_STATUS:-$status}"
-                fi
                 stream=""
                 previous=""
                 for argument; do

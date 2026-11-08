@@ -37,7 +37,7 @@ struct RoomFormsCompositionTests {
         let invitePath = "/_matrix/client/v3/rooms/!room0:fabric.test/invite"
         open.scene.transport.answer(.post, invitePath, status: 200, body: "{}")
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
         let rested = await open.scene.rest()
@@ -78,7 +78,7 @@ struct RoomFormsCompositionTests {
             .get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 404,
             body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
         let rested = await open.scene.rest()
@@ -157,7 +157,7 @@ struct RoomFormsCompositionTests {
             .get, path, status: 200,
             body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
         open.session.show(space, anchor: .liveEnd, thread: .main)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.scene.settle { open.window.inspector.shown is RoomInfoController }
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
 
@@ -193,7 +193,7 @@ struct RoomFormsCompositionTests {
         transport.answer(.post, path, status: 200, body: "{}")
         transport.loseAnswers(.post, path, times: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.report(nil) }
         guard case .report(let model) = form else {
@@ -266,7 +266,7 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@stranger:remote.test", status: 200, body: #"{"displayname":"Stranger"}"#)
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
         guard case .invite(let model) = form else {

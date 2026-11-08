@@ -68,19 +68,26 @@ package enum FailureMeaning: Sendable, Hashable {
     case shared
 }
 
-/// What a kind's own data says about an imported command whose intent row is gone.
+/// What a kind's own data says about an imported command whose intent row is gone, or whose succeeded row is kept.
 package enum FinishedReading<Success: KindSuccess>: Sendable {
     /// It succeeded with this value.
     case succeeded(Success)
-    /// The request was made, but the kind's data does not show its effect yet (a membership the next sync confirms): the
-    /// operation still runs.
+    /// The request was made, but the kind's data does not show its effect yet (a membership the next sync confirms, a
+    /// dependent send still on its way): the operation still runs.
     case notYetVisible
+    /// A dependent send the command queued waits for the user in Fabric (a direct chat's first message held by the
+    /// identity gate or the unverified-devices policy).
+    case needsUser(NeedsUserReason)
+    /// A dependent send the command queued ended without being sent, for a reason the kind registered.
+    case failed(KindFailureReason)
     /// The kind's data does not name it.
     case unknown
 }
 
 /// What a kind's own reading of an imported command found (agent access 6.3); the reader combines it with the intent's
-/// state.
+/// state. For a succeeded intent every case but `followIntent` is the operation's status as it is: a kind whose command
+/// queues a dependent send (a direct chat created with its first message) is running, waiting, needs the user or
+/// failed after its own intent succeeded, until that send has its end.
 package enum KindReading<Success: KindSuccess>: Sendable {
     /// The intent's state decides: running while live, the shared terminal reason when failed.
     case followIntent

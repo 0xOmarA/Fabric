@@ -5,7 +5,7 @@ package import FabricWork
 
 /// A tool as pure data (agent access 5.8): everything the listing, the generic tests and the catalog summary read,
 /// built once from the tool's declarations. Reading it constructs nothing, so the system tests may import it alone
-/// (lint AA-L4).
+/// (lint L34, AA-L4).
 package struct AccessToolDescriptor: Sendable, Hashable {
     /// The wire name.
     package let name: ToolName

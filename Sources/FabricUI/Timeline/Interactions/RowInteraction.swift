@@ -1,0 +1,111 @@
+package import AppKit
+package import FabricPresentation
+package import FabricCore
+internal import FabricSync
+
+/// What a message row's interaction controls ask for (DESIGN.md C49 to C54): the pills, the hover bar's emoji and Add
+/// Reaction, the replies bar and a reply's context and quote. The row hands them to the timeline, which hands them to
+/// the app with the timeline they came from.
+nonisolated package enum RowInteraction: Sendable, Equatable {
+    /// Toggle the account's reaction with this key (`RoomActions.toggleReaction`): take it back when given, add it
+    /// otherwise.
+    case toggleReaction(String)
+    /// Open the reaction picker for the row.
+    case addReaction
+    /// Open the row's thread in the thread card.
+    case openThread
+    /// Scroll to the original of the row's rich reply and flash it, or open the thread card at it.
+    case showOriginal(EventId)
+}
+
+extension TimelineActionHandling {
+    /// An interaction on `item` of `timeline`; a handler that has no interactions ignores it.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {}
+}
+
+extension TimelineRowHandling {
+    /// An interaction on `item`; a handler that has no interactions ignores it.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
+    /// The pointer entered or left `row`, or it became or stopped being keyboard-selected.
+    package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {}
+}
+
+/// The hover bar's cells for one row (DESIGN.md C51): absent where the row does not offer the action (owner decision 15),
+/// disabled while the room's facts are unknown or the message has no event ID yet.
+nonisolated package enum HoverBarCells {
+    /// The cells of `item` in `context`, the first three of `recents` as its emoji.
+    package static func cells(for item: TimelineItem, context: TimelineRowContext, recents: [String] = []) -> (cells: [TimelineHoverBar.Cell], disabled: Set<TimelineHoverBar.Cell>) {
+        guard offersBar(item) else {
+            return ([], [])
+        }
+        var cells: [TimelineHoverBar.Cell] = []
+        var disabled: Set<TimelineHoverBar.Cell> = []
+        let gating = ReactionGating.of(context)
+        let sent: Bool =
+            if case .item(.event) = item.id { true } else { false }
+        let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
+        let actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
+        if actions.contains(.react), gating.adding != .denied, sent {
+            let leftOut = Set(reactions.filter { reaction in
+                if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
+            }.map(\.key))
+            for key in recents.filter({ !leftOut.contains($0) }).prefix(3) {
+                cells.append(.emoji(key))
+                if gating.adding == .unknown {
+                    disabled.insert(.emoji(key))
+                }
+            }
+            cells.append(.addReaction)
+            if gating.adding == .unknown {
+                disabled.insert(.addReaction)
+            }
+        }
+        let sending = sendPermission(context)
+        if actions.contains(.reply), sending != .denied {
+            cells.append(.reply)
+            if sending == .unknown || !sent {
+                disabled.insert(.reply)
+            }
+        }
+        if actions.contains(.replyInThread), context.thread == .main, sending != .denied {
+            cells.append(.replyInThread)
+            if sending == .unknown || !sent {
+                disabled.insert(.replyInThread)
+            }
+        }
+        cells.append(.more)
+        return (cells, disabled)
+    }
+
+    /// Whether `item`'s row has a hover bar: messages, media, locations, polls and placeholders of messages do; system
+    /// rows, dividers, the New line, gaps and failed messages do not (their fixes are the failure glyph's menu).
+    package static func offersBar(_ item: TimelineItem?) -> Bool {
+        guard let item else {
+            return false
+        }
+        switch item.content {
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable:
+            return true
+        case .outgoing(let echo):
+            switch echo.phase {
+            case .failed, .blocked: return false
+            case .queued, .waiting, .uploading, .sending, .sent: return true
+            }
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+            return false
+        }
+    }
+
+    /// Whether the account may send a message in the room (membership `join`, the level of the type on the wire, not an
+    /// upgraded room), which Reply and Reply in Thread follow.
+    static func sendPermission(_ context: TimelineRowContext) -> ReactionPermission {
+        guard case .read(let capabilities) = context.room, let type = try? EventType("m.room.message") else {
+            return .unknown
+        }
+        return switch capabilities.send(type) {
+        case .allowed: .allowed
+        case .denied: .denied
+        case .unknown: .unknown
+        }
+    }
+}

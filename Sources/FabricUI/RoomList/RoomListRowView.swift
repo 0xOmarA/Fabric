@@ -82,15 +82,16 @@ package final class RoomListRowView: NSTableRowView {
                 }
                 self.avatar.show(image: image)
             }
-            avatarImage = .subscribed(token, avatars)
+            avatarImage = .subscribed(token, AvatarSourceReference(source: avatars))
         }
         needsLayout = true
     }
 
-    /// Gives the avatar subscription back.
+    /// Gives the avatar subscription back, to its source while that source is alive: a source that went has cancelled
+    /// its reads and given its subscriptions back itself.
     private func releaseAvatar() {
-        if case .subscribed(let token, let source) = avatarImage {
-            source.release(token)
+        if case .subscribed(let token, let reference) = avatarImage {
+            reference.source?.release(token)
         }
         avatarImage = .none
     }
@@ -148,14 +149,28 @@ package final class RoomListRowView: NSTableRowView {
         item = nil
         accessibilityFocus = .unfocused
     }
+
+    /// A row the table lets go of without reusing it gives its avatar back too, so no avatar interest outlives its row
+    /// (C78, CR-W13-170).
+    isolated deinit {
+        releaseAvatar()
+    }
 }
 
 /// The avatar subscription of a row.
 private enum RowAvatarSubscription {
     /// None.
     case none
-    /// Subscribed with this token to this source.
-    case subscribed(MediaInterestToken, any RoomAvatarImages)
+    /// Subscribed with this token to the referenced source.
+    case subscribed(MediaInterestToken, AvatarSourceReference)
+}
+
+/// A row's reference to the avatar source it subscribed to: weak, because the source belongs to the account's session
+/// and a row view can outlive it (AppKit may keep a table that had keyboard focus after its window went). A strong
+/// reference would keep the source alive, and with it every read it runs (C77, CR-W13-170).
+private struct AvatarSourceReference {
+    /// The source while its owner holds it.
+    weak var source: (any RoomAvatarImages)?
 }
 
 /// A round avatar showing the room's image once decoded, its name's initial until then.

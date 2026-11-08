@@ -1,71 +1,79 @@
 internal import FabricVoIP
 
-/// The controls of the call window and of the ring mirror (ES 1.6.7).
+/// The controls of the call window, the ring mirror and the ended window (DESIGN.md 3.25.3, 3.25.4).
 ///
 /// The raw value is the control's accessibility identifier, so a test or the gui suite finds a button by it
 /// whatever language its label is in.
 nonisolated package enum CallControl: String, CaseIterable, Sendable {
     /// Mutes or unmutes the microphone.
     case microphone
-    /// Turns the camera off or on.
+    /// Turns the camera off or on, or adds it to a voice call (Turn On Camera).
     case camera
-    /// Shares a screen.
+    /// Shares the screen or stops sharing it.
     case screenShare
-    /// Opens the device menu.
-    case devices
-    /// Ends the call.
+    /// Opens the more menu: Hold Call or Resume Call, then the device menu.
+    case more
+    /// Ends the call: the red End capsule at the row's trailing end.
     case hangUp
-    /// Answers an incoming call.
+    /// Answers an incoming call: the ring mirror's Accept.
     case answer
     /// Declines an incoming call.
     case decline
+    /// Closes an ended call's window.
+    case close
+    /// Calls the person of an ended call again.
+    case callBack
 
-    /// The label a screen reader speaks and the tooltip shows, which names what a press does now: a mute
-    /// button reads "Unmute microphone" while the microphone is muted.
+    /// The label a screen reader speaks and the tooltip shows, which names what a press does now: the microphone
+    /// reads "Unmute" while it is muted, the screen share control "Stop Sharing" while a share runs.
     func label(reading: ToggleReading) -> String {
         switch (self, reading) {
-        case (.microphone, .muted): CallStrings.unmuteMicrophone
-        case (.microphone, .unmuted), (.microphone, .notAToggle): CallStrings.muteMicrophone
-        case (.camera, .muted): CallStrings.turnCameraOn
-        case (.camera, .unmuted), (.camera, .notAToggle): CallStrings.turnCameraOff
-        case (.screenShare, _): CallStrings.shareScreen
-        case (.devices, _): CallStrings.devices
+        case (.microphone, .off): CallStrings.unmuteMicrophone
+        case (.microphone, .on), (.microphone, .notAToggle): CallStrings.muteMicrophone
+        case (.camera, .off): CallStrings.turnCameraOn
+        case (.camera, .on), (.camera, .notAToggle): CallStrings.turnCameraOff
+        case (.screenShare, .on): CallStrings.stopSharing
+        case (.screenShare, .off), (.screenShare, .notAToggle): CallStrings.shareScreen
+        case (.more, _): CallStrings.more
         case (.hangUp, _): CallStrings.hangUp
-        case (.answer, _): CallStrings.answer
+        case (.answer, _): CallStrings.accept
         case (.decline, _): CallStrings.decline
+        case (.close, _): CallStrings.close
+        case (.callBack, _): CallStrings.callBack
         }
     }
 
-    /// The name of the SF Symbol that draws the control, given what a press does now.
-    func symbol(reading: ToggleReading) -> String {
+    /// The name of the SF Symbol that draws the control, given what it reads (3.25.4's [Call control]): the slash
+    /// carries the off state together with the missing disc, so the state never rests on colour alone.
+    func symbol(reading: ToggleReading) -> SymbolName {
         switch (self, reading) {
-        case (.microphone, .muted): "mic.slash.fill"
-        case (.microphone, .unmuted), (.microphone, .notAToggle): "mic.fill"
-        case (.camera, .muted): "video.slash.fill"
-        case (.camera, .unmuted), (.camera, .notAToggle): "video.fill"
-        case (.screenShare, _): "rectangle.on.rectangle"
-        case (.devices, _): "ellipsis.circle"
-        case (.hangUp, _): "phone.down.fill"
-        case (.answer, _): "phone.fill"
-        case (.decline, _): "phone.down"
+        case (.microphone, .off): .micSlashFill
+        case (.microphone, .on), (.microphone, .notAToggle): .micFill
+        case (.camera, .off): .videoSlashFill
+        case (.camera, .on), (.camera, .notAToggle): .videoFill
+        case (.screenShare, _): .rectangleOnRectangle
+        case (.more, _): .ellipsis
+        case (.hangUp, _), (.decline, _): .phoneDownFill
+        case (.answer, _), (.callBack, _): .phoneFill
+        case (.close, _): .xmark
         }
     }
 }
 
-/// What a toggle control reads: whether the track it controls sends.
+/// What a toggle control reads: whether the track or share it controls is on.
 nonisolated package enum ToggleReading: Sendable, Equatable {
     /// The control is a plain button.
     case notAToggle
-    /// The track sends.
-    case unmuted
-    /// The track is muted.
-    case muted
+    /// On: the microphone is live, the camera sends, a share runs. Drawn with the `callControlOn` disc.
+    case on
+    /// Off: muted, the camera off, no share. Drawn as bare glass with the slashed glyph.
+    case off
 
     /// The reading of a track with this mute state.
     init(_ state: MuteState) {
         switch state {
-        case .unmuted: self = .unmuted
-        case .muted: self = .muted
+        case .unmuted: self = .on
+        case .muted: self = .off
         }
     }
 }
@@ -74,21 +82,28 @@ nonisolated package enum ToggleReading: Sendable, Equatable {
 nonisolated package enum ControlAvailability: Sendable, Equatable {
     /// A press does something.
     case available
-    /// A press would do nothing.
+    /// A press would do nothing now.
     case unavailable(UnavailableReason)
 }
 
-/// Why a control cannot be pressed now.
+/// Why a control cannot be pressed now (3.25.5's temporary states); the reason is the help text and the accessibility
+/// help.
 nonisolated package enum UnavailableReason: Sendable, Equatable {
-    /// The call is not connected yet, so there is no track to mute.
+    /// The answer is selected but the call has not connected, or a renegotiation is in flight.
     case notConnected
-    /// The call is a voice call, which has no camera track.
-    case voiceCall
-    /// Screen sharing is chosen when a call starts: the session machine has no action that adds a screen track
-    /// to a call in progress (ES 1.6.6).
-    case chosenBeforeTheCall
-    /// The call is over.
-    case callEnded
+    /// Either side holds the call.
+    case held
+    /// Another call of the account rings, connects or is under way: the ended window's Call Back would place nothing.
+    case anotherCall
+
+    /// The help text.
+    package var help: String {
+        switch self {
+        case .notConnected: CallStrings.availableOnConnect
+        case .held: CallStrings.heldReason
+        case .anotherCall: CallStrings.anotherCallReason
+        }
+    }
 }
 
 /// One control as the window shows it.
@@ -97,11 +112,36 @@ nonisolated package struct CallControlState: Sendable, Equatable {
     package let control: CallControl
     /// Whether it can be pressed.
     package let availability: ControlAvailability
-    /// What it reads, for the controls that toggle a track.
+    /// What it reads, for the controls that toggle a track or a share.
     package let reading: ToggleReading
+
+    /// A control from its parts.
+    package init(control: CallControl, availability: ControlAvailability, reading: ToggleReading) {
+        self.control = control
+        self.availability = availability
+        self.reading = reading
+    }
 
     /// The label of the control in its current state.
     package var label: String {
         control.label(reading: reading)
+    }
+
+    /// Whether the control draws the `callControlOn` disc.
+    package var isOn: Bool {
+        reading == .on
+    }
+
+    /// Whether a press does something.
+    package var isEnabled: Bool {
+        availability == .available
+    }
+
+    /// The help text of a disabled control.
+    package var help: String? {
+        switch availability {
+        case .available: nil
+        case .unavailable(let reason): reason.help
+        }
     }
 }

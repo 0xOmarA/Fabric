@@ -54,7 +54,7 @@ Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackChec
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
 scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it
 scripts/bundle-test-driver.sh -> FabricPlatformChecks  # assembles the platform checks' interface driver
-scripts/check-unloggable.sh -> FabricCoreTests FabricIntegrationTests/Tooling  # WrapperCompilerTests runs it against the core wrappers, UnloggableContractTests against a fixture module and the real compiler
+scripts/check-unloggable.sh -> FabricCoreTests FabricMCPRelayTests FabricIntegrationTests/Tooling  # WrapperCompilerTests runs it against the core wrappers, RelayWrapperCompilerTests against agent access's rows, UnloggableContractTests against a fixture module and the real compiler
 scripts/gen-endpoints.rb -> FabricAPITests  # ManifestTests regenerates the endpoint table
 scripts/gen-strings.rb -> FabricStringsTests  # the strings tests run the generator
 scripts/large-tables.txt -> FabricSyncTests  # StatementPlanTests reads the large-table list
@@ -66,6 +66,7 @@ Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # D
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
+Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)
 Sources/FabricSync/Send/Media/Prepare/ -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the attachment preparation core against nio (AA 7.7)
 Sources/FabricSync/Media/AttachmentReads.swift -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the in-memory attachment reads against nio (AA 7.6)
 
@@ -74,3 +75,9 @@ Tests/XCUI/ -> not-run  # XCUITests run by scripts/gui-automation.sh, opt-in
 Prototypes/ -> none  # a separate package of design prototypes; no target or test reads it
 Benchmarks/ -> none  # FabricBench report output; report-only, never gates
 .gitignore -> none  # read by git only
+Tests/FabricSystemTests/AgentAccess/ -> FabricToolingTests lint  # ToolCaseIndexTests copies the agent-access system tests to regenerate their tool-case index; lint L31, L34 and L38 read the scenario files and the generated index (CR-W12-110)
+Sources/FabricAgentAccess/Composition/AgentAccess.swift -> FabricToolingTests lint  # L35 allows the server's construction only in its compose; LintAgentAccessRuleTests names the path in fixtures and finding text
+Sources/FabricAgentAccess/Wire/TextValues.swift -> FabricToolingTests lint  # L32 allows only it on the reveal allowlist; LintAgentAccessRuleTests names the path in fixtures and finding text
+Sources/FabricAgentRole/AgentAccessComposition.swift -> FabricToolingTests lint  # L35 names it as a caller of AgentAccess.compose; LintAgentAccessRuleTests names the path in fixtures
+Sources/FabricHostKit/AgentAccess/HostAgentAccessServer.swift -> FabricToolingTests lint  # L35 names it as a caller of AgentAccess.compose; LintAgentAccessRuleTests names the path in fixtures
+Sources/FabricPlatform/AgentAccess/KeychainGrantAnchorWriter.swift -> FabricToolingTests lint  # L36 lets only it name the anchor's writer; LintAgentAccessRuleTests names the path in fixtures
