@@ -700,13 +700,19 @@ package final class DetailsRowView: NSView {
         storage.addLayoutManager(manager)
         manager.ensureLayout(for: container)
         return links.flatMap { range, address in
-            let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            var rects: [(rect: CGRect, address: String)] = []
-            manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) {
-                rect, _ in
-                rects.append((rect.offsetBy(dx: detail.frame.minX, dy: detail.frame.minY), address))
+            // One rectangle per line the link runs over: its glyphs' boxes joined line by line.
+            var lines: [(top: CGFloat, rect: CGRect)] = []
+            let first = manager.glyphIndexForCharacter(at: range.location)
+            let last = manager.glyphIndexForCharacter(at: range.location + max(range.length - 1, 0))
+            for glyph in first...max(first, last) {
+                let box = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+                if let index = lines.firstIndex(where: { $0.top == box.minY }) {
+                    lines[index].rect = lines[index].rect.union(box)
+                } else {
+                    lines.append((box.minY, box))
+                }
             }
-            return rects
+            return lines.map { (rect: $0.rect.offsetBy(dx: detail.frame.minX, dy: detail.frame.minY), address: address) }
         }
     }
 
@@ -715,13 +721,13 @@ package final class DetailsRowView: NSView {
         linkRects.first { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }?.address
     }
 
-    /// A click on a topic's link is the row's, not its value label's.
+    /// A click on the topic's value is the row's, not its label's, so the row opens the link under it.
     override package func hitTest(_ point: NSPoint) -> NSView? {
-        let local = convert(point, from: superview)
-        if link(at: local) != nil {
+        let hit = super.hitTest(point)
+        if let detail, hit === detail, case .label(let label) = row, label.linksActive {
             return self
         }
-        return super.hitTest(point)
+        return hit
     }
 
     /// The pointing hand over the topic's links.

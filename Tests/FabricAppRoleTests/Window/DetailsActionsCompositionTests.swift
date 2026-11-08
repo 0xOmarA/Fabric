@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricProtocol
+import FabricRuntime
 import FabricStore
 import FabricStrings
 import FabricSync

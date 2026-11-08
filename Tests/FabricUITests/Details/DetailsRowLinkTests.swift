@@ -19,16 +19,10 @@ struct DetailsRowLinkTests {
 
     /// The colours the row's value draws in, one per run.
     static func colours(of row: DetailsRowView) -> Set<NSColor> {
-        guard let value = row.detail?.attributedStringValue else {
+        guard let value = row.detail?.attributedStringValue, let runs = try? AttributedString(value, including: \.appKit).runs else {
             return []
         }
-        var colours: Set<NSColor> = []
-        value.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: value.length)) { colour, _, _ in
-            if let colour = colour as? NSColor {
-                colours.insert(colour)
-            }
-        }
-        return colours
+        return Set(runs.compactMap(\.appKit.foregroundColor))
     }
 
     /// An Address of `#design-review:example.org` and a Name of "Fabric @ matrix.org" draw in one colour with no link,
@@ -56,7 +50,7 @@ struct DetailsRowLinkTests {
         #expect(Self.colours(of: name.row).count == 1)
         #expect(Self.colours(of: topic.row).count == 2)
         #expect(link.address == "https://example.org/notes")
-        #expect(topic.row.hitTest(topic.row.convert(CGPoint(x: link.rect.midX, y: link.rect.midY), to: topic.row.superview)) === topic.row)
+        #expect(topic.row.hitTest(point) === topic.row)
         #expect(topic.sent() == [.openLink("https://example.org/notes")])
         #expect(address.sent().isEmpty)
     }

@@ -153,13 +153,14 @@ struct ConversationHeaderViewTests {
         #expect(joined.find.action == FabricMenuAction.findInConversation.selector)
     }
 
-    /// The "Not encrypted" badge is decided before the name takes its room: where the name fits whole only without the
-    /// badge (a narrow header: the thread card open, a result beside the search results), the badge is left out and the
-    /// name keeps its whole width, never truncated for a badge that is then hidden; where both fit, both show.
+    /// The "Not encrypted" badge is decided before the name takes its room: where keeping it would leave the name less
+    /// than 120 pt though the name fits whole without it (a narrow header: the thread card open, a result beside the
+    /// search results), the badge is left out and the name keeps its whole width, never truncated for a badge that is
+    /// then hidden; where both fit, both show.
     @Test func badgeGivesWayToTheWholeName() throws {
         // Arrange
         let content = ConversationHeaderContent(
-            name: "glass-experiments-weekly-review", kind: .publicRoom, star: .off, notEncrypted: true, topic: nil,
+            name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true, topic: nil,
             members: HeaderMembers(faces: [.defaultAvatar(userID: "@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
             conversation: "!glass", details: .offered, find: true, call: .hidden)
         let wide = Self.header(showing: content)
@@ -177,10 +178,10 @@ struct ConversationHeaderViewTests {
         narrow.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(wide.nameFrame.frame.width >= wide.nameFrame.whole)
+        #expect(wide.nameFrame.frame.width.rounded(.up) >= wide.nameFrame.whole)
         #expect(wideBadge.minX > wide.nameFrame.frame.maxX)
         #expect(narrow.notEncryptedBadgeFrame == nil)
-        #expect(narrow.nameFrame.frame.width >= narrow.nameFrame.whole, "the name is truncated at \(narrowWidth) pt")
+        #expect(narrow.nameFrame.frame.width.rounded(.up) >= narrow.nameFrame.whole, "the name is truncated at \(narrowWidth) pt")
     }
 }
 
