@@ -41,6 +41,25 @@ struct SetupWindowRenders {
         }
     }
 
+    /// The method page and step 1 as the main window's list pane shows them at its default 260 pt: the column narrows
+    /// to 220 pt, and the fields, the region pop-up, the method buttons, Create Account… and the footer stay inside it.
+    @Test func listPanePagesRender() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let pages = try SetupRenderPages.listPane()
+        let size = DesignSize(width: 260, height: 640)
+
+        // Act
+        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)
+
+        // Assert
+        #expect(outputs.count == pages.count * 2)
+        for output in outputs.map(\.output) {
+            #expect(output.sidecar.render.size == size)
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
+        }
+    }
+
     /// Every first-run page renders light and dark: the kicker over the numbered pages, Done with the avatar.
     @Test func everyFirstRunPageRenders() async throws {
         // Arrange
@@ -73,8 +92,10 @@ struct SetupWindowRenders {
         }
     }
 
-    /// Renders each page light and dark in a production setup window, its fields holding `values`.
-    static func render(_ pages: [(String, SetupPage)], surface: String, values: [String: [SetupFieldID: String]] = [:], into folder: RenderRunFolder) throws -> [SetupRender] {
+    /// Renders each page light and dark in a production setup window of `size`, its fields holding `values`.
+    static func render(
+        _ pages: [(String, SetupPage)], surface: String, values: [String: [SetupFieldID: String]] = [:], size: DesignSize = Self.size, into folder: RenderRunFolder
+    ) throws -> [SetupRender] {
         var outputs: [SetupRender] = []
         for (state, page) in pages {
             for appearance in RenderSet.a.appearances {
@@ -164,7 +185,25 @@ enum SetupRenderPages {
         "reset-not-found": [.resetContact: "noor@example.org"],
         "reset-wrong-code": [.code: "391 044"],
         "reset-new-password": [.newPassword: "Lantern-41!", .verifyPassword: "Lantern-14!"],
+        "reset-open-link-first": [.newPassword: "Lantern-41!", .verifyPassword: "Lantern-41!"],
+        "reset-phone": [.resetContact: "07700 900123"],
+        "list-pane-methods": [.account: "07700 900123", .password: "correct horse"],
+        "list-pane-step1": [.server: "example.org"],
     ]
+
+    /// The pages the list pane renders draw: the method page with a number typed and the region pop-up under it, and
+    /// step 1's callout.
+    static func listPane() throws -> [(String, SetupPage)] {
+        var context = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "07700 900123", .password: "x"])
+        context.region = PhoneRegion(code: "GB")
+        let password = legacy([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)], guest: true)
+            .applying(.offered(.email), gaveUp: false)
+            .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
+        return [
+            ("list-pane-methods", SetupPages.page(for: .choosing(password, nil), context: context)),
+            ("list-pane-step1", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: context)),
+        ]
+    }
 
     /// Every sign-in page the renders draw, by state name.
     static func signIn() throws -> [(String, SetupPage)] {
@@ -238,14 +277,24 @@ enum SetupRenderPages {
             interactiveSession: nil)
         var typed = named
         typed.values[.resetContact] = "noor@example.org"
+        var differing = named
+        differing.values[.newPassword] = "Lantern-41!"
+        differing.values[.verifyPassword] = "Lantern-14!"
+        var matching = named
+        matching.values[.newPassword] = "Lantern-41!"
+        matching.values[.verifyPassword] = "Lantern-41!"
+        var phoneTyped = named
+        phoneTyped.region = PhoneRegion(code: "GB")
+        phoneTyped.values[.resetContact] = "07700 900123"
         return [
             ("reset-email", SetupResetPages.page(.askingContact(nil), media: .email, server: server, context: named, mismatch: false)),
             ("reset-either-refused", SetupResetPages.page(.askingContact(.contactEmpty), media: .emailAndPhone, server: server, context: named, mismatch: false)),
-            ("reset-phone", SetupResetPages.page(.askingContact(nil), media: .phone, server: server, context: named, mismatch: false)),
+            ("reset-phone", SetupResetPages.page(.askingContact(nil), media: .phone, server: server, context: phoneTyped, mismatch: false)),
             ("reset-not-found", SetupResetPages.page(.askingContact(.contactNotFound), media: .email, server: server, context: typed, mismatch: false)),
-            ("reset-check-email", SetupResetPages.page(.enteringCode(email, nil), media: .email, server: server, context: named, mismatch: false)),
+            ("reset-check-email", SetupResetPages.page(.followingLink(email), media: .email, server: server, context: named, mismatch: false)),
             ("reset-wrong-code", SetupResetPages.page(.enteringCode(phone, .wrongCode), media: .phone, server: server, context: named, mismatch: false)),
-            ("reset-new-password", SetupResetPages.page(.choosingPassword(email, nil), media: .email, server: server, context: named, mismatch: true)),
+            ("reset-new-password", SetupResetPages.page(.choosingPassword(email, nil), media: .email, server: server, context: differing, mismatch: true)),
+            ("reset-open-link-first", SetupResetPages.page(.choosingPassword(email, .followTheLinkFirst), media: .email, server: server, context: matching, mismatch: false)),
             ("reset-changed", SetupResetPages.page(.changed, media: .email, server: server, context: named, mismatch: false)),
         ]
     }

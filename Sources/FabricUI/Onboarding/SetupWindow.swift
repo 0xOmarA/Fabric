@@ -34,6 +34,13 @@ package final class SetupWindowController: NSWindowController {
         nil
     }
 
+    /// Shows the window, focus at the page's first empty field or method button.
+    override package func showWindow(_ sender: Any?) {
+        super.showWindow(sender)
+        pageView.layoutSubtreeIfNeeded()
+        pageView.focusIfPending()
+    }
+
     /// Shows `page`: the title follows it, and a new page takes focus at its first empty field or method button when
     /// the page view next lays out (`SetupPageView.show(_:)`).
     package func show(_ page: SetupPage) {

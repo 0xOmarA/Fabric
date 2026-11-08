@@ -320,10 +320,18 @@ package final class SetupPageView: NSView {
             column.frame = CGRect(x: 0, y: (space.minY + (space.height - height) / 2).rounded(), width: bounds.width, height: height)
         }
         placeRows(originX: ((bounds.width - rowWidth) / 2).rounded())
-        if focusesPage, let hostWindow {
-            focusesPage = false
-            focusPage(in: hostWindow)
+        focusIfPending()
+    }
+
+    /// Moves focus to the page's first empty field or method button when a new page asked for it and the window is on
+    /// screen; a window not shown yet keeps the request for when it is (`SetupWindowController.showWindow(_:)`, or the
+    /// next layout after the window appears).
+    package func focusIfPending() {
+        guard focusesPage, let hostWindow, hostWindow.isVisible else {
+            return
         }
+        focusesPage = false
+        focusPage(in: hostWindow)
     }
 
     /// Keeps the window the page goes into, for focus.
