@@ -6,10 +6,10 @@ package import Foundation
 /// render artefacts of 5.4, the exclusion list of 1.4, the rubric and the audits' findings, written as
 /// `<run>/critic/<surface>/packet.json`.
 ///
-/// Privacy, binding: the packet refers to the owner's captures where they are (`.build/design-refs/owner/dark/` of
-/// the main checkout, never committed) and never copies one, so no capture enters the repository or a render folder.
-/// A reference library inside the repository's tracked tree is refused, and so is a capture path that leaves the
-/// library.
+/// Privacy, binding: the packet refers to Slack's captures where they are (`.build/design-refs/slack/<area>/` of the
+/// main checkout, never committed) and never copies one, so no capture enters the repository or a render folder. A
+/// reference library inside the repository's tracked tree or inside the render run is refused, and so is a capture
+/// path that leaves the library.
 package enum CriticPacketBuilder {
     /// Writes the packet `request` describes and returns it.
     package static func build(_ request: CriticPacketRequest) throws(CriticPacketFailure) -> CriticPacket {
@@ -22,14 +22,15 @@ package enum CriticPacketBuilder {
         var captures: [PacketCapture] = []
         for subject in request.subjects {
             for reference in ReferenceMapping.captures(for: subject) where !captures.contains(where: { $0.id == reference.id }) {
-                captures.append(PacketCapture(id: reference.id, note: reference.note, location: try library.location(of: reference.id)))
+                captures.append(PacketCapture(id: reference.id, mode: reference.mode, location: try library.location(of: reference.id)))
             }
         }
         let neverImitated = try ReferenceMapping.neverImitated.map { id throws(CriticPacketFailure) in
-            PacketCapture(id: id, note: nil, location: try library.location(of: id))
+            PacketCapture(id: id, mode: .structureOnly, location: try library.location(of: id))
         }
         let pairs = renders.filter { $0.set == .r }.compactMap { render in
-            captures.first.map { ReferencePair(render: render.png, capture: $0.id) }
+            let mode: CaptureMode = render.key.appearance == .dark ? .dark : .light
+            return (captures.first { $0.mode == mode } ?? captures.first).map { ReferencePair(render: render.png, capture: $0.id) }
         }
         let packet = CriticPacket(
             surface: request.surface, subjects: request.subjects, renders: renders, referencePairs: pairs, captures: captures,
@@ -82,7 +83,7 @@ package struct CriticPacketRequest: Sendable {
     package let specSections: [String]
     /// The run folder holding the renders.
     package let run: RenderRunFolder
-    /// The owner's captures.
+    /// Slack's captures.
     package let references: ReferenceLibrary
     /// The repository root, whose tracked tree no capture may enter.
     package let repository: URL
@@ -104,35 +105,41 @@ package struct CriticPacketRequest: Sendable {
     }
 }
 
-/// The owner's reference captures: a folder whose `dark/` subfolder holds the captures as `<number>-<name>.png`.
+/// Slack's reference captures (DESIGN.md 5.6): a folder of areas (`messages/`, `sidebar/`), each holding its captures as
+/// `<NNN>-<name>.<png|jpg>`, named `area/NNN`.
 package struct ReferenceLibrary: Sendable, Equatable {
-    /// The library's folder (`.build/design-refs/owner` of the main checkout).
+    /// The library's folder (`.build/design-refs/slack` of the main checkout).
     package let root: URL
-    /// Each capture number's file, as found on this Mac.
+    /// Each capture's file, by `area/NNN`, as found on this Mac.
     package let files: [String: URL]
 
     /// The library at `root`; a folder that is missing or holds no captures gives an empty library, since captures are
     /// optional on any Mac but the owner's (DESIGN.md 5.7).
     package static func open(_ root: URL) -> ReferenceLibrary {
-        let dark = root.appending(path: "dark", directoryHint: .isDirectory)
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dark.path)) ?? []
+        let manager = FileManager.default
         var files: [String: URL] = [:]
-        for name in names where name.hasSuffix(".png") {
-            guard let number = name.split(separator: "-", maxSplits: 1).first else {
-                continue
+        for area in ((try? manager.contentsOfDirectory(atPath: root.path)) ?? []).sorted() where !area.hasPrefix(".") {
+            let folder = root.appending(path: area, directoryHint: .isDirectory)
+            for name in ((try? manager.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() {
+                let lower = name.lowercased()
+                guard lower.hasSuffix(".png") || lower.hasSuffix(".jpg") || lower.hasSuffix(".jpeg"),
+                    let number = name.split(separator: "-", maxSplits: 1).first, number.count == 3, number.allSatisfy(\.isNumber)
+                else {
+                    continue
+                }
+                files["\(area)/\(number)"] = files["\(area)/\(number)"] ?? folder.appending(path: name, directoryHint: .notDirectory)
             }
-            files[String(number)] = dark.appending(path: name, directoryHint: .notDirectory)
         }
         return ReferenceLibrary(root: root, files: files)
     }
 
-    /// The default library: `FABRIC_DESIGN_REFS` when set, else `.build/design-refs/owner` of the main checkout that
+    /// The default library: `FABRIC_DESIGN_REFS` when set, else `.build/design-refs/slack` of the main checkout that
     /// `repository` belongs to (a worktree's `.git` file names it).
     package static func defaultRoot(repository: URL, environment: [String: String]) -> URL {
         if let named = environment["FABRIC_DESIGN_REFS"], !named.isEmpty {
             return URL(filePath: named, directoryHint: .isDirectory)
         }
-        return DesignPaths.mainCheckout(of: repository).appending(path: ".build/design-refs/owner", directoryHint: .isDirectory)
+        return DesignPaths.mainCheckout(of: repository).appending(path: ".build/design-refs/slack", directoryHint: .isDirectory)
     }
 
     /// Where capture `id` is, checked to lie inside the library.
@@ -209,23 +216,23 @@ package struct PacketRender: Sendable, Equatable {
 package struct ReferencePair: Sendable, Equatable {
     /// The render's PNG.
     package let render: URL
-    /// The capture's number.
+    /// The capture's name, `area/NNN`.
     package let capture: String
 }
 
 /// One capture in a packet.
 package struct PacketCapture: Sendable, Equatable {
-    /// Its number.
+    /// Its name, `area/NNN`.
     package let id: String
-    /// What of it counts, when not all of it does.
-    package let note: String?
+    /// The renders it judges, or that only its layout counts.
+    package let mode: CaptureMode
     /// Where it is.
     package let location: CaptureLocation
 }
 
 /// Where a capture is.
 package enum CaptureLocation: Sendable, Equatable {
-    /// In the owner's folder, at this path, referenced in place.
+    /// In the references folder, at this path, referenced in place.
     case inPlace(URL)
     /// Not on this Mac.
     case unavailable
@@ -257,7 +264,7 @@ package enum DesignPaths {
     }
 
     /// Fails when `url` lies inside `repository` anywhere but its git-ignored build folder `.build`, the only part
-    /// of the repository where the owner's captures may be (DESIGN.md 5.7).
+    /// of the repository where reference captures may be (DESIGN.md 5.6, 5.7).
     package static func requireOutsideTrackedTree(_ url: URL, repository: URL) throws(CriticPacketFailure) {
         guard isInside(url, repository) else {
             return
@@ -288,7 +295,7 @@ extension CriticPacket: JSONEncodable {
         [
             "surface": .string(surface), "subjects": DesignJSON.array(subjects),
             "privacy": .string(
-                "The captures show personal conversations. Use them only for look and layout; never quote, transcribe, summarise or describe their text, names, photos or people; cite a capture by its number and a region in points. Captures are referenced in place and never copied."
+                "The Slack captures come from public articles and help pages, and some show real people. Use them only for look, layout and colour; never quote, transcribe, summarise or describe the text, names, photos or people in a capture; cite a capture as area/NNN and a region in the capture's own pixel grid. Captures are referenced in place and never copied."
             ),
             "renders": .array(
                 renders.map { render in
@@ -302,14 +309,15 @@ extension CriticPacket: JSONEncodable {
             "basis": .string(basis.rawValue), "spec": DesignJSON.array(specSections),
             "sections": ["DESIGN.md 2.12", "DESIGN.md 5.4 (render artefacts)", "DESIGN.md 1.4 (exclusions)", "DESIGN.md 5.6 (rubric)"],
             "artefacts": DesignJSON.array(RenderArtefacts.list), "exclusions": DesignJSON.array(Array(Set(ExcludedFeature.list.map(\.feature))).sorted()),
-            "rubric": DesignJSON.array((1...17).map { "G\($0)" }), "findings": DesignJSON.array(findings),
+            "colourNeverTakenFrom": DesignJSON.array(ReferenceMapping.colourNeverTakenFrom),
+            "rubric": DesignJSON.array((1...22).map { "G\($0)" }), "findings": DesignJSON.array(findings),
         ]
     }
 
     /// One capture's JSON.
     private static func capture(_ capture: PacketCapture) -> JSONValue {
         DesignJSON.object([
-            DesignJSON.member("id", .string(capture.id)), DesignJSON.member("note", ifPresent: capture.note.map(JSONValue.string)),
+            DesignJSON.member("id", .string(capture.id)), DesignJSON.member("mode", .string(capture.mode.rawValue)),
             DesignJSON.member(
                 "path",
                 {
@@ -326,19 +334,20 @@ extension CriticPacket: JSONEncodable {
 package enum RenderArtefacts {
     /// One line per artefact.
     package static let list: [String] = [
-        "Glass draws as an opaque fallback offscreen; renders emulate it from the backdrop (blurred inside its own rect, tinted, rimmed, shadowed). Judge only that glass is present with the right shape.",
-        "Materials draw flat: the sidebar and inspector have no wallpaper tint.",
-        "No vibrancy: secondary text, separators and systemFill boxes in the sidebar and inspector show their plain colours.",
-        "A forced high-contrast appearance switches Fabric's own colours, not the system's.",
-        "Metal views draw nothing; call renders show a still image where video goes.",
-        "Open menus and popovers are not rendered; menus are read from NSMenu and popovers render their content view.",
-        "SwiftUI forms render, but their accessibility tree is empty in process (lint ES4 and ES-S7 audit them).",
-        "The sidebar keeps the hard scroll edge offscreen (the soft edge draws it blank); its hairline decoration is hidden.",
-        "The window's 15 pt corners are clipped by the renderer.",
-        "Traffic lights are painted as an active window shows them; toolbar symbols and pane labels are brought to full strength.",
-        "Text on glass is drawn at full opacity for label roles (no vibrancy).",
-        "The selection material renders flat systemBlue.",
-        "The app icon renders flat from its PNG with a painted rim and sheen.",
+        "Glass draws as the system's opaque fallback (near-black about #1C1C1C in dark, near-white about #FBFBFB in light, with a hairline); the critic pass emulates it in two steps from the backdrop rendered without glass, each platter blurred inside its own rect, tinted, rimmed and shadowed, with its content drawn again on top. Toolbar platters take the dark look in both modes. Never judge translucency, refraction, tint strength or vibrancy from it.",
+        "A tinted control (Send, a bar's forward action, the in-call item, End) is painted with its bezel role at the primary prominence; a push button tinted through bezelColor is painted as a capsule in the role's colour with its title in onPrimary.",
+        "No vibrancy on glass: label roles inside glass are drawn opaque.",
+        "Soft and automatic scroll edges are forced hard and the scroll pocket decoration is hidden; ScrollEdgeAudit reads the live style.",
+        "No forced high-contrast appearance offscreen: Fabric's roles take their increased-contrast values from the display options; system colours and controls draw their standard values (GlassScreenCheck item 6 checks them on screen).",
+        "The window draws square corners; the critic pass clips them to the 20 pt corner of the compact toolbar.",
+        "An offscreen app is never active: outside set I the critic pass paints the traffic lights as an active window shows them and brings toolbar symbols to full strength; checkboxes and switches stay in the inactive style.",
+        "Metal draws nothing: call renders show a still image where video goes.",
+        "Open menus are not rendered; popover contents, menu-style panels and the reaction picker render as their content views beside the window render.",
+        "Plain labels lose their fast-path text subviews before caching, so translucent roles composite once.",
         "Font smoothing is off, as layer-backed text on screen has none.",
+        "The app icon renders flat from its PNG with a painted rim and sheen.",
+        "SwiftUI forms render, but their accessibility tree is empty in process (lint ES4 and ES-S7 cover them).",
+        "Card layer shadows in cacheDisplay are an open probe (R9): a light render's missing card shadow is not a finding; cardsCarryTheirSeparation checks the shadow, rim and highlight from the sidecar.",
+        "Not artefacts: the field, the list frost and the selected list row are Fabric's own drawing and render exactly.",
     ]
 }

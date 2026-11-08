@@ -2,6 +2,14 @@ import AppKit
 import CoreImage
 import Foundation
 
+/// A render's two passes (DESIGN.md 5.4 step 5).
+struct RenderPasses {
+    /// What AppKit drew; the pixel audits read it.
+    let plain: NSBitmapImageRep
+    /// The plain pass with 5.4's artefact corrections, written for the critic.
+    let critic: NSBitmapImageRep
+}
+
 /// The offscreen stand-in for Liquid Glass and an active window (DESIGN.md 5.4, probe of 2026-10-08): offscreen,
 /// `cacheDisplay` draws every `NSGlassEffectView` as an opaque fallback shape and the window as inactive. The render
 /// therefore runs in passes:
@@ -20,8 +28,9 @@ enum GlassEmulation {
     /// The context Core Image filters run in, working in sRGB.
     static let images = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any])
 
-    /// The frame view rendered with glass emulated and the window controls painted active.
-    static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> NSBitmapImageRep {
+    /// The frame view's two passes (DESIGN.md 5.4 step 5): the plain pass as AppKit drew it, and the critic pass with
+    /// glass emulated and the window controls painted active.
+    static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
         let contentGlass = glassViews(in: contentView, excluding: nil)
         for glass in contentGlass {
             glass.isHidden = true
@@ -38,8 +47,11 @@ enum GlassEmulation {
             Platter(glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, scale: scale), inToolbar: systemGlass.contains(glass))
         }
         let final = try WindowRenderer.snapshot(frameView, scale: scale)
+        guard let plain = final.copy() as? NSBitmapImageRep else {
+            throw .snapshot
+        }
         guard let backdrop = backdropRep.cgImage, let context = NSGraphicsContext(bitmapImageRep: final) else {
-            return final
+            return RenderPasses(plain: plain, critic: final)
         }
         let preference = toolbar == .preferencePanes
         NSGraphicsContext.saveGraphicsState()
@@ -63,7 +75,7 @@ enum GlassEmulation {
         }
         WindowControls.paintActive(in: frameView, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
-        return final
+        return RenderPasses(plain: plain, critic: final)
     }
 
     /// The shown glass views under `root`, skipping the subtree of `excluded`.

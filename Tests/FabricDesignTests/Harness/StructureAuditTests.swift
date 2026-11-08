@@ -10,23 +10,37 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct StructureAuditTests {
-    /// Glass inside the transcript's document view is glass in the content layer (a blocker); glass inside the
-    /// composer's container is allowed; glass sitting in no host is flagged as outside every host.
+    /// Revision 3's glass rules (DESIGN.md 2.9.7, 2.9.13): glass in a card's document view is glass in content; glass
+    /// in no region is outside every host; glass inside another glass view's content is glass on glass; a glass shape
+    /// holding no enabled control, and a second shape of the bottom accessory outside its container, are each flagged;
+    /// a view naming a region retired with the Messages look is flagged. The composer's glass, in the bottom accessory
+    /// with Send beside it in one container and a control inside, passes.
     @Test func glassAuditFlagsGlassInContent() throws {
         // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
-        let transcript = NSView(frame: NSRect(x: 0, y: 100, width: 700, height: 520))
-        transcript.identifier = NSUserInterfaceItemIdentifier(DesignRegion.transcriptDocument.identifier)
-        transcript.addSubview(NSGlassEffectView(frame: NSRect(x: 40, y: 40, width: 120, height: 36)))
-        let composer = NSGlassEffectContainerView(frame: NSRect(x: 0, y: 0, width: 700, height: 60))
-        composer.identifier = NSUserInterfaceItemIdentifier(DesignRegion.composerContainer.identifier)
-        let field = NSGlassEffectView(frame: NSRect(x: 50, y: 11, width: 600, height: 32))
-        let fieldHolder = NSView(frame: composer.bounds)
-        fieldHolder.addSubview(field)
-        composer.contentView = fieldHolder
-        let stray = NSGlassEffectView(frame: NSRect(x: 800, y: 300, width: 36, height: 36))
-        for view in [transcript, composer, stray] {
+        let document = GlassFixtures.region(.cardDocument, frame: NSRect(x: 0, y: 100, width: 700, height: 520))
+        document.addSubview(GlassFixtures.capsule(frame: NSRect(x: 40, y: 40, width: 120, height: 36), control: true))
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 0, y: 0, width: 700, height: 60))
+        let composer = NSGlassEffectContainerView(frame: accessory.bounds)
+        let field = GlassFixtures.capsule(frame: NSRect(x: 50, y: 11, width: 560, height: 36), control: true)
+        let holder = NSView(frame: composer.bounds)
+        holder.addSubview(field)
+        holder.addSubview(GlassFixtures.bezel(frame: NSRect(x: 620, y: 11, width: 36, height: 36)))
+        composer.contentView = holder
+        accessory.addSubview(composer)
+        accessory.addSubview(GlassFixtures.capsule(frame: NSRect(x: 660, y: 11, width: 36, height: 36), control: true))
+        let stray = GlassFixtures.capsule(frame: NSRect(x: 800, y: 300, width: 36, height: 36), control: true)
+        let pills = GlassFixtures.region(.floatingControls, frame: NSRect(x: 800, y: 400, width: 200, height: 40))
+        pills.addSubview(GlassFixtures.capsule(frame: NSRect(x: 0, y: 0, width: 120, height: 28), control: false))
+        let header = GlassFixtures.region(.headerCapsules, frame: NSRect(x: 800, y: 500, width: 200, height: 40))
+        let capsules = NSGlassEffectContainerView(frame: header.bounds)
+        let outer = GlassFixtures.capsule(frame: NSRect(x: 0, y: 0, width: 200, height: 36), control: true)
+        outer.contentView?.addSubview(GlassFixtures.capsule(frame: NSRect(x: 40, y: 4, width: 28, height: 28), control: true))
+        capsules.contentView = outer
+        header.addSubview(capsules)
+        let retired = GlassFixtures.region(.composerContainer, frame: NSRect(x: 800, y: 600, width: 100, height: 40))
+        for view in [document, accessory, stray, pills, header, retired] {
             content.addSubview(view)
         }
         let key = try RenderKey(surface: "fixture", state: "glass", appearance: .dark)
@@ -37,8 +51,11 @@ struct StructureAuditTests {
         // Assert
         #expect(
             findings.map(\.problem) == [
-                .glassInContent(className: "NSGlassEffectView", region: .transcriptDocument), .glassOutsideHost(className: "NSGlassEffectView"),
-            ])
+                .glassInContent(className: "NSGlassEffectView", region: .cardDocument), .glassOutsideHost(className: "NSGlassEffectView"),
+                .glassWithoutControl(className: "NSGlassEffectView"), .glassOnGlass(className: "NSGlassEffectView"),
+                .retiredRegion(className: "NSView", region: .composerContainer),
+                .glassNotInOneContainer(className: "NSGlassEffectView", host: .bottomAccessory),
+            ], "\(findings)")
     }
 
     /// A view subclass that neither DESIGN.md 2.1 nor a package's registered list names is flagged; a registered
@@ -167,48 +184,6 @@ struct StructureAuditTests {
         #expect(openFindings.map(\.problem).contains(.keyViewLoopOpen(lastClassName: "NSView")), "\(openFindings)")
     }
 
-    /// A colour no role of the palette resolves to is flagged with its nearest role; `systemRed` on a plain view is
-    /// flagged and the same red on a destructive button is not; in light mode a role whose light value Fabric made
-    /// up is flagged once.
-    @Test func colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure() throws {
-        // Arrange
-        let window = FixtureWindows.make()
-        let content = try #require(window.contentView)
-        let red = try #require(RenderAuditTests.srgb(.systemRed, in: .aqua))
-        let blue = try #require(RenderAuditTests.srgb(.systemBlue, in: .aqua))
-        let invented = try #require(SRGBColour(hex: "#7A3FB2"))
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 20, y: 20, width: 60, height: 60), colour: .systemRed))
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 100, y: 20, width: 60, height: 60), colour: .systemBlue))
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 180, y: 20, width: 60, height: 60), colour: NSColor(srgbHex: "#13579B") ?? .black))
-        let delete = NSButton(title: "Delete", target: nil, action: nil)
-        delete.frame = NSRect(x: 260, y: 20, width: 90, height: 32)
-        delete.hasDestructiveAction = true
-        delete.bezelColor = .systemRed
-        content.addSubview(delete)
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 360, y: 20, width: 60, height: 60), colour: NSColor(srgbHex: "#7A3FB2") ?? .black))
-        let light = AppearanceVariant(appearance: .light, contrast: .standard)
-        let palette = ColourRolePalette(
-            roles: [
-                ColourRole(name: "systemRed", values: [light: [red]], light: .system, usage: .red),
-                ColourRole(name: "systemBlue", values: [light: [blue]], light: .system, usage: .general),
-                ColourRole(name: "madeUp", values: [light: [invented]], light: .fabricOwn, usage: .general),
-            ], redAllowedRoles: ["failure", "destructive"])
-        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
-        let sidecar = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "colours", appearance: .light)), into: run).sidecar
-        let views = sidecar.views.filter { $0.className == "FabricDesignTests.SwatchView" || $0.className == "NSButton" }
-
-        // Act
-        let findings = ColourAudit.findings(in: RenderSidecar(
-            render: sidecar.render, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 13, media: .ready, views: views, menus: []), palette: palette)
-
-        // Assert
-        let problems = findings.map(\.problem)
-        #expect(problems.contains(.redOutsideFailure(className: "FabricDesignTests.SwatchView")), "\(findings)")
-        #expect(!problems.contains(.redOutsideFailure(className: "NSButton")), "\(findings)")
-        #expect(problems.contains { if case .colourWithoutRole(let colour, _, _) = $0 { colour.hex == "#13579B" } else { false } }, "\(findings)")
-        #expect(problems.filter { $0 == .lightRoleNotSystem(role: "madeUp") }.count == 1, "\(findings)")
-    }
-
     /// A symbol outside DESIGN.md 2.8's table is flagged; one in the table is not.
     @Test func symbolAuditFlagsSymbolsOutsideTheTable() throws {
         // Arrange
@@ -230,13 +205,11 @@ struct StructureAuditTests {
 
     /// `SymbolAudit`'s table is DESIGN.md 2.8's Symbol column, no more and no less: a symbol the design adds and the
     /// audit lacks would flag a package's correct glyph, and one the audit keeps after the design drops it would pass
-    /// a glyph nobody chose. Every renamed name stands for a symbol of the table.
-    /// It reads revision 2's 2.8, which `SymbolAudit` was built to, until W14.17 moves the audit to revision 3
-    /// (CR-W14-38).
+    /// a glyph nobody chose. Every renamed name stands for a symbol of the table. It reads revision 3's 2.8 (W14.17),
+    /// the four custom symbols included.
     @Test func symbolTableMatchesDesignSectionTwoEight() throws {
         // Arrange
-        let design = try String(
-            contentsOf: DesignRepository.root.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
+        let design = try String(contentsOf: DesignRepository.root.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
 
         // Act
         let listed = try Self.sectionTwoEightSymbols(of: design)
@@ -245,6 +218,38 @@ struct StructureAuditTests {
         #expect(listed.subtracting(SymbolAudit.documented).sorted() == [], "in DESIGN.md 2.8, missing from SymbolAudit")
         #expect(SymbolAudit.documented.subtracting(listed).sorted() == [], "in SymbolAudit, not in DESIGN.md 2.8")
         #expect(Set(SymbolAudit.sdkNames.keys).subtracting(listed).sorted() == [])
+    }
+
+    /// `encryptionNeverUsesThePadlock` (DESIGN.md 2.8, 3.14.1): beside an "Encrypted" label the padlock is flagged and
+    /// the shield is not; beside a "Private" join-rule label the shield is flagged and the padlock is not; and a retired
+    /// padlock (`lock.fill`) is flagged wherever it stands, here beside nothing.
+    @Test func encryptionNeverUsesThePadlock() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let cases: [(symbol: String, label: String)] = [
+            ("lock", "Encrypted"), ("checkmark.shield", "Encrypted"), ("checkmark.shield", "Private"), ("lock", "Private"), ("lock.fill", ""),
+        ]
+        for (index, place) in cases.enumerated() {
+            let group = NSView(frame: NSRect(x: 20, y: 20 + CGFloat(index) * 40, width: 300, height: 32))
+            let symbol = NSImageView(frame: NSRect(x: 0, y: 4, width: 24, height: 24))
+            symbol.image = NSImage(systemSymbolName: place.symbol, accessibilityDescription: nil)
+            group.addSubview(symbol)
+            if !place.label.isEmpty {
+                group.addSubview(NSTextField(labelWithString: place.label))
+                group.subviews.last?.frame = NSRect(x: 30, y: 4, width: 200, height: 24)
+            }
+            content.addSubview(group)
+        }
+        let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "padlocks", appearance: .dark))
+
+        // Act
+        let findings = SymbolAudit.padlockFindings(in: sidecar)
+
+        // Assert
+        #expect(
+            findings.map(\.problem) == [.padlockOnEncryption(name: "lock"), .shieldOnJoinRule(name: "checkmark.shield"), .retiredPadlock(name: "lock.fill")],
+            "\(findings)")
     }
 
     /// The symbol names in the Symbol column of DESIGN.md 2.8's table. A backticked suffix such as `.fill` names that

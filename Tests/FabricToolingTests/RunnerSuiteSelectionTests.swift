@@ -56,18 +56,21 @@ struct RunnerSuiteSelectionTests {
     ])
     func targetSuiteRunsTestsNamedForABudgetWithTheOthers(target: TargetSuite) async throws {
         // Arrange
+        /* The design suite runs the suites its shards name (scripts/design-shards.txt, W14.17), so its two tests are in
+           shard suites; every other target suite selects its whole module. */
+        let sharded = target.suite == "design"
         let plain = TestID(
-            module: target.module, suites: ["ReconcilerOrderTests"],
+            module: target.module, suites: [sharded ? "DesignSceneTests" : "ReconcilerOrderTests"],
             function: "addsPendingRowsRingFirst()", file: "ReconcilerOrderTests.swift")
         let budgetNamed = TestID(
-            module: target.module, suites: ["ReconcilerBudgetCountTests"],
+            module: target.module, suites: [sharded ? "DesignCorpusTests" : "ReconcilerBudgetCountTests"],
             function: "reconcilerPassStepsStayWithinTheBudgetRows()", file: "ReconcilerBudgetCountTests.swift")
 
         // Act
-        let selection = try await RunnerSelection.of(target.suite)
+        let selections = try await RunnerCalls.printed(target.suite).map { try SwiftTestingSelection(words: $0.arguments) }
 
         // Assert
-        #expect([plain, budgetNamed].filter(selection.selects) == [plain, budgetNamed])
+        #expect([plain, budgetNamed].filter { test in selections.contains { $0.selects(test) } } == [plain, budgetNamed])
     }
 
     /// No call of any suite selects or skips by the word Budget (run-17 E-RUNNER-FINAL): the word names no suite of
@@ -253,20 +256,58 @@ struct RunnerSuiteSelectionTests {
     }
 
     /// The design suite (DESIGN.md 4.4, CR-W14-14) runs every test of the design target and no test of another
-    /// target.
+    /// target. It runs in shards (W14.17), so the tests its calls select together are the suite's.
     @Test func designSuiteRunsEveryTestOfTheDesignTargetAndNoOther() async throws {
         // Arrange
         let candidates = SampleTests.design + [SampleTests.integrationPlain] + SampleTests.library
 
         // Act
-        let selection = try await RunnerSelection.of("design")
+        let selections = try await RunnerCalls.printed("design").map { try SwiftTestingSelection(words: $0.arguments) }
 
         // Assert
-        #expect(candidates.filter(selection.selects) == SampleTests.design)
+        #expect(candidates.filter { test in selections.contains { $0.selects(test) } } == SampleTests.design)
     }
 
-    /// The design target's renders take minutes and need tuwunel, so `unit` (and with it `all`) leaves the whole
-    /// target to `design` and keeps the library tests.
+    /// The design suite runs one `swift test` call per line of scripts/design-shards.txt, in the file's order and
+    /// labelled design-<shard>, each selecting only its own shard's suites; `--shard` keeps exactly that shard's call and
+    /// `cost design` measures one shard serially (DESIGN.md 4.4 and 5.1, W14.17).
+    @Test func designSuiteRunsEachShardInACallOfItsOwn() async throws {
+        // Arrange
+        let shards = try DesignShards.read()
+        let scene = TestID(module: "FabricDesignTests", suites: ["DesignSceneTests"], function: "designSceneEndsQuiescent()", file: "DesignSceneTests.swift")
+        let harness = TestID(module: "FabricDesignTests", suites: ["StructureAuditTests"], function: "glassAuditFlagsGlassInContent()", file: "StructureAuditTests.swift")
+
+        // Act
+        let every = try await RunnerCalls.printed("design")
+        let one = try await RunnerCalls.printed("design", options: ["--shard", "harness"])
+        let cost = try await RunnerCalls.printed("cost", options: ["design"])
+
+        // Assert
+        #expect(every.map(\.label) == shards.map { "design-\($0.name)" })
+        let selections = try every.map { try SwiftTestingSelection(words: $0.arguments) }
+        #expect(selections.map { [scene, harness].filter($0.selects) } == shards.map { shard in [scene, harness].filter { shard.suites.contains($0.suites[0]) } })
+        #expect(one.map(\.label) == ["design-harness"])
+        #expect(try one.map { try SwiftTestingSelection(words: $0.arguments) }.map { [scene, harness].filter($0.selects) } == [[harness]])
+        #expect(cost.map(\.label) == ["cost-design-scene"])
+        #expect(cost.first?.arguments.contains("--no-parallel") == true)
+    }
+
+    /// Every suite of FabricDesignTests (each `@Suite` type of the target's Swift files) is in exactly one shard, and every
+    /// suite a shard names exists, so a new render suite never runs in no shard or in two (DESIGN.md 5.1, W14.17).
+    @Test func everyDesignSuiteIsInExactlyOneShard() throws {
+        // Arrange
+        let named = try DesignShards.read().flatMap(\.suites)
+
+        // Act
+        let declared = try DesignShards.declaredSuites()
+
+        // Assert
+        #expect(named.sorted() == declared.sorted())
+        #expect(Set(named).count == named.count)
+    }
+
+    /// The design target's renders take minutes and run in their own shards (`scripts/design-shards.txt`), so `unit`
+    /// (and with it `all`) leaves the whole target to `design` and keeps the library tests.
     @Test func unitSuiteLeavesTheDesignTargetToTheDesignSuite() async throws {
         // Arrange
         let suite = "unit"
@@ -467,8 +508,10 @@ struct RunnerCalls {
 
     /// The calls of `suite` with `extra` after `--`, run through the repository's own runner (`runner`, when given,
     /// is another copy of it).
-    static func printed(_ suite: String, extra: [String] = [], runner: URL = Tooling.script("test.sh")) async throws -> [RunnerCalls] {
-        let arguments = [suite, "--print-calls"] + (extra.isEmpty ? [] : ["--"] + extra)
+    static func printed(
+        _ suite: String, options: [String] = [], extra: [String] = [], runner: URL = Tooling.script("test.sh")
+    ) async throws -> [RunnerCalls] {
+        let arguments = [suite] + options + ["--print-calls"] + (extra.isEmpty ? [] : ["--"] + extra)
         let result = try await Tooling.run(runner, arguments: arguments)
         guard result.status == 0 else {
             throw ToolingError.runnerCallsUnexpected("--print-calls failed: \(result.standardError)")
@@ -476,6 +519,36 @@ struct RunnerCalls {
         return result.standardOutput.split(separator: "\n").map { line in
             let words = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             return RunnerCalls(label: words.first ?? "", arguments: Array(words.dropFirst()))
+        }
+    }
+}
+
+/// The design suite's shards as scripts/design-shards.txt lists them, and the suites FabricDesignTests declares.
+enum DesignShards {
+    /// One shard: its name and the suites it runs.
+    struct Shard {
+        /// The shard's name (`design-<name>` labels its call).
+        let name: String
+        /// The suite type names it runs.
+        let suites: [String]
+    }
+
+    /// The shards, in the file's order.
+    static func read() throws -> [Shard] {
+        let text = try String(contentsOf: Tooling.script("design-shards.txt"), encoding: .utf8)
+        return text.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.map { line in
+            let words = line.split(separator: " ")
+            return Shard(name: String(words[0]), suites: words.dropFirst().first.map { $0.split(separator: ",").map(String.init) } ?? [])
+        }
+    }
+
+    /// The name of every type the target's Swift files declare right after an `@Suite` attribute.
+    static func declaredSuites() throws -> [String] {
+        let folder = Tooling.repositoryRoot.appending(path: "Tests/FabricDesignTests", directoryHint: .isDirectory)
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        let suite = #/@Suite(?:\([^\n]*\))?\s*\n(?:@[A-Za-z]+\s*\n)*\s*(?:final\s+)?(?:struct|class|enum|actor)\s+([A-Za-z0-9_]+)/#
+        return try files.filter { $0.pathExtension == "swift" }.flatMap { file in
+            try String(contentsOf: file, encoding: .utf8).matches(of: suite).map { String($0.output.1) }
         }
     }
 }

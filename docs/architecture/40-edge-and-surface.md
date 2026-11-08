@@ -4929,8 +4929,7 @@ others. `PeerHost` reads the host's output once and hands each line to the
 inbox of the peer it names; when the host's output ends, every peer's waits
 fail with the host's exit and log tail. A test that ends a peer's process
 opens it on a host of its own (`PeerHost.launch()`), never on the shared one.
-The design corpus does the same, since a design run stops every process it
-started. The aiortc call peer's Matrix transport is the one other home of a
+The aiortc call peer's Matrix transport is the one other home of a
 nio `Peer`: `call_peer.py --transport matrix` builds its single peer in its
 own process with its own output (`MatrixCallPeer`), so the base peer's
 commands and events reach the call test unchanged. Nothing in a nio peer waits on real time: nio is configured with no
@@ -5603,10 +5602,14 @@ release build with testing enabled in the build folder's `report-release` subfol
 folder with the extra arguments that are no `--filter`; `--opt-in` adds the `gui` suite's report suites; it runs
 outside the hang guard of step 4c, records no outcomes and fails only on a report suite's functional check or a
 FabricBench scenario that failed; CR-W13-153), `design` (wave 14's verification
-harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
-offscreen windows only, no screen capture, no permission and no session
-beyond the one every AppKit test uses;
-DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
+harness and renders, `FabricDesignTests`, in process over the corpus's
+`MemoryHomeserver` worlds and in-process peers on one manual clock, with no
+tuwunel, nio or other process; offscreen windows only, no screen capture, no
+permission and no session beyond the one every AppKit test uses; sharded by
+surface, one `swift test` call per line of `scripts/design-shards.txt` or the one
+`--shard NAME` names, so the machine queue runs shards side by side, and
+`cost design` measures one shard; DESIGN.md 4.4
+and 5; CR-W14-14, CR-W14-58), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `report`, `design`, whose renders
 take minutes), `affected [--base REF]` (the suites holding the test targets the change
 affects, from the merge base of HEAD and REF, default `develop`, plus uncommitted and

@@ -4,9 +4,9 @@ package import Foundation
 /// The appearance a render is drawn in. Each render sets it explicitly, so the Mac's own appearance never leaks
 /// into a render (DESIGN.md 5.4 step 4).
 package enum DesignAppearance: String, Sendable, CaseIterable {
-    /// Dark Aqua, judged against the owner's captures.
+    /// Dark Aqua, judged against Slack's dark Aubergine captures and the owner's anchors (DESIGN.md 5.6).
     case dark
-    /// Aqua, judged on structure and colour roles (no light captures exist, OWNER-RULES 4).
+    /// Aqua, judged against Slack's light Aubergine captures (DESIGN.md 5.6).
     case light
 }
 
@@ -19,51 +19,69 @@ package enum DesignContrast: String, Sendable, CaseIterable {
     case high
 }
 
-/// The sets of the render matrix (DESIGN.md 5.3); a render names the set that asked for it, so the critic packet
-/// can group a surface's renders the way the rubric reads them.
+/// The sets of the render matrix (DESIGN.md 5.3, revision 3); a render names the set that asked for it, so the
+/// critic packet can group a surface's renders the way the rubric reads them.
 package enum RenderSet: String, Sendable, CaseIterable {
-    /// Every state of every surface table, dark and light.
+    /// Every row of every state table of section 3, light and dark, at 1440 x 900.
     case a = "A"
-    /// Window sizes: 760 × 480, 1100 × 720 and 1680 × 1050.
+    /// Window sizes: 760 x 480, either side of the gutter threshold and of the list collapse, 1440 x 900, 1680 x 1050.
     case b = "B"
-    /// Increase Contrast, every render of set A.
+    /// Increase Contrast: every render of set A in light IC and dark IC.
     case c = "C"
-    /// Reduce Transparency.
+    /// Reduce Transparency (variant `rt`).
     case d = "D"
-    /// Transcript text sizes 20 and 26 pt.
+    /// Text steps 1, 6 and 7 (variants `t1`, `t6`, `t7`).
     case e = "E"
-    /// Sidebar row styles.
+    /// List sizes small, medium and large, and the list pane at 200 and 199 pt.
     case f = "F"
-    /// Locales (W13.2).
+    /// Locales: `ar` and `de_DE` (W13.2).
     case g = "G"
-    /// The large account's list.
+    /// Scale: row 20's large account.
     case h = "H"
-    /// Reference pairs at the capture's window size.
+    /// The inactive window (variant `inactive`).
+    case i = "I"
+    /// Reduce Transparency and Increase Contrast together (variant `rt-ic`).
+    case j = "J"
+    /// Differentiate Without Color (variant `dwc`).
+    case k = "K"
+    /// Slack pairs: each capture beside the same state from the corpus, in the capture's mode.
     case r = "R"
+    /// Approved-render pairs: the 16 states of DIR §2.
+    case v = "V"
 
-    /// The appearances the set renders in.
+    /// The appearances the set renders in; set R takes each capture's own mode and set G renders light only.
     package var appearances: [DesignAppearance] {
         switch self {
-        case .a, .b, .c, .d, .f: [.dark, .light]
-        case .e, .g, .h, .r: [.dark]
+        case .a, .b, .c, .d, .e, .f, .h, .i, .j, .k, .r, .v: [.light, .dark]
+        case .g: [.light]
         }
     }
 
     /// The contrast variant the set renders in.
     package var contrast: DesignContrast {
         switch self {
-        case .c: .high
-        case .a, .b, .d, .e, .f, .g, .h, .r: .standard
+        case .c, .j: .high
+        case .a, .b, .d, .e, .f, .g, .h, .i, .k, .r, .v: .standard
         }
     }
 
-    /// The window sizes the set renders at; set A adds the capture size for surfaces with a capture of that size and
-    /// set R uses each capture's own size, which the surface names.
+    /// The window sizes the set renders at; set R uses each capture's own size when it shows a whole window.
     package var sizes: [DesignSize] {
         switch self {
-        case .b: [.small, .standard, .large]
-        case .a, .c, .d, .e, .f, .g, .h: [.standard]
+        case .b: DesignSize.setB
+        case .a, .c, .d, .e, .f, .g, .h, .i, .j, .k, .v: [.standard]
         case .r: [.capture]
+        }
+    }
+
+    /// The variant token the set's renders carry in their file names, or `nil` for sets that need none.
+    package var variant: String? {
+        switch self {
+        case .d: "rt"
+        case .i: "inactive"
+        case .j: "rt-ic"
+        case .k: "dwc"
+        case .a, .b, .c, .e, .f, .g, .h, .r, .v: nil
         }
     }
 }
