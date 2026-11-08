@@ -507,10 +507,10 @@
     {
      "kind": "metric",
      "name": "avatarToText",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 12,
+     "fabric": 8,
      "slackMin": 8,
      "slackMax": 8
     }
@@ -605,7 +605,7 @@
      "relation": "deviation",
      "tolerance": 0,
      "field": 0,
-     "fabric": 6,
+     "fabric": 4,
      "slackMin": 8,
      "slackMax": 8
     },
@@ -615,7 +615,7 @@
      "relation": "deviation",
      "tolerance": 0,
      "field": 0,
-     "fabric": 5,
+     "fabric": 4,
      "slackMin": 8,
      "slackMax": 8
     }
@@ -720,7 +720,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 0,
-     "fabric": 26,
+     "fabric": 24,
      "slackMin": 24,
      "slackMax": 24
     },
@@ -730,7 +730,7 @@
      "relation": "equal",
      "tolerance": 4,
      "field": 1,
-     "fabric": 20,
+     "fabric": 24,
      "slackMin": 20,
      "slackMax": 24
     }
@@ -763,7 +763,7 @@
   },
   {
    "id": "SM41",
-   "file": "channel-header/002, visual-language/022, messages/001",
+   "file": "channel-header/002, visual-language/022, messages/001, messages/012, messages/030",
    "region": "date pills",
    "checks": [
     {
@@ -772,9 +772,9 @@
      "relation": "equal",
      "tolerance": 4,
      "field": 1,
-     "fabric": 24,
-     "slackMin": 24,
-     "slackMax": 28
+     "fabric": 30,
+     "slackMin": 28,
+     "slackMax": 30
     },
     {
      "kind": "fontSize",
@@ -1059,7 +1059,7 @@
   },
   {
    "id": "SM57",
-   "file": "messages/032",
+   "file": "messages/032, owner/02",
    "region": "the history intro title",
    "checks": [
     {
@@ -1067,8 +1067,8 @@
      "name": "introTitle",
      "relation": "equal",
      "tolerance": 0.5,
-     "fabric": 22,
-     "slackMin": 22,
+     "fabric": 21,
+     "slackMin": 21,
      "slackMax": 22
     }
    ]

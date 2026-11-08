@@ -214,7 +214,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .prefsNavSelectedText: ColourDefinition(.system(.alternateSelectedControlText), .system(.alternateSelectedControlText), .system(.alternateSelectedControlText), .system(.alternateSelectedControlText))
         case .mentionRowTint: ColourDefinition(.hex(0xFDF6DE), .hex(0xF2B634, alpha: 0.07), .hex(0xFBEFC6), .hex(0xF2B634, alpha: 0.1))
         case .mentionBar: ColourDefinition(.hex(0xE2B93B), .hex(0xD6A72E), .hex(0xA87B00), .hex(0xF2C15A))
-        case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.3))
+        case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.1), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
         case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .hex(0x1D9BD1, alpha: 0.8), .hex(0x1264A3), .hex(0x1D9BD1))
         case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xE28F20, alpha: 0.08), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
         case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))

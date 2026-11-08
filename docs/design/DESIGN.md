@@ -1162,7 +1162,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `messageEmote` (`m.emote`) | 15 regular italic, line height 22; the sender's display name is its first word | yes | `bodyText` | [C41] |
 | `messageNotice` (`m.notice`) | 15 regular, line height 22 | yes | `metaText` | [C41] |
 | `messageTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40]; [SM31] |
-| `gutterTime` | 10.5 regular, monospaced digits, one line | yes | `metaText` | [C40] |
+| `gutterTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40] |
 | `editedMark` ("(edited)") | 12 regular, one line | yes | `metaText` | [C61] |
 | `replyContext` ("replied to Ava Chen") | 12.5 regular, one line; the original sender's name 12.5 semibold | yes | `metaText`; the name `bodyText` | [C52] |
 | `replyQuote` | 13 regular, one line, line height 18 | yes | `metaText` | [C52] |
@@ -1177,7 +1177,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `localNoticeLabel` ("Only visible to you") | 12 regular, one line | yes | `metaText` | [C47] |
 | `localNoticeTitle` | 15 bold, two lines | yes | `bodyText` | [C47] |
 | `localNoticeDetail` | 13 regular, line height 18 | yes | `metaText` | [C47] |
-| `fileName` (over media) | 12.5 regular, one line, line height 18 | yes | `metaText` | [C42] |
+| `fileName` (over media) | 13 regular, one line, line height 18 | yes | `metaText` | [C42] |
 | `fileCardTitle` | 15 bold, one line | yes | `bodyText` | [C42] |
 | `fileCardDetail` ("Kind · size") | 12.5 regular, one line | yes | `metaText` | [C42] |
 | `linkPreviewSite` | 12 bold, one line | yes | `metaText` | [C42] |
@@ -1203,7 +1203,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `typingLine` | 12 regular, one line; names 12 semibold | yes | `metaText`; names `bodyText` | [C59]; [SM48] |
 | `returnHint` ("Return to send · Shift-Return for a new line") | 12 regular, one line; the key names 12 semibold | yes | `metaText` | [C55] |
 | `barText` (join and replacement bars) | 13 regular, two lines | yes | `metaText` | [C60] |
-| `introTitle` | 22 heavy, two lines, line height 28 | no | `nameText` | [Dir 7]; [SM57] |
+| `introTitle` | 21 black, two lines, line height 28 | no | `nameText` | [Dir 7]; [SM57] |
 | `introBody` | 13 regular, three lines, line height 19 | no | `metaText` | [Dir 7] |
 | `introEncryption` ("Messages here are …") | 13 regular, one line | no | `metaText` | 3.14 |
 | `headerTitle` (conversation and right-card titles) | 18 black, one line | no | `nameText` | [C35]; [SM22] |
@@ -1358,9 +1358,9 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `listSuffixGap` | 6 | no | the name to its suffix | [C34] |
 | `healthLineBottom` | 8 | no | the lowest health line's bottom to the pane's bottom; the "Unread mentions" capsule floats 8 above the top line | [C36] |
 | `messageMargin` | 20 | no | the card's leading edge to the avatar column, and the text column's trailing margin | [C40] |
-| `avatarToText` | 12 | no | the 36 pt avatar to the text column, which starts at 68 | [C40]; [SM28] |
-| `runTop` / `runBottom` | 6 / 5 | yes | above and below the first row of a run | [C40]; [SM34] |
-| `continuationTop` / `continuationBottom` | 1 / 2 | yes | above and below a continuation row | [C40]; [SM33] |
+| `avatarToText` | 8 | no | the 36 pt avatar to the text column, which starts at 64 (Slack's 8 pt gap, `messages/013`) | [C40]; [SM28] |
+| `runTop` / `runBottom` | 4 / 4 | yes | above and below the text of a run's first row, whose avatar sits 8 from its top (Slack's 52 pt one-line row, `messages/012`) | [C40]; [SM34] |
+| `continuationTop` / `continuationBottom` | 4 / 4 | yes | above and below a continuation row (Slack's 30 pt one-line continuation, `messages/013`) | [C40]; [SM33] |
 | `nameToTime` | 6 | yes | the name to the name-row time | [C40]; [SM32] |
 | `timeToContext` | 8 | yes | the time to the reply context | [C40], [C52] |
 | `contextToBadge` | 6 | yes | the reply context (or the time) to the badge slot | [C40] |
@@ -1368,7 +1368,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `fileNameAbove` | 2 | yes | above the file name over media | [C40] |
 | `mediaAbove` | 4 | yes | above media | [C40] |
 | `blockAbove` | 6 | yes | above code blocks and link previews | [C40] |
-| `repliesAbove` | 4 | yes | above the replies bar | [C40] |
+| `repliesAbove` | 6 | yes | above the replies bar (`threads/017`) | [C40] |
 | `reactionsAbove` | 5 | yes | above the reaction row | [C40] |
 | `statusAbove` | 4 | yes | above the status line | [C40], [C48] |
 | `reactionGap` | 4 | yes | between reaction pills, across and between wrapped rows | [C49]; [SM35] |
@@ -1598,12 +1598,12 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `quoteBar` / `quoteThumbnail` | 4 / 40 | reply quotes | [C52] |
 | `rowTintBar` | 3 | the leading bar of the mention-of-you, open-thread-root and jump-flash tints | [C40] |
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
-| `reactionPill` | 24; Add Reaction 24 × 32 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
-| `repliesBar` | 26; avatars 20, three at most | the thread summary; its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
+| `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
+| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
 | `readerAvatar` | 16, three at most | the status line, 18 pt tall with avatars | [C48] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
-| `dateDivider` | 30; inline pill 24; sticky pill 26 | the inline pill on a centred hairline; the sticky pill is glass while scrolling | [C45]; [SM41] |
-| `newLine` | 16 | the rule from the text column's start to 16 before the trailing edge | [C45] |
+| `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
+| `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
 | `hoverBar` | 36; cells 31 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
 | `composerOneRow` | 44 | | [C55]; [SM43] |
@@ -1823,11 +1823,11 @@ hue in any card background (principle 13, [D42]).
 | `cardRim` | 0.5 pt #1E0028 10% | 0.5 pt white 10% | none | none | the card's edge | | C30 |
 | `cardHighlight` | none | 1 pt white 5% along the top | none | none | the card's top edge | | C30 |
 | `cardEdge` | none | none | 1 pt #6E6874 | 1 pt white 42% | the card's edge | | C30, 2.9.9 |
-| `bodyText` | #1D1A20 | #D1D2D3 | #000000 | #E3E4E5 | card | 7:1. L 17.20 m; D 11.17 m; hover 10.16 m, mention row 9.76 m, open root 9.75 m, flash 9.40, result card 9.14 m; D IC 13.28 m | C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles |
-| `nameText` | #1D1A20 | #F8F9FA | #000000 | #FFFFFF | card | D 16.05 m, result card 13.12 m | C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName` |
-| `metaText` | #625C67 | #ABABAD | #47424C | #C4C5C7 | card and every tint below | 4.5:1. L 6.47 m, hover 5.82 m, mention row 5.98 m, open root 5.89 m; D 7.38 m, hover 6.71 m, mention row 6.45 m, open root 6.44 m, flash 6.21, result card 6.03 m, selected result 5.35 m; L IC 8.37 on hover; D IC 9.79 m, mention row 8.56 m | 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs |
-| `hairline` | #2D1437 11%, renders #E8E5E9 | white 11%, renders #333639 | #2D1437 30% | white 26% | card | decorative | C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70 |
-| `rowHover` | #4A154B 5.5%, renders #F5F2F5 | white 3.5%, renders #222529 | #4A154B 8% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
+| `bodyText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | card | 7:1. L 17.20 m; D 11.17 m; hover 10.16 m, mention row 9.76 m, open root 9.75 m, flash 9.40, result card 9.14 m; D IC 13.28 m | C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles |
+| `nameText` | #1D1C1D | #F8F9FA | #000000 | #FFFFFF | card | D 16.05 m, result card 13.12 m | C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName` |
+| `metaText` | #616061 | #ABABAD | #47424C | #C4C5C7 | card and every tint below | 4.5:1. L 6.47 m, hover 5.82 m, mention row 5.98 m, open root 5.89 m; D 7.38 m, hover 6.71 m, mention row 6.45 m, open root 6.44 m, flash 6.21, result card 6.03 m, selected result 5.35 m; L IC 8.37 on hover; D IC 9.79 m, mention row 8.56 m | 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs |
+| `hairline` | #1D1C1D 13%, renders #E0E0E0 | white 11%, renders #333639 | #1D1C1D 30% | white 26% | card | decorative | C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70 |
+| `rowHover` | #1D1C1D 3%, renders #F8F8F8 | white 3.5%, renders #222529 | #1D1C1D 6% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
 | `tileFill` | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9% | white 12% | card | `metaText` on it L 5.75, D 5.87 | C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip |
 | `controlEdge` | #1D1A20 30%, renders #BBBABC | white 28%, renders #5A5C5F | #6E6874 | white 55% | card | decorative; the title names the control. L IC 5.39, D IC 5.93 | C67 outlined buttons and sheet fields, C69 |
 | `onPrimary` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `primaryGreen`, `destructiveFill` | L 5.34 m on green, 6.16 on red; D 5.33 on red; IC 7.39 and 7.88 | C67 |
@@ -1880,7 +1880,7 @@ A row shows one fill and one bar, in C40's order: jump flash, open thread root, 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
 | `mentionRowTint`, `mentionBar` (3 pt) | #FDF6DE; bar #E2B93B | #F2B634 7%, renders #292822; bar #D6A72E | #FBEFC6; bar #A87B00 | #F2B634 10%; bar #F2C15A | card | body and meta, see 2.6.6. Bar on the row D 6.63 m, L IC 3.32, D IC 8.31 | C40 |
-| `threadRootTint`, `threadRootBar` | #1264A3 6.5%, renders #F0F5F9; bar #1264A3 55% | #1D9BD1 10%, renders #1A2A33; bar #1D9BD1 80% | 10%; bar 100% | 14%; bar 100% | card | body D 9.75 m, meta L 5.89 m. Bar D 3.50, D IC 4.41 | C40; C54 `openThreadRootIsTinted` |
+| `threadRootTint`, `threadRootBar` | #F2C744 20%, renders #FCF4DA; bar #1264A3 55% | #F2C744 10%, renders #302E24; bar #1D9BD1 80% | 30%; bar 100% | 12%; bar 100% | card | body D 9.75 m, meta L 5.89 m. Bar D 3.50, D IC 4.41 | C40; C54 `openThreadRootIsTinted` |
 | `jumpFlashTint` [T], `jumpFlashBar` [T] | #F6ECF9; bar #8C3D98 | white 6%, renders #282B2E; bar #8A8D91 | #EEDCF3; bar #6E2079 | white 9%; bar #B0B3B7 | card | body L 14.98 m, D 9.40; meta D 6.21; bar on the tint L 5.65, D 4.27, L IC 7.53, D IC 6.19 | C40, C43, C64; D52 |
 | `pinnedTint`, `pinnedGlyph` [Design] | #FCFAEF; glyph #946510 | #E28F20 8%, renders #2A2621; glyph #E8A23A | #FAF3DA; glyph #7A5300 | #E28F20 12%; glyph #F0B04C | card | meta L 6.18, D 6.55; glyph 3:1: L 4.86, D 6.91, L IC 6.17, D IC 7.33 | C40 |
 
@@ -1897,11 +1897,11 @@ row (CR17).
 | `mentionSelfFill`, `mentionSelfText` | #FBE7A6; text #5A4300 | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #3D2D00 | #F2B634 28%; #FFE6A6 | the mention row | L 7.63 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
 | `mentionOtherFill`, `mentionOtherText` | #E5F0FA; text #0F5C99 | #1D9BD1 16%, renders #1A313D; text #4CB4DE | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.04 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
-| `reactionFill`, `reactionEdge`, `reactionCountOther` | #4A154B 5%; edge #4A154B 8%; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
+| `reactionFill`, `reactionEdge`, `reactionCountOther` | #1D1C1D 5%; no edge; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
 | `ownReactionFill`, `ownReactionEdge`, `reactionCountOwn` | #E3F0FB; 1 pt #1D6FB3; count #135C98 | #0B6A96; 1 pt #1D9BD1; count #DDF4FF | #E3F0FB; 1.5 pt #0B4F84; count #0B4F84 | #0B5C83; 1.5 pt #5CC0E6; count #FFFFFF | card | L 6.02 m, D 5.25 m, L IC 7.35, D IC 7.31; edge on the card L 5.28, D 5.37 m | C49, C50 |
-| `codeBlockFill`, `codeBlockEdge`, `codeText` (also `codeBlockText`) | #F7F5F8; 1 pt #E6E1E8; text #2A2330 | white 4%, renders #23262A; 1 pt white 12%; text #E2E3E4 | #F7F5F8; #8E8794; #1D1A20 | white 4%; white 42%; #F0F1F2 | card | 7:1. L 14.02 m, D 11.82 m | C41; 2.2 `codeBlock` |
+| `codeBlockFill`, `codeBlockEdge`, `codeText` (also `codeBlockText`) | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #2A2330 | white 4%, renders #23262A; 1 pt white 13%; text #E2E3E4 | #1D1C1D 4%; #8E8794; #1D1A20 | white 4%; white 42%; #F0F1F2 | card | 7:1. L 14.02 m, D 11.82 m | C41; 2.2 `codeBlock` |
 | `syntaxKeyword`, `syntaxType`, `syntaxNumber`, `syntaxComment` | Xcode light: #9B2393, #3900A0, #1C00CF, #5D6C79 | Xcode dark, the keyword moved off pink: #FD8F3F (Xcode's preprocessor orange), #DABAFF, #D9C97C; comment lifted to #8C98A4 | #7A1C74, #3900A0, #1C00CF, #46525C | #FFAE70, #E5CCFF, #E6D894, #AAB4BE | `codeBlockFill` | 4.5:1. L 6.34, 11.52, 9.93, 4.98; D 6.64, 9.01 m, 9.11 m, 5.17 m; L IC 8.63, 11.52, 9.93, 7.39; D IC 8.35, 10.43, 10.57, 7.22 | C41 |
-| `inlineCodeFill`, `inlineCodeEdge`, `inlineCodeText` | #F3EEF4; 1 pt #E6E0E8; text #B4124B | white 7%, renders #2A2D31; 1 pt white 12%; text #E8912D | #F3EEF4; #8E8794; #8E0E3B | white 7%; white 42%; #FFB878 | card | L 5.86 m, D 5.61 m, L IC 8.06, D IC 8.15 | C41; 2.2 `inlineCode` |
+| `inlineCodeFill`, `inlineCodeEdge`, `inlineCodeText` | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #C01343 | white 4%, renders #23262A; 1 pt white 13%; text #E8912D | #1D1C1D 4%; #8E8794; #8E0E3B | white 4%; white 42%; #FFB878 | card | L 5.86 m, D 5.61 m, L IC 8.06, D IC 8.15 | C41; 2.2 `inlineCode` |
 | `quoteBar` (4 pt) | #D9D3DC | white 22% | #8E8794 | white 50% | card | decorative | C41, C52, C61 |
 | `pollShareFill` [Design] | #1264A3 12%, renders #E3ECF4 | #1D9BD1 18%, renders #1B3441 | #1264A3 16% | #1D9BD1 22% | card | body L 14.39, D 8.59; meta L 5.41, D 5.67; D IC meta 7.05 | C44 |
 
