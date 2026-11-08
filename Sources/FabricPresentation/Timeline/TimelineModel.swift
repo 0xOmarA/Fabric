@@ -731,14 +731,29 @@ package final class TimelineModel: Observable {
         showEchoes()
     }
 
-    /// Stamps each echo the read found for the first time with the clock's time, and forgets the stamps of echoes gone.
+    /// Stamps each echo with the clock's time when a read first finds it on its way, and forgets the stamps of echoes
+    /// gone. An echo first found failed, blocked or sent was sent at a time the store does not record (before this
+    /// timeline opened, perhaps days ago), so it stays unstamped, starting a run without a time, until Try Again sends
+    /// it now.
     private func stampEchoes() {
         let now = echoClock.now()
         var stamps: [TransactionId: EchoStamp] = [:]
         for echo in recordedEchoes {
-            stamps[echo.transaction] = echoStamps[echo.transaction] ?? EchoStamp(instant: now, time: formatter.time(of: now))
+            if let stamp = echoStamps[echo.transaction] {
+                stamps[echo.transaction] = stamp
+            } else if Self.isOnItsWay(echo.phase) {
+                stamps[echo.transaction] = EchoStamp(instant: now, time: formatter.time(of: now))
+            }
         }
         echoStamps = stamps
+    }
+
+    /// Whether an echo in `phase` is being sent now: queued, waiting, uploading or sending.
+    static func isOnItsWay(_ phase: OutgoingPhase) -> Bool {
+        switch phase {
+        case .queued, .waiting, .uploading, .sending: true
+        case .sent, .blocked, .failed: false
+        }
     }
 
     /// Follows the transfer board for each echo uploading now and lets go of the others (ES 1.3.8, DESIGN 3.12.1): an
