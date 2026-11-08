@@ -438,6 +438,26 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
+    /// The space menu the list header's name and chevron open in a space scope (3.5.2): Browse Conversations, the
+    /// space browser on that space, absent for a guest, who cannot browse spaces (ES 1.4.7).
+    package func spaceMenu(of space: RoomId) -> NSMenu {
+        let menu = NSMenu()
+        let browse = NSMenuItem(title: L10n.spaceMenuBrowse(), action: #selector(MainWindowController.browseSpace(_:)), keyEquivalent: "")
+        browse.target = self
+        browse.representedObject = space.rawValue
+        browse.isHidden = session?.capabilities.availability(of: .browseSpace) != .offered
+        menu.addItem(browse)
+        return menu
+    }
+
+    /// The space menu's Browse Conversations: the space browser on the menu's space.
+    @objc func browseSpace(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let space = try? RoomId(raw) else {
+            return
+        }
+        presentSpaceExplorer(of: space)
+    }
+
     /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
     /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
     package func createMenu() -> NSMenu {
@@ -642,17 +662,18 @@ extension MainWindowController: MenuBarFacts {
         toolbar.searchPlaceholder(server: user.server.rawValue)
     }
 
-    /// The rail's tabs mark the list's view: Home for every conversation, DMs for the direct messages, and none while a
-    /// space is the list's scope (3.5.1); the space tiles ring the chosen space.
+    /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for
+    /// every conversation and none while a space or a filter narrows the list. The space tiles ring the chosen space.
     func followListScope() {
         guard let session else {
             shell.rail.choose(.home)
             return
         }
-        switch session.listModel.filter {
-        case .all: shell.rail.choose(.home)
-        case .people: shell.rail.choose(.directMessages)
-        case .unread, .section, .space: shell.rail.choose(nil)
+        switch (session.listView.tab, session.listModel.filter) {
+        case (.mentions, _): shell.rail.choose(.mentions)
+        case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
+        case (.home, .all): shell.rail.choose(.home)
+        case (.home, .unread), (.home, .section), (.home, .space): shell.rail.choose(nil)
         }
     }
 

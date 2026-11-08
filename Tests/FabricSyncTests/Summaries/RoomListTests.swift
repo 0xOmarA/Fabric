@@ -61,6 +61,63 @@ struct RoomListTests {
         #expect(rows.filter { $0.health == .degraded }.map(\.room) == [rooms[4]])
     }
 
+    /// The join rule a list row's glyph reads (DESIGN.md C34): a joined room's current state names it, and a joined room
+    /// whose complete state holds none has none; an invitation, which has no current state yet, reads its stripped
+    /// state's (`public`, `invite`), and one whose stripped state leaves the rule out is not known.
+    @Test func joinRuleReadsCurrentStateOrTheInvitationsStrippedState() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let rooms = ["joined", "bare", "public-invite", "private-invite", "silent-invite"].map(RoomID.make)
+        let own = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#
+        let rule = { (rule: String) in #"{"type":"m.room.join_rules","state_key":"","sender":"@bob:example.org","content":{"join_rule":"\#(rule)"}}"# }
+        try await fixture.join(
+            rooms[0], state: try SummaryState.room(rooms[0], extra: [try SummaryState.event("m.room.join_rules", "", #"{"join_rule":"restricted"}"#, in: rooms[0])]))
+        try await fixture.join(rooms[1], state: try SummaryState.room(rooms[1]))
+        try await fixture.invite(rooms[2], stripped: [own, rule("public")])
+        try await fixture.invite(rooms[3], stripped: [own, rule("invite")])
+        try await fixture.invite(rooms[4], stripped: [own])
+        let facts = RoomFacts(account: SummaryFixture.me)
+
+        // Act
+        let rules = try await fixture.read { snapshot throws(StoreFailure) in
+            var rules: [JoinRuleReading] = []
+            for (index, room) in rooms.enumerated() {
+                rules.append(index < 2 ? try facts.joinRule(of: room, in: snapshot) : try facts.strippedJoinRule(of: room, in: snapshot))
+            }
+            return rules
+        }
+
+        // Assert
+        #expect(rules == [.rule("restricted"), .absent, .rule("public"), .rule("invite"), .notKnown])
+    }
+
+    /// An invitation's row names who sent it (DESIGN.md C34, "Sam Taylor invited you"): the display name the stripped
+    /// state's member event gives the inviter, trimmed; their user ID when the stripped state holds no member event for
+    /// them; nothing for a joined room.
+    @Test func inviterNameIsTheStrippedMemberNameOrTheID() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let rooms = ["named-invite", "bare-invite", "joined"].map(RoomID.make)
+        let own = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#
+        let bob = #"{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","content":{"membership":"join","displayname":" Bob Stone "}}"#
+        try await fixture.invite(rooms[0], stripped: [own, bob])
+        try await fixture.invite(rooms[1], stripped: [own])
+        try await fixture.join(rooms[2], state: try SummaryState.room(rooms[2]))
+        let facts = RoomFacts(account: SummaryFixture.me)
+
+        // Act
+        let names = try await fixture.read { snapshot throws(StoreFailure) in
+            var names: [String?] = []
+            for room in rooms {
+                names.append(try facts.inviterName(of: room, in: snapshot))
+            }
+            return names
+        }
+
+        // Assert
+        #expect(names == ["Bob Stone", "@bob:example.org", nil])
+    }
+
     /// The activity key moves a room up only when a sync segment places a candidate in it: a page of older
     /// messages, a topic change and a reaction leave the order as it was (DC 10.4).
     @Test func activityOrderUnaffectedByTopicReactionAndPagination() async throws {

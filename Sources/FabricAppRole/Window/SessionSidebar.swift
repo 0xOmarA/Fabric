@@ -23,23 +23,13 @@ package final class SessionSidebarController: NSViewController {
     }
 
     /// The list over the wash: the table and its scroll view draw no background of their own, so the wash shows
-    /// (2.9.5). Until W14.4 redraws the rows with the list roles, the list takes the pane's tone (`PaneTone`), so its
-    /// system colours read on the dark wash.
+    /// (2.9.5), and the list draws its own roles in the window's appearance (the pane's views never take a forced one,
+    /// `PaneTone`).
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 600))
         addChild(list)
         container.addSubview(list.view)
-        list.table.backgroundColor = .clear
-        list.table.enclosingScrollView?.drawsBackground = false
         view = container
-    }
-
-    /// The list takes the pane's tone in the new appearance.
-    package override func viewWillLayout() {
-        super.viewWillLayout()
-        let appearance = DesignAppearance(view.effectiveAppearance, contrast: .standard)
-        let tone = PaneTone.listPane(in: appearance)
-        list.view.appearance = tone.controlAppearance(contrast: appearance)
     }
 
     /// The list fills the pane.

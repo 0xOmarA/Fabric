@@ -21,7 +21,12 @@ package import FabricRuntime
 /// publisher.observe(systemEvents)
 /// publisher.windowChanged(tracker.current)
 /// publisher.timelineChanged(.showing(visible))
+/// publisher.timelineChanged(.showing(thread), in: .thread)
 /// ```
+///
+/// The window can show several timelines at once (DESIGN.md 3.27.5, 4.4's H1): the conversation card's history, the
+/// thread card's thread and the search preview card's conversation each report into their own slot, and the focus rule
+/// reads every slot.
 package final class AttentionPublisher: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -37,8 +42,8 @@ package final class AttentionPublisher: FrameClient {
     private var session = SessionAttentionState()
     /// The last input in Fabric's windows.
     private var lastInput = InputHistory.none
-    /// The visible timeline as the timeline controller reported it.
-    private var timeline = TimelineView.none
+    /// The visible timelines as their controllers reported them, by slot.
+    private var timelines: [TimelineSlot: VisibleTimeline] = [:]
     /// Since when the window has been attended with the session active.
     private var attentive = Attentiveness.notAttentive
     /// What was published last.
@@ -63,18 +68,20 @@ package final class AttentionPublisher: FrameClient {
 
     /// The facts as they stand now (what the next frame publishes when they differ from the last publication).
     package var facts: AttentionFacts {
-        .app(AppAttention(window: window, session: session.attention, lastInput: lastInput, timeline: attendedTimeline))
+        let conversation = timelines[.conversation].map { TimelineView.showing(attended($0)) } ?? .none
+        let others = TimelineSlot.others.compactMap { timelines[$0].map(attended) }
+        return .app(AppAttention(window: window, session: session.attention, lastInput: lastInput, timeline: conversation, alsoShown: others))
     }
 
-    /// The reported timeline with each row's instant moved to when attention last returned, if later.
-    private var attendedTimeline: TimelineView {
-        guard case .showing(let shown) = timeline, case .since(let returned) = attentive else {
-            return timeline
+    /// `shown` with each row's instant moved to when attention last returned, if later.
+    private func attended(_ shown: VisibleTimeline) -> VisibleTimeline {
+        guard case .since(let returned) = attentive else {
+            return shown
         }
         let rows = shown.rows.map { row in
             VisibleRowFact(event: row.event, visibleSince: max(row.visibleSince, returned), authorship: row.authorship)
         }
-        return .showing(VisibleTimeline(account: shown.account, room: shown.room, thread: shown.thread, liveEdge: shown.liveEdge, rows: rows))
+        return VisibleTimeline(account: shown.account, room: shown.room, thread: shown.thread, liveEdge: shown.liveEdge, rows: rows)
     }
 
     /// Listens to `events` for session locks, user switches and display sleep for the publisher's lifetime.
@@ -113,12 +120,23 @@ package final class AttentionPublisher: FrameClient {
         changed()
     }
 
-    /// The visible timeline changed: another room, the live edge, or which rows are at least half visible.
+    /// The conversation card's timeline changed: another room, the live edge, or which rows are at least half visible.
     package func timelineChanged(_ view: TimelineView) {
-        guard view != timeline else {
+        timelineChanged(view, in: .conversation)
+    }
+
+    /// The timeline of `slot` changed; `.none` when that card is closed or shows no timeline (another tab, the photo
+    /// grid).
+    package func timelineChanged(_ view: TimelineView, in slot: TimelineSlot) {
+        let shown: VisibleTimeline? =
+            switch view {
+            case .none: nil
+            case .showing(let timeline): timeline
+            }
+        guard shown != timelines[slot] else {
             return
         }
-        timeline = view
+        timelines[slot] = shown
         changed()
     }
 
@@ -175,4 +193,17 @@ nonisolated private enum PublisherFrameRequest {
     case idle
     /// A frame was asked for.
     case pending
+}
+
+/// Where a timeline the window shows sits (DESIGN.md 3.27.5).
+package enum TimelineSlot: Sendable, Hashable, CaseIterable {
+    /// The conversation card's history, while its Messages tab is chosen.
+    case conversation
+    /// The thread card's thread.
+    case thread
+    /// The search preview card's conversation.
+    case searchPreview
+
+    /// The slots beside the conversation card, in the order the facts list them.
+    static let others: [TimelineSlot] = [.thread, .searchPreview]
 }

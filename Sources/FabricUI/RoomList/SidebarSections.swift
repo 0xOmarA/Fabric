@@ -1,0 +1,349 @@
+package import FabricCore
+package import FabricPresentation
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+package import Foundation
+
+/// A section of the Home list (DESIGN.md 3.4.3), in the order the list shows them.
+nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
+    /// Pending invitations, newest first, then rooms the account asked to join.
+    case invitations
+    /// Rooms carrying `m.favourite`, in the tag's order.
+    case favourites
+    /// One user tag's rooms, keyed by the tag's display name (a bare `work` and `u.work` are one section).
+    case userTag(String)
+    /// Joined rooms that are not direct conversations and sit in no section above or below; in a space scope, the
+    /// space's own joined children.
+    case rooms
+    /// In a space scope, one direct subspace's rooms and those of all its descendants (3.5.4).
+    case subspace(SidebarSubspace)
+    /// Joined direct conversations that sit in no tag section.
+    case directMessages
+    /// Rooms carrying `m.lowpriority`.
+    case lowPriority
+
+    /// The section's place: tag sections sort among themselves by display name, subspace sections in their space's
+    /// order.
+    private var rank: Int {
+        switch self {
+        case .invitations: 0
+        case .favourites: 1
+        case .userTag: 2
+        case .rooms: 3
+        case .subspace: 4
+        case .directMessages: 5
+        case .lowPriority: 6
+        }
+    }
+
+    /// Sections order by rank, tag sections by display name, subspace sections by their place in the space.
+    package static func < (lhs: SidebarSectionID, rhs: SidebarSectionID) -> Bool {
+        switch (lhs, rhs) {
+        case (.userTag(let left), .userTag(let right)): left.localizedStandardCompare(right) == .orderedAscending
+        case (.subspace(let left), .subspace(let right)): left.position < right.position
+        default: lhs.rank < rhs.rank
+        }
+    }
+
+    /// The section's name.
+    package var title: String {
+        switch self {
+        case .invitations: L10n.listSectionInvitations()
+        case .favourites: L10n.listSectionFavourites()
+        case .userTag(let name): name
+        case .rooms: L10n.listSectionRooms()
+        case .subspace(let subspace): subspace.name
+        case .directMessages: L10n.listSectionDirectMessages()
+        case .lowPriority: L10n.listSectionLowPriority()
+        }
+    }
+
+    /// Whether the section starts collapsed (Low Priority, 3.4.3).
+    package var collapsedByDefault: Bool {
+        self == .lowPriority
+    }
+}
+
+/// A subspace section's identity (3.5.4): the subspace, its place among its parent's children and the name its
+/// header shows.
+nonisolated package struct SidebarSubspace: Sendable, Hashable {
+    /// Its place in the parent's `m.space.child` order.
+    package let position: Int
+    /// The subspace.
+    package let space: RoomId
+    /// The name its header shows.
+    package let name: String
+
+    /// A subspace section from its parts.
+    package init(position: Int, space: RoomId, name: String) {
+        self.position = position
+        self.space = space
+        self.name = name
+    }
+}
+
+/// The sections of a space scope as the list lays them out (3.4.3 item 5, 3.5.4): Rooms for the children the space
+/// lists itself and one section per direct subspace for the rooms below it. Outside a space scope (`none`) every room
+/// that sits in no other section is in Rooms.
+nonisolated package struct SidebarSpace: Sendable, Equatable {
+    /// No space scope.
+    package static let none = SidebarSpace(children: nil, subspaces: [])
+
+    /// The children the space lists itself; nil outside a space scope.
+    private let children: Set<RoomId>?
+    /// Each subspace section with its rooms, in the space's order.
+    private let subspaces: [(section: SidebarSubspace, rooms: Set<RoomId>)]
+
+    /// The list's form of `sections`, its subspaces named in `locale`; `.none` without a subspace, since every room is
+    /// then in Rooms.
+    package init(_ sections: SpaceSections, locale: Locale) {
+        self.init(
+            children: sections.subspaces.isEmpty ? nil : sections.children,
+            subspaces: sections.subspaces.enumerated().map { index, subspace in
+                let name = subspace.name.map { RoomListText.title($0, locale: locale) } ?? subspace.space.rawValue
+                return (SidebarSubspace(position: index, space: subspace.space, name: name), subspace.rooms)
+            })
+    }
+
+    /// Sections from their parts.
+    private init(children: Set<RoomId>?, subspaces: [(section: SidebarSubspace, rooms: Set<RoomId>)]) {
+        self.children = children
+        self.subspaces = subspaces
+    }
+
+    /// The sections a room that would be in Rooms shows in: Rooms when the scope is no space or the space lists it
+    /// itself, and the section of each subspace that holds it (a room two subspaces list is in both); Rooms when none
+    /// does.
+    package func sections(of room: RoomId) -> [SidebarSectionID] {
+        guard let children else {
+            return [.rooms]
+        }
+        let below = subspaces.filter { $0.rooms.contains(room) }.map { SidebarSectionID.subspace($0.section) }
+        return children.contains(room) || below.isEmpty ? [.rooms] + below : below
+    }
+
+    /// Spaces are equal when they lay rooms out alike.
+    package static func == (lhs: SidebarSpace, rhs: SidebarSpace) -> Bool {
+        lhs.children == rhs.children && lhs.subspaces.map(\.section) == rhs.subspaces.map(\.section)
+            && lhs.subspaces.map(\.rooms) == rhs.subspaces.map(\.rooms)
+    }
+}
+
+/// One row of the sectioned list: a section header or a conversation in a section.
+nonisolated package enum SidebarRow: Sendable, Identifiable, Equatable {
+    /// A section header.
+    case header(SidebarHeader)
+    /// A conversation in a section.
+    case room(RoomListItem, in: SidebarSectionID)
+
+    /// The row's identity: a room listed in two tag sections is two rows.
+    package var id: SidebarRowID {
+        switch self {
+        case .header(let header): .header(header.section)
+        case .room(let item, let section): .room(item.id, section)
+        }
+    }
+
+    /// The room of a conversation row.
+    package var item: RoomListItem? {
+        if case .room(let item, _) = self {
+            return item
+        }
+        return nil
+    }
+}
+
+/// A sectioned row's identity.
+nonisolated package enum SidebarRowID: Sendable, Hashable {
+    /// A section's header.
+    case header(SidebarSectionID)
+    /// A room in a section.
+    case room(RoomId, SidebarSectionID)
+}
+
+/// A section header as drawn (C33).
+nonisolated package struct SidebarHeader: Sendable, Equatable {
+    /// The section.
+    package let section: SidebarSectionID
+    /// Whether it is collapsed.
+    package let collapsed: Bool
+    /// Whether it is the list's first section (no gap above it).
+    package let first: Bool
+    /// How many conversations it holds, for VoiceOver ("Favourites, 2 conversations, expanded").
+    package let count: Int
+
+    /// A header from its parts.
+    package init(section: SidebarSectionID, collapsed: Bool, first: Bool, count: Int) {
+        self.section = section
+        self.collapsed = collapsed
+        self.first = first
+        self.count = count
+    }
+}
+
+/// What the list shows of its rooms: the filter the user chose on top of the scope (DESIGN.md 3.5.7).
+nonisolated package struct SidebarFilter: Sendable, Equatable {
+    /// Whether only unread rows show.
+    package var unread = false
+    /// The user tag the list is narrowed to, by display name.
+    package var tag: String?
+
+    /// No filter.
+    package init(unread: Bool = false, tag: String? = nil) {
+        self.unread = unread
+        self.tag = tag
+    }
+
+    /// Whether any filter is on.
+    package var isOn: Bool {
+        unread || tag != nil
+    }
+}
+
+/// The Home list's sections (DESIGN.md 3.4.3): which section each room goes in and the rows the list draws, collapsed
+/// sections keeping their selected and unread rows.
+///
+/// ```swift
+/// let rows = SidebarLayout.rows(of: items, collapsed: [.lowPriority], selected: shown, filter: SidebarFilter())
+/// ```
+nonisolated package enum SidebarLayout {
+    /// The sections of `items` in list order, each with its rooms: the room list order inside each section (DC's
+    /// order already keeps favourites and Low Priority in their tags' order); a tag section in its tag's `order`, rooms
+    /// without one after those with one, then by recent activity (3.5.7, `tags.md`), whatever DC section each room is
+    /// in. Under a tag filter (`tagFilter`), a held row that carries the tag is listed in the tag's section (3.4.6).
+    package static func sections(of items: [RoomListItem], tagFilter: String? = nil, space: SidebarSpace = .none) -> [(SidebarSectionID, [RoomListItem])] {
+        var sections: [SidebarSectionID: [RoomListItem]] = [:]
+        var tagOrders: [SidebarSectionID: [RoomId: Double]] = [:]
+        for item in items {
+            for (section, order) in placements(of: item, tagFilter: tagFilter, space: space) {
+                sections[section, default: []].append(item)
+                if let order {
+                    tagOrders[section, default: [:]][item.id] = order
+                }
+            }
+        }
+        return sections.keys.sorted().map { section in
+            var rooms = sections[section] ?? []
+            if section == .directMessages {
+                let leading = rooms.filter { $0.section == .serverNotices && isUnread($0) }
+                rooms = leading + rooms.filter { room in !leading.contains { $0.id == room.id } }
+            }
+            if case .userTag = section {
+                rooms = tagOrdered(rooms, orders: tagOrders[section] ?? [:])
+            }
+            return (section, rooms)
+        }
+    }
+
+    /// `rooms` in a tag's order: rooms with an `order` first, lowest first; then the rest, the most recently active
+    /// first; equal keys keep the room list's order.
+    static func tagOrdered(_ rooms: [RoomListItem], orders: [RoomId: Double]) -> [RoomListItem] {
+        let positions = Dictionary(rooms.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rooms.sorted { lhs, rhs in
+            switch (orders[lhs.id], orders[rhs.id]) {
+            case (let left?, let right?) where left != right: return left < right
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default:
+                if lhs.activity != rhs.activity {
+                    return lhs.activity > rhs.activity
+                }
+                return positions[lhs.id, default: 0] < positions[rhs.id, default: 0]
+            }
+        }
+    }
+
+    /// The sections a room shows in, with its order under a tag section's tag: an invitation in Invitations; a held
+    /// row in Rooms or Direct Messages only, or in the filtered tag's section when it carries the tag; a room with
+    /// user tags in each of their sections and in Favourites when a favourite, never in Rooms, a subspace's section or
+    /// Direct Messages; otherwise its list section, where a space scope's Rooms gives way to its subspace sections
+    /// (`space`). A space shows only as an invitation.
+    package static func placements(of item: RoomListItem, tagFilter: String? = nil, space: SidebarSpace = .none) -> [(SidebarSectionID, Double?)] {
+        if item.section == .invites {
+            return [(.invitations, nil)]
+        }
+        guard item.kind != .space else {
+            return []
+        }
+        let plain: SidebarSectionID = item.directness == .direct || item.section == .serverNotices ? .directMessages : .rooms
+        if case .held = item.standing {
+            if let tagFilter, let tag = item.userTags.first(where: { $0.displayName == tagFilter }) {
+                return [(.userTag(tagFilter), tag.order)]
+            }
+            return [(plain, nil)]
+        }
+        var tagged: [SidebarSectionID: Double?] = [:]
+        for tag in item.userTags {
+            let section = SidebarSectionID.userTag(tag.displayName)
+            let known = tagged[section] ?? nil
+            tagged[section] = known.map { order in tag.order.map { min(order, $0) } ?? order } ?? tag.order
+        }
+        var placements = tagged.keys.sorted().map { ($0, tagged[$0] ?? nil) }
+        switch item.section {
+        case .favourites: placements.insert((.favourites, nil), at: 0)
+        case .lowPriority: placements.append((.lowPriority, nil))
+        case .rooms, .serverNotices, .invites:
+            if placements.isEmpty {
+                placements += plain == .rooms ? space.sections(of: item.id).map { ($0, nil) } : [(plain, nil)]
+            }
+        }
+        return placements
+    }
+
+    /// The rows the list draws: each non-empty section's header and its rooms, a collapsed section keeping only its
+    /// selected row and its Bold (unread, alerts on) rows; under `filter`, sections keep only unread rows (and
+    /// invitations) and the selected row, a tag filter showing that tag's section alone; sections left empty are not
+    /// shown. The selected row is `selected`'s copy in `selectedIn` (a room in two sections is selected in one of
+    /// them), or every copy of it while the section is not known.
+    package static func rows(
+        of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
+        space: SidebarSpace = .none
+    ) -> [SidebarRow] {
+        var rows: [SidebarRow] = []
+        for (section, rooms) in sections(of: items, tagFilter: filter.tag, space: space) {
+            if let tag = filter.tag, section != .userTag(tag) {
+                continue
+            }
+            let keepsSelected = selectedIn == nil || selectedIn == section
+            let isSelected = { (item: RoomListItem) in keepsSelected && item.id == selected }
+            let listed = filter.unread ? rooms.filter { isSelected($0) || section == .invitations || isUnread($0) } : rooms
+            guard !listed.isEmpty else {
+                continue
+            }
+            let isCollapsed = collapsed.contains(section)
+            let shown = isCollapsed ? listed.filter { isSelected($0) || RowNameWeight.isBold($0) } : listed
+            rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: rows.isEmpty, count: listed.count)))
+            rows += shown.map { .room($0, in: section) }
+        }
+        return rows
+    }
+
+    /// The DMs view's rows (DESIGN.md 3.5.5): every direct conversation of the page with no section headers,
+    /// invitations to direct conversations first, the server notices room leading while unread, then the room list's
+    /// order; under the Unread filter only the unread ones and the selected one.
+    package static func directMessageRows(of items: [RoomListItem], selected: RoomId?, filter: SidebarFilter) -> [SidebarRow] {
+        let direct = items.filter { $0.directness == .direct || $0.section == .serverNotices }
+        let invites = direct.filter { $0.section == .invites }
+        let notices = direct.filter { $0.section == .serverNotices && isUnread($0) }
+        let rest = direct.filter { item in item.section != .invites && !notices.contains { $0.id == item.id } }
+        let ordered = invites + notices + rest
+        let listed = filter.unread ? ordered.filter { $0.id == selected || isUnread($0) } : ordered
+        return listed.map { .room($0, in: .directMessages) }
+    }
+
+    /// Whether a row is unread in any of the marks table's states (3.4.4): a count, a quiet unread, a marked room, or
+    /// an invitation; a held row never is.
+    package static func isUnread(_ item: RoomListItem) -> Bool {
+        if case .held = item.standing {
+            return false
+        }
+        if item.section == .invites {
+            return true
+        }
+        switch item.badge {
+        case .highlight, .notify, .quiet, .markedUnread: return true
+        case .none, .notCounted: return false
+        }
+    }
+}

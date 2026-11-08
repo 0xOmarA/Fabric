@@ -14,9 +14,9 @@ package import SwiftUI
 /// ```
 @MainActor
 package enum FormHosting {
-    /// The sign-in sheet.
+    /// The sign-in pages of the setup window (DESIGN 3.22), over `model`.
     package static func signIn(_ model: SignInModel) -> NSViewController {
-        NSHostingController(rootView: SignInView(model: model))
+        SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
     /// The registration form.

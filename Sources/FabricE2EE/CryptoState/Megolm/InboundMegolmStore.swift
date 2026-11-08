@@ -39,7 +39,8 @@ package enum InboundMegolmStore {
     }
 
     /// Stores the first copy of a session and returns its internal number; a second row for the same
-    /// session ID is a constraint failure (the caller merges into the existing row instead).
+    /// session ID is a constraint failure (the caller merges into the existing row instead). The new row is one more
+    /// key no backup holds, so the commit changes `keyBackup` (the settings' count of keys left, 3.14.12).
     package static func insert(_ copy: NewInboundSession, in txn: inout WriteTransaction) throws(StoreFailure)
         -> InboundSessionNid
     {
@@ -51,7 +52,7 @@ package enum InboundMegolmStore {
                 id.value, copy.room, copy.sender.curve.bytes, copy.sender.user, copy.sender.claimedEd25519.bytes,
                 copy.state.signingKey.bytes, Int64(copy.state.firstKnownIndex.value), ratchet, copy.provenance.kind,
                 copy.provenance.payload.bytes, copy.sharedHistory),
-            effect: .bookkeeping)
+            effect: Self.backupPending)
         guard let raw = try txn.query(InboundNidQuery.read, id.value).first else {
             throw missingRow("inbound_megolm")
         }
@@ -63,8 +64,8 @@ package enum InboundMegolmStore {
     }
 
     /// Replaces the stored ratchet with a copy that starts earlier and connects to it (EI 1.21): the new
-    /// first index, the capability of the copy that gave it, and no backup holding it yet. The copy must be
-    /// of the same session (same signing key) and the row must exist.
+    /// first index, the capability of the copy that gave it, and no backup holding it yet (so, as an insert, the
+    /// commit changes `keyBackup`). The copy must be of the same session (same signing key) and the row must exist.
     package static func replaceRatchet(
         _ copy: MegolmInboundState, capability: SessionProvenanceKind, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
@@ -79,8 +80,11 @@ package enum InboundMegolmStore {
         let ratchet = try CryptoStateCodec.seal(copy, at: ratchetLocation(of: id), in: txn)
         try txn.execute(
             RatchetUpdate.update, Parameters(ratchet, Int64(copy.firstKnownIndex.value), capability, id.value),
-            effect: .bookkeeping)
+            effect: Self.backupPending)
     }
+
+    /// The change of a write that leaves a session for the backup to upload: the account's backup progress.
+    private static let backupPending = StatementEffect.changes([.keyBackup: [.account]])
 
     /// Records a more authentic provenance for a session (EI 1.21: it upgrades, never downgrades; the caller
     /// decides). A session the store does not hold changes nothing.

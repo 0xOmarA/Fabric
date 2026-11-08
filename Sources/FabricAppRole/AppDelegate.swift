@@ -2,7 +2,7 @@ package import AppKit
 package import FabricCore
 internal import FabricUI
 
-/// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4), installed before `finishLaunching`.
+/// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4; DESIGN.md 3.28), installed before `finishLaunching`.
 ///
 /// It builds the window shell and installs its menu bar in `applicationWillFinishLaunching`, and hands everything that needs
 /// the role's structured work to the role's one task through `AppEvents`: `x-fabric-open:` URLs (F-PN5: on cold
@@ -54,6 +54,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate {
             composition.window?.showWindow(nil)
         }
         return true
+    }
+
+    /// The Dock menu (DESIGN.md 3.28.2): Not Delivered while a message is not delivered, Mentions with Show All Mentions,
+    /// and New Message, built from the Dock's last read of every account's store.
+    package func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        autoreleasepool {
+            composition.dock?.menu()
+        }
     }
 
     /// Closing the last window leaves the app running (its Dock tile reopens the window).

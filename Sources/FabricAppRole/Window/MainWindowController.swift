@@ -375,6 +375,9 @@ package final class MainWindowController: NSWindowController {
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
+        session.list.spaceMenu = { [weak self] space in
+            self?.spaceMenu(of: space)
+        }
         showRail(of: session)
         clearInspector()
         if let window {
