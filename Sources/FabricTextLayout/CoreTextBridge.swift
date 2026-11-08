@@ -1,5 +1,6 @@
 internal import CoreGraphics
 internal import CoreText
+internal import Foundation
 
 /// The Core Text calls that take out-pointers, buffers or C callbacks: the one unsafe island of FabricTextLayout
 /// (BB 1.6, lint L2).
@@ -91,6 +92,17 @@ enum CoreTextBridge {
             return nil
         }
         return delegate
+    }
+
+    /// Registers the font file at `url` for this process (`CTFontManagerRegisterFontsForURL`, which reports a failure
+    /// through an out-pointer); whether the face is registered now, by this call or an earlier one.
+    static func registerFontForProcess(at url: URL) -> Bool {
+        var error: Unmanaged<CFError>?
+        let registered = unsafe CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
+        guard !registered, let failure = unsafe error?.takeRetainedValue() else {
+            return registered
+        }
+        return CFErrorGetCode(failure) == CTFontManagerError.alreadyRegistered.rawValue
     }
 }
 

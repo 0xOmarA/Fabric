@@ -5,7 +5,8 @@ import CoreText
 /// `assign` properties, which Swift imports as `unowned(unsafe)`, and `NSAttributedString` hands out its attribute
 /// runs only through a block with a stop pointer; strict memory safety refuses both outside an island. The sidecar
 /// records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and the one
-/// write a fixture makes to build a key-view loop, happen here and nowhere else.
+/// write a fixture makes to build a key-view loop, happen here and nowhere else; so do the glass pass's read of a view's
+/// window and the replica's bitmap context.
 @MainActor
 enum ViewTreeIsland {
     /// `view.nextKeyView`.
@@ -21,6 +22,19 @@ enum ViewTreeIsland {
     /// `text.textStorage`.
     static func textStorage(of text: NSTextView) -> NSTextStorage? {
         unsafe text.textStorage
+    }
+
+    /// `view.window`, which AppKit declares `assign` too.
+    static func window(of view: NSView) -> NSWindow? {
+        unsafe view.window
+    }
+
+    /// An 8-bit premultiplied RGBA bitmap context of `width` x `height` pixels in `space`, whose memory Core Graphics
+    /// owns (`CGContext.init(data:...)` takes a raw pointer, nil here).
+    nonisolated static func bitmapContext(width: Int, height: Int, space: CGColorSpace) -> CGContext? {
+        unsafe CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
 
     /// The runs of `string` with their font and foreground colour.
