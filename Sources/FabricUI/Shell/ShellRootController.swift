@@ -183,16 +183,22 @@ package final class CardHostController: NSViewController {
 }
 
 /// The list pane's split item controller (2.9.5): its view is the wash, filling the item, with the list pane's content
-/// over it.
+/// over it, clipped to the pane's rounded shape so a row's fill (the selected row's grey) never draws over the field
+/// in the pane's corners.
 package final class ListPaneController: NSViewController {
     /// The content: the account's list, a form or a status line.
     package let content: NSViewController
     /// The wash.
     package let wash: ListWashView
+    /// The content's clip, in the pane's corner shape.
+    package let clip = PaneClipView()
     /// The pane's corners: floating or edge to edge.
     package var corners: PaneCorners {
         get { wash.corners }
-        set { wash.corners = newValue }
+        set {
+            wash.corners = newValue
+            clip.corners = newValue
+        }
     }
 
     /// A pane holding `content` over the wash of `state` on `field`.
@@ -208,19 +214,56 @@ package final class ListPaneController: NSViewController {
         nil
     }
 
-    /// The wash with the content over it.
+    /// The wash with the clipped content over it.
     override package func loadView() {
         addChild(content)
-        content.view.frame = wash.bounds
+        clip.frame = wash.bounds
+        clip.autoresizingMask = [.width, .height]
+        wash.addSubview(clip)
+        content.view.frame = clip.bounds
         content.view.autoresizingMask = [.width, .height]
-        wash.addSubview(content.view)
+        clip.addSubview(content.view)
         view = wash
     }
 
-    /// The content fills the pane.
+    /// The clip and the content fill the pane.
     override package func viewDidLayout() {
         super.viewDidLayout()
-        content.view.frame = wash.bounds
+        clip.frame = wash.bounds
+        content.view.frame = clip.bounds
+    }
+}
+
+/// A view that clips its subviews to the list pane's corners (2.4): 12 pt at all four floating, at the top leading
+/// corner only edge to edge, the circular corners `PaneCorners.path(in:)` draws the wash in.
+package final class PaneClipView: NSView {
+    /// The corners clipped.
+    package var corners = PaneCorners.floating {
+        didSet { applyCorners() }
+    }
+
+    /// A clipping view.
+    override package init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        layer?.cornerCurve = .circular
+        applyCorners()
+    }
+
+    /// Clips are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The layer's corner radius and the corners it rounds (the layer's y runs up, so the top is `maxY`).
+    private func applyCorners() {
+        layer?.cornerRadius = FabricMetric[.cardRadius]
+        let leadingTop: CACornerMask = userInterfaceLayoutDirection == .rightToLeft ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner
+        switch corners {
+        case .floating: layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        case .edgeToEdge: layer?.maskedCorners = leadingTop
+        }
     }
 }
 
