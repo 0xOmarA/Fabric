@@ -4,7 +4,12 @@ internal import FabricMedia
 /// The setup window's content (DESIGN 3.22.1, 3.22.2): one `cardBackground` page under the transparent title bar, a
 /// 360 pt column centred in the space between the title bar and the footer, and the footer's hairline and 64 pt bar
 /// with the outlined leading button and the green primary. It draws exactly what its `SetupPage` holds; the column
-/// scrolls only when the page is taller than its space. Nothing in it is glass.
+/// scrolls only when the page is taller than its space. Nothing in it is glass. The main window's list pane shows the
+/// same pages at 200 to 420 pt, where the column narrows to keep 20 pt on each side.
+///
+/// A page change keeps the text fields and the region pop-up the window made: the one being edited stays in the window
+/// with its text, caret and selection, and a page with another title moves focus to its first empty field or method
+/// button when the focus was on the page.
 ///
 /// ```swift
 /// let view = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage)
@@ -21,6 +26,10 @@ package final class SetupPageView: NSView {
     package static let columnWidth: CGFloat = 360
     /// The least space above and below the column.
     package static let columnMargin: CGFloat = 24
+    /// The least space beside the column on a page narrower than the column and these margins (the list pane).
+    package static let sideMargin: CGFloat = 20
+    /// The space between the footer's two buttons when the page is too narrow for their 96 pt.
+    static let footerGap: CGFloat = 8
 
     /// The page drawn.
     package private(set) var page: SetupPage
@@ -46,14 +55,23 @@ package final class SetupPageView: NSView {
     private(set) var trailingButton: ContentButton?
     /// The text fields, kept while the window is open so typed text survives a page change.
     private var fields: [SetupFieldID: NSTextField] = [:]
+    /// The region pop-up, made once like the fields, with its target.
+    private var regionPopUpView: (popUp: NSPopUpButton, target: ClosureButtonTarget)?
     /// The column's rows, top to bottom, from the last build.
     private var rows: [SetupRow] = []
+    /// The width the rows were built at: the column's width at the page's width then.
+    private(set) var rowWidth: CGFloat = SetupPageView.columnWidth
     /// The plain views whose layer fill follows a colour role.
     private var fills: [(view: NSView, role: ColourRole)] = []
     /// Keeps the controls' targets alive.
     private var targets: [ClosureButtonTarget] = []
     /// Whether the column is the scroll view's document rather than a subview of the page.
     private var columnScrolls = false
+    /// Whether the next layout moves focus to the page's first empty field or method button: a page with another
+    /// title is shown, or the page is new.
+    private var focusesPage = true
+    /// The window the page is in, as `viewWillMove(toWindow:)` last said.
+    private weak var hostWindow: NSWindow?
 
     /// A page view drawing `page`, with `appIcon` as step 1's header.
     package init(page: SetupPage, appIcon: NSImage?) {
@@ -82,10 +100,14 @@ package final class SetupPageView: NSView {
         Self.contentSize
     }
 
-    /// Draws `page` in place of the one shown; typed text stays in its fields.
+    /// Draws `page` in place of the one shown; typed text stays in its fields, and the field being edited keeps its
+    /// editing. A page with another title takes the focus at its first empty field or method button at the next layout.
     package func show(_ page: SetupPage) {
         guard page != self.page else {
             return
+        }
+        if page.title != self.page.title {
+            focusesPage = true
         }
         self.page = page
         rebuild()
@@ -119,21 +141,33 @@ package final class SetupPageView: NSView {
 
     // MARK: Building
 
-    /// Rebuilds the column and the footer from `page`.
-    private func rebuild() {
+    /// Rebuilds the column and the footer from `page` at the column's width now. The fields and the region pop-up the
+    /// page still shows stay where they are in the view tree, so the one being edited never leaves the window; only
+    /// the views the page no longer shows are removed.
+    private func rebuild(marksLayout: Bool = true) {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        column.subviews.forEach { $0.removeFromSuperview() }
         targets = []
         fills = [(footerLine, .hairline)]
-        let builder = SetupRowBuilder(page: page, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
+        rowWidth = fittedColumnWidth
+        let builder = SetupRowBuilder(page: page, width: rowWidth, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
         rows = builder.rows()
-        rows.flatMap(\.views).forEach(column.addSubview)
+        let shown = rows.flatMap(\.views)
+        let kept = Set(shown.map(ObjectIdentifier.init))
+        let present = Set(column.subviews.map(ObjectIdentifier.init))
+        for view in column.subviews where !kept.contains(ObjectIdentifier(view)) {
+            view.removeFromSuperview()
+        }
+        for view in shown where !present.contains(ObjectIdentifier(view)) {
+            column.addSubview(view)
+        }
         leadingButton?.removeFromSuperview()
         trailingButton?.removeFromSuperview()
         leadingButton = page.footer.leading.map { footerButton($0, style: .outlined) }
         trailingButton = page.footer.trailing.map { footerButton($0, style: .green) }
         leadingButton?.keyEquivalent = "\u{1b}"
-        needsLayout = true
+        if marksLayout {
+            needsLayout = true
+        }
         applyColours()
     }
 
@@ -187,6 +221,38 @@ package final class SetupPageView: NSView {
         fills.append((view, role))
     }
 
+    /// The region pop-up showing `region`, made once and kept so its menu of every region is built once and the pop-up
+    /// keeps its focus across page changes (DESIGN 3.22.2): each country by name, sorted, with "Choose a Country or
+    /// Region" over them while none is chosen. Choosing one asks for `.chooseRegion`.
+    func regionPopUp(showing region: PhoneRegion?) -> NSPopUpButton {
+        let popUp = regionPopUpView?.popUp ?? makeRegionPopUp()
+        SetupRegions.select(region, in: popUp)
+        return popUp
+    }
+
+    /// The region pop-up, its menu and its target.
+    private func makeRegionPopUp() -> NSPopUpButton {
+        let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        popUp.controlSize = .extraLarge
+        popUp.font = SetupText.fieldFont
+        for (code, name) in SetupRegions.all() {
+            popUp.addItem(withTitle: name)
+            popUp.lastItem?.representedObject = code
+        }
+        popUp.setAccessibilityLabel(SetupCopy.regionLabel)
+        popUp.cell?.setAccessibilityLabel(SetupCopy.regionLabel)
+        let target = ClosureButtonTarget { [weak self, weak popUp] in
+            guard let code = popUp?.selectedItem?.representedObject as? String, let region = PhoneRegion(code: code) else {
+                return
+            }
+            self?.onAction(.chooseRegion(region))
+        }
+        popUp.target = target
+        popUp.action = #selector(ClosureButtonTarget.run(_:))
+        regionPopUpView = (popUp, target)
+        return popUp
+    }
+
     /// The text field `field` stands for, made once and kept so its text survives page changes.
     func textField(for field: SetupField) -> NSTextField {
         if let existing = fields[field.id] {
@@ -224,50 +290,118 @@ package final class SetupPageView: NSView {
         rows.reduce(0) { $0 + $1.gap + $1.height }
     }
 
-    /// Frames the footer and the column, centring the column vertically or scrolling it when it overflows.
+    /// The column's width at the page's width: 360 pt, or the page's width less 20 pt on each side when that is less.
+    package var fittedColumnWidth: CGFloat {
+        min(Self.columnWidth, max(0, bounds.width - 2 * Self.sideMargin))
+    }
+
+    /// Frames the footer and the column, centring the column vertically or scrolling it when it overflows; rebuilds
+    /// the rows first when the page's width changed the column's.
     override package func layout() {
         super.layout()
-        let footerTop = bounds.height - Self.footerHeight
-        footerLine.frame = CGRect(x: 0, y: footerTop - 1, width: bounds.width, height: 1)
-        if let leadingButton {
-            let width = max(96, leadingButton.intrinsicContentSize.width)
-            leadingButton.frame = CGRect(x: 20, y: footerTop + (Self.footerHeight - leadingButton.style.height) / 2, width: width, height: leadingButton.style.height)
+        if fittedColumnWidth != rowWidth {
+            rebuild(marksLayout: false)
         }
-        if let trailingButton {
-            let width = max(96, trailingButton.intrinsicContentSize.width)
-            trailingButton.frame = CGRect(
-                x: bounds.width - 20 - width, y: footerTop + (Self.footerHeight - trailingButton.style.height) / 2, width: width,
-                height: trailingButton.style.height)
-        }
+        layoutFooter()
         let space = columnSpace
         let height = columnHeight
         let overflows = height + 2 * Self.columnMargin > space.height
-        placeRows(originX: ((bounds.width - Self.columnWidth) / 2).rounded())
-        if overflows {
-            let scroll = scrollView ?? makeScrollView()
-            scroll.frame = space
+        if overflows != columnScrolls {
+            let editing = editingField()
+            moveColumn(scrolling: overflows)
+            restoreEditing(editing)
+        }
+        if overflows, let scrollView {
+            scrollView.frame = space
             column.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height + 2 * Self.columnMargin)
             column.contentTop = Self.columnMargin
-            if !columnScrolls {
-                column.removeFromSuperview()
-                scroll.documentView = column
-                columnScrolls = true
-            }
+        } else {
+            column.contentTop = 0
+            column.frame = CGRect(x: 0, y: (space.minY + (space.height - height) / 2).rounded(), width: bounds.width, height: height)
+        }
+        placeRows(originX: ((bounds.width - rowWidth) / 2).rounded())
+        if focusesPage, let hostWindow {
+            focusesPage = false
+            focusPage(in: hostWindow)
+        }
+    }
+
+    /// Keeps the window the page goes into, for focus.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        hostWindow = newWindow
+    }
+
+    /// Frames the footer's buttons 20 pt from the page's edges, each at least 96 pt wide where the page has room, and
+    /// sharing the width between the margins with an 8 pt gap where it does not.
+    private func layoutFooter() {
+        let footerTop = bounds.height - Self.footerHeight
+        footerLine.frame = CGRect(x: 0, y: footerTop - 1, width: bounds.width, height: 1)
+        let buttons = [leadingButton, trailingButton].compactMap(\.self)
+        let room = bounds.width - 2 * Self.sideMargin - CGFloat(buttons.count - 1) * Self.footerGap
+        let widest = buttons.isEmpty ? 0 : max(0, room / CGFloat(buttons.count)).rounded(.down)
+        if let leadingButton {
+            let width = min(max(96, leadingButton.intrinsicContentSize.width), widest)
+            leadingButton.frame = CGRect(
+                x: Self.sideMargin, y: footerTop + (Self.footerHeight - leadingButton.style.height) / 2, width: width, height: leadingButton.style.height)
+        }
+        if let trailingButton {
+            let width = min(max(96, trailingButton.intrinsicContentSize.width), widest)
+            trailingButton.frame = CGRect(
+                x: bounds.width - Self.sideMargin - width, y: footerTop + (Self.footerHeight - trailingButton.style.height) / 2, width: width,
+                height: trailingButton.style.height)
+        }
+    }
+
+    /// Moves the column into the scroll view of an overflowing page, or back onto the page.
+    private func moveColumn(scrolling: Bool) {
+        column.removeFromSuperview()
+        if scrolling {
+            let scroll = scrollView ?? makeScrollView()
+            scroll.documentView = column
         } else {
             if let scrollView {
                 scrollView.documentView = nil
                 scrollView.removeFromSuperview()
                 self.scrollView = nil
             }
-            if columnScrolls {
-                column.removeFromSuperview()
-                addSubview(column)
-                columnScrolls = false
-            }
-            column.contentTop = 0
-            column.frame = CGRect(x: 0, y: (space.minY + (space.height - height) / 2).rounded(), width: bounds.width, height: height)
+            addSubview(column, positioned: .below, relativeTo: footerLine)
         }
-        placeRows(originX: ((bounds.width - Self.columnWidth) / 2).rounded())
+        columnScrolls = scrolling
+    }
+
+    /// The field being edited and its selection, with what was typed committed to the field, before the column moves.
+    private func editingField() -> (field: NSTextField, selection: NSRange)? {
+        guard let editor = hostWindow?.firstResponder as? NSText, let field = fields.values.first(where: { $0.currentEditor() === editor }) else {
+            return nil
+        }
+        let selection = editor.selectedRange
+        field.validateEditing()
+        return (field, selection)
+    }
+
+    /// Puts the editing of a field the column's move ended back, with its selection.
+    private func restoreEditing(_ editing: (field: NSTextField, selection: NSRange)?) {
+        guard let editing, let hostWindow, editing.field.isDescendant(of: self), editing.field.currentEditor() == nil else {
+            return
+        }
+        hostWindow.makeFirstResponder(editing.field)
+        editing.field.currentEditor()?.selectedRange = editing.selection
+    }
+
+    /// Moves focus to the page's first empty field or method button (DESIGN 3.22.1) when the focus is on the page or
+    /// nowhere, so a page change never takes it from another part of the window.
+    private func focusPage(in window: NSWindow) {
+        guard let target = initialFocus else {
+            return
+        }
+        let responder = window.firstResponder
+        let onPage = responder == nil || responder === window || (responder as? NSView)?.isDescendant(of: self) == true
+        let editingTarget = (target as? NSTextField)?.currentEditor() != nil
+        guard onPage, responder !== target, !editingTarget else {
+            return
+        }
+        window.makeFirstResponder(target)
     }
 
     /// Places each row at its offset in the column.
@@ -275,7 +409,7 @@ package final class SetupPageView: NSView {
         var y = column.contentTop
         for row in rows {
             y += row.gap
-            row.place(CGRect(x: originX, y: y, width: Self.columnWidth, height: row.height))
+            row.place(CGRect(x: originX, y: y, width: rowWidth, height: row.height))
             y += row.height
         }
     }

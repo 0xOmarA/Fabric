@@ -454,6 +454,8 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case cancel
     /// Send the same request again.
     case tryAgain
+    /// The region pop-up's choice: the country a typed number is dialled from.
+    case chooseRegion(PhoneRegion)
     /// Open the server's information page in the default browser (`M_USER_LIMIT_EXCEEDED`'s `info_uri`).
     case learnMore(String)
     /// Forgot Password?'s step 1 Continue: send the email or text.

@@ -65,6 +65,8 @@ package final class SignInModel: StateModel<SignInState> {
     /// What each identity provider picture's fetch gave, by server and icon, kept while the sheet is open so going
     /// back and continuing fetches nothing again; `nil` is a fetch that gave no picture.
     private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage?]] = [:]
+    /// What step 1's last look-up was given, which Use Anyway looks up again by the server's own address.
+    private var lookedUp: DiscoveryInput?
     /// The region pop-up's selection (DESIGN 3.22.5): the country a number typed into the name field is dialled from.
     /// It starts at the Mac's region, which the composition passes; `nil` when the Mac names none, and then a number
     /// is not sent until one is chosen.
@@ -107,10 +109,44 @@ package final class SignInModel: StateModel<SignInState> {
             show(.askingServer(.entry(error)))
             return
         }
-        let mine = beginAttempt()
-        leaveMethods()
+        lookedUp = input
         serverName = Self.serverName(of: input)
         enteredUser = Self.user(of: input)
+        discover(input)
+    }
+
+    /// Use Anyway of the `confirmingServer` callout (DESIGN 3.22.4, 3.22.13): the server's `.well-known` could not be
+    /// used (the spec's `FAIL_PROMPT`), so the server named on step 1 is looked up as the homeserver itself,
+    /// `https://<server name>`, without `.well-known`, the spec's prompt answered with that address. Step 1's Matrix ID
+    /// and server name stay, so the method page still names them. Does nothing on any other page, or when step 1 gave
+    /// an address, which has no `.well-known` to skip.
+    package func useServerAnyway() {
+        guard case .confirmingServer = state, let input = lookedUp, let server = Self.server(of: input),
+            let homeserver = try? HomeserverURL(validating: "https://\(server.rawValue)")
+        else {
+            return
+        }
+        discover(.url(homeserver))
+    }
+
+    /// Change of step 1's callout (DESIGN 3.22.4): the callout goes and the field is asked for again, from the
+    /// `confirmingServer` prompt or a look-up that ended with a problem. Does nothing on any other page.
+    package func changeServer() {
+        switch state {
+        case .confirmingServer, .askingServer(.some):
+            _ = beginAttempt()
+            tasks.cancelAll()
+            leaveMethods()
+            show(.askingServer(nil))
+        case .askingServer(nil), .discovering, .choosing, .working, .showingDeviceGrant, .registrationRequested, .signedIn:
+            break
+        }
+    }
+
+    /// Looks `input` up as a new attempt, leaving the methods page of the last server.
+    private func discover(_ input: DiscoveryInput) {
+        let mine = beginAttempt()
+        leaveMethods()
         show(.discovering)
         let backend = backend
         tasks.spawn { [weak self] in
@@ -598,6 +634,15 @@ package final class SignInModel: StateModel<SignInState> {
                 }
             }
             return timeout
+        }
+    }
+
+    /// The server name of a typed Matrix ID or server name; none for an address.
+    private static func server(of input: DiscoveryInput) -> ServerName? {
+        switch input {
+        case .userId(let user): user.server
+        case .serverName(let name): name
+        case .url: nil
         }
     }
 

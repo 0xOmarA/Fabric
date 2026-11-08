@@ -34,21 +34,10 @@ package final class SetupWindowController: NSWindowController {
         nil
     }
 
-    /// Shows `page`: the title follows it, and a new page takes focus at its first empty field or method button.
+    /// Shows `page`: the title follows it, and a new page takes focus at its first empty field or method button when
+    /// the page view next lays out (`SetupPageView.show(_:)`).
     package func show(_ page: SetupPage) {
-        let changesPage = page.title != pageView.page.title
         pageView.show(page)
         window?.title = page.title
-        if changesPage {
-            focusFirst()
-        }
-    }
-
-    /// Moves focus to the page's first empty field, or its first method button.
-    package func focusFirst() {
-        guard let window, let view = pageView.initialFocus else {
-            return
-        }
-        window.makeFirstResponder(view)
     }
 }

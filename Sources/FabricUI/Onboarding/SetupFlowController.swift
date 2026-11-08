@@ -6,7 +6,9 @@ internal import FabricCore
 /// The setup window's pages over the production sign-in (DESIGN 3.22): it shows `SetupPages`' page for the sign-in
 /// model's state and the window's context, keeps what the fields hold, and carries out each control's action on the
 /// model. A change of the model's state marks the view for layout, and the page is worked out again before the next
-/// layout pass, so a page never changes inside the model's own mutation.
+/// layout pass, so a page never changes inside the model's own mutation. It remembers the last method it started, which
+/// Try Again repeats with what the fields hold then, and the text step 1 last looked up, so Continue on the callout of
+/// that same text uses the server anyway instead of asking again.
 ///
 /// ```swift
 /// let setup = SetupFlowController(model: signIn.model, appIcon: NSApp.applicationIconImage)
@@ -22,9 +24,11 @@ package final class SetupFlowController: NSViewController {
     /// Whether the model changed since the page was worked out.
     private var isStale = false
     /// Forgot Password?'s reset, while its pages show.
-    private var reset: PasswordResetModel?
+    package private(set) var reset: PasswordResetModel?
     /// Whether the reset's Verify Password differed at the last Continue.
     private var resetMismatch = false
+    /// What step 1's field held at its last Continue, trimmed.
+    private var lookedUpText: String?
 
     /// A flow over `model`, with `appIcon` as step 1's header; `openedByAddAccount` makes step 1's leading button Cancel.
     package init(model: SignInModel, appIcon: NSImage?, openedByAddAccount: Bool = false) {
@@ -77,6 +81,7 @@ package final class SetupFlowController: NSViewController {
         context.enteredUser = model.enteredUser?.rawValue
         if case .askingServer = state {
             context.route = .methods
+            context.retry = nil
             self.reset = nil
         }
         pageView.show(page(for: state))
@@ -92,8 +97,9 @@ package final class SetupFlowController: NSViewController {
         return SetupPages.page(for: state, context: context)
     }
 
-    /// Keeps a field's text and redraws the page, whose Continue and region pop-up follow what was typed.
-    private func edit(_ field: SetupFieldID, text: String) {
+    /// Keeps a field's text and redraws the page, whose Continue and region pop-up follow what was typed; the field
+    /// being edited stays in the window, so typing goes on.
+    package func edit(_ field: SetupFieldID, text: String) {
         context.values[field] = text
         pageView.show(page(for: model.state))
     }
@@ -101,31 +107,44 @@ package final class SetupFlowController: NSViewController {
     /// Carries out `action` on the model or the window.
     package func perform(_ action: SetupAction) {
         switch action {
-        case .submitServer, .useServerAnyway, .tryAgain:
-            if case .choosing = model.state, action == .tryAgain {
-                break
+        case .submitServer:
+            submitServer()
+        case .useServerAnyway:
+            model.useServerAnyway()
+        case .tryAgain:
+            if let retry = context.retry, retry != .tryAgain {
+                perform(retry)
             }
-            model.submitServer(context.values[.server] ?? "")
         case .changeServer:
-            model.cancel()
+            model.changeServer()
             pageView.field(.server)?.selectText(nil)
+        case .chooseRegion(let region):
+            context.region = region
+            model.phoneRegion = region
+            pageView.show(page(for: model.state))
         case .signInWithPassword:
+            attempt(action)
             model.signIn(user: context.enteredUser ?? context.values[.account] ?? "", password: context.values[.password] ?? "")
         case .continueWithOAuth:
+            attempt(action)
             model.signInWithOAuth(.signIn)
         case .singleSignOn(let choice):
+            attempt(action)
             model.signIn(singleSignOn: choice)
         case .signInWithAnotherDevice:
+            attempt(action)
             model.signInWithAnotherDevice()
         case .createAccount:
             createAccount()
         case .openSignInCode:
             show(.signInCode)
         case .submitSignInCode:
+            attempt(action)
             model.signIn(code: context.values[.signInCode] ?? "")
         case .openGuest:
             show(.guest)
         case .continueAsGuest:
+            attempt(action)
             model.continueAsGuest(name: context.values[.guestName] ?? "")
         case .back:
             back()
@@ -145,6 +164,23 @@ package final class SetupFlowController: NSViewController {
             .turnOnNotifications, .allowBackgroundItem, .finish:
             break
         }
+    }
+
+    /// Step 1's Continue: looks up what the field holds, or, on the callout of the text just looked up, uses that server
+    /// anyway, since asking again would give the same callout.
+    private func submitServer() {
+        let text = (context.values[.server] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .confirmingServer = model.state, text == lookedUpText {
+            model.useServerAnyway()
+            return
+        }
+        lookedUpText = text
+        model.submitServer(text)
+    }
+
+    /// Remembers `action` as the attempt Try Again repeats.
+    private func attempt(_ action: SetupAction) {
+        context.retry = action
     }
 
     /// Carries out one of Forgot Password?'s actions (DESIGN 3.22.8).
@@ -167,7 +203,11 @@ package final class SetupFlowController: NSViewController {
                 reset.request(email: text)
             }
         case .submitResetCode:
-            reset?.submit(code: context.values[.code] ?? "")
+            if case .followingLink? = reset?.state {
+                reset?.continueAfterLink()
+            } else {
+                reset?.submit(code: context.values[.code] ?? "")
+            }
         case .resetPassword:
             resetMismatch = context.values[.newPassword] != context.values[.verifyPassword]
             if resetMismatch {
@@ -201,10 +241,16 @@ package final class SetupFlowController: NSViewController {
             return
         }
         switch options.accountCreation {
-        case .oauth?: model.signInWithOAuth(.signUp)
-        case .singleSignOn?: model.createAccountInBrowser()
-        case .legacyRegistration?: model.requestRegistration()
-        case nil: break
+        case .oauth?:
+            attempt(.createAccount)
+            model.signInWithOAuth(.signUp)
+        case .singleSignOn?:
+            attempt(.createAccount)
+            model.createAccountInBrowser()
+        case .legacyRegistration?:
+            model.requestRegistration()
+        case nil:
+            break
         }
     }
 

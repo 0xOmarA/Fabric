@@ -161,13 +161,15 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     }
 
     /// The status lines under the links the probes gate (DESIGN 3.22.5): "Checking with example.org…" while a probe
-    /// waits, and the weather line once one gave up. When both links wait at once the line is drawn once, under
-    /// Create Account… (the lower of the two), and serves as both links' hint.
+    /// waits, and the weather line once one gave up. When both links wait at once, checking or given up, the line is
+    /// drawn once, under Create Account… (the lower of the two), and serves as both links' hint: it checks while
+    /// either probe still does, and becomes the weather line when both gave up.
     package var probeLines: ProbeLines {
         let reset = ProbeLine(passwordReset)
         let creation = ProbeLine(registration)
-        if reset == .checking, creation == .checking {
-            return ProbeLines(underForgotPassword: nil, underCreateAccount: .checking)
+        if let reset, let creation {
+            let shared: ProbeLine = reset == .didNotAnswer && creation == .didNotAnswer ? .didNotAnswer : .checking
+            return ProbeLines(underForgotPassword: nil, underCreateAccount: shared)
         }
         return ProbeLines(underForgotPassword: reset, underCreateAccount: creation)
     }

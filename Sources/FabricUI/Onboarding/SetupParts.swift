@@ -112,7 +112,7 @@ enum SetupNoticeRow {
     static func row(_ notice: SetupNotice, centred: Bool, host: SetupPageView) -> SetupRow {
         switch notice {
         case .status(let text):
-            return statusRow(text, centred: centred)
+            return statusRow(text, centred: centred, host: host)
         case .refusal(let text):
             return glyphLineRow(text, colour: .inputError, links: [], host: host)
         case .weather(let text, let links):
@@ -146,26 +146,25 @@ enum SetupNoticeRow {
         [glyph, label].forEach(plate.addSubview)
         buttons.forEach(plate.addSubview)
         let textX: CGFloat = 12 + 16 + 8
-        let textWidth = SetupPageView.columnWidth - textX - 12
+        let textWidth = host.rowWidth - textX - 12
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth))
-        let buttonHeight = buttons.map(\.frame.height).max() ?? 0
-        let height = 12 + textHeight + (buttons.isEmpty ? 0 : 8 + buttonHeight) + 12
+        let origins = SetupButtonFlow.origins(of: buttons, from: textX - 6, to: host.rowWidth - 6, gap: 4, rowGap: 4)
+        let buttonsHeight = origins.height
+        let height = 12 + textHeight + (buttons.isEmpty ? 0 : 8 + buttonsHeight) + 12
         return SetupRow(kind: .notice, height: height, views: [plate]) { frame in
             plate.frame = frame
             let size = glyph.image?.size ?? CGSize(width: 16, height: 16)
             glyph.frame = CGRect(x: 12 + (16 - size.width) / 2, y: 12 + (SetupText.lineHeight - size.height) / 2, width: size.width, height: size.height)
             label.frame = CGRect(x: textX, y: 12, width: textWidth, height: textHeight)
-            var x = textX - 6
-            for button in buttons {
-                button.frame.origin = CGPoint(x: x, y: 12 + textHeight + 8)
-                x += button.frame.width + 4
+            for (button, origin) in zip(buttons, origins.points) {
+                button.frame.origin = CGPoint(x: origin.x, y: 12 + textHeight + 8 + origin.y)
             }
         }
     }
 
     /// A 12 pt spinning indicator, 6 pt, then the words in 13 pt `metaText`, at the column's leading edge.
     @MainActor
-    private static func statusRow(_ text: String, centred: Bool) -> SetupRow {
+    private static func statusRow(_ text: String, centred: Bool, host: SetupPageView) -> SetupRow {
         let spinner = NSProgressIndicator()
         spinner.style = .spinning
         spinner.controlSize = .small
@@ -173,7 +172,7 @@ enum SetupNoticeRow {
         spinner.startAnimation(nil)
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .metaText, alignment: .left, lineHeight: SetupText.lineHeight), lines: 2)
         label.setAccessibilityRole(.staticText)
-        let textWidth = SetupPageView.columnWidth - 18
+        let textWidth = host.rowWidth - 18
         let height = max(SetupText.lineHeight, label.height(forWidth: textWidth))
         let lineWidth = min(textWidth, label.fittingWidth)
         return SetupRow(kind: .notice, height: height, views: [spinner, label]) { frame in
@@ -193,7 +192,7 @@ enum SetupNoticeRow {
         glyph.imageScaling = .scaleNone
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: colour, alignment: .left, lineHeight: SetupText.lineHeight))
         let textX: CGFloat = 19
-        let textWidth = SetupPageView.columnWidth - textX
+        let textWidth = host.rowWidth - textX
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth))
         let buttons: [NSButton] = links.map { link in
             let button: NSButton
@@ -211,18 +210,42 @@ enum SetupNoticeRow {
             button.sizeToFit()
             return button
         }
-        let buttonHeight = buttons.map(\.frame.height).max() ?? 0
-        let height = textHeight + (buttons.isEmpty ? 0 : 8 + buttonHeight)
+        let origins = SetupButtonFlow.origins(of: buttons, from: textX, to: host.rowWidth, gap: 8, rowGap: 4)
+        let height = textHeight + (buttons.isEmpty ? 0 : 8 + origins.height)
         return SetupRow(kind: .notice, height: height, views: [glyph, label] + buttons) { frame in
             let size = glyph.image?.size ?? CGSize(width: 13, height: 13)
             glyph.frame = CGRect(x: frame.minX, y: frame.minY + (SetupText.lineHeight - size.height) / 2, width: size.width, height: size.height)
             label.frame = CGRect(x: frame.minX + textX, y: frame.minY, width: textWidth, height: textHeight)
-            var x = frame.minX + textX
-            for button in buttons {
-                button.frame.origin = CGPoint(x: x, y: frame.minY + textHeight + 8)
-                x += button.frame.width + 8
+            for (button, origin) in zip(buttons, origins.points) {
+                button.frame.origin = CGPoint(x: frame.minX + origin.x, y: frame.minY + textHeight + 8 + origin.y)
             }
         }
+    }
+}
+
+/// Push buttons placed left to right on rows that wrap where the next one would pass the row's end, as a notice's buttons
+/// do in a narrow column.
+enum SetupButtonFlow {
+    /// The origin of each of `buttons`, sized already, starting at `start` and wrapping before `end`, with the height of
+    /// the rows they take.
+    @MainActor
+    static func origins(of buttons: [NSButton], from start: CGFloat, to end: CGFloat, gap: CGFloat, rowGap: CGFloat) -> (points: [CGPoint], height: CGFloat) {
+        var points: [CGPoint] = []
+        var x = start
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        for button in buttons {
+            let size = button.frame.size
+            if x > start, x + size.width > end {
+                x = start
+                y += rowHeight + rowGap
+                rowHeight = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + gap
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (points, buttons.isEmpty ? 0 : y + rowHeight)
     }
 }
 

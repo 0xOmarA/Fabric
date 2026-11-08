@@ -90,6 +90,8 @@ struct SetupRow {
 struct SetupRowBuilder {
     /// The page.
     let page: SetupPage
+    /// The column's width: 360 pt, or less on a narrower page (the main window's list pane).
+    let width: CGFloat
     /// The appearance colours resolve in.
     let appearance: DesignAppearance
     /// The display options' contrast.
@@ -98,11 +100,6 @@ struct SetupRowBuilder {
     let appIcon: NSImage?
     /// The page view, which keeps the fields, the targets and the fills.
     let host: SetupPageView
-
-    /// The column's width.
-    private var width: CGFloat {
-        SetupPageView.columnWidth
-    }
 
     /// The rows top to bottom, with their gaps.
     func rows() -> [SetupRow] {
@@ -208,24 +205,47 @@ struct SetupRowBuilder {
     }
 
     /// A text field at the column's width, 36 pt tall, with the server's name inside its trailing end where the field
-    /// has a suffix.
+    /// has a suffix. The field is the page view's own, kept across pages, so only what differs is set: a field being
+    /// edited keeps its editing. Its placeholder is its accessibility label (3.22.2), set on the field and on its cell,
+    /// which is the element VoiceOver reads.
     private func fieldRow(_ field: SetupField) -> SetupRow {
         let view = host.textField(for: field)
-        view.placeholderString = field.placeholder
+        if view.placeholderString != field.placeholder {
+            view.placeholderString = field.placeholder
+        }
         view.setAccessibilityLabel(field.placeholder)
-        view.bezelStyle = .roundedBezel
-        view.controlSize = .extraLarge
-        view.isEnabled = !page.isBusy
+        view.cell?.setAccessibilityLabel(field.placeholder)
+        if view.bezelStyle != .roundedBezel {
+            view.bezelStyle = .roundedBezel
+        }
+        if view.controlSize != .extraLarge {
+            view.controlSize = .extraLarge
+        }
+        if view.isEnabled == page.isBusy {
+            view.isEnabled = !page.isBusy
+        }
+        let font: NSFont
+        let alignment: NSTextAlignment
         switch field.kind {
         case .code:
-            view.font = FabricFont.font(.recoveryKey)
-            view.alignment = .center
-            view.placeholderAttributedString = SetupText.plain(field.placeholder, font: SetupText.fieldFont, colour: .metaText, alignment: .center)
+            font = FabricFont.font(.recoveryKey)
+            alignment = .center
+            if view.placeholderAttributedString?.string != field.placeholder {
+                view.placeholderAttributedString = SetupText.plain(field.placeholder, font: SetupText.fieldFont, colour: .metaText, alignment: .center)
+            }
         case .text, .secure:
-            view.font = SetupText.fieldFont
-            view.alignment = .natural
+            font = SetupText.fieldFont
+            alignment = .natural
         }
-        view.contentType = field.contentType
+        if view.font != font {
+            view.font = font
+        }
+        if view.alignment != alignment {
+            view.alignment = alignment
+        }
+        if view.contentType != field.contentType {
+            view.contentType = field.contentType
+        }
         var views: [NSView] = [view]
         let suffix = field.suffix.map { text in
             SetupLabel(SetupText.plain(text, font: SetupText.fieldSuffixFont, colour: .metaText, alignment: .right), lines: 1)
@@ -243,13 +263,13 @@ struct SetupRowBuilder {
         }
     }
 
-    /// The region pop-up under a field that reads as a phone number.
+    /// The region pop-up under a field that reads as a phone number: the page view's one pop-up of every country,
+    /// showing `region`, or "Choose a Country or Region" while none is chosen.
     private func popUpRow(_ region: PhoneRegion?) -> SetupRow {
-        let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
-        popUp.controlSize = .extraLarge
-        let code = region?.code ?? ""
-        popUp.addItem(withTitle: Locale.current.localizedString(forRegionCode: code) ?? code)
-        popUp.isEnabled = !page.isBusy
+        let popUp = host.regionPopUp(showing: region)
+        if popUp.isEnabled == page.isBusy {
+            popUp.isEnabled = !page.isBusy
+        }
         return SetupRow(kind: .popUp, height: 36, views: [popUp]) { frame in
             popUp.frame = frame
         }
@@ -311,18 +331,25 @@ struct SetupRowBuilder {
         }
     }
 
-    /// "New to example.org?" and Create Account… on one centred line.
+    /// "New to example.org?" and Create Account… on one centred line, or each centred on its own line when the column
+    /// is too narrow for both (the main window's list pane).
     private func createAccountRow(_ link: SetupLink, leadIn: String) -> SetupRow {
-        let label = SetupLabel(SetupText.plain(leadIn, font: SetupText.lineFont, colour: .metaText, alignment: .left), lines: 1)
+        let label = SetupLabel(SetupText.plain(leadIn, font: SetupText.lineFont, colour: .metaText, alignment: .center), lines: 2)
         let button = linkButton(link, font: SetupText.linkEmphasisFont)
-        let labelWidth = label.fittingWidth
         let size = button.intrinsicContentSize
-        let height = max(size.height, label.height(forWidth: labelWidth))
+        let labelWidth = min(label.fittingWidth, width)
+        let labelHeight = label.height(forWidth: labelWidth)
+        let oneLine = labelWidth + 2 + size.width <= width
+        let height = oneLine ? max(size.height, labelHeight) : labelHeight + size.height
         return SetupRow(kind: .createAccount, height: height, views: [label, button]) { frame in
-            let total = labelWidth + 2 + size.width
-            let x = (frame.midX - total / 2).rounded()
-            label.frame = CGRect(x: x, y: frame.minY + (height - label.height(forWidth: labelWidth)) / 2, width: labelWidth, height: label.height(forWidth: labelWidth))
-            button.frame = CGRect(x: x + labelWidth + 2, y: frame.minY + (height - size.height) / 2, width: size.width, height: size.height)
+            if oneLine {
+                let x = (frame.midX - (labelWidth + 2 + size.width) / 2).rounded()
+                label.frame = CGRect(x: x, y: frame.minY + (height - labelHeight) / 2, width: labelWidth, height: labelHeight)
+                button.frame = CGRect(x: x + labelWidth + 2, y: frame.minY + (height - size.height) / 2, width: size.width, height: size.height)
+            } else {
+                label.frame = CGRect(x: (frame.midX - labelWidth / 2).rounded(), y: frame.minY, width: labelWidth, height: labelHeight)
+                button.frame = CGRect(x: (frame.midX - min(size.width, frame.width) / 2).rounded(), y: frame.minY + labelHeight, width: min(size.width, frame.width), height: size.height)
+            }
         }
     }
 
@@ -367,7 +394,8 @@ struct SetupRowBuilder {
         return textRow(.line, SetupText.plain(line.text, font: SetupText.lineFont, colour: .metaText, alignment: alignment), lines: 0)
     }
 
-    /// The QR code at 200 pt in a 224 pt white rounded square, with a 1 pt `controlEdge` in dark.
+    /// The QR code at 200 pt in a 224 pt white rounded square, with a 1 pt `controlEdge` in dark; both smaller in a
+    /// column narrower than the square.
     private func qrRow(_ payload: String) -> SetupRow {
         let plate = NSView()
         host.fill(plate, with: .onPrimary)
@@ -382,9 +410,10 @@ struct SetupRowBuilder {
         image.imageScaling = .scaleProportionallyUpOrDown
         image.setAccessibilityLabel(SetupCopy.qrLabel)
         plate.addSubview(image)
-        return SetupRow(kind: .qrCode, height: 224, views: [plate]) { frame in
-            plate.frame = CGRect(x: frame.midX - 112, y: frame.minY, width: 224, height: 224)
-            image.frame = CGRect(x: 12, y: 12, width: 200, height: 200)
+        let side = min(224, width)
+        return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in
+            plate.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
+            image.frame = CGRect(x: 12, y: 12, width: side - 24, height: side - 24)
         }
     }
 
@@ -476,5 +505,44 @@ extension SetupField {
         case .guestName: nil
         case .resetContact: .emailAddress
         }
+    }
+}
+
+/// The region pop-up's menu (DESIGN 3.22.2, 3.22.5): every country Foundation knows (a two-letter ISO 3166-1 region
+/// that belongs to a larger region and contains none, so "World", "Europe" and "European Union" are not offered), by
+/// its name in the Mac's language, sorted; and the chosen one selected.
+@MainActor
+enum SetupRegions {
+    /// Each country's code and name, sorted by name.
+    static func all(in locale: Locale = .current) -> [(code: String, name: String)] {
+        Locale.Region.isoRegions
+            .filter { $0.identifier.count == 2 && $0.containingRegion != nil && $0.subRegions.isEmpty }
+            .map { (code: $0.identifier, name: locale.localizedString(forRegionCode: $0.identifier) ?? $0.identifier) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Selects `region` in `popUp`; with none, a first item "Choose a Country or Region" shows until one is chosen. A
+    /// region the menu lacks is added under its code, so the pop-up always shows what a typed number is sent with.
+    static func select(_ region: PhoneRegion?, in popUp: NSPopUpButton) {
+        let placeholder = popUp.itemArray.first { $0.representedObject == nil }
+        guard let region else {
+            if placeholder == nil {
+                popUp.insertItem(withTitle: SetupCopy.chooseRegion, at: 0)
+            }
+            popUp.selectItem(at: 0)
+            return
+        }
+        if let placeholder {
+            popUp.menu?.removeItem(placeholder)
+        }
+        if let item = popUp.itemArray.first(where: { $0.representedObject as? String == region.code }) {
+            if popUp.selectedItem !== item {
+                popUp.select(item)
+            }
+            return
+        }
+        popUp.addItem(withTitle: region.code)
+        popUp.lastItem?.representedObject = region.code
+        popUp.select(popUp.lastItem)
     }
 }

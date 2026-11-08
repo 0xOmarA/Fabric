@@ -1,0 +1,363 @@
+import AppKit
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricTestTime
+import Testing
+
+@testable import FabricAccount
+@testable import FabricUI
+
+/// The setup window's controllers over the production models (DESIGN 3.22): every control does what its page says, in a
+/// window, with typing that keeps its field, Try Again repeating the attempt that failed, Use Anyway and Change, the
+/// region pop-up, the password sign-in, Create Account… and Forgot Password?'s pages.
+@MainActor
+@Suite(.serialized)
+struct SetupFlowControllerTests {
+    /// The account every sign-in creates.
+    nonisolated static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
+    /// A server offering the password method and Forgot Password? by email.
+    nonisolated static let passwordServer = AuthFixtures.legacyProfile([LoginFlow(type: .password)])
+    /// A password that meets the strength rule.
+    static let strongPassword = "Lantern-41!"
+
+    /// Step 1 to the method page of `server`'s look-up, the server field holding `server` as typed.
+    static func signedInTo(_ server: String, flow: SetupFlowHarness) async {
+        flow.controller.pageView.apply([.server: server])
+        flow.controller.edit(.server, text: server)
+        flow.controller.perform(.submitServer)
+        await flow.settle()
+    }
+
+    /// Typing into step 1 enables Continue and changes the page on the first character, and every later character still
+    /// reaches the same field, which stays in the window being edited; the method page's account field keeps its
+    /// editing too when the text starts reading as a number and the region pop-up appears under it.
+    @Test func typingKeepsTheFieldBeingEdited() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        let server = try #require(flow.controller.pageView.field(.server))
+        let continuesBefore = flow.controller.pageView.page.footer.trailing?.isEnabled
+
+        // Act
+        try flow.type("example.org", into: .server)
+        let serverEditor = server.currentEditor()
+        let serverFocused = flow.window.firstResponder === serverEditor
+        flow.controller.perform(.submitServer)
+        await flow.settle()
+        try flow.type("0770", into: .account)
+        let account = try #require(flow.controller.pageView.field(.account))
+
+        // Assert
+        #expect(continuesBefore == false)
+        #expect(server.stringValue == "example.org")
+        #expect(serverEditor != nil)
+        #expect(serverFocused)
+        #expect(account.stringValue == "0770")
+        #expect(account.currentEditor() != nil)
+        #expect(flow.controller.pageView.page.parts.contains(.regionPopUp(PhoneRegion(code: "GB"))))
+        #expect(flow.controller.context.values[.account] == "0770")
+    }
+
+    /// With no region on the Mac the pop-up offers every country under "Choose a Country or Region", and a number is not
+    /// sent; choosing France sends the number as dialled from France.
+    @Test func regionPopUpChoosesWhereANumberIsDialledFrom() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script, region: nil)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("07700 900123", into: .account)
+        flow.controller.edit(.password, text: "secret")
+        let popUp = try #require(flow.regionPopUp)
+        let unchosen = popUp.titleOfSelectedItem
+        flow.controller.perform(.signInWithPassword)
+        let refused = flow.model.state
+        let france = try #require(popUp.itemArray.first { $0.representedObject as? String == "FR" })
+
+        // Act
+        popUp.select(france)
+        popUp.sendAction(popUp.action, to: popUp.target)
+        flow.controller.perform(.signInWithPassword)
+        await flow.settle()
+
+        // Assert
+        #expect(unchosen == SetupCopy.chooseRegion)
+        #expect(popUp.numberOfItems > 200)
+        guard case .choosing(_, .phoneRegionNeeded) = refused else {
+            Issue.record("a number without a region was not refused: \(refused)")
+            return
+        }
+        #expect(flow.model.phoneRegion == PhoneRegion(code: "FR"))
+        #expect(flow.controller.context.region == PhoneRegion(code: "FR"))
+        #expect(popUp.titleOfSelectedItem == france.title)
+        #expect(flow.backend.calls.last == .password(.phone(country: "FR", phone: "07700 900123", extensions: JSONObject())))
+    }
+
+    /// Try Again repeats the attempt that failed: the password sign-in whose request found the server down, and the
+    /// device grant whose code expired.
+    @Test func tryAgainRepeatsTheAttemptThatFailed() async throws {
+        // Arrange
+        let profile = try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: true, legacy: [LoginFlow(type: .password)])
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(profile) }
+        script.password = { () async throws(SignInFailure) -> SignedInSession in throw .network(.serverUnavailable(status: 503)) }
+        script.deviceGrant = { _ async throws(OAuthFailure) -> SignedInSession in throw .deviceGrantExpired }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.edit(.account, text: "noor")
+        flow.controller.edit(.password, text: "secret")
+        flow.controller.perform(.signInWithPassword)
+        await flow.settle()
+        let passwordNotice = flow.controller.pageView.page.notice
+
+        // Act
+        flow.controller.perform(.tryAgain)
+        await flow.settle()
+        flow.controller.perform(.signInWithAnotherDevice)
+        await flow.settle()
+        let grantNotice = flow.controller.pageView.page.notice
+        flow.controller.perform(.tryAgain)
+        await flow.settle()
+
+        // Assert
+        let tryAgain = [SetupLink(SetupCopy.tryAgain, action: .tryAgain)]
+        #expect(passwordNotice == .weather(AuthCopy.notice(.connection(.serverUnavailable)), tryAgain))
+        #expect(grantNotice == .weather(AuthCopy.notice(.codeExpired), tryAgain))
+        #expect(flow.backend.calls.filter { $0 == .password(.user("noor")) }.count == 2)
+        #expect(flow.backend.calls.filter { $0 == .deviceGrant }.count == 2)
+    }
+
+    /// The callout of a server whose `.well-known` answered 503: Use Anyway goes on to the server at its own address, and
+    /// so does Continue on the same text, so the callout never comes back; Change clears it and selects the field's
+    /// text, which stays selected when the page is drawn again.
+    @Test func calloutsUseAnywayContinueAndChangeEachMoveOn() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { input in
+            if case .url = input { .ready(Self.passwordServer) } else { .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503))) }
+        }
+        let anyway = SetupFlowHarness(script)
+        let again = SetupFlowHarness(script)
+        let change = SetupFlowHarness(script)
+        for flow in [anyway, again, change] {
+            await Self.signedInTo("example.org", flow: flow)
+        }
+        let callout = anyway.controller.pageView.page.notice
+
+        // Act
+        anyway.controller.perform(.useServerAnyway)
+        again.controller.perform(.submitServer)
+        change.controller.perform(.changeServer)
+        for flow in [anyway, again, change] {
+            await flow.settle()
+        }
+        let server = try #require(change.controller.pageView.field(.server))
+
+        // Assert
+        #expect(callout == SetupPages.callout(.wellKnownUnavailable(.serverUnavailable(status: 503)), context: anyway.controller.context))
+        let address = try HomeserverURL(validating: "https://example.org")
+        for flow in [anyway, again] {
+            #expect(flow.controller.pageView.page.title == SetupCopy.signInTo("example.org"))
+            #expect(flow.backend.calls.filter { if case .discover = $0 { true } else { false } }.last == .discover(.url(address)))
+        }
+        #expect(change.model.state == .askingServer(nil))
+        #expect(change.controller.pageView.page.notice == nil)
+        #expect(server.currentEditor()?.selectedRange == NSRange(location: 0, length: 11))
+    }
+
+    /// A Matrix ID on step 1 gives a method page without the account field, and Continue signs that Matrix ID in with
+    /// the password typed.
+    @Test func passwordSignInUsesTheMatrixIdStepOneGave() async throws {
+        // Arrange
+        let session = try AuthFixtures.session(user: "@noor:example.org")
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.password = { session }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("@noor:example.org", flow: flow)
+        let fields = flow.controller.pageView.page.fields.map(\.id)
+
+        // Act
+        flow.controller.edit(.password, text: "secret")
+        let continues = flow.controller.pageView.page.footer.trailing?.isEnabled
+        flow.controller.perform(.signInWithPassword)
+        await flow.settle()
+
+        // Assert
+        #expect(fields == [.password])
+        #expect(continues == true)
+        #expect(flow.backend.calls.contains(.password(.user("@noor:example.org"))))
+        #expect(flow.model.state == .signedIn(Self.account))
+    }
+
+    /// Create Account… on a v1.18 server that lists only `m.login.sso` opens the server's own page with the sign-up
+    /// intent.
+    @Test func createAccountTakesTheSingleSignOnRoute() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        let profile = HomeserverProfile(
+            baseURL: AuthFixtures.homeserver, identityServer: .none, versions: SupportedVersions(versions: ["v1.18"]),
+            auth: .legacy(LoginFlows(flows: [LoginFlow(type: .sso)])))
+        script.discovery = { _ in .ready(profile) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+
+        // Act
+        flow.controller.perform(.createAccount)
+        await flow.settle()
+
+        // Assert
+        #expect(flow.backend.calls.last == .singleSignOn(.homeserverChoice, .signUp))
+    }
+
+    /// Forgot Password? by email through the window: the address, "Check Your Email" naming it, the new password, "Open
+    /// the link in the email first." when the server has not seen the link opened, "Your password was changed.", and
+    /// Sign In back on the method page with the address in the account field and the password field empty.
+    @Test func forgotPasswordByEmailShowsEveryStep() async throws {
+        // Arrange
+        let link = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
+        let kept = PasswordResetSession(
+            contact: .email("noor@example.org"), validation: link, hosts: ValidationHosts(Self.passwordServer), interactiveSession: try UIASessionID("uia-1"))
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.resetProbe = { _ in .offered(.email) }
+        script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: link, hosts: hosts, interactiveSession: nil)) }
+        script.reset = { session in session.interactiveSession == nil ? .awaitingValidation(kept) : .changed }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.edit(.password, text: "old")
+        var titles: [String] = []
+
+        // Act
+        flow.controller.perform(.forgotPassword)
+        titles.append(flow.controller.pageView.page.title)
+        flow.controller.edit(.resetContact, text: "noor@example.org")
+        flow.controller.perform(.requestReset)
+        await flow.settle()
+        let checkEmail = flow.controller.pageView.page
+        flow.controller.perform(.submitResetCode)
+        await flow.settle()
+        titles.append(flow.controller.pageView.page.title)
+        flow.controller.edit(.newPassword, text: Self.strongPassword)
+        flow.controller.edit(.verifyPassword, text: Self.strongPassword)
+        flow.controller.perform(.resetPassword)
+        await flow.settle()
+        let early = flow.controller.pageView.page.notice
+        flow.controller.perform(.resetPassword)
+        await flow.settle()
+        titles.append(flow.controller.pageView.page.title)
+        flow.controller.perform(.signInAfterReset)
+        await flow.settle()
+
+        // Assert
+        #expect(checkEmail.title == SetupCopy.checkEmail)
+        #expect(checkEmail.body?.words == SetupCopy.sentLink("example.org", to: "noor@example.org"))
+        #expect(titles == [SetupCopy.resetTitle, SetupCopy.newPasswordTitle, SetupCopy.passwordChanged])
+        #expect(early == .weather(SetupCopy.openLinkFirst, []))
+        #expect(flow.controller.pageView.page.title == SetupCopy.signInTo("example.org"))
+        #expect(flow.controller.pageView.field(.account)?.stringValue == "noor@example.org")
+        #expect(flow.controller.pageView.field(.password)?.stringValue == "")
+        #expect(flow.backend.calls.filter { $0 == .reset(Self.strongPassword, .signOut) }.count == 2)
+    }
+
+    /// The Create Account page keeps the user name field being edited while Continue comes on, registers what was typed,
+    /// and Back leaves registration.
+    @Test func createAccountPageRegistersWhatWasTypedAndBackLeaves() async throws {
+        // Arrange
+        let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
+        let model = RegistrationModel(
+            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
+            deviceName: "Fabric")
+        var left = 0
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) { left += 1 }
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let name = try #require(controller.pageView.field(.userName))
+        controller.pageView.onEdit(.newPassword, Self.strongPassword)
+        controller.pageView.onEdit(.verifyPassword, Self.strongPassword)
+        let continuesBefore = controller.pageView.page.footer.trailing?.isEnabled
+        window.makeFirstResponder(name)
+
+        // Act
+        try SetupFlowHarness.type("noor", into: name, laying: controller.view)
+        let editing = name.currentEditor() != nil
+        let continues = controller.pageView.page.footer.trailing?.isEnabled
+        controller.perform(.register)
+        await model.settled()
+        controller.perform(.back)
+
+        // Assert
+        #expect(continuesBefore == false)
+        #expect(editing)
+        #expect(continues == true)
+        #expect(backend.calls.contains(.register("noor")))
+        #expect(left == 1)
+        window.close()
+    }
+}
+
+/// A setup flow over a scripted sign-in, in a window of the setup window's size.
+@MainActor
+final class SetupFlowHarness {
+    /// The sign-in model.
+    let model: SignInModel
+    /// What the model asked the backend.
+    let backend: ScriptedSignInBackend
+    /// The controller under test.
+    let controller: SetupFlowController
+    /// The window it is in.
+    let window: NSWindow
+
+    /// A flow over `script` whose region pop-up starts at `region`.
+    init(_ script: ScriptedSignInBackend.Script, region: PhoneRegion? = PhoneRegion(code: "GB")) {
+        backend = ScriptedSignInBackend(script)
+        model = SignInModel(
+            backend: backend, accounts: ScriptedAccountCompletion(.success(SetupFlowControllerTests.account)), deviceName: nil,
+            time: ManualTimeSource().timeSource, region: region)
+        controller = SetupFlowController(model: model, appIcon: nil)
+        window = Self.window(showing: controller.view)
+    }
+
+    /// A window of the setup window's size whose content is `view`, laid out.
+    static func window(showing view: NSView) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: SetupPageView.contentSize), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    /// Waits for what the model and the reset run, then draws the page of the state they ended in, as the next layout
+    /// pass does.
+    func settle() async {
+        await model.settled()
+        await controller.reset?.settled()
+        controller.refresh()
+        controller.view.layoutSubtreeIfNeeded()
+    }
+
+    /// The region pop-up the page shows.
+    var regionPopUp: NSPopUpButton? {
+        controller.pageView.column.subviews.lazy.compactMap { $0 as? NSPopUpButton }.first
+    }
+
+    /// Types `text` into the page's field `id`, focusing it first when it is not being edited.
+    func type(_ text: String, into id: SetupFieldID) throws {
+        let field = try #require(controller.pageView.field(id))
+        if field.currentEditor() == nil {
+            window.makeFirstResponder(field)
+        }
+        try Self.type(text, into: field, laying: controller.view)
+    }
+
+    /// Types `text` into `field`, which is being edited, a character at a time through its field editor as the keyboard
+    /// does, laying `view` out after each.
+    static func type(_ text: String, into field: NSTextField, laying view: NSView) throws {
+        for character in text {
+            let editor = try #require(field.currentEditor() as? NSTextView, "the field stopped being edited before \(character)")
+            editor.insertText(String(character), replacementRange: editor.selectedRange())
+            view.layoutSubtreeIfNeeded()
+        }
+    }
+}

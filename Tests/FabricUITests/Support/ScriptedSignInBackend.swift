@@ -11,8 +11,8 @@ enum BackendCall: Equatable {
     case discover(DiscoveryInput)
     /// A password sign-in with this identifier.
     case password(UserIdentifier)
-    /// A single sign-on sign-in with this provider.
-    case singleSignOn(SSOProvider)
+    /// A single sign-on sign-in with this provider, signing in or creating an account.
+    case singleSignOn(SSOProvider, AuthorizationIntent)
     /// An OAuth authorisation with this intent.
     case oauth(AuthorizationIntent)
     /// A device grant.
@@ -154,7 +154,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
     {
-        record(.singleSignOn(provider))
+        record(.singleSignOn(provider, intent))
         return try await script.singleSignOn()
     }
 

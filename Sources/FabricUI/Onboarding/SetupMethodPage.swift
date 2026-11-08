@@ -78,14 +78,12 @@ nonisolated struct MethodPage {
         } else if let refusal = passwordRefusal {
             parts.append(.notice(.refusal(refusal)))
         }
-        let waiting = SetupCopy.checking(server.name)
+        let waiting = probeHint(options.probeLines.underForgotPassword ?? options.probeLines.underCreateAccount)
         switch options.passwordReset {
         case .offered:
             parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: !isBusy)))
-        case .checking:
+        case .checking, .didNotAnswer:
             parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: false, hint: waiting)))
-        case .didNotAnswer:
-            parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: false)))
         case .notOffered:
             if passwordRefusal != nil {
                 parts.append(.line(SetupLine(SetupCopy.resetContact(server.name), alignment: .trailing)))
@@ -149,7 +147,7 @@ nonisolated struct MethodPage {
             guard let notice, passwordRefusal == nil else {
                 return nil
             }
-            return SetupPages.weather(notice)
+            return SetupPages.weather(notice, context: context)
         }
     }
 
@@ -164,11 +162,9 @@ nonisolated struct MethodPage {
             switch options.registration {
             case .offered:
                 parts.append(.createAccount(SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: !isBusy, hint: leadIn), leadIn: leadIn))
-            case .checking:
-                let link = SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false, hint: SetupCopy.checking(server.name))
+            case .checking, .didNotAnswer:
+                let link = SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false, hint: probeHint(options.probeLines.underCreateAccount))
                 parts.append(.createAccount(link, leadIn: leadIn))
-            case .didNotAnswer:
-                parts.append(.createAccount(SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false), leadIn: leadIn))
             case .notOffered:
                 break
             }
@@ -195,6 +191,11 @@ nonisolated struct MethodPage {
         case 1: return [.otherOption(links[0])]
         default: return [.otherOptions(links)]
         }
+    }
+
+    /// The VoiceOver hint of a link a probe gates: its status line's sentence.
+    private func probeHint(_ line: ProbeLine?) -> String? {
+        line.map { probeLine($0, alignment: .centre).text }
     }
 
     /// A probe's status line: "Checking with example.org…", or the weather sentence once it gave up.

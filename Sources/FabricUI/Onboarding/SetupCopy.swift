@@ -29,6 +29,10 @@ nonisolated package enum SetupCopy {
     package static let change = "Change"
     /// Try Again, where the same request can work.
     package static let tryAgain = "Try Again"
+    /// The region pop-up's accessibility label.
+    package static let regionLabel = "Country or Region"
+    /// The region pop-up's title while no region is chosen (a Mac whose locale names none).
+    package static let chooseRegion = "Choose a Country or Region"
     /// The user limit's link: it opens a page and asks nothing more, so no ellipsis (3.22.13).
     package static let learnMore = "Learn More"
     /// The status line while the server is looked up.
@@ -264,6 +268,16 @@ nonisolated package enum SetupCopy {
     package static let openLinkFirst = "Open the link in the email first."
     /// The reset's session ended.
     package static let resetSessionExpired = "This reset expired. Go back and start again."
+    /// The reset's session ended, back on its first page.
+    package static let resetExpired = "That reset expired. Click Continue to send a new one."
+    /// The server asked for the code to go to a host it does not run, so nothing was sent.
+    package static func resetUntrustedServer(_ server: String) -> String {
+        "\(server) asked Fabric to send the code to another server, so nothing was sent."
+    }
+    /// The server still refuses the text message's stage.
+    package static let openTextLinkFirst = "Open the link in the text message first."
+    /// The new password field is empty.
+    package static let enterNewPassword = "Enter a new password."
     /// Too many tries.
     package static func resetTooManyAttempts(_ server: String) -> String {
         "\(server) asks you to wait before trying again."

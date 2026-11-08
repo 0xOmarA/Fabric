@@ -1,9 +1,9 @@
 import AppKit
 import FabricAPI
-import FabricAccount
 import FabricCore
 import Testing
 
+@testable import FabricAccount
 @testable import FabricUI
 
 /// The setup window's pages (DESIGN 3.22, 3.23) as `SetupPages` and `FirstRunPlan` work them out from the sign-in
@@ -208,5 +208,161 @@ struct SetupPagesTests {
         #expect(view.column.subviews.allSatisfy { $0.frame.minX >= 100 && $0.frame.maxX <= 460 })
         #expect(tallController.pageView.scrollView != nil)
         #expect(tallController.pageView.footerLine.frame.minY == 655)
+    }
+
+    /// The main window's list pane shows the same pages at 200 to 420 pt (260 by default): the column narrows to keep
+    /// 20 pt on each side, and every view of the column (fields, the region pop-up, method buttons, Create Account…
+    /// with its lead-in, a weather line with Try Again, the callout with its buttons, the QR code) and both footer
+    /// buttons stay inside the page; at the setup window's 560 pt the column keeps its 360 pt.
+    @Test func pagesFitTheListPane() throws {
+        // Arrange
+        var context = Self.named
+        context.values[.account] = "07700 900123"
+        context.retry = .signInWithPassword
+        let grant = DeviceGrantPrompt(
+            DeviceAuthorizationResponse(
+                deviceCode: DeviceCode("device"), userCode: "482913", verificationURI: "https://auth.example.org/device", verificationURIComplete: nil,
+                expiresIn: 600))
+        let pages = [
+            ("methods", SetupPages.page(for: .choosing(Self.everyMethod(), .connection(.offline)), context: context)),
+            ("callout", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: Self.named)),
+            ("grant", SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)),
+        ]
+        var outside: [String] = []
+        var widths: [CGFloat: CGFloat] = [:]
+
+        // Act
+        for width in [CGFloat(200), 260, 420, 560] {
+            for (name, page) in pages {
+                let view = SetupPageView(page: page, appIcon: nil)
+                view.frame = NSRect(x: 0, y: 0, width: width, height: 640)
+                view.layoutSubtreeIfNeeded()
+                widths[width] = view.rowWidth
+                let placed = Self.descendants(of: view.column).map { (type(of: $0), view.column.convert($0.frame, to: view)) }
+                    + [view.leadingButton, view.trailingButton].compactMap { $0 }.map { (type(of: $0), $0.frame) }
+                for (kind, frame) in placed where frame.minX < -0.5 || frame.maxX > width + 0.5 {
+                    outside.append("\(name) at \(width): \(kind) \(frame)")
+                }
+            }
+        }
+
+        // Assert
+        #expect(outside.isEmpty, "\(outside)")
+        #expect(widths == [200: 160, 260: 220, 420: 360, 560: 360])
+    }
+
+    /// Every view below `view`, controls counted whole.
+    static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { child in [child] + (child is NSControl ? [] : descendants(of: child)) }
+    }
+
+    /// VoiceOver reads each field's placeholder and the region pop-up's "Country or Region" (3.22.2): no field or pop-up
+    /// of the method page, step 1, Create Account or the reset is unlabelled.
+    @Test func fieldsAndTheRegionPopUpReadTheirLabels() throws {
+        // Arrange
+        var context = Self.named
+        context.values[.account] = "07700 900123"
+        let pages = [
+            SetupPages.page(for: .askingServer(nil), context: SetupContext()),
+            SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: context),
+            SetupPages.createAccountPage(server: SetupServer(name: "example.org"), problem: nil, busy: false, context: Self.named),
+        ]
+        var unlabelled: [String] = []
+        var labels: [String] = []
+
+        // Act
+        for page in pages {
+            let controller = SetupWindowController(page: page, appIcon: nil)
+            controller.pageView.layoutSubtreeIfNeeded()
+            let report = AccessibilityAudit.audit(controller.pageView)
+            unlabelled += report.findings.compactMap { finding in
+                if case .missingLabel(let path, let role) = finding { "\(role) at \(path.joined(separator: " > "))" } else { nil }
+            }
+            labels += report.elements.filter { $0.role == .textField || $0.role == .popUpButton }.map(\.label)
+        }
+
+        // Assert
+        #expect(unlabelled.isEmpty, "\(unlabelled)")
+        #expect(
+            Set(labels).isSuperset(of: [
+                SetupCopy.serverPlaceholder, SetupCopy.accountPlaceholder, SetupCopy.passwordPlaceholder, SetupCopy.regionLabel,
+                SetupCopy.userNamePlaceholder, SetupCopy.verifyPasswordPlaceholder,
+            ]), "\(labels)")
+    }
+
+    /// When both probes gave up, "example.org didn't answer. Go back and continue to try again." is drawn once, under
+    /// Create Account…, and both disabled links take it as their hint.
+    @Test func gaveUpLineIsDrawnOnceUnderCreateAccount() {
+        // Arrange
+        let gaveUp = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
+            .applying(.temporary(.unavailable), gaveUp: true).applying(registration: .temporary(.unavailable), gaveUp: true)
+        let sentence = SetupCopy.didNotAnswer("example.org")
+
+        // Act
+        let page = SetupPages.page(for: .choosing(gaveUp, nil), context: Self.named)
+        let kinds = Self.kinds(page)
+
+        // Assert
+        #expect(kinds.filter { $0 == "line:\(sentence)" }.count == 1)
+        let index = kinds.firstIndex(of: "line:\(sentence)") ?? 0
+        #expect(index > 0 && kinds[index - 1].hasPrefix("create:"))
+        let hints = page.parts.compactMap { part -> String? in
+            switch part {
+            case .trailingLink(let link), .createAccount(let link, _): link.hint
+            default: nil
+            }
+        }
+        #expect(hints == [sentence, sentence])
+    }
+
+    /// Try Again is drawn under a failure the same request can mend only when the window knows the attempt it repeats.
+    @Test func tryAgainIsDrawnOnlyWithAnAttemptToRepeat() {
+        // Arrange
+        var retrying = Self.named
+        retrying.retry = .continueWithOAuth
+        let options = Self.everyMethod()
+
+        // Act
+        let known = SetupPages.page(for: .choosing(options, .browserFailed(code: 3)), context: retrying).notice
+        let unknown = SetupPages.page(for: .choosing(options, .browserFailed(code: 3)), context: Self.named).notice
+
+        // Assert
+        #expect(known == .weather(AuthCopy.notice(.browserFailed(code: 3)), [SetupLink(SetupCopy.tryAgain, action: .tryAgain)]))
+        #expect(unknown == .weather(AuthCopy.notice(.browserFailed(code: 3)), []))
+    }
+
+    /// The reset's pages say what happened: an emailed link shows "Check Your Email" with Resend Email; Continue before
+    /// the link was opened says to open it; an ended session, a code sent to an untrusted server, a country not chosen
+    /// and an empty code each have their own sentence, never the fallback "doesn't offer password reset".
+    @Test func resetPagesSayWhatHappened() throws {
+        // Arrange
+        let server = SetupServer(name: "example.org")
+        let email = PasswordResetSession(
+            contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "s", clientSecret: "c", submitURL: nil), hosts: AuthFixtures.hosts,
+            interactiveSession: nil)
+        let phone = PasswordResetSession(
+            contact: .phone(try PhoneNumber(country: "GB", number: "07700900123")),
+            validation: ThreePidValidation(sid: "s", clientSecret: "c", submitURL: try EndpointURL("https://example.org/submit")), hosts: AuthFixtures.hosts,
+            interactiveSession: nil)
+        func page(_ state: PasswordResetState, _ media: ResetMedia = .email) -> SetupPage {
+            SetupResetPages.page(state, media: media, server: server, context: Self.named, mismatch: false)
+        }
+
+        // Act
+        let checkEmail = page(.followingLink(email))
+        let early = page(.choosingPassword(email, .followTheLinkFirst)).notice
+        let expired = page(.askingContact(.sessionExpired)).notice
+        let untrusted = page(.askingContact(.untrustedServer), .phone).notice
+        let noCountry = page(.askingContact(.countryUnusable), .phone).notice
+        let emptyCode = page(.enteringCode(phone, .codeUnusable(.empty)), .phone).notice
+
+        // Assert
+        #expect(checkEmail.title == SetupCopy.checkEmail)
+        #expect(Self.kinds(checkEmail) == ["centred:\(SetupCopy.resendEmail)"])
+        #expect(early == .weather(SetupCopy.openLinkFirst, []))
+        #expect(expired == .weather(SetupCopy.resetExpired, []))
+        #expect(untrusted == .weather(SetupCopy.resetUntrustedServer("example.org"), []))
+        #expect(noCountry == .weather(AuthCopy.notice(.phoneRegionNeeded), []))
+        #expect(emptyCode == .refusal(AuthCopy.validationCodeProblem(.empty)))
     }
 }

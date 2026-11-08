@@ -14,14 +14,16 @@ nonisolated package enum SetupResetPages {
             return contactPage(media: media, server: server, notice: notice, busy: false, context: context)
         case .requesting:
             return contactPage(media: media, server: server, notice: nil, busy: true, context: context)
+        case .followingLink(let session):
+            return codePage(session, server: server, notice: nil, busy: false, context: context)
         case .enteringCode(let session, let notice):
             return codePage(session, server: server, notice: notice, busy: false, context: context)
         case .submittingCode(let session):
             return codePage(session, server: server, notice: nil, busy: true, context: context)
-        case .choosingPassword(_, let notice):
-            return passwordPage(server: server, notice: notice, busy: false, context: context, mismatch: mismatch)
-        case .resetting:
-            return passwordPage(server: server, notice: nil, busy: true, context: context, mismatch: false)
+        case .choosingPassword(let session, let notice):
+            return passwordPage(session, server: server, notice: notice, busy: false, context: context, mismatch: mismatch)
+        case .resetting(let session):
+            return passwordPage(session, server: server, notice: nil, busy: true, context: context, mismatch: false)
         case .changed:
             return SetupPage(
                 header: .success, title: SetupCopy.passwordChanged,
@@ -65,17 +67,24 @@ nonisolated package enum SetupResetPages {
             isBusy: busy)
     }
 
-    /// Step 1's notice: what was typed is refused in `inputError`; what the server said is weather.
+    /// Step 1's notice: what was typed is refused in `inputError`; what the server said is weather. A session that
+    /// ended or a code sent to an untrusted server comes back here with its own sentence, never the fallback's.
     private static func contactNotice(_ notice: PasswordResetNotice?, media: ResetMedia, server: SetupServer, readsAsNumber: Bool) -> SetupNotice? {
         let phone = media == .phone || (media == .emailAndPhone && readsAsNumber)
+        guard let notice else {
+            return nil
+        }
         switch notice {
-        case nil: return nil
-        case .contactEmpty?, .countryUnusable?: return .refusal(phone ? SetupCopy.enterPhone : SetupCopy.enterEmail)
-        case .contactNotFound?: return .weather(SetupCopy.noAccountWithAddress(server.name), [])
-        case .contactRefused?: return .weather(phone ? SetupCopy.refusesPhone(server.name) : SetupCopy.refusesEmail(server.name), [])
-        case .notOffered?: return .weather(SetupCopy.resetNotOffered(server.name), [])
-        case .connection(let connection)?: return .weather(AuthCopy.connection(connection), [SetupLink(SetupCopy.tryAgain, action: .requestReset)])
-        default: return .weather(SetupCopy.resetNotOffered(server.name), [])
+        case .contactEmpty: return .refusal(phone ? SetupCopy.enterPhone : SetupCopy.enterEmail)
+        case .countryUnusable: return .weather(AuthCopy.notice(.phoneRegionNeeded), [])
+        case .contactNotFound: return .weather(SetupCopy.noAccountWithAddress(server.name), [])
+        case .contactRefused: return .weather(phone ? SetupCopy.refusesPhone(server.name) : SetupCopy.refusesEmail(server.name), [])
+        case .notOffered: return .weather(SetupCopy.resetNotOffered(server.name), [])
+        case .sessionExpired: return .weather(SetupCopy.resetExpired, [])
+        case .untrustedServer: return .weather(SetupCopy.resetUntrustedServer(server.name), [])
+        case .tooManyAttempts: return .weather(SetupCopy.resetTooManyAttempts(server.name), [])
+        case .connection(let connection): return .weather(AuthCopy.connection(connection), [SetupLink(SetupCopy.tryAgain, action: .requestReset)])
+        case .followTheLinkFirst, .codeUnusable, .wrongCode, .passwordEmpty, .passwordWeak, .weakPassword: return nil
         }
     }
 
@@ -92,7 +101,7 @@ nonisolated package enum SetupResetPages {
             address = number.number
             isPhone = true
         }
-        let typesCode = session.validation.submitURL != nil
+        let typesCode = session.proof == .enterCode
         var parts: [SetupPart] = []
         let title: String
         let body: String
@@ -102,6 +111,8 @@ nonisolated package enum SetupResetPages {
             parts.append(.field(SetupField(.code, placeholder: SetupCopy.codePlaceholder, kind: .code)))
             if notice == .wrongCode {
                 parts.append(.notice(.refusal(SetupCopy.wrongCode)))
+            } else if case .codeUnusable(let problem)? = notice {
+                parts.append(.notice(.refusal(AuthCopy.validationCodeProblem(problem))))
             }
             parts.append(.trailingLink(SetupLink(SetupCopy.resendCode, action: .resend, isEnabled: !busy)))
         } else if isPhone {
@@ -114,10 +125,8 @@ nonisolated package enum SetupResetPages {
         }
         if busy {
             parts.append(.notice(.status(SetupCopy.checkingCode)))
-        } else if notice == .followTheLinkFirst {
-            parts.append(.notice(.weather(SetupCopy.openLinkFirst, [])))
-        } else if let notice, notice != .wrongCode {
-            parts.append(.notice(.weather(codeNotice(notice, server: server), [])))
+        } else if let notice, let sentence = codeNotice(notice, server: server) {
+            parts.append(.notice(.weather(sentence, [])))
         }
         let ready = !busy && (!typesCode || context.holdsText(.code))
         return SetupPage(
@@ -125,18 +134,26 @@ nonisolated package enum SetupResetPages {
             footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitResetCode, isEnabled: ready)), isBusy: busy)
     }
 
-    /// A step 2 notice the server gave about a well-formed code or session, as a weather sentence.
-    private static func codeNotice(_ notice: PasswordResetNotice, server: SetupServer) -> String {
+    /// A step 2 notice the server gave about a well-formed code or session, as a weather sentence; none for the
+    /// refusals of what was typed, which the field draws.
+    private static func codeNotice(_ notice: PasswordResetNotice, server: SetupServer) -> String? {
         switch notice {
         case .sessionExpired: SetupCopy.resetSessionExpired
         case .tooManyAttempts: SetupCopy.resetTooManyAttempts(server.name)
         case .connection(let connection): AuthCopy.connection(connection)
-        default: SetupCopy.resetNotOffered(server.name)
+        case .untrustedServer: SetupCopy.resetUntrustedServer(server.name)
+        case .notOffered: SetupCopy.resetNotOffered(server.name)
+        case .contactNotFound: SetupCopy.noAccountWithAddress(server.name)
+        case .wrongCode, .codeUnusable, .followTheLinkFirst, .contactEmpty, .countryUnusable, .contactRefused, .passwordEmpty, .passwordWeak, .weakPassword:
+            nil
         }
     }
 
-    /// Step 3: the new password pair with its help line, and "Sign out of your other devices", on by default.
-    private static func passwordPage(server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext, mismatch: Bool) -> SetupPage {
+    /// Step 3: the new password pair with its help line, and "Sign out of your other devices", on by default. Continue
+    /// before the link was opened leaves the page with "Open the link in the email first." under it, a weather line.
+    private static func passwordPage(
+        _ session: PasswordResetSession, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext, mismatch: Bool
+    ) -> SetupPage {
         var parts: [SetupPart] = [.field(SetupField(.newPassword, placeholder: SetupCopy.newPasswordPlaceholder, kind: .secure))]
         switch notice {
         case .passwordWeak(let shortfall)?: parts.append(.notice(.refusal(SetupCopy.unmet(shortfall))))
@@ -152,6 +169,15 @@ nonisolated package enum SetupResetPages {
             parts.append(.notice(.status(SetupCopy.changingPassword)))
         } else if case .connection(let connection)? = notice {
             parts.append(.notice(.weather(AuthCopy.connection(connection), [])))
+        } else if notice == .followTheLinkFirst {
+            let sentence: String =
+                switch session.contact {
+                case .email: SetupCopy.openLinkFirst
+                case .phone: SetupCopy.openTextLinkFirst
+                }
+            parts.append(.notice(.weather(sentence, [])))
+        } else if notice == .passwordEmpty {
+            parts.append(.notice(.refusal(SetupCopy.enterNewPassword)))
         }
         let filled = context.holdsText(.newPassword) && context.holdsText(.verifyPassword)
         return SetupPage(

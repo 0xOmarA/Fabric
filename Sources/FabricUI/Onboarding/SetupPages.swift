@@ -32,6 +32,9 @@ nonisolated package struct SetupContext: Sendable, Equatable {
     package var route: SetupRoute
     /// Whether the reset signs the account's other devices out (3.22.8: on by default).
     package var signsOutOtherDevices = true
+    /// The attempt Try Again repeats: the last method the window started. None when the attempt that failed started
+    /// elsewhere, and then no Try Again is drawn.
+    package var retry: SetupAction?
 
     /// A context with nothing typed.
     package init(
@@ -119,6 +122,8 @@ nonisolated package enum SetupPages {
         switch problem {
         case .entry, .discovery(.unsupportedVersions):
             return .weather(AuthCopy.serverProblem(problem), [])
+        case .discovery(.identityServerInvalid), .discovery(.identityServerUnreachable):
+            return .callout(SetupCopy.identityServerUnusable(server), [SetupLink(SetupCopy.change, action: .changeServer)])
         case .discovery(.versionsUnreachable(.connectivity)), .discovery(.signInMethodsUnreachable(.connectivity)):
             return .weather(SetupCopy.offline, [])
         case .discovery:
@@ -167,7 +172,7 @@ nonisolated package enum SetupPages {
         } else if notice == .signInCodeRejected {
             parts.append(.notice(.refusal(SetupCopy.signInCodeRefused)))
         } else if let notice {
-            parts.append(.notice(weather(notice)))
+            parts.append(.notice(weather(notice, context: context)))
         }
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.signInCodeTitle,
@@ -184,7 +189,7 @@ nonisolated package enum SetupPages {
         } else if notice == .methodNotOffered {
             parts.append(.notice(.weather(SetupCopy.guestsRefused(server.name), [])))
         } else if let notice {
-            parts.append(.notice(weather(notice)))
+            parts.append(.notice(weather(notice, context: context)))
         }
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.guestTitle, body: .plain(SetupCopy.guestBody), parts: parts,
@@ -248,11 +253,12 @@ nonisolated package enum SetupPages {
             trailing: primary)
     }
 
-    /// A notice other than a refusal of input, as a weather line with Try Again where the same request can work.
-    static func weather(_ notice: SignInNotice) -> SetupNotice {
+    /// A notice other than a refusal of input, as a weather line with Try Again where the same request can work and
+    /// the window knows which attempt failed (`SetupContext.retry`).
+    static func weather(_ notice: SignInNotice, context: SetupContext) -> SetupNotice {
         switch notice {
         case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired:
-            .weather(AuthCopy.notice(notice), [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
+            .weather(AuthCopy.notice(notice), context.retry == nil ? [] : [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
         default:
             .weather(AuthCopy.notice(notice), [])
         }
