@@ -307,6 +307,7 @@ extension MainWindowController {
             self?.callMenu()
         }
         details.panel = panel
+        releaseThreadForOtherContent()
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)

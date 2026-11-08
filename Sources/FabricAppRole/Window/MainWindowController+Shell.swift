@@ -75,6 +75,7 @@ extension MainWindowController: MenuBarFacts {
     func followShownConversation() {
         conversationWatch = nil
         closeDetailsOfAnotherConversation()
+        closeThreadOutsideShownRoom()
         conversation = .none
         if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
             toolbar.scopeSearch(.account)

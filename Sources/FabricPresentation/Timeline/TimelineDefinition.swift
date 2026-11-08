@@ -75,7 +75,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             }
         return TimelineOutput(
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
-            cursors: page.rows.map(\.cursor), focused: page.focused)
+            cursors: page.rows.map(\.cursor), focused: page.focused, threadRoot: page.threadRoot.flatMap(builder.item(of:)))
     }
 
     /// What lies before the window's first row.
@@ -187,6 +187,9 @@ nonisolated package struct TimelineOutput: Sendable {
     /// The placed event a window around an event centres: the anchor's event, or the original when the anchor is an
     /// edit (DC 7.5); `nil` for other anchors and for an event the store has not placed.
     package let focused: EventId?
+    /// A thread window's root as a row shows it, read in the window's snapshot (DESIGN.md C54); nil in the main timeline
+    /// and while the store does not hold the root.
+    package let threadRoot: TimelineItem?
 }
 
 /// What lies before a window's first row.

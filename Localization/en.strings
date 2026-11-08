@@ -1333,6 +1333,109 @@
 /* @args count:int */
 "a11yThreadReplies" = "%1$d replies in thread";
 
+/* The reply context in a rich reply's name row: who the original is from (DESIGN.md C52). */
+/* @args name:user */
+"actionsRepliedTo" = "replied to %1$@";
+
+/* The reply context of a reply to a message from someone the account blocked (DESIGN.md C52). */
+"actionsRepliedToMessage" = "replied to a message";
+
+/* The replies bar's count when a thread has one reply (DESIGN.md C53). */
+"actionsRepliesOne" = "1 reply";
+
+/* The replies bar's count of a thread's replies (DESIGN.md C53). */
+/* @args count:int */
+"actionsReplies" = "%1$d replies";
+
+/* The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53). */
+/* @args count:int */
+"actionsRepliesAtLeast" = "%1$d+ replies";
+
+/* The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53). */
+/* @args day:text, time:text */
+"actionsLastReply" = "Last reply %1$@ at %2$@";
+
+/* The replies bar's trailing words while it is hovered (DESIGN.md C53). */
+"actionsViewThread" = "View thread";
+
+/* The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51). */
+"actionsAddReaction" = "Add Reaction";
+
+/* The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51). */
+"actionsForward" = "Forward";
+
+/* The hover bar's More button, which opens the message menu (DESIGN.md C51). */
+"actionsMoreActions" = "More Actions";
+
+/* The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51). */
+/* @args key:text */
+"actionsReactWith" = "React with %1$@";
+
+/* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
+/* @args action:text, keys:text */
+"actionsTooltipWithKeys" = "%1$@  %2$@";
+
+/* A reply quote whose original is waiting for its keys (DESIGN.md C52). */
+"actionsQuoteWaiting" = "Waiting for this message…";
+
+/* A reply quote whose original is not loaded (DESIGN.md C52). */
+"actionsQuoteNotLoaded" = "Original message not loaded";
+
+/* A reply quote whose original was removed (DESIGN.md C52). */
+"actionsQuoteRemoved" = "Message removed";
+
+/* A reply quote whose original Fabric has no words for (DESIGN.md C52). */
+"actionsQuoteMessage" = "Message";
+
+/* A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52). */
+"actionsQuoteBlocked" = "Message from someone you blocked";
+
+/* The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52). */
+"actionsShowOriginal" = "Show Original";
+
+/* A reply quote whose original came from a device its owner has not verified (DESIGN.md C52). */
+/* @args name:user */
+"actionsQuoteUnverified" = "Sent from a device %1$@ hasn't verified";
+
+/* A reaction pill's tooltip: who reacted with which reaction (DESIGN.md C49). */
+/* @args names:text, reaction:text */
+"actionsReactedWith" = "%1$@ reacted with %2$@";
+
+/* The name a reaction pill's tooltip gives the account itself (DESIGN.md C49). */
+"actionsReactorYou" = "You";
+
+/* A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49). */
+"actionsClickToRemove" = "Click to remove your reaction";
+
+/* The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49). */
+/* @args count:int, reaction:text */
+"actionsPeopleReactedWith" = "%1$d people reacted with %2$@";
+
+/* The thread card's title (DESIGN.md C54). */
+"threadCardTitle" = "Thread";
+
+/* The thread card's close button (DESIGN.md C54). */
+"threadCardClose" = "Close Thread";
+
+/* The thread card's more button, which opens the root's message menu (DESIGN.md C54). */
+"threadCardMore" = "Thread Actions";
+
+/* The thread card composer's placeholder (DESIGN.md C54). */
+"threadCardReplyPlaceholder" = "Reply…";
+
+/* The thread card's VoiceOver landmark label (DESIGN.md C54). */
+/* @args replies:text */
+"threadCardLabel" = "Thread, %1$@";
+
+/* The message menu's item that opens the reaction picker (DESIGN.md C65). */
+"actionsMenuAddReaction" = "Add Reaction…";
+
+/* The message menu's item that edits the account's own message in place (DESIGN.md C65). */
+"actionsMenuEditMessage" = "Edit Message";
+
+/* The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65). */
+"actionsMenuUndoSend" = "Undo Send…";
+
 /* Message action: reply. */
 "actionReply" = "Reply";
 

@@ -7,7 +7,8 @@ package import Foundation
 
 /// What VoiceOver reads for one timeline row and which actions it offers (ES 1.8.9, C102).
 ///
-/// One element per row: the label is "sender, time, text, edited, reactions, thread", with the text being the
+/// One element per row: the label is "sender, time, reply context, text, edited, reactions, thread", where a rich reply's
+/// context is the words its row shows ("replied to Ava Chen" and the quote's line, DESIGN.md C52), and the text is the
 /// accessibility projection of the message (structure words, spoilers announced as hidden) or the row's one-line
 /// summary; the actions are the ones the context menu and the hover bar offer for the same row, so no action is
 /// hover-only. Labels are built only when an assistive application asks, so a timeline nobody listens to never
@@ -42,6 +43,13 @@ package struct TimelineRowDescription {
             return TimelineText.summary(of: item.content, context: context)
         }
         var parts = [SenderText.text(of: header.senderLabel).revealForDisplay(), header.time]
+        if case .to(let quote) = item.content.reply {
+            // The words the context and the quote show, the quote's line read even where the original is the row above
+            // and the line is not drawn, so a VoiceOver user hears what is answered.
+            let words = ReplyQuoteText.of(quote, context: context)
+            parts.append(words.context)
+            parts.append(words.line)
+        }
         parts.append(text(of: item.content, context: context))
         switch header.edit {
         case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
@@ -181,13 +189,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// an encrypted room; N03) and that the room's power rules allow (DC 9.7: Delete only once the account may redact its
     /// own events, `redaction.yaml`; while the rules are not known it is left out). While the room's encryption is not
     /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
-    /// `ThreadReplyRule` for the timeline `thread` the row is in: withheld in the main timeline on an event that relates
-    /// to another, offered on every row of a thread's view.
+    /// `ThreadReplyRule` in the main timeline, withheld on an event that relates to another, and is absent from every row
+    /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5).
     package static func available(
         for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, thread: ThreadSelection = .main
     ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
-            guard action != .replyInThread || threadReply(on: item, in: thread) != .withheld else {
+            guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
                 return false
             }
             let account =

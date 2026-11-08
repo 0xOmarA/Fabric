@@ -6,10 +6,10 @@ internal import FabricSync
 internal import FabricUI
 
 /// View › Threads (ES 1.8.2, DC 9.6): the shown room's threads, most recently active first, applied once per frame from
-/// `ThreadListModel`; choosing one shows its thread in the timeline, with its composer replying in the thread.
+/// `ThreadListModel`; choosing one opens its thread in the thread card.
 ///
 /// ```swift
-/// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in session.show(room, anchor: .liveEnd, thread: .thread(root: root)) }
+/// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in window.openThread(root, in: conversation) }
 /// threads.show(
 ///     ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads, events: loader))
 /// ```
@@ -116,7 +116,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             case .shown(let content):
                 TimelineText.summary(
                     of: content, context: TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale))
-            case .notShown: AppCopy.threadRootHidden
+            case .notShown, .blocked: AppCopy.threadRootHidden
             case .missing(.fetching): AppCopy.threadRootLoading
             case .missing(.notFound): AppCopy.threadRootNotFound
             case .missing(.forbidden): AppCopy.threadRootForbidden
