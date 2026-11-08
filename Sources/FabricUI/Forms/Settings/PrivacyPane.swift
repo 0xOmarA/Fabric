@@ -16,7 +16,7 @@ nonisolated package enum PrivacyCopy {
     /// Its description.
     package static let blockedDescription = "You don't see messages, invitations or calls from people you block."
     /// The empty well.
-    package static let noBlocked = "No Blocked People"
+    package static let noBlocked = "You haven't blocked anyone yet."
     /// Block Someone….
     package static let blockSomeone = "Block Someone…"
     /// The block sheet's title.
@@ -215,13 +215,25 @@ nonisolated package enum PrivacyAction: Sendable, Hashable {
     case readBlocked
 }
 
+/// A sheet Privacy & Security shows for its account (3.24.6): one of the encryption card's sheets (a repair's recovery
+/// key included), or Block Someone with the user ID typed so far.
+package enum PrivacySheet: Sendable, Equatable {
+    /// An encryption card's sheet.
+    case encryption(EncryptionSheet)
+    /// Block Someone, with its field's text.
+    case block(String)
+}
+
 /// Privacy & Security's model: the chosen account's facts and the action its rows carry out; the encryption card's
-/// rows read the account's security models.
+/// rows read the account's security models. The sheet the pane shows is the model's, so it belongs to the account: a
+/// pane drawn for another account shows none of it, and the account's departure closes it (`showSheet(nil)`).
 package final class PrivacyPaneModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The facts.
     private var storedFacts: PrivacyFacts
+    /// The sheet shown.
+    private var storedSheet: PrivacySheet?
     /// Carries out an action.
     package let perform: (PrivacyAction) -> Void
     /// The account's security overview, for the encryption card.
@@ -230,23 +242,47 @@ package final class PrivacyPaneModel: Observable {
     package let securityActions: SecurityActionModel?
     /// What the account may do (ES 1.4.7), which every encryption control is gated by; it follows a guest's upgrade.
     package let capabilities: LiveCapabilities
+    /// A read of the overview the card shows in place of `security`'s (the gallery and the renders' states).
+    private let fixedRead: EncryptionRead?
 
-    /// A model over `facts`.
+    /// A model over `facts`; `encryptionRead` fixes the encryption card's read (renders only).
     package init(
         facts: PrivacyFacts, security: SecurityModel?, securityActions: SecurityActionModel?, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        perform: @escaping (PrivacyAction) -> Void
+        encryptionRead: EncryptionRead? = nil, perform: @escaping (PrivacyAction) -> Void
     ) {
         storedFacts = facts
+        fixedRead = encryptionRead
         self.security = security
         self.securityActions = securityActions
         self.capabilities = capabilities
         self.perform = perform
     }
 
+    /// Where the encryption card's read stands.
+    package var encryptionRead: EncryptionRead {
+        fixedRead ?? EncryptionRead(security?.content)
+    }
+
     /// The facts shown.
     package var facts: PrivacyFacts {
         registrar.access(self, keyPath: \.facts)
         return storedFacts
+    }
+
+    /// The sheet the pane shows for the account, if any.
+    package var sheet: PrivacySheet? {
+        registrar.access(self, keyPath: \.sheet)
+        return storedSheet
+    }
+
+    /// Shows `sheet`, or closes the one shown.
+    package func showSheet(_ sheet: PrivacySheet?) {
+        guard sheet != storedSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.sheet) {
+            storedSheet = sheet
+        }
     }
 
     /// The composition read new facts.
@@ -269,12 +305,6 @@ struct PrivacyPane: View {
     let accountPicker: AnyView?
     /// The save and open panels of the key sheets.
     let chooser: any FileChoosing
-    /// The block sheet's field, while it shows.
-    @State private var blocking: String?
-    /// The key sheet shown.
-    @State private var sheet: SecurityInputSheet?
-    /// The key storage repair whose recovery key is asked for.
-    @State private var repair: SecurityRepairOffer?
 
     /// The pane.
     var body: some View {
@@ -299,7 +329,7 @@ struct PrivacyPane: View {
                         rows: blocked.map(\.userId), empty: card.line,
                         removal: PrefsRowRemoval(
                             label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
-                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { blocking = "" }
+                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
                         BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
                     }
@@ -315,36 +345,59 @@ struct PrivacyPane: View {
                 PrefsSectionDivider()
             }
             if guest {
-                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 12)
+                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
                 EncryptionCard(model: model, guest: guest) { opened in
-                    if case .repair(let offer) = opened {
-                        repair = offer
-                    } else {
-                        sheet = opened.input
-                    }
+                    model.showSheet(.encryption(opened))
                 }
             }
         }
-        .sheet(item: $sheet) { shown in
+        .sheet(item: Binding(get: { Self.input(of: model.sheet) }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
             if let actions = model.securityActions {
-                SecurityInputSheetView(sheet: shown, actions: actions, chooser: chooser) { sheet = nil }
+                SecurityInputSheetView(sheet: shown, actions: actions, chooser: chooser) { model.showSheet(nil) }
             }
         }
-        .sheet(isPresented: Binding(get: { repair != nil }, set: { if !$0 { repair = nil } })) {
-            if let offer = repair, let actions = model.securityActions {
-                RepairSheet(offer: offer, actions: actions) { repair = nil }
+        .sheet(isPresented: Binding(get: { Self.repair(of: model.sheet) != nil }, set: { if !$0 { model.showSheet(nil) } })) {
+            if let offer = Self.repair(of: model.sheet), let actions = model.securityActions {
+                RepairSheet(offer: offer, actions: actions) { model.showSheet(nil) }
             }
         }
-        .sheet(isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } })) {
-            BlockSheet(text: Binding(get: { blocking ?? "" }, set: { blocking = $0 })) { user in
+        .sheet(isPresented: Binding(get: { Self.blocking(in: model.sheet) != nil }, set: { if !$0 { model.showSheet(nil) } })) {
+            BlockSheet(text: Binding(get: { Self.blocking(in: model.sheet) ?? "" }, set: { model.showSheet(.block($0)) })) { user in
                 if let user {
                     model.perform(.block(user))
                 }
-                blocking = nil
+                model.showSheet(nil)
             }
         }
+    }
+
+    /// The input sheet `sheet` presents, when it is one of the encryption card's other than a repair.
+    private static func input(of sheet: PrivacySheet?) -> SecurityInputSheet? {
+        guard case .encryption(let opened) = sheet else {
+            return nil
+        }
+        if case .repair = opened {
+            return nil
+        }
+        return opened.input
+    }
+
+    /// The repair whose recovery key `sheet` asks for.
+    private static func repair(of sheet: PrivacySheet?) -> SecurityRepairOffer? {
+        guard case .encryption(.repair(let offer)) = sheet else {
+            return nil
+        }
+        return offer
+    }
+
+    /// Block Someone's text, while `sheet` is that sheet.
+    private static func blocking(in sheet: PrivacySheet?) -> String? {
+        guard case .block(let text) = sheet else {
+            return nil
+        }
+        return text
     }
 }
 
@@ -357,15 +410,13 @@ private struct BlockedRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(
-                nsImage: MonogramRenderer.image(
-                    MonogramInitials.person(name: person.name, userID: person.userId, side: 28, locale: .current), hue: MonogramPalette.hue(for: person.userId),
-                    side: 28)
+                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
             if person.name != nil {
-                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .combine)
@@ -381,17 +432,14 @@ private struct BlockSheet: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(PrivacyCopy.blockTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-            TextField(PrivacyCopy.blockField, text: $text).textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(PrivacyCopy.blockField)
-            HStack {
-                Spacer()
-                Button(PrivacyCopy.cancel) { finish(nil) }.keyboardShortcut(.cancelAction).accessibilityLabel(PrivacyCopy.cancel)
-                Button(PrivacyCopy.block) { finish(text) }.keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block)
-                    .disabled(!(text.hasPrefix("@") && text.contains(":")))
-            }
+        PrefsSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
+            PrefsTextInput(PrivacyCopy.blockField, text: $text)
+        } footer: {
+            Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(PrivacyCopy.cancel)
+            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
         }
-        .padding(20).frame(width: 420)
     }
 }
 
@@ -661,7 +709,7 @@ private struct EncryptionCard: View {
 
     /// The card's rows.
     private var card: some View {
-        let read = EncryptionRead(model.security?.content)
+        let read = model.encryptionRead
         let overview = read.overview
         return VStack(alignment: .leading, spacing: 0) {
             if !guest {
@@ -718,14 +766,14 @@ private struct EncryptionCard: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         if let button = content.button {
                             Spacer(minLength: 8)
                             control(button)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         if let button = content.button {
                             control(button)
                         }
@@ -743,7 +791,7 @@ private struct EncryptionCard: View {
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
     private func control(_ control: EncryptionControl) -> some View {
-        Button(control.title) { run(control) }.accessibilityLabel(control.title)
+        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(control.title)
             .gated(availability(of: control.accountAction), control.accountAction)
     }
 
@@ -794,7 +842,7 @@ private struct EncryptionStatusStrip: View {
             .padding(.bottom, 12)
         case .running:
             HStack(spacing: 8) {
-                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.metaText))
+                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 ProgressView().controlSize(.small)
             }
             .padding(.bottom, 12)
@@ -835,23 +883,19 @@ private struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(SecurityCopy.enterRecovery, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-            SecureField(SecurityCopy.recoveryKeyField, text: $secret).textFieldStyle(.roundedBorder).controlSize(.large)
-                .accessibilityLabel(SecurityCopy.recoveryKeyField)
-            HStack {
-                Spacer()
-                Button(SecurityCopy.decline) { close() }.keyboardShortcut(.cancelAction).accessibilityLabel(SecurityCopy.decline)
-                Button(SecurityCopy.confirm) {
-                    if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
-                        actions.begin(action)
-                    }
-                    close()
+        PrefsSheet(SecurityCopy.enterRecovery, close: close) {
+            PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
+        } footer: {
+            Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(SecurityCopy.decline)
+            Button(SecurityCopy.confirm) {
+                if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
+                    actions.begin(action)
                 }
-                .keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
+                close()
             }
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
         }
-        .padding(20).frame(width: 420)
     }
 }
 

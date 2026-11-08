@@ -225,40 +225,56 @@ struct SearchStore {
         _ room: RoomId, own: OwnMembership, name: String? = nil, topic: String? = nil, members: [TestMember] = []
     ) async throws {
         try await write { txn throws(StoreFailure) in
-            let roomNid = try txn.intern(room)
-            try txn.execute(RoomMetaWrite.meta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
-            var stateEvents: [(type: String, key: String, content: JSONValue)] = []
-            if let name {
-                stateEvents.append(("m.room.name", "", ["name": .string(name)]))
-            }
-            if let topic {
-                stateEvents.append(("m.room.topic", "", ["topic": .string(topic)]))
-            }
-            for member in members {
-                var content: JSONValue = ["membership": .string(member.membership)]
-                if let displayName = member.displayName {
-                    content = ["membership": .string(member.membership), "displayname": .string(displayName)]
-                }
-                stateEvents.append(("m.room.member", member.user.rawValue, content))
-                let userNid = try txn.intern(member.user)
-                try txn.execute(
-                    RoomMemberWrite.member, Parameters(roomNid, userNid, member.user.rawValue, member.code, member.displayName),
-                    effect: .changes([.membership: [.room(room)]]))
-            }
-            for (index, state) in stateEvents.enumerated() {
-                let id = TestIDs.event("state-\(room.rawValue.dropFirst().prefix(8))-\(state.type)-\(index)-\(state.key.count)")
-                let event = TestEvent(id: id, type: state.type, timestamp: 1, content: state.content)
-                let reference = try txn.intern(event.id, receivedIn: roomNid)
-                let sender = try txn.intern(event.sender)
-                try txn.execute(
-                    StateEventWrite.event,
-                    Parameters(reference.nid, roomNid, sender, event.type, state.key, event.raw, Int64(event.raw.count)),
-                    effect: .changes([.roomState: [.room(room)]]))
-                try txn.execute(
-                    CurrentStateWrite.current, Parameters(roomNid, event.type, state.key, reference.nid), effect: .changes([.roomState: [.room(room)]]))
-            }
-            try txn.execute(RoomCountWrite.count, roomNid, effect: .changes([.membership: [.room(room)]]))
+            try Self.record(room, own: own, name: name, topic: topic, members: members, in: &txn)
         }
+    }
+
+    /// Records joined rooms with their names in one transaction, as `setRoom` records each.
+    func setRooms(named rooms: [(room: RoomId, name: String)]) async throws {
+        try await write { txn throws(StoreFailure) in
+            for entry in rooms {
+                try Self.record(entry.room, own: .joined, name: entry.name, topic: nil, members: [], in: &txn)
+            }
+        }
+    }
+
+    /// The writes of `setRoom`.
+    private static func record(
+        _ room: RoomId, own: OwnMembership, name: String?, topic: String?, members: [TestMember], in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let roomNid = try txn.intern(room)
+        try txn.execute(RoomMetaWrite.meta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
+        var stateEvents: [(type: String, key: String, content: JSONValue)] = []
+        if let name {
+            stateEvents.append(("m.room.name", "", ["name": .string(name)]))
+        }
+        if let topic {
+            stateEvents.append(("m.room.topic", "", ["topic": .string(topic)]))
+        }
+        for member in members {
+            var content: JSONValue = ["membership": .string(member.membership)]
+            if let displayName = member.displayName {
+                content = ["membership": .string(member.membership), "displayname": .string(displayName)]
+            }
+            stateEvents.append(("m.room.member", member.user.rawValue, content))
+            let userNid = try txn.intern(member.user)
+            try txn.execute(
+                RoomMemberWrite.member, Parameters(roomNid, userNid, member.user.rawValue, member.code, member.displayName),
+                effect: .changes([.membership: [.room(room)]]))
+        }
+        for (index, state) in stateEvents.enumerated() {
+            let id = TestIDs.event("state-\(room.rawValue.dropFirst().prefix(8))-\(state.type)-\(index)-\(state.key.count)")
+            let event = TestEvent(id: id, type: state.type, timestamp: 1, content: state.content)
+            let reference = try txn.intern(event.id, receivedIn: roomNid)
+            let sender = try txn.intern(event.sender)
+            try txn.execute(
+                StateEventWrite.event,
+                Parameters(reference.nid, roomNid, sender, event.type, state.key, event.raw, Int64(event.raw.count)),
+                effect: .changes([.roomState: [.room(room)]]))
+            try txn.execute(
+                CurrentStateWrite.current, Parameters(roomNid, event.type, state.key, reference.nid), effect: .changes([.roomState: [.room(room)]]))
+        }
+        try txn.execute(RoomCountWrite.count, roomNid, effect: .changes([.membership: [.room(room)]]))
     }
 
     /// The first page of `text` in `scope`.

@@ -29,8 +29,7 @@ struct SetupFlowControllerTests {
         await flow.settle()
     }
 
-    /// Typing into step 1 enables Continue and changes the page on the first character, and every later character still
-    /// reaches the same field, which stays in the window being edited; the method page's account field keeps its
+    /// Typing into step 1 changes the page on the first character, and every later character still reaches the same field, which stays in the window being edited; the method page's account field keeps its
     /// editing too when the text starts reading as a number and the region pop-up appears under it.
     @Test func typingKeepsTheFieldBeingEdited() async throws {
         // Arrange
@@ -50,7 +49,7 @@ struct SetupFlowControllerTests {
         let account = try #require(flow.controller.pageView.field(.account))
 
         // Assert
-        #expect(continuesBefore == false)
+        #expect(continuesBefore == true)
         #expect(server.stringValue == "example.org")
         #expect(serverEditor != nil)
         #expect(serverFocused)
@@ -184,6 +183,318 @@ struct SetupFlowControllerTests {
         #expect(wrong.controller.pageView.page.notice == .refusal(SetupCopy.wrongAccountOrPassword))
         #expect(selected == NSRange(location: 0, length: 6))
         #expect(password.stringValue == "t")
+    }
+
+    /// Tab moves from the account field to the password field and Shift-Tab back (3.22.5), in a window that, as the main
+    /// window, never recalculates its key-view loop and whose method page made both fields after the window existed, so
+    /// neither is in the window's loop.
+    @Test func tabMovesBetweenTheFieldsTheWindowNeverLooped() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("noor", into: .account)
+        let account = try #require(flow.controller.pageView.field(.account))
+        let password = try #require(flow.controller.pageView.field(.password))
+
+        // Act
+        let looping = flow.window.autorecalculatesKeyViewLoop
+        try #require(account.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let afterTab = flow.window.firstResponder
+        let passwordEditor = password.currentEditor()
+        try #require(passwordEditor as? NSTextView).doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        let afterBacktab = flow.window.firstResponder
+
+        // Assert
+        #expect(!looping)
+        #expect(passwordEditor != nil && afterTab === passwordEditor, "Tab left the focus on \(String(describing: afterTab))")
+        #expect(account.currentEditor() != nil && afterBacktab === account.currentEditor(), "Shift-Tab left the focus on \(String(describing: afterBacktab))")
+        #expect(account.stringValue == "noor")
+    }
+
+    /// Step 1's Continue stays pressable over the empty field, as Slack's sign-in button does (`states/001`, `states/002`):
+    /// pressing it looks nothing up and says what to enter, with the field still being edited.
+    @Test func continueOverTheEmptyServerFieldSaysWhatToEnter() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        let server = try #require(flow.controller.pageView.field(.server))
+        flow.window.makeFirstResponder(server)
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        flow.controller.pageView.trailingButton?.performClick(nil)
+        await flow.settle()
+
+        // Assert
+        #expect(pressable == true)
+        #expect(flow.controller.pageView.page.notice == .weather(AuthCopy.serverProblem(.entry(.empty)), []))
+        #expect(flow.backend.calls.isEmpty, "\(flow.backend.calls)")
+        #expect(server.currentEditor() != nil && flow.window.firstResponder === server.currentEditor())
+    }
+
+    /// The method page's Continue stays pressable over empty fields, as Slack's sign-in button does (`states/001`): over an
+    /// empty password it sends nothing and refuses the field with "Enter your password.", which goes when the user types
+    /// into it; the account field, when the page has one, is asked for first.
+    @Test func continueOverAnEmptyPasswordAsksForIt() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+        let callsBefore = flow.backend.calls
+
+        // Act
+        flow.controller.perform(.signInWithPassword)
+        let noAccount = flow.controller.pageView.page
+        try flow.type("noor", into: .account)
+        flow.controller.perform(.signInWithPassword)
+        let noPassword = flow.controller.pageView.page
+        try flow.type("s", into: .password)
+        let typing = flow.controller.pageView.page
+
+        // Assert
+        #expect(pressable == true)
+        #expect(noAccount.notice == .refusal(SetupCopy.enterAccount) && noAccount.refusedField == .account, "\(String(describing: noAccount.notice))")
+        #expect(noPassword.notice == .refusal(SetupCopy.enterPassword) && noPassword.refusedField == .password, "\(String(describing: noPassword.notice))")
+        #expect(typing.notice == nil, "\(String(describing: typing.notice))")
+        #expect(flow.backend.calls == callsBefore, "\(flow.backend.calls)")
+    }
+
+    /// Use a Sign-In Code…'s Continue stays pressable over the empty field (Slack's sign-in button, `states/003`): pressed
+    /// there it sends nothing and refuses the field with "Enter the sign-in code.", which goes when the user types.
+    @Test func signInCodeContinueOverAnEmptyFieldAsksForIt() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.perform(.openSignInCode)
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+        let callsBefore = flow.backend.calls
+
+        // Act
+        flow.controller.perform(.submitSignInCode)
+        let refused = flow.controller.pageView.page
+        try flow.type("4", into: .signInCode)
+        let typing = flow.controller.pageView.page
+
+        // Assert
+        #expect(pressable == true)
+        #expect(refused.notice == .refusal(SetupCopy.enterSignInCode) && refused.refusedField == .signInCode, "\(String(describing: refused.notice))")
+        #expect(typing.notice == nil, "\(String(describing: typing.notice))")
+        #expect(flow.backend.calls == callsBefore, "\(flow.backend.calls)")
+    }
+
+    /// Forgot Password?'s Continue stays pressable over empty fields on every step: over the empty address it sends
+    /// nothing and refuses the address field; over an empty new password it changes nothing and refuses the new
+    /// password's field, under that field rather than at the page's foot.
+    @Test func resetContinueOverEmptyFieldsAsksForThem() async throws {
+        // Arrange
+        let link = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.resetProbe = { _ in .offered(.email) }
+        script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: link, hosts: hosts, interactiveSession: nil)) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.perform(.forgotPassword)
+        let contactPressable = flow.controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        flow.controller.perform(.requestReset)
+        let noAddress = flow.controller.pageView.page
+        let requestsAfterEmpty = flow.backend.calls.filter { if case .resetRequest = $0 { true } else { false } }.count
+        flow.controller.edit(.resetContact, text: "noor@example.org")
+        let typed = flow.controller.pageView.page
+        flow.controller.perform(.requestReset)
+        await flow.settle()
+        flow.controller.perform(.submitResetCode)
+        await flow.settle()
+        let passwordPressable = flow.controller.pageView.trailingButton?.isEnabled
+        flow.controller.perform(.resetPassword)
+        await flow.settle()
+        let noPassword = flow.controller.pageView.page
+
+        // Assert
+        #expect(contactPressable == true)
+        #expect(noAddress.notice == .refusal(SetupCopy.enterEmail) && noAddress.refusedField == .resetContact, "\(String(describing: noAddress.notice))")
+        #expect(requestsAfterEmpty == 0)
+        #expect(typed.notice == nil, "\(String(describing: typed.notice))")
+        #expect(passwordPressable == true)
+        #expect(noPassword.notice == .refusal(SetupCopy.enterNewPassword) && noPassword.refusedField == .newPassword, "\(Self.kinds(noPassword))")
+        #expect(!flow.backend.calls.contains { if case .reset = $0 { true } else { false } }, "\(flow.backend.calls)")
+    }
+
+    /// The texted code's Continue stays pressable over the empty field: pressed there it sends no code and refuses the
+    /// field with "Enter the code.".
+    @Test func resetCodeContinueOverAnEmptyFieldAsksForIt() async throws {
+        // Arrange
+        let texted = ThreePidValidation(sid: "sid-2", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.resetProbe = { _ in .offered(.phone) }
+        script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: texted, hosts: hosts, interactiveSession: nil)) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.perform(.forgotPassword)
+        flow.controller.edit(.resetContact, text: "07700 900123")
+        flow.controller.perform(.requestReset)
+        await flow.settle()
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        flow.controller.perform(.submitResetCode)
+        await flow.settle()
+        let refused = flow.controller.pageView.page
+
+        // Assert
+        #expect(refused.title == SetupCopy.enterTheCode)
+        #expect(pressable == true)
+        #expect(refused.notice == .refusal(AuthCopy.validationCodeProblem(.empty)) && refused.refusedField == .code, "\(String(describing: refused.notice))")
+        #expect(!flow.backend.calls.contains { if case .resetCode = $0 { true } else { false } }, "\(flow.backend.calls)")
+    }
+
+    /// The part kinds of `page`, for a failure message.
+    static func kinds(_ page: SetupPage) -> [String] {
+        SetupPagesTests.kinds(page)
+    }
+
+    /// Tab from a button of the page (3.22.5) moves to the page's next control in reading order and Shift-Tab back, in a
+    /// window that never recalculates its key-view loop; with Keyboard Navigation off, Tab stops only at the fields, so
+    /// from the password it goes round to the account, past Continue and the links under it.
+    @Test func tabFromAPageButtonMovesOnAndKeyboardNavigationDecidesTheButtons() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("noor", into: .account)
+        try flow.type("secret", into: .password)
+        let view = flow.controller.pageView
+        let account = try #require(view.field(.account))
+        let password = try #require(view.field(.password))
+        let order = view.keyViewOrder
+        let after = try #require(order.firstIndex { $0 === password }).advanced(by: 1)
+        try #require(order.count > after + 1 && order[after...].allSatisfy { $0 is NSButton }, "\(order)")
+        let continues = order[after]
+        let next = order[after + 1]
+
+        // Act
+        view.keyboardNavigation = { false }
+        try #require(password.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let fieldsOnly = flow.window.firstResponder
+        let fieldsOnlyIsAccount = account.currentEditor() != nil && fieldsOnly === account.currentEditor()
+        view.keyboardNavigation = { true }
+        flow.window.makeFirstResponder(password)
+        try #require(password.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let toButton = flow.window.firstResponder
+        flow.window.sendEvent(try Self.tab(in: flow.window, shift: false))
+        let fromButton = flow.window.firstResponder
+        flow.window.sendEvent(try Self.tab(in: flow.window, shift: true))
+        let backFromButton = flow.window.firstResponder
+
+        // Assert
+        #expect(continues === view.trailingButton)
+        #expect(fieldsOnlyIsAccount, "Tab went to \(String(describing: fieldsOnly)) of \(order)")
+        #expect(toButton === continues, "Tab from the password went to \(String(describing: toButton)) of \(order)")
+        #expect(fromButton === next, "Tab from Continue went to \(String(describing: fromButton)) of \(order)")
+        #expect(backFromButton === continues, "Shift-Tab went to \(String(describing: backFromButton))")
+    }
+
+    /// With Keyboard Navigation on, Tab from an account field that reads as a number moves to the region select's
+    /// pop-up, though it is borderless as Slack's select is, and the select's box draws its focus.
+    @Test func tabReachesTheRegionSelect() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("07700 900123", into: .account)
+        let view = flow.controller.pageView
+        let account = try #require(view.field(.account))
+        let select = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupSelectBox }.first)
+        view.keyboardNavigation = { true }
+
+        // Act
+        try #require(account.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
+        view.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(flow.window.firstResponder === select.popUp, "Tab went to \(String(describing: flow.window.firstResponder))")
+        #expect(select.look == .focused)
+    }
+
+    /// A Tab key press in `window`, with Shift where `shift` says.
+    static func tab(in window: NSWindow, shift: Bool) throws -> NSEvent {
+        let characters = shift ? "\u{19}" : "\t"
+        return try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 48))
+    }
+
+    /// A refused texted or emailed code (3.22.12, 3.22.13) shakes its field's box as a wrong password does: Forgot
+    /// Password?'s code page turning into "That code isn't right." adds the shake to the code's box.
+    @Test func wrongResetCodeShakesItsField() throws {
+        // Arrange
+        let server = SetupServer(name: "example.org")
+        let hosts = ValidationHosts(homeserver: try HomeserverURL(validating: "https://example.org"), identityServer: nil, issuer: nil)
+        let session = PasswordResetSession(
+            contact: .phone(try PhoneNumber(country: "GB", number: "+44 7700 900123")),
+            validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit")), hosts: hosts,
+            interactiveSession: nil)
+        let named = SetupContext(serverName: "example.org", values: [.code: "391 044"])
+        let entering = SetupResetPages.page(.enteringCode(session, nil), media: .phone, server: server, context: named, mismatch: false)
+        let refused = SetupResetPages.page(.enteringCode(session, .wrongCode), media: .phone, server: server, context: named, mismatch: false)
+        let view = SetupPageView(page: entering, appIcon: nil)
+        view.motion = .standard
+        let window = SetupFlowHarness.window(showing: view)
+
+        // Act
+        view.show(refused)
+        view.layoutSubtreeIfNeeded()
+        let shakes = view.box(of: .code)?.layer?.animation(forKey: SetupPageView.shakeKey) != nil
+
+        // Assert
+        #expect(refused.refusedField == .code)
+        #expect(shakes, "the refused code's box did not shake")
+        window.close()
+    }
+
+    /// A focus the user moved outside the page during a request stays there when the request fails (3.22.13's focus
+    /// return takes it only from the page or from nowhere): with "exmaple.org" looking up, the user clicks a field of the
+    /// window outside the page, and "Couldn't find a Matrix server…" leaves the editing there instead of pulling it back
+    /// to step 1's field.
+    @Test func focusOutsideThePageStaysWhenALookupFails() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .failed(.versionsUnreachable(.serverUnavailable(status: 502))) }
+        let flow = SetupFlowHarness(script)
+        let container = NSView(frame: NSRect(origin: .zero, size: SetupPageView.contentSize))
+        let outside = NSTextField(string: "")
+        outside.frame = NSRect(x: 0, y: 0, width: 200, height: 24)
+        flow.window.contentView = container
+        flow.controller.view.frame = container.bounds
+        container.addSubview(flow.controller.view)
+        container.addSubview(outside)
+        try flow.type("exmaple.org", into: .server)
+
+        // Act
+        flow.controller.perform(.submitServer)
+        flow.draw()
+        let busy = flow.controller.pageView.page.isBusy
+        flow.window.makeFirstResponder(outside)
+        await flow.settle()
+        let responder = flow.window.firstResponder
+
+        // Assert
+        #expect(busy)
+        #expect(flow.controller.pageView.page.notice == .weather(SetupCopy.noServer("exmaple.org"), []))
+        #expect(outside.currentEditor() != nil && responder === outside.currentEditor(), "the focus went to \(String(describing: responder))")
     }
 
     /// The callout of a server whose `.well-known` answered 503: Use Anyway goes on to the server at its own address, and
@@ -352,8 +663,8 @@ struct SetupFlowControllerTests {
         #expect(flow.backend.calls.filter { $0 == .reset(Self.strongPassword, .signOut) }.count == 2)
     }
 
-    /// The Create Account page keeps the user name field being edited while Continue comes on, registers what was typed,
-    /// and Back leaves registration.
+    /// The Create Account page keeps the user name field being edited, registers what was typed, and Back leaves
+    /// registration; Continue is pressable before anything is typed, as Slack's sign-up button is.
     @Test func createAccountPageRegistersWhatWasTypedAndBackLeaves() async throws {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
@@ -378,11 +689,45 @@ struct SetupFlowControllerTests {
         controller.perform(.back)
 
         // Assert
-        #expect(continuesBefore == false)
+        #expect(continuesBefore == true)
         #expect(editing)
         #expect(continues == true)
         #expect(backend.calls.contains(.register("noor")))
         #expect(left == 1)
+        window.close()
+    }
+}
+
+extension SetupFlowControllerTests {
+    /// Create Account's Continue stays pressable over empty fields (Slack's sign-up page, `states/003`): over an empty
+    /// user name it registers nothing and refuses the user name's field; with a name but no password it refuses the new
+    /// password's field; each refusal sits under the field it concerns.
+    @Test func createAccountContinueOverEmptyFieldsAsksForThem() async throws {
+        // Arrange
+        let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
+        let model = RegistrationModel(
+            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
+            deviceName: "Fabric")
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) {}
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let pressable = controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        controller.perform(.register)
+        await model.settled()
+        controller.view.layoutSubtreeIfNeeded()
+        let noName = controller.pageView.page
+        controller.pageView.onEdit(.userName, "noor")
+        controller.perform(.register)
+        await model.settled()
+        controller.view.layoutSubtreeIfNeeded()
+        let noPassword = controller.pageView.page
+
+        // Assert
+        #expect(pressable == true)
+        #expect(noName.notice == .refusal(AuthCopy.registrationProblem(.nameEmpty)) && noName.refusedField == .userName, "\(Self.kinds(noName))")
+        #expect(noPassword.notice == .refusal(AuthCopy.registrationProblem(.passwordEmpty)) && noPassword.refusedField == .newPassword, "\(Self.kinds(noPassword))")
+        #expect(!backend.calls.contains { if case .register = $0 { true } else { false } }, "\(backend.calls)")
         window.close()
     }
 }
@@ -433,9 +778,9 @@ final class SetupFlowHarness {
         controller.view.layoutSubtreeIfNeeded()
     }
 
-    /// The region pop-up the page shows.
+    /// The region pop-up the page shows, in its Slack select.
     var regionPopUp: NSPopUpButton? {
-        controller.pageView.column.subviews.lazy.compactMap { $0 as? NSPopUpButton }.first
+        controller.pageView.column.subviews.lazy.compactMap { ($0 as? SetupSelectBox)?.popUp }.first
     }
 
     /// Types `text` into the page's field `id`, focusing it first when it is not being edited.

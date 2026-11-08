@@ -1,32 +1,45 @@
-/// DESIGN.md 5.5 `fontsAreSystemFonts` over a render (principle 19): every font a text run of the render's sidecar was
-/// drawn in is SF Pro, SF Pro Rounded or SF Mono, the system's own faces, so no reference app's face (Lato, its display
-/// face, an icon font) and no other family (Helvetica, Menlo) reaches a window. FabricFont's unit test checks the
-/// roles' fonts; this audit checks what each render actually drew, AppKit's own controls included.
+/// DESIGN.md 5.5 `fontsAreLatoOrMonaco` over a render (principle 19): every font a text run of the render's sidecar was
+/// drawn in is Lato (Slack's face, which Fabric ships), Monaco (Slack's code face), an emoji face or a symbol face. A
+/// role that falls back to SF Pro (Lato not registered, or a view that never took its role's font, as an AppKit control
+/// left at its default) is flagged, and so is every other family (Helvetica, Menlo, SF Mono). FabricFont's unit test
+/// checks the roles' fonts; this audit checks what each render actually drew, AppKit's own controls included.
 ///
-/// A sidecar records a run's font by its PostScript name. The system faces carry names of their own: the hidden
-/// system names (`.AppleSystemUIFont`, the text styles' `.AppleSystemUIFace…`, `.SFNS-…`, `.SFNSMono-…`,
-/// `.SFNSRounded-…`) and the installed SF Pro, SF Pro Rounded and SF Mono names (`SFPro-…`, `SFProRounded-…`,
-/// `SFMono-…`). SF Compact, New York and every other family are refused.
+/// A sidecar records a run's font by its PostScript name: `Lato-Regular` to `Lato-Black` and their italics, `Monaco`,
+/// `AppleColorEmoji` (and AppKit's `.AppleColorEmojiUI`), `AppleSymbols` and the maths faces `STIXTwoMath-…` and
+/// `STIXTwoText-…` the formula typesetter falls back to. A run of emoji, symbols or private-use characters (an SF Symbol
+/// written as text) passes in any face, since Core Text draws it from the emoji or symbol face whatever the run's font.
 package enum FontAudit {
-    /// The PostScript name prefixes of SF Pro, SF Pro Rounded and SF Mono.
-    package static let systemPrefixes: [String] = [
-        ".AppleSystemUIFont", ".AppleSystemUIFace", ".SFNS-", ".SFNSMono", ".SFNSRounded", ".SFNSText", ".SFNSDisplay", ".SFUI-", ".SFUIText",
-        ".SFUIDisplay", ".SFUIMono", ".SFMono", "SFPro-", "SFProText-", "SFProDisplay-", "SFProRounded-", "SFMono-", "SFNS-", "SFNSMono-",
-        "SFNSRounded-",
-    ]
+    /// The PostScript name prefixes of the faces Fabric draws text in.
+    package static let fabricPrefixes: [String] = ["Lato-", "STIXTwoMath", "STIXTwoText"]
 
-    /// Whether `font`, a PostScript name, is one of the system faces.
-    package static func isSystemFont(_ font: String) -> Bool {
-        systemPrefixes.contains { font.hasPrefix($0) } || font == ".SFNS" || font == "SFNS"
+    /// The PostScript names of the other faces Fabric draws text in.
+    package static let fabricNames: Set<String> = ["Monaco", "AppleColorEmoji", ".AppleColorEmojiUI", "AppleSymbols"]
+
+    /// Whether `font`, a PostScript name, is Lato, Monaco, an emoji face or a symbol face.
+    package static func isFabricFace(_ font: String) -> Bool {
+        fabricNames.contains(font) || fabricPrefixes.contains { font.hasPrefix($0) }
     }
 
-    /// One finding per text run of `sidecar`'s shown views drawn in a font that is not a system face.
+    /// Whether `text` holds only emoji, symbols, private-use characters and the spaces and joiners between them.
+    package static func isSymbolsOnly(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars.filter { !$0.properties.isWhitespace }
+        return !scalars.isEmpty
+            && scalars.allSatisfy { scalar in
+                let properties = scalar.properties
+                switch properties.generalCategory {
+                case .otherSymbol, .mathSymbol, .privateUse, .format, .nonspacingMark, .enclosingMark: return true
+                default: return properties.isEmojiPresentation || (properties.isEmoji && scalar.value > 0xFF)
+                }
+            }
+    }
+
+    /// One finding per text run of `sidecar`'s shown views drawn in a font that is none of Fabric's faces.
     package static func findings(in sidecar: RenderSidecar) -> [DesignFinding] {
         var findings: [DesignFinding] = []
         for view in sidecar.views where view.visibility == .shown {
-            for run in view.textRuns where !isSystemFont(run.font) {
+            for run in view.textRuns where !isFabricFace(run.font) && !isSymbolsOnly(run.text) {
                 findings.append(
-                    DesignFinding(audit: .font, render: sidecar.render, view: view.id, problem: .fontNotSystem(font: run.font, text: run.text)))
+                    DesignFinding(audit: .font, render: sidecar.render, view: view.id, problem: .fontNotFabric(font: run.font, text: run.text)))
             }
         }
         return findings

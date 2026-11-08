@@ -71,9 +71,9 @@ struct CorpusRowRenders {
     /// messages, that room's own words among them (the list pane and the shell alone pass the other checks, so only
     /// these fail when the room is not shown). Every media read was answered 200, each medium the row's room shows was
     /// read by its own ID, and the row's own content is drawn: what only that row seeds, so a case passes only on its
-    /// own row's data. Row 14's directory form is read from its picture: the room's name and its Ask to Join button are
-    /// words of the render (the button the second "Ask to join" beside the room's topic), so a form drawn empty, stale or
-    /// offering Join fails. Each render's audits are written to
+    /// own row's data. Row 14's directory form is read from its accessibility tree at each render: the room's name is
+    /// among its words and an Ask to Join button is among its buttons, so a form drawn empty, stale or offering Join
+    /// fails. Each render's audits are written to
     /// `findings/<surface>-<state>.json`.
     @Test(arguments: CorpusRowRenders.rows)
     func corpusRowRendersInBothAppearances(_ render: CorpusRowRender) async throws {
@@ -93,6 +93,7 @@ struct CorpusRowRenders {
             }
             let room = try #require(manifest.rooms[render.room])
             var outputs: [RenderOutput] = []
+            var formElements: [[AccessibleTexts.Element]] = []
             var offer: DirectoryOffer?
             switch render.presentation {
             case .conversation:
@@ -105,6 +106,7 @@ struct CorpusRowRenders {
                 for appearance in RenderSet.a.appearances {
                     let key = try RenderKey(surface: render.surface, state: render.state, appearance: appearance)
                     outputs.append(try await scene.render(RenderRequest(key: key), of: directory.window, into: folder))
+                    formElements.append(directory.window.contentView.map(AccessibleTexts.elements(under:)) ?? [])
                 }
             }
             if outputs.isEmpty {
@@ -115,14 +117,8 @@ struct CorpusRowRenders {
             }
             _ = try DesignAudits.write(outputs, surface: "\(render.surface)-\(render.state)", context: .other, into: folder)
             return CorpusRowRun(
-                outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), directoryOffer: offer,
+                outputs: outputs, formElements: formElements, manifest: manifest, mediaReads: scene.mediaReads(), directoryOffer: offer,
                 findings: folder.url.appending(path: "findings/\(render.surface)-\(render.state).json"))
-        }
-        var formWords: [[String]] = []
-        if case .directory = render.presentation {
-            for output in run.value.outputs {
-                formWords.append(try await RenderedWords.lines(in: output.png))
-            }
         }
 
         // Assert
@@ -139,13 +135,16 @@ struct CorpusRowRenders {
             switch render.presentation {
             case .directory:
                 /* A form on its plain background: the directory's SwiftUI rows leave no text runs in the sidecar, so its
-                   listing and its offer are read from the picture. */
+                   listing and its offer are read from the form's accessibility tree as it was rendered. */
                 #expect(picture.shareOfMostCommonColour < 0.99, "\(output.sidecar.render): \(picture)")
-                let words = formWords.indices.contains(index) ? formWords[index] : []
+                let elements = run.value.formElements.indices.contains(index) ? run.value.formElements[index] : []
+                let words = elements.map(\.text)
                 let name = CorpusRoomText.name(of: render.room)
-                #expect(RenderedWords.contains(name, in: words), "\(output.sidecar.render): \(name) not read in \(words)")
-                /* Knock Club's topic is "Ask to join" too, so the button is the phrase's second reading. */
-                #expect(RenderedWords.occurrences(of: RoomCopy.askToJoinButton, in: words) == 2, "\(output.sidecar.render): no Ask to Join button in \(words)")
+                #expect(RenderedWords.contains(name, in: words), "\(output.sidecar.render): \(name) not shown in \(words)")
+                let wanted = RenderedWords.letters(of: RoomCopy.askToJoinButton)
+                #expect(
+                    elements.contains { $0.role == .button && RenderedWords.letters(of: $0.text) == wanted },
+                    "\(output.sidecar.render): no Ask to Join button in \(elements)")
             case .listRow:
                 #expect(picture.shareOfMostCommonColour < 0.95, "\(output.sidecar.render): \(picture)")
                 let name = CorpusRoomText.name(of: render.room)
@@ -330,6 +329,8 @@ enum CorpusRowPresentation: Sendable {
 struct CorpusRowRun {
     /// The renders.
     let outputs: [RenderOutput]
+    /// A directory render's form, as its accessibility tree reported it at each render.
+    let formElements: [[AccessibleTexts.Element]]
     /// What the corpus seeded.
     let manifest: CorpusManifest
     /// The media reads.

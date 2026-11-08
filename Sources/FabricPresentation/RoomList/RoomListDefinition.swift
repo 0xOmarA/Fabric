@@ -75,6 +75,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
             let access = RoomAccessGlyph(joinRule: rule)
             let inviter = row.section == .invites ? try facts.inviterName(of: row.room, in: snapshot) : nil
+            var peer: UserId?
+            if case .summarised(let record) = summary, record.directness == .direct {
+                peer = try Self.directPeer(of: row.room, facts: facts, in: snapshot)
+            }
             var knocked = false
             if row.section == .invites, case .known(.knocked) = try facts.ownMembership(of: row.room, in: snapshot) {
                 knocked = true
@@ -82,9 +86,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
-                    inviter: inviter.map { UserText($0) }, standing: knocked ? .knocked : row.standing))
+                    inviter: inviter.map { UserText($0) }, directPeer: peer, standing: knocked ? .knocked : row.standing))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
+    }
+
+    /// The person of a direct conversation, whose default avatar its row shows (C28): its one member other than the
+    /// account, joined or invited; nil while it has none or more than one (a group's rows show the member stack).
+    private static func directPeer(of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserId? {
+        let others = try facts.members(of: room, in: snapshot).members.filter { member in
+            member.user != facts.account && (member.membership == .join || member.membership == .invite)
+        }
+        return others.count == 1 ? others.first?.user : nil
     }
 
     /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
@@ -209,7 +222,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: entry.standing,
-                otherMembers: otherMembers(named: summary.displayName))
+                otherMembers: otherMembers(named: summary.displayName), directPeer: entry.directPeer)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -395,6 +408,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package let alerts: RowAlerts
     /// Who invited the account, for a pending invitation.
     package let inviter: UserText?
+    /// The person of a one-to-one direct conversation, nil for any other room.
+    package let directPeer: UserId?
     /// The row's standing: the page row's, or `knocked` for an Invitations row whose own membership is `knock`.
     package let standing: RoomListStanding
 }

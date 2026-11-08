@@ -16,16 +16,17 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     package let direct: Bool
     /// The encryption the intro states.
     package let encryption: IntroEncryption
-    /// In a one-to-one conversation, the other person once a row of theirs is shown, whose ID picks the avatar's hue
-    /// as their rows' avatars do.
+    /// In a one-to-one conversation, the other person: its one other joined or invited member, else the first other
+    /// sender among the rows shown; their ID picks the default avatar's pair as their rows' avatars do (C28).
     package var person: UserId?
 
     /// An intro from its parts.
-    package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption) {
+    package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption, person: UserId? = nil) {
         self.room = room
         self.title = title
         self.direct = direct
         self.encryption = encryption
+        self.person = person
     }
 }
 
@@ -56,11 +57,11 @@ nonisolated package enum TranscriptIntroState: Sendable, Equatable {
     case known(TranscriptIntro)
 }
 
-/// The conversation intro's facts, read from the room's summary and read again when it changes, beside the timeline's
-/// rows so the intro row redraws without laying the list out again.
+/// The conversation intro's facts, read from the room's summary and members and read again when they change, beside
+/// the timeline's rows so the intro row redraws without laying the list out again.
 ///
 /// ```swift
-/// let intro = TranscriptIntroModel(room: room, locale: locale, reader: context.reader, feed: context.feed)
+/// let intro = TranscriptIntroModel(room: room, own: me, locale: locale, reader: context.reader, feed: context.feed)
 /// if case .known(let shown) = intro.state { introRow.show(shown) }
 /// ```
 package final class TranscriptIntroModel: Observable {
@@ -77,12 +78,12 @@ package final class TranscriptIntroModel: Observable {
     /// Whether the listener runs.
     private var listening = ReadStart.whenAsked
 
-    /// The intro of `room`, its title in `locale`, read through `reader` and woken by `feed`, from now or, with `start`
-    /// `.whenAsked`, from the first `start()`.
-    package init(room: RoomId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce) {
+    /// The intro of `room` for the account `own`, its title in `locale`, read through `reader` and woken by `feed`, from
+    /// now or, with `start` `.whenAsked`, from the first `start()`.
+    package init(room: RoomId, own: UserId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce) {
         tasks = ModelTasks(census: feed.census)
-        subscription = feed.subscribe([.summary])
-        reading = IntroRead(room: room, locale: locale, reader: reader)
+        subscription = feed.subscribe([.summary, .roomState])
+        reading = IntroRead(room: room, own: own, locale: locale, reader: reader)
         if start == .atOnce {
             self.start()
         }
@@ -135,6 +136,8 @@ package enum ReadStart: Sendable, Equatable {
 nonisolated private struct IntroRead: Sendable {
     /// The room.
     let room: RoomId
+    /// The account, whose members are not the conversation's person.
+    let own: UserId
     /// The locale the title is formatted in.
     let locale: Locale
     /// The store's readers.
@@ -143,16 +146,25 @@ nonisolated private struct IntroRead: Sendable {
     /// The current facts; unknown when the store cannot be read now.
     @concurrent func current() async -> TranscriptIntroState {
         let room = room
+        let own = own
         let locale = locale
         do {
             return try await reader.read { snapshot throws(StoreFailure) -> TranscriptIntroState in
                 guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
                     return .unknown
                 }
+                let direct = summary.directness == .direct
+                var person: UserId?
+                if direct {
+                    let others = try RoomFacts(account: own).members(of: room, in: snapshot).members.filter { member in
+                        member.user != own && (member.membership == .join || member.membership == .invite)
+                    }
+                    person = others.count == 1 ? others.first?.user : nil
+                }
                 return .known(
                     TranscriptIntro(
-                        room: room, title: RoomTitle(summary.displayName, locale: locale), direct: summary.directness == .direct,
-                        encryption: IntroEncryption(summary.encryption)))
+                        room: room, title: RoomTitle(summary.displayName, locale: locale), direct: direct,
+                        encryption: IntroEncryption(summary.encryption), person: person))
             }.value
         } catch {
             Log.ui.error("the conversation intro could not be read: \(String(describing: error), privacy: .public)")

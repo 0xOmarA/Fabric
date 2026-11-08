@@ -113,7 +113,12 @@ package final class WindowHealth {
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId))
         card.show(drawn.card)
+        let lines = footer.lines
         footer.show(drawn.lines)
+        if lines.count != drawn.lines.count {
+            // The ring mirror sits 8 pt above the footer lines when they show (3.25.3).
+            window?.placeRingMirrors()
+        }
         switch session.health.restriction {
         case .restricted(.locked, let reason):
             apply(.locked(reason: reason, wording: HealthWording(user: session.surface.account.userId)))

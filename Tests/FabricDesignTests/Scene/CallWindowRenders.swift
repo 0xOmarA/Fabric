@@ -91,7 +91,7 @@ struct CallWindowRenders {
         // Assert
         #expect(outputs.count == Self.states.count * 2)
         for output in outputs {
-            let regions = Set(output.sidecar.views.compactMap(\.region))
+            let regions = Set(output.sidecar.views.filter { $0.visibility == .shown }.compactMap(\.region))
             let state = output.sidecar.render.state
             let expected: DesignRegion = state.hasPrefix("ended") ? .callEndedActions : state.hasPrefix("audio") ? .callAudioControls : .callControls
             if state.contains("controls-hidden") {
@@ -180,7 +180,7 @@ enum RingMirrorBackdrop {
         let root = ListPaneSwatch(frame: NSRect(x: 0, y: 0, width: size.width, height: size.height))
         window.contentView = root
         let mirror = RingMirrorView(
-            content: content, name: UserText("Ava Chen"), face: .personMonogram(userID: "@ava:example.org", name: "Ava Chen")) { _ in }
+            content: content, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org")) { _ in }
         mirror.frame = NSRect(origin: NSPoint(x: 8, y: 8), size: RingMirrorView.size)
         mirror.appearance = NSAppearance(named: .darkAqua)
         root.addSubview(mirror)

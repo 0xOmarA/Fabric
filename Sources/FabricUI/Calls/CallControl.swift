@@ -51,7 +51,7 @@ nonisolated package enum CallControl: String, CaseIterable, Sendable {
         case (.microphone, .on), (.microphone, .notAToggle): .micFill
         case (.camera, .off): .videoSlashFill
         case (.camera, .on), (.camera, .notAToggle): .videoFill
-        case (.screenShare, _): .rectangleOnRectangle
+        case (.screenShare, _): .display
         case (.more, _): .ellipsis
         case (.hangUp, _), (.decline, _): .phoneDownFill
         case (.answer, _), (.callBack, _): .phoneFill
@@ -95,6 +95,10 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     case held
     /// Another call of the account rings, connects or is under way: the ended window's Call Back would place nothing.
     case anotherCall
+    /// The share the control started is being added to the call (3.25.6).
+    case startingShare
+    /// The share the control stopped is being removed from the call (3.25.6).
+    case stoppingShare
 
     /// The help text.
     package var help: String {
@@ -102,6 +106,8 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
         case .notConnected: CallStrings.availableOnConnect
         case .held: CallStrings.heldReason
         case .anotherCall: CallStrings.anotherCallReason
+        case .startingShare: CallStrings.shareStarting
+        case .stoppingShare: CallStrings.shareStopping
         }
     }
 }

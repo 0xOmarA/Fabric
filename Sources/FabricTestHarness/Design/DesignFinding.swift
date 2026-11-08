@@ -58,8 +58,8 @@ package enum DesignAuditName: String, Sendable, Equatable, CaseIterable {
     case themeDrift = "ThemeDriftCheck"
     /// The geometry check (`GeometryAudit`).
     case geometry = "GeometryAudit"
-    /// `fontsAreSystemFonts` over a render (`FontAudit`).
-    case font = "fontsAreSystemFonts"
+    /// `fontsAreLatoOrMonaco` over a render (`FontAudit`).
+    case font = "fontsAreLatoOrMonaco"
 }
 
 /// What an audit found wrong.
@@ -126,8 +126,8 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case symbolNotInTable(name: String)
     /// A symbol does not exist on this Mac.
     case symbolMissing(name: String)
-    /// A text run is drawn in a font that is not SF Pro, SF Pro Rounded or SF Mono (principle 19).
-    case fontNotSystem(font: String, text: String)
+    /// A text run is drawn in a font that is not Lato, Monaco, an emoji face or a symbol face (principle 19).
+    case fontNotFabric(font: String, text: String)
     /// A retired padlock (`lock.fill`, `lock.open`, `lock.shield`, `lock.slash`, `lock.circle.dotted`) is drawn.
     case retiredPadlock(name: String)
     /// The join rule's padlock stands beside an encryption string.
@@ -190,7 +190,7 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
         case .redOutsideFailure(let className): "systemRed in \(className), which is neither failure nor destructive"
         case .symbolNotInTable(let name): "symbol \(name) is not in DESIGN.md 2.8"
         case .symbolMissing(let name): "symbol \(name) does not exist on this Mac"
-        case .fontNotSystem(let font, let text): "\"\(text)\" is drawn in \(font), which is not SF Pro, SF Pro Rounded or SF Mono"
+        case .fontNotFabric(let font, let text): "\"\(text)\" is drawn in \(font), which is not Lato, Monaco or an emoji or symbol face"
         case .retiredPadlock(let name): "symbol \(name) is a padlock DESIGN.md 2.8 retires"
         case .padlockOnEncryption(let name): "symbol \(name) marks encryption; the padlock is for join rules only"
         case .shieldOnJoinRule(let name): "symbol \(name) marks a join rule; shields are for encryption and trust only"

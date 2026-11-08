@@ -20,11 +20,16 @@ internal import os
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked (and, for Details, the conversation shown has details or they are open) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
-/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown (and, for the three that open the right card, the account is not locked; for Room Info, the conversation has details) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
+/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown and the account is not locked (for Room Info, the conversation has details) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
 /// | Reply, Reply in Thread, React | the selected row of the card with focus offers it (the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the quick reactions |
-/// | Back, Forward | the history has a room that way | the room shown before or after |
-/// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
-/// | Space 1 to 9 | the rail has that many spaces | the list filtered to the space |
+/// | Back, Forward | the history has a room that way and the account is not locked | the room shown before or after |
+/// | Previous/Next Room, Previous/Next Unread | the list has such a room that way and the account is not locked | that room, focus kept in the list |
+/// | Space 1 to 9 | the rail has that many spaces and the account is not locked | the list filtered to the space |
+/// | Pin, Low Priority, Alerts, Start Voice Call, Start Video Call | the conversation menu's rules and the account is not locked | the tag or rule changed; a call placed |
+///
+/// While the account is locked the list and the conversation are hidden under the locked views (DESIGN.md 3.20.6), so
+/// no command acts on them: nothing is queued while locked, and no conversation the user cannot see is left, marked or
+/// called.
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Help | always | the Help window |
 extension MainWindowController: MenuCommandHandling {
@@ -38,7 +43,7 @@ extension MainWindowController: MenuCommandHandling {
         case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar, .help:
             true
         case .jumpToLatest:
-            timeline.model != nil
+            timeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages:
@@ -54,7 +59,7 @@ extension MainWindowController: MenuCommandHandling {
         case .threads, .members:
             session?.shownRoom != nil && lockedSlots.state == .active
         case .markAsRead, .leaveRoom, .jumpToFirstUnread:
-            session?.shownRoom != nil
+            session?.shownRoom != nil && lockedSlots.state == .active
         case .bigger:
             TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
         case .smaller:
@@ -62,29 +67,31 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             textLayout.style.textSize != .standard
         case .back:
-            history.canStep(.back)
+            lockedSlots.state == .active && (searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
         case .forward:
-            history.canStep(.forward)
+            lockedSlots.state == .active && (searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward)))
         case .previousRoom:
-            traversal(.previous, rooms: .any) != .none
+            lockedSlots.state == .active && traversal(.previous, rooms: .any) != .none
         case .nextRoom:
-            traversal(.next, rooms: .any) != .none
+            lockedSlots.state == .active && traversal(.next, rooms: .any) != .none
         case .previousUnread:
-            traversal(.previous, rooms: .unread) != .none
+            lockedSlots.state == .active && traversal(.previous, rooms: .unread) != .none
         case .nextUnread:
-            traversal(.next, rooms: .unread) != .none
+            lockedSlots.state == .active && traversal(.next, rooms: .unread) != .none
         case .space(let slot):
-            (session?.rail.displayed.count ?? 0) >= slot.rawValue
+            lockedSlots.state == .active && (session?.rail.displayed.count ?? 0) >= slot.rawValue
         case .reply:
             lockedSlots.state == .active && selectedRowOffers(.reply)
         case .replyInThread:
             lockedSlots.state == .active && selectedRowOffers(.replyInThread)
         case .react:
             lockedSlots.state == .active && selectedRowOffers(.react)
-        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow:
+        case .startVoiceCall, .startVideoCall, .shareMyScreen:
+            lockedSlots.state == .active && canPerformCall(command)
+        case .showCallWindow:
             canPerformCall(command)
         case .togglePin, .toggleLowPriority, .toggleAlerts:
-            menuRules.isEnabled(command)
+            lockedSlots.state == .active && menuRules.isEnabled(command)
         }
     }
 
@@ -108,10 +115,10 @@ extension MainWindowController: MenuCommandHandling {
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
         case .search:
-            toolbar.scopeSearch(.account)
             focus.focus(.searchField)
+            searchField.noteFocus()
         case .findInConversation: findInConversation()
-        case .home: session?.chooseView(.home)
+        case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
@@ -126,7 +133,9 @@ extension MainWindowController: MenuCommandHandling {
         case .bigger: stepTextSize(.bigger)
         case .smaller: stepTextSize(.smaller)
         case .actualSize: applyTextSize(.standard)
+        case .back where stepSearch(.back): break
         case .back: step(.back)
+        case .forward where stepSearch(.forward): break
         case .forward: step(.forward)
         case .previousRoom: traverse(.previous, rooms: .any)
         case .nextRoom: traverse(.next, rooms: .any)
@@ -174,22 +183,23 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Go › Back and Forward: the room shown before or after, in its account.
-    private func step(_ direction: HistoryDirection) {
+    func step(_ direction: HistoryDirection) {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
         show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
     }
 
-    /// Go › Jump to First Unread: the shown room at its first event after the read position.
+    /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's
+    /// scope: a read that ends after the account left, or after the window moved to another account, shows nothing.
     private func jumpToFirstUnread() {
         guard let session, let room = session.shownRoom else {
             return
         }
         let actions = session.actions
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             let first = await actions.firstUnread(in: room)
-            guard case .event(let event) = first, let session, session.shownRoom == room else {
+            guard case .event(let event) = first, let session, session.drawsInWindow, session.shownRoom == room else {
                 return
             }
             session.show(room, anchor: .around(event), thread: .main)
@@ -319,7 +329,8 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Records `sync.openDM` with `user` and shows the chat once the server made it, unless the user moved to another room
-    /// meanwhile (File › New Message, a profile's Send Message).
+    /// meanwhile (File › New Message, a profile's Send Message). The wait is work of the account's scope: an answer that
+    /// comes after the account left, or after the window moved to another account, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
         guard offered(.startDirectChat, in: session) else {
             return
@@ -327,7 +338,7 @@ extension MainWindowController: MenuCommandHandling {
         let shownBefore = session.shownRoom
         let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
         let actions = session.actions
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             let intent: IntentID
             do {
                 intent = try await actions.openDirectMessage(with: user)
@@ -335,7 +346,7 @@ extension MainWindowController: MenuCommandHandling {
                 Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
                 return
             }
-            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.shownRoom == shownBefore else {
+            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.drawsInWindow, session.shownRoom == shownBefore else {
                 return
             }
             session.show(room, anchor: .liveEnd, thread: .main)
@@ -444,16 +455,6 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Edit › Find › Find in Conversation and the header's Find: the toolbar's search field scoped to the shown
-    /// conversation, focused (3.6.1).
-    private func findInConversation() {
-        guard let room = session?.shownRoom else {
-            return
-        }
-        toolbar.scopeSearch(.conversation(room.rawValue, name: header.content?.name ?? room.rawValue))
-        focus.focus(.searchField)
-    }
-
     /// Whether the shown conversation's messages can be searched: it is joined or held (an invite or a preview has none
     /// stored).
     private var conversationHasMessages: Bool {
@@ -463,49 +464,14 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// The toolbar's search field was submitted: the results of `text` in `scope` in the right card.
-    func runSearch(_ text: String, scope: ToolbarSearchScope) {
-        guard canPerform(.searchAllRooms) else {
-            return
-        }
-        let searched: SearchScope
-        switch scope {
-        case .account:
-            searched = .account
-        case .conversation(let id, _):
-            guard let room = try? RoomId(id) else {
-                return
-            }
-            searched = .rooms(SearchRooms(single: room))
-        }
-        showSearch()
-        (inspector.shown as? SearchPaneController)?.search(for: text, scope: searched)
-    }
-
-    /// The search pane in the right card, focus in its field (the results of the toolbar's search field).
+    /// Search All Rooms: the toolbar's field takes focus, unscoped, showing its recents (3.6.1).
     private func showSearch() {
-        guard let session else {
+        guard session != nil else {
             return
         }
-        if case .search = inspector.content, let pane = inspector.shown as? SearchPaneController {
-            split.showRightCard(true)
-            pane.focusField(in: window)
-            return
-        }
-        let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
-            self?.navigate(to: destination)
-        }
-        let readers = session.surface.readers
-        let server: SearchServerSide =
-            switch session.capabilities.availability(of: .serverSearch) {
-            case .offered:
-                .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
-            case .needsFullAccount, .notOfferedByServer: .localOnly
-            }
-        let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
-        let pane = SearchPaneController(model: model, results: results)
-        inspect(.search, controller: pane)
-        pane.focusField(in: window)
+        searchField.choose(.everywhere, name: nil)
+        focus.focus(.searchField)
+        searchField.noteFocus()
     }
 
     // MARK: Forms
@@ -563,6 +529,13 @@ extension MainWindowController: MenuCommandHandling {
             open: { [weak self] link in
                 self?.closeForm()
                 self?.navigate(to: .link(account, link))
+            },
+            createAccount: processParts.flatMap { parts in
+                parts.guestUpgrades.isFilled
+                    ? { [weak self] in
+                        self?.closeForm()
+                        parts.guestUpgrades.present(for: account)
+                    } : nil
             },
             close: { [weak self] in self?.closeForm() })
         present(.directory(model), in: session.ui, controller: controller)
@@ -632,8 +605,10 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, let session else {
             return
         }
+        let jump = timeline.searchJump
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
+        timeline.restoreSearchJump(jump)
     }
 
     /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
@@ -645,8 +620,10 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, let session else {
             return
         }
+        let jump = timeline.searchJump
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
+        timeline.restoreSearchJump(jump)
     }
 
     // MARK: Help

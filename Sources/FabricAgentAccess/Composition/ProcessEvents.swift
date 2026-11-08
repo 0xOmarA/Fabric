@@ -123,18 +123,26 @@ package struct NoticedRequests: AccessRequestSink {
     private let caps: RequestNoticeCaps
     /// Whether agent access is on now.
     private let accessOn: @Sendable () async -> Bool
+    /// Tells the app a request row was written (`agentStatusChanged`), so an open Settings window counts it.
+    private let recorded: @Sendable () async -> Void
 
-    /// Requests in `requests`, noticed through `notices` on `time` while `accessOn` answers true.
-    package init(requests: AgentStoreRequests, notices: any AgentAccessNotices, time: TimeSource, accessOn: @escaping @Sendable () async -> Bool) {
+    /// Requests in `requests`, noticed through `notices` on `time` while `accessOn` answers true; `recorded` runs after
+    /// each row is written.
+    package init(
+        requests: AgentStoreRequests, notices: any AgentAccessNotices, time: TimeSource, recorded: @escaping @Sendable () async -> Void = {},
+        accessOn: @escaping @Sendable () async -> Bool
+    ) {
         self.requests = requests
         self.notices = notices
         self.accessOn = accessOn
+        self.recorded = recorded
         caps = RequestNoticeCaps(time: time)
     }
 
-    /// Records `fields` and posts the notice of its activation `token` when the caps allow.
+    /// Records `fields`, tells the app, and posts the notice of its activation `token` when the caps allow.
     package func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async {
         await requests.record(fields)
+        await recorded()
         guard let token = try? ActivationToken(bytes: activationToken) else {
             Log.agentAccess.fault("a request's activation token was not 16 bytes")
             return

@@ -38,6 +38,54 @@ extension MainWindowController {
         }
     }
 
+    /// Quick Look over `items` of the shown account from the one at `index` (DESIGN.md 3.6.2, 3.6.5: the Files tab's
+    /// files, Recent Photos' photos), ← and → stepping through them; each original is fetched as `openMedia` fetches
+    /// one. The window is one of the account's and closes when it leaves. In-process tests keep the window off screen:
+    /// there the original of the file chosen is fetched and closed.
+    func openQuickLook(_ items: [MediaItem], at index: Int, account: AccountKey) {
+        guard let session, session.surface.key == account, let series = QuickLookSeries(entries: items.map(GalleryEntry.init), index: index) else {
+            return
+        }
+        statistics.quickLookSeries.append(series)
+        let opener = session.mediaOpener
+        let ui = session.ui
+        switch parts.presentation {
+        case .onScreen:
+            let shown = PresentationSlot()
+            let controller = QuickLookSeriesWindowController(series: series) { [weak self, weak ui] entry in
+                do throws(MediaOpenFailure) {
+                    return try await opener.open(entry)
+                } catch {
+                    if let ui {
+                        self?.mediaOpenFailed(error, in: ui)
+                    }
+                    return nil
+                }
+            } onClose: { [weak self] closed in
+                self?.quickLooks.removeAll { $0 === closed }
+                shown.presentation?.end()
+            }
+            guard let controller else {
+                return
+            }
+            shown.presentation = ui.open(controller, as: .mediaViewers)
+            guard shown.presentation != nil else {
+                return
+            }
+            quickLooks.append(controller)
+        case .offscreen:
+            ui.spawn { [weak self] ui in
+                do throws(MediaOpenFailure) {
+                    let file = try await opener.open(series.current)
+                    file.close()
+                    self?.statistics.mediaFilesOpened += 1
+                } catch {
+                    self?.mediaOpenFailed(error, in: ui)
+                }
+            }
+        }
+    }
+
     /// The gallery of the shown room in its window (Room Info's Media and Files), one of the account's windows: it
     /// closes when the account leaves.
     func showGallery(of room: RoomId) {

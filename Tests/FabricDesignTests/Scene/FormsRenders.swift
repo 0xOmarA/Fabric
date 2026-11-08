@@ -111,7 +111,7 @@ struct FormsRenders {
                     words += ["Alice Chen", "@ava:matrix.org", "Searching example.org"]
                 case "add-people-chips":
                     sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(unknown: "bob")])
-                    words += ["Alice Chen", "Cancel", "Add"]
+                    words += ["Alice Chen", "Add"]
                 default:
                     sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(user: ava, name: "Ava Stone")])
                     sheet.add()
@@ -129,6 +129,12 @@ struct FormsRenders {
             let lines = try await RenderedWords.lines(in: output.png)
             for word in words {
                 #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+            }
+            /* Slack's details cards have no headings over them (`channel-management/022`). */
+            if output.png.lastPathComponent.hasPrefix("settings-") {
+                for heading in ["General", "Access", "History", "Advanced"] {
+                    #expect(!lines.contains(heading), "\(heading) drawn over a card in \(output.png.lastPathComponent)")
+                }
             }
         }
     }
@@ -151,7 +157,7 @@ struct FormsRenders {
             let session = try await scene.signIn()
             _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
             let window = try #require(scene.composition.window)
-            var outputs: [(RenderOutput, [String])] = []
+            var outputs: [(RenderOutput, [String], [String])] = []
             for entry in cases {
                 let access = AccountCapabilities(access: entry.guest ? .guest : .member, versions: .unknown(.notYetLoaded))
                 let model = DirectoryModel(
@@ -181,7 +187,9 @@ struct FormsRenders {
                 for appearance in RenderSet.a.appearances {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    let root = try #require(window.window?.contentView)
+                    outputs.append((output, entry.words, AccessibleTexts.texts(under: root)))
                 }
                 await scene.operate("scene.closeBrowse") {
                     window.slots.clear(.overlay)
@@ -192,10 +200,10 @@ struct FormsRenders {
 
         // Assert
         #expect(run.value.count == cases.count * 2)
-        for (output, words) in run.value {
-            let lines = try await RenderedWords.lines(in: output.png)
+        for (output, words, texts) in run.value {
+            #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedWords.contains(word, in: texts), "\(word) not shown in \(output.png.lastPathComponent): \(texts)")
             }
         }
     }
@@ -223,8 +231,8 @@ struct FormsRenders {
                 let window = FormsRenderFixtures.sheetWindow(tab)
                 let words =
                     state == "settings-admin"
-                    ? ["General", "Access", "History", "Encryption", "Advanced", "Edit", "People Who Ask to Join", "Everything", "Internal ID"]
-                    : ["General", "Add a topic", "Only admins can change this.", "Not encrypted", "Since They Joined"]
+                    ? ["Name", "Topic", "Who can join", "Encryption", "Edit", "People Who Ask to Join", "Everything", "Internal ID"]
+                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Since They Joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
             }
@@ -274,7 +282,7 @@ struct FormsRenders {
             let session = try await scene.signIn()
             _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
             let window = try #require(scene.composition.window)
-            var outputs: [(RenderOutput, [String])] = []
+            var outputs: [(RenderOutput, [String], [String])] = []
             for entry in cases {
                 let model = SpaceExplorerModel(
                     space: FormsRenderFixtures.room("!fabric:example.org"), browser: FormsRenderFixtures.Space(children: entry.children), time: scene.time.timeSource)
@@ -286,7 +294,9 @@ struct FormsRenders {
                 for appearance in RenderSet.a.appearances {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    let root = try #require(window.window?.contentView)
+                    outputs.append((output, entry.words, AccessibleTexts.texts(under: root)))
                 }
                 await scene.operate("scene.closeSpace") {
                     window.slots.clear(.overlay)
@@ -297,10 +307,10 @@ struct FormsRenders {
 
         // Assert
         #expect(run.value.count == cases.count * 2)
-        for (output, words) in run.value {
-            let lines = try await RenderedWords.lines(in: output.png)
+        for (output, words, texts) in run.value {
+            #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedWords.contains(word, in: texts), "\(word) not shown in \(output.png.lastPathComponent): \(texts)")
             }
         }
     }

@@ -160,6 +160,17 @@ package final class SettingsModel: Observable {
         choose(account)
     }
 
+    /// A pane's row asks whether to take `row`'s focus: true when a destination asked for it and the row can take it.
+    /// The request ends either way, so a request the row cannot take (the Status field while Show when I'm online is
+    /// off) never lands on the same row of another account's form shown later.
+    package func claimFocus(_ row: SettingsFocus, available: Bool) -> Bool {
+        guard focus == row else {
+            return false
+        }
+        focusHandled()
+        return available
+    }
+
     /// The pane focused the row a destination named.
     package func focusHandled() {
         registrar.withMutation(of: self, keyPath: \.focus) {
@@ -187,6 +198,26 @@ package final class SettingsModel: Observable {
             return
         }
         select(accounts.first.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
+    }
+
+    /// `account` left this Mac (signed out or removed): its row goes at once and stops being the chosen account, and a
+    /// chosen account row of it gives way to the first remaining account, or to Notifications when none is left, even
+    /// while the other rows are not the registry's answer (it cannot be read, or has not answered yet).
+    package func accountLeft(_ account: AccountKey) {
+        if storedAccounts.contains(where: { $0.key == account }) {
+            registrar.withMutation(of: self, keyPath: \.accounts) {
+                storedAccounts.removeAll { $0.key == account }
+            }
+        }
+        if storedChosen == account {
+            registrar.withMutation(of: self, keyPath: \.chosenAccount) {
+                storedChosen = nil
+            }
+        }
+        guard case .account(account, _) = storedPane else {
+            return
+        }
+        select(storedAccounts.first.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
     }
 
     /// The pane list's badges changed.

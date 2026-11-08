@@ -40,9 +40,27 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
         nil
     }
 
+    /// What the window does when it is minimised, brought back or covered: the ring mirrors follow it (DESIGN.md 3.25.3).
+    package var moved: @MainActor () -> Void = {}
+
     /// The window is closing.
     package func windowWillClose(_ notification: Notification) {
         closing()
+    }
+
+    /// The window was minimised.
+    package func windowDidMiniaturize(_ notification: Notification) {
+        moved()
+    }
+
+    /// The window was brought back from the Dock.
+    package func windowDidDeminiaturize(_ notification: Notification) {
+        moved()
+    }
+
+    /// The window was covered or uncovered, another Space included.
+    package func windowDidChangeOcclusionState(_ notification: Notification) {
+        moved()
     }
 
     /// Registers `responder` for `actions`; actions the responder does not implement are left out (and logged), so the

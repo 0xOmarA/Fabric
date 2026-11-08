@@ -45,6 +45,10 @@ package final class AccountSession {
     package let listModel: RoomListModel
     /// The room list's avatar images, from the account's media repository.
     package let avatars: RepositoryRoomAvatars
+    /// The full-resolution photos of people the profile card, the person page and the profile panel show, from this
+    /// account's media repository: a person shown while this account is shown is fetched with this account's credential
+    /// from its homeserver and cached in its media store, never through another signed-in account.
+    package let profilePhotos: ProfilePhotoImages
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -82,6 +86,9 @@ package final class AccountSession {
     package let receiptChoice: AccountReceiptChoice
     /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
+    /// Whether the account's server searches: once it answered a search as not searching, every later search of the
+    /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
+    package let serverSearchSupport = ServerSearchSupport()
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
@@ -116,6 +123,9 @@ package final class AccountSession {
     private var undeliveredWatch: UndeliveredScrollWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
+    /// restored); a search result shown beside the results is never kept.
+    package private(set) var keptSelection: RoomId?
     /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
     /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
     /// ended (`standingActionsSettled()`), whichever way it ended.
@@ -134,7 +144,7 @@ package final class AccountSession {
         self.surface = surface
         self.services = services
         self.calls = calls
-        ui = AccountUIScope(account: surface.key, prompts: services.prompts, presentation: services.presentation, tasks: services.tasks)
+        ui = services.scopes.scope(of: surface.key)
         access = surface.account.access
         self.capabilities = capabilities
         creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
@@ -144,6 +154,7 @@ package final class AccountSession {
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         avatars = RepositoryRoomAvatars(repository: surface.media.repository)
+        profilePhotos = ProfilePhotoImages(repository: surface.media.repository)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
@@ -213,6 +224,13 @@ package final class AccountSession {
                 composer.dismissSuggestions()
             }
         }
+    }
+
+    /// Whether the session may draw into the window's shared timeline and pane: its account is still signed in (its
+    /// scope is live) and the window shows this session. A late completion of another account's work (a read, a chat's
+    /// answer, a leave's confirmation) never replaces what the window shows.
+    package var drawsInWindow: Bool {
+        ui.isLive && services.shownSession() === self
     }
 
     /// The registry row of the account changed (`accountsChanged`): a guest's upgrade makes its row a member's, and the
@@ -432,18 +450,26 @@ package final class AccountSession {
         chooseFilter(listView.choose(tab, showing: listModel.filter))
     }
 
-    /// Shows `filter` in the list, rings the chosen space in the rail (or none), and tells the window, whose rail
-    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected).
+    /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
+    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected). The ring follows
+    /// the Home view's scope, not the filter shown, so the chosen tile keeps its ring in DMs and Mentions too.
     package func chooseFilter(_ filter: RoomListFilter) {
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
-        if case .space(let space) = filter {
+        markChosenSpace()
+        filterChanged()
+    }
+
+    /// Rings the Home view's space in the rail, or none: the Home view's scope, not the filter shown, so the chosen tile
+    /// keeps its ring in DMs and Mentions too, and gets it back when a lock lifts.
+    package func markChosenSpace() {
+        let scope = listView.tab == .home ? listModel.filter : listView.home
+        if case .space(let space) = scope {
             rail.mark(space)
         } else {
             rail.mark(nil)
         }
-        filterChanged()
     }
 
     /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current
@@ -462,13 +488,25 @@ package final class AccountSession {
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
-    /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
+    /// Whether `show` shows a search result beside the results (3.6.5): the list pane's selected row and the selection
+    /// kept for the next launch stay as they were, since only Return makes the result the window's conversation.
+    package var showsPreview = false
+
+    /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection (unless
+    /// it `showsPreview`).
     ///
     /// The composer belongs to `thread`: in a thread's view (View › Threads, a thread notification) everything typed goes
     /// into that thread (R077). It writes as the account's user, whom its `m.mentions` never name (R009), and a thread
     /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
     /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
+    ///
+    /// Only a session that `drawsInWindow` shows anything: a navigation that ends after the account left, or after the
+    /// window moved on to another account, leaves the window as it is.
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
+        guard drawsInWindow else {
+            Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
+            return
+        }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor,
             churn: services.churn(of: room, account: surface.key))
@@ -495,17 +533,29 @@ package final class AccountSession {
             services.focus.register(composer.textView, as: .mainComposer(room), in: window)
             services.focus.register(services.timeline.table, as: .timeline(room), in: window)
         }
-        selectRow(of: room)
+        let preview = showsPreview
+        if !preview {
+            selectRow(of: room)
+        }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
         services.visited(HistoryEntry(account: surface.key, room: room))
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
+        // A result shown beside the search results is no choice of the user's: the next launch opens on the conversation
+        // the user chose last, never on a preview.
+        let kept: RoomId? = preview ? nil : room
+        if let kept {
+            keptSelection = kept
+        }
         tasks.spawn {
             await composer.restoreDraft()
+            guard let kept else {
+                return
+            }
             do {
-                try await selection.select(room, of: account)
+                try await selection.select(kept, of: account)
             } catch {
                 Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
             }
@@ -621,11 +671,18 @@ package final class AccountSession {
         }
     }
 
-    /// Shows the status line instead of a room.
+    /// Shows the status line instead of a room. A session the window does not show forgets its room without touching
+    /// the window, and one whose account left does nothing.
     package func showNoRoom() {
+        guard ui.isLive else {
+            return
+        }
         shown = .none
         standing = nil
         callPeer = .unknown
+        guard drawsInWindow else {
+            return
+        }
         services.pane.showStatus(AppCopy.noRoomSelected)
     }
 
@@ -735,10 +792,10 @@ package struct SessionServices {
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward.
     package let visited: (HistoryEntry) -> Void
-    /// Asks the window's questions; an account's go through its `AccountUIScope`.
-    package let prompts: any WindowPrompting
-    /// The window's command work, where an account's work in flight runs (`AccountUIScope.spawn`).
-    package let tasks: ModelTasks
+    /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
+    package let scopes: AccountScopes
+    /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
+    package let shownSession: @MainActor () -> AccountSession?
     /// The window's automatic download limit, which the account's image rows fetch under.
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
@@ -751,8 +808,8 @@ package struct SessionServices {
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, prompts: any WindowPrompting, tasks: ModelTasks,
-        conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
+        shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -770,8 +827,8 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
-        self.prompts = prompts
-        self.tasks = tasks
+        self.scopes = scopes
+        self.shownSession = shownSession
         self.conversations = conversations
     }
 

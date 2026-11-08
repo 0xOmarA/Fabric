@@ -143,6 +143,17 @@ package final class DesignRoutes: Sendable {
         }
     }
 
+    /// Gives `user` the display name `name`, as a profile change sets it; profile reads answer it from now on (the
+    /// replica scenes sign Fabric's account in under the name the reference capture's own account has).
+    package func rename(_ user: UserId, to name: String) {
+        people.withLock { people in
+            guard let key = people.first(where: { $0.value.account.userId == user })?.key, let person = people[key] else {
+                return
+            }
+            people[key] = DesignPerson(account: person.account, password: person.password, displayName: name, avatar: person.avatar)
+        }
+    }
+
     /// The profile photo `user` has, if any.
     package func avatar(of user: UserId) -> String? {
         people.withLock { people in people.values.first { $0.account.userId == user }?.avatar }

@@ -6,6 +6,10 @@ package import FabricCore
 internal import FabricE2EE
 internal import FabricRuntime
 internal import FabricMedia
+internal import FabricStore
+internal import FabricSync
+internal import FabricWork
+internal import os
 package import FabricPresentation
 package import FabricUI
 internal import FabricVoIP
@@ -31,6 +35,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package let panes: SettingsPanes
     /// The window's split.
     package let split: SettingsSplitController
+    /// The accounts whose Sign Out… or Remove Guest Account… question is being prepared, asked or carried out: a second
+    /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
+    package var departing: Set<AccountKey> = []
 
     /// A Settings window over `model` whose panes come from `panes`.
     package init(model: SettingsModel, panes: SettingsPanes) {
@@ -39,9 +46,17 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         split = SettingsSplitController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
-        let window = NSWindow(contentViewController: split)
+        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        let modal = SettingsModalController(split: split) { [weak window] in window?.close() }
+        window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
+        modal.didLayout = { [weak window] in
+            if let window {
+                Self.hideWindowButtons(of: window)
+            }
+        }
         followTitle()
         window.delegate = self
     }
@@ -69,7 +84,8 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     /// 3.24's window: titled, closable, resizable in height only, the full-size content under a transparent titlebar,
-    /// no toolbar, minimise and zoom disabled, 780 by 640 pt, its frame autosaved.
+    /// no toolbar, and no window buttons: the content's modal header draws Slack's close × (⌘W and Escape close too),
+    /// 780 by 640 pt, its frame autosaved.
     static func configure(_ window: NSWindow) {
         window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
@@ -83,8 +99,20 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         window.setContentSize(NSSize(width: width, height: SettingsColumnMetrics.windowHeight))
         window.setFrameAutosaveName("FabricSettingsWindow")
+        hideWindowButtons(of: window)
         window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
         window.standardWindowButton(.zoomButton)?.isEnabled = false
+    }
+
+    /// Takes the close, minimise and zoom buttons out of the titlebar: the modal header's × stands for them, as in
+    /// Slack's Preferences, and ⌘W and Escape close the window (`SettingsWindow`).
+    static func hideWindowButtons(of window: NSWindow) {
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            if let shown = window.standardWindowButton(button) {
+                shown.isHidden = true
+                shown.removeFromSuperview()
+            }
+        }
     }
 
     /// Keeps the window's title the chosen pane's name, which the Window menu, Mission Control and VoiceOver read; the
@@ -116,12 +144,29 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     }
 }
 
+/// The Settings window: a titled window whose titlebar draws no buttons (the content's modal header has Slack's
+/// close ×), so File › Close (⌘W) closes it directly rather than through the close button it no longer shows.
+final class SettingsWindow: NSWindow {
+    /// Closes the window, asking its delegate first as the close button would.
+    override func performClose(_ sender: Any?) {
+        if let delegate, delegate.windowShouldClose?(self) == false {
+            return
+        }
+        close()
+    }
+}
+
 /// The models of the Settings panes, built on first use and kept while the window lives.
 ///
 /// The pane list's account rows are the registry's signed-in accounts in its order (3.24, `settingsAccountRowsFollowTheRegistry`),
 /// read again whenever the window's accounts change; an account whose session is not open yet has its session opened
 /// when one of its panes is shown. The badges follow every open full account's security overview and the agent's
 /// pending requests.
+///
+/// An account's models are registered with its UI scope (`AccountUIScope`, `.settingsPanes`) when they are built: when
+/// the account leaves, its sheets close, its models, the session opened for its panes and its figures go, and its row
+/// leaves the pane list at once (`forget(_:)`), before the registry is read again and whether or not it can be read, so
+/// no pane or sheet of it is ever drawn over another account's model.
 package final class SettingsPanes {
     /// The window parts the panes act through.
     private let window: SettingsWindowParts
@@ -141,6 +186,9 @@ package final class SettingsPanes {
     private var openedForPanes: [AccountKey: AccountSession] = [:]
     /// The space each account's folder takes on this Mac, measured once per account when Storage first lists it.
     private var usage: [AccountKey: ObservedValue<Int64?>] = [:]
+    /// Each account store's encrypted history (the encrypted share, the retention and the budget), read from its store
+    /// when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is recorded.
+    private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
@@ -265,7 +313,8 @@ package final class SettingsPanes {
         return shown + openedForPanes.values.filter { session in !shown.contains { $0.surface.key == session.surface.key } }
     }
 
-    /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current.
+    /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current, and
+    /// measures the accounts' folders again when the person chooses Storage, so its figures are current.
     private func followPane() {
         let pane = withObservationTracking {
             settings.pane
@@ -275,8 +324,10 @@ package final class SettingsPanes {
                     guard let self else {
                         return
                     }
-                    if case .agents = self.settings.pane {
-                        self.readAgents()
+                    switch self.settings.pane {
+                    case .agents: self.readAgents()
+                    case .storage: self.remeasureUsage()
+                    default: break
                     }
                     self.followPane()
                 }
@@ -298,7 +349,9 @@ package final class SettingsPanes {
                 return SettingsPaneViews.line(waitingLine(for: key))
             }
             switch tab {
-            case .accountInformation: return SettingsPaneViews.accountInformation(models.form, settings: settings)
+            case .accountInformation:
+                models.readUpgradeState()
+                return SettingsPaneViews.accountInformation(models.form, settings: settings)
             case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
@@ -330,15 +383,74 @@ package final class SettingsPanes {
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
-            return SettingsPaneViews.storage(storage(), accounts: storageFigures())
+            return SettingsPaneViews.storage(storage(), accounts: storageFigures()) { [weak self] key, keep in
+                self?.keepAllEncryptedHistory(keep, for: key)
+            }
         case .advanced:
             return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
         }
     }
 
-    /// Storage's figures: each listed account with the bytes its folder takes, once measured.
+    /// Storage's figures: each listed account with the bytes its folder takes and its store's encrypted history, once
+    /// read.
     package func storageFigures() -> [StorageAccountFigures] {
-        settings.accounts.map { account in StorageAccountFigures(account: account, used: used(by: account.key)) }
+        settings.accounts.map { account in
+            StorageAccountFigures(account: account, used: used(by: account.key), retention: retentionFacts(of: account.key))
+        }
+    }
+
+    /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
+    /// shows the choice at once and `sync.setStorageSettings` carries it, with the store's budget, through the account's
+    /// inbox, for that account only; a choice that could not be recorded gives way to the stored one.
+    package func keepAllEncryptedHistory(_ keep: Bool, for key: AccountKey) {
+        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key], let facts = figure.value,
+            facts.keepsAll != keep
+        else {
+            return
+        }
+        figure.value = facts.keeping(keep)
+        let commands = session.surface.commands
+        tasks.spawn {
+            do {
+                let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
+                _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
+            } catch {
+                Log.ui.error("the encrypted history choice could not be recorded: \(String(describing: error), privacy: .public)")
+                figure.value = facts
+            }
+        }
+    }
+
+    /// `key`'s store's encrypted history as last read: read the first time Storage lists the account, once its session
+    /// is open (it is opened for this, as for any of its panes), and drawn again when the facts arrive.
+    private func retentionFacts(of key: AccountKey) -> StorageRetentionFacts? {
+        if let figure = retention[key] {
+            return figure.value
+        }
+        _ = sessionsOpened.value
+        guard let session = openSessions().first(where: { $0.surface.key == key }) else {
+            open(key)
+            return nil
+        }
+        let figure = ObservedValue<StorageRetentionFacts?>(nil)
+        retention[key] = figure
+        reread(retentionOf: session, into: figure)
+        return nil
+    }
+
+    /// Reads `session`'s store's report into `figure`, off the main actor.
+    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageRetentionFacts?>) {
+        let readers = session.surface.readers
+        tasks.spawn {
+            do {
+                let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
+                figure.value = StorageRetentionFacts(
+                    encryptedBytes: report.encryptedEventBytes.value, keepsAll: report.record.settings.encryptedHistory == .keptAll,
+                    budgetBytes: report.record.settings.budget.value)
+            } catch {
+                Log.ui.error("the storage report could not be read: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// The models of `key`'s account, once a pane built them.
@@ -366,9 +478,31 @@ package final class SettingsPanes {
             return .opening
         }
         let made = SettingsAccountModels(session: session, parts: window)
+        let registered = session.ui.own(.settingsPanes) { [weak self, weak made] in
+            made?.closeSheets()
+            self?.forget(key)
+        }
+        guard registered != nil else {
+            return .unavailable
+        }
         accounts[key] = made
         made.start { [weak self] in self?.publishAccounts() }
         return .ready(made)
+    }
+
+    /// `key`'s account left (its scope tore down): its models, the session opened for its panes, its figures and its
+    /// row go at once, and a chosen row of it gives way to the next account (`SettingsModel.accountLeft(_:)`).
+    package func forget(_ key: AccountKey) {
+        accounts[key] = nil
+        openedForPanes[key] = nil
+        usage[key] = nil
+        retention[key] = nil
+        opening.remove(key)
+        unopenable.remove(key)
+        rows?.removeAll { $0.key == key }
+        settings.accountLeft(key)
+        sessionsOpened.value += 1
+        publishAccounts()
     }
 
     /// Opens `key`'s session for its panes, once; the panes draw again when it opened or could not be.
@@ -383,9 +517,9 @@ package final class SettingsPanes {
                 return
             }
             opening.remove(key)
-            if let session {
+            if let session, session.ui.isLive {
                 openedForPanes[key] = session
-            } else {
+            } else if session == nil {
                 unopenable.insert(key)
             }
             sessionsOpened.value += 1
@@ -393,19 +527,38 @@ package final class SettingsPanes {
         }
     }
 
-    /// The bytes `key`'s folder takes on this Mac, once measured: measured the first time Storage lists the account,
-    /// whether or not any of its panes was built, and drawn again when the figure arrives.
+    /// The bytes `key`'s folder takes on this Mac: measured the first time Storage lists the account, whether or not
+    /// any of its panes was built, and drawn again when the figure arrives; measured again whenever Storage is chosen
+    /// and after Clear Media Cache (3.24.11), the last figure showing until the new one arrives.
     private func used(by key: AccountKey) -> Int64? {
         if let figure = usage[key] {
             return figure.value
         }
         let figure = ObservedValue<Int64?>(nil)
         usage[key] = figure
+        remeasure(key, into: figure)
+        return figure.value
+    }
+
+    /// Measures `key`'s folder into `figure`.
+    private func remeasure(_ key: AccountKey, into figure: ObservedValue<Int64?>) {
         let folder = window.accountFolder(key)
         tasks.spawn {
             figure.value = await Self.size(of: folder)
         }
-        return figure.value
+    }
+
+    /// Measures again every account Storage has listed, and reads its store's encrypted history again.
+    private func remeasureUsage() {
+        for (key, figure) in usage {
+            remeasure(key, into: figure)
+        }
+        let sessions = openSessions()
+        for (key, figure) in retention {
+            if let session = sessions.first(where: { $0.surface.key == key }) {
+                reread(retentionOf: session, into: figure)
+            }
+        }
     }
 
     /// The bytes the files under `folder` take; nothing for an account with no folder on this Mac.
@@ -451,6 +604,7 @@ package final class SettingsPanes {
             tasks.spawn { [weak self] in
                 await SettingsMediaCache.clear(caches)
                 self?.measure()
+                self?.remeasureUsage()
             }
         }
     }

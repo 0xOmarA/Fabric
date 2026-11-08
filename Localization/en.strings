@@ -182,8 +182,8 @@
 /* The screen share control while no share runs; the wording of the Conversation menu's item. */
 "callShareScreen" = "Share My Screen";
 
-/* Tooltip and accessibility label of the control that ends the call. */
-"callHangUp" = "End Call";
+/* Tooltip and accessibility label of the control that ends the call: Slack's red Leave. */
+"callHangUp" = "Leave Call";
 
 /* The call window's more control, which opens the hold item and the device menu. */
 "callDevices" = "More";
@@ -266,6 +266,33 @@
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
 
+/* The word on Slack's red Leave button of the call window and the docked call bar, which ends the call. */
+"callLeave" = "Leave";
+
+/* Tooltip and accessibility label of the call window's size button in the large window. */
+"callShowSmallWindow" = "Show Small Window";
+
+/* Tooltip and accessibility label of the call window's size button in the small window. */
+"callShowLargeWindow" = "Show Large Window";
+
+/* The name pill of the user's own tile in the call window when their name is not known. */
+"callYou" = "You";
+
+/* Tooltip and accessibility label of the camera control's chevron, which opens the camera menu. */
+"callChooseCamera" = "Choose Camera";
+
+/* The ring mirror's sentence for a video call, as Slack's invitation reads "… is inviting you to a huddle". */
+/* @args person:user */
+"ringInvitingVideo" = "%1$@ is inviting you to a video call";
+
+/* The ring mirror's sentence for a voice call. */
+/* @args person:user */
+"ringInvitingVoice" = "%1$@ is inviting you to a voice call";
+
+/* The ring mirror's sentence for a call placed by sharing a screen. */
+/* @args person:user */
+"ringInvitingScreen" = "%1$@ is inviting you to see their screen";
+
 /* The screen share control while a share runs. */
 "callStopSharing" = "Stop Sharing";
 
@@ -312,6 +339,33 @@
 
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
+
+/* Help text of the call window's screen share control while the share it started is being added to the call. */
+"callShareStarting" = "Starting screen sharing…";
+
+/* Help text of the call window's screen share control while the share it stopped is being removed from the call. */
+"callShareStopping" = "Stopping screen sharing…";
+
+/* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
+"callShareFailed" = "Couldn't share your screen";
+
+/* Title of the alert shown when macOS's privacy setting refuses Fabric screen recording. */
+"callScreenAccessTitle" = "Fabric can't share your screen";
+
+/* Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording. */
+"callScreenAccessDetail" = "Allow Fabric in System Settings › Privacy & Security › Screen & System Audio Recording.";
+
+/* The default button of the screen recording alert: opens the Screen & System Audio Recording settings. */
+"callOpenSystemSettings" = "Open System Settings";
+
+/* The button that closes the screen recording alert without opening System Settings. */
+"callScreenAccessCancel" = "Cancel";
+
+/* VoiceOver's value of the toolbar's in-call item while the call rings for the peer. */
+"callInCallValueCalling" = "Calling";
+
+/* VoiceOver's value of the toolbar's in-call item while the call connects. */
+"callInCallValueConnecting" = "Connecting";
 
 /* Tooltip of the call window's name capsule, which opens the call's conversation. */
 "callShowConversation" = "Show Conversation";
@@ -884,7 +938,7 @@
 
 /* Placeholder of the toolbar's search field, naming the window's account's server. */
 /* @args server:text */
-"toolbarSearchPlaceholder" = "Search %1$@";
+"toolbarSearchPlaceholder" = "Search all of %1$@";
 
 /* Label and tooltip of the rail's Home tab. */
 "railHome" = "Home";
@@ -2059,6 +2113,9 @@
 /* Accessibility label of the search results. */
 "searchResultsLabel" = "Search results";
 
+/* Tooltip and accessibility label of the close circle of the conversation shown beside the search results. */
+"searchCloseConversation" = "Close Conversation";
+
 /* Line above the search results while a search runs. */
 "searchSearching" = "Searching…";
 
@@ -2082,6 +2139,179 @@
 
 /* Line shown when a page of the server search failed; the button under the results tries again. */
 "searchServerFailed" = "Server search failed";
+
+/* Placeholder of the toolbar's search field when two signed-in accounts share the window's server: the full user ID. */
+/* @args user:text */
+"toolbarSearchPlaceholderUser" = "Search %1$@";
+
+/* Placeholder of the toolbar's search field while the search is scoped to one conversation (Find in Conversation). */
+/* @args conversation:user */
+"searchScopedPlaceholder" = "Search in %1$@";
+
+/* Label at the trailing side of the search field while it holds text and the search is scoped to one conversation. */
+/* @args conversation:user */
+"searchScopedLabel" = "in %1$@";
+
+/* Title of the search results card, as Slack's: the words in regular, the query after them in Bold. */
+/* @args query:user */
+"searchResultsTitle" = "Results for: %1$@";
+
+/* Segment of the results card's scope control that searches every conversation. */
+"searchScopeEverywhere" = "Everywhere";
+
+/* Segment of the results card's scope control that searches one conversation. */
+/* @args conversation:user */
+"searchScopeIn" = "In %1$@";
+
+/* Tab of the results card listing every kind of result. */
+"searchTabAll" = "All";
+
+/* Tab of the results card listing messages. */
+"searchTabMessages" = "Messages";
+
+/* Tab of the results card listing conversations. */
+"searchTabConversations" = "Conversations";
+
+/* Tab of the results card listing photos, videos and files. */
+"searchTabFiles" = "Files";
+
+/* Coverage note of the search results: encrypted conversations are searched locally. */
+"searchCoverageEncrypted" = "Encrypted conversations are searched on this Mac.";
+
+/* Coverage note, after the encrypted sentence: one conversation is still being indexed. */
+"searchCoverageIndexingOne" = "1 is still being indexed.";
+
+/* Coverage note, after the encrypted sentence: several conversations are still being indexed. */
+/* @args count:int */
+"searchCoverageIndexingMany" = "%1$d are still being indexed.";
+
+/* Coverage note without the encrypted sentence: one conversation is still being indexed. */
+"searchCoverageConversationIndexingOne" = "1 conversation is still being indexed.";
+
+/* Coverage note without the encrypted sentence: several conversations are still being indexed. */
+/* @args count:int */
+"searchCoverageConversationsIndexingMany" = "%1$d conversations are still being indexed.";
+
+/* Coverage note while offline. */
+"searchCoverageOffline" = "Server results appear when you're back online.";
+
+/* Link after a cut group of the All tab, choosing that group's tab. */
+/* @args count:int */
+"searchShowAll" = "Show All %1$d";
+
+/* Second line of a conversation result: its joined member count, one member. */
+"searchMembersOne" = "1 member";
+
+/* Second line of a conversation result: its joined member count. */
+/* @args count:int */
+"searchMembersMany" = "%1$d members";
+
+/* Second line of an unencrypted conversation result, before the member count. */
+"searchNotEncrypted" = "Not encrypted";
+
+/* Second line of a space result: the number of conversations it lists. */
+/* @args count:int */
+"searchSpaceConversations" = "Space · %1$d conversations";
+
+/* Second line of an invitation result. */
+/* @args inviter:user */
+"searchInvitationFrom" = "Invitation from %1$@";
+
+/* Context line of a message result posted in a thread. */
+/* @args conversation:user */
+"searchThreadIn" = "Thread in %1$@";
+
+/* Chip of a message result only the server found. */
+"searchOnServerChip" = "On Server";
+
+/* VoiceOver suffix of a message result only the server found. */
+"searchOnServerSpoken" = "on server";
+
+/* The server search row while a page is on its way. */
+"searchSearchingServer" = "Searching the Server…";
+
+/* The server search row when the last page failed. */
+"searchServerFailedRow" = "Couldn't search the server.";
+
+/* Button that tries a failed search again. */
+"searchTryAgain" = "Try Again";
+
+/* In place of the server search row when the server found nothing more. */
+"searchNoOlderMessages" = "No older messages found on the server.";
+
+/* Footnote under the server search row. */
+/* @args server:text */
+"searchServerFootnote" = "%1$@ searches the history of unencrypted conversations.";
+
+/* Footnote when the server answered that it does not search. */
+/* @args server:text */
+"searchServerUnsupported" = "%1$@ doesn't search older messages.";
+
+/* Title of the empty results state. */
+"searchNoResultsTitle" = "No Results";
+
+/* Title of the Messages tab with no results. */
+"searchNoMessages" = "No Messages";
+
+/* Title of the Conversations tab with no results. */
+"searchNoConversations" = "No Conversations";
+
+/* Title of the Files tab with no results. */
+"searchNoFiles" = "No Files";
+
+/* Sentence under every empty results state. */
+"searchNoResultsHint" = "Check the spelling or try a new search.";
+
+/* Shown in place of the results when the local index cannot answer. */
+"searchUnavailable" = "Search isn't available right now.";
+
+/* VoiceOver announcement of the number of results, one result. */
+"searchResultCountOne" = "1 result";
+
+/* VoiceOver announcement of the number of results. */
+/* @args count:int */
+"searchResultCountMany" = "%1$d results";
+
+/* Section header of the search suggestions: recently opened conversations. */
+"searchRecentConversations" = "Recent Conversations";
+
+/* Section header of the search suggestions: recent photos. */
+"searchRecentPhotos" = "Recent Photos";
+
+/* Link of the Recent Photos section that grows it. */
+"searchShowMore" = "Show More";
+
+/* VoiceOver label of a Recent Photos thumbnail in the search suggestions. */
+/* @args sender:user */
+"searchPhotoFrom" = "Photo from %1$@";
+
+/* Section header of the search suggestions: matching conversations. */
+"searchConversationsHeader" = "Conversations";
+
+/* Second part of the suggestions' query row. */
+"searchQueryRowHint" = "Search messages, conversations and files";
+
+/* Suggestion that opens a room by its address. */
+/* @args address:text */
+"searchOpenAddress" = "Open %1$@";
+
+/* Suggestion that messages a person by their user ID. */
+/* @args user:text */
+"searchMessagePerson" = "Message %1$@";
+
+/* Accessibility label of the search suggestions. */
+"searchSuggestionsLabel" = "Search suggestions";
+
+/* Accessibility label of the results card's scope control. */
+"searchScopeLabel" = "Search scope";
+
+/* Body of a search result that is a conversation's name change. */
+/* @args sender:user, name:user */
+"searchRoomNamed" = "%1$@ named the conversation “%2$@”";
+
+/* Body of a search result that is a conversation's topic change. */
+/* @args sender:user, topic:user */
+"searchTopicChanged" = "%1$@ changed the topic to “%2$@”";
 
 /* Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message. */
 "designGoUp" = "Go Up";
@@ -2254,8 +2484,14 @@
 /* The switch row for the per-conversation read receipt setting. */
 "detailsSendReadReceipts" = "Send Read Receipts";
 
+/* The sentence beside the Send Read Receipts checkbox, saying what it does. */
+"detailsSendReadReceiptsLine" = "Let people here see when you've read their messages and when you're typing.";
+
 /* The switch row for showing joins and leaves in the conversation. */
 "detailsShowJoinsAndLeaves" = "Show Joins and Leaves";
+
+/* The sentence beside the Show Joins and Leaves checkbox, saying what it does. */
+"detailsShowJoinsAndLeavesLine" = "Show people joining and leaving among this conversation's messages.";
 
 /* The About tab's action that reports the conversation to the server's administrators. */
 "detailsReportConversation" = "Report Conversation…";
@@ -2343,6 +2579,13 @@
 
 /* The person page's first button, which opens the one-to-one conversation. */
 "detailsMessage" = "Message";
+
+/* The profile card's second button, which opens the person's profile in the profile panel. */
+"detailsViewProfile" = "View Profile";
+
+/* VoiceOver's name for the profile card a click on a person opens. */
+/* @args name:user */
+"detailsProfileCard" = "Profile of %1$@";
 
 /* Accessibility label of the person page's Message button. */
 /* @args name:user */

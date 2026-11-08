@@ -35,7 +35,7 @@ final class LocalMedia {
     /// start throws, with every capture already started stopped again.
     static func start(
         _ plan: CapturePlan, factory: RTCPeerConnectionFactory, screen: (ScreenShareSelection) -> SCContentFilter?,
-        report: @escaping @Sendable (BridgeEvent) -> Void, time: TimeSource
+        sharing: ScreenSharingActivity, report: @escaping @Sendable (BridgeEvent) -> Void, time: TimeSource
     ) async throws(CallMediaFailure) -> LocalMedia {
         let audio: LocalAudio =
             switch plan.audio {
@@ -47,7 +47,7 @@ final class LocalMedia {
                         trackId: "fabric-audio"))
             }
         let video = try await startVideo(
-            plan.video, factory: factory, screen: screen, report: report, time: time, trackSuffix: "")
+            plan.video, factory: factory, screen: screen, sharing: sharing, report: report, time: time, trackSuffix: "")
         return LocalMedia(audio: audio, video: video)
     }
 
@@ -55,7 +55,7 @@ final class LocalMedia {
     /// from the call's own.
     static func startVideo(
         _ capture: VideoCapture, factory: RTCPeerConnectionFactory, screen: (ScreenShareSelection) -> SCContentFilter?,
-        report: @escaping @Sendable (BridgeEvent) -> Void, time: TimeSource, trackSuffix: String
+        sharing: ScreenSharingActivity, report: @escaping @Sendable (BridgeEvent) -> Void, time: TimeSource, trackSuffix: String
     ) async throws(CallMediaFailure) -> LocalVideo {
         switch capture {
         case .none:
@@ -75,7 +75,7 @@ final class LocalMedia {
                 throw .noDevice(.screen)
             }
             let source = factory.videoSource(forScreenCast: true)
-            let capturer = ScreenShareCapturer(filter: filter, source: source, report: report)
+            let capturer = ScreenShareCapturer(filter: filter, source: source, sharing: sharing, report: report)
             try await capturer.start()
             return .screen(capturer, factory.videoTrack(with: source, trackId: "fabric-screen" + trackSuffix))
         }

@@ -20,8 +20,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsWindowCompositionTests {
-    /// A text size between Settings' steps (View › Bigger twice: 15 pt) survives a change of another app-wide row, and
-    /// once View › Bigger changes the size with Settings kept (20 pt), the slider shows that size's step.
+    /// A text size between Settings' steps (View › Bigger twice from Slack's 15 pt: 18 pt) survives a change of another
+    /// app-wide row, and once View › Bigger changes the size with Settings kept (24 pt), the slider shows that size's
+    /// nearest step.
     @Test func anotherRowsChangeKeepsTheWindowsTextSize() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -43,10 +44,10 @@ struct SettingsWindowCompositionTests {
         await open.close()
 
         // Assert
-        #expect(shownAtOpen == .size14)
-        #expect(afterOtherRow == 15)
+        #expect(shownAtOpen == .size17)
+        #expect(afterOtherRow == 18)
         #expect(followed == .size21)
-        #expect(afterSecondRow == 20)
+        #expect(afterSecondRow == 24)
     }
 
     /// The pane list holds every signed-in account the registry lists, in its order, also one the window never showed,

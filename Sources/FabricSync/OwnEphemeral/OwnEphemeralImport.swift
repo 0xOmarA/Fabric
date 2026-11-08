@@ -61,7 +61,7 @@ package struct OwnEphemeralImport: Sendable {
     /// Imports a presence choice: the app's `/sync` sends it as `set_presence` from the next request on, and a full
     /// account also publishes it as its explicit status with its status message. A guest's choice that sets or clears
     /// a status message is refused whole (PN 10: the explicit status is not offered to guests), writing nothing.
-    func presence(_ presence: OwnPresence, status: PresenceStatusChoice, command: ImportedCommandContext, in txn: inout WriteTransaction)
+    func presence(_ presence: OwnPresence?, status: PresenceStatusChoice, command: ImportedCommandContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         if case .dropped = publication, status != .unchanged {

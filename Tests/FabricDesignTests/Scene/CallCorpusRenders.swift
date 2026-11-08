@@ -10,15 +10,17 @@ import Testing
 
 /// Row 23 of the design corpus (DESIGN.md 5.2) rendered as [S25] draws it: Alice's call in progress and Ben's call
 /// ringing, in light and dark. Alice's production call window renders first, from the window's own call coordinator;
-/// then it is closed, as the user closes it, so the main window shows Alice's conversation with the production call
-/// capsule over the card above the composer and the in-call item in the toolbar (3.25.2), and Ben's ring mirror where
-/// the window's own ring anchor placed its panel, at the foot of the list pane (3.25.3).
+/// then it is closed, as the user closes it, so the main window shows Alice's conversation with the production docked
+/// call bar along the window's foot, the header's green in-call button and the in-call item in the toolbar (3.25.2),
+/// and Ben's ring mirror where the window's own ring anchor placed its panel, at the foot of the list pane (3.25.3).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CallCorpusRenders {
     /// Alice's call window, then the main window with the capsule, the in-call item and the mirror, in light and dark: the
-    /// call window reads Alice's name and her call's controls in `call-controls` or `call-audio-controls`, the capsule
-    /// sits 16 pt from the card's trailing edge in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`.
+    /// call window reads Alice's name and her call's controls in `call-controls` or `call-audio-controls`, the docked bar
+    /// spans the window's foot in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. The
+    /// main window renders are written beside Slack's main window while a huddle's window is hidden, with its docked bar
+    /// and green header button (`huddles/038`, light; `huddles/032`, dark).
     @Test func rowTwentyThreeRendersTheCallSurfacesOverAlicesCall() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls")
@@ -42,18 +44,24 @@ struct CallCorpusRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), of: callWindow, into: folder))
             }
             callWindow.close()
-            let pane = try #require(scene.composition.window?.pane)
-            try await scene.settle("the call capsule over Alice's conversation") { pane.callCapsule != nil }
+            let shell = try #require(scene.composition.window?.shell)
+            try await scene.settle("the docked call bar at the window's foot") { shell.dockBar is CallCapsuleView }
             var placed: [CGRect] = []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 let mirror = try Self.mirror(in: window, session: session, ringing: ben)
                 defer { mirror.restore() }
-                placed = [pane.callCapsule.map { $0.convert($0.bounds, to: nil) } ?? .zero, mirror.frame]
+                placed = [shell.dockBar.map { $0.convert($0.bounds, to: nil) } ?? .zero, mirror.frame]
                 let key = try RenderKey(surface: "s25", state: "row23-alice-call", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s25-row23", context: .other, into: folder)
+            for output in outputs.suffix(2) {
+                let light = output.sidecar.render.appearance == .light
+                try CallReplica.sideBySide(
+                    output,
+                    reference: light ? "huddles/038-docked-bar-main-window-joined-header-active-light.png" : "huddles/032-mini-window-floating-with-docked-bar-dark.png")
+            }
             return (outputs, placed)
         }
 
@@ -69,6 +77,7 @@ struct CallCorpusRenders {
             #expect(regions.isSuperset(of: [.callCapsule, .ringMirror, .card, .listPane]), "\(output.sidecar.render) draws \(regions)")
         }
         #expect(placed.count == 2)
+        #expect(placed.first?.minX == 0 && placed.first?.width == CGFloat(DesignSize.standard.width) && placed.first?.height == 56)
         #expect(placed.last?.minX == 80)
     }
 

@@ -24,14 +24,16 @@ struct SecuritySettingsRenders {
     /// Mac with a server backup (the verdict such a Mac gets, `backupUntrusted`) with and without a device to verify it,
     /// an untrusted backup on a verified Mac, a backup in progress, backup turned off on another device, an identity reset
     /// elsewhere with no device left to verify, and a guest; light and dark, with the unverified card also in Increase
-    /// Contrast. Every render draws the card's rows, the unverified card reads its line and its fix, and an unverified
-    /// Mac's backup line offers no Reset Key Backup….
+    /// Contrast. Every render draws the card's rows; the unverified card reads that recovery waits for this Mac, with no
+    /// Set Up Recovery… (only a verified Mac holds the keys it writes with), which a verified Mac without recovery offers;
+    /// and an unverified Mac's backup line offers no Reset Key Backup….
     @Test func encryptionCardRendersEachState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let states: [(String, SecurityEncryptionContent, SecuritySlot?)] = [
             ("encryption-unverified", Self.content(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp), nil),
             ("encryption-verified", Self.content(.verified, .consistent, .enabled, .upToDate), nil),
+            ("encryption-verified-no-recovery", Self.content(.verified, .noSecretStorage, .unset, .notBackingUp), nil),
             ("encryption-unverified-every-way", Self.content(.thisDeviceUnverified(try Self.everyWay()), .backupUntrusted, .enabled, .notBackingUp), nil),
             ("encryption-unverified-recovery-only", Self.content(.thisDeviceUnverified(Self.options), .backupUntrusted, .unset, .notBackingUp), nil),
             ("encryption-unverified-no-way", Self.content(.thisDeviceUnverified(Self.noWay), .noSecretStorage, .unset, .notBackingUp), nil),
@@ -68,6 +70,7 @@ struct SecuritySettingsRenders {
         let light = { (state: String) in outputs[(states.firstIndex { $0.0 == state } ?? 0) * RenderSet.a.appearances.count].png }
         let everyWay = try await RenderedWords.lines(in: light("encryption-unverified-every-way"))
         let offElsewhere = try await RenderedWords.lines(in: light("encryption-backup-off-elsewhere"))
+        let verifiedNoRecovery = try await RenderedWords.lines(in: light("encryption-verified-no-recovery"))
 
         // Assert
         #expect(outputs.count == states.count * 2 + 2)
@@ -78,8 +81,10 @@ struct SecuritySettingsRenders {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
         #expect(RenderedWords.contains(SecurityRowCopy.thisMacUnverified, in: words), "\(words)")
-        #expect(RenderedWords.contains(SecurityRowCopy.recoveryMissing, in: words), "\(words)")
-        #expect(RenderedWords.contains("Set Up Recovery", in: words), "\(words)")
+        #expect(RenderedWords.contains(SecurityRowCopy.recoveryAwaitsThisMac, in: words), "\(words)")
+        #expect(!RenderedWords.contains("Set Up Recovery", in: words), "an unverified Mac offers a recovery it cannot write: \(words)")
+        #expect(RenderedWords.contains(SecurityRowCopy.recoveryMissing, in: verifiedNoRecovery), "\(verifiedNoRecovery)")
+        #expect(RenderedWords.contains("Set Up Recovery", in: verifiedNoRecovery), "\(verifiedNoRecovery)")
     }
 
     /// Every key storage verdict's line, fix and link (3.14.12), one Recovery row each in one card, light and dark.

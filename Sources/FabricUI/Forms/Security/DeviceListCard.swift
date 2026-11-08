@@ -161,7 +161,7 @@ package struct DeviceListCard: View {
             card
             buttons
             if offersSignInCode {
-                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.controlSize(.large).accessibilityLabel(DeviceListCopy.getSignInCode).padding(.top, 4)
+                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.getSignInCode).padding(.top, 4)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
@@ -176,7 +176,7 @@ package struct DeviceListCard: View {
                 separator
                 skeleton
             case .failed:
-                PrefsText(DeviceListCopy.readFailed, role: .prefsDescription, colour: .fixed(.metaText)).frame(maxWidth: .infinity, minHeight: 64)
+                PrefsText(DeviceListCopy.readFailed, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).frame(maxWidth: .infinity, minHeight: 64)
             case .listed(let rows):
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     rowView(row)
@@ -297,9 +297,9 @@ package struct DeviceListCard: View {
     /// The detail's size.
     package static let detailSize: CGFloat = 13
 
-    /// The selection's fill: the system's selected-content fill in a key window, the unemphasised fill otherwise.
+    /// The selection's fill: Slack's `prefsNavSelected` blue in a key window, the unemphasised fill otherwise.
     private var selectionFill: Color {
-        Self.system(isEmphasised ? .selectedContentBackground : .unemphasizedSelectedContentBackground)
+        isEmphasised ? Color(nsColor: FabricColor.color(.fixed(.prefsNavSelected), contrast: contrast)) : Self.system(.unemphasizedSelectedContentBackground)
     }
 
     /// A system colour of 2.6.
@@ -332,15 +332,15 @@ package struct DeviceListCard: View {
     @ViewBuilder private var buttons: some View {
         switch state {
         case .failed:
-            Button(DeviceListCopy.tryAgain) { perform(.retry) }.controlSize(.large).accessibilityLabel(DeviceListCopy.tryAgain)
+            Button(DeviceListCopy.tryAgain) { perform(.retry) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.tryAgain)
         case .loading:
             EmptyView()
         case .listed(let rows):
             if let selected = rows.first(where: { $0.id == selection }) {
                 HStack(spacing: 8) {
-                    Button(DeviceListCopy.rename) { perform(.rename(selected.id)) }.controlSize(.large).accessibilityLabel(DeviceListCopy.rename)
+                    Button(DeviceListCopy.rename) { perform(.rename(selected.id)) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.rename)
                     if offersSignOut, !selected.isCurrent {
-                        Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.controlSize(.large).accessibilityLabel(DeviceListCopy.signOut)
+                        Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.signOut)
                     }
                 }
             }

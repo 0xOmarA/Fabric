@@ -31,7 +31,9 @@ nonisolated package enum SetupResetPages {
         }
     }
 
-    /// Step 1: the field the probe's media allow, with the region pop-up while it reads as a number.
+    /// Step 1: the field the probe's media allow, with the region pop-up while it reads as a number. Continue stays
+    /// pressable over the empty field, as Slack's sign-in button does; pressed there it asks for the address or number
+    /// (`SetupContext.unfilled`).
     private static func contactPage(media: ResetMedia, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext) -> SetupPage {
         let field: SetupField
         let body: String
@@ -57,14 +59,14 @@ nonisolated package enum SetupResetPages {
         }
         if busy {
             parts.append(.notice(.status(SetupCopy.sending)))
+        } else if context.unfilled == .resetContact {
+            parts.append(.notice(.refusal(media == .phone || (media == .emailAndPhone && readsAsNumber) ? SetupCopy.enterPhone : SetupCopy.enterEmail)))
         } else if let notice = contactNotice(notice, media: media, server: server, readsAsNumber: readsAsNumber) {
             parts.append(.notice(notice))
         }
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.resetTitle, body: .text(SetupCopy.runs(body, emphasising: server.name)), parts: parts,
-            footer: SetupPages.footer(
-                busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .requestReset, isEnabled: !busy && context.holdsText(.resetContact))),
-            isBusy: busy)
+            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .requestReset, isEnabled: !busy)), isBusy: busy)
     }
 
     /// Step 1's notice: what was typed is refused in `inputError`; what the server said is weather. A session that
@@ -128,10 +130,9 @@ nonisolated package enum SetupResetPages {
         } else if let notice, let sentence = codeNotice(notice, server: server) {
             parts.append(.notice(.weather(sentence, [])))
         }
-        let ready = !busy && (!typesCode || context.holdsText(.code))
         return SetupPage(
             header: .serverTile(server), title: title, body: .text(SetupCopy.runs(body, emphasising: address)), parts: parts,
-            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitResetCode, isEnabled: ready)), isBusy: busy)
+            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitResetCode, isEnabled: !busy)), isBusy: busy)
     }
 
     /// A step 2 notice the server gave about a well-formed code or session, as a weather sentence; none for the
@@ -150,12 +151,14 @@ nonisolated package enum SetupResetPages {
     }
 
     /// Step 3: the new password pair with its help line, and "Sign out of your other devices", on by default. Continue
-    /// before the link was opened leaves the page with "Open the link in the email first." under it, a weather line.
+    /// stays pressable; over an empty new password the reset refuses it under that field. Continue before the link was
+    /// opened leaves the page with "Open the link in the email first." under it, a weather line.
     private static func passwordPage(
         _ session: PasswordResetSession, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext, mismatch: Bool
     ) -> SetupPage {
         var parts: [SetupPart] = [.field(SetupField(.newPassword, placeholder: SetupCopy.newPasswordPlaceholder, kind: .secure))]
         switch notice {
+        case .passwordEmpty?: parts.append(.notice(.refusal(SetupCopy.enterNewPassword)))
         case .passwordWeak(let shortfall)?: parts.append(.notice(.refusal(SetupCopy.unmet(shortfall))))
         case .weakPassword?: parts.append(.notice(.refusal(SetupCopy.weakPassword(server.name))))
         default: parts.append(.line(SetupLine(SetupCopy.passwordHelp, alignment: .leading)))
@@ -176,13 +179,9 @@ nonisolated package enum SetupResetPages {
                 case .phone: SetupCopy.openTextLinkFirst
                 }
             parts.append(.notice(.weather(sentence, [])))
-        } else if notice == .passwordEmpty {
-            parts.append(.notice(.refusal(SetupCopy.enterNewPassword)))
         }
-        let filled = context.holdsText(.newPassword) && context.holdsText(.verifyPassword)
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.newPasswordTitle, parts: parts,
-            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .resetPassword, isEnabled: !busy && filled)),
-            isBusy: busy)
+            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .resetPassword, isEnabled: !busy)), isBusy: busy)
     }
 }

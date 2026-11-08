@@ -13,6 +13,12 @@ package protocol WindowPrompting: AnyObject {
     /// Asks `question` on `window` and calls `answer` once with the user's choice.
     @discardableResult
     func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` with `option`'s checkbox on `window` and calls `answer` once with the user's choice and whether
+    /// the box was checked.
+    @discardableResult
+    func confirm(
+        _ question: Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
+    ) -> ShownPrompt
     /// Offers the reactions of `choices` on `window` and calls `answer` once with the one chosen.
     @discardableResult
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt
@@ -78,6 +84,34 @@ package final class ShownPrompt {
     }
 }
 
+extension WindowPrompting {
+    /// Asks `question` without the checkbox, answering the option's default (askers that draw no accessory).
+    @discardableResult
+    package func confirm(
+        _ question: Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
+    ) -> ShownPrompt {
+        confirm(question, on: window) { answer($0, option.isOn) }
+    }
+}
+
+/// A checkbox a question offers with its buttons (the alert's accessory): Remove Guest Account…'s "Leave
+/// conversations", with its line under it.
+nonisolated package struct ConfirmationOption: Sendable, Equatable {
+    /// The checkbox's title.
+    package let title: String
+    /// The line under it.
+    package let line: String
+    /// Whether it starts checked.
+    package let isOn: Bool
+
+    /// An option from its parts.
+    package init(title: String, line: String, isOn: Bool) {
+        self.title = title
+        self.line = line
+        self.isOn = isOn
+    }
+}
+
 /// A question that confirms or cancels one command.
 nonisolated package struct Confirmation: Sendable, Equatable {
     /// The question.
@@ -86,12 +120,16 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let detail: String
     /// The title of the confirming button.
     package let confirmTitle: String
+    /// Whether confirming destroys something that cannot be brought back (signing out deletes the account's message
+    /// keys): the confirming button is marked destructive and Return does not press it (HIG Alerts).
+    package let destructive: Bool
 
     /// A question from its texts.
-    package init(message: String, detail: String, confirmTitle: String) {
+    package init(message: String, detail: String, confirmTitle: String, destructive: Bool = false) {
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
+        self.destructive = destructive
     }
 }
 
@@ -124,11 +162,7 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        let alert = NSAlert()
-        alert.messageText = question.message
-        alert.informativeText = question.detail
-        alert.addButton(withTitle: question.confirmTitle)
-        alert.addButton(withTitle: AppCopy.cancel)
+        let alert = Self.alert(asking: question)
         let shown = Self.shown(alert, on: window)
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
@@ -137,6 +171,53 @@ package final class SheetPrompts: WindowPrompting {
             }
         }
         return shown
+    }
+
+    /// A yes-or-no sheet with `option`'s checkbox and its line as the alert's accessory.
+    @discardableResult
+    package func confirm(
+        _ question: Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
+    ) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled, option.isOn)
+            return .gone
+        }
+        let alert = Self.alert(asking: question)
+        let box = NSButton(checkboxWithTitle: option.title, target: nil, action: nil)
+        box.state = option.isOn ? .on : .off
+        let line = NSTextField(wrappingLabelWithString: option.line)
+        line.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        line.textColor = FabricColor.color(.metaText)
+        let accessory = NSStackView(views: [box, line])
+        accessory.orientation = .vertical
+        accessory.alignment = .leading
+        accessory.spacing = 4
+        accessory.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        accessory.frame = NSRect(x: 0, y: 0, width: 260, height: accessory.fittingSize.height)
+        alert.accessoryView = accessory
+        let shown = Self.shown(alert, on: window)
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                shown.answered()
+                answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled, box.state == .on)
+            }
+        }
+        return shown
+    }
+
+    /// The alert that asks `question`: the confirming button first, then Cancel. A destructive question's confirming
+    /// button is marked destructive and gives up Return, so only a deliberate click confirms it; Cancel keeps Escape.
+    package static func alert(asking question: Confirmation) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        let confirm = alert.addButton(withTitle: question.confirmTitle)
+        alert.addButton(withTitle: AppCopy.cancel)
+        if question.destructive {
+            confirm.hasDestructiveAction = true
+            confirm.keyEquivalent = ""
+        }
+        return alert
     }
 
     /// The prompt of `alert` on `window`: dismissing it ends the sheet as Cancel does.

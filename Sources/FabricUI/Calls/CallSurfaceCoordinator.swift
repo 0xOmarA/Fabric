@@ -32,14 +32,19 @@ package struct CallSurfaceDependencies {
     /// name, Accept and Call Back never change under the user's pointer as the store is read: the app's coordinator
     /// does; one over facts alone draws at once.
     package let waitsForRoomFacts: Bool
+    /// Where the call window's alert shows: a sheet on screen, recorded while the display is held.
+    package let alerts: any CallAlertPresenting
+    /// Where the call window's failure texts are announced.
+    package let poster: any AccessibilityPosting
 
     /// Dependencies from their parts.
     package init(
         actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu, menus: any MenuPresenting,
         labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay, ringAnchor: @escaping () -> RingMirrorAnchor = { .screen },
         showConversation: @escaping (RoomId) -> Void = { _ in }, time: TimeSource? = nil, windowFrames: any CallWindowFrames = MemoryCallWindowFrames(),
-        waitsForRoomFacts: Bool = false
+        waitsForRoomFacts: Bool = false, alerts: (any CallAlertPresenting)? = nil, poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
+        self.poster = poster
         self.actions = actions
         self.surfaces = surfaces
         self.deviceMenu = deviceMenu
@@ -52,6 +57,14 @@ package struct CallSurfaceDependencies {
         self.time = time
         self.windowFrames = windowFrames
         self.waitsForRoomFacts = waitsForRoomFacts
+        self.alerts =
+            alerts
+            ?? {
+                switch display {
+                case .onScreen: SheetCallAlerts()
+                case .held: RecordedCallAlerts()
+                }
+            }()
     }
 }
 
@@ -90,6 +103,11 @@ nonisolated package enum SurfaceDisplay: Sendable, Equatable {
 package final class CallSurfaceCoordinator {
     /// What the surfaces are built from.
     private let dependencies: CallSurfaceDependencies
+
+    /// Where the call windows' alert shows.
+    package var alerts: any CallAlertPresenting {
+        dependencies.alerts
+    }
     /// The latest facts of each room's session.
     private var facts: [RoomId: CallFacts] = [:]
     /// The rooms of ended calls whose window the user has not closed.
@@ -282,6 +300,12 @@ package final class CallSurfaceCoordinator {
         reconcile()
     }
 
+    /// Whether the call in `room` has negotiated video in either direction (the large window's call), so the header's
+    /// in-call button draws `video.fill` (3.25.1); nil without a call there.
+    package func hasVideo(in room: RoomId) -> Bool? {
+        facts[room].map { CallWindowContent.layout(of: $0) == .video }
+    }
+
     /// What the in-call item reads now (3.25.2): the account's call that rings for the peer, connects, is live or held,
     /// else one that rings for the user where the room lets the user answer; `nil` with neither.
     package var inCallItem: InCallItemContent? {
@@ -443,7 +467,8 @@ package final class CallSurfaceCoordinator {
         }
         let controller = CallViewController(
             content: content, actions: dependencies.actions, surfaces: dependencies.surfaces, deviceMenu: dependencies.deviceMenu,
-            menus: dependencies.menus, labels: labels, showConversation: { [weak self] room in self?.showConversation(room) })
+            menus: dependencies.menus, labels: labels, alerts: dependencies.alerts, poster: dependencies.poster, time: dependencies.time,
+            showConversation: { [weak self] room in self?.showConversation(room) })
         let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() })
         let window = CallWindowController(room: room, callViewController: controller, placement: placement) { [weak self] closedRoom in
             self?.windowClosed(closedRoom)
@@ -476,6 +501,17 @@ package final class CallSurfaceCoordinator {
         rings[room] = panel
         panel.place(ringAnchor(), display: dependencies.display)
         panel.present(dependencies.display)
+    }
+
+    /// Places every open ring mirror again (3.25.3): where `ringAnchor` says now, or at `anchor`. The main window calls it
+    /// when it is minimised, brought back, closed or moved to another Space, and when its footer lines come or go, so a
+    /// mirror never leaves with a hidden window and always sits 8 pt above the lines.
+    package func placeRings(at anchor: RingMirrorAnchor? = nil) {
+        let anchor = anchor ?? ringAnchor()
+        for panel in rings.values {
+            panel.place(anchor, display: dependencies.display)
+            panel.present(dependencies.display)
+        }
     }
 
     /// Takes a window away when the plan no longer has it; its close is not the user's.

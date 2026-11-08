@@ -209,14 +209,14 @@ struct PrefsErrorLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(nsImage: FabricSymbol.image(PrefsFieldRow.errorSymbol) ?? NSImage()).renderingMode(.template)
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
-            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
 
     /// Try Again, when the failure can be retried.
     @ViewBuilder private var button: some View {
         if let retry {
-            Button(AccountFormCopy.tryAgain, action: retry).controlSize(.large).accessibilityLabel(AccountFormCopy.tryAgain)
+            Button(AccountFormCopy.tryAgain, action: retry).buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.tryAgain)
         }
     }
 }

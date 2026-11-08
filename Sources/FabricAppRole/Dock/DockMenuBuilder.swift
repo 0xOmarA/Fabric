@@ -52,9 +52,7 @@ package enum DockMenuBuilder {
                 }
                 account.subtitle = choice.user.rawValue
                 account.isEnabled = choice.enabled
-                account.image = MonogramRenderer.image(
-                    MonogramInitials.person(name: choice.name, userID: choice.user.rawValue, side: avatarSide, locale: locale),
-                    hue: MonogramPalette.hue(for: choice.user.rawValue), side: avatarSide)
+                account.image = DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: choice.user.rawValue), side: avatarSide)
                 submenu.addItem(account)
             }
             item.submenu = submenu

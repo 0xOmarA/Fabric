@@ -31,10 +31,11 @@ enum TypingOutbox {
 /// The coalescing point of presence commands and `sync.presence`, and the choice the app's `/sync` requests send as
 /// `set_presence` (DC 6.3 step 2): without a row the user never chose, and the app is `online`.
 package enum PresenceOutbox {
-    /// Makes `presence` with `status` the desired choice, one revision newer than the last; `.unchanged` keeps the
-    /// status message the user last set or cleared, so the next request sends it again.
-    static func desire(_ presence: OwnPresence, status: PresenceStatusChoice, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PresenceOutboxDesire.overwrite, Parameters(presence, status.sent), effect: .bookkeeping)
+    /// Makes `presence` with `status` the desired choice, one revision newer than the last; a nil `presence` keeps the
+    /// presence the row holds (`online` when there is none), and `.unchanged` keeps the status message the user last
+    /// set or cleared, so the next request sends it again.
+    static func desire(_ presence: OwnPresence?, status: PresenceStatusChoice, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(PresenceOutboxDesire.overwrite, Parameters(presence, status.sent, OwnPresence.online), effect: .bookkeeping)
     }
 
     /// The desired choice with its revision and the acknowledged revision, when the user ever chose.
@@ -45,6 +46,12 @@ package enum PresenceOutbox {
     /// The presence the user chose, read in a snapshot; `online` until the user chooses.
     package static func chosen(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnPresence {
         try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.row.desired ?? .online
+    }
+
+    /// The revision of the user's choice, read in a snapshot: it grows by one with every imported presence command, and
+    /// is 0 until the first.
+    package static func revision(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OutboxRevision {
+        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.row.revision ?? OutboxRevision(0)
     }
 
     /// The status message the user last set through Fabric, read in a snapshot; empty when none is set.
@@ -167,18 +174,20 @@ enum TypingOutboxQuery: StoreQuery {
 
 /// Overwrites the desired presence choice.
 enum PresenceOutboxDesire: StoreStatement {
-    /// Insert, or overwrite the choice one revision later; a choice that leaves the status message keeps the stored one.
+    /// Insert, or overwrite the choice one revision later; a choice without a presence keeps the stored one, and one
+    /// that leaves the status message keeps the stored message.
     case overwrite
 
-    /// The choice and the `status_msg` it sends, absent when it leaves the message.
-    typealias Bindings = Parameters<OwnPresence, String?>
+    /// The choice, absent when it keeps the presence; the `status_msg` it sends, absent when it leaves the message; and
+    /// the presence a first row takes when the choice keeps the presence (`online`, the user never chose).
+    typealias Bindings = Parameters<OwnPresence?, String?, OwnPresence>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO presence_outbox (id, desired, revision, sent_revision, status) VALUES (1, ?1, 1, NULL, ?2)
+        INSERT INTO presence_outbox (id, desired, revision, sent_revision, status) VALUES (1, COALESCE(?1, ?3), 1, NULL, ?2)
         ON CONFLICT (id) DO UPDATE SET
-          desired = excluded.desired, status = COALESCE(excluded.status, presence_outbox.status),
+          desired = COALESCE(?1, presence_outbox.desired), status = COALESCE(excluded.status, presence_outbox.status),
           revision = presence_outbox.revision + 1
         """
     }

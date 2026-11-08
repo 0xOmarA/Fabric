@@ -2,6 +2,7 @@ package import AppKit
 package import FabricTextLayout
 package import FabricCore
 package import FabricRichText
+internal import FabricPresentation
 
 /// Draws one message's prepared Core Text lines and lets the user select, copy and follow what they show (ES 1.8.5,
 /// 1.7.8): text selection within the message, copy as plain text and RTF, Look Up, Services, link and pill clicks,
@@ -84,6 +85,28 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// The prepared text shown, if any.
     package var text: PreparedText? {
         prepared
+    }
+
+    /// The words a search result marks in this message (3.6.5): drawn on `searchMatchFill` behind the text while the
+    /// result is the one chosen.
+    package var matches: [String] = [] {
+        didSet {
+            if matches != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// The ranges of the shown text `matches` marks, on grapheme boundaries.
+    package var matchedRanges: [FabricTextLayout.TextRange] {
+        guard let prepared, !matches.isEmpty else {
+            return []
+        }
+        let string = prepared.attributedString.string
+        return SearchSuggestionRules.matchedRanges(in: string, query: matches.joined(separator: " ")).map { range in
+            let utf16 = NSRange(range, in: string)
+            return prepared.snapped(utf16.location..<(utf16.location + utf16.length))
+        }
     }
 
     /// The selected range, if any.
@@ -185,6 +208,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             NSColor.selectedTextBackgroundColor.setFill()
             for rect in prepared.selectionRects(for: range) {
                 rect.cgRect.fill()
+            }
+        }
+        let marked = matchedRanges
+        if !marked.isEmpty {
+            FabricColor.color(.searchMatchFill).setFill()
+            for range in marked {
+                for rect in prepared.selectionRects(for: range) {
+                    NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
+                }
             }
         }
         for decoration in prepared.decorations where TextDecorationStyle.isBehindText(decoration.kind) {

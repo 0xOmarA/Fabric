@@ -45,7 +45,7 @@ enum TokenComparison {
         var mismatches: [String] = []
         let style = role.style
         let first = cell.components(separatedBy: ";")[0]
-        guard let match = first.firstMatch(of: /(\d+(?:\.\d+)?)\s+(regular|medium|semibold|bold|heavy)/), let size = Double(match.output.1) else {
+        guard let match = first.firstMatch(of: /(\d+(?:\.\d+)?)\s+(regular|medium|semibold|bold|heavy|black)/), let size = Double(match.output.1) else {
             return ["\(role.rawValue): no size and weight in \(cell)"]
         }
         if Double(style.pointSize) != size || style.weight.rawValue != String(match.output.2) {

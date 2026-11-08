@@ -53,10 +53,11 @@ struct GlyphMap {
         return low
     }
 
-    /// The line-box rectangles that `range` covers, top to bottom and left to right within a line.
+    /// The rectangles of the glyphs' line box (ascent to descent, without the line's padding) that `range` covers, top
+    /// to bottom and left to right within a line, so pills, spoilers and code backgrounds hug the text.
     func rects(covering range: TextRange) -> [LayoutRect] {
         pieces(covering: range).map { piece in
-            LayoutRect(x: piece.x, y: piece.line.top, width: piece.width, height: piece.line.metrics.height)
+            LayoutRect(x: piece.x, y: piece.line.glyphTop, width: piece.width, height: piece.line.metrics.height)
         }
     }
 
@@ -67,8 +68,10 @@ struct GlyphMap {
         }
         let wanted = range.utf16Range
         return lines[Self.lineIndices(overlapping: wanted, in: ranges)].flatMap { glyphs in
+            // A glyph Lato's kerning gives a negative advance (a mark or a zero-width character before a kerned pair)
+            // spans from its pen position back by the advance, never a negative width.
             let intervals = glyphs.extents.filter { wanted.contains($0.stringIndex) }
-                .map { HorizontalInterval(start: $0.x, end: $0.x + $0.advance) }
+                .map { HorizontalInterval(start: min($0.x, $0.x + $0.advance), end: max($0.x, $0.x + $0.advance)) }
             return HorizontalInterval.merged(intervals).map { interval in
                 LinePiece(line: glyphs.line, x: glyphs.line.origin.x + interval.start, width: interval.end - interval.start)
             }

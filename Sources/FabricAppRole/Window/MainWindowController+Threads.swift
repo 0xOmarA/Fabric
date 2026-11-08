@@ -221,10 +221,15 @@ extension MainWindowController {
     }
 
     /// Lets go of the thread before the right card shows something else: its header leaves the slot and its timeline and
-    /// composer their thread.
+    /// composer their thread, the composer's draft saved at once, so the thread opened again shows what was typed.
     func releaseThreadForOtherContent() {
         guard case .thread = inspector.content else {
             return
+        }
+        if let composer = threadCard.composer {
+            tasks.spawn {
+                await composer.saveDraftNow()
+            }
         }
         sideCard.slots.clear(.header)
         threadCard.clear()

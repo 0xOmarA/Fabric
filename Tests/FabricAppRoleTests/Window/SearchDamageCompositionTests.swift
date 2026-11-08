@@ -84,8 +84,7 @@ struct SearchDamageCompositionTests {
         }
         await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
-        await open.scene.settled { open.window.perform(.searchAllRooms) }
-        let pane = try #require(open.window.inspector.shown as? SearchPaneController)
+        let pane = try #require(open.window.search)
         let probe = SearchProbe.messages(open.scene, open.account.key, open.rooms[0])
         let before = try await probe.health()
         let commits = owner.feed.subscribeToEveryCommit()

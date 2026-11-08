@@ -106,8 +106,9 @@ struct SecuritySettingsRowsTests {
         #expect(resetNoVerifier.fix == nil)
         #expect(resetVerifier.fix == .verifyThisMac)
         #expect(resetUnverified.fix == nil)
-        #expect(consistentUnverified.fix == .changeRecoveryKey && consistentUnverified.link == nil)
-        #expect(consistentVerified.link == .enterRecoveryKey)
+        #expect(consistentUnverified.sentence == "Recovery is set up.")
+        #expect(consistentUnverified.fix == nil && consistentUnverified.link == nil)
+        #expect(consistentVerified.fix == .changeRecoveryKey && consistentVerified.link == .enterRecoveryKey)
         for (identity, verifiers) in identities {
             for verdict in verdicts {
                 let thisMac = ThisMacRowContent(identity)
@@ -121,6 +122,58 @@ struct SecuritySettingsRowsTests {
                     #expect(!titles.contains("Verify This Mac…"), "\(identity), \(verdict)")
                 }
             }
+        }
+    }
+
+    /// `recoveryFixesNeedAVerifiedMac`: Set Up Recovery…, Change Recovery Key… and Finish Setting Up… write secret storage
+    /// with this Mac's cross-signing keys, which a Mac holds only once verified, so beside any other This Mac row none of
+    /// them shows (it could only end in "This device does not hold the keys this needs"): a Mac without recovery reads
+    /// that recovery waits for it, the others keep their sentence with no button, and while this Mac is read they wait.
+    /// Beside a verified Mac each keeps its fix; Update Recovery… and Remove Other Copies…, which need no held identity,
+    /// show beside every Mac.
+    @Test func recoveryFixesNeedAVerifiedMac() throws {
+        // Arrange
+        let phone = try DeviceId("PHONE")
+        let change = IdentityChange(
+            previous: try Ed25519PublicKey(validating: [0x58] + Array(repeating: 0x66, count: 31)),
+            current: try Ed25519PublicKey(validating: [
+                0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23,
+                0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+            ]), previousStanding: .pinned)
+        let key = try SecretStorageKeyId("k1")
+        let notVerified: [OwnIdentityState] = [
+            .noIdentity, .identityChanged(change), .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)),
+            .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .notConfigured)),
+        ]
+        let writing: [(CryptoConfigurationVerdict, String)] = [
+            (.noSecretStorage, "Recovery can be set up once this Mac is verified."), (.consistent, "Recovery is set up."),
+            (.backupDisabledByPreference, "Recovery is set up."),
+            (.crossSigningMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet."),
+            (.backupKeyMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet."),
+        ]
+        let other: [(CryptoConfigurationVerdict, KeyStorageFix)] = [
+            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, key), .updateRecovery),
+            (.secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]), .removeOtherCopies),
+        ]
+
+        // Act
+        let unverifiedLines = notVerified.map { identity in writing.map { KeyStorageLine($0.0, beside: identity, verifiers: [phone]) } }
+        let verifiedLines = writing.map { KeyStorageLine($0.0, beside: .verified, verifiers: []) }
+        let loadingLines = writing.map { KeyStorageLine($0.0, beside: .loading, verifiers: []) }
+        let otherLines = notVerified.map { identity in other.map { KeyStorageLine($0.0, beside: identity, verifiers: [phone]) } }
+
+        // Assert
+        for (identity, lines) in zip(notVerified, unverifiedLines) {
+            for (line, (verdict, sentence)) in zip(lines, writing) {
+                #expect(line.sentence == sentence, "\(identity), \(verdict)")
+                #expect(line.fix == nil, "\(identity), \(verdict): \(String(describing: line.fix))")
+                #expect(!line.isLoading, "\(identity), \(verdict)")
+            }
+        }
+        #expect(verifiedLines.map(\.fix) == [.setUpRecovery, .changeRecoveryKey, .changeRecoveryKey, .finishSettingUp, .finishSettingUp])
+        #expect(loadingLines.allSatisfy { $0.isLoading && $0.fix == nil })
+        for (identity, lines) in zip(notVerified, otherLines) {
+            #expect(lines.map(\.fix) == other.map(\.1), "\(identity)")
         }
     }
 

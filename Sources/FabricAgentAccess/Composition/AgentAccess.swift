@@ -119,7 +119,8 @@ package enum AgentAccess {
         let records = AccessRecords(
             unapproved: UnapprovedCalls(
                 time: time,
-                sink: NoticedRequests(requests: requests, notices: parts.notices, time: time) { [registry = parts.accessRegistry] in
+                sink: NoticedRequests(requests: requests, notices: parts.notices, time: time, recorded: { await signal.changed() }) {
+                    [registry = parts.accessRegistry] in
                     (try? await registry.accessPreference()) == .on
                 }),
             activity: AgentStoreActivity(store: parts.agentStore, sealing: keys, clock: clocks, signal: signal))

@@ -144,8 +144,12 @@ nonisolated package struct AppProcess: Sendable {
     /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order; a registry that
     /// cannot be read throws, so no one takes it as "no account is signed in".
     package func signedInAccounts() async throws(RegistryFailure) -> [RegisteredAccount] {
-        let rows = try await registry.accounts()
-        return rows.filter { row in
+        Self.signedIn(try await registry.accounts())
+    }
+
+    /// The accounts of `rows` (the registry's) the window can show: `active` or `softLoggedOut`, in their order.
+    package static func signedIn(_ rows: [RegisteredAccount]) -> [RegisteredAccount] {
+        rows.filter { row in
             switch row.stage {
             case .active, .softLoggedOut: true
             case .creating, .retired, .loggingOut, .unknown: false

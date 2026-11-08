@@ -114,7 +114,7 @@ struct SecurityInputSheetView: View {
             if case .reencryptUnderDefault = offer {
                 SecureField(SecurityCopy.olderRecoveryKeyField, text: $older)
                     .accessibilityLabel(SecurityCopy.olderRecoveryKeyField)
-                PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.metaText))
+                PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
         }
     }

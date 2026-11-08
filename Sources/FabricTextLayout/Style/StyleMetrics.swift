@@ -12,6 +12,10 @@ struct StyleMetrics {
     /// Body text size.
     var base: Double { sheet.textSize.points }
 
+    /// The least height of a line of text: Slack's 22 pt line for its 15 pt body, the same proportion at every text
+    /// size, rounded to the nearest half point. Code keeps Monaco's own line height.
+    var lineHeight: Double { (base * 22 / 15 * 2).rounded() / 2 }
+
     /// The size of a heading: larger for higher levels, `h5` at body size and `h6` slightly smaller.
     func headingSize(_ level: HeadingLevel) -> Double {
         let scale: Double =

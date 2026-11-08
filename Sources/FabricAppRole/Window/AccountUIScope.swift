@@ -9,11 +9,12 @@ package import FabricUI
 /// viewers, the call window and ring mirror), and the work in flight that ends in any of them (a store read, a server
 /// request).
 ///
-/// Each account session has one scope (`AccountSession.ui`), and nothing of the account reaches the screen except
+/// Each account has one live scope in the window (`AccountScopes`), which its session takes as `AccountSession.ui` and
+/// which Settings reaches for an account whose session is not open; nothing of the account reaches the screen except
 /// through it: the window's presenters show through its methods, which register what they show, and lint L40 refuses
 /// AppKit's presentation calls anywhere else in the app role and FabricUI unless `scripts/allow/L40.txt` names the
-/// function and why it shows nothing of an account (the main window, Help, Export Logs, the quit alert) or which
-/// registered container owns it.
+/// function and why it shows nothing of an account (the main window, Help, Export Logs) or which registered container
+/// owns it (SwiftUI's sheets and alerts included).
 ///
 /// When the account leaves (signed out or removed), `tearDown()` closes or dismisses everything registered, newest first,
 /// and cancels the work in flight. The scope is dead from then on: a presentation that comes later (a read that ends
@@ -153,7 +154,9 @@ package final class AccountUIScope {
     }
 
     /// Begins `sheet` on `parent` for the account (its details sheet), laid out off screen, and registers it: at the
-    /// departure the sheets on it end, then it ends, and `ended` runs. Nil once the account left.
+    /// departure the sheets on it end, then it ends, and `ended` runs, also while it is still queued behind another sheet
+    /// of `parent` (an alert that was up when it began), so it never shows after the account left. Nil once the account
+    /// left.
     @discardableResult
     package func attach(
         _ sheet: NSWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
@@ -168,8 +171,8 @@ package final class AccountUIScope {
                 for child in sheet.childWindows ?? [] {
                     child.close()
                 }
-                if let parent, parent.attachedSheet === sheet {
-                    parent.endSheet(sheet)
+                if let parent {
+                    Self.end(sheet, on: parent)
                 }
             }
             ended()
@@ -182,6 +185,28 @@ package final class AccountUIScope {
         return entry
     }
 
+    /// Shows `popover` at `rect` of `view` for the account (a person's profile card) and registers it: at the departure
+    /// it closes and `closed` runs. Off screen it is registered and not shown. Nil once the account left: nothing shows.
+    @discardableResult
+    package func show(
+        _ popover: NSPopover, relativeTo rect: CGRect, of view: NSView?, edge: NSRectEdge, as kind: AccountPresentationKind,
+        closed: @escaping @MainActor () -> Void = {}
+    ) -> AccountPresentation? {
+        guard isLive else {
+            refuse(kind)
+            return nil
+        }
+        let entry = register(kind) { [weak popover] in
+            popover?.close()
+            closed()
+        }
+        guard case .onScreen = presentation, let view else {
+            return entry
+        }
+        popover.show(relativeTo: rect, of: view, preferredEdge: edge)
+        return entry
+    }
+
     // MARK: Questions and messages
 
     /// Asks `question` on `window` for the account; `answer` hears the user's choice while the account is signed in. At
@@ -190,6 +215,18 @@ package final class AccountUIScope {
         ask(.question) { [prompts] answered in
             prompts.confirm(question, on: window) { choice in
                 answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks `question` with `option`'s checkbox on `window` for the account (Remove Guest Account…'s "Leave
+    /// conversations"); as `confirm`, with whether the box was checked.
+    package func confirm(
+        _ question: Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
+    ) {
+        ask(.question) { [prompts] answered in
+            prompts.confirm(question, option: option, on: window) { choice, checked in
+                answered { answer(choice, checked) }
             }
         }
     }
@@ -302,6 +339,16 @@ package final class AccountUIScope {
         window.close()
     }
 
+    /// Ends `sheet` on `parent` as Cancel would, whether it is attached or still queued behind another of `parent`'s
+    /// sheets (AppKit queues a sheet begun while one shows, and attaches it once that one ends); a sheet `parent` does
+    /// not hold is left alone.
+    package static func end(_ sheet: NSWindow, on parent: NSWindow) {
+        guard parent.attachedSheet === sheet || parent.sheets.contains(where: { $0 === sheet }) else {
+            return
+        }
+        parent.endSheet(sheet, returnCode: .cancel)
+    }
+
     /// Ends the sheets on `window`, each with the sheets on it first.
     private static func endSheets(on window: NSWindow) {
         while let sheet = window.attachedSheet {
@@ -378,6 +425,13 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case callSurfaces
     /// The shown composer's autocomplete popup, which names the account's people and rooms.
     case composerSuggestions
+    /// A person's profile card, the popover a click on a person opens.
+    case profileCard
+    /// Settings' panes of the account (Account, Notifications, Privacy & Security) with their sheets, and the session
+    /// Settings opened for them.
+    case settingsPanes
+    /// The quit alert, while it names the account.
+    case quitQuestion
     /// A question on a window.
     case question
     /// A message on a window.
@@ -401,4 +455,55 @@ package final class PresentationSlot {
 private final class PromptSlot {
     /// The prompt.
     var prompt: ShownPrompt?
+}
+
+/// The live scope of each account in one window (DESIGN.md 3.19): the session of an account takes its scope from here
+/// (`AccountSession.ui`), and so does whatever acts for an account whose session is not open (Settings' Sign Out… of an
+/// account whose store cannot be read). One account has one live scope at a time; its departure tears it down and
+/// forgets it, so the account signing in again starts a new one while anything still holding the old one is refused.
+@MainActor
+package final class AccountScopes {
+    /// Asks the window's questions.
+    private let prompts: any WindowPrompting
+    /// Whether windows and sheets reach the screen.
+    private let presentation: SurfacePresentation
+    /// The window's command work.
+    private let tasks: ModelTasks
+    /// The live scopes, by account.
+    private var live: [AccountKey: AccountUIScope] = [:]
+
+    /// The scopes of a window asking through `prompts`, showing as `presentation` says and running their work in `tasks`.
+    package init(prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks) {
+        self.prompts = prompts
+        self.presentation = presentation
+        self.tasks = tasks
+    }
+
+    /// The live scope of `account`, made the first time it is asked for after the account signed in.
+    package func scope(of account: AccountKey) -> AccountUIScope {
+        if let scope = live[account], scope.isLive {
+            return scope
+        }
+        let scope = AccountUIScope(account: account, prompts: prompts, presentation: presentation, tasks: tasks)
+        live[account] = scope
+        return scope
+    }
+
+    /// The accounts with a live scope (tests and diagnostics).
+    package var accounts: Set<AccountKey> {
+        Set(live.filter(\.value.isLive).keys)
+    }
+
+    /// `account` left: its scope tears down and is forgotten.
+    package func depart(_ account: AccountKey) {
+        live.removeValue(forKey: account)?.tearDown()
+    }
+
+    /// The registry lists `remaining` as signed in: the scope of every other account tears down, whether or not its
+    /// session was open.
+    package func keep(only remaining: Set<AccountKey>) {
+        for account in live.keys where !remaining.contains(account) {
+            depart(account)
+        }
+    }
 }

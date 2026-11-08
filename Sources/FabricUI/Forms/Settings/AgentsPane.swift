@@ -211,7 +211,7 @@ struct AgentsPane: View {
                     )
                     .padding(.bottom, 10)
                 } else if facts.access == .known(false) {
-                    PrefsText(AgentsCopy.turnOn, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 10)
+                    PrefsText(AgentsCopy.turnOn, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 10)
                 }
             }
             Group {
@@ -220,7 +220,7 @@ struct AgentsPane: View {
                     HStack(alignment: .center, spacing: 8) {
                         PopUpButton(items: AgentsCopy.targets, selection: $target).controlSize(.large).frame(minWidth: 240, alignment: .leading).fixedSize()
                             .accessibilityLabel(AgentsCopy.setUp)
-                        Button(AgentsCopy.copySetup) { model.perform(.copySetup(target)) }.controlSize(.large).accessibilityLabel(AgentsCopy.copySetup)
+                        Button(AgentsCopy.copySetup) { model.perform(.copySetup(target)) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AgentsCopy.copySetup)
                     }
                     PrefsText(AgentsCopy.uses(facts.helperPath), role: .prefsHelp, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
                         .padding(.top, 4).padding(.bottom, 10)
@@ -259,7 +259,7 @@ struct AgentsPane: View {
     private func row(_ app: AgentAppRow, chosen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsText(app.status, role: .prefsDescription, colour: .fixed(.metaText))
+            PrefsText(app.status, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)

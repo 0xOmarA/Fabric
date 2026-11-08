@@ -203,12 +203,18 @@ package final class AccountSettings {
     }
 
     /// Settings › Accounts' "Show when I'm online", for every account (a guest's choice rides on `/sync`), following
-    /// the stored choice from the first time it is asked for.
+    /// the stored choice from the first time it is asked for, and the Status field's message as the server reports it
+    /// for the account's own user.
     package var presence: PresenceSetting {
         if let presenceModel {
             return presenceModel
         }
-        let model = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
+        let reads = surface.presence
+        let user = surface.account.userId
+        let reports = OwnPresenceReports(user: user, ephemeral: surface.ephemeral) {
+            _ = await reads.refresh(user)
+        }
+        let model = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands, reports: reports)
         presenceModel = model
         model.startFollowing()
         return model

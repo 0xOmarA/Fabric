@@ -18,7 +18,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct HealthRenders {
     /// The conversations the window lists, design-review shown.
-    nonisolated static let parts: [CorpusPart] = [.designReview(.files), .row(.aliceDirect), .row(.announcements)]
+    nonisolated static let parts: [CorpusPart] = [.designReview(.files), .row(.aliceDirect), .row(.announcements), .row(.spaces)]
 
     /// The server's reason a restriction quotes.
     static let reason = "Your account is under review after several spam reports."
@@ -58,6 +58,12 @@ struct HealthRenders {
             lines.append(health.footer.lines.map(\.text))
             outputs += try await Self.renders("suspended-with-lines", in: scene, into: folder)
 
+            let space = try #require(manifest.rooms[.fabricDesign])
+            let spaces = try #require(window.session?.rail)
+            try await scene.settle("the spaces in the rail") { spaces.displayed.contains { $0.id == space } }
+            await scene.operate("health.chooseSpace") {
+                spaces.click(space)
+            }
             let shownBefore = Self.shown(in: window)
             await scene.operate("health.rightCard") {
                 window.split.showRightCard(true)
@@ -68,6 +74,7 @@ struct HealthRenders {
             cards.append(health.card.card)
             lines.append(health.footer.lines.map(\.text))
             let rightCardLocked = window.split.isRightCardShown
+            let lockedSpace = spaces.tiles.first { $0.kind == .space(space) }.map { (ring: $0.isChosen, alpha: $0.alphaValue) }
             outputs += try await Self.renders("locked", in: scene, into: folder)
             _ = try DesignAudits.write(outputs, surface: "s20-health", context: .other, into: folder)
 
@@ -76,7 +83,9 @@ struct HealthRenders {
             let shownAfter = Self.shown(in: window)
             return HealthRun(
                 outputs: outputs, cards: cards, lines: lines,
-                lock: LockRun(rightCard: [rightCardBefore, rightCardLocked], shownBefore: shownBefore, shownAfter: shownAfter))
+                lock: LockRun(
+                    rightCard: [rightCardBefore, rightCardLocked], shownBefore: shownBefore, shownAfter: shownAfter,
+                    lockedSpaceRing: lockedSpace?.ring, lockedSpaceAlpha: lockedSpace?.alpha))
         }
 
         // Assert
@@ -86,6 +95,7 @@ struct HealthRenders {
         let notify = "Fabric can't notify you while it's closed"
         #expect(run.value.lines == [[], ["Message from example.org", notify], [notify]])
         #expect(run.value.lock?.rightCard == [true, false])
+        #expect(run.value.lock?.lockedSpaceRing == false && run.value.lock?.lockedSpaceAlpha == RailView.lockedAlpha)
         #expect(run.value.lock.map { $0.shownAfter == $0.shownBefore } == true)
         #expect(run.value.lock?.shownBefore.contains(false) == true && run.value.lock?.shownBefore.contains(true) == true)
         for output in run.value.outputs {
@@ -249,4 +259,8 @@ struct LockRun {
     let shownBefore: [Bool]
     /// And after it lifted.
     let shownAfter: [Bool]
+    /// Whether the chosen space's tile kept its ring while locked.
+    let lockedSpaceRing: Bool?
+    /// The chosen space's tile's opacity while locked.
+    let lockedSpaceAlpha: CGFloat?
 }
