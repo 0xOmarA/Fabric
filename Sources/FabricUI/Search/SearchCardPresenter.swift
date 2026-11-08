@@ -118,9 +118,11 @@ package final class SearchCardPresenter {
         }
         let arrangement = SearchLayout.arrangement(windowWidth: width, chosen: chosen)
         self.arrangement = arrangement
+        host.layout = ShellRootController.layout(width: width, fullScreen: false)
+        let gap = host.layout == .edgeToEdge ? 0 : SearchLayout.gap
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
         let content = max(split.splitView.bounds.width - listWidth, 0)
-        let cardWidth = SearchLayout.cardWidth(contentArea: content) + SearchLayout.gap
+        let cardWidth = SearchLayout.cardWidth(contentArea: content) + gap
         switch arrangement {
         case .beside:
             split.conversationItem.isCollapsed = false
@@ -134,7 +136,7 @@ package final class SearchCardPresenter {
             item.isCollapsed = false
             item.minimumThickness = SearchLayout.minimumWidth
             item.maximumThickness = NSSplitViewItem.unspecifiedDimension
-            host.trailingInset = SearchLayout.gap
+            host.trailingInset = gap
         case .conversationOnly:
             split.conversationItem.isCollapsed = false
             item.isCollapsed = true
@@ -155,6 +157,10 @@ package final class SearchResultsCardHost: NSViewController {
     package let content: SearchResultsViewController
     /// The card's inset from the item's trailing edge: none beside the conversation card, 8 pt when it is the last card.
     package var trailingInset: CGFloat = 0 {
+        didSet { viewIfLoaded?.needsLayout = true }
+    }
+    /// The shell's layout: floating cards keep 8 pt of field on their leading side; edge to edge they meet the list pane.
+    package var layout = CardLayout.floating {
         didSet { viewIfLoaded?.needsLayout = true }
     }
 
@@ -186,9 +192,9 @@ package final class SearchResultsCardHost: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let leading = SearchLayout.gap
+        let leading = layout == .edgeToEdge ? 0 : SearchLayout.gap
         card.frame = CGRect(x: leading, y: 0, width: max(bounds.width - leading - trailingInset, 0), height: bounds.height)
-        card.placement = CardPlacement(layout: .floating, isLeadingPane: false, isTrailingPane: trailingInset > 0, follows: .listPane)
+        card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: trailingInset > 0 || layout == .edgeToEdge, follows: .listPane)
         content.view.frame = card.contentView.bounds
     }
 }

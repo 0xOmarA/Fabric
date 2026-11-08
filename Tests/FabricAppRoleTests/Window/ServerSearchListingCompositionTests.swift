@@ -187,7 +187,7 @@ struct ServerSearchListingCompositionTests {
         // Assert
         #expect(progress == .unsupported)
         #expect(server?.row == nil)
-        #expect(words == "fabric.test doesn't search older messages.")
+        #expect(words == "\u{2068}fabric.test\u{2069} doesn't search older messages.")
         #expect(next == .unsupported)
     }
 

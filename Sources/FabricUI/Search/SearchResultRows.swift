@@ -61,7 +61,7 @@ nonisolated package enum SearchRowMetrics {
     }
 
     /// How many body lines `text` takes at `width`, at most four.
-    static func bodyLineCount(_ text: String, width: CGFloat) -> Int {
+    package static func bodyLineCount(_ text: String, width: CGFloat) -> Int {
         guard width > 0, !text.isEmpty else {
             return 1
         }
@@ -362,9 +362,9 @@ final class SearchConversationRowView: SearchRowView {
 
 /// A message card [C64]: the context line, the sender's avatar, name and body, on `resultCard` with its edge; the chosen
 /// card takes `selectedCardTint` and a 1.5 pt `accent` edge.
-final class SearchMessageCardView: SearchRowView {
+package final class SearchMessageCardView: SearchRowView {
     /// The card's surface.
-    private let surface = FlippedClearView()
+    package let surface = FlippedClearView()
     /// The tint of the chosen card.
     private let tint = CALayer()
     /// The context symbol.
@@ -372,7 +372,7 @@ final class SearchMessageCardView: SearchRowView {
     /// The context text.
     private let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The "On Server" chip.
-    private let chip = FlippedClearView()
+    package let chip = FlippedClearView()
     /// The chip's globe.
     private let chipGlobe = NSImageView()
     /// The chip's words.
@@ -386,14 +386,14 @@ final class SearchMessageCardView: SearchRowView {
     /// The body.
     private let body = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard), lines: SearchRowMetrics.bodyLines)
     /// The card.
-    let card: SearchMessageCard
+    package let card: SearchMessageCard
     /// Whether the card is chosen.
-    var chosen = false {
+    package var chosen = false {
         didSet { refreshColours() }
     }
 
     /// A card showing `card`.
-    init(card: SearchMessageCard) {
+    package init(card: SearchMessageCard) {
         self.card = card
         super.init(frame: .zero)
         surface.wantsLayer = true
@@ -434,13 +434,13 @@ final class SearchMessageCardView: SearchRowView {
     }
 
     /// Cards are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
     /// The body: the event's text with its matches marked; a name or topic change in the system row's italic meta
     /// type.
-    static func body(of card: SearchMessageCard) -> NSAttributedString {
+    package static func body(of card: SearchMessageCard) -> NSAttributedString {
         let text = card.hit.text.revealForDisplay()
         let bold = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
         switch card.hit.kind {
@@ -458,7 +458,7 @@ final class SearchMessageCardView: SearchRowView {
     }
 
     /// Places the card and its parts.
-    override func layout() {
+    override package func layout() {
         super.layout()
         let margin = SearchRowMetrics.cardMargin
         let frame = CGRect(x: margin, y: 0, width: max(bounds.width - 2 * margin, 0), height: max(bounds.height - SearchRowMetrics.cardGap, 0))

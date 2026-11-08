@@ -132,6 +132,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         applyScopeLabel()
     }
 
+    /// Shows `text` in the field as if typed, the caret after it.
+    package func show(text: String) {
+        field.stringValue = text
+        hadText = !text.isEmpty
+        (window?.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        applyScopeLabel()
+    }
+
     /// Clears the field, ends the scope and closes the panel.
     package func clear() {
         field.stringValue = ""
@@ -193,6 +201,11 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         default:
             return false
         }
+    }
+
+    /// Returns once every read the field started has handed its answer back (tests).
+    package func settled() async {
+        await tasks.settled()
     }
 
     /// Escape: clears the field and closes the panel and the results.
@@ -356,6 +369,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         scopeLabel.stringValue = scopeName.map { L10n.searchScopedLabel(conversation: UserText($0)) } ?? serverName
         scopeLabel.sizeToFit()
         let width = min(scopeLabel.frame.width, field.bounds.width / 2)
+        let typed = (text as NSString).size(withAttributes: [.font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard)]).width
+        // The label gives way to the text: it shows only while both fit between the magnifier and the clear button.
+        scopeLabel.isHidden = 26 + typed + 12 + width + 26 > field.bounds.width
         scopeLabel.frame = CGRect(
             x: field.bounds.width - 26 - width, y: (field.bounds.height - scopeLabel.frame.height) / 2, width: width, height: scopeLabel.frame.height)
     }

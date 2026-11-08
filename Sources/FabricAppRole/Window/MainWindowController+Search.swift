@@ -109,7 +109,7 @@ extension MainWindowController {
         }
         let presenter = SearchCardPresenter(split: split, results: results, options: .shared)
         let search = WindowSearch(model: model, results: results, presenter: presenter, describer: describer) { [weak self] text in
-            self?.searchField.field.stringValue = text
+            self?.searchField.show(text: text)
             self?.openSearch(text, scope: .everywhere)
         }
         search.resize = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: nil) { [weak self] _ in
