@@ -3,14 +3,18 @@ import FabricAgentAccess
 import FabricCore
 @testable import FabricHostKit
 import FabricJSON
+import FabricMCPRelay
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
+import Synchronization
 import Testing
 
 /// The read tools as they ship (agent access 15.2 to 15.4, 6.4), called over a connection of an approved client against
 /// a composed host whose runtime owns Alice's account, its store filled by scripted `/sync` answers:
-/// `list_conversations` pages every conversation without gaps or repeats, `read_messages` at a gap asks the owner to
-/// fill it and reads the history the fill placed, and a conversation Alice left is read and described as left.
+/// `list_conversations` pages every conversation without gaps or repeats, `read_messages` at a gap asks the owner once
+/// to fill it, waits up to 4 seconds and reads the history the fill placed, and a conversation Alice left is read and
+/// described as left.
 @Suite(.scratchDirectory)
 struct ReadToolsCompositionTests {
     /// Forty-five joined conversations at the default page of thirty: the first page holds thirty and a cursor, the
@@ -44,26 +48,28 @@ struct ReadToolsCompositionTests {
     }
 
     /// Alice joins a room whose first sync is limited: the store holds a gap before her m3, and the owner's own prefetch
-    /// of it is held unanswered, so nothing else closes it. The latest page is m3 with `older: loading`, and the read asks
-    /// the owner to fill the gap: the owner, which imported no fill before the read, holds one `sync.fillHistory` after
-    /// it, waiting for the room's page in flight (the fill itself is `FillHistoryTests`'). The listing's preview of the
-    /// room names who wrote m3 and when.
-    @Test func readMessagesFillsAGapWhileTheAppOwns() async throws {
+    /// of it is held unanswered, so nothing else closes it. A read of the latest page asks the owner to fill the gap and
+    /// waits for that fill on the injected clock, holding no activity assertion while it waits: it has not answered when
+    /// only the fill could have ended its wait, and answers m3 with `older: loading` once 4 seconds pass. A second read while the fill still runs asks for no other
+    /// fill and waits the same way, so the owner, which imported no fill before the reads, holds one `sync.fillHistory`
+    /// after both (the breach: each read committed a new fill command and answered at once). The listing's preview of
+    /// the room names who wrote m3 and when.
+    @Test func readMessagesAsksOnceForAGapAndWaitsForItsFill() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-gap")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
-        world.host.server.hold(RequestPattern(.get, "/_matrix/client/v3/rooms/%21room%3Afabric.test/messages"))
+        world.host.server.hold(ReadToolsSyncs.history)
         try await world.syncs.answerNext(
             with: ReadToolsSyncs.room(joined: true, messages: [ReadToolsSyncs.message("$m3", at: 3, from: "@alice:fabric.test")], limitedAfter: "p-gap", next: "s2"))
         try await world.settle()
         let fillsBefore = try await Self.historyFills(world)
 
         // Act
-        let latest = await connection.call(5, "read_messages", #"{"conversation":"!room:fabric.test"}"#)[member: "result"][member: "structuredContent"]
-        try await world.settle()
+        let first = try await Self.read(5, in: world, connection: connection)
+        let second = try await Self.read(6, in: world, connection: connection)
         let fills = try await Self.historyFills(world)
-        let listed = await connection.call(6, "list_conversations", "{}")[member: "result"][member: "structuredContent"][member: "conversations"]
+        let listed = await connection.call(7, "list_conversations", "{}")[member: "result"][member: "structuredContent"][member: "conversations"]
         await world.stop(serving)
 
         // Assert
@@ -71,9 +77,75 @@ struct ReadToolsCompositionTests {
         #expect(preview[member: "sender"] == "@alice:fabric.test")
         #expect(preview[member: "at"] == .number(JSONNumber(1_793_005_380_000)))
         #expect(fillsBefore == 0)
-        #expect(ReadToolsSyncs.ids(latest[member: "messages"]) == ["$m3"])
-        #expect(latest[member: "older"] == "loading")
+        #expect(first.beforeTheWait == nil)
+        #expect(first.assertedWhileWaiting == false)
+        #expect(ReadToolsSyncs.ids(first.answer[member: "messages"]) == ["$m3"])
+        #expect(first.answer[member: "older"] == "loading")
+        #expect(second.beforeTheWait == nil)
+        #expect(second.assertedWhileWaiting == false)
+        #expect(second.answer[member: "older"] == "loading")
         #expect(fills == 1)
+    }
+
+    /// The same gap, the owner's request for it held: a read asks for the fill and waits; once the server answers that
+    /// request with m1 and m2 and the start of the room, the read answers at once, before its 4 seconds pass, with the
+    /// page the fill placed: m1, m2 and m3 (the breach: the read answered m3 alone at once and never read the history
+    /// its fill placed).
+    @Test func readMessagesAnswersWithTheHistoryItsFillPlaced() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-fill")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        world.host.server.hold(ReadToolsSyncs.history)
+        try await world.syncs.answerNext(
+            with: ReadToolsSyncs.room(joined: true, messages: [ReadToolsSyncs.message("$m3", at: 3, from: "@alice:fabric.test")], limitedAfter: "p-gap", next: "s2"))
+        try await world.settle()
+        let answered = Mutex<JSONValue?>(nil)
+        let call = world.manual.activity.root("test.read") {
+            let answer = await connection.call(5, "read_messages", #"{"conversation":"!room:fabric.test"}"#)
+            answered.withLock { $0 = answer }
+        }
+        try await world.settle()
+        let beforeTheFill = answered.withLock { $0 }
+
+        // Act
+        let older: JSONValue = ["chunk": [ReadToolsSyncs.paged("$m2", at: 2), ReadToolsSyncs.paged("$m1", at: 1)], "start": "p-gap"]
+        world.host.server.enqueue(.response(.json(status: 200, older)), for: ReadToolsSyncs.history)
+        world.host.server.release(ReadToolsSyncs.history)
+        try await world.settle()
+        let page = answered.withLock { $0 }?[member: "result"][member: "structuredContent"]
+        await connection.connection.close(.clientExited)
+        await call.value
+        await world.stop(serving)
+
+        // Assert
+        #expect(beforeTheFill == nil)
+        #expect(ReadToolsSyncs.ids(page?[member: "messages"] ?? .null) == ["$m1", "$m2", "$m3"])
+    }
+
+    /// Calls `read_messages` for the latest page of `!room` as request `id` in a tracked task, settles the host, notes
+    /// whether the call answered then and whether an agent access call's activity assertion was held (the host's last
+    /// `activity` event of that work had begun it), moves the injected clock past the read's 4-second fill wait, settles
+    /// again and answers the call's structured content. A call still unanswered then has its connection closed, so the test fails
+    /// rather than waits.
+    private static func read(_ id: Int, in world: CompositionWorld, connection: InProcessClient) async throws -> (
+        beforeTheWait: JSONValue?, assertedWhileWaiting: Bool, answer: JSONValue
+    ) {
+        let answered = Mutex<JSONValue?>(nil)
+        let call = world.manual.activity.root("test.read") {
+            let answer = await connection.call(id, "read_messages", #"{"conversation":"!room:fabric.test"}"#)
+            answered.withLock { $0 = answer }
+        }
+        try await world.settle()
+        let before = answered.withLock { $0 }
+        let asserted = world.host.lines.events(named: "activity").last { $0[member: "work"] == "agentAccessCall" }?[member: "state"] == "begun"
+        await world.manual.advance(by: .seconds(4))
+        try await world.settle()
+        if answered.withLock({ $0 }) == nil {
+            await connection.connection.close(.clientExited)
+        }
+        await call.value
+        return (before, asserted, answered.withLock { $0 }?[member: "result"][member: "structuredContent"] ?? .null)
     }
 
     /// The owner's live `sync.fillHistory` intents.
@@ -115,6 +187,8 @@ struct ReadToolsCompositionTests {
 enum ReadToolsSyncs {
     /// The room.
     static let room = "!room:fabric.test"
+    /// The room's `/messages` requests, which the owner's history pages send.
+    static let history = RequestPattern(.get, "/_matrix/client/v3/rooms/%21room%3Afabric.test/messages")
 
     /// A `/sync` joining each of `rooms`, created by Bob, with Alice joined and no message.
     static func joined(_ rooms: [RoomId], next: String) -> JSONValue {
@@ -171,6 +245,15 @@ enum ReadToolsSyncs {
             "type": "m.room.message", "sender": .string(sender), "event_id": .string(id), "origin_server_ts": .number(JSONNumber(1_793_005_200_000 + minute * 60_000)),
             "content": ["msgtype": "m.text", "body": .string("message \(id)")],
         ]
+    }
+
+    /// Bob's text message `id` as a `/messages` page carries it, with its room.
+    static func paged(_ id: String, at minute: Int64) -> JSONValue {
+        guard case .object(var members) = message(id, at: minute) else {
+            return .null
+        }
+        members["room_id"] = .string(room)
+        return .object(members)
     }
 
     /// The first element of an array, `null` for anything else.
