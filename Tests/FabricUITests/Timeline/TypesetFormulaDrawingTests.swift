@@ -132,7 +132,7 @@ struct TypesetFormulaDrawingTests {
     }
 
     /// A combining accent sits over its letter: "e" with U+0301 inks above the letter's x-height and nothing under the
-    /// baseline (Core Text misplaces marks under a flipped text matrix).
+    /// baseline, so each line is drawn upright, flipped about its own origin, with its marks where the font puts them.
     @Test func combiningAccentSitsOverItsLetter() throws {
         // Arrange
         let text = try Self.prepared("e\u{301}e\u{301}e\u{301}")
