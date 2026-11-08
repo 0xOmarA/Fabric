@@ -34,11 +34,6 @@ package enum FormHosting {
         NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
     }
 
-    /// The quit sheet.
-    package static func quitSheet(_ model: QuitSheetModel) -> NSViewController {
-        NSHostingController(rootView: QuitSheetView(model: model))
-    }
-
     /// The Settings window's content.
     package static func settings(_ model: SettingsModel, content: @escaping (SettingsPane) -> NSViewController) -> NSViewController {
         NSHostingController(rootView: SettingsRootView(model: model) { pane in AnyView(ControllerView(controller: content(pane))) })

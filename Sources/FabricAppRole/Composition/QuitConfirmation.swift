@@ -27,6 +27,8 @@ extension AppComposition {
         case .fix(let button):
             bannerActions.perform(button)
             return .stay
+        case .cancel:
+            return .stay
         }
     }
 
@@ -58,23 +60,33 @@ nonisolated package enum QuitConfirmation: Sendable, Equatable {
     case stay
 }
 
-/// The quit sheet on the main window.
+/// The quit alert on the main window (DESIGN.md 3.30.4): a sheet on the main window, or app-modal with no window
+/// shown.
 extension MainWindowController {
-    /// Shows `model`'s sheet and returns the user's decision.
+    /// Shows `model`'s alert and returns the user's decision.
     func askToQuit(_ model: QuitSheetModel) async -> QuitDecision {
         statistics.quitSheets += 1
         quitSheet = model
-        let controller = FormHosting.quitSheet(model)
-        let sheet = NSWindow(contentViewController: controller)
+        let quit = QuitAlert(model: model)
+        quitAlert = quit
         switch parts.presentation {
-        case .onScreen: window?.beginSheet(sheet, completionHandler: nil)
-        case .offscreen: _ = controller.view
+        case .onScreen:
+            if let window, window.isVisible {
+                quit.alert.beginSheetModal(for: window) { response in
+                    quit.answer(response)
+                }
+            } else {
+                quit.answer(quit.alert.runModal())
+            }
+        case .offscreen:
+            quit.alert.layout()
         }
         let decision = await QuitDecisionWait.decision(of: model)
-        if let attached = window?.attachedSheet, attached === sheet {
+        if let attached = window?.attachedSheet, attached === quit.alert.window {
             window?.endSheet(attached)
         }
         quitSheet = nil
+        quitAlert = nil
         return decision
     }
 }

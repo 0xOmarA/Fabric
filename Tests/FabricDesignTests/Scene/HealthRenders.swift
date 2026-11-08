@@ -140,6 +140,42 @@ struct HealthRenders {
         }
     }
 
+    /// The quit alert [S30] with one reason (its sentence, its fix leading, Cancel, Quit Anyway and "Don't ask again")
+    /// and with two (a row per reason), each the system alert's own window rendered light and dark at the size the
+    /// alert lays itself out at.
+    @Test func quitAlertRendersOneAndSeveralReasons() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "health")
+        let loginItem = QuitConcern(account: try AccountKey(String(repeating: "1", count: 32)), name: "@noor:example.org", state: .onlyWhileOpen(.loginItemNeedsApproval))
+        let agent = QuitConcern(
+            account: try AccountKey(String(repeating: "2", count: 32)), name: "@noor:example.org", state: .onlyWhileOpen(.agentNotRunning(.noLiveAgent)))
+        let cases: [(String, [QuitConcern])] = [("quit-one-reason", [loginItem]), ("quit-two-reasons", [loginItem, agent])]
+
+        // Act
+        var outputs: [RenderOutput] = []
+        var buttons: [[String]] = []
+        for (state, concerns) in cases {
+            let model = try #require(await QuitSheetModel.prepare(concerns: concerns, suppression: NothingSilenced()))
+            let quit = QuitAlert(model: model)
+            buttons.append(quit.alert.buttons.map(\.title))
+            for appearance in RenderSet.a.appearances {
+                let window = quit.alert.window
+                window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
+                quit.alert.layout()
+                let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
+                let key = try RenderKey(surface: "s30", state: state, appearance: appearance, size: size)
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            }
+        }
+
+        // Assert
+        #expect(buttons == [["Quit Anyway", "Cancel", "Open Login Items…"], ["Quit Anyway", "Cancel"]])
+        #expect(outputs.count == 4)
+        for output in outputs {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+        }
+    }
+
     /// The window rendered light and dark as `state` of [S20].
     static func renders(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
@@ -150,6 +186,17 @@ struct HealthRenders {
         }
         return outputs
     }
+}
+
+/// A suppression store that silenced nothing and remembers nothing.
+private struct NothingSilenced: QuitPromptSuppression {
+    /// Nothing is silenced.
+    func suppressedCodes() async -> Set<String> {
+        []
+    }
+
+    /// Remembers nothing.
+    func suppress(_ codes: Set<String>) async {}
 }
 
 /// What a health run produced.

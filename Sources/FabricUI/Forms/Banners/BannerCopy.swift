@@ -49,14 +49,16 @@ nonisolated package enum BannerCopy {
         }
     }
 
-    /// Title of the quit sheet (PN 1.10.4).
-    package static let quitTitle = "Fabric won't show notifications while it's closed"
+    /// Title of the quit alert (DESIGN.md 3.30.4).
+    package static let quitTitle = "Fabric can't notify you while it's closed"
     /// The quit sheet's "Fix" button.
     package static let quitFix = "Fix"
     /// The quit sheet's "Quit Anyway" button.
     package static let quitAnyway = "Quit Anyway"
-    /// The per-reason checkbox of the quit sheet.
-    package static let dontAskAgain = "Don't ask again for this reason"
+    /// The per-reason checkbox of the quit alert.
+    package static let dontAskAgain = "Don't ask again"
+    /// The quit alert's Cancel.
+    package static let quitCancel = "Cancel"
 
     /// The progress line of a catch-up, never a banner: `nil` for every health that is not catching up.
     package static func catchUpLine(_ health: DeliveryHealth) -> String? {

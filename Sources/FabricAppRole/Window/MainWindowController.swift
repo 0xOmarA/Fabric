@@ -92,8 +92,10 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
-    /// The quit sheet while it asks.
+    /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
+    /// The quit alert while it asks (DESIGN.md 3.30.4).
+    package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The timeline's image interest, sent to the shown account's media repository.

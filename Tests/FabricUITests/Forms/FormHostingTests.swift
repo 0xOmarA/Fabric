@@ -85,15 +85,10 @@ struct FormHostingTests {
         #expect(sizes[0...2].allSatisfy(Self.isRendered))
     }
 
-    /// The banner, the quit sheet and the settings panes render.
-    @Test func bannerQuitSheetAndSettingsPanesRender() async throws {
+    /// The settings panes render.
+    @Test func settingsPanesRender() async throws {
         // Arrange
         let actions = RecordingBannerActions()
-        let banners = HealthBannerModel(time: ManualTimeSource().timeSource)
-        banners.update(BannerFacts(session: .softLoggedOut, delivery: .healthy, connectivity: .online, identity: .verified, now: .now))
-        let concern = QuitConcern(
-            account: try AccountKey("0123456789abcdef0123456789abcdef"), name: "@ada:example.org", state: .onlyWhileOpen(.loginItemNeedsApproval))
-        let quit = try #require(await QuitSheetModel.prepare(concerns: [concern], suppression: RecordingSuppression()))
         let snapshot = NotificationSettingsSnapshot(
             effective: .on, deviceDelivery: .on, privacy: .full, receipts: .publicReceipt, background: .on,
             agent: .unavailable(.loginItemNeedsApproval), groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on,
@@ -106,7 +101,6 @@ struct FormHostingTests {
 
         // Act
         let sizes = [
-            Self.fittingSize(FormHosting.quitSheet(quit)),
             Self.fittingSize(FormHosting.notificationSettings(notifications, actions: actions)), Self.fittingSize(FormHosting.storage(storage)),
             Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(FormHosting.logExport(logs, chooser: PanelFileChooser())),
             Self.fittingSize(FormHosting.settings(settings) { _ in FormHosting.storage(storage) }),
