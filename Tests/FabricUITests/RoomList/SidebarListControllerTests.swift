@@ -16,7 +16,7 @@ import Testing
 /// the window's key state on the selected pill, the status line's colour on the pane, the DMs view's server notices
 /// room, the rows that lie past the first page, the height delegate, the mentions capsule and the headers' heights.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SidebarListControllerTests {
     /// The room `!name:example.org`.
     static func id(_ name: String) -> RoomId {

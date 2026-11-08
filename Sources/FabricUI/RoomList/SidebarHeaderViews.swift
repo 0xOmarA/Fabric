@@ -487,15 +487,15 @@ package final class ListStatusLine: NSView {
     }
 }
 
-/// The list pane's root view: it tells the list when it moves into a window, so the list follows that window's key
-/// state.
+/// The list pane's root view: it tells the list when it is about to move into a window, so the list follows that
+/// window's key state.
 final class ListPaneView: NSView {
     /// Told with the new window, if any.
     var onWindow: (NSWindow?) -> Void = { _ in }
 
-    /// Reports the window.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        unsafe onWindow(window)
+    /// Reports the window the view moves into.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        onWindow(newWindow)
     }
 }
