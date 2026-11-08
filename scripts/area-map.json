@@ -103,6 +103,7 @@
         "Menus": ["FabricUI/Menus", "FabricStrings"],
         "RoomList": ["FabricUI/RoomList", "FabricPresentation/RoomList", "FabricPresentation/Search"],
         "Search": ["FabricUI/Search", "FabricPresentation/Search", "FabricSearch"],
+        "Shell": ["FabricUI/Shell"],
         "Support": [],
         "Timeline": ["FabricUI/Timeline", "FabricPresentation/Timeline", "FabricTextLayout"]
       }
