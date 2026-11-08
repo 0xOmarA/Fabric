@@ -132,20 +132,21 @@ struct SettingsRenders {
             await scene.operate("scene.showOffline") { form.perform(.showOnline(false)) }
             try await scene.settle("the checkbox off") { form.facts.showOnline == false }
             var outputs: [RenderOutput] = []
+            var texts: [[String]] = []
             for appearance in RenderSet.a.appearances {
                 let renderKey = try RenderKey(surface: "s24", state: "account-information-offline-whole", appearance: appearance, size: Self.wholeForm)
                 outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
+                texts.append(window.contentView.map(AccessibleTexts.texts(under:)) ?? [])
             }
-            return (outputs, form.facts.showOnline)
+            return (outputs, form.facts.showOnline, texts)
         }
 
         // Assert
-        let (outputs, showOnline) = run.value
+        let (outputs, showOnline, texts) = run.value
         #expect(showOnline == false)
         #expect(outputs.count == 2)
-        for output in outputs {
-            let lines = try await RenderedWords.lines(in: output.png)
-            #expect(RenderedWords.contains("People see your status", in: lines), "\(lines)")
+        for words in texts {
+            #expect(words.contains(AccountFormCopy.statusNeedsOnline), "\(words)")
         }
     }
 

@@ -478,6 +478,7 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
             .padding(.top, 24)
         }
         .padding(.horizontal, 28).padding(.vertical, 24).frame(width: Self.width)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
     }
