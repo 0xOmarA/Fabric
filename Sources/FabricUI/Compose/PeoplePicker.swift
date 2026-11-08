@@ -1,0 +1,123 @@
+internal import AppKit
+internal import FabricCore
+internal import FabricSearch
+
+/// Joins a people token field to its suggestions (DESIGN.md 3.17.1): typing searches the people model, the panel under
+/// the field shows known people first and then the server's directory, ↑ ↓ move the highlight, Return or Tab adds the
+/// highlighted person, and Return with no suggestion turns typed Matrix IDs into chips (a grey chip for text that is
+/// not one).
+///
+/// ```swift
+/// let picker = PeoplePicker(field: box.tokens, people: model.suggestions, server: "example.org")
+/// body.addArrangedSubview(picker.panel)    // under the field; it takes room only while it shows
+/// ```
+@MainActor
+package final class PeoplePicker {
+    /// The token field.
+    package let field: PeopleTokenField
+    /// The suggestions panel.
+    package let panel = PeopleSuggestionsView()
+    /// The people search, when the form has one.
+    private let people: PeopleSuggestionsModel?
+    /// The account's server, named while its directory is read.
+    private let server: String
+    /// Follows the people search.
+    private var follower: FormFollower?
+    /// Called after the chips change.
+    package var onTokensChange: (([PersonToken]) -> Void)?
+
+    /// A picker over `field`, searching `people` (none: only typed Matrix IDs), naming `server` while its directory is
+    /// read; the search's state is applied in the field's constraint passes.
+    package init(field: PeopleTokenField, people: PeopleSuggestionsModel?, server: String) {
+        self.field = field
+        self.people = people
+        self.server = server
+        panel.isHidden = true
+        panel.onChoose = { [weak self] suggestion in self?.choose(suggestion) }
+        field.onTextChange = { [weak self] text in self?.typed(text) }
+        field.onMoveHighlight = { [weak self] step in
+            guard let self, !self.panel.isHidden else {
+                return false
+            }
+            return self.panel.moveHighlight(step)
+        }
+        field.onChoose = { [weak self] in
+            guard let self, !self.panel.isHidden, let current = self.panel.current else {
+                return self?.commitTyped() ?? false
+            }
+            self.choose(current)
+            return true
+        }
+        field.onTokensChange = { [weak self] tokens in self?.onTokensChange?(tokens) }
+        if let people {
+            follower = FormFollower(host: field) { [weak self] in
+                self?.show(people.state)
+            }
+            field.onUpdateConstraints = { [weak self] in self?.follower?.update() }
+            field.needsUpdateConstraints = true
+        }
+    }
+
+    /// Shows `suggestions` in the panel at once, highlighting `highlighted`, with the searching row when `searching`:
+    /// what a person sees while typing.
+    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: Bool = false) {
+        panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil)
+        panel.isHidden = suggestions.isEmpty && !searching
+    }
+
+    /// Draws the people search's state.
+    private func show(_ state: PeopleSuggestions) {
+        guard !field.text.isEmpty else {
+            panel.isHidden = true
+            return
+        }
+        switch state {
+        case .none, .unavailable, .timedOut:
+            panel.isHidden = true
+        case .searching:
+            show([], searching: true)
+        case .found(let people, _):
+            let chosen = Set(field.tokens.compactMap(\.user))
+            let list = people.filter { !chosen.contains($0.user) }.map { ($0.user, $0.displayName?.revealForDisplay()) }
+            show(PersonSuggestion.list(list))
+        }
+    }
+
+    /// The typed text changed: search for it.
+    private func typed(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty {
+            people?.clear()
+            panel.isHidden = true
+            return
+        }
+        if trimmed.hasSuffix(",") {
+            _ = commitTyped()
+            return
+        }
+        people?.search(trimmed)
+    }
+
+    /// Adds `suggestion`'s chip.
+    private func choose(_ suggestion: PersonSuggestion) {
+        field.add(PersonToken(user: suggestion.user, name: suggestion.name))
+        people?.clear()
+        panel.isHidden = true
+    }
+
+    /// Turns the typed text into a chip: a person for a Matrix ID, a grey chip otherwise; answers whether it made one.
+    private func commitTyped() -> Bool {
+        let text = field.text.trimmingCharacters(in: CharacterSet(charactersIn: ", ").union(.whitespaces))
+        guard !text.isEmpty else {
+            return false
+        }
+        if let user = try? UserId(text) {
+            field.add(PersonToken(user: user, name: nil))
+        } else {
+            field.add(PersonToken(unknown: text))
+        }
+        people?.clear()
+        panel.isHidden = true
+        return true
+    }
+}

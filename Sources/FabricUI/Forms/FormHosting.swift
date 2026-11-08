@@ -81,12 +81,12 @@ package enum FormHosting {
 
     /// The create-room form.
     package static func createRoom(_ model: CreateRoomModel) -> NSViewController {
-        NSHostingController(rootView: CreateRoomView(model: model))
+        CreateRoomSheetController(model: model)
     }
 
     /// The invite form.
     package static func invite(_ model: InviteModel, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: InviteView(model: model, close: close))
+        InviteSheetController(model: model, title: nil, close: close)
     }
 
     /// The room settings form.
@@ -95,8 +95,8 @@ package enum FormHosting {
     }
 
     /// The room directory.
-    package static func directory(_ model: DirectoryModel) -> NSViewController {
-        NSHostingController(rootView: DirectoryView(model: model))
+    package static func directory(_ model: DirectoryModel, server: String = "") -> NSViewController {
+        DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
     }
 
     /// The space explorer.

@@ -1,0 +1,420 @@
+package import AppKit
+package import FabricCore
+internal import FabricSync
+
+/// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, and
+/// whether the account is a guest (its people field takes no email address).
+nonisolated package struct NewRoomContext: Sendable, Equatable {
+    /// The space the list's scope shows, with its name.
+    package let space: ScopeSpace?
+    /// Whether the account is a guest.
+    package let isGuest: Bool
+    /// Whether the sheet makes a space (Create Space).
+    package let isSpace: Bool
+
+    /// A context of its parts.
+    package init(space: ScopeSpace? = nil, isGuest: Bool = false, isSpace: Bool = false) {
+        self.space = space
+        self.isGuest = isGuest
+        self.isSpace = isSpace
+    }
+}
+
+/// A space the list's scope shows.
+nonisolated package struct ScopeSpace: Sendable, Equatable {
+    /// The space.
+    package let id: RoomId
+    /// Its name.
+    package let name: String
+
+    /// A space of its parts.
+    package init(id: RoomId, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// What the sheet holds while the person moves between its steps; Back keeps all of it.
+nonisolated package struct NewRoomDraft: Sendable, Equatable {
+    /// The name.
+    package var name = ""
+    /// The topic.
+    package var topic = ""
+    /// The chosen join rule.
+    package var rule = FormJoinRule.invite
+    /// Whether messages are encrypted.
+    package var encrypted = true
+    /// Whether the new room joins the scope's space.
+    package var addToSpace = true
+    /// The chosen people.
+    package var people: [PersonToken] = []
+
+    /// An empty draft.
+    package init() {}
+}
+
+/// New Group or Room (and Create Space) as a stepped sheet in Slack's create-modal anatomy (DESIGN.md 3.17.2,
+/// `channel-management/005`, `006`): 520 pt wide, its height following the step; Step 1 Name and Topic, Step 2 Who can
+/// join with the encryption switch and the space switch, Step 3 People. Return presses the step's primary button and
+/// Escape or the close × closes it, sending nothing.
+///
+/// ```swift
+/// let sheet = CreateRoomSheetController(model: model, context: NewRoomContext(space: scope))
+/// window.contentViewController = sheet
+/// ```
+package final class CreateRoomSheetController: FormSheetController {
+    /// The model that creates the room.
+    package let model: CreateRoomModel
+    /// Where the sheet was opened.
+    package let context: NewRoomContext
+    /// The step shown, 1 to 3.
+    package private(set) var stepShown = 1
+    /// What was entered.
+    package private(set) var draft = NewRoomDraft()
+    /// The people field's picker on step 3.
+    private var picker: PeoplePicker?
+    /// The name field on step 1.
+    private var nameBox: FormTextBox?
+    /// The topic field on step 1.
+    private var topicBox: FormTextBox?
+    /// Follows the model.
+    private var follower: FormFollower?
+    /// The state last drawn.
+    private var drawn: CreateRoomState?
+
+    /// The sheet over `model`, opened in `context`.
+    package init(model: CreateRoomModel, context: NewRoomContext = NewRoomContext()) {
+        self.model = model
+        self.context = context
+        super.init()
+        draft.rule = Self.preselectedRule(context: context, offer: model.offer)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The join rules the sheet offers, in the list's order: Only Invited People and Anyone always; People in the
+    /// scope's space where the server's room versions offer restricted joins and a space is in scope.
+    package static func rules(context: NewRoomContext, offer: RoomCreationOffer) -> [FormJoinRule] {
+        var rules: [FormJoinRule] = [.invite]
+        if context.space != nil, offer.spaceMembers == .offered {
+            rules.append(.restricted)
+        }
+        rules.append(.public)
+        return rules
+    }
+
+    /// The rule chosen when the sheet opens: People in the scope's space where it is offered, else Only Invited People.
+    package static func preselectedRule(context: NewRoomContext, offer: RoomCreationOffer) -> FormJoinRule {
+        rules(context: context, offer: offer).contains(.restricted) ? .restricted : .invite
+    }
+
+    /// Shows step 1 and follows the model.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        follower = FormFollower(host: view) { [weak self] in
+            guard let self else {
+                return
+            }
+            self.draw(self.model.state)
+        }
+        onCancel = { [weak self] in self?.hostWindow?.close() }
+        showStep(1)
+    }
+
+    /// Applies the model's state in the constraint pass.
+    override package func updateViewConstraints() {
+        follower?.update()
+        super.updateViewConstraints()
+    }
+
+    /// Shows `step` with what was entered.
+    package func showStep(_ step: Int) {
+        keepFields()
+        stepShown = step
+        let sheet: FormSheetView
+        var first: NSView?
+        switch step {
+        case 1:
+            let built = stepOne()
+            sheet = built.sheet
+            first = built.first
+        case 2:
+            sheet = stepTwo()
+        default:
+            let built = stepThree()
+            sheet = built
+            first = picker?.field.input
+        }
+        show(sheet, firstResponder: first)
+    }
+
+    /// Draws the model's state on step 3 (creating, a refusal).
+    private func draw(_ state: CreateRoomState) {
+        guard state != drawn else {
+            return
+        }
+        let first = drawn == nil
+        drawn = state
+        guard !first else {
+            return
+        }
+        switch state {
+        case .editing, .creating, .timedOut:
+            if stepShown == 3 {
+                showStep(3)
+            }
+        case .created:
+            hostWindow?.close()
+        }
+    }
+
+    /// The step count of the footer.
+    private var stepCount: Int {
+        3
+    }
+
+    /// The sheet's title.
+    private var sheetTitle: String {
+        context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle
+    }
+
+    /// Step 1: Name over its field, Topic over a two-line field; Next.
+    private func stepOne() -> (sheet: FormSheetView, first: NSView) {
+        let name = FormTextBox(text: draft.name, placeholder: context.isSpace ? FormsCopy.spaceNamePlaceholder : FormsCopy.namePlaceholder)
+        let topic = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 2)
+        name.onReturn = { [weak self] in self?.next() }
+        nameBox = name
+        topicBox = topic
+        let next = FormKit.button(FormsCopy.next, style: .green, height: 32, minimumWidth: 72)
+        next.target = self
+        next.action = #selector(nextPressed)
+        next.keyEquivalent = "\r"
+        let body = [
+            FormKit.column([FormKit.label(FormsCopy.nameLabel, font: FormKit.fieldLabelFont, ink: .bodyText), name], spacing: 8),
+            FormKit.column([FormKit.label(FormsCopy.topicLabel, font: FormKit.fieldLabelFont, ink: .bodyText), topic], spacing: 8),
+        ]
+        for column in body {
+            FormKit.fillWidth(column)
+        }
+        let sheet = FormSheetView(width: 520, title: sheetTitle, body: body, step: FormsCopy.step(1, of: stepCount), buttons: [next])
+        return (sheet, name.field)
+    }
+
+    /// Step 2: the name under the title, Who can join with its radio list, the encryption switch (rooms only) and the
+    /// space switch under its gate; Back and Next.
+    private func stepTwo() -> FormSheetView {
+        let rules = Self.rules(context: context, offer: model.offer)
+        let choices = rules.map { rule in
+            FormChoiceRow(
+                title: FormsCopy.joinRuleLabel(rule, space: context.space?.name), line: FormsCopy.joinRuleLine(rule, space: context.space?.name),
+                selected: rule == draft.rule, target: self, action: #selector(rulePressed(_:)))
+        }
+        for (index, choice) in choices.enumerated() {
+            choice.radio.tag = index
+        }
+        let list = FormKit.column(choices, spacing: 10)
+        var body: [NSView] = [FormKit.column([FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText), list], spacing: 10)]
+        if draft.rule.asks {
+            body.append(FormKit.label(FormsCopy.requestsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
+        }
+        if !context.isSpace {
+            let encryption = FormSwitchRow(symbol: .checkmarkShield, title: FormsCopy.encryptionTitle, line: FormsCopy.encryptionLine, isOn: draft.encrypted)
+            encryption.toggle.target = self
+            encryption.toggle.action = #selector(encryptionToggled(_:))
+            body.append(encryption)
+        }
+        if let space = context.space {
+            let add = FormSwitchRow(symbol: nil, title: FormsCopy.addToSpace(space.name), line: FormsCopy.addToSpaceLine(space.name), isOn: draft.addToSpace)
+            add.toggle.target = self
+            add.toggle.action = #selector(addToSpaceToggled(_:))
+            body.append(add)
+        }
+        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 32, minimumWidth: 72)
+        back.target = self
+        back.action = #selector(backPressed)
+        let next = FormKit.button(FormsCopy.next, style: .green, height: 32, minimumWidth: 72)
+        next.target = self
+        next.action = #selector(nextPressed)
+        next.keyEquivalent = "\r"
+        return FormSheetView(
+            width: 520, title: sheetTitle, subtitle: subtitle(), body: body, spacing: 20, step: FormsCopy.step(2, of: stepCount), buttons: [back, next])
+    }
+
+    /// Step 3: People over the token field in its box, with the suggestions under it; Back and Create, and the weather
+    /// line of a refusal above the footer.
+    private func stepThree() -> FormSheetView {
+        let box = PeopleFieldBox(placeholder: context.isGuest ? FormsCopy.guestPeoplePlaceholder : FormsCopy.peoplePlaceholder)
+        box.tokens.setTokens(draft.people)
+        let picker = PeoplePicker(field: box.tokens, people: nil, server: "")
+        picker.onTokensChange = { [weak self] tokens in self?.draft.people = tokens }
+        box.tokens.onReturn = { [weak self] in self?.createPressed() }
+        self.picker = picker
+        let field = FormKit.column([FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, picker.panel], spacing: 8)
+        FormKit.fillWidth(field)
+        let state = model.state
+        let busy = state == .creating
+        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 32, minimumWidth: 72)
+        back.target = self
+        back.action = #selector(backPressed)
+        back.isEnabled = !busy
+        let create = FormKit.button(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green, height: 32, minimumWidth: 80)
+        create.target = self
+        create.action = #selector(createPressedButton)
+        create.keyEquivalent = "\r"
+        create.isEnabled = !busy
+        return FormSheetView(
+            width: 520, title: sheetTitle, subtitle: subtitle(), body: [field], step: FormsCopy.step(3, of: stepCount), buttons: [back, create],
+            notice: notice(for: state))
+    }
+
+    /// The glyph of the chosen rule and the name, under the title from step 2 on; nil while the name is empty.
+    private func subtitle() -> NSView? {
+        guard !draft.name.isEmpty else {
+            return nil
+        }
+        let glyph: SymbolName = draft.rule == .public ? .number : .lock
+        return FormKit.row([FormKit.symbol(glyph, size: 11, weight: .medium, ink: .metaText), FormKit.label(draft.name, font: FormKit.metaFont, ink: .metaText)], spacing: 3)
+    }
+
+    /// The weather line for a refusal or a timeout, nil otherwise.
+    private func notice(for state: CreateRoomState) -> NSView? {
+        switch state {
+        case .editing(let problems, let failure):
+            if let failure {
+                return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton))
+            }
+            guard let problem = problems.first else {
+                return nil
+            }
+            return FormWeatherLine(RoomCopy.problem(problem))
+        case .timedOut:
+            return FormWeatherLine(RoomCopy.timedOut, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryPressed))
+        case .creating, .created:
+            return nil
+        }
+    }
+
+    /// Keeps the fields of the step shown in the draft.
+    private func keepFields() {
+        if stepShown == 1 {
+            if let nameBox {
+                draft.name = nameBox.text
+            }
+            if let topicBox {
+                draft.topic = topicBox.text
+            }
+        }
+    }
+
+    /// Moves to the next step.
+    package func next() {
+        showStep(min(stepShown + 1, stepCount))
+    }
+
+    /// Next was pressed.
+    @objc private func nextPressed() {
+        next()
+    }
+
+    /// Back was pressed.
+    @objc private func backPressed() {
+        showStep(max(stepShown - 1, 1))
+    }
+
+    /// A rule was chosen.
+    @objc private func rulePressed(_ sender: NSButton) {
+        let rules = Self.rules(context: context, offer: model.offer)
+        guard rules.indices.contains(sender.tag) else {
+            return
+        }
+        draft.rule = rules[sender.tag]
+        showStep(2)
+    }
+
+    /// The encryption switch changed.
+    @objc private func encryptionToggled(_ sender: NSSwitch) {
+        draft.encrypted = sender.state == .on
+    }
+
+    /// The space switch changed.
+    @objc private func addToSpaceToggled(_ sender: NSSwitch) {
+        draft.addToSpace = sender.state == .on
+    }
+
+    /// Create was pressed.
+    @objc private func createPressedButton() {
+        createPressed()
+    }
+
+    /// The timed-out form goes back to editing.
+    @objc private func retryPressed() {
+        model.reset()
+    }
+
+    /// Creates the room from the draft (typed Matrix IDs still in the field become people).
+    package func createPressed() {
+        keepFields()
+        if case .timedOut = model.state {
+            model.reset()
+        }
+        model.create(Self.fields(of: draft, context: context))
+    }
+
+    /// The model's fields for `draft` opened in `context`: Anyone makes a public room whose address is the name's
+    /// letters and digits joined by hyphens, People in the space restricts it to the scope's space, and the space
+    /// switch places it there.
+    package static func fields(of draft: NewRoomDraft, context: NewRoomContext) -> CreateRoomFields {
+        let visibility: RoomVisibility = draft.rule == .public ? .publicRoom : .privateRoom
+        let joining: CreationJoining =
+            if draft.rule == .restricted, let space = context.space {
+                .spaceMembers(space.id)
+            } else {
+                .byVisibility
+            }
+        let place: CreationPlace =
+            if draft.addToSpace, let space = context.space {
+                .inSpace(space.id)
+            } else {
+                .standalone
+            }
+        let invitees = draft.people.compactMap(\.user).map(\.rawValue).joined(separator: " ")
+        let coCreators = draft.people.filter(\.isCoCreator).compactMap(\.user).map(\.rawValue).joined(separator: " ")
+        return CreateRoomFields(
+            name: draft.name, topic: draft.topic, visibility: visibility, encrypted: context.isSpace ? false : draft.encrypted,
+            address: visibility == .publicRoom ? address(for: draft.name) : "", invitees: invitees, isSpace: context.isSpace, joining: joining,
+            place: place, coCreators: coCreators)
+    }
+
+    /// An address local part for `name`: lower-case letters and digits, other runs joined by one hyphen.
+    package static func address(for name: String) -> String {
+        var result = ""
+        var gap = false
+        for character in name.lowercased() {
+            if character.isLetter || character.isNumber {
+                if gap, !result.isEmpty {
+                    result.append("-")
+                }
+                result.append(character)
+                gap = false
+            } else {
+                gap = true
+            }
+        }
+        return result
+    }
+
+    /// Fills the sheet for a render or a test: `draft` on `step`, the field showing its editing look.
+    package func prefill(_ draft: NewRoomDraft, step: Int, editing: Bool = false) {
+        self.draft = draft
+        stepShown = step
+        nameBox = nil
+        topicBox = nil
+        showStep(step)
+        if editing {
+            nameBox?.showEditingLook(true)
+        }
+    }
+}

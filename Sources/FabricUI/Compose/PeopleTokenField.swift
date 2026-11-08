@@ -1,0 +1,507 @@
+package import AppKit
+package import FabricCore
+
+/// One chip of the people token field (DESIGN.md 3.17.1): a person found by Matrix ID, or text that finds no one.
+nonisolated package struct PersonToken: Sendable, Equatable {
+    /// The person, nil for text that finds no one.
+    package let user: UserId?
+    /// What the chip reads: the display name, or the typed text.
+    package let name: String
+    /// Whether the person is ticked as a co-creator (3.17.2).
+    package var isCoCreator: Bool
+
+    /// A chip for `user` named `name`.
+    package init(user: UserId, name: String?, isCoCreator: Bool = false) {
+        self.user = user
+        self.name = name ?? user.rawValue
+        self.isCoCreator = isCoCreator
+    }
+
+    /// A grey chip for `text`, which finds no one.
+    package init(unknown text: String) {
+        user = nil
+        name = text
+        isCoCreator = false
+    }
+
+    /// What the chip reads, with "(Co-creator)" for a ticked person.
+    package var title: String {
+        isCoCreator ? FormsCopy.coCreatorChip(name) : name
+    }
+
+    /// Whether the chip found no one.
+    package var isUnknown: Bool {
+        user == nil
+    }
+}
+
+/// A suggestion under the token field: a person with the user ID shown only when two suggestions share a name.
+nonisolated package struct PersonSuggestion: Sendable, Equatable {
+    /// The person.
+    package let user: UserId
+    /// The display name, when known.
+    package let name: String?
+    /// Whether the user ID shows after the name.
+    package let showsUserID: Bool
+
+    /// A suggestion of its parts.
+    package init(user: UserId, name: String?, showsUserID: Bool) {
+        self.user = user
+        self.name = name
+        self.showsUserID = showsUserID
+    }
+
+    /// Suggestions for `people` in order, the user ID shown for every person whose name another suggestion shares
+    /// (3.17.1: "the user ID in 13 pt `metaText` only when two suggestions share a name").
+    package static func list(_ people: [(UserId, String?)]) -> [PersonSuggestion] {
+        var counts: [String: Int] = [:]
+        for (_, name) in people {
+            if let name {
+                counts[name.lowercased(), default: 0] += 1
+            }
+        }
+        return people.map { user, name in
+            PersonSuggestion(user: user, name: name, showsUserID: name == nil || (counts[name?.lowercased() ?? ""] ?? 0) > 1)
+        }
+    }
+}
+
+/// A chip of the people token field, as Slack's (`channel-management/016`): 24 pt tall, radius 4, `mentionOtherFill`,
+/// an 18 pt avatar, the name in 13.5 pt Semibold `mentionOtherText` and a 9 pt `chevron.down`; a chip that finds no
+/// one has no fill, a 1 pt `controlEdge`, no avatar and its text in `metaText`.
+package final class PersonChipView: FormSurfaceView {
+    /// The chip's person.
+    package let token: PersonToken
+    /// The chip's height.
+    package static let height: CGFloat = 24
+
+    /// A chip for `token`.
+    package init(_ token: PersonToken) {
+        self.token = token
+        super.init(fill: token.isUnknown ? nil : .mentionOtherFill, edge: token.isUnknown ? .controlEdge : nil, radius: 4)
+        let ink: ColourRole = token.isUnknown ? .metaText : .mentionOtherText
+        let name = FormKit.label(token.title, font: FabricFont.font(size: 13.5, weight: .semibold, design: .standard), ink: ink)
+        let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: ink)
+        var views: [NSView] = []
+        if let user = token.user {
+            let avatar = AvatarView(side: 18, surface: .card)
+            avatar.show(.personMonogram(userID: user.rawValue, name: token.name))
+            avatar.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 18), avatar.heightAnchor.constraint(equalToConstant: 18)])
+            views.append(avatar)
+        }
+        views += [name, chevron]
+        let row = FormKit.row(views, spacing: 6)
+        row.setCustomSpacing(4, after: name)
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: Self.height),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.isUnknown ? 8 : 3),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name)
+    }
+
+    /// Chips are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+}
+
+/// The people token field (DESIGN.md 3.17.1, used by New Message, New Group or Room, Add People and Add
+/// Conversations): Fabric's own view, because `NSTokenField` cannot draw an avatar in a token. It lays the chips in
+/// wrapping lines, 4 pt apart and 2 pt between lines, and ends with the field for the text being typed. Backspace at
+/// the start of the typed text selects the last chip and a second Backspace removes it; ↑ and ↓ move the suggestion
+/// highlight and Return or Tab adds the highlighted person.
+package final class PeopleTokenField: NSView, NSTextFieldDelegate {
+    /// The chips, in order.
+    package private(set) var tokens: [PersonToken] = []
+    /// The text being typed.
+    package let input = NSTextField(string: "")
+    /// Called after the typed text changes.
+    package var onTextChange: ((String) -> Void)?
+    /// Called after a chip is added or removed.
+    package var onTokensChange: (([PersonToken]) -> Void)?
+    /// Called on ↑ (-1) and ↓ (+1) while suggestions show; answers whether it handled the key.
+    package var onMoveHighlight: ((Int) -> Bool)?
+    /// Called on Return or Tab; answers whether a suggestion was added (otherwise the key goes on).
+    package var onChoose: (() -> Bool)?
+    /// Called on Return when no suggestion was added.
+    package var onReturn: (() -> Void)?
+    /// Called when editing begins or ends.
+    package var onEditing: ((Bool) -> Void)?
+    /// Called in each constraint pass of the field (where a picker applies its search's state).
+    package var onUpdateConstraints: (() -> Void)?
+    /// The chip views.
+    private var chips: [PersonChipView] = []
+    /// Whether the last chip is selected by a first Backspace.
+    private var lastSelected = false
+    /// The placeholder, shown while there are no chips.
+    private let placeholder: String
+
+    /// A field with `placeholder`.
+    package init(placeholder: String) {
+        self.placeholder = placeholder
+        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: PersonChipView.height))
+        input.isBordered = false
+        input.drawsBackground = false
+        input.focusRingType = .none
+        input.font = FormKit.bodyFont
+        input.textColor = FabricColor.color(.bodyText)
+        input.cell?.isScrollable = true
+        input.cell?.usesSingleLineMode = true
+        input.delegate = self
+        input.setAccessibilityLabel(placeholder)
+        addSubview(input)
+        applyPlaceholder()
+    }
+
+    /// Fields are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Lets the picker apply its search's state first.
+    override package func updateConstraints() {
+        onUpdateConstraints?()
+        super.updateConstraints()
+    }
+
+    /// Replaces the chips with `tokens`.
+    package func setTokens(_ tokens: [PersonToken]) {
+        self.tokens = tokens
+        rebuildChips()
+    }
+
+    /// Adds a chip for `token` and clears the typed text.
+    package func add(_ token: PersonToken) {
+        tokens.append(token)
+        input.stringValue = ""
+        rebuildChips()
+        onTokensChange?(tokens)
+        onTextChange?("")
+    }
+
+    /// Removes the chip at `index`.
+    package func remove(at index: Int) {
+        guard tokens.indices.contains(index) else {
+            return
+        }
+        tokens.remove(at: index)
+        rebuildChips()
+        onTokensChange?(tokens)
+    }
+
+    /// The typed text.
+    package var text: String {
+        get { input.stringValue }
+        set {
+            input.stringValue = newValue
+            needsLayout = true
+        }
+    }
+
+    /// Rebuilds the chip views.
+    private func rebuildChips() {
+        chips.forEach { $0.removeFromSuperview() }
+        chips = tokens.map(PersonChipView.init)
+        for chip in chips {
+            chip.translatesAutoresizingMaskIntoConstraints = true
+            addSubview(chip)
+        }
+        lastSelected = false
+        applyPlaceholder()
+        needsLayout = true
+        invalidateIntrinsicContentSize()
+    }
+
+    /// The placeholder shows only while there are no chips.
+    private func applyPlaceholder() {
+        input.placeholderAttributedString = NSAttributedString(
+            string: tokens.isEmpty ? placeholder : "", attributes: [.font: FormKit.bodyFont, .foregroundColor: FabricColor.color(.placeholder)])
+    }
+
+    /// The frames of the chips and the input for `width`, and the height they take.
+    private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
+        let height = PersonChipView.height
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var frames: [CGRect] = []
+        for chip in chips {
+            let size = chip.fittingSize.width
+            if x > 0, x + size > width {
+                x = 0
+                y += height + 2
+            }
+            frames.append(CGRect(x: x, y: y, width: min(size, width), height: height))
+            x += size + 4
+        }
+        let typed = input.attributedStringValue.size().width
+        let wanted = max(tokens.isEmpty ? width : 80, typed + 12)
+        if x > 0, x + wanted > width {
+            x = 0
+            y += height + 2
+        }
+        let field = CGRect(x: x, y: y + (height - 20) / 2, width: max(width - x, 20), height: 20)
+        return (frames, field, y + height)
+    }
+
+    /// The height of the chips' lines at the current width.
+    override package var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: arrangement(for: max(bounds.width, 1)).height)
+    }
+
+    /// The number of chip lines at the current width.
+    package var lineCount: Int {
+        Int(((arrangement(for: max(bounds.width, 1)).height + 2) / (PersonChipView.height + 2)).rounded())
+    }
+
+    /// Lays the chips and the input out in wrapping lines.
+    override package func layout() {
+        super.layout()
+        let placed = arrangement(for: bounds.width)
+        for (chip, frame) in zip(chips, placed.frames) {
+            chip.frame = frame
+        }
+        input.frame = placed.input
+    }
+
+    /// The width changed: the lines may wrap differently.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = abs(newSize.width - frame.width) > 0.5
+        super.setFrameSize(newSize)
+        if changed {
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// Reports the typed text.
+    package func controlTextDidChange(_ notification: Notification) {
+        lastSelected = false
+        needsLayout = true
+        onTextChange?(input.stringValue)
+    }
+
+    /// Editing began.
+    package func controlTextDidBeginEditing(_ notification: Notification) {
+        onEditing?(true)
+    }
+
+    /// Editing ended.
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        onEditing?(false)
+    }
+
+    /// The keys of 3.17.7: ↑ and ↓ move the highlight, Return or Tab adds it, Backspace at the start selects then
+    /// removes the last chip.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.moveUp(_:)):
+            return onMoveHighlight?(-1) ?? false
+        case #selector(NSResponder.moveDown(_:)):
+            return onMoveHighlight?(1) ?? false
+        case #selector(NSResponder.insertNewline(_:)):
+            if onChoose?() == true {
+                return true
+            }
+            onReturn?()
+            return onReturn != nil
+        case #selector(NSResponder.insertTab(_:)):
+            return onChoose?() ?? false
+        case #selector(NSResponder.deleteBackward(_:)):
+            guard textView.selectedRange().location == 0, textView.selectedRange().length == 0, !tokens.isEmpty else {
+                return false
+            }
+            if lastSelected {
+                remove(at: tokens.count - 1)
+            } else {
+                lastSelected = true
+                chips.last?.edge = .focusRing
+                chips.last?.edgeWidth = 2
+            }
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// The people token field inside its bordered box (3.17.2 step 3, 3.17.3): radius 8, a 1 pt `controlEdge` and the
+/// `focusRing` while editing, at least 36 pt tall and growing a line at a time.
+package final class PeopleFieldBox: FormSurfaceView {
+    /// The field.
+    package let tokens: PeopleTokenField
+
+    /// A box around a field with `placeholder`.
+    package init(placeholder: String) {
+        tokens = PeopleTokenField(placeholder: placeholder)
+        super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
+        tokens.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tokens)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            tokens.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            tokens.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            tokens.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            tokens.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+        ])
+        tokens.onEditing = { [weak self] editing in self?.showEditingLook(editing) }
+    }
+
+    /// Boxes are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Draws the box as being edited (the `focusRing` edge, 2 pt).
+    package func showEditingLook(_ editing: Bool) {
+        edge = editing ? .focusRing : .controlEdge
+        edgeWidth = editing ? 2 : 1
+    }
+}
+
+/// The suggestions panel under a people token field ([C63]'s menu-style panel): an opaque card with a 12 pt radius and
+/// a soft shadow, 32 pt rows of a 20 pt avatar, the name in 14 pt Bold and, only where two share a name, the user ID in
+/// 13 pt `metaText`; the highlighted row takes the accent with `onPrimary` text, as Slack's highlight and the system's
+/// menus do. While the server's user directory is read, a 28 pt "Searching example.org…" row ends the list.
+package final class PeopleSuggestionsView: FormSurfaceView {
+    /// The suggestions shown.
+    package private(set) var suggestions: [PersonSuggestion] = []
+    /// The highlighted row.
+    package private(set) var highlighted = 0
+    /// The server whose directory is being read, nil when none is.
+    package private(set) var searching: String?
+    /// Called when a row is clicked.
+    package var onChoose: ((PersonSuggestion) -> Void)?
+    /// The rows' column.
+    private let column = FormKit.column([], spacing: 0)
+    /// The row height.
+    package static let rowHeight: CGFloat = 32
+
+    /// An empty panel.
+    package init() {
+        super.init(fill: .cardBackground, edge: .hairline, radius: 12)
+        shadow = NSShadow()
+        layer?.shadowOpacity = 1
+        layer?.shadowRadius = 12
+        layer?.shadowOffset = CGSize(width: 0, height: -4)
+        layer?.masksToBounds = false
+        addSubview(column)
+        NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            column.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.list)
+    }
+
+    /// Panels are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `suggestions` with `highlighted` highlighted, and the searching row for `searching` when given.
+    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: String? = nil) {
+        self.suggestions = Array(suggestions.prefix(8))
+        self.highlighted = min(max(highlighted, 0), max(self.suggestions.count - 1, 0))
+        self.searching = searching
+        rebuild()
+    }
+
+    /// Moves the highlight by `step`; answers whether there was a row to move to.
+    package func moveHighlight(_ step: Int) -> Bool {
+        guard !suggestions.isEmpty else {
+            return false
+        }
+        highlighted = (highlighted + step + suggestions.count) % suggestions.count
+        rebuild()
+        return true
+    }
+
+    /// The highlighted suggestion.
+    package var current: PersonSuggestion? {
+        suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
+    }
+
+    /// Paints the shadow with the surface.
+    override package func updateLayer() {
+        super.updateLayer()
+        let dark = designAppearance.isDark
+        layer?.shadowColor = CGColor(gray: 0, alpha: dark ? 0.5 : 0.16)
+    }
+
+    /// Rebuilds the rows.
+    private func rebuild() {
+        column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for (index, suggestion) in suggestions.enumerated() {
+            let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted)
+            row.onClick = { [weak self] in self?.onChoose?(suggestion) }
+            column.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
+        if let searching {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.isIndeterminate = true
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            let row = FormKit.row([spinner, FormKit.label(FormsCopy.searchingServer(searching), font: FormKit.metaFont, ink: .metaText)], spacing: 8)
+            row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+            row.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            column.addArrangedSubview(row)
+        }
+    }
+}
+
+/// One 32 pt suggestion row.
+private final class SuggestionRowView: FormSurfaceView {
+    /// Called on a click.
+    var onClick: (() -> Void)?
+
+    /// A row for `suggestion`, highlighted or not.
+    init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
+        super.init(fill: isHighlighted ? .accent : nil, edge: nil, radius: 6)
+        let avatar = AvatarView(side: 20, surface: .card)
+        avatar.show(.personMonogram(userID: suggestion.user.rawValue, name: suggestion.name))
+        avatar.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 20), avatar.heightAnchor.constraint(equalToConstant: 20)])
+        let nameInk: ColourRole = isHighlighted ? .onPrimary : .bodyText
+        let detailInk: ColourRole = isHighlighted ? .onPrimary : .metaText
+        var views: [NSView] = [avatar, FormKit.label(suggestion.name ?? suggestion.user.rawValue, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: nameInk)]
+        if suggestion.showsUserID, suggestion.name != nil {
+            views.append(FormKit.label(suggestion.user.rawValue, font: FormKit.metaFont, ink: detailInk))
+        }
+        let row = FormKit.row(views, spacing: 8)
+        row.setCustomSpacing(6, after: views[1])
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: PeopleSuggestionsView.rowHeight),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(suggestion.name ?? suggestion.user.rawValue)
+    }
+
+    /// Rows are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A click chooses the row.
+    override func mouseDown(with event: NSEvent) {
+        onClick?()
+    }
+}
