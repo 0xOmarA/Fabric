@@ -23,7 +23,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// The actions the shell answers until a surface package registers its own. Share My Screen… is not among them until
     /// the A105 repair's screen-share entry point lands, so it stays a disabled stub.
     package static let answered: Set<FabricMenuAction> = [
-        .openSettings, .newMessage, .newGroupOrRoom, .browsePublicRooms, .searchConversations, .toggleDetails, .showSpace,
+        .openSettings, .newMessage, .newGroupOrRoom, .browsePublicRooms, .searchConversations, .findInConversation, .toggleDetails, .showSpace,
+        .showMessagesScope, .showPeople,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
@@ -38,6 +39,9 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .newGroupOrRoom: return .newRoom
         case .browsePublicRooms: return .joinRoom
         case .searchConversations: return .search
+        case .findInConversation: return .findInConversation
+        case .showMessagesScope: return .home
+        case .showPeople: return .directMessages
         case .toggleDetails: return .toggleInspector
         case .showSpace:
             guard let tag = (sender as? NSMenuItem)?.tag, let slot = SpaceSlot(rawValue: tag) else {
@@ -71,7 +75,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showFabricHelp: return .help
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
-        case .createSpace, .pasteAsFormattedMarkdown, .findInConversation, .showMessagesScope, .showUnread, .showPeople, .showMentions,
+        case .createSpace, .pasteAsFormattedMarkdown, .showUnread, .showMentions,
             .toggleCompactRows, .toggleShowTimes, .toggleJoinsAndLeaves, .editLastMessage, .toggleUserTag, .newTag, .copyConversationLink,
             .goToPinned, .goToFirstUnpinned, .jumpToDate, .verifyPerson, .forgetConversation, .removeFromList, .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
@@ -108,6 +112,12 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func browsePublicRooms(_ sender: Any?) { run(.browsePublicRooms, sender) }
     /// Edit › Find › Search.
     @objc package func searchConversations(_ sender: Any?) { run(.searchConversations, sender) }
+    /// Edit › Find › Find in Conversation.
+    @objc package func findInConversation(_ sender: Any?) { run(.findInConversation, sender) }
+    /// View › Home.
+    @objc package func showMessagesScope(_ sender: Any?) { run(.showMessagesScope, sender) }
+    /// View › Direct Messages.
+    @objc package func showPeople(_ sender: Any?) { run(.showPeople, sender) }
     /// View › Show Details.
     @objc package func toggleDetails(_ sender: Any?) { run(.toggleDetails, sender) }
     /// View › a space.
