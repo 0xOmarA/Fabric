@@ -202,14 +202,20 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
     package let avatar: AvatarContent?
     /// The trailing link ("Edit", "Copy Link").
     package let link: DetailsLink?
+    /// Whether the value's web addresses are links, in `link` and opened by a click (the Topic row, 3.13.2's "links
+    /// active"); every other value is plain text, so an address or a name holding a domain reads as written.
+    package let linksActive: Bool
 
     /// A label row.
-    package init(label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil) {
+    package init(
+        label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil, linksActive: Bool = false
+    ) {
         self.label = label
         self.value = value
         self.isPlaceholder = isPlaceholder
         self.avatar = avatar
         self.link = link
+        self.linksActive = linksActive
     }
 }
 
@@ -407,4 +413,6 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case showMore
     /// Try Again after the server did not answer.
     case tryAgain
+    /// A link of the topic was clicked: open it as a clicked link of a message opens.
+    case openLink(String)
 }

@@ -91,6 +91,8 @@ extension MainWindowController {
             pushAddConversations(to: room, in: session)
         case .addConversation(let child):
             addConversation(child, to: room, in: session)
+        case .openLink(let text):
+            open(DestinationParser.resolve(text, in: session.surface.key))
         case .removeFromList, .serverAdministration:
             // No plan of the details offers these rows yet (3.13.16, 3.13.17's Remove from List…).
             Log.ui.notice("a details control no row offers was chosen")

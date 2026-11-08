@@ -641,7 +641,7 @@ package final class DetailsRowView: NSView {
         switch row {
         case .label(let label):
             detail?.textColor = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
-            if !label.isPlaceholder, let detail {
+            if label.linksActive, !label.isPlaceholder, let detail {
                 detail.attributedStringValue = Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link))
             }
             if let link, let linked = label.link {
@@ -663,16 +663,73 @@ package final class DetailsRowView: NSView {
     /// `text` in `ink` with its web addresses in `link`, as Slack draws a topic's links.
     static func linked(_ text: String, font: NSFont, ink: NSColor, link: NSColor) -> NSAttributedString {
         let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink])
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
-            return string
-        }
-        for match in detector.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
-            guard let scheme = match.url?.scheme, scheme == "https" || scheme == "http" else {
-                continue
-            }
-            string.addAttribute(.foregroundColor, value: link, range: match.range)
+        for (range, _) in webLinks(in: text) {
+            string.addAttribute(.foregroundColor, value: link, range: range)
         }
         return string
+    }
+
+    /// The `http` and `https` addresses in `text`, each with its range and its address as written out.
+    static func webLinks(in text: String) -> [(NSRange, String)] {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
+            return []
+        }
+        return detector.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).compactMap { match in
+            guard let url = match.url, let scheme = url.scheme, scheme == "https" || scheme == "http" else {
+                return nil
+            }
+            return (match.range, url.absoluteString)
+        }
+    }
+
+    /// The topic's links where they are drawn, in the row's coordinates, each with its address: none for a row whose
+    /// links are not active.
+    package var linkRects: [(rect: CGRect, address: String)] {
+        guard case .label(let label) = row, label.linksActive, !label.isPlaceholder, let detail else {
+            return []
+        }
+        let links = Self.webLinks(in: label.value)
+        guard !links.isEmpty else {
+            return []
+        }
+        let storage = NSTextStorage(attributedString: Self.linked(label.value, font: DetailsType.row, ink: .labelColor, link: .linkColor))
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: detail.frame.width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 2
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        return links.flatMap { range, address in
+            let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var rects: [(rect: CGRect, address: String)] = []
+            manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) {
+                rect, _ in
+                rects.append((rect.offsetBy(dx: detail.frame.minX, dy: detail.frame.minY), address))
+            }
+            return rects
+        }
+    }
+
+    /// The address of the topic link at `point`, in the row's coordinates; nil off a link.
+    package func link(at point: CGPoint) -> String? {
+        linkRects.first { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }?.address
+    }
+
+    /// A click on a topic's link is the row's, not its value label's.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        if link(at: local) != nil {
+            return self
+        }
+        return super.hitTest(point)
+    }
+
+    /// The pointing hand over the topic's links.
+    override package func resetCursorRects() {
+        super.resetCursorRects()
+        for link in linkRects {
+            addCursorRect(link.rect, cursor: .pointingHand)
+        }
     }
 
     /// Colours follow the appearance.
@@ -681,8 +738,13 @@ package final class DetailsRowView: NSView {
         needsLayout = true
     }
 
-    /// A click on a disclosure or action row sends its command; a static row does nothing.
+    /// A click on a disclosure or action row sends its command, and one on a topic's link opens the link; a static row
+    /// does nothing.
     override package func mouseUp(with event: NSEvent) {
+        if let address = link(at: convert(event.locationInWindow, from: nil)) {
+            command(.openLink(address))
+            return
+        }
         guard let action = rowCommand else {
             super.mouseUp(with: event)
             return

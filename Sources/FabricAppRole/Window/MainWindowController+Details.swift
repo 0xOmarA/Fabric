@@ -967,7 +967,10 @@ package enum DetailsPlan {
         ]
         if !facts.topic.isEmpty {
             rows.append(
-                .label(DetailsLabelRow(label: L10n.detailsTopic(), value: facts.topic, link: editTopic ? DetailsLink(title: L10n.detailsEdit(), command: .editTopic) : nil)))
+                .label(
+                    DetailsLabelRow(
+                        label: L10n.detailsTopic(), value: facts.topic, link: editTopic ? DetailsLink(title: L10n.detailsEdit(), command: .editTopic) : nil,
+                        linksActive: true)))
         } else if editTopic {
             rows.append(
                 .label(

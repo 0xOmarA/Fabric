@@ -478,14 +478,18 @@ package final class ConversationHeaderView: NSView {
         x = kindView.frame.maxX + FabricMetric[.headerNameGap]
         let capsulesWidth = layoutCapsules(width: width, centre: centre)
         let capsulesLeading = width - FabricMetric[.headerTrailing] - trailingReserve - capsulesWidth
-        badge.isHidden = !content.notEncrypted
-        let badgeWidth = badge.isHidden ? 0 : badge.fittingWidth + FabricMetric[.headerBadgeGap]
         let showsTopic = width >= 600 && !(content.topic ?? "").isEmpty
         let offersDetails = content.details == .offered
         name.sizeToFit()
         let chevronWidth: CGFloat = offersDetails ? 12 : 0
         let chevronGap = offersDetails ? FabricMetric[.headerChevronGap] : 0
-        let nameRoom = capsulesLeading - x - chevronGap - chevronWidth - badgeWidth - 12
+        let room = capsulesLeading - x - chevronGap - chevronWidth - 12
+        let badgeWidth = badge.fittingWidth + FabricMetric[.headerBadgeGap]
+        // The badge is decided before the name takes its room: it shows only where it leaves the name its whole width or
+        // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
+        // rather than truncating the name for a badge it would then hide.
+        badge.isHidden = !content.notEncrypted || room - badgeWidth < min(name.frame.width, 120)
+        let nameRoom = badge.isHidden ? room : room - badgeWidth
         let nameWidth = max(min(name.frame.width, nameRoom), min(name.frame.width, 120))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         x = name.frame.maxX + chevronGap
@@ -501,9 +505,7 @@ package final class ConversationHeaderView: NSView {
         if !badge.isHidden {
             x += FabricMetric[.headerBadgeGap]
             badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
-            // A badge the capsules would cover (a narrow card, the search results' close circle) is left out.
-            badge.isHidden = badge.frame.maxX > capsulesLeading - 8
-            x = badge.isHidden ? x - FabricMetric[.headerBadgeGap] : badge.frame.maxX
+            x = badge.frame.maxX
         }
         topic.isHidden = !showsTopic
         if showsTopic {
@@ -689,6 +691,16 @@ package final class ConversationHeaderView: NSView {
     /// The glass shapes of the header: its capsules, each its own `NSGlassEffectView`, in their one container.
     package var glassShapes: [NSGlassEffectView] {
         [facepileCapsule, callCapsule, actionsCapsule].filter { !$0.isHidden }
+    }
+
+    /// The name's frame and the width its whole text takes, as last laid out.
+    package var nameFrame: (frame: CGRect, whole: CGFloat) {
+        (name.frame, name.fittingSize.width)
+    }
+
+    /// The "Not encrypted" badge's frame while it shows; nil while it is left out.
+    package var notEncryptedBadgeFrame: CGRect? {
+        badge.isHidden ? nil : badge.frame
     }
 }
 

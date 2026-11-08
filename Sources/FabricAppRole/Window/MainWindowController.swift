@@ -526,7 +526,7 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
-    private func open(_ resolution: LinkResolution) {
+    func open(_ resolution: LinkResolution) {
         switch resolution {
         case .destination(let destination):
             navigate(to: destination)
