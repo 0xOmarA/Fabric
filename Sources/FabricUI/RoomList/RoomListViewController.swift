@@ -41,7 +41,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The table.
     package let table = RoomListTableView(identifier: "rooms")
     /// The status line.
-    private let status = RowTextView()
+    package let status = ListStatusLine()
     /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
     package let mentionsCapsule = UnreadMentionsCapsule()
     /// Whether the capsule is in the view tree (only while it shows).
@@ -62,6 +62,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var scope = ListScopeTitle.account
     /// The selected room.
     package private(set) var selectedRoom: RoomId?
+    /// The section of the selected room's row: a room listed in two sections is selected in one of them; nil until the
+    /// list has placed it.
+    package private(set) var selectedSection: SidebarSectionID?
+    /// The observations of the window's key state.
+    private var keyObservations: [NotificationObservation] = []
+    /// Whether the list asked the model for more rows since the last page arrived.
+    private var moreRequested = false
     /// Whether the window is key.
     package private(set) var windowKey = WindowKeyState.key
     /// When moves wait for the user.
@@ -129,7 +136,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.unreadSwitch.target = self
         header.unreadSwitch.action = #selector(toggleUnreadFilter(_:))
         header.show(headerContent)
-        let container = NSView()
+        let container = ListPaneView()
+        container.onWindow = { [weak self] window in
+            self?.observeKeyState(of: window)
+        }
         container.addSubview(header)
         container.addSubview(scrollView)
         container.addSubview(status)
@@ -168,6 +178,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.addTrackingArea(area)
         tracking = area
         updateMentionsCapsule()
+        loadMoreIfNeeded()
     }
 
     /// Shows `model`'s list.
@@ -263,9 +274,30 @@ package final class RoomListViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
-    /// The table row of `room`, if the list shows it (its first, when two tag sections list it).
+    /// The table row of `room`, if the list shows it: the selected copy when `room` is selected, otherwise its first
+    /// (a room in two sections is two rows).
     package func row(of room: RoomId) -> Int? {
-        rows.firstIndex { $0.item?.id == room }
+        if room == selectedRoom, let section = selectedSection, let index = rows.firstIndex(where: { $0.id == .room(room, section) }) {
+            return index
+        }
+        return rows.firstIndex { $0.item?.id == room }
+    }
+
+    /// The conversations as drawn, top to bottom, for Go › Previous and Next Room and Unread (ES 1.8.8): only the rows
+    /// the list shows, under its filter and with its collapsed sections, never a space. A room listed in two sections
+    /// is listed at each of its rows, except that the selected room is listed only from its selected row on, so a step
+    /// leaves from the row the user sees selected.
+    package var traversalItems: [RoomListItem] {
+        let selectedIndex = selectedRoom.flatMap(row(of:))
+        return rows.indices.compactMap { index in
+            guard let item = rows[index].item else {
+                return nil
+            }
+            if item.id == selectedRoom, let selectedIndex, index < selectedIndex {
+                return nil
+            }
+            return item
+        }
     }
 
     /// The room at table row `row`, if that row is a conversation.
@@ -279,10 +311,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
-    /// selected, and stays the selection when it appears.
+    /// selected, and stays the selection when it appears. A room listed in two sections keeps the copy the user chose;
+    /// chosen from outside the list, it takes the copy nearest the row selected before (the row a step of Go › Next
+    /// Room reached), otherwise its first. The rows are laid out again, so a collapsed section or a filter lists the
+    /// new selection and lets the old one go.
     package func select(_ room: RoomId?) {
+        if room != selectedRoom {
+            let from = table.selectedRow
+            let copies = rows.indices.filter { rows[$0].item?.id == room && room != nil }
+            let nearest = from >= 0 ? copies.min { abs($0 - from) < abs($1 - from) } : copies.first
+            selectedSection = nearest.flatMap { index in if case .room(_, let section) = rows[index] { section } else { nil } }
+        }
         selectedRoom = room
-        restoreSelection()
+        reloadRows()
     }
 
     /// Collapses or expands `section`.
@@ -308,7 +349,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The Filter menu (DESIGN.md 3.5.7): Unread, and Tags › listing the user tags of the listed rooms by display name
     /// with a checkmark on the chosen one, only when there is one.
     package func filterMenu() -> NSMenu {
-        filterMenu(tags: Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        filterMenu(tags: filterTags)
     }
 
     /// The Filter menu over `tags`, the account's user tags by display name.
@@ -360,43 +401,92 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Applies `list` in one update, keeping the selected room selected.
     private func apply(_ list: [RoomListItem]) {
         displayed = list
+        moreRequested = false
         reloadRows()
         statistics.applications += 1
     }
 
-    /// Lays the rooms out in sections and applies the change to the table, keeping the selected room selected.
+    /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows() {
-        let next =
-            scope == .directMessages
-            ? SidebarLayout.directMessageRows(of: displayed, selected: selectedRoom, filter: filter)
-            : SidebarLayout.rows(of: displayed, collapsed: collapsed, selected: selectedRoom, filter: filter)
+        let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
+        let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         rows = next
         restoringSelection = .restoring
         table.beginUpdates()
         plan.apply(to: table)
         table.endUpdates()
-        var resized = IndexSet()
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
                 configure(view, with: item)
             case (.header(let header), let view as SidebarSectionHeaderView):
-                if view.header?.first != header.first {
-                    resized.insert(index)
-                }
                 view.configure(header, listSize: environment.listSize)
             default:
                 break
             }
         }
+        // A header that stayed but became the first (or stopped being it) changes height whether or not its view is
+        // loaded: the table asks again for exactly those rows.
+        let resized = IndexSet(
+            rows.indices.filter { index in
+                guard case .header(let header) = rows[index], let before = firstBefore[header.section] else {
+                    return false
+                }
+                return before != header.first
+            })
         if !resized.isEmpty {
             table.noteHeightOfRows(withIndexesChanged: resized)
         }
+        statistics.heightNotes += resized.count
         restoringSelection = .idle
         restoreSelection()
         updateMentionsCapsule()
+        loadMoreIfNeeded()
+    }
+
+    /// The rows for the current rooms, filter and selection. The selected room's row is the copy in
+    /// `selectedSection`; when that copy is gone (or was never placed), the room's first row becomes the selection.
+    private func layoutRows() -> [SidebarRow] {
+        let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
+            self.scope == .directMessages
+                ? SidebarLayout.directMessageRows(of: self.displayed, selected: self.selectedRoom, filter: self.filter)
+                : SidebarLayout.rows(of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter)
+        }
+        var next = layout(selectedSection)
+        guard let room = selectedRoom else {
+            return next
+        }
+        if let section = selectedSection {
+            if next.contains(where: { $0.id == .room(room, section) }) {
+                return next
+            }
+            next = layout(nil)
+        }
+        let first = next.lazy.compactMap { row -> SidebarSectionID? in
+            if case .room(let item, let section) = row, item.id == room {
+                return section
+            }
+            return nil
+        }.first
+        selectedSection = first
+        return first.map { layout($0) } ?? next
+    }
+
+    /// Asks the model for the next page when the rows end within a screen of the viewport (the table too short to
+    /// scroll included: a filter, collapsed sections or a short scope) or a filter is on, which needs every row; at
+    /// most once per page that arrives.
+    private func loadMoreIfNeeded() {
+        guard !moreRequested, isViewLoaded, let model else {
+            return
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        guard filter.isOn || table.bounds.height - visible.maxY < visible.height else {
+            return
+        }
+        moreRequested = true
+        model.loadMore()
     }
 
     /// Shows standard or compact rows (View > Use Compact Rows): every row is drawn again at the new height.
@@ -465,7 +555,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         updateMentionsCapsule()
     }
 
-    /// Selects the selected room's row, or none.
+    /// Selects the selected row, or none.
     private func restoreSelection() {
         restoringSelection = .restoring
         if let selectedRoom, let index = row(of: selectedRoom) {
@@ -509,21 +599,35 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Shows the status line, or hides it while live.
-    private func showStatus(_ text: String?) {
+    /// Shows the status line in `listMeta`, or hides it while live.
+    package func showStatus(_ text: String?) {
         guard text != statusText else {
             return
         }
         statusText = text
-        status.show(text.map { [RowLine(text: $0, frame: NSRect(x: 16, y: 3, width: max(view.bounds.width - 32, 0), height: 16), style: .secondary)] } ?? [])
-        status.setAccessibilityElement(text != nil)
-        status.setAccessibilityRole(.staticText)
-        status.setAccessibilityLabel(text)
+        status.show(text)
         view.needsLayout = true
     }
 
-    /// The window became key or resigned it (the window that hosts the list reports it): the selected pill takes
-    /// `listSelectedInactive` while the window is not key.
+    /// Follows `window`'s key state: the list observes the window it is in, so a window that is not key draws its
+    /// selected pill in `listSelectedInactive`.
+    private func observeKeyState(of window: NSWindow?) {
+        keyObservations = []
+        guard let window else {
+            return
+        }
+        keyObservations = [
+            NotificationObservation(center: .default, names: [NSWindow.didBecomeKeyNotification], object: window, delivery: .duringPost) { [weak self] in
+                self?.windowKeyChanged(.key)
+            },
+            NotificationObservation(center: .default, names: [NSWindow.didResignKeyNotification], object: window, delivery: .duringPost) { [weak self] in
+                self?.windowKeyChanged(.notKey)
+            },
+        ]
+    }
+
+    /// The window became key or resigned it: the selected pill takes `listSelectedInactive` while the window is not
+    /// key.
     package func windowKeyChanged(_ state: WindowKeyState) {
         windowKey = state
         table.enumerateAvailableRowViews { view, _ in
@@ -598,6 +702,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if table.bounds.height - visible.maxY < visible.height {
             model?.loadMore()
         }
+    }
+
+    /// The user tags the Filter menu lists, by display name: the listed rows' (in the whole account the model loads
+    /// the first rooms of every tag, so every tag is among them).
+    private var filterTags: [String] {
+        Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     /// Records accessibility focus on a row.
@@ -681,12 +791,15 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A user's selection opens the room, saying whether the pointer or the keyboard chose it (which decides where
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
-        guard case .idle = restoringSelection, let room = room(atRow: table.selectedRow) else {
+        let index = table.selectedRow
+        guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {
             return
         }
-        selectedRoom = room
+        selectedRoom = item.id
+        selectedSection = section
         let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
-        environment.open(room, origin)
+        environment.open(item.id, origin)
+        reloadRows()
     }
 }
 
@@ -807,6 +920,8 @@ nonisolated package struct RoomListViewStatistics: Sendable, Equatable {
     package var updateAnnouncements = 0
     /// Row heights the table asked for.
     package var heightLookups = 0
+    /// Rows whose height the list told the table changed after an update.
+    package var heightNotes = 0
 }
 
 /// Moves that wait to apply.

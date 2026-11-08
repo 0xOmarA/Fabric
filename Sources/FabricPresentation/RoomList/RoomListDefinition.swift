@@ -54,12 +54,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
+        let tags: [UserTag] =
+            switch parameters.filter {
+            case .all: try UserTagReads.tags(in: snapshot)
+            case .unread, .people, .section, .space: []
+            }
+        let listed = try Self.rows(of: page, filter: parameters.filter, tags: tags, limit: limit, in: snapshot)
         var entries: [RoomListEntry] = []
-        entries.reserveCapacity(page.items.count)
+        entries.reserveCapacity(listed.count)
         let latest = LatestMessageReader(own: own)
         let facts = RoomFacts(account: own.user)
-        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(page.items.map(\.room), account: own.user, in: snapshot)
-        for row in page.items {
+        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
+        for row in listed {
             let summary = try RoomSummaryRead.summary(of: row.room, in: snapshot)
             let source: LatestMessageSource
             switch summary {
@@ -71,6 +77,33 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 RoomListEntry(row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
+    }
+
+    /// The page's rows, and while more rows follow it the rows the sidebar places above them that the page has not
+    /// reached (DESIGN.md 3.4.3, 3.5.5): in the whole account, the first `limit` rooms under each user tag (their
+    /// sections lead the list, and so every tag is known to the Filter menu) and the server notices room (it leads
+    /// Direct Messages while unread, and DC lists it last); in the DMs view, the server notices room. They follow the
+    /// page's rows, each room once.
+    private static func rows(
+        of page: ValuePage<RoomListRow, RoomListCursor>, filter: RoomListFilter, tags: [UserTag], limit: PageLimit, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [RoomListRow] {
+        guard case .more = page.continuation else {
+            return page.items
+        }
+        var extra: [RoomListRow] = []
+        switch filter {
+        case .all:
+            for tag in tags {
+                extra += try UserTagReads.rooms(tagged: tag.name, probe: Int64(limit.value), in: snapshot)
+            }
+            extra += try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(ListSection.serverNotices.rawValue, limit.probe))
+        case .people:
+            extra += try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(ListSection.serverNotices.rawValue, limit.probe))
+        case .unread, .section, .space:
+            break
+        }
+        var known = Set(page.items.map(\.room))
+        return page.items + extra.filter { known.insert($0.room).inserted }
     }
 
     /// The wire value of `room`'s `m.room.join_rules`, nil when it has none that reads.
@@ -196,7 +229,7 @@ nonisolated package enum RoomListFilter: Sendable, Hashable {
     case all
     /// Rooms with something unread or marked unread.
     case unread
-    /// Direct chats.
+    /// Direct chats and the server notices room: the DMs view (DESIGN.md 3.5.5).
     case people
     /// One section (favourites, low priority, invites, server notices).
     case section(ListSection)

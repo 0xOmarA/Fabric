@@ -67,8 +67,12 @@ package final class RoomListRowView: NSTableRowView {
         for view in [glyph, avatar, name, suffix, time, preview] as [NSView] {
             addSubview(view)
         }
+        // C34: a truncating break mode lays a field out as one line whatever its line limit, so the preview wraps by
+        // word and truncates its last visible line.
+        preview.usesSingleLineMode = false
+        preview.cell?.wraps = true
+        preview.lineBreakMode = .byWordWrapping
         preview.maximumNumberOfLines = 2
-        preview.lineBreakMode = .byTruncatingTail
         preview.cell?.truncatesLastVisibleLine = true
         identifier = RoomListRowView.reuseIdentifier
         setAccessibilityElement(true)
@@ -124,6 +128,31 @@ package final class RoomListRowView: NSTableRowView {
     /// The trailing slot's marks as laid out, in order (tests read them back).
     package var trailingMarks: [TrailingMark] {
         trailing
+    }
+
+    /// The opacity of the row's parts as drawn: the name, glyph, avatar, suffix and trailing glyphs, and the count pill
+    /// (nil without one) (tests read it back).
+    package var partOpacity: (parts: CGFloat, pill: CGFloat?) {
+        (name.alphaValue * alphaValue, pill.flatMap { $0.isHidden ? nil : $0.alphaValue * alphaValue })
+    }
+
+    /// The number of preview lines the standard row's preview lays out at its width, at most two (tests read it back).
+    package var previewLines: Int {
+        guard !preview.isHidden, let cell = preview.cell, let font = preview.font else {
+            return 0
+        }
+        let height = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: preview.frame.width, height: .greatestFiniteMagnitude)).height
+        return min(Int((height / NSLayoutManager().defaultLineHeight(for: font)).rounded()), preview.maximumNumberOfLines)
+    }
+
+    /// The colour the name draws in (tests read it back).
+    package var nameColor: NSColor? {
+        name.textColor
+    }
+
+    /// The pills' corner radius at the row's density (tests read it back).
+    package var pillRadius: CGFloat {
+        Self.pillRadius(density)
     }
 
     /// The frames of the parts as laid out, in the row's coordinates (tests read them back).
@@ -262,7 +291,13 @@ package final class RoomListRowView: NSTableRowView {
             dot = dotKind.map { UnreadDotView(kind: $0) }
             dot.map(addSubview)
         }
-        alphaValue = Self.muted(item) ? CGFloat(FabricTheme.current.listMuted.value(in: appearance)) : 1
+        // C34: a muted or held row dims everything but its count pill, and draws at full opacity while selected; the
+        // row view itself stays opaque, so the selection and hover pills keep their colours.
+        let dimmed = Self.muted(item) && row == .unselected ? CGFloat(FabricTheme.current.listMuted.value(in: appearance)) : 1
+        for view in [glyph, avatar, name, suffix, time, preview] as [NSView] + trailingViews + [dot].compactMap({ $0 }) {
+            view.alphaValue = dimmed
+        }
+        pill?.alphaValue = 1
         needsLayout = true
         needsDisplay = true
     }
@@ -321,19 +356,18 @@ package final class RoomListRowView: NSTableRowView {
         row == .selectedInactive ? .listSelectedInactiveText : .listSelectedText
     }
 
-    /// The pill the selection and hover draw in: inset 8 pt from both sides of the pane, 1 pt from the row's top
-    /// and bottom on compact rows, radius 6.
+    /// The pill the selection and hover draw in: inset 8 pt from both sides of the pane and 1 pt from the row's top
+    /// and bottom (C34: 1 to 27 pt on a compact row, 1 to 63 pt on a standard one).
     var selectionRect: NSRect {
         let inset = FabricMetric[.listRowInset]
-        let vertical: CGFloat = density == .compact ? 1 : 2
-        return NSRect(x: inset, y: vertical, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - 2 * vertical, 0))
+        return NSRect(x: inset, y: 1, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - 2, 0))
     }
 
     /// The selected pill in `listSelected`, or `listSelectedInactive` while the window is not key.
     package override func drawSelection(in dirtyRect: NSRect) {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         FabricColor.resolved(windowKey == .key ? .listSelected : .listSelectedInactive, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: selectionRect, xRadius: Self.pillRadius, yRadius: Self.pillRadius).fill()
+        NSBezierPath(roundedRect: selectionRect, xRadius: pillRadius, yRadius: pillRadius).fill()
     }
 
     /// The hover pill in `listHover`; nothing else: the pane's wash shows through.
@@ -343,14 +377,19 @@ package final class RoomListRowView: NSTableRowView {
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         FabricColor.resolved(.listHover, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: selectionRect, xRadius: Self.pillRadius, yRadius: Self.pillRadius).fill()
+        NSBezierPath(roundedRect: selectionRect, xRadius: pillRadius, yRadius: pillRadius).fill()
     }
 
     /// No separators between rows.
     package override func drawSeparator(in dirtyRect: NSRect) {}
 
-    /// The pills' radius (2.4 `listPillRadius`).
-    static let pillRadius = MetricToken.listPillRadius.numbers[0]
+    /// The pills' radius: 2.4's `listPillRadius` (6) on compact rows, 8 on standard rows (C34).
+    static func pillRadius(_ density: RoomListDensity) -> CGFloat {
+        switch density {
+        case .compact: MetricToken.listPillRadius.numbers[0]
+        case .standard: 8
+        }
+    }
 
     /// Re-resolves colours in the new appearance.
     package override func viewDidChangeEffectiveAppearance() {
@@ -418,11 +457,12 @@ package final class RoomListRowView: NSTableRowView {
             height: suffix.frame.height)
     }
 
-    /// The standard row: the 36 pt avatar from x 16, the name and the time on one line, two lines of preview under it.
+    /// The standard row: the 36 pt avatar at x 16, top 10; the name and the time on one line, two lines of preview
+    /// under it.
     private func layoutStandard() {
         let side = avatar.side
         let leading: CGFloat = 16
-        avatar.frame = NSRect(x: leading, y: 12, width: side, height: side)
+        avatar.frame = NSRect(x: leading, y: 10, width: side, height: side)
         let textX = leading + side + 10
         let trailingInset = FabricMetric[.listTrailingInset]
         time.sizeToFit()

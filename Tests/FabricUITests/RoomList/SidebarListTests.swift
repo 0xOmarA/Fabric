@@ -20,12 +20,13 @@ struct SidebarListTests {
     /// A room `name` with the given facts.
     static func item(
         _ name: String, section: ListSection = .rooms, badge: RoomBadge = .none, direct: Bool = false, alerts: RowAlerts = .shown, tags: [RowUserTag] = [],
-        standing: RoomListStanding = .member, health: SummaryHealth = .healthy, send: SendQueueState = .empty, access: RoomAccessGlyph = .closed
+        standing: RoomListStanding = .member, health: SummaryHealth = .healthy, send: SendQueueState = .empty, access: RoomAccessGlyph = .closed,
+        activity: Int64 = 0, preview: RoomPreview = .none
     ) throws -> RoomListItem {
         RoomListItem(
             id: try RoomId("!\(name.lowercased().replacing(" ", with: "-")):example.org"), section: section, title: .plain(UserText(name)), avatar: .none,
-            preview: .none, badge: badge, directness: direct ? .direct : .notDirect, encryption: .unknown, sendQueue: send, health: health, access: access,
-            alerts: alerts, userTags: tags, standing: standing)
+            preview: preview, badge: badge, directness: direct ? .direct : .notDirect, encryption: .unknown, sendQueue: send, health: health, access: access,
+            alerts: alerts, userTags: tags, activity: activity, standing: standing)
     }
 
     /// The user tag `u.<name>` shown as `name`, with `order`.
@@ -111,22 +112,45 @@ struct SidebarListTests {
         #expect(Self.outline(rows) == ["[Invitations]", "Invite", "[Rooms]", "Selected", "Muted", "Marked"])
     }
 
-    /// Rooms tagged `u.work` with orders 0.7, 0 and 0.2, one without an order and an older one without, in the room
-    /// list's activity order: the Work section and the Work filter read 0, 0.2, 0.7, then the two unordered rooms
-    /// newest first; the filter shows the Work section alone.
+    /// Rooms tagged `u.work` with orders 0.7, 0 and 0.2 and unordered ones, in the room list's order (DC's sections
+    /// first: a favourite, then rooms, then Low Priority): the Work section and the Work filter read 0, 0.2, 0.7, then
+    /// the unordered rooms by recent activity whatever their DC section (a Low Priority room active today above a
+    /// favourite last active a week ago); the filter shows the Work section alone.
     @Test func tagFilterRowsFollowTheTagsOrder() throws {
         // Arrange
         let items = [
-            try Self.item("Seven", tags: [Self.tag("work", order: 0.7)]), try Self.item("Newer", tags: [Self.tag("work")]),
+            try Self.item("Week Old Favourite", section: .favourites, tags: [Self.tag("work")], activity: 1_000),
+            try Self.item("Seven", tags: [Self.tag("work", order: 0.7)], activity: 9_000), try Self.item("Newer", tags: [Self.tag("work")], activity: 5_000),
             try Self.item("Zero", tags: [Self.tag("work", order: 0)]), try Self.item("Two", tags: [Self.tag("work", order: 0.2)]),
-            try Self.item("Older", tags: [Self.tag("work")]), try Self.item("Untagged"),
+            try Self.item("Older", tags: [Self.tag("work")], activity: 2_000), try Self.item("Untagged"),
+            try Self.item("Today Low", section: .lowPriority, tags: [Self.tag("work")], activity: 8_000),
         ]
 
         // Act
-        let rows = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(tag: "work"))
+        let filtered = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(tag: "work"))
+        let home = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter())
 
         // Assert
-        #expect(Self.outline(rows) == ["[work]", "Zero", "Two", "Seven", "Newer", "Older"])
+        #expect(Self.outline(filtered) == ["[work]", "Zero", "Two", "Seven", "Today Low", "Newer", "Older", "Week Old Favourite"])
+        #expect(Array(Self.outline(home).drop { $0 != "[work]" }.prefix(8)) == Self.outline(filtered))
+    }
+
+    /// A held row is listed under a tag filter whose tag it carries (3.4.6), in the tag's order, and nowhere else under
+    /// it; without the filter it shows only in Rooms, never in the tag's section.
+    @Test func heldRowsStayUnderTheirTagsFilter() throws {
+        // Arrange
+        let items = [
+            try Self.item("Held Work", tags: [Self.tag("work", order: 0.1)], standing: .held(.removed)), try Self.item("Work", tags: [Self.tag("work", order: 0.5)]),
+            try Self.item("Held Other", tags: [Self.tag("play")], standing: .held(.banned)),
+        ]
+
+        // Act
+        let filtered = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(tag: "work"))
+        let home = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter())
+
+        // Assert
+        #expect(Self.outline(filtered) == ["[work]", "Held Work", "Work"])
+        #expect(Self.outline(home) == ["[work]", "Work", "[Rooms]", "Held Work", "Held Other"])
     }
 
     /// The server notices room leads Direct Messages while it has unread messages and keeps its place once read.
@@ -167,6 +191,36 @@ struct SidebarListTests {
 
         // Assert
         #expect(weights == cases.map(\.2))
+    }
+
+    /// C34: a muted or held row draws everything but its count pill at `listMuted`, and at full opacity while selected;
+    /// the row view itself never fades, so the selection pill keeps its colour. A muted mention's "@ 2" pill stays
+    /// opaque; a row with alerts on draws at full opacity.
+    @Test func mutedRowsDimEverythingButThePillUnlessSelected() throws {
+        // Arrange
+        let muted = CGFloat(FabricTheme.current.listMuted.value(in: .light))
+        let cases: [(RoomListItem, Bool, CGFloat, CGFloat?)] = [
+            (try Self.item("Muted mention", badge: .highlight(.exact(2)), alerts: .hidden), false, muted, 1),
+            (try Self.item("Muted read", alerts: .hidden), false, muted, nil),
+            (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, 1),
+            (try Self.item("Held", standing: .held(.removed)), false, muted, nil),
+            (try Self.item("Held selected", standing: .held(.removed)), true, 1, nil),
+            (try Self.item("Plain", badge: .notify(.exact(3))), false, 1, 1),
+        ]
+
+        // Act
+        let drawn = cases.map { item, selected, _, _ in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            row.appearance = NSAppearance(named: .aqua)
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.isSelected = selected
+            return (row.alphaValue, row.partOpacity.parts, row.partOpacity.pill)
+        }
+
+        // Assert
+        #expect(drawn.map(\.0) == Array(repeating: 1, count: cases.count))
+        #expect(drawn.map(\.1) == cases.map(\.2))
+        #expect(drawn.map(\.2) == cases.map(\.3))
     }
 
     /// The capsule shows "↓" while a row with a mention lies below the visible rows (whatever lies above), "↑" while
@@ -262,8 +316,11 @@ struct SidebarListTests {
         let direct = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 34))
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 46))
+        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 64))
 
         // Act
+        standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        standard.layoutSubtreeIfNeeded()
         room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         direct.configure(try Self.item("Ava", direct: true), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         section.configure(SidebarHeader(section: .rooms, collapsed: false, first: false, count: 3))
@@ -290,6 +347,32 @@ struct SidebarListTests {
         #expect(abs(header.titleFrame.minX - 16) <= 0.5)
         #expect(header.newMessage.frame == NSRect(x: 222, y: header.newMessage.frame.minY, width: 26, height: 24))
         #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 4)
+        #expect(room.pillRadius == 6)
+        #expect(RoomListDensity.standard.rowHeight() == 64)
+        #expect(standard.partFrames.selection == NSRect(x: 8, y: 1, width: 244, height: 62))
+        #expect(standard.pillRadius == 8)
+        #expect(standard.partFrames.avatar == NSRect(x: 16, y: 10, width: 36, height: 36))
+        #expect(abs(standard.partFrames.name.minX - 62) <= 0.5)
+    }
+
+    /// A standard row's preview wraps onto its second line (C34: word wrapping with the last visible line truncated;
+    /// a truncating break mode would force one line), and a short preview takes one line.
+    @Test func standardRowPreviewWrapsToTwoLines() throws {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let long = try Self.item("Bob Martinez", direct: true, preview: .text(UserText("Sounds good, talk soon, and bring the extra rope for the second pitch")))
+        let short = try Self.item("Ava", direct: true, preview: .text(UserText("Hi")))
+
+        // Act
+        let lines = [long, short].map { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 64))
+            row.configure(item, density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            return row.previewLines
+        }
+
+        // Assert
+        #expect(lines == [2, 1])
     }
 
     /// The header names the scope: "Home" at 46 pt; a space with a topic by its name and the topic's first line at

@@ -12,7 +12,7 @@ package import FabricPresentation
 /// nothing.
 ///
 /// ```swift
-/// if case .room(let room) = RoomTraversal.target(from: shown, in: list.displayed, step: .next, rooms: .unread) { open(room) }
+/// if case .room(let room) = RoomTraversal.target(from: shown, in: list.traversalItems, step: .next, rooms: .unread) { open(room) }
 /// ```
 nonisolated package enum RoomTraversal {
     /// The room one `step` from `current` among `items` that `rooms` admits, or none.

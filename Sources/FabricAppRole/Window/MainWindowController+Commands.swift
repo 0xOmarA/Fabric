@@ -130,7 +130,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session else {
             return .none
         }
-        return RoomTraversal.target(from: session.shownRoom, in: session.list.displayed, step: step, rooms: rooms)
+        return RoomTraversal.target(from: session.shownRoom, in: session.list.traversalItems, step: step, rooms: rooms)
     }
 
     /// Go › Previous/Next (Unread) Room: opens the room as the keyboard in the list would, keeping focus there.

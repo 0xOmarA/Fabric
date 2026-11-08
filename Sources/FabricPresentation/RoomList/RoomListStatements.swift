@@ -12,7 +12,8 @@ nonisolated enum RoomListPageQuery: StoreQuery {
     case all
     /// Rooms with unread messages, notifications, highlights or the marked-unread flag.
     case unread
-    /// Direct chats.
+    /// Direct chats and the server notices room (section 5), which the DMs view lists though `m.direct` seldom names
+    /// it (DESIGN.md 3.5.5).
     case direct
 
     /// The probe limit.
@@ -57,7 +58,7 @@ nonisolated enum RoomListPageQuery: StoreQuery {
             JOIN room_summary AS s ON s.room_nid = e.room_nid
             LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
             LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-            WHERE s.directness = 2
+            WHERE s.directness = 2 OR e.section = 5
             ORDER BY e.sort_key
             LIMIT ?1
             """

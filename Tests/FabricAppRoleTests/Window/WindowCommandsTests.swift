@@ -75,6 +75,33 @@ struct WindowCommandsTests {
         #expect(previous == listed[1])
     }
 
+    /// Go › Next Room steps through the rows the list draws, not the stored order: it never lands on the joined space
+    /// the Home list leaves out, and once the Rooms section is collapsed around the shown room no other room lies above.
+    @Test func nextRoomFollowsTheDrawnRowsNotTheStoredOrder() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, space: "Club", spaceChildren: [0])
+        let space = try RoomId("!space:fabric.test")
+        let stored = open.session.list.displayed.map(\.id)
+        let drawn = open.session.list.rows.compactMap { $0.item?.id }
+
+        // Act
+        var visited: [RoomId] = []
+        while open.window.canPerform(.nextRoom), visited.count < 6 {
+            open.window.perform(.nextRoom)
+            visited += open.session.shownRoom.map { [$0] } ?? []
+        }
+        open.session.list.toggle(.rooms)
+        let aboveWhileCollapsed = open.window.canPerform(.previousRoom)
+        await open.close()
+
+        // Assert
+        #expect(stored.contains(space))
+        #expect(!drawn.contains(space))
+        #expect(visited == drawn)
+        #expect(Set(visited) == Set(open.rooms))
+        #expect(aboveWhileCollapsed == false)
+    }
+
     /// Go › Next Unread skips the rooms with nothing unread and lands on the one whose badge claims unread messages;
     /// from there no unread room lies further down.
     @Test func nextUnreadSkipsRoomsWithNothingUnread() async throws {

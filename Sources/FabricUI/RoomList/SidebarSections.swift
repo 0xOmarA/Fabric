@@ -137,12 +137,14 @@ nonisolated package struct SidebarFilter: Sendable, Equatable {
 /// ```
 nonisolated package enum SidebarLayout {
     /// The sections of `items` in list order, each with its rooms: the room list order inside each section (DC's
-    /// order already keeps favourites and Low Priority in their tags' order), tag sections in their tag's `order`.
-    package static func sections(of items: [RoomListItem]) -> [(SidebarSectionID, [RoomListItem])] {
+    /// order already keeps favourites and Low Priority in their tags' order); a tag section in its tag's `order`, rooms
+    /// without one after those with one, then by recent activity (3.5.7, `tags.md`), whatever DC section each room is
+    /// in. Under a tag filter (`tagFilter`), a held row that carries the tag is listed in the tag's section (3.4.6).
+    package static func sections(of items: [RoomListItem], tagFilter: String? = nil) -> [(SidebarSectionID, [RoomListItem])] {
         var sections: [SidebarSectionID: [RoomListItem]] = [:]
         var tagOrders: [SidebarSectionID: [RoomId: Double]] = [:]
         for item in items {
-            for (section, order) in placements(of: item) {
+            for (section, order) in placements(of: item, tagFilter: tagFilter) {
                 sections[section, default: []].append(item)
                 if let order {
                     tagOrders[section, default: [:]][item.id] = order
@@ -156,25 +158,35 @@ nonisolated package enum SidebarLayout {
                 rooms = leading + rooms.filter { room in !leading.contains { $0.id == room.id } }
             }
             if case .userTag = section {
-                let orders = tagOrders[section] ?? [:]
-                let positions = Dictionary(rooms.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-                rooms.sort { lhs, rhs in
-                    switch (orders[lhs.id], orders[rhs.id]) {
-                    case (let left?, let right?) where left != right: return left < right
-                    case (.some, nil): return true
-                    case (nil, .some): return false
-                    default: return positions[lhs.id, default: 0] < positions[rhs.id, default: 0]
-                    }
-                }
+                rooms = tagOrdered(rooms, orders: tagOrders[section] ?? [:])
             }
             return (section, rooms)
         }
     }
 
+    /// `rooms` in a tag's order: rooms with an `order` first, lowest first; then the rest, the most recently active
+    /// first; equal keys keep the room list's order.
+    static func tagOrdered(_ rooms: [RoomListItem], orders: [RoomId: Double]) -> [RoomListItem] {
+        let positions = Dictionary(rooms.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rooms.sorted { lhs, rhs in
+            switch (orders[lhs.id], orders[rhs.id]) {
+            case (let left?, let right?) where left != right: return left < right
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default:
+                if lhs.activity != rhs.activity {
+                    return lhs.activity > rhs.activity
+                }
+                return positions[lhs.id, default: 0] < positions[rhs.id, default: 0]
+            }
+        }
+    }
+
     /// The sections a room shows in, with its order under a tag section's tag: an invitation in Invitations; a held
-    /// row in Rooms or Direct Messages only; a room with user tags in each of their sections and in Favourites when
-    /// a favourite, never in Rooms or Direct Messages; otherwise its list section. A space shows only as an invitation.
-    package static func placements(of item: RoomListItem) -> [(SidebarSectionID, Double?)] {
+    /// row in Rooms or Direct Messages only, or in the filtered tag's section when it carries the tag; a room with
+    /// user tags in each of their sections and in Favourites when a favourite, never in Rooms or Direct Messages;
+    /// otherwise its list section. A space shows only as an invitation.
+    package static func placements(of item: RoomListItem, tagFilter: String? = nil) -> [(SidebarSectionID, Double?)] {
         if item.section == .invites {
             return [(.invitations, nil)]
         }
@@ -183,6 +195,9 @@ nonisolated package enum SidebarLayout {
         }
         let plain: SidebarSectionID = item.directness == .direct || item.section == .serverNotices ? .directMessages : .rooms
         if case .held = item.standing {
+            if let tagFilter, let tag = item.userTags.first(where: { $0.displayName == tagFilter }) {
+                return [(.userTag(tagFilter), tag.order)]
+            }
             return [(plain, nil)]
         }
         var tagged: [SidebarSectionID: Double?] = [:]
@@ -204,20 +219,26 @@ nonisolated package enum SidebarLayout {
     }
 
     /// The rows the list draws: each non-empty section's header and its rooms, a collapsed section keeping only its
-    /// selected row and its Bold (unread, alerts on) rows; under `filter`, sections keep only unread rows (and invitations) and the
-    /// selected row, a tag filter showing that tag's section alone; sections left empty are not shown.
-    package static func rows(of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, filter: SidebarFilter) -> [SidebarRow] {
+    /// selected row and its Bold (unread, alerts on) rows; under `filter`, sections keep only unread rows (and
+    /// invitations) and the selected row, a tag filter showing that tag's section alone; sections left empty are not
+    /// shown. The selected row is `selected`'s copy in `selectedIn` (a room in two sections is selected in one of
+    /// them), or every copy of it while the section is not known.
+    package static func rows(
+        of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter
+    ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
-        for (section, rooms) in sections(of: items) {
+        for (section, rooms) in sections(of: items, tagFilter: filter.tag) {
             if let tag = filter.tag, section != .userTag(tag) {
                 continue
             }
-            let listed = filter.unread ? rooms.filter { $0.id == selected || section == .invitations || isUnread($0) } : rooms
+            let keepsSelected = selectedIn == nil || selectedIn == section
+            let isSelected = { (item: RoomListItem) in keepsSelected && item.id == selected }
+            let listed = filter.unread ? rooms.filter { isSelected($0) || section == .invitations || isUnread($0) } : rooms
             guard !listed.isEmpty else {
                 continue
             }
             let isCollapsed = collapsed.contains(section)
-            let shown = isCollapsed ? listed.filter { $0.id == selected || RowNameWeight.isBold($0) } : listed
+            let shown = isCollapsed ? listed.filter { isSelected($0) || RowNameWeight.isBold($0) } : listed
             rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: rows.isEmpty, count: listed.count)))
             rows += shown.map { .room($0, in: section) }
         }
