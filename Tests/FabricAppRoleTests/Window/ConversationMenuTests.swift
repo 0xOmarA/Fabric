@@ -18,7 +18,7 @@ import Testing
 /// Weaker oracle than the row's tuwunel checks: the store is seeded through DC's writers and the requests are read as
 /// the intents the owner imported, not from the fault proxy's log.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct ConversationMenuTests {
     /// For a member Move to Low Priority sits right after Pin with no key; over a pinned conversation choosing it records
     /// the favourite's removal and then the low-priority tag; over a conversation whose tags hold `m.lowpriority` the

@@ -86,7 +86,7 @@ struct GuestStateWriteGateCompositionTests {
         // Arrange
         let open = try await Self.launch(entry)
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer != .unknown }
+        await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
         let peer = open.session.callPeer
 
         // Act
