@@ -174,6 +174,9 @@ nonisolated package enum SetupPart: Sendable, Equatable {
     case agreement(SetupAgreement)
     /// A checkbox ("Sign out of your other devices").
     case checkbox(SetupCheckbox)
+    /// The recovery key in groups of four, with Copy and Save to File… under it (3.14, first run's Keep Your Messages
+    /// Safe).
+    case recoveryKey(String)
 }
 
 /// A text field of a page.
@@ -218,6 +221,8 @@ nonisolated package enum SetupFieldID: String, Sendable, Hashable, CaseIterable 
     case resetContact
     /// A code from a text message.
     case code
+    /// The recovery key's last group, typed back on Keep Your Messages Safe.
+    case lastGroup
 }
 
 /// How a field takes text (3.22.2).
@@ -454,6 +459,10 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case verifyWithAnotherDevice
     /// First run, Verify This Mac: use the recovery key.
     case verifyWithRecoveryKey
+    /// First run, Keep Your Messages Safe: copy the key.
+    case copyRecoveryKey
+    /// First run, Keep Your Messages Safe: save the key to a file.
+    case saveRecoveryKey
     /// First run, Keep Your Messages Safe: the key was saved.
     case keyWasSaved
     /// First run, Get Notified: ask macOS for permission.

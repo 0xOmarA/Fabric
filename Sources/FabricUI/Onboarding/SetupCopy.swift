@@ -210,6 +210,14 @@ nonisolated package enum SetupCopy {
     package static let keepSafeTitle = "Keep Your Messages Safe"
     /// Keep Your Messages Safe's body.
     package static let keepSafeBody = "Save your recovery key. It lets you read your messages on a new device if you lose this Mac."
+    /// The field asking for the recovery key's last group.
+    package static let lastGroupPlaceholder = "Last Group of the Key"
+    /// The recovery key's Copy.
+    package static let copyKey = "Copy"
+    /// The recovery key's Save to File….
+    package static let saveKey = "Save to File…"
+    /// The recovery key's VoiceOver label.
+    package static let recoveryKeyLabel = "Recovery key"
     /// Keep Your Messages Safe's leading footer button.
     package static let later = "Later"
     /// Get Notified's title.

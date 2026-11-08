@@ -1,0 +1,229 @@
+import AppKit
+import FabricAPI
+@testable import FabricAccount
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The setup window (DESIGN.md 3.22, 3.23; [S22], [S23]) rendered light and dark at its 560 × 720 pt content size:
+/// step 1 and its notices, the method page for each kind of server, the sign-in code, guest, Create Account and device
+/// grant pages, "Setting up your account…", and every first-run page. Each page is the production `SetupPages` or
+/// `FirstRunPlan` value of a sign-in state, drawn by the production `SetupWindowController`; the renders are checked for
+/// the window's geometry, for glass, and for `inputError` only on refusals of input.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SetupWindowRenders {
+    /// The setup window's size.
+    static let size = DesignSize(width: 560, height: 720)
+
+    /// Every sign-in page renders light and dark at the window's size, with the column inside the space between the
+    /// title bar and the footer, no glass in the window, and `inputError` drawn only on the pages that refuse input.
+    @Test func everySignInStateRenders() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let pages = try SetupRenderPages.signIn()
+
+        // Act
+        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
+        _ = try DesignAudits.write(outputs.map(\.output), surface: "s22-setup", context: .other, into: folder)
+
+        // Assert
+        #expect(outputs.count == pages.count * 2)
+        for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(state)")
+            #expect(output.sidecar.render.size == Self.size, "\(state)")
+            #expect(Self.drawsInputError(output.sidecar) == page.marksInputError, "\(state)")
+        }
+    }
+
+    /// Every first-run page renders light and dark: the kicker over the numbered pages, Done with the avatar.
+    @Test func everyFirstRunPageRenders() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let plan = FirstRunPlan(user: "@noor:example.org", displayName: "Noor Haddad", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let pages = plan.steps.map { step in
+            (Self.name(of: step), plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"))
+        }
+
+        // Act
+        let outputs = try Self.render(pages, surface: "s23", into: folder)
+        _ = try DesignAudits.write(outputs.map(\.output), surface: "s23-first-run", context: .other, into: folder)
+
+        // Assert
+        #expect(outputs.count == plan.steps.count * 2)
+        for output in outputs.map(\.output) {
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
+            #expect(!Self.drawsInputError(output.sidecar))
+        }
+    }
+
+    /// The render state's name of a first-run page.
+    static func name(of step: FirstRunStep) -> String {
+        switch step {
+        case .verify: "first-run-verify"
+        case .keepSafe: "first-run-keep-safe"
+        case .notify: "first-run-notify"
+        case .loginItems: "first-run-login-items"
+        case .done: "first-run-done"
+        }
+    }
+
+    /// Renders each page light and dark in a production setup window, its fields holding `values`.
+    static func render(_ pages: [(String, SetupPage)], surface: String, values: [String: [SetupFieldID: String]] = [:], into folder: RenderRunFolder) throws -> [SetupRender] {
+        var outputs: [SetupRender] = []
+        for (state, page) in pages {
+            for appearance in RenderSet.a.appearances {
+                let icon = SetupRenderPages.appIcon(dark: appearance == .dark)
+                let controller = SetupWindowController(page: page, appIcon: icon)
+                controller.pageView.apply(values[state] ?? [:])
+                let window = try #require(controller.window)
+                let key = try RenderKey(surface: surface, state: state, appearance: appearance, size: size)
+                outputs.append(SetupRender(state: state, page: page, output: try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
+                window.close()
+            }
+        }
+        return outputs
+    }
+
+    /// Whether any text of a render is drawn in `inputError`.
+    static func drawsInputError(_ sidecar: RenderSidecar) -> Bool {
+        let error = [FabricUI.DesignAppearance.light, .dark].map { FabricColor.resolved(.inputError, in: $0) }
+        return sidecar.views.contains { view in
+            view.textRuns.contains { run in
+                if run.colourRole?.contains("inputError") == true {
+                    return true
+                }
+                guard let colour = run.ink.declared else {
+                    return false
+                }
+                return error.contains { abs(Double($0.red) - colour.red) < 0.01 && abs(Double($0.green) - colour.green) < 0.01 && abs(Double($0.blue) - colour.blue) < 0.01 }
+            }
+        }
+    }
+}
+
+/// One render of the setup window.
+struct SetupRender {
+    /// The state's name.
+    let state: String
+    /// The page drawn.
+    let page: SetupPage
+    /// What the renderer wrote.
+    let output: RenderOutput
+}
+
+/// The setup window's pages for the renders, each worked out by `SetupPages` from a sign-in state over a fixture server.
+enum SetupRenderPages {
+    /// The homeserver of the renders.
+    static let homeserver = try! HomeserverURL(validating: "https://example.org")
+    /// Versions the fixture servers speak.
+    static let versions = SupportedVersions(versions: ["v1.1", "v1.11"])
+
+    /// The app icon's flat export for the appearance (DESIGN.md 3.22.3).
+    @MainActor
+    static func appIcon(dark: Bool) -> NSImage? {
+        NSImage(contentsOf: DesignRepository.root.appending(path: dark ? "Packaging/AppIcon-Dark-1024.png" : "Packaging/AppIcon-1024.png"))
+    }
+
+    /// A legacy server's methods.
+    static func legacy(_ flows: [LoginFlow], guest: Bool = false) -> SignInOptions {
+        let versions = guest ? SupportedVersions(versions: ["v1.1", "v1.2", "v1.11"]) : versions
+        return SignInOptions(HomeserverProfile(baseURL: homeserver, identityServer: .none, versions: versions, auth: .legacy(LoginFlows(flows: flows))))
+    }
+
+    /// A server with OAuth metadata and these legacy flows beside it.
+    static func oauth(createsAccounts: Bool, deviceGrant: Bool, legacy: [LoginFlow]) throws -> SignInOptions {
+        let metadata = AuthServerMetadata(
+            issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
+            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), registrationEndpoint: try EndpointURL("https://auth.example.org/register"),
+            deviceAuthorizationEndpoint: deviceGrant ? try EndpointURL("https://auth.example.org/device") : nil,
+            promptValuesSupported: createsAccounts ? ["create"] : nil)
+        let flows: LegacyFlowsAvailability = legacy.isEmpty ? .none : .flows(LoginFlows(flows: legacy))
+        return SignInOptions(HomeserverProfile(baseURL: homeserver, identityServer: .none, versions: versions, auth: .oauth(metadata, legacy: flows)))
+    }
+
+    /// The `m.login.sso` flow of an OAuth 2.0 aware server.
+    static let preferringOAuth = LoginFlow(type: .sso, extensions: JSONObject(members: [JSONObject.Member(key: "oauth_aware_preferred", value: .bool(true))]))
+
+    /// What the fields hold in the renders, by state name.
+    static let typed: [String: [SetupFieldID: String]] = [
+        "methods-password": [.account: "noor", .password: "correct horse"],
+        "methods-wrong-password": [.account: "noor", .password: "correct horse"],
+        "methods-signing-in": [.account: "noor", .password: "correct horse"],
+        "methods-matrix-id": [.password: "correct horse"],
+        "step1-looking-up": [.server: "example.org"],
+        "step1-confirm": [.server: "example.org"],
+        "step1-no-server": [.server: "example.org"],
+        "sign-in-code-refused": [.signInCode: "8F3K-2QLM"],
+        "create-account-weak": [.userName: "noor", .newPassword: "password", .verifyPassword: "password"],
+    ]
+
+    /// Every sign-in page the renders draw, by state name.
+    static func signIn() throws -> [(String, SetupPage)] {
+        let named = SetupContext(serverName: "example.org", values: [.server: "example.org"])
+        let password = legacy([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)], guest: true)
+            .applying(.offered(.email), gaveUp: false)
+            .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
+        let providers = legacy([
+            LoginFlow(type: .password),
+            LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub")), IdentityProvider(id: "gitlab", name: UserText("GitLab"))]),
+        ]).applying(.notOffered, gaveUp: false).applying(registration: .notOffered, gaveUp: false)
+        let both = try oauth(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]).applying(.offered(.email), gaveUp: false)
+        let preferred = try oauth(createsAccounts: true, deviceGrant: true, legacy: [preferringOAuth])
+        let waiting = legacy([LoginFlow(type: .password)])
+        let gaveUp = legacy([LoginFlow(type: .password)]).applying(.temporary(.unavailable), gaveUp: true)
+            .applying(registration: .temporary(.unavailable), gaveUp: true)
+        let grant = DeviceGrantPrompt(
+            DeviceAuthorizationResponse(
+                deviceCode: DeviceCode("device"), userCode: "482913", verificationURI: "https://auth.example.org/device",
+                verificationURIComplete: "https://auth.example.org/device?code=482913", expiresIn: 600))
+        guard let shortfall = PasswordShortfall([.digit, .symbol]) else {
+            throw SetupRenderFailure.noShortfall
+        }
+        var typed = named
+        typed.values[.account] = "noor"
+        typed.values[.password] = "secret"
+        var user = named
+        user.enteredUser = "@noor:example.org"
+        var code = named
+        code.route = .signInCode
+        var guest = named
+        guest.route = .guest
+        let server = SetupServer(name: "example.org")
+        return [
+            ("step1", SetupPages.page(for: .askingServer(nil), context: SetupContext())),
+            ("step1-looking-up", SetupPages.page(for: .discovering, context: named)),
+            ("step1-confirm", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: named)),
+            ("step1-no-server", SetupPages.page(for: .askingServer(.discovery(.versionsUnreachable(.serverUnavailable(status: 502)))), context: named)),
+            ("methods-password", SetupPages.page(for: .choosing(password, nil), context: typed)),
+            ("methods-providers", SetupPages.page(for: .choosing(providers, nil), context: named)),
+            ("methods-both-apis", SetupPages.page(for: .choosing(both, nil), context: named)),
+            ("methods-oauth-preferred", SetupPages.page(for: .choosing(preferred, nil), context: named)),
+            ("methods-matrix-id", SetupPages.page(for: .choosing(password, nil), context: user)),
+            ("methods-wrong-password", SetupPages.page(for: .choosing(providers, .wrongCredentials), context: typed)),
+            ("methods-probes-waiting", SetupPages.page(for: .choosing(waiting, nil), context: named)),
+            ("methods-probes-gave-up", SetupPages.page(for: .choosing(gaveUp, nil), context: named)),
+            ("methods-signing-in", SetupPages.page(for: .working(password, .password), context: typed)),
+            ("methods-browser", SetupPages.page(for: .working(both, .oauth(.signIn)), context: named)),
+            ("sign-in-code", SetupPages.page(for: .choosing(password, nil), context: code)),
+            ("sign-in-code-refused", SetupPages.page(for: .choosing(password, .signInCodeRejected), context: code)),
+            ("guest", SetupPages.page(for: .choosing(password, nil), context: guest)),
+            ("guest-refused", SetupPages.page(for: .choosing(password, .methodNotOffered), context: guest)),
+            ("create-account", SetupPages.createAccountPage(server: server, problem: nil, busy: false, context: named)),
+            ("create-account-weak", SetupPages.createAccountPage(server: server, problem: .passwordWeak(shortfall), busy: false, context: named)),
+            ("device-grant", SetupPages.page(for: .showingDeviceGrant(both, grant), context: named)),
+            ("setting-up", SetupPages.page(for: .working(both, .creatingAccount), context: named)),
+        ]
+    }
+}
+
+/// Why the setup window's pages could not be built.
+enum SetupRenderFailure: Error {
+    /// The fixture password met every requirement.
+    case noShortfall
+}

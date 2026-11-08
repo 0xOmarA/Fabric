@@ -1,0 +1,207 @@
+internal import FabricAPI
+internal import FabricAccount
+internal import FabricCore
+
+/// Step 2, the method page (DESIGN 3.22.5), worked out from `SignInOptions` alone: every method, link and button comes
+/// from what the server supports, and one that it does not support is not drawn. Top to bottom: the account and
+/// password fields with Forgot Password? under them, the "or" divider only between the password fields and browser
+/// buttons, the browser buttons, Sign In with Another Device…, the notice slot, Create Account… with its lead-in, and the
+/// uncommon ways in.
+nonisolated struct MethodPage {
+    /// The server's methods.
+    let options: SignInOptions
+    /// The server the page names.
+    let server: SetupServer
+    /// The failure of the last attempt.
+    let notice: SignInNotice?
+    /// The attempt that runs, if one does.
+    let work: SignInWork?
+    /// The window's context.
+    let context: SetupContext
+
+    /// Whether a request the page sent is running.
+    private var isBusy: Bool {
+        work != nil
+    }
+
+    /// The page.
+    var page: SetupPage {
+        var parts = passwordParts
+        let browser = browserMethods
+        if options.password, !browser.isEmpty {
+            parts.append(.divider)
+        }
+        parts += browser.map(SetupPart.method)
+        if options.oauth?.signsInWithAnotherDevice == true {
+            parts.append(.method(SetupMethod(SetupCopy.anotherDevice, image: .symbol(.qrcode), action: .signInWithAnotherDevice)))
+        }
+        if let notice = methodNotice {
+            parts.append(.notice(notice))
+        }
+        parts += createAccountParts
+        parts += otherOptionParts
+        let continues = options.password ? SetupFooterButton(SetupCopy.continueButton, action: .signInWithPassword, isEnabled: canSignIn) : nil
+        return SetupPage(
+            header: .serverTile(server), title: SetupCopy.signInTo(server.name), body: body, parts: parts,
+            footer: SetupPages.footer(busy: isBusy, primary: continues), isBusy: isBusy)
+    }
+
+    /// The body: the Matrix ID step 1 gave, the insecure-connection line, or none.
+    private var body: SetupBody? {
+        if options.warnsAboutInsecureConnection {
+            return .insecureWarning(AuthCopy.insecureWarning)
+        }
+        return context.enteredUser.map { .text([SetupRun($0, emphasised: true)]) }
+    }
+
+    /// Whether Continue can sign in with the password: both fields hold text and nothing runs.
+    private var canSignIn: Bool {
+        !isBusy && context.holdsText(.password) && (context.enteredUser != nil || context.holdsText(.account))
+    }
+
+    /// The account field (when step 1 gave a server address), the region pop-up while it reads as a number, the
+    /// password field, its refusal, and Forgot Password? with its probe line or the reset contact line.
+    private var passwordParts: [SetupPart] {
+        guard options.password else {
+            return []
+        }
+        var parts: [SetupPart] = []
+        if context.enteredUser == nil {
+            parts.append(.field(SetupField(.account, placeholder: SetupCopy.accountPlaceholder)))
+            if context.accountReadsAsNumber {
+                parts.append(.regionPopUp(context.region))
+            }
+        }
+        parts.append(.field(SetupField(.password, placeholder: SetupCopy.passwordPlaceholder, kind: .secure)))
+        if work == .password {
+            parts.append(.notice(.status(AuthCopy.signingIn)))
+        } else if let refusal = passwordRefusal {
+            parts.append(.notice(.refusal(refusal)))
+        }
+        let waiting = SetupCopy.checking(server.name)
+        switch options.passwordReset {
+        case .offered:
+            parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: !isBusy)))
+        case .checking:
+            parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: false, hint: waiting)))
+        case .didNotAnswer:
+            parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: false)))
+        case .notOffered:
+            if passwordRefusal != nil {
+                parts.append(.line(SetupLine(SetupCopy.resetContact(server.name), alignment: .trailing)))
+            }
+        }
+        if let line = options.probeLines.underForgotPassword {
+            parts.append(.line(probeLine(line, alignment: .trailing)))
+        }
+        return parts
+    }
+
+    /// The wrong-password sentence of 3.22.13, with the numeric-name hint after a refused number.
+    private var passwordRefusal: String? {
+        let wrong = context.enteredUser == nil ? SetupCopy.wrongAccountOrPassword : SetupCopy.wrongPassword
+        switch notice {
+        case .wrongCredentials?: return wrong
+        case .wrongCredentialsForNumber(let hint)?: return "\(wrong) \(SetupCopy.numericNameHint(hint))"
+        default: return nil
+        }
+    }
+
+    /// The browser buttons: the prominent one an `oauth_aware_preferred` server offers alone, or "Continue with
+    /// example.org" for OAuth and the server's own single sign-on page, then each identity provider.
+    private var browserMethods: [SetupMethod] {
+        if options.prefersOAuth {
+            let method =
+                options.oauth != nil
+                ? SetupMethod(SetupCopy.continueWith(server.name), image: .serverTile(server), style: .prominent, action: .continueWithOAuth)
+                : SetupMethod(SetupCopy.continueInBrowser, style: .prominent, action: .singleSignOn(.homeserverChoice))
+            return [method]
+        }
+        var methods: [SetupMethod] = []
+        if options.oauth != nil {
+            methods.append(SetupMethod(SetupCopy.continueWith(server.name), image: .serverTile(server), action: .continueWithOAuth))
+        }
+        for choice in options.singleSignOn {
+            switch choice {
+            case .homeserverChoice:
+                if options.oauth == nil {
+                    methods.append(SetupMethod(SetupCopy.continueWith(server.name), image: .serverTile(server), action: .singleSignOn(choice)))
+                }
+            case .provider(_, let name):
+                let image: SetupMethodImage = options.picture(of: choice).image.map(SetupMethodImage.picture) ?? .none
+                methods.append(SetupMethod(name.revealForDisplay(), image: image, action: .singleSignOn(choice)))
+            }
+        }
+        return methods
+    }
+
+    /// The notice under the methods: the status while a browser method or the device grant runs, or the weather line
+    /// of any failure that is not the wrong password.
+    private var methodNotice: SetupNotice? {
+        switch work {
+        case .singleSignOn?, .oauth?:
+            return .status(SetupCopy.continueInTheBrowser)
+        case .deviceGrant?:
+            return .status(SetupCopy.waiting)
+        case .password?, .signInCode?, .guest?, .creatingAccount?:
+            return nil
+        case nil:
+            guard let notice, passwordRefusal == nil else {
+                return nil
+            }
+            return SetupPages.weather(notice)
+        }
+    }
+
+    /// Create Account… with its lead-in (item 4), by the route the server's options give, and its probe line.
+    private var createAccountParts: [SetupPart] {
+        let leadIn = SetupCopy.newTo(server.name)
+        var parts: [SetupPart] = []
+        switch options.accountCreation {
+        case .oauth?, .singleSignOn?:
+            parts.append(.createAccount(SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: !isBusy, hint: leadIn), leadIn: leadIn))
+        case .legacyRegistration?:
+            switch options.registration {
+            case .offered:
+                parts.append(.createAccount(SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: !isBusy, hint: leadIn), leadIn: leadIn))
+            case .checking:
+                let link = SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false, hint: SetupCopy.checking(server.name))
+                parts.append(.createAccount(link, leadIn: leadIn))
+            case .didNotAnswer:
+                parts.append(.createAccount(SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false), leadIn: leadIn))
+            case .notOffered:
+                break
+            }
+        case nil:
+            break
+        }
+        if let line = options.probeLines.underCreateAccount {
+            parts.append(.line(probeLine(line, alignment: .centre)))
+        }
+        return parts
+    }
+
+    /// The uncommon ways in (item 5): a pull-down when both are offered, one link when one is, nothing otherwise.
+    private var otherOptionParts: [SetupPart] {
+        var links: [SetupLink] = []
+        if options.acceptsSignInCode, !options.prefersOAuth {
+            links.append(SetupLink(SetupCopy.useSignInCode, action: .openSignInCode, isEnabled: !isBusy))
+        }
+        if options.guest, !options.prefersOAuth {
+            links.append(SetupLink(SetupCopy.continueAsGuest, action: .openGuest, isEnabled: !isBusy))
+        }
+        switch links.count {
+        case 0: return []
+        case 1: return [.otherOption(links[0])]
+        default: return [.otherOptions(links)]
+        }
+    }
+
+    /// A probe's status line: "Checking with example.org…", or the weather sentence once it gave up.
+    private func probeLine(_ line: ProbeLine, alignment: SetupAlignment) -> SetupLine {
+        switch line {
+        case .checking: SetupLine(SetupCopy.checking(server.name), alignment: alignment)
+        case .didNotAnswer: SetupLine(SetupCopy.didNotAnswer(server.name), alignment: alignment)
+        }
+    }
+}
