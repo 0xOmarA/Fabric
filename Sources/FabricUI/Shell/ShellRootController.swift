@@ -55,6 +55,7 @@ package final class ShellRootController: NSViewController {
         rightCard = CardHostController(content: right, options: options, identifier: ShellIdentifier.rightCard)
         split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
         super.init(nibName: nil, bundle: nil)
+        rail.attach(field: field, options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }
