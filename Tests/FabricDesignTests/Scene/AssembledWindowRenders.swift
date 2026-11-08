@@ -56,8 +56,9 @@ struct AssembledWindowRenders {
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
             let timelineKey = try #require(window.timeline.model?.key)
             await scene.operate("scene.openThread") { window.openThread(root, in: timelineKey) }
-            try await scene.settle("the thread card's root and replies") {
+            try await scene.settle("the thread card's root and replies, each message with its text") {
                 window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } && window.threadCard.timeline.displayed.count >= 5
+                    && Self.messagesShowTheirText(in: window.threadCard.timeline)
             }
             renders += try await Self.renderBoth("design-review-thread", room: .designReview, in: scene, window: window, into: folder)
             await scene.operate("scene.closeThread") { window.closeThread() }
@@ -76,6 +77,20 @@ struct AssembledWindowRenders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
         }
+    }
+
+    /// Whether every loaded message row of `timeline` shows its text: a render taken before a row's lines arrive
+    /// would show it with an empty body.
+    static func messagesShowTheirText(in timeline: TimelineViewController) -> Bool {
+        var shown = true
+        timeline.table.enumerateAvailableRowViews { view, _ in
+            if let row = view as? TimelineRowView, let item = row.item, TimelineRowMetrics.kind(of: item) == .message || TimelineRowMetrics.kind(of: item) == .echo,
+                row.textView.text == nil
+            {
+                shown = false
+            }
+        }
+        return shown
     }
 
     /// Renders the window in light and dark as `state`, noting what the message box and the side card held.

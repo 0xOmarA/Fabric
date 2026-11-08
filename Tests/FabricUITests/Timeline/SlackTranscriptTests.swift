@@ -1,7 +1,9 @@
 import AppKit
 import FabricCore
+import FabricRichText
 import FabricStrings
 import FabricSync
+import FabricTextLayout
 import FabricUI
 import Foundation
 import Testing
@@ -175,6 +177,29 @@ struct SlackTranscriptTests {
         #expect(TranscriptRowTests.withoutIsolates(unknown) == "Last reply Oct 28 at 9:46 AM")
     }
 
+    /// Lines that arrive after a row was configured without them take their own height in the row, so a row whose
+    /// measured height was not known shows its body, not an empty line (the thread card's reply that drew no text).
+    @Test func linesArrivingLaterTakeTheirHeight() throws {
+        // Arrange
+        let item = try TranscriptRowTests.message("$late", from: TranscriptRowTests.alice, at: 0)
+        let text = TextLayoutEngine.preparedText(
+            for: LayoutRequest(
+                document: RichContent.document(plainBody: "Then the overflow menu takes the rest."), width: try LayoutWidth(points: 400), style: .standard,
+                names: NoMentionNames(), details: .allCollapsed))
+        let handler = QuietRowHandler()
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 52))
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: TranscriptRowTests.context(), handler: handler))
+        row.layoutSubtreeIfNeeded()
+
+        // Act
+        row.showPrepared(text)
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(text.size.height > 0)
+        #expect(row.textView.frame.height >= CGFloat(text.size.height))
+    }
+
     /// A header of `event` from Alice, at 9:00 AM.
     static func header(_ event: String) throws -> EventHeader {
         EventHeader(
@@ -182,4 +207,17 @@ struct SlackTranscriptTests {
             timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM", edit: .unedited, reactions: [], thread: .none,
             authenticity: .notEncrypted)
     }
+}
+
+/// A row handler that does nothing, held by the test so the row's weak reference stays alive.
+@MainActor
+private final class QuietRowHandler: TimelineRowHandling {
+    /// Does nothing.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
+
+    /// Opens nothing.
+    func open(_ target: RegionTarget) {}
+
+    /// Ignores focus.
+    func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
 }

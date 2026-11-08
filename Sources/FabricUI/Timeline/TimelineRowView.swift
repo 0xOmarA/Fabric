@@ -255,6 +255,8 @@ package final class TimelineRowView: NSTableRowView {
         }
         self.configuration = configuration.with(prepared: text)
         messageText.show(text)
+        // The text's view takes the lines' own height, which the configuration's measured height may not have known.
+        needsLayout = true
     }
 
     /// Assigns a decoded image that arrived after the row was configured.
