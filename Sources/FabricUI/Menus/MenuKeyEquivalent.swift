@@ -102,14 +102,12 @@ nonisolated package enum ReservedShortcuts {
         Entry(shortcut: MenuKeyEquivalent("m", [.command]), allowedAction: "performMiniaturize:"),
     ]
 
-    /// The text system's standard shortcuts (⌘B, ⌘I, ⌘U, ⌘E, ⌘F, ⌘G, ⌘Z) and the standard action, with its tag, each
-    /// must be bound to.
+    /// The text system's standard shortcuts (⌘B, ⌘I, ⌘U, ⌘G, ⌘Z) and the standard action, with its tag, each must be bound
+    /// to. ⌘F (Search) and ⌘E (Edit Last Message) are the two exceptions of CR-W14-6, as in Messages.
     package static let textSystem: [StandardBinding] = [
         StandardBinding(shortcut: MenuKeyEquivalent("b", [.command]), action: "addFontTrait:", tag: Int(NSFontTraitMask.boldFontMask.rawValue)),
         StandardBinding(shortcut: MenuKeyEquivalent("i", [.command]), action: "addFontTrait:", tag: Int(NSFontTraitMask.italicFontMask.rawValue)),
         StandardBinding(shortcut: MenuKeyEquivalent("u", [.command]), action: "underline:", tag: 0),
-        StandardBinding(shortcut: MenuKeyEquivalent("e", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.setSearchString.rawValue),
-        StandardBinding(shortcut: MenuKeyEquivalent("f", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.showFindInterface.rawValue),
         StandardBinding(shortcut: MenuKeyEquivalent("g", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.nextMatch.rawValue),
         StandardBinding(shortcut: MenuKeyEquivalent("z", [.command]), action: "undo:", tag: 0),
     ]

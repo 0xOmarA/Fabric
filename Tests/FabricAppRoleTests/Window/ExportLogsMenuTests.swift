@@ -18,13 +18,11 @@ struct ExportLogsMenuTests {
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         window.present()
-        let menu = MainMenuBuilder.build()
-        let item = try #require(menu.helpMenu.items.first { MenuCommandResponder.command(of: $0) == .exportLogs })
-        let responder = try #require(window.commands)
+        let item = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.exportLogs.selector })
 
         // Act
-        let enabled = responder.validateMenuItem(item)
-        responder.performFabricCommand(item)
+        let enabled = window.router.validateMenuItem(item)
+        window.router.perform(.exportLogs, sender: item)
         let sheet = try #require(window.exportSheet)
         sheet.model.begin(chooser: scene.parts.chooser)
         await scene.settled { await sheet.model.settled() }
@@ -33,32 +31,32 @@ struct ExportLogsMenuTests {
 
         // Assert
         #expect(enabled)
-        #expect(item.action == #selector(MenuCommandResponder.performFabricCommand(_:)))
+        #expect(window.router.responds(to: item.action))
         #expect(written == "exported\n")
         #expect(scene.exports.destinations == [scene.exportFile])
         #expect(window.exportSheet == nil)
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 
-    /// Report a Problem opens the same export sheet; a command this window does not offer yet is disabled and does
-    /// nothing when performed.
-    @Test func reportAProblemExportsAndUnofferedCommandsAreDisabled() async throws {
+    /// Report a Problem opens the same export sheet; an item no responder answers yet (Create Space…, W14.10's) is
+    /// disabled and does nothing when performed.
+    @Test func reportAProblemExportsAndUnansweredItemsAreDisabled() async throws {
         // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
-        let menu = MainMenuBuilder.build()
-        let report = try #require(menu.helpMenu.items.first { MenuCommandResponder.command(of: $0) == .reportProblem })
-        let quickSwitcher = try #require(Self.items(of: menu.menu).first { MenuCommandResponder.command(of: $0) == .quickSwitcher })
-        let responder = try #require(window.commands)
+        let report = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.reportProblem.selector })
+        let createSpace = try #require(Self.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.createSpace.selector })
 
         // Act
-        responder.performFabricCommand(quickSwitcher)
-        let presentedByUnoffered = window.statistics.exportSheetsPresented
-        responder.performFabricCommand(report)
+        let delivered = window.router.perform(.createSpace, sender: createSpace)
+        let presentedByUnanswered = window.statistics.exportSheetsPresented
+        window.router.perform(.reportProblem, sender: report)
 
         // Assert
-        #expect(responder.validateMenuItem(quickSwitcher) == false)
-        #expect(presentedByUnoffered == 0)
+        #expect(window.router.validateMenuItem(createSpace) == false)
+        #expect(window.router.responds(to: createSpace.action) == false)
+        #expect(delivered == .noResponder)
+        #expect(presentedByUnanswered == 0)
         #expect(window.exportSheet != nil)
         #expect(window.statistics.exportSheetsPresented == 1)
     }

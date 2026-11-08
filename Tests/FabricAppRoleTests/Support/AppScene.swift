@@ -784,6 +784,18 @@ final class AppScene {
         try await apply([delta], in: account)
     }
 
+    /// Stores `room`'s `m.tag` room account data holding exactly `tags`, as a sync's room `account_data` delivers it.
+    func tag(_ room: RoomId, _ tags: [String], in account: AccountKey) async throws {
+        let members = tags.map { #""\#($0)":{}"# }.joined(separator: ",")
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"m.tag","content":{"tags":{\#(members)}}}"#.utf8)).root)
+        let me = Self.me
+        try await writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try RoomAccountDataIngest.apply([event], room: room, account: me, in: &txn)
+            }
+        }
+    }
+
     /// Applies `deltas` in one commit with the room-list projections, each in its room's isolation.
     private func apply(_ deltas: [RoomDelta], in account: AccountKey) async throws {
         let ingest = RoomStateIngest(account: Self.me)

@@ -1,27 +1,29 @@
-/// A Fabric command of the main menu (ES 1.8.8): every command that is not one of the text system's or the
-/// application's standard actions.
+/// A command the main window's shell carries out itself (DESIGN.md 3.29, ES 1.8.8): the menu bar's actions that W14.3's
+/// responder answers, and the inspector commands the Details panel and the checks start.
 ///
-/// All of them share one action, `performFabricCommand(_:)`, and carry the command in their menu item, so one
-/// responder (`MenuCommandResponder`) validates and performs every one of them, and a command can never be reachable
-/// through a selector the app forgot to implement.
+/// The shell's `ShellMenuResponder` maps each `FabricMenuActions` action it answers to one of these, so the window's
+/// controller decides in one place when a command applies and what it does, and a check can drive a command without a
+/// menu item.
 nonisolated package enum MenuCommand: Sendable, Hashable {
-    /// Fabric › Settings.
+    /// Fabric › Settings….
     case settings
     /// File › New Message.
     case newMessage
-    /// File › New Room.
+    /// File › New Group or Room….
     case newRoom
-    /// File › Join Room.
+    /// File › Browse Public Rooms….
     case joinRoom
-    /// Edit › Search All Rooms.
+    /// Edit › Find › Search: the sidebar's search field takes focus.
+    case search
+    /// The search pane over every room (the Details panel's search, until the sidebar's results replace it).
     case searchAllRooms
-    /// View › Toggle Sidebar.
+    /// View › Show Sidebar.
     case toggleSidebar
-    /// View › Toggle Inspector.
+    /// View › Show Details, and a click on the title chip.
     case toggleInspector
-    /// View › Threads.
+    /// The thread list in the inspector.
     case threads
-    /// View › Members.
+    /// The member list in the inspector.
     case members
     /// View › Bigger.
     case bigger
@@ -29,78 +31,76 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case smaller
     /// View › Actual Size.
     case actualSize
-    /// Go › Quick Switcher.
-    case quickSwitcher
-    /// Go › Back.
+    /// Conversation › Back.
     case back
-    /// Go › Forward.
+    /// Conversation › Forward.
     case forward
-    /// Go › Previous Room.
+    /// Conversation › Previous Conversation.
     case previousRoom
-    /// Go › Next Room.
+    /// Conversation › Next Conversation.
     case nextRoom
-    /// Go › Previous Unread.
+    /// Conversation › Previous Unread.
     case previousUnread
-    /// Go › Next Unread.
+    /// Conversation › Next Unread.
     case nextUnread
-    /// Go › Jump to Latest.
+    /// Conversation › Jump to Latest.
     case jumpToLatest
-    /// Go › Jump to First Unread.
+    /// Conversation › Jump to First Unread.
     case jumpToFirstUnread
-    /// Go › Space 1 to 9.
+    /// View › one of the Filter menu's first five spaces.
     case space(SpaceSlot)
-    /// Room › Reply.
+    /// Conversation › Reply….
     case reply
-    /// Room › Reply in Thread.
+    /// Conversation › Reply in Thread….
     case replyInThread
-    /// Room › React.
+    /// Conversation › Tapback….
     case react
-    /// Room › Mark as Read.
+    /// Conversation › Mark as Read.
     case markAsRead
-    /// Room › Room Info.
+    /// The room's settings in the inspector.
     case roomInfo
-    /// Room › Start Voice Call.
+    /// Conversation › Pin, or Unpin.
+    case togglePin
+    /// Conversation › Move to Low Priority, or Remove from Low Priority.
+    case toggleLowPriority
+    /// Conversation › Hide Alerts, or Show Alerts.
+    case toggleAlerts
+    /// Conversation › Start Voice Call, and the Call menu's Voice Call.
     case startVoiceCall
-    /// Room › Start Video Call.
+    /// Conversation › Start Video Call, and the Call menu's Video Call.
     case startVideoCall
-    /// Room › Leave.
+    /// Conversation › Share My Screen…, and the Call menu's Share My Screen….
+    case shareMyScreen
+    /// Conversation › Leave Conversation….
     case leaveRoom
-    /// Window › Main Window.
+    /// Window › Fabric.
     case showMainWindow
     /// Window › Call Window.
     case showCallWindow
     /// Help › Fabric Help.
     case help
-    /// Help › Export Logs.
+    /// Help › Export Logs….
     case exportLogs
-    /// Help › Report a Problem.
+    /// Help › Report a Problem….
     case reportProblem
 }
 
-/// One of the first nine spaces of the rail, reached with ⌘1 to ⌘9.
+/// One of the Filter menu's spaces reached from the View menu, by place.
 nonisolated package enum SpaceSlot: Int, Sendable, Hashable, CaseIterable {
-    /// ⌘1.
+    /// The first space, ⌃⌘2.
     case one = 1
-    /// ⌘2.
+    /// The second, ⌃⌘3.
     case two
-    /// ⌘3.
+    /// The third, ⌃⌘4.
     case three
-    /// ⌘4.
+    /// The fourth, ⌃⌘5.
     case four
-    /// ⌘5.
+    /// The fifth, ⌃⌘6.
     case five
-    /// ⌘6.
-    case six
-    /// ⌘7.
-    case seven
-    /// ⌘8.
-    case eight
-    /// ⌘9.
-    case nine
 }
 
-/// Who carries out Fabric's menu commands: the window's controller, installed by the composition root.
-package protocol MenuCommandHandling: AnyObject {
+/// Who carries out the shell's commands: the window's controller, installed by the composition root.
+@MainActor package protocol MenuCommandHandling: AnyObject {
     /// Whether `command` applies now (a room is open, a message is selected, a call exists).
     func canPerform(_ command: MenuCommand) -> Bool
     /// Carries out `command`.

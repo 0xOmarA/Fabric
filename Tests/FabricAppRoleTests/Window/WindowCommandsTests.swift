@@ -145,7 +145,7 @@ struct WindowCommandsTests {
         }
     }
 
-    /// Go › Space 1 filters the list to the rooms of the rail's first space; Space 2 is disabled while the rail has one.
+    /// View › the first space filters the list to the rooms of the rail's first space; Space 2 is disabled while the rail has one.
     @Test func spaceOneFiltersTheListToTheFirstSpace() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [0])
@@ -547,25 +547,22 @@ struct WindowCommandsTests {
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], first))))
     }
 
-    /// Go › Quick Switcher offers the listed rooms for the empty query and opens the room chosen.
-    @Test func quickSwitcherOffersTheListedRoomsAndOpensTheChosenOne() async throws {
+    /// Edit › Search All Rooms shows the search pane in the inspector; a query lists the local hit.
+    @Test func searchAllRoomsListsTheLocalHit() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 3)
-        open.window.perform(.quickSwitcher)
-        let source = QuickSwitchRooms(readers: open.session.surface.readers, directory: open.session.surface.searches.directory, listed: open.session.list.displayed.map(\.id), locale: Locale(identifier: "en_US_POSIX"))
-        let offered = await source.rooms(matching: "", limit: 50)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        open.window.perform(.searchAllRooms)
+        let pane = open.window.inspector.shown as? SearchPaneController
 
         // Act
-        if let switcher = open.window.quickSwitcher, let chosen = offered.last {
-            open.window.quickSwitcher(switcher, didChoose: chosen)
-        }
-        let shown = open.session.shownRoom
+        pane?.search(for: "message")
+        await open.scene.settle { pane?.results.displayed.isEmpty == false }
+        let hits = pane?.results.displayed.map(\.hit.event) ?? []
         await open.close()
 
         // Assert
-        #expect(offered.map(\.room) == open.session.list.displayed.map(\.id))
-        #expect(Set(offered.map(\.title)) == ["Room 0", "Room 1", "Room 2"])
-        #expect(shown == offered.last?.room)
+        #expect(open.window.inspector.content == .search)
+        #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
     /// Help › Fabric Help lists the commands of the main menu with their shortcuts.
@@ -581,7 +578,7 @@ struct WindowCommandsTests {
         // Assert
         #expect(open.window.statistics.helpOpened == 1)
         #expect(lines.contains { $0.hasSuffix("⌘K") })
-        #expect(lines.contains { $0.hasSuffix("⇧⌘F") })
+        #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
     }
 
     /// Without an account (the sign-in shows) the commands that act on an account are disabled.
@@ -593,7 +590,7 @@ struct WindowCommandsTests {
         await scene.runUntilFirstFrame()
 
         // Act
-        let enabled = [MenuCommand.newMessage, .newRoom, .joinRoom, .searchAllRooms, .quickSwitcher, .members, .markAsRead, .back]
+        let enabled = [MenuCommand.newMessage, .newRoom, .joinRoom, .searchAllRooms, .search, .members, .markAsRead, .back, .togglePin, .toggleLowPriority]
             .filter { composition.window?.canPerform($0) == true }
         let end = await scene.quit(composition, run: run)
 

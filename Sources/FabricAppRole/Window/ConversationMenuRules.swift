@@ -1,0 +1,288 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricProtocol
+package import FabricPresentation
+package import FabricSync
+internal import FabricStrings
+package import FabricUI
+
+/// The gating rules of the Conversation menu's items and of the toolbar's call item (DESIGN.md 3.29, 3.3, CR-W14-24),
+/// stated once as pure functions of the window's facts, so the menu, its validation, the toolbar and the hidden-key
+/// answer read one rule.
+///
+/// Hidden (owner decision 15) is for a fact that says the action cannot work: a guest's tags and alerts, a call fact
+/// that fails, an older server for Jump to Date…, a held conversation for every joined-room item. Disabled is only for a
+/// temporary state: no joined conversation shown (none, a preview, an invite), a read still loading, a call under way.
+///
+/// ```swift
+/// let rules = ConversationMenuRules(window: facts)
+/// item.isHidden = rules.appearance(of: .action(.togglePin)) == .absent
+/// ```
+package struct ConversationMenuRules {
+    /// The window's facts.
+    package let facts: WindowMenuFacts
+
+    /// The rules over `facts`.
+    package init(facts: WindowMenuFacts) {
+        self.facts = facts
+    }
+
+    /// How `item` appears; `presence` answers the registered responders' `FabricMenuVisibility`.
+    package func appearance(of item: MenuBarItem, presence: (FabricMenuAction) -> FabricMenuPresence) -> MenuItemAppearance {
+        switch item {
+        case .tags:
+            return tagItemsShown ? .shown : .absent
+        case .action(let action):
+            return appearance(of: action, presence: presence)
+        }
+    }
+
+    /// How the item of `action` appears.
+    private func appearance(of action: FabricMenuAction, presence: (FabricMenuAction) -> FabricMenuPresence) -> MenuItemAppearance {
+        switch action {
+        case .togglePin:
+            guard tagItemsShown else {
+                return .absent
+            }
+            return .titled(joinedTags?.contains(.favourite) == true ? L10n.menuUnpin() : L10n.menuPin())
+        case .toggleLowPriority:
+            guard tagItemsShown else {
+                return .absent
+            }
+            return .titled(joinedTags?.contains(.lowPriority) == true ? L10n.menuRemoveFromLowPriority() : L10n.menuMoveToLowPriority())
+        case .toggleAlerts:
+            guard facts.capabilities.availability(of: .setRoomNotificationLevel) == .offered, !isHeld else {
+                return .absent
+            }
+            guard case .joined(let joined) = facts.conversation, case .read(.muted) = joined.alerts else {
+                return .titled(L10n.menuHideAlerts())
+            }
+            return .titled(L10n.menuShowAlerts())
+        case .toggleRead:
+            return isHeld ? .absent : .shown
+        case .startVideoCall, .startVoiceCall, .shareMyScreen:
+            return placingItemsShown ? .shown : .absent
+        case .jumpToDate:
+            guard !isHeld, facts.capabilities.availability(of: .jumpToDate) == .offered, advertisesJumpToDate else {
+                return .absent
+            }
+            return .shown
+        case .leaveConversation:
+            return isHeld ? .absent : .shown
+        case .forgetConversation, .removeFromList:
+            guard isHeld else {
+                return .absent
+            }
+            return presence(action) == .shown && facts.registered(action) ? .shown : .absent
+        case .reply, .replyInThread, .tapback, .editLastMessage:
+            guard !isHeld else {
+                return .absent
+            }
+            return presence(action) == .absent ? .absent : .shown
+        case .contactServerSupport:
+            return presence(action) == .absent ? .absent : .shown
+        default:
+            return .shown
+        }
+    }
+
+    /// Whether `command` is enabled, for the commands the shell answers whose rule is 3.29's.
+    package func isEnabled(_ command: MenuCommand) -> Bool {
+        switch command {
+        case .togglePin, .toggleLowPriority:
+            return tagItemsShown && joinedTags != nil
+        case .toggleAlerts:
+            guard case .joined(let joined) = facts.conversation, case .read = joined.alerts else {
+                return false
+            }
+            return facts.capabilities.availability(of: .setRoomNotificationLevel) == .offered
+        case .startVideoCall, .startVoiceCall, .shareMyScreen:
+            guard placingItemsShown, facts.connection == .online, case .none = facts.calls else {
+                return false
+            }
+            if case .joined = facts.conversation {
+                return true
+            }
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// The toolbar's call item [D26] (3.29's call states).
+    package var callItem: CallToolbarItem {
+        guard case .joined(let joined) = facts.conversation else {
+            return .hidden
+        }
+        if case .inThisConversation(let state) = facts.calls {
+            switch state {
+            case .ringingForUser(let mayAnswer):
+                guard case .mayAnswer = mayAnswer else {
+                    return .menu(.disabled)
+                }
+                return .join(JoinItem(purpose: .answer, enablement: facts.connection == .online ? .enabled : .disabled))
+            case .underWay:
+                return .join(JoinItem(purpose: .showCall, enablement: .enabled))
+            }
+        }
+        guard facts.capabilities.availability(of: .placeCall) == .offered, case .placeable = joined.placing else {
+            return .hidden
+        }
+        if case .elsewhere = facts.calls {
+            return .menu(.disabled)
+        }
+        return .menu(facts.connection == .online ? .enabled : .disabled)
+    }
+
+    /// Whether the tag items (Pin, Move to Low Priority, Tags ›) are drawn: a full account, and no held conversation.
+    private var tagItemsShown: Bool {
+        facts.capabilities.availability(of: .tagRoom) == .offered && !isHeld
+    }
+
+    /// Whether the placing items are drawn: the account may place calls; with a conversation shown, it is joined and
+    /// 3.29's placing fact holds; with none shown they are drawn, disabled.
+    private var placingItemsShown: Bool {
+        guard facts.capabilities.availability(of: .placeCall) == .offered else {
+            return false
+        }
+        switch facts.conversation {
+        case .none: return true
+        case .joined(let joined):
+            if case .placeable = joined.placing {
+                return true
+            }
+            return false
+        case .invited, .held: return false
+        }
+    }
+
+    /// The shown joined conversation's tags; nil when no joined conversation is shown.
+    private var joinedTags: StoredRoomTags? {
+        guard case .joined(let joined) = facts.conversation else {
+            return nil
+        }
+        return joined.tags
+    }
+
+    /// Whether the shown conversation is held: the account's membership is `leave` or `ban`.
+    private var isHeld: Bool {
+        if case .held = facts.conversation {
+            return true
+        }
+        return false
+    }
+
+    /// Whether the server advertises v1.6 or later (`room_event_by_timestamp.yaml`; the unstable feature alone does not
+    /// count, since Fabric sends only the stable path).
+    private var advertisesJumpToDate: Bool {
+        guard case .known(let versions) = facts.capabilities.versions else {
+            return false
+        }
+        return versions.advertises(atLeast: MatrixVersion(major: 1, minor: 6))
+    }
+}
+
+/// What the window knows when a menu opens.
+package struct WindowMenuFacts {
+    /// The account's capabilities.
+    package let capabilities: AccountCapabilities
+    /// The shown conversation.
+    package let conversation: MenuConversation
+    /// The account's calls.
+    package let calls: AccountCallActivity
+    /// Whether the account is online.
+    package let connection: MenuConnection
+    /// Whether a responder is registered for an action.
+    package let registered: (FabricMenuAction) -> Bool
+
+    /// Facts of a window.
+    package init(
+        capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
+        registered: @escaping (FabricMenuAction) -> Bool
+    ) {
+        self.capabilities = capabilities
+        self.conversation = conversation
+        self.calls = calls
+        self.connection = connection
+        self.registered = registered
+    }
+}
+
+/// The shown conversation, as the menu reads it.
+nonisolated package enum MenuConversation: Sendable, Equatable {
+    /// None is selected (or its facts are not read yet).
+    case none
+    /// A joined conversation.
+    case joined(JoinedConversationFacts)
+    /// An invite: the user may still join.
+    case invited
+    /// A held conversation: the account's membership is `leave` or `ban`.
+    case held
+}
+
+/// The facts of a joined conversation.
+nonisolated package struct JoinedConversationFacts: Sendable, Equatable {
+    /// Its stored tags.
+    package let tags: StoredRoomTags
+    /// Whether a call can be placed there.
+    package let placing: CallPlacing
+    /// Its notification setting.
+    package let alerts: AlertsReading
+
+    /// The facts of a joined conversation.
+    package init(tags: StoredRoomTags, placing: CallPlacing, alerts: AlertsReading) {
+        self.tags = tags
+        self.placing = placing
+        self.alerts = alerts
+    }
+}
+
+/// The room's notification state, while its first read runs and after.
+nonisolated package enum AlertsReading: Sendable, Equatable {
+    /// The first read has not ended.
+    case loading
+    /// Read.
+    case read(AlertsSetting)
+}
+
+/// Whether a room's alerts are hidden.
+nonisolated package enum AlertsSetting: Sendable, Equatable {
+    /// Its rule mutes it.
+    case muted
+    /// It alerts.
+    case alerting
+}
+
+/// The account's calls, as 3.29's call states read them.
+nonisolated package enum AccountCallActivity: Sendable, Equatable {
+    /// No call rings, connects or is live.
+    case none
+    /// A call of the shown conversation.
+    case inThisConversation(ShownCallState)
+    /// A call of another conversation.
+    case elsewhere
+}
+
+/// A call of the shown conversation.
+nonisolated package enum ShownCallState: Sendable, Equatable {
+    /// It rings for the user; Join answers it where the room lets the user send `m.call.answer`.
+    case ringingForUser(CallAnswering)
+    /// It rings for the peer, connects or is live.
+    case underWay
+}
+
+/// Whether the user may answer a ringing call (3.25's answering fact).
+nonisolated package enum CallAnswering: Sendable, Equatable {
+    /// The room lets the user send `m.call.answer`.
+    case mayAnswer
+    /// It does not.
+    case mayNotAnswer
+}
+
+/// Whether the account is online.
+nonisolated package enum MenuConnection: Sendable, Equatable {
+    /// Online, or not known to be offline.
+    case online
+    /// Offline.
+    case offline
+}

@@ -53,6 +53,8 @@ package final class AccountSession {
     package let actions: RoomActions
     /// The account's calls.
     package let calls: AccountCalls
+    /// The per-room notification edits of Conversation › Hide Alerts (W7.2's backend, DESIGN.md 3.29).
+    package let alerts: NotificationSettingsBackend
     /// The account's verification flows and their sheets.
     package let verifications: AccountVerifications
     /// The account's Settings panes.
@@ -86,7 +88,11 @@ package final class AccountSession {
     /// The banner of a running migration.
     package let migrationBanner = MigrationBannerView()
     /// The room shown.
-    package private(set) var shown = ShownRoom.none
+    package private(set) var shown = ShownRoom.none {
+        didSet { shownChanged() }
+    }
+    /// Called when the shown room changed, so the window's chip, title, toolbar and menus follow it.
+    package var shownChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -126,7 +132,7 @@ package final class AccountSession {
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
-        sidebar = SessionSidebarController(rail: rail, list: list)
+        sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
             sends: surface.sends, owner: surface.owner)
@@ -147,6 +153,9 @@ package final class AccountSession {
         let flows = verifications
         let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings
+        alerts = NotificationSettingsBackend(
+            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
+            preferences: context.settings.preferences)
         health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
@@ -293,7 +302,7 @@ package final class AccountSession {
         guard rail.displayed.indices.contains(index) else {
             return false
         }
-        rail.table.selectRowIndexes(IndexSet(integer: index + 1), byExtendingSelection: false)
+        rail.mark(rail.displayed[index].id)
         listModel.setFilter(.space(rail.displayed[index].id))
         return true
     }

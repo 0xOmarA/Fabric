@@ -1,0 +1,184 @@
+package import AppKit
+
+/// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
+/// 8 pt gutter, so the field shows between the list pane and the cards and nothing of the divider is drawn.
+package final class ShellSplitView: NSSplitView {
+    /// The divider takes no width: the gutters are the cards' insets.
+    override package var dividerThickness: CGFloat {
+        0
+    }
+
+    /// Nothing is drawn for a divider.
+    override package func drawDivider(in rect: NSRect) {}
+}
+
+/// Who collapsed the list pane, which decides whether closing the right card brings it back (3.3.3).
+nonisolated package enum ListPaneCollapse: Sendable, Hashable {
+    /// The list pane shows.
+    case shown
+    /// The shell collapsed it to keep the conversation card's 400 pt when the right card opened below 1100 pt.
+    case automatic
+    /// The person collapsed it (Show Sidebar, ⌃⌘S, or the window's own collapse).
+    case byPerson
+}
+
+/// The main window's three split items (DESIGN.md 3.3.3, ES 1.8.2 as CR-W14-1 revises it): the list pane, the
+/// conversation card and the right card, which holds a thread or a profile and is content, not an inspector.
+///
+/// The list pane is 260 pt by default and 200 to 420 pt by dragging; a drag ending below 200 pt snaps to the 56 pt
+/// icon-only list, and a drag of the icon-only list ending above 128 pt snaps to 200 pt. NSSplitViewController has no
+/// implementation of `splitView(_:constrainSplitPosition:ofSubviewAt:)` or `splitView(_:effectiveRect:forDrawnRect:
+/// ofDividerAt:)` at run time (P6, 4.2), so the overrides never call `super`. Below 1100 pt of window width, opening
+/// the right card collapses the list pane so the conversation card keeps 400 pt; closing the card brings the pane back
+/// only when the shell collapsed it.
+///
+/// The split keeps no autosaved arrangement: every window opens with 3.3.3's widths and the right card closed, so a
+/// launch, a test and a render never inherit another window's divider positions.
+///
+/// ```swift
+/// let split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
+/// split.showRightCard(true)
+/// ```
+package final class MainSplitViewController: NSSplitViewController {
+    /// The list pane's item.
+    package let listItem: NSSplitViewItem
+    /// The conversation card's item.
+    package let conversationItem: NSSplitViewItem
+    /// The right card's item, collapsed until a thread or a profile opens.
+    package let rightCardItem: NSSplitViewItem
+    /// Snaps to and from the icon-only list, for checks.
+    package private(set) var snaps = 0
+    /// Who collapsed the list pane.
+    package private(set) var listCollapse = ListPaneCollapse.shown
+    /// Called after the layout changed, so the shell places its cards and corners again.
+    package var layoutChanged: () -> Void = {}
+    /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
+    package var windowWidth: CGFloat = 0
+
+    /// The list pane's default width.
+    package static let listWidth = MetricToken.listWidth.numbers[0]
+    /// The narrowest a drag leaves the list pane before it snaps to the icon-only list.
+    package static let listMinimum = MetricToken.listWidth.numbers[1]
+    /// The widest the list pane can be dragged.
+    package static let listMaximum = MetricToken.listWidth.numbers[2]
+    /// The icon-only list's width.
+    package static let iconOnlyWidth = MetricToken.listWidth.numbers[3]
+    /// A drag of the icon-only list that ends above this snaps to `listMinimum`.
+    package static let iconOnlyRelease: CGFloat = 128
+    /// The narrowest the conversation card can be.
+    package static let contentMinimum = FabricMetric[.contentMinimum]
+    /// The right card's default width.
+    package static let rightCardWidth = MetricToken.rightCardWidth.numbers[0]
+    /// The right card's range.
+    package static let rightCardRange = MetricToken.rightCardWidth.numbers[1]...MetricToken.rightCardWidth.numbers[2]
+    /// The window width below which opening the right card collapses the list pane.
+    package static let listCollapseWidth = FabricMetric[.listCollapseWidth]
+    /// Half the gutter: the drag area reaches this far either side of a divider.
+    package static let dragReach = FabricMetric[.cardGutter] / 2
+
+    /// Items over `list`, `conversation` and `right`.
+    package init(list: NSViewController, conversation: NSViewController, right: NSViewController) {
+        listItem = NSSplitViewItem(sidebarWithViewController: list)
+        conversationItem = NSSplitViewItem(viewController: conversation)
+        rightCardItem = NSSplitViewItem(viewController: right)
+        super.init(nibName: nil, bundle: nil)
+        splitView = ShellSplitView()
+        splitView.isVertical = true
+        listItem.minimumThickness = Self.iconOnlyWidth
+        listItem.maximumThickness = Self.listMaximum
+        listItem.preferredThicknessFraction = NSSplitViewItem.unspecifiedDimension
+        listItem.canCollapseFromWindowResize = true
+        listItem.allowsFullHeightLayout = false
+        listItem.titlebarSeparatorStyle = .none
+        conversationItem.automaticallyAdjustsSafeAreaInsets = false
+        conversationItem.minimumThickness = Self.contentMinimum
+        conversationItem.titlebarSeparatorStyle = .none
+        rightCardItem.minimumThickness = Self.rightCardRange.lowerBound
+        rightCardItem.maximumThickness = Self.rightCardRange.upperBound
+        rightCardItem.canCollapse = true
+        rightCardItem.titlebarSeparatorStyle = .none
+        addSplitViewItem(listItem)
+        addSplitViewItem(conversationItem)
+        addSplitViewItem(rightCardItem)
+        rightCardItem.isCollapsed = true
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The cards follow every layout pass.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        layoutChanged()
+    }
+
+    /// The icon-only snap of 3.3.3 for the list pane's divider; every other position is the one proposed (the items'
+    /// own limits apply after this).
+    override package func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
+        guard dividerIndex == 0, !listItem.isCollapsed else {
+            return proposedPosition
+        }
+        let snapped = Self.snappedListWidth(proposedPosition, from: listItem.viewController.view.frame.width)
+        if snapped != proposedPosition {
+            snaps += 1
+        }
+        return snapped
+    }
+
+    /// The drag area: 8 pt centred on each divider, over the gutter.
+    override package func splitView(_ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect, forDrawnRect drawnRect: NSRect, ofDividerAt dividerIndex: Int)
+        -> NSRect
+    {
+        drawnRect.insetBy(dx: -Self.dragReach, dy: 0)
+    }
+
+    /// Where a drag of the list pane's divider to `proposed` ends, from a pane `current` wide: below 200 pt it snaps to
+    /// the 56 pt icon-only list; from the icon-only list, a drag ending above 128 pt snaps to 200 pt.
+    package static func snappedListWidth(_ proposed: CGFloat, from current: CGFloat) -> CGFloat {
+        if current <= iconOnlyWidth {
+            return proposed > iconOnlyRelease ? max(proposed, listMinimum) : iconOnlyWidth
+        }
+        return proposed < listMinimum ? iconOnlyWidth : proposed
+    }
+
+    /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
+    /// the conversation card keeps its 400 pt; closing it brings the pane back only when that collapse was the
+    /// shell's.
+    package func showRightCard(_ shown: Bool) {
+        guard shown else {
+            rightCardItem.isCollapsed = true
+            if listCollapse == .automatic {
+                listCollapse = .shown
+                listItem.isCollapsed = false
+            }
+            return
+        }
+        if !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {
+            listCollapse = .automatic
+            listItem.isCollapsed = true
+        }
+        rightCardItem.isCollapsed = false
+        splitView.layoutSubtreeIfNeeded()
+        let index = splitViewItems.count - 2
+        splitView.setPosition(splitView.bounds.width - Self.rightCardWidth, ofDividerAt: index)
+    }
+
+    /// Whether the right card is open.
+    package var isRightCardShown: Bool {
+        !rightCardItem.isCollapsed
+    }
+
+    /// Show Sidebar: the person collapses or shows the list pane.
+    package func toggleListPane() {
+        let collapse = !listItem.isCollapsed
+        listCollapse = collapse ? .byPerson : .shown
+        listItem.isCollapsed = collapse
+    }
+
+    /// The window's own Show Sidebar item reaches the same toggle.
+    override package func toggleSidebar(_ sender: Any?) {
+        toggleListPane()
+    }
+}
