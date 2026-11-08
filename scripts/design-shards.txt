@@ -12,3 +12,4 @@ actions ActionsRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
+setup SetupWindowRenders
