@@ -440,9 +440,9 @@ package final class ConversationHeaderView: NSView {
             kindGlyph.contentTintColor = FabricColor.color(.bodyText)
             chevron.contentTintColor = FabricColor.color(.metaText)
             star.contentTintColor = content?.star == .on ? FabricColor.color(.favouriteStar) : FabricColor.color(.metaText)
-            memberCount.textColor = .labelColor
+            memberCount.textColor = FabricColor.color(.glassLabel)
             for button in [bell, find, more] {
-                button.contentTintColor = .labelColor
+                button.contentTintColor = FabricColor.color(.glassLabel)
             }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
                 let colour = tab == selectedTab ? FabricColor.color(.bodyText) : FabricColor.color(.metaText)

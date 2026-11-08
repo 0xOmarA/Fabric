@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 
 /// The rail's three views of the list (DESIGN.md 3.3.4, 3.5.1).
@@ -221,6 +222,8 @@ package final class RailView: NSView {
     package let topFade = RailEdgeFade(edge: .top)
     /// The field drawn over the space region's bottom edge while tiles overflow it.
     package let bottomFade = RailEdgeFade(edge: .bottom)
+    /// The observation of the space region's scrolling.
+    private var scrolls: NotificationObservation?
     /// Whether the account has spaces, which decides the hairline.
     package var hasSpaces = false {
         didSet {
@@ -301,9 +304,7 @@ package final class RailView: NSView {
     /// Hosts `region`, the session's space tiles, between the hairline and the + circle. A scrolling region fades its
     /// clipped edges over 12 pt (3.3.4).
     package func showSpaces(_ region: NSView?) {
-        if let scroll = spaceRegion as? NSScrollView {
-            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        }
+        scrolls = nil
         spaceRegion?.removeFromSuperview()
         spaceRegion = region
         if let region {
@@ -311,7 +312,11 @@ package final class RailView: NSView {
         }
         if let scroll = region as? NSScrollView {
             scroll.contentView.postsBoundsChangedNotifications = true
-            NotificationCenter.default.addObserver(self, selector: #selector(regionScrolled(_:)), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+            scrolls = NotificationObservation(
+                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+            ) { [weak self] in
+                self?.placeFades()
+            }
         }
         needsLayout = true
     }
@@ -332,10 +337,6 @@ package final class RailView: NSView {
         bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
     }
 
-    /// The space region scrolled.
-    @objc private func regionScrolled(_ notification: Notification) {
-        placeFades()
-    }
 
     /// Marks `tab` chosen.
     package func choose(_ tab: RailTab) {
