@@ -319,9 +319,14 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Add Account…, Settings… and Status…: Settings > Accounts.
+    /// Add Account…, Settings… and Status…: Settings on the shown account's row, on the tab it showed last (3.24, the
+    /// account rows replace revision 2's Accounts pane); Notifications while no account is shown.
     @objc func openAccountsSettings(_ sender: Any?) {
-        openSettings(.accounts)
+        guard let account = session?.surface.key else {
+            openSettings(.notifications)
+            return
+        }
+        openSettings(.account(account, tab: settingsModel.tab(of: account)))
     }
 
     /// The own avatar's profile menu (3.3.4): a disabled header with the display name or user ID, the user ID as
