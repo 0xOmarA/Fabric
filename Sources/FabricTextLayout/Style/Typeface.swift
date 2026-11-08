@@ -91,9 +91,8 @@ nonisolated package enum Typeface {
         var faces: Set<LatoFace> = []
         for face in LatoFace.allCases {
             let url = folder.appending(path: face.fileName)
-            var error: Unmanaged<CFError>?
-            let registered = unsafe CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
-            if registered || isAlreadyRegistered(unsafe error?.takeRetainedValue()) {
+            let (registered, error) = CoreTextBridge.registerFonts(at: url)
+            if registered || isAlreadyRegistered(error) {
                 faces.insert(face)
             }
         }

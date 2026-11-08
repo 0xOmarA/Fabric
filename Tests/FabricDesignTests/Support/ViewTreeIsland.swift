@@ -8,6 +8,21 @@ import CoreText
 /// write a fixture makes to build a key-view loop, happen here and nowhere else.
 @MainActor
 enum ViewTreeIsland {
+    /// `view.window`, which AppKit declares `assign`.
+    static func window(of view: NSView) -> NSWindow? {
+        unsafe view.window
+    }
+
+    /// An sRGB bitmap context of `width` x `height` pixels whose memory Core Graphics owns (`data: nil`).
+    nonisolated static func bitmapContext(width: Int, height: Int) -> CGContext? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else {
+            return nil
+        }
+        return unsafe CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
     /// `view.nextKeyView`.
     static func nextKeyView(of view: NSView) -> NSView? {
         unsafe view.nextKeyView
