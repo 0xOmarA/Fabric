@@ -566,9 +566,6 @@ package final class AppComposition {
         }
     }
 
-    /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
-    /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row), and each account's
-    /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     /// The agent's status, its activity or its requests changed (`agentStatusChanged`): an open Settings window reads
     /// agent access and the apps again, so the Agents row's count follows a request that arrives while Settings stays
     /// key on another pane (3.24's States table).
@@ -576,6 +573,9 @@ package final class AppComposition {
         window?.settings?.panes.readAgents()
     }
 
+    /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
+    /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row), and each account's
+    /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     private func accountsChanged(_ process: AppProcess) async {
         let rows = await process.ownableAccounts()
         let previous = window?.signedInAccounts ?? []

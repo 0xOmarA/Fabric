@@ -259,8 +259,6 @@ extension MainWindowController {
     }
 }
 
-/// The process's parts the window's Settings and banners act through, handed over by the composition once the process
-/// is open.
 /// How Account Information's account-ending button takes an account off this Mac, once confirmed (Sign Out… or Remove
 /// Guest Account…).
 nonisolated package enum LeaveKind: Sendable, Equatable {
@@ -271,6 +269,8 @@ nonisolated package enum LeaveKind: Sendable, Equatable {
     case removeGuest(leaveConversations: Bool)
 }
 
+/// The process's parts the window's Settings and banners act through, handed over by the composition once the process
+/// is open.
 package struct WindowProcessParts {
     /// The banners' fixes.
     package let bannerActions: any BannerActions

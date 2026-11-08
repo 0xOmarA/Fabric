@@ -113,7 +113,7 @@ package final class SheetPrompts: WindowPrompting {
         box.state = option.isOn ? .on : .off
         let line = NSTextField(wrappingLabelWithString: option.line)
         line.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        line.textColor = .secondaryLabelColor
+        line.textColor = FabricColor.color(.metaText)
         let accessory = NSStackView(views: [box, line])
         accessory.orientation = .vertical
         accessory.alignment = .leading

@@ -12,8 +12,8 @@ struct AddContactMenu: View {
     /// The pull-down.
     var body: some View {
         Menu {
-            Button(AccountFormCopy.addEmail) { model.perform(.addContact(.email)) }
-            Button(AccountFormCopy.addPhone) { model.perform(.addContact(.phone)) }
+            Button(AccountFormCopy.addEmail) { model.perform(.addContact(.email)) }.accessibilityLabel(AccountFormCopy.addEmail)
+            Button(AccountFormCopy.addPhone) { model.perform(.addContact(.phone)) }.accessibilityLabel(AccountFormCopy.addPhone)
         } label: {
             HStack(spacing: 6) {
                 Text(AccountFormCopy.addContact)

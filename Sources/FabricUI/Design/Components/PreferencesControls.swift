@@ -219,8 +219,7 @@ package final class PrefsSelectButton: NSPopUpButton {
     /// The box is the select's alignment rectangle; the frame reaches `SlackFocus.halo` past it on every side for the
     /// focus halo, which is drawn inside the bounds, where every capture of the view draws it.
     override package var alignmentRectInsets: NSEdgeInsets {
-        let halo = SlackFocus.halo
-        return NSEdgeInsets(top: halo, left: halo, bottom: halo, right: halo)
+        NSEdgeInsets(top: SlackFocus.halo, left: SlackFocus.halo, bottom: SlackFocus.halo, right: SlackFocus.halo)
     }
 
     /// The widest item's title, the insets and the chevron.
