@@ -93,6 +93,11 @@ package final class AccountSession {
     package var shownChanged: () -> Void = {}
     /// Called after the list's filter changed (a rail tab, a space tile, a View menu item).
     package var filterChanged: () -> Void = {}
+    /// The display name the user's own stored member events state, once read after the first frame (3.19's account
+    /// menu and the profile menu title the account with it); nil while unread or when no member event names the user.
+    package private(set) var ownName: String?
+    /// Called after `ownName` was read.
+    package var ownNameChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -244,8 +249,9 @@ package final class AccountSession {
         }
     }
 
-    /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner and
-    /// its active server notices), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner,
+    /// its active server notices, the Show When I'm Online choice the profile menu shows, and the user's own display
+    /// name), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -254,6 +260,26 @@ package final class AccountSession {
         verifications.start()
         health.start()
         serverNotices.start()
+        _ = settings.presence
+        readOwnName()
+    }
+
+    /// Reads the display name the user's own stored member events state.
+    private func readOwnName() {
+        let readers = surface.readers
+        let user = surface.account.userId
+        tasks.spawn { [weak self] in
+            do {
+                let stored = try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+                guard let self, case .named(let name) = stored else {
+                    return
+                }
+                self.ownName = name.revealForDisplay()
+                self.ownNameChanged()
+            } catch {
+                Log.ui.error("the own display name could not be read: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
