@@ -47,7 +47,7 @@ struct IdentityResetUnit {
         try kinds.register(QueryKeysKind(device: own, sender: sender))
         let context = IdentityOperationContext(
             device: own, sender: sender,
-            editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender)),
+            editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender), device: own.device),
             backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: time.timeSource),
             creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
