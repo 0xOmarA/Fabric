@@ -41,12 +41,9 @@ struct ConversationHeaderReadsTests {
         let harness = try await RoomStateHarness.make()
         let events = try [
             RoomEvents.state("m.room.create", "", #"{"room_version":"11"}"#, id: "$create"),
-            RoomEvents.state(
-                "m.room.member", "@alice:example.org", #"{"membership":"join","displayname":"Alice","avatar_url":"mxc://example.org/alice"}"#,
-                id: "$alice"),
+            RoomEvents.state("m.room.member", "@alice:example.org", Self.aliceMember, id: "$alice"),
             RoomEvents.state("m.room.member", "@me:example.org", #"{"membership":"join","displayname":"Me"}"#, id: "$me", sender: "@me:example.org"),
-            RoomEvents.state("m.room.member", "@bob:example.org", #"{"membership":"join","displayname":"","avatar_url":"https://example.org/b.png"}"#,
-                id: "$bob", sender: "@bob:example.org"),
+            RoomEvents.state("m.room.member", "@bob:example.org", Self.bobMember, id: "$bob", sender: "@bob:example.org"),
             RoomEvents.state("m.room.member", "@kim:example.org", #"{"membership":"knock"}"#, id: "$kim", sender: "@kim:example.org"),
             RoomEvents.state("m.room.member", "@kai:example.org", #"{"membership":"knock"}"#, id: "$kai", sender: "@kai:example.org"),
             RoomEvents.state("m.room.member", "@lee:example.org", #"{"membership":"invite"}"#, id: "$lee"),
@@ -59,12 +56,19 @@ struct ConversationHeaderReadsTests {
         // Assert
         let alice = try UserId("@alice:example.org")
         let bob = try UserId("@bob:example.org")
-        #expect(header.profile(of: alice) == StoredHeaderMember(user: alice, name: "Alice", avatar: try MxcUri("mxc://example.org/alice")))
+        #expect(header.profile(of: alice) == StoredHeaderMember(user: alice, name: "Alice", avatar: try MxcUri(Self.alicePicture)))
         #expect(header.profile(of: bob) == StoredHeaderMember(user: bob, name: nil, avatar: nil))
         #expect(header.profile(of: RoomStateHarness.account).name == "Me")
         #expect(header.profiles.map(\.user) == Array(header.joinedMembers.prefix(StoredHeaderFacts.profiled)))
         #expect(header.asked == 2)
     }
+
+    /// Alice's picture.
+    static let alicePicture = "mxc://example.org/alice"
+    /// Alice's member event: joined, named, with her picture.
+    static let aliceMember = #"{"membership":"join","displayname":"Alice","avatar_url":"\#(alicePicture)"}"#
+    /// Bob's member event: joined with an empty name and a picture that is a web address, not an `mxc:` URI.
+    static let bobMember = #"{"membership":"join","displayname":"","avatar_url":"https://example.org/b.png"}"#
 
     /// `state_after` as a complete snapshot of every type whose members were lazily loaded.
     private static func lazy(_ events: [Decoded<TimelineEvent>]) -> RoomStateUpdate {

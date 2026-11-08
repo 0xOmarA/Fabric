@@ -109,7 +109,7 @@ struct WindowAccountSwitchTests {
         let atLaunch = window.accountMenu()
         try await Self.choose(AppScene.secondAccount, in: open)
         let second = open.session
-        await open.scene.settle { second.ownName == "Noor" }
+        await open.scene.settle { second.ownName == UserText("Noor") }
         let afterSwitch = window.accountMenu()
         await open.close()
 

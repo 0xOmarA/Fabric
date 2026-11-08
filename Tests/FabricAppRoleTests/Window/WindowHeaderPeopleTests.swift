@@ -133,7 +133,7 @@ struct WindowHeaderPeopleTests {
         let room = try RoomId("!room:fabric.test")
         let alice = AppScene.alice
         let picture = try MxcUri("mxc://fabric.test/alice")
-        let image = try #require(Self.image())
+        let image = try Self.image()
         let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
         let pair = StoredHeaderFacts(
             topic: "Room topic", access: .restricted, joinedMembers: [AppScene.me, alice], encryption: .encrypted,
@@ -182,11 +182,10 @@ struct WindowHeaderPeopleTests {
     }
 
     /// A one-pixel image.
-    static func image() -> CGImage? {
-        let context = unsafe CGContext(
-            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        return context?.makeImage()
+    static func image() throws -> CGImage {
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
     /// Find in Conversation's scope lasts while its conversation is shown: with no conversation shown, the field searches

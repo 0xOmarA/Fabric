@@ -35,9 +35,6 @@ Sources/FabricPresentation/
 Sources/FabricUI/
 # FabricAppRole: the one file that takes a message's text out of its wrapper for a timeline row's Copy (W12.1, ES 1.8.5).
 Sources/FabricAppRole/Window/MessagePasteboard.swift
-# FabricAppRole: the session's own display name, read from the store for the account tile, the account menu and the
-# profile menu (W14.3, ES 1.8.2).
-Sources/FabricAppRole/Window/AccountSession.swift
 # FabricAppRole: the one file that puts a composer room command's typed text (topic, room name, ban or kick reason) into its command (W12.1, ES 1.8.6 rule 10).
 Sources/FabricAppRole/Window/RoomSlashCommands.swift
 # FabricAPI: the one file that puts secrets on the wire (login and UIA bodies, OAuth token requests, spec-example JSON).

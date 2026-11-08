@@ -401,12 +401,18 @@ package final class RailView: NSView {
     /// account can be chosen ([S31], DESIGN.md 3.3.5).
     package var showsOnlyTheAccount = false {
         didSet {
-            for view in tabTiles + tabLabels + [createTile, profileTile, hairline, topFade, bottomFade] as [NSView] {
-                view.isHidden = showsOnlyTheAccount
-            }
-            spaceRegion?.isHidden = showsOnlyTheAccount
-            needsLayout = true
+            applyAccountOnly()
         }
+    }
+
+    /// Hides every tile but the account's, with the labels, the hairline, the fades and the space region, while the rail
+    /// shows only the account.
+    private func applyAccountOnly() {
+        for part in tabTiles + tabLabels + [createTile, profileTile, hairline, topFade, bottomFade] as [NSView] {
+            part.isHidden = showsOnlyTheAccount
+        }
+        spaceRegion?.isHidden = showsOnlyTheAccount
+        needsLayout = true
     }
 
     /// While the account is locked the tabs and + take no clicks; the account tile still switches accounts (3.3.4).
