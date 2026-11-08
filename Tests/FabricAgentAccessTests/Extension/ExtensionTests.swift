@@ -17,7 +17,7 @@ import Testing
 /// file touched.
 @Suite(.scratchDirectory)
 struct ExtensionTests {
-    /// The extension's tool is listed, its call submits the extension's kind in the gated room, and `get_operation`
+    /// The extension's tool is listed after the production tools, its call submits the extension's kind in the gated room, and `get_operation`
     /// rebuilds its outcome from the kind's own success type.
     @Test func aNewToolNeedsNoFrameworkEdit() async throws {
         // Arrange
@@ -36,7 +36,8 @@ struct ExtensionTests {
         await world.finish()
 
         // Assert
-        #expect(listed == ["cancel_operation", "get_operation", "extension_probe"])
+        #expect(listed.filter { ["cancel_operation", "get_operation", "extension_probe"].contains($0) } == ["cancel_operation", "get_operation", "extension_probe"])
+        #expect(listed.last == "extension_probe")
         #expect(world.alice.submitted.map(\.kind) == [ExtensionProbeCommand.kind])
         #expect(read.value(at: "outcome") == ["room": "!design:example.org"])
     }

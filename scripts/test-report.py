@@ -51,16 +51,22 @@ history of the merge base's tree (--base-tree) already holds the same flip, `bra
 the flake intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
 
 `--mode admit` judges an admission run (`scripts/test.sh admit`, docs/TESTING.md section 5) with the plan of
-scripts/affected.py --admit (--admission): its calls are labelled `admit-repeat-`, `admit-contention-` and
-`admit-serial-` before the suite, each pass repeated --repetitions, --contention-repetitions and --serial-repetitions
-times. Every reason a run fails refuses admission; on top, the plan's refused suites, a test of a changed file that a
-pass ran no iteration of, skipped, or ran fewer iterations than asked while nothing failed, a new test whose median own
-duration in the serial pass is over its class target, and a test whose outcomes differ between passes. A skip is no
-refusal for a test whose function or enclosing type scripts/allow/L21.txt lists for its file (an opt-in test, a
-child-process entry, a generator the owner runs by hand): skipped in every pass of a suite, it is listed as not run
-with the allowlist's reason; skipped in one pass and finished in another, it is refused as differing. The serial pass
-measures own durations like `cost` (slow work items, a ceiling breach fails); the other passes' durations are never
-judged. Every iteration of every pass is recorded in the history (as a `run`), each pass under its suite's variant.
+scripts/affected.py --admit (--admission): its calls are labelled `admit-parallel-` and `admit-serial-` before the
+suite. The parallel pass runs every selected suite once at its normal width (`unit` a call per bundle); the serial pass
+runs only the plan's new tests once more, one at a time. Nothing repeats a test: no flaky test may exist, and
+determinism comes by construction (injected clocks the test moves, no real network, deterministic rigs), from lint
+(real-time waits and polling) and from the outcome history above, never from running a test again. Every reason a run
+fails refuses admission; on top, the plan's refused suites, a planned suite's pass that made no call of it or that
+scripts/test.sh failed (--failed-pass PASS SUITE, once per failed pass), a test of a changed file that the parallel pass did not run
+or ran skipped, a new test that the serial pass did not run or ran skipped, a new test whose own duration in the serial
+pass (each case's, for a parameterized test whose cases carry IDs) is over its class target, and a test whose outcomes
+differ between the passes. The calls of one suite variant are judged together, so a test is found in whichever bundle
+holds it. A skip is no refusal for a test whose function or enclosing type scripts/allow/L21.txt lists for its file (an
+opt-in test, a child-process entry, a generator the owner runs by hand): skipped in every pass of a suite, it is listed
+as not run with the allowlist's reason; skipped in one pass and finished in another, it is refused as differing. The
+serial pass measures own durations like `cost` (slow work items, a ceiling breach fails); the parallel pass's durations
+are never judged. Both passes are recorded in the history, each under its suite's variant, so a pass and a failure of
+one test across them is also FLAKY.
 
 `test-report.py query flaky|slow|hang --history DB [--json]` (`scripts/test.sh report ...`) reads the history without
 writing it: the verdicts with their attribution and, for a develop verdict, the line the intake copies; the slow items
@@ -590,12 +596,14 @@ class Report:
         # The verdicts the history reached for this run (FLAKY tests), and what the history knows of the run.
         self.flaky: list[dict] = []
         self.history: dict | None = None
-        # An `admit` run's plan (scripts/affected.py --admit), the iterations each pass ran, and its outcome.
+        # An `admit` run's plan (scripts/affected.py --admit) and its outcome.
         self.plan: dict | None = read_plan(arguments.admission) if self.mode == "admit" else None
-        self.iterations = {
-            "repeat": arguments.repetitions, "contention": arguments.contention_repetitions,
-            "serial": arguments.serial_repetitions,
-        }
+        # The admission passes scripts/test.sh failed, as (pass, suite) pairs.
+        self.failed_passes: set[tuple[str, str]] = set()
+        for name, suite in arguments.failed_pass or []:
+            if name not in ADMISSION_PASSES:
+                raise InputError(f"--failed-pass {name} {suite}: no admission pass is called {name}")
+            self.failed_passes.add((name, suite))
         self.admission: dict | None = None
 
     def judge(self) -> None:
@@ -736,9 +744,9 @@ class Report:
                 "(queue-inclusive); they never fail a run. `scripts/test.sh cost` measures each test's own duration.")
         elif self.mode == "admit":
             lines.append(
-                "Admission (docs/TESTING.md section 5): the repetition and contention passes judge outcomes only; the "
-                "serial pass's own durations judge each new test's median against its class target and every test "
-                "against its ceiling.")
+                "Admission (docs/TESTING.md section 5): the parallel pass runs each selected test once and judges "
+                "outcomes only; the serial pass runs each new test once more, alone, and judges its own duration "
+                "against its class target and ceiling.")
             lines += [""] + admission_markdown(self.admission)
         else:
             lines.append(
@@ -890,7 +898,7 @@ UNIT_BUNDLE_PREFIX = "unit-"
 
 def variant_of(label: str) -> str:
     """The conditions a call ran its tests under: its label without `cost-` or an admission pass's prefix, and a unit
-    bundle's call as `unit`, so a serial, a contended, a parallel and a per-bundle run of one suite compare, while each
+    bundle's call as `unit`, so a serial, a parallel and a per-bundle run of one suite compare, while each
     locale of the locale suite stays its own."""
     suite = label[len("cost-"):] if label.startswith("cost-") else pass_of(label)[1]
     return "unit" if suite.startswith(UNIT_BUNDLE_PREFIX) else suite
@@ -902,8 +910,9 @@ def flip_text(flip: dict) -> str:
     return f"{flip['variant']}{case}: passed {flip['passed']} and failed {flip['failed']} times"
 
 
-# The label prefix of each pass of an `admit` run (scripts/test.sh): `admit-repeat-unit`, `admit-serial-locale-tr_TR`.
-ADMISSION_PASSES = ("repeat", "contention", "serial")
+# The label prefix of each pass of an `admit` run (scripts/test.sh): `admit-parallel-unit`,
+# `admit-parallel-unit-FabricCoreTests` (a unit bundle's call), `admit-serial-locale-tr_TR`.
+ADMISSION_PASSES = ("parallel", "serial")
 
 
 def pass_of(label: str) -> tuple[str | None, str]:
@@ -939,16 +948,6 @@ def runs_suite(label: str, suites: list[str]) -> bool:
     return any(label == suite or label.startswith(suite + "-") for suite in suites)
 
 
-def unit_medians(record: TestRecord) -> list[tuple[str, float]]:
-    """Each measured unit's median own duration across the iterations: each case of a parameterized test whose cases
-    carry IDs, otherwise the test itself."""
-    groups: dict[str, list[float]] = {}
-    for what, seconds in record.measured_units():
-        unit = what if what.startswith("case ") else ""
-        groups.setdefault(unit, []).append(seconds)
-    return [(unit, statistics.median(values)) for unit, values in sorted(groups.items())]
-
-
 def gate_of(identity: str, gated: dict[str, str]) -> str | None:
     """The reason of the scripts/allow/L21.txt entry of a changed test's file (its plan entry's `gated`, symbol to
     reason) that names the test's function or one of its enclosing types, or None: `Module.Outer/Inner/name(a:)` is
@@ -961,112 +960,137 @@ def gate_of(identity: str, gated: dict[str, str]) -> str | None:
     return None
 
 
+def pass_refusals(run: dict, by_pass: dict[str, dict[str, list["Stream"]]], failed: set[tuple[str, str]]) -> list[str]:
+    """The refusals of one planned suite's passes, which its tests' records cannot show: each pass the plan asks of the
+    suite (the parallel pass, and the serial pass when the suite holds a new test) that scripts/test.sh failed
+    (`--failed-pass`), as when `unit`'s bundles could not start (a target without a bundle, no testing helper) or a
+    server did not start, and each that made no call of the suite at all. The runner skips the serial pass of a suite
+    whose parallel pass failed, which that refusal says."""
+    suite, found = run["suite"], []
+    for name in ADMISSION_PASSES:
+        if name == "serial" and (not run.get("serial") or ("parallel", suite) in failed):
+            continue
+        called = any(runs_suite(variant, [suite]) for variant in by_pass[name])
+        if (name, suite) in failed:
+            found.append(f"{suite}: the {name} pass failed" + ("" if called else " before it made a call")
+                         + (", so the serial pass did not run its new tests"
+                            if name == "parallel" and run.get("serial") else ""))
+        elif not called:
+            found.append(f"{suite}: the {name} pass made no call of it")
+    return found
+
+
 def judge_admission(report: "Report") -> None:
     """The admission's own refusals (docs/TESTING.md section 5), added to the run's failures: the plan's refused
-    suites; each test of a changed file that did not run in a pass the plan ran for its suite, was skipped (unless its
-    file's scripts/allow/L21.txt entries name it, `gate_of`), or ran fewer iterations than the pass asks while nothing
-    failed; a new test whose median own duration in the serial pass is over its class target; every test whose
-    outcomes differ between passes; and a listed test skipped in one pass and finished in another. A listed test
-    skipped in every pass of a suite is listed as not run, with the allowlist's reason. Failed and unfinished tests, a
-    breach of a ceiling and an unclassified test in the serial pass are failures of the run already (`judge`)."""
+    suites; each planned suite's pass that made no call or that scripts/test.sh failed (`pass_refusals`), since its
+    tests' records cannot show a test that never started; each test of a changed file that the parallel pass ran for
+    its suite did not run, or ran skipped (unless
+    its file's scripts/allow/L21.txt entries name it, `gate_of`); each new test that the serial pass ran for its suite
+    did not run, ran skipped, or took longer than its class target; every test whose outcomes differ between the two
+    passes; and a listed test skipped in one pass and finished in another. A listed test skipped in every pass of a
+    suite is listed as not run, with the allowlist's reason. Each pass runs a test once, and the calls of one suite
+    variant are judged together (`variant_of`): the parallel pass runs `unit` as a call per bundle, and a test lives
+    in one bundle only. Failed and unfinished tests, a breach of a ceiling and an unclassified test in the serial pass
+    are failures of the run already (`judge`)."""
     plan = report.plan or {}
     refusals: list[str] = [f"{item['what']}: {item['reason']}" for item in plan["refused"]]
-    by_pass: dict[str, list[Stream]] = {name: [] for name in ADMISSION_PASSES}
+    by_pass: dict[str, dict[str, list[Stream]]] = {name: {} for name in ADMISSION_PASSES}
     for stream in report.streams:
         name, _ = pass_of(stream.label)
         if name is None:
             refusals.append(f"{stream.label}: a call outside the admission's passes")
         else:
-            by_pass[name].append(stream)
+            by_pass[name].setdefault(variant_of(stream.label), []).append(stream)
+    for run in plan["runs"]:
+        refusals += pass_refusals(run, by_pass, report.failed_passes)
     summaries = []
     gated_skips: dict[tuple[str, str], tuple[list[str], str]] = {}
     for test in plan["tests"]:
-        summary = {"fileID": test["fileID"], "name": test["name"], "new": bool(test["new"]), "medians": []}
+        summary = {"fileID": test["fileID"], "name": test["name"], "new": bool(test["new"]), "durations": []}
         summaries.append(summary)
         what = f"{test['fileID']} {test['name']}{' (new)' if test['new'] else ''}"
-        for name in ADMISSION_PASSES:
-            for stream in by_pass[name]:
-                label = pass_of(stream.label)[1]
-                if not runs_suite(label, test["suites"]):
+        # The serial pass runs the new tests alone: a changed test is judged by the parallel pass only.
+        passes = ADMISSION_PASSES if test["new"] else ("parallel",)
+        for name in passes:
+            for variant, streams in sorted(by_pass[name].items()):
+                if not runs_suite(variant, test["suites"]):
                     continue
-                hits = [record for record in stream.tests.values()
+                hits = [record for stream in streams for record in stream.tests.values()
                         if record.file == test["fileID"] and function_name(record.identity) == test["name"]]
                 if not hits:
-                    refusals.append(f"{what}: did not run in the {name} pass of {label} (disabled, or outside the "
+                    refusals.append(f"{what}: did not run in the {name} pass of {variant} (disabled, or outside the "
                                     "suite's selection)")
                     continue
-                quiet = not stream.problems and all(other.outcome() == "passed" or other.outcome() == "skipped"
-                                                    for other in stream.tests.values())
                 for record in hits:
                     outcome = record.outcome()
                     reason = gate_of(record.identity, test.get("gated") or {}) if outcome == "skipped" else None
                     if outcome == "skipped" and reason is not None:
-                        gated_skips.setdefault((label, record.identity), ([], reason))[0].append(name)
+                        gated_skips.setdefault((variant, record.identity), ([], reason))[0].append(name)
                     elif outcome == "skipped":
-                        refusals.append(f"{record.identity}: skipped in the {name} pass of {label}; a new or changed "
+                        refusals.append(f"{record.identity}: skipped in the {name} pass of {variant}; a new or changed "
                                         "test must run")
-                    elif outcome == "passed" and quiet and record.iterations() < report.iterations[name]:
-                        refusals.append(f"{record.identity}: ran {record.iterations()} of {report.iterations[name]} "
-                                        f"iterations in the {name} pass of {label}")
-                    if name == "serial" and test["new"] and outcome == "passed":
-                        judge_median(report, record, label, summary, refusals)
+                    elif name == "serial" and outcome == "passed":
+                        judge_target(report, record, variant, summary, refusals)
     refusals += differing_outcomes(report)
     finished = finished_outcomes(report)
     not_run = list(plan.get("notRun", []))
-    for (label, identity), (skipped, reason) in sorted(gated_skips.items()):
-        outcomes = finished.get((label, identity))
+    for (variant, identity), (skipped, reason) in sorted(gated_skips.items()):
+        outcomes = finished.get((variant, identity))
         if outcomes:
             ran = " and ".join(f"{outcome} in the {', '.join(sorted(passes))} pass"
                                for outcome, passes in sorted(outcomes.items()))
-            refusals.append(f"{identity}: skipped in the {', '.join(dict.fromkeys(skipped))} pass and {ran} of {label}")
+            refusals.append(f"{identity}: skipped in the {', '.join(dict.fromkeys(skipped))} pass and {ran} of "
+                            f"{variant}")
         elif not any(item["what"] == identity for item in not_run):
             not_run.append({"what": identity, "reason": f"skipped, as scripts/allow/L21.txt allows: {reason}"})
     for refusal in refusals:
         report.failures.append(f"REFUSED {refusal}")
     report.admission = {
         "verdict": "refused" if report.failures else "admitted", "refusals": refusals, "tests": summaries,
-        "runs": [{"suite": run["suite"], "repeat": run["repeat"], "judged": run.get("judged")} for run in plan["runs"]],
-        "iterations": report.iterations, "notRun": not_run, "notes": plan.get("notes", []),
+        "runs": [{"suite": run["suite"], "parallel": run["parallel"], "serial": run.get("serial")}
+                 for run in plan["runs"]],
+        "notRun": not_run, "notes": plan.get("notes", []),
     }
 
 
-def judge_median(report: "Report", record: TestRecord, label: str, summary: dict, refusals: list[str]) -> None:
-    """A new test's median own duration per measured unit in the serial pass against its class target."""
+def judge_target(report: "Report", record: TestRecord, variant: str, summary: dict, refusals: list[str]) -> None:
+    """A new test's own duration in the serial pass, its one run, against its class target: each case of a
+    parameterized test whose cases carry IDs, otherwise the test itself (`measured_units`)."""
     test_class = report.classes.class_of(record.identity)
     if test_class is None:
         return
     target, _ = report.classes.limits[test_class]
-    for unit, median in unit_medians(record):
-        summary["medians"].append({"suite": label, "unit": unit, "seconds": round(median, 3), "target": target})
-        if median > target:
+    for unit, seconds in record.measured_units():
+        summary["durations"].append({"suite": variant, "unit": unit, "seconds": round(seconds, 3), "target": target})
+        if seconds > target:
             where = f" {unit}" if unit else ""
-            refusals.append(f"{record.identity}{where}: new test median {median:.3f} s over the {test_class} target "
-                            f"{target:g} s (serial pass of {label})")
+            refusals.append(f"{record.identity}{where}: new test took {seconds:.3f} s, over the {test_class} target "
+                            f"{target:g} s (serial pass of {variant})")
 
 
 def finished_outcomes(report: "Report") -> dict[tuple[str, str], dict[str, set[str]]]:
     """Per suite variant and test, the passes each finished outcome (passed, failed) came from."""
     seen: dict[tuple[str, str], dict[str, set[str]]] = {}
     for stream in report.streams:
-        name, label = pass_of(stream.label)
+        name, _ = pass_of(stream.label)
         if name is None:
             continue
         for record in stream.tests.values():
             outcome = record.outcome()
             if outcome in ("passed", "failed"):
-                seen.setdefault((label, record.identity), {}).setdefault(outcome, set()).add(name)
+                seen.setdefault((variant_of(stream.label), record.identity), {}).setdefault(outcome, set()).add(name)
     return seen
 
 
 def differing_outcomes(report: "Report") -> list[str]:
-    """Every test whose finished outcomes differ between the passes of one suite variant: a pass in one pass and a
-    failure in another means the outcome depends on width or order."""
+    """Every test whose finished outcomes differ between the passes of one suite variant: a pass in the parallel pass
+    and a failure in the serial one (or the other way round) means the outcome depends on width or order."""
     found = []
-    for (label, identity), outcomes in sorted(finished_outcomes(report).items()):
+    for (variant, identity), outcomes in sorted(finished_outcomes(report).items()):
         if len(outcomes) > 1:
             passed = ", ".join(sorted(outcomes["passed"]))
             failed = ", ".join(sorted(outcomes["failed"]))
-            found.append(f"{identity}: passed in the {passed} pass and failed in the {failed} pass of {label}")
+            found.append(f"{identity}: passed in the {passed} pass and failed in the {failed} pass of {variant}")
     return found
 
 
@@ -1079,12 +1103,12 @@ def admission_markdown(admission: dict | None) -> list[str]:
         lines += ["## Refused", ""] + [f"- {refusal}" for refusal in admission["refusals"]] + [""]
     lines += ["## Tests of the changed files", ""]
     for test in admission["tests"]:
-        medians = "; ".join(
-            f"serial pass of {m['suite']}{', ' + m['unit'] if m['unit'] else ''}: median {m['seconds']:.3f} s "
-            f"(target {m['target']:g} s)"
-            for m in test["medians"])
+        durations = "; ".join(
+            f"serial pass of {d['suite']}{', ' + d['unit'] if d['unit'] else ''}: {d['seconds']:.3f} s "
+            f"(target {d['target']:g} s)"
+            for d in test["durations"])
         lines.append(f"- {'new' if test['new'] else 'changed'} `{test['fileID']}` {test['name']}"
-                     + (f": {medians}" if medians else ""))
+                     + (f": {durations}" if durations else ""))
     if not admission["tests"]:
         lines.append("- none (self-tests of changed support modules only, or nothing to admit)")
     lines.append("")
@@ -1420,12 +1444,13 @@ def main() -> int:
     parser.add_argument("--worktree", help="the work tree the run tested")
     parser.add_argument("--run-label", help="the run's folder name")
     parser.add_argument("--admission", help="admit: the plan scripts/affected.py --admit wrote")
-    parser.add_argument("--repetitions", type=int, default=20, help="admit: iterations of the repetition pass")
-    parser.add_argument("--contention-repetitions", type=int, default=5, help="admit: iterations of the contention pass")
-    parser.add_argument("--serial-repetitions", type=int, default=3, help="admit: iterations of the serial pass")
+    parser.add_argument("--failed-pass", nargs=2, action="append", metavar=("PASS", "SUITE"),
+                        help="admit: an admission pass of a suite that scripts/test.sh failed (repeatable)")
     arguments = parser.parse_args()
     if (arguments.mode == "admit") != (arguments.admission is not None):
         parser.error("--admission goes with --mode admit, and only with it")
+    if arguments.failed_pass and arguments.mode != "admit":
+        parser.error("--failed-pass goes with --mode admit only")
     try:
         report = Report(arguments)
         identity = CodeIdentity(arguments) if arguments.history is not None else None

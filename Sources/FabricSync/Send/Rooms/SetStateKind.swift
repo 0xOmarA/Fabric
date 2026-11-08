@@ -49,6 +49,14 @@ package struct SetStateKind: IntentKind {
         .serial(.room(payload.command.room))
     }
 
+    /// An agent's change is taken off the room's lane when it fails for good (`AgentCommandFailures`), so the room's
+    /// later sends never wait behind it; the user's own change waits for the user (C54).
+    package func failing(_ payload: SetStatePayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
+    {
+        try AgentCommandFailures.handling(in: txn)
+    }
+
     /// No local step.
     package func runLocal(_ step: SetStateStep, _ payload: SetStatePayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<SetStateStep, SetStatePayload>

@@ -501,7 +501,7 @@ extension MainWindowController {
         guard search?.previewing != true else {
             return
         }
-        history.visit(entry)
+        histories[entry.account, default: NavigationHistory()].visit(entry)
     }
 
     /// Back below 980 pt: the results show again in place of the chosen result's conversation, and choosing it again

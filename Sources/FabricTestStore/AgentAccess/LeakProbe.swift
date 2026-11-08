@@ -6,7 +6,7 @@ package import FabricStore
 /// can run every model the seam vends in a world with hidden encrypted rooms and fail when an output names a hidden
 /// room, a hidden room's name or member, or a count that includes one. The conformance beside the model is the other
 /// half; the first tool that reads a model declares its probe in that tool's own scenario file, never in the shared
-/// kit, and the generated index of 17.5 collects the probes (AA-L8), so AA-T16 fails for a model without one.
+/// kit, and the generated index of 17.5 collects the probes (L38, AA-L8), so AA-T16 fails for a model without one.
 ///
 /// ```swift
 /// enum ConversationListingProbe: LeakProbe {
@@ -22,6 +22,36 @@ package protocol LeakProbe: Sendable {
 
     /// Everything `model`'s outputs name, read through the model as a tool would.
     static func observe(_ model: Model) async throws -> LeakObservation
+
+    /// Everything `model`'s outputs name when it is asked `questions` (the leak world's people and names, hidden ones
+    /// among them), for a model whose reads take a person or a name (`DirectChatChoices.choice(with:)`); by default what
+    /// `observe(_:)` reads.
+    static func observe(_ model: Model, asking questions: LeakQuestions) async throws -> LeakObservation
+}
+
+extension LeakProbe {
+    /// What `observe(_:)` reads: the model takes no question.
+    package static func observe(_ model: Model, asking questions: LeakQuestions) async throws -> LeakObservation {
+        try await observe(model)
+    }
+}
+
+/// What the leak world asks a read model that reads by person or by name (agent access 4.10): every person and display
+/// name it holds, visible and hidden alike, so a probe asks about exactly those a hidden room could give away.
+package struct LeakQuestions: Sendable, Equatable {
+    /// The people.
+    package let people: Set<UserId>
+    /// The display names.
+    package let names: Set<String>
+
+    /// Questions from their parts.
+    package init(people: Set<UserId>, names: Set<String>) {
+        self.people = people
+        self.names = names
+    }
+
+    /// No question.
+    package static let none = LeakQuestions(people: [], names: [])
 }
 
 /// What a read model's outputs named (agent access 4.10).

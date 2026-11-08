@@ -42,7 +42,7 @@ struct SearchDamageCompositionTests {
         await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.scene.settle { open.window.inspector.shown is RoomInfoController }
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
         await open.scene.settled { info.invite(nil) }

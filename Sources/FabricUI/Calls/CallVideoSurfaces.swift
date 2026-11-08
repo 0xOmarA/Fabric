@@ -26,6 +26,22 @@ package protocol CallVideoSurfaces {
     func localPreview(for session: MediaSessionID) -> CALayer?
     /// Starts or stops quality sampling for `session`.
     func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID)
+    /// The view rendering the peer's shared screen of `session`, aspect fit, when the engine has one.
+    func remoteScreen(for session: MediaSessionID) -> NSView?
+    /// The view previewing the content this side shares in `session`, when the engine has one.
+    func screenPreview(for session: MediaSessionID) -> NSView?
+}
+
+extension CallVideoSurfaces {
+    /// No view: the engine draws the peer's share into its one remote view.
+    package func remoteScreen(for session: MediaSessionID) -> NSView? {
+        nil
+    }
+
+    /// No view: the engine has no preview of the shared content, so the share preview tile shows `callStage`.
+    package func screenPreview(for session: MediaSessionID) -> NSView? {
+        nil
+    }
 }
 
 /// The pictures of `WebRTCCallEngine`.
@@ -43,6 +59,15 @@ package struct EngineVideoSurfaces: CallVideoSurfaces {
     package func remoteVideo(for session: MediaSessionID) -> NSView? {
         do {
             return try engine.remoteVideoView(for: session)
+        } catch {
+            return nil
+        }
+    }
+
+    /// A new renderer attached to the session's remote shared screen, which never draws in the camera's view.
+    package func remoteScreen(for session: MediaSessionID) -> NSView? {
+        do {
+            return try engine.remoteVideoView(for: session, view: .screenShare)
         } catch {
             return nil
         }

@@ -1,0 +1,274 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricProtocol
+import FabricSearch
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The conversation header's people and the menus that name them in the production window (DESIGN.md 3.3.4, 3.7.1,
+/// 3.7.2, 3.29.3): Conversation Details… only opens, as the title does; a one-to-one conversation shows the person's
+/// picture, presence and status message; the facepile names its faces and counts the requests to join; Find in
+/// Conversation's scope ends with its conversation; the profile menu claims no presence it has not read and its Show When
+/// I'm Online sends what the Settings checkbox sends.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct WindowHeaderPeopleTests {
+    /// The direct chat of the scenes: room 1 is listed in `m.direct` as the chat with Alice.
+    static let direct = #"{"@alice:fabric.test":["!room1:fabric.test"]}"#
+
+    /// The header's ⋯ Conversation Details… opens and never closes, as the title does: over the details sheet a facepile
+    /// click opened on its Members tab it leaves the sheet open on that tab; in a one-to-one conversation it opens the
+    /// person's profile panel; over an invitation it and Find in Conversation are hidden, and the title's action opens
+    /// nothing.
+    @Test func headerConversationDetailsOnlyOpens() async throws {
+        // Arrange
+        let invite = try RoomId("!invite:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [0]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
+            try await scene.invite(to: invite, name: "Invite", in: account.key)
+        }
+        let window = open.window
+        func details() throws -> NSMenuItem {
+            try #require(window.headerMenu()?.items.first { $0.title == "Conversation Details…" })
+        }
+        func choose(_ item: NSMenuItem) throws {
+            _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        }
+        try await open.showHeader(of: open.rooms[0])
+
+        // Act
+        window.header.facepileButton.performClick(nil)
+        await open.commandsSettled()
+        let membersOpen = (form: window.details.form, tab: window.details.sheet?.selectedTab)
+        let sheet = window.details.sheet
+        try choose(try details())
+        await open.commandsSettled()
+        let overMembers = (form: window.details.form, tab: window.details.sheet?.selectedTab, same: window.details.sheet === sheet)
+        window.perform(.toggleInspector)
+        try await open.showHeader(of: open.rooms[1])
+        try choose(try details())
+        await open.commandsSettled()
+        let direct = (form: window.details.form, inspector: window.inspector.content, shown: window.split.isRightCardShown)
+        try await open.show(invite, expecting: .invited)
+        let inviteMenu = try #require(window.headerMenu())
+        let shownOverInvite = inviteMenu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
+        window.openConversationDetails(nil)
+        await open.commandsSettled()
+        let afterInvite = window.details.form
+        await open.close()
+
+        // Assert
+        #expect(membersOpen.form == .sheet)
+        #expect(membersOpen.tab == .members)
+        #expect(overMembers.form == .sheet)
+        #expect(overMembers.tab == .members)
+        #expect(overMembers.same)
+        #expect(direct.form == .panel)
+        #expect(direct.inspector == .profile(AppScene.alice))
+        #expect(direct.shown)
+        #expect(!shownOverInvite.contains("Conversation Details…"))
+        #expect(!shownOverInvite.contains("Find in Conversation"))
+        #expect(shownOverInvite.contains("Copy Link to Conversation"))
+        #expect(afterInvite == DetailsForm.none)
+    }
+
+    /// A one-to-one conversation's header shows Alice's status message in the topic's place, follows a presence report
+    /// that clears it, and never shows the room's own topic there; her presence dot follows her presence. The facepile is
+    /// absent and the kind is her avatar named by her member event.
+    @Test func dmHeaderShowsTheStatusMessage() async throws {
+        // Arrange
+        let topic = SceneState(type: "m.room.topic", content: #"{"topic":"The room's own topic"}"#)
+        let open = try await OpenWindow.launch(rooms: 2, state: [1: [topic]]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room1:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        let window = open.window
+        try await open.showHeader(of: open.rooms[1])
+        let before = window.header.content
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
+        await open.scene.settle { window.header.content?.topic == "In a meeting" }
+        let set = window.header.content
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p2", #"{"presence":"unavailable"}"#))
+        await open.scene.settle { window.header.content?.kindPresence == .away }
+        let cleared = window.header.content
+        await open.close()
+
+        // Assert
+        #expect(before?.kind == .person(.personMonogram(userID: AppScene.alice.rawValue, name: "Alice Liddell")))
+        #expect(before?.topic == nil)
+        #expect(before?.kindPresence == nil)
+        #expect(before?.members == nil)
+        #expect(set?.topic == "In a meeting")
+        #expect(set?.kindPresence == .online)
+        #expect(cleared?.topic == nil)
+        #expect(cleared?.kindPresence == .away)
+    }
+
+    /// The path of every `/sync` request.
+    static let syncPath = "/_matrix/client/v3/sync"
+
+    /// A `/sync` answer leading to `next` that carries Alice's presence `content`.
+    static func presence(_ next: String, _ content: String) -> String {
+        #"{"next_batch":"\#(next)","presence":{"events":[{"type":"m.presence","sender":"@alice:fabric.test","content":\#(content)}]}}"#
+    }
+
+    /// The header's parts from the stored facts of people: a one-to-one conversation's kind is the person's picture once
+    /// decoded, else their named monogram, with their presence dot and status message, none of which a guest is shown;
+    /// a room's facepile shows each face's picture or named monogram and counts the requests to join; a room's topic is
+    /// its own.
+    @Test func headerContentShowsThePeoplesNamesPicturesAndPresence() throws {
+        // Arrange
+        let room = try RoomId("!room:fabric.test")
+        let alice = AppScene.alice
+        let picture = try MxcUri("mxc://fabric.test/alice")
+        let image = try Self.image()
+        let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
+        let pair = StoredHeaderFacts(
+            topic: "Room topic", access: .restricted, joinedMembers: [AppScene.me, alice], encryption: .encrypted,
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: alice, name: "Alice", avatar: picture)])
+        let crowd = StoredHeaderFacts(
+            topic: "Room topic", access: .anyone, joinedMembers: [AppScene.me] + others, joinedCount: 4, encryption: .encrypted,
+            profiles: [
+                StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: others[0], name: "Ann", avatar: picture),
+                StoredHeaderMember(user: others[1], name: "Ben", avatar: nil), StoredHeaderMember(user: others[2], name: nil, avatar: nil),
+            ],
+            asked: 2)
+        let joined = MenuConversation.joined(JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting)))
+        let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
+        let status = PeerPresence(state: .online, status: "Out until Monday")
+        func content(
+            _ header: StoredHeaderFacts, _ directness: Directness, _ capabilities: AccountCapabilities = .member, images: [MxcUri: CGImage] = [:]
+        ) -> ConversationHeaderContent {
+            MainWindowController.headerContent(
+                name: "Alice", room: room, me: AppScene.me,
+                facts: ShownConversationFacts(room: room, menu: joined, header: header, name: nil, directness: directness),
+                capabilities: capabilities, call: .hidden, peer: status, images: images)
+        }
+
+        // Act
+        let named = content(pair, .direct)
+        let pictured = content(pair, .direct, images: [picture: image])
+        let guestView = content(pair, .direct, guest)
+        let room2 = content(crowd, .notDirect, images: [picture: image])
+
+        // Assert
+        #expect(named.kind == .person(.personMonogram(userID: alice.rawValue, name: "Alice")))
+        #expect(named.kindPresence == .online)
+        #expect(named.topic == "Out until Monday")
+        #expect(named.members == nil)
+        #expect(pictured.kind == .person(.photo(image)))
+        #expect(guestView.kindPresence == nil)
+        #expect(guestView.topic == nil)
+        #expect(room2.kind == .publicRoom)
+        #expect(room2.topic == "Room topic")
+        #expect(room2.kindPresence == nil)
+        #expect(
+            room2.members
+                == HeaderMembers(
+                    faces: [.photo(image), .personMonogram(userID: others[1].rawValue, name: "Ben"), .personMonogram(userID: others[2].rawValue, name: nil)],
+                    count: 4, asked: 2))
+    }
+
+    /// A one-pixel image.
+    static func image() throws -> CGImage {
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    }
+
+    /// Find in Conversation's scope lasts while its conversation is shown: with no conversation shown, the field searches
+    /// the account again, its placeholder naming the account, and Return searches every conversation.
+    @Test func findScopeEndsWithItsConversation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        try await open.showHeader(of: open.rooms[0])
+        let search = try #require(window.search)
+        let field = window.searchField.field
+        let accountPlaceholder = field.placeholderString
+        window.header.find.performClick(nil)
+        let scoped = window.searchField.scope
+
+        // Act
+        open.session.showNoRoom()
+        let afterNone = (window.searchField.scope, field.placeholderString)
+        field.stringValue = "message"
+        window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        await open.scene.settled { window.searchField.act(on: 0) }
+        await open.scene.settle { search.results.content != nil }
+        let searched = search.results.scope
+        await open.close()
+
+        // Assert
+        #expect(scoped == .conversation(open.rooms[0]))
+        #expect(afterNone.0 == .everywhere)
+        #expect(afterNone.1 == accountPlaceholder)
+        #expect(searched == .everywhere)
+    }
+
+    /// The profile menu's presence line and Show When I'm Online follow the choice as read: shown is "Online" and
+    /// checked, hidden "Offline" and unchecked, and a choice not read yet or unreadable claims neither, its item unchecked
+    /// and disabled.
+    @Test func profileMenuClaimsNoPresenceItHasNotRead() {
+        // Arrange
+        let visibilities: [OnlineVisibility] = [.shown, .hidden, .notRead, .unreadable]
+
+        // Act
+        let shown = visibilities.map { MainWindowController.profilePresence($0) }
+
+        // Assert
+        #expect(shown[0] == ProfileMenuPresence(line: "Online", checked: true, isKnown: true))
+        #expect(shown[1] == ProfileMenuPresence(line: "Offline", checked: false, isKnown: true))
+        #expect(shown[2] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
+        #expect(shown[3] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
+    }
+
+    /// Show When I'm Online sends what the Settings checkbox sends: the opposite of the checkmark the menu showed, even
+    /// when the stored choice changed after the menu opened. A menu opened while shown, clicked after the choice became
+    /// hidden, keeps it hidden, as unchecking the checkbox does; a menu opened while hidden turns it on.
+    @Test func showWhenOnlineSendsWhatTheCheckboxSends() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let presence = open.session.settings.presence
+        await open.scene.settle { presence.showOnline == .shown }
+        let openedWhileShown = try Self.showItem(of: open.window.profileMenu())
+        let checkedWhileShown = openedWhileShown.state
+        _ = await open.scene.settled { await presence.setShowOnline(false) }
+
+        // Act
+        _ = NSApplication.shared.sendAction(try #require(openedWhileShown.action), to: openedWhileShown.target, from: openedWhileShown)
+        await open.commandsSettled()
+        let afterStaleClick = presence.showOnline
+        let openedWhileHidden = try Self.showItem(of: open.window.profileMenu())
+        let header = open.window.profileMenu().items.first?.subtitle
+        _ = NSApplication.shared.sendAction(try #require(openedWhileHidden.action), to: openedWhileHidden.target, from: openedWhileHidden)
+        await open.commandsSettled()
+        let afterClick = presence.showOnline
+        await open.close()
+
+        // Assert
+        #expect(checkedWhileShown == .on)
+        #expect(afterStaleClick == .hidden)
+        #expect(openedWhileHidden.state == .off)
+        #expect(header == "Offline")
+        #expect(afterClick == .shown)
+    }
+
+    /// The profile menu's Show When I'm Online item.
+    static func showItem(of menu: NSMenu) throws -> NSMenuItem {
+        try #require(menu.items.first { $0.title == "Show When I'm Online" })
+    }
+}

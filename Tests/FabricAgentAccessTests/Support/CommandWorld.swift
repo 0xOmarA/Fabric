@@ -6,6 +6,7 @@ import FabricJSON
 import FabricMCP
 import FabricMCPRelay
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestTime
@@ -371,6 +372,16 @@ struct NoStoreReads: AccountReadSource {
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         throw .eventNotFound
     }
+
+    /// No alias.
+    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
+        throw .conversationNotFound
+    }
+
+    /// No profile.
+    func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
+        .notFound
+    }
 }
 
 /// The demanded sets published, in order.
@@ -500,17 +511,17 @@ struct CommandWorld {
     }
 
     /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`) and
-    /// device preferences from `device` (none open when `nil`).
+    /// device preferences from `device` (none open when `nil`), its list methods paging at `listPageSize`.
     func server(
         _ catalog: AccessCatalog, grants: any GrantDirectory, facts: FixedFacts, confirmations: ConfirmationLedger? = nil, files: FileServices? = nil,
-        events: EventHub? = nil, device: DeviceReads? = nil
+        events: EventHub? = nil, device: DeviceReads? = nil, listPageSize: ListPageSize = .standard
     ) -> AccessServer {
         AccessServer(
             catalog: catalog, grants: grants, facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
             demand: demand, confirmations: confirmations ?? self.confirmations, files: files ?? self.files.services,
             records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()),
-            device: device ?? DeviceReads(source: NoDevicePreferences()))
+            device: device ?? DeviceReads(source: NoDevicePreferences()), listPageSize: listPageSize)
     }
 
     /// Stops the demand's tasks.

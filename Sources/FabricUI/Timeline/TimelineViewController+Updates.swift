@@ -51,6 +51,9 @@ extension TimelineViewController {
             newMessagesPill.isHidden = false
         }
         announce(arrivals)
+        if let pendingOriginal {
+            showOriginal(pendingOriginal)
+        }
         viewportChanged()
     }
 
@@ -114,7 +117,7 @@ extension TimelineViewController {
                 continue
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
-            heights[item.id] = TimelineRowMetrics.height(of: item, textHeight: text)
+            heights[item.id] = TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)

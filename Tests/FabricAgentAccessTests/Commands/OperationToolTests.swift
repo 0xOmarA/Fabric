@@ -231,25 +231,36 @@ struct OperationToolTests {
     }
 
     /// `get_operation`'s outcome is listed as the union of the catalog's command tools' outcomes, generated when the
-    /// catalog is built, so a new command tool extends it with no edit.
+    /// catalog is built, so a new command tool extends it with no edit: the production tools' outcomes, then the
+    /// probes'.
     @Test func getOperationListsTheUnionOfTheCommandToolsOutcomes() async throws {
         // Arrange
-        let catalog = try AccessCatalog.production().adding(
+        let production = try AccessCatalog.production()
+        let catalog = try production.adding(
             try AccessCatalog {
                 ConverseProbe.self
                 OrderedProbe.self
             })
 
         // Act
+        let base = Self.outcomeUnion(of: try #require(production.tool(named: "get_operation")?.descriptor.outputSchema))
         let get = try #require(catalog.tool(named: "get_operation")?.descriptor.outputSchema)
 
         // Assert
-        guard case .object(let root) = get, case .object(let properties)? = root["properties"], case .object(let outcome)? = properties["outcome"],
-            case .array(let union)? = outcome["anyOf"]
-        else {
+        guard let union = Self.outcomeUnion(of: get) else {
             Issue.record("get_operation's outcome has no union")
             return
         }
-        #expect(union == [ProbeOutcome.schema.value, ProbeOutcome.schema.value])
+        #expect(union == (base ?? []) + [ProbeOutcome.schema.value, ProbeOutcome.schema.value])
+    }
+
+    /// The `anyOf` of the `outcome` property of an output schema, or `nil` when it has none.
+    private static func outcomeUnion(of schema: JSONValue) -> [JSONValue]? {
+        guard case .object(let root) = schema, case .object(let properties)? = root["properties"], case .object(let outcome)? = properties["outcome"],
+            case .array(let union)? = outcome["anyOf"]
+        else {
+            return nil
+        }
+        return union
     }
 }

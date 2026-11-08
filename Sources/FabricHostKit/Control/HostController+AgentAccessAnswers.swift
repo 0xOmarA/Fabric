@@ -21,7 +21,7 @@ internal import FabricWork
 /// | `reviewAgentClient` | `client` | Review on "New abilities to review": each grant's `consentedClasses` extended to every class its scope admits, re-anchored (4.2 "No silent widening") |
 /// | `answerParkedIntent` | `account`, `operation` (hex), `answer` (`retry`, `cancel`) | the parked-intent sheet: the intent reopened or cancelled in the owner's writer (owner) |
 /// | `answerUIA` | `account`, `operation` (hex), `password` | the authentication sheet's password stage for the challenge the parked operation waits on |
-/// | `answerNeedsUser` | `account`, `operation` (hex), `answer` | the operation's registered `NeedsUserAnswer`: a UIA park takes `answer.password`, another park `answer.choice` (`retry`, `cancel`), a `.command` answer submits that kind with `answer.payload` |
+/// | `answerNeedsUser` | `account`, `operation` (hex), `answer` | the operation's registered `NeedsUserAnswer`, at the intent its destination names (a direct chat's first message parks its own send): a UIA park takes `answer.password`, another park `answer.choice` (`retry`, `cancel`), a `.command` answer submits that kind with `answer.payload` |
 /// | `writeAccountData` | `account`, `type`, `room` | `m.recent_emoji` (global) or, with `room`, `m.tag`, through `sync.editSharedDocument` |
 /// | `swapStepBodies` | `first`, `second` (step hex) | swaps two `access_step` rows' sealed bodies in `agent.sqlite`, as a file-level change would (AA-S4) |
 extension HostController {
@@ -147,13 +147,18 @@ extension HostController {
         guard case .found(let record) = lookup, case .needsUser(let reason) = record.status else {
             throw .hostFailure("answerNeedsUser: the operation does not wait for the user")
         }
+        let parked: CommandID =
+            switch reason.destination {
+            case .parkedIntent(let command): command
+            case .record: operation
+            }
         switch reason.answer {
         case .parkSheet(.interactiveAuthRequired):
             let password = Passphrase(try answer.required(String.self, "password", of: "answerNeedsUser"))
-            return try await answerUIA(account: account, operation: operation, password: password)
+            return try await answerUIA(account: account, operation: parked, password: password)
         case .parkSheet:
             let choice = try ParkedChoice(try answer.required(String.self, "choice", of: "answerNeedsUser"), of: "answerNeedsUser")
-            return try await answerParked(account: account, operation: operation, choice: choice)
+            return try await answerParked(account: account, operation: parked, choice: choice)
         case .command(let kind):
             guard let payload = answer[JSONKey("payload")], !payload.isNull else {
                 throw .badRequest("answerNeedsUser needs answer.payload for a command answer")

@@ -1,0 +1,2 @@
+Sources/FabricAgentAccess/Wire/TextValues.swift
+Sources/FabricMedia/Upload.swift

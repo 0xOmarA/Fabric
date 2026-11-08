@@ -118,6 +118,9 @@ package struct ConversationMenuRules {
             switch state {
             case .ringingForUser(let mayAnswer):
                 guard case .mayAnswer = mayAnswer else {
+                    guard facts.capabilities.availability(of: .placeCall) == .offered, case .placeable = joined.placing else {
+                        return .hidden
+                    }
                     return .menu(.disabled)
                 }
                 return .join(JoinItem(purpose: .answer, enablement: facts.connection == .online ? .enabled : .disabled))
