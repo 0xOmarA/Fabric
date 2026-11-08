@@ -96,7 +96,7 @@ struct WindowShellTests {
     /// At 1440 x 900 the shell is Slack's container: the rail is 72 pt wide from the band down, the split view starts
     /// at x 72 and stops 4 pt above the bottom, and the conversation card meets the list pane and stops 4 pt before the
     /// trailing edge; with the right card open the two cards meet, and the right card stops 4 pt before the edge. Only
-    /// the container's outer corners are round: 6 pt, the bottom trailing one concentric with the window (16 pt).
+    /// the container's outer corners are round, each Slack's 6 pt, the bottom trailing one included.
     @Test func cardsJoinTheListPaneInSlacksContainer() throws {
         // Arrange
         let scene = try AppScene()
@@ -128,9 +128,9 @@ struct WindowShellTests {
         #expect(abs(rightCard.minX - openCard.maxX) < 0.5, "\(openCard) \(rightCard)")
         #expect(abs(1440 - rightCard.maxX - 4) < 0.5)
         #expect(controller.shell.layout == .floating)
-        #expect(closedRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 16))
+        #expect(closedRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 6))
         #expect(openRadii == CornerRadii(uniform: 0))
-        #expect(rightRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 16))
+        #expect(rightRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 6))
         #expect(controller.shell.listPane.corners == .floating)
     }
 
@@ -267,6 +267,50 @@ struct WindowShellTests {
         #expect(controller.shell.field.subviews.contains { $0 === controller.shell.rail })
         #expect(abs(card.minX - 72) < 0.5)
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
+    }
+
+    /// The band is wired to the shell: pressing its Show Sidebar collapses the list pane and pressing it again brings
+    /// the pane back, and the band hears the conversation's leading edge (the list pane's trailing edge, or the rail's
+    /// while the pane is collapsed) and the window's width, from which it places the search field (its placing is
+    /// `ToolbarBandTests`'). Toolbar items do not lay out offscreen (3.3.2), so the field's start is read from the
+    /// band's own placing of what it heard.
+    @Test func bandFollowsTheShell() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1300, height: 900))
+        window.layoutIfNeeded()
+        let band = controller.toolbar.band
+        let open = (leading: band.contentLeading, width: band.windowWidth)
+
+        // Act
+        band.sidebarButton.performClick(nil)
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let collapsed = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
+        band.sidebarButton.performClick(nil)
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let reopened = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
+        window.setContentSize(NSSize(width: 1500, height: 900))
+        window.layoutIfNeeded()
+        let wider = band.windowWidth
+
+        // Assert
+        let card = controller.shell.conversationCard.card
+        #expect(open.leading == controller.shell.conversationLeading)
+        #expect(open.leading > 72)
+        #expect(open.width == 1300)
+        #expect(ToolbarBandView.searchLeading(contentLeading: open.leading) == open.leading)
+        #expect(collapsed.pane)
+        #expect(collapsed.leading == 72)
+        #expect(ToolbarBandView.searchLeading(contentLeading: collapsed.leading) < open.leading)
+        #expect(reopened.pane == false)
+        #expect(reopened.leading == open.leading)
+        #expect(abs(card.convert(card.bounds, to: nil).minX - reopened.leading) < 0.5)
+        #expect(wider == 1500)
     }
 
     /// Stand-in controllers registered in the conversation card's slots appear in the card: the header at the top, 87

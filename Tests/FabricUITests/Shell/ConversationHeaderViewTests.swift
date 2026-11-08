@@ -220,6 +220,113 @@ struct ConversationHeaderViewTests {
     }
 }
 
+/// The header's ink as Slack's (channel-header/009 and /011 at 2x), read from the header drawn offscreen on a white
+/// card: the padlock, the tabs' spacing and the buttons' grey.
+@MainActor
+struct HeaderInkTests {
+    /// The columns, in points, where `grid` has ink (a pixel at least half covered: darker than 0.6 in green) between
+    /// rows `rows` (points),
+    /// as runs of columns no more than `gap` points apart.
+    static func inkRuns(_ grid: PixelGrid, rows: ClosedRange<CGFloat>, from start: CGFloat, to end: CGFloat, gap: CGFloat) -> [ClosedRange<CGFloat>] {
+        var runs: [ClosedRange<CGFloat>] = []
+        let rowPixels = Int(rows.lowerBound * 2)...Int(rows.upperBound * 2)
+        for column in Int(start * 2)..<Int(end * 2) where rowPixels.contains(where: { grid[x: column, y: $0].green < 0.6 }) {
+            let x = CGFloat(column) / 2
+            if let last = runs.last, x - last.upperBound <= gap {
+                runs[runs.count - 1] = last.lowerBound...(x + 0.5)
+            } else {
+                runs.append(x...(x + 0.5))
+            }
+        }
+        return runs
+    }
+
+    /// The header for `content`, 1,000 pt wide in light on a white card, drawn at 2x.
+    static func drawn(_ content: ConversationHeaderContent) throws -> (ConversationHeaderView, PixelGrid) {
+        let host = SurfaceHost(colour: SRGBValue(hex: 0xFFFFFF), size: CGSize(width: 1_000, height: ConversationHeaderView.height))
+        host.appearance = NSAppearance(named: .aqua)
+        let header = ConversationHeaderView()
+        header.frame = host.bounds
+        host.addSubview(header)
+        header.show(content)
+        header.layoutSubtreeIfNeeded()
+        return (header, try PixelGrid(GalleryRenderer.bitmap(of: host)))
+    }
+
+    /// A private room's padlock is Slack's filled 13 x 15 pt padlock with its ink 5 pt before the name's.
+    @Test func padlockIsSlacksAndSitsFivePointsBeforeTheName() throws {
+        // Arrange
+        let content = ConversationHeaderViewTests.room("!a")
+
+        // Act
+        let (header, grid) = try Self.drawn(content)
+        let runs = Self.inkRuns(grid, rows: 10...40, from: header.star.convert(header.star.bounds, to: header).maxX + 2, to: 200, gap: 1)
+
+        // Assert
+        let padlock = try #require(runs.first)
+        let name = try #require(runs.dropFirst().first)
+        #expect(abs((padlock.upperBound - padlock.lowerBound) - 13) <= 0.5, "\(runs)")
+        #expect(abs((name.lowerBound - padlock.upperBound) - 5) <= 0.5, "\(runs)")
+    }
+
+    /// The tab row's ink: the first symbol 25 pt from the leading edge, each label 6 pt after its symbol, 22 pt from a
+    /// label to the next symbol, and the underline 8.5 pt past the selected tab's ink.
+    @Test func tabsAreSpacedAsSlacks() throws {
+        // Arrange
+        let content = ConversationHeaderViewTests.room("!a")
+
+        // Act
+        let (header, grid) = try Self.drawn(content)
+        let row = (ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline - 8)...(ConversationHeaderView.height - 6)
+        let runs = Self.inkRuns(grid, rows: row, from: 0, to: 500, gap: 2.5)
+        let tabs = header.tabs.map(\.frame)
+
+        // Assert
+        #expect(runs.count == 8, "\(runs)")
+        #expect(abs(runs[0].lowerBound - 25) <= 0.5, "\(runs)")
+        for tab in 0..<4 {
+            #expect(abs((runs[2 * tab + 1].lowerBound - runs[2 * tab].upperBound) - 6) <= 1, "\(runs)")
+            #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 0.5 && abs(runs[2 * tab + 1].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
+        }
+        for tab in 0..<3 {
+            #expect(abs((runs[2 * tab + 2].lowerBound - runs[2 * tab + 1].upperBound) - 22) <= 1, "\(runs)")
+        }
+        #expect(header.underline.frame.minX == tabs[0].minX - 8.5)
+        #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
+    }
+
+    /// The bell, Find, More, the member count and the unselected tabs take Slack's grey `headerGlyph`, not the label
+    /// colour or the body text's, and the bell and Find are Slack's 17 pt.
+    @Test func headerButtonsTakeSlacksGrey() throws {
+        // Arrange
+        let header = ConversationHeaderViewTests.header(showing: ConversationHeaderViewTests.room("!a", call: .menu(.enabled)))
+        header.appearance = NSAppearance(named: .aqua)
+
+        // Act
+        func bytes(_ colour: NSColor?) -> [Int] {
+            var values: [Int] = []
+            header.effectiveAppearance.performAsCurrentDrawingAppearance {
+                if let srgb = colour?.usingColorSpace(.sRGB) {
+                    values = [srgb.redComponent, srgb.greenComponent, srgb.blueComponent].map { Int(($0 * 255).rounded()) }
+                }
+            }
+            return values
+        }
+        let tints = [header.bell, header.find, header.more, header.callButton].map { bytes($0.contentTintColor) }
+        let threads = try #require(header.tabs.dropFirst().first)
+        let title = try AttributedString(threads.attributedTitle, including: \.appKit)
+        let label = bytes(title.runs.first?.appKit.foregroundColor)
+
+        // Assert
+        let grey = [0x45, 0x45, 0x45]
+        #expect(tints == [grey, grey, grey, grey])
+        #expect(label == grey)
+        #expect((header.bell.image?.size.height ?? 0) >= 20)
+        #expect((header.find.image?.size.width ?? 0) >= 21)
+        #expect(header.callButton.image?.size == SlackGlyph.headphones.size)
+    }
+}
+
 /// The rail's places (DESIGN.md 3.3.4, as Slack's rail): every tile 36 pt and centred on x 36, the account tile at y 48,
 /// the tabs on a 68 pt pitch from y 106, + 108 pt and the own avatar 60 pt above the window's bottom, read in window
 /// coordinates (the rail starts at the band's foot, y 40).
@@ -250,6 +357,7 @@ struct RailGeometryTests {
             #expect(window(rail.createTile.frame) == CGRect(x: 18, y: height - 108, width: 36, height: 36))
             #expect(window(rail.profileTile.frame) == CGRect(x: 18, y: height - 60, width: 36, height: 36))
             #expect((rail.tabTiles + [rail.accountTile, rail.createTile, rail.profileTile]).allSatisfy { $0.frame.midX == 36 })
+            #expect(rail.tabTiles.prefix(2).map { $0.image?.size } == [CGSize(width: 17, height: 17), CGSize(width: 17, height: 17)])
         }
     }
 

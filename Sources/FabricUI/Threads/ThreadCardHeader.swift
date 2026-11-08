@@ -96,8 +96,8 @@ package final class ThreadCardHeader: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             title.textColor = FabricColor.color(.nameText)
-            more.contentTintColor = FabricColor.color(.bodyText)
-            close.contentTintColor = FabricColor.color(.bodyText)
+            more.contentTintColor = FabricColor.color(.headerGlyph)
+            close.contentTintColor = FabricColor.color(.headerGlyph)
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
         }
     }

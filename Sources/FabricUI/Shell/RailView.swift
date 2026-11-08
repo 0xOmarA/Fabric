@@ -12,16 +12,17 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// The rooms that mention the user.
     case mentions
 
-    /// The tile's symbol: outline at rest, filled while selected (C31); the bubble pair at 15 pt, as wide as Slack's
-    /// DMs glyph (about 20 pt).
-    func symbol(selected: Bool) -> SymbolUse {
+    /// The tile's glyph, outline at rest and filled while selected (C31): Slack's own 17 x 17 pt house and bubbles
+    /// (shell/002), which SF Symbols has no match for, and `at` at 16.5 pt, as large.
+    @MainActor
+    func glyph(selected: Bool) -> NSImage? {
         switch (self, selected) {
-        case (.home, false): SymbolUse(.house, 17)
-        case (.home, true): SymbolUse(.houseFill, 17, .semibold)
-        case (.directMessages, false): SymbolUse(.bubbleLeftAndBubbleRight, 15)
-        case (.directMessages, true): SymbolUse(.bubbleLeftAndBubbleRightFill, 15, .semibold)
-        case (.mentions, false): SymbolUse(.at, 17)
-        case (.mentions, true): SymbolUse(.at, 17, .semibold)
+        case (.home, false): SlackGlyph.home.image(label: label)
+        case (.home, true): SlackGlyph.homeFilled.image(label: label)
+        case (.directMessages, false): SlackGlyph.directMessages.image(label: label)
+        case (.directMessages, true): SlackGlyph.directMessagesFilled.image(label: label)
+        case (.mentions, false): FabricSymbol.image(SymbolUse(.at, 16.5))
+        case (.mentions, true): FabricSymbol.image(SymbolUse(.at, 16.5, .semibold))
         }
     }
 
@@ -187,7 +188,7 @@ package final class RailTileButton: NSButton {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             switch kind {
             case .tab(let tab):
-                image = FabricSymbol.image(tab.symbol(selected: isChosen))
+                image = tab.glyph(selected: isChosen)
                 contentTintColor = FabricColor.color(.railGlyph)
                 layer?.backgroundColor = isChosen ? FabricColor.color(.railTileSelected).cgColor : nil
                 ring.strokeColor = nil

@@ -83,4 +83,49 @@ struct ToolbarBandTests {
         #expect(band.subviews.allSatisfy { !($0 is NSGlassEffectView) })
         withExtendedLifetime(window) {}
     }
+
+    /// The band's ink as Slack's title bar (shell/002 and shell/063 at 2x), drawn offscreen in light over the field:
+    /// Show Sidebar is Slack's 17 x 15 pt panel, Back's arrow 14 pt wide, and the search field is filled with
+    /// `bandSearchFill`, its magnifier's ink 9 pt and its placeholder's 31.5 pt from its leading edge.
+    @Test func bandInkMatchesSlacksTitleBar() throws {
+        // Arrange
+        let field = SRGBValue(hex: 0x4A154B)
+        let host = SurfaceHost(colour: field, size: CGSize(width: 1_440, height: 28))
+        host.appearance = NSAppearance(named: .aqua)
+        let band = ToolbarBandView()
+        band.frame = host.bounds
+        host.addSubview(band)
+        band.contentLeading = 332
+        band.windowWidth = 1_440
+        band.searchField.placeholderString = "Search example.org"
+        band.layoutSubtreeIfNeeded()
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let fill = FabricColor.resolved(.bandSearchFill, in: .light)
+        func runs(over background: SRGBValue, from start: CGFloat, to end: CGFloat) -> [ClosedRange<CGFloat>] {
+            var found: [ClosedRange<CGFloat>] = []
+            for column in Int(start * 2)..<Int(end * 2) where (8..<48).contains(where: { grid[x: column, y: $0].deltaE(to: background) > 20 }) {
+                let x = CGFloat(column) / 2
+                if let last = found.last, x - last.upperBound <= 2 {
+                    found[found.count - 1] = last.lowerBound...(x + 0.5)
+                } else {
+                    found.append(x...(x + 0.5))
+                }
+            }
+            return found
+        }
+        let toggle = runs(over: field, from: band.sidebarButton.frame.minX, to: band.sidebarButton.frame.maxX)
+        let back = runs(over: field, from: band.back.frame.minX, to: band.back.frame.maxX)
+        let search = band.searchField.frame
+        let inField = runs(over: fill, from: search.minX + 1, to: search.minX + 120)
+
+        // Assert
+        #expect(grid[x: Int(search.midX * 2), y: 4].deltaE(to: fill) < 1.5, "\(String(grid[x: Int(search.midX * 2), y: 4].hex, radix: 16))")
+        #expect(toggle.count == 1 && abs((toggle[0].upperBound - toggle[0].lowerBound) - 17) <= 0.5, "\(toggle)")
+        #expect(back.count == 1 && abs((back[0].upperBound - back[0].lowerBound) - 14) <= 0.5, "\(back)")
+        #expect(inField.count >= 2, "\(inField)")
+        #expect(abs(inField[0].lowerBound - search.minX - 9) <= 0.5, "\(inField)")
+        #expect(abs(inField[1].lowerBound - search.minX - 31.5) <= 0.5, "\(inField)")
+    }
 }

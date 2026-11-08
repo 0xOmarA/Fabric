@@ -1,9 +1,10 @@
 package import AppKit
 internal import FabricStrings
 
-/// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): Show Sidebar as a plain glyph beside the
-/// traffic lights, plain Back and Forward arrows, and the search field, a flat rounded field of the band's lighter
-/// aubergine that starts where the conversation starts. Nothing in the band is glass.
+/// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): Show Sidebar as Slack's plain panel glyph
+/// beside the traffic lights, plain Back and Forward arrows (14 x 12.75 pt of ink, as Slack's 14 x 12), and the
+/// search field, a flat rounded field in `bandSearchFill` that starts where the conversation starts. Nothing in the
+/// band is glass.
 ///
 /// The band is one toolbar item that fills the toolbar, so it places its parts in window coordinates: Show Sidebar
 /// centred on x 98; the search field from the conversation's leading edge (`contentLeading`), or later when the list
@@ -31,11 +32,11 @@ package final class ToolbarBandView: NSView {
     package static let searchWidths = MetricToken.searchFieldWidth.numbers[0]...MetricToken.searchFieldWidth.numbers[1]
 
     /// Show Sidebar.
-    package let sidebarButton = BandGlyphButton(symbol: SymbolUse(.sidebarLeft, 15), label: L10n.menuShowSidebar())
+    package let sidebarButton = BandGlyphButton(glyph: SlackGlyph.sidebarToggle.image(label: L10n.menuShowSidebar()), label: L10n.menuShowSidebar())
     /// Back.
-    package let back = BandGlyphButton(symbol: SymbolUse(.arrowLeft, 15), label: L10n.toolbarBack())
+    package let back = BandGlyphButton(glyph: FabricSymbol.image(ToolbarBandView.arrow(.arrowLeft)), label: L10n.toolbarBack())
     /// Forward.
-    package let forward = BandGlyphButton(symbol: SymbolUse(.arrowRight, 15), label: L10n.toolbarForward())
+    package let forward = BandGlyphButton(glyph: FabricSymbol.image(ToolbarBandView.arrow(.arrowRight)), label: L10n.toolbarForward())
     /// The search field.
     package let searchField = BandSearchField()
     /// The window x at which the conversation starts: the list pane's trailing edge, or the rail's while the list pane
@@ -58,6 +59,11 @@ package final class ToolbarBandView: NSView {
     }
     /// Show Sidebar was pressed.
     package var onToggleSidebar: () -> Void = {}
+
+    /// An arrow as Slack's title bar draws it: 15 pt regular, 14 x 12.75 pt of ink with a 1.5 pt stroke.
+    package static func arrow(_ name: SymbolName) -> SymbolUse {
+        SymbolUse(name, 15)
+    }
 
     /// An empty band.
     package init() {
@@ -134,19 +140,15 @@ package final class ToolbarBandView: NSView {
 }
 
 /// A plain glyph button of the band (Slack's title-bar arrows and toggle): no bezel and no glass, the glyph in
-/// `railGlyph` centred in a 28 pt square, drawn at 42 percent while disabled.
+/// `railGlyph` centred in a 28 pt square at the size it was made, drawn at 42 percent while disabled.
 package final class BandGlyphButton: NSButton {
-    /// The glyph.
-    private let symbol: SymbolUse
-
-    /// A button showing `symbol`, labelled `label`.
-    package init(symbol: SymbolUse, label: String) {
-        self.symbol = symbol
+    /// A button showing the template image `glyph`, labelled `label`.
+    package init(glyph: NSImage?, label: String) {
         super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
         isBordered = false
         title = ""
         imagePosition = .imageOnly
-        image = FabricSymbol.image(symbol)
+        image = glyph
         toolTip = label
         setAccessibilityLabel(label)
         setButtonType(.momentaryChange)
@@ -172,7 +174,7 @@ package final class BandGlyphButton: NSButton {
         }
         var tinted = image
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            tinted = FabricSymbol.image(symbol, hierarchicalColour: FabricColor.color(.railGlyph)) ?? image
+            tinted = BandSearchField.tinted(image, FabricColor.color(.railGlyph))
         }
         let size = tinted.size
         let rect = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
@@ -181,16 +183,31 @@ package final class BandGlyphButton: NSButton {
 }
 
 /// The band's search field (Slack's title-bar search, [C63]): a flat 28 pt field with 6 pt corners in
-/// `railTileSelected` over the band, `magnifyingglass` 9 pt from its leading edge and the placeholder or query 31 pt
-/// from it in 13 pt Lato, the placeholder in `railLabel` and the query in `railGlyph`. The focus ring follows the
-/// field's corners.
+/// `bandSearchFill` over the band, the ink of a 12.5 pt `magnifyingglass` (13 pt square, as Slack's) 9 pt from its
+/// leading edge and the placeholder's or query's ink 31.5 pt from it in 13 pt Lato, the placeholder in `railLabel`
+/// and the query in `railGlyph`, as measured on shell/002. The focus ring follows the field's corners.
 package final class BandSearchField: NSSearchField {
     /// The field's corner radius.
     package static let radius: CGFloat = 6
-    /// The text's inset from the leading edge.
-    package static let textInset: CGFloat = 31
-    /// The glyph's inset from the leading edge.
-    package static let glyphInset: CGFloat = 9
+    /// The text cell's inset from the leading edge: the cell draws its text 2.5 pt further in, so the placeholder's ink
+    /// starts 31.5 pt in.
+    package static let textInset: CGFloat = 29
+    /// The magnifier's image inset from the leading edge: the symbol's own 1 pt of padding puts its ink 9 pt in.
+    package static let glyphInset: CGFloat = 8
+    /// The magnifier.
+    package static let glyph = SymbolUse(.magnifyingglass, 12.5)
+
+    /// `image` drawn in `colour` wherever it has ink: a template image, symbol or not, in one colour.
+    package static func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
+        let tinted = NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            colour.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.accessibilityDescription = image.accessibilityDescription
+        return tinted
+    }
 
     /// The placeholder, kept to draw in the field's colours.
     private var placeholder = ""
@@ -252,9 +269,10 @@ package final class BandSearchField: NSSearchField {
     override package func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            FabricColor.color(.railTileSelected).setFill()
+            FabricColor.color(.bandSearchFill).setFill()
             shape.fill()
-            if let glyph = FabricSymbol.image(SymbolUse(.magnifyingglass, 13), hierarchicalColour: FabricColor.color(.railLabel)) {
+            if let symbol = FabricSymbol.image(Self.glyph) {
+                let glyph = Self.tinted(symbol, FabricColor.color(.railLabel))
                 let size = glyph.size
                 let rect = CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
                 glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

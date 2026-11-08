@@ -1209,7 +1209,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `headerTitle` (conversation and right-card titles) | 18 black, one line | no | `nameText` | [C35]; [SM22] |
 | `headerTopic` | 14 regular, one line | no | `metaText` | [C35]; [SM23] |
 | `headerSubtitle` (the thread card's "# design-review") | 12.5 regular, one line | no | `metaText` | [C54] |
-| `headerTab` | 13 semibold, one line | no | `metaText`; the selected tab `bodyText` | [C35]; [SM24] |
+| `headerTab` | 13 semibold, one line | no | `headerGlyph`; the selected tab `nameText` in 13 bold | [C35]; [SM24] |
 | `headerTabCount` | 13 medium, one line | no | `metaText` | [C35] |
 | `facepileCount` | 13 semibold, monospaced digits | no | glass | [C35] |
 | `notEncryptedBadge` | 11.5 semibold, one line | no | `metaText` | [C35] |
@@ -1383,7 +1383,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `headerKindGap` / `headerNameGap` / `headerChevronGap` | 10 / 6, 8 after an avatar / 4 | no | the star to the kind glyph or avatar; the kind to the name; the name to the chevron | [C35]; channel-header/001, channel-header/008 |
 | `headerBadgeGap` / `headerTopicGap` | 6 / 12 | no | the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules | [C35] |
 | `headerCapsuleGap` | 9 | no | between the header's buttons (the container's `spacing` is 0, C35) | [C35]; [SM25]; channel-header/008 |
-| `tabGap` / `tabSymbolGap` | 20 / 5 | no | between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label | [C35] |
+| `tabGap` / `tabSymbolGap` | 20 / 6 | no | between sheet tabs; a header tab's symbol ink to its label's ink (Slack's 6); the tab dot or count 4 after the label. The header's tabs run 22 pt from one label's ink to the next symbol's, the first symbol's ink 25 pt in | [C35]; channel-header/009 |
 | `hoverBarRise` / `hoverBarInset` | 18 / 18 | no | the hover bar's top above the row's top (8 inside the row on the first row under the header); its trailing edge inside the card's trailing edge | [C51]; [SM37], [SM38] |
 | `jumpPillTop` | 8 | no | the header's hard edge to the jump pills and the sticky date pill; pills 8 apart | [C45], [C62] |
 | `composerSideInset` | 16 | no | the composer to both sides of its card | [C55]; [SM45] |
@@ -1418,7 +1418,7 @@ Density rules:
 | Token | Value | Use | Source |
 |-------|-------|-----|--------|
 | `windowCorner` | 20 | the window with a compact toolbar (square in full screen); the system draws it, Fabric reads it through the container and uses the number only in offscreen renders, which have no window | [G 6]; [Sys]; [SM52] |
-| `cardRadius` | 6 | Slack's container: the list pane's leading corners and the trailing card's top trailing corner; the trailing card's bottom trailing corner concentric with the window (20 − 4 = 16, minimum 6); a corner two panes share is square | [C30]; 3.3.1; [SM51]; shell/002 |
+| `cardRadius` | 6 | Slack's container: the list pane's leading corners and the trailing card's trailing corners, the bottom one included (Slack keeps 6 pt there); a corner two panes share is square | [C30]; 3.3.1; [SM51]; shell/002 |
 | `cardRadiusEdge` | 0 | while `cardGutter` is 0, every card and list pane corner except the leading pane's top leading corner and the trailing card's top trailing corner (which keep `cardRadius`) and the trailing card's bottom trailing corner (which takes the window's corner); in Slack's container every corner two panes share | 3.3.1; 2.9.12 |
 | `avatarRadius` | C28's table: 3.5 at 14, 4 at 16, 4.5 at 18, 5 at 20, 6 at 24, 7 at 28, 7.5 at 32, 8 at 36, 9 at 40, 12 at 72, 14 at 96; other sizes interpolated between neighbours, rounded to 0.5 | every avatar, monogram and skeleton block | [C28]; [SM27] |
 | `railTileRadius` | 9 | the account tile, rail tab tiles, space tiles, the own avatar in the rail, and their fills; the + is a circle | [C31]; [SM7]; owner/02 |
@@ -1552,7 +1552,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `toolbarItem` | 28 | every control in the band: Show Sidebar, Back, Forward, the search field, the in-call item | [Dir 4.2]; [SM3]; shell/002 |
 | `showSidebarLeading` | 84 | the plain Show Sidebar button's leading edge from the window's leading edge | 3.3.2; shell/063 |
 | `backForward` | 28; centres 32 apart; Forward's centre 25 before the search field | plain arrows, no capsule, as Slack's title bar draws them | 3.3.2; owner/02 |
-| `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): three fifths of the room to the window's trailing edge, within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `railTileSelected` | 3.3.2; [SM4]; owner/02, shell/002 |
+| `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): three fifths of the room to the window's trailing edge, within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, space tiles, the + circle and the own avatar | [C31]; [SM6] |
 | `railTabPitch` | 68 | tab tiles at y 106, 174 and 242; tile 36, gap 3, an 11 pt label line, then the next tile | [C31]; [SM8]; owner/02, shell/002 |
@@ -1732,6 +1732,7 @@ Everything here sits on the field. No rail mark is red (C31 `railMarksNeverUseRe
 | `railGlyph` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | the field; the rail tile fills | glyph 3:1. L 14.00, D 14.22 m; on the selected tile L 6.79, D 6.98, L IC 5.74, D IC 6.77 | C31 tab symbols, +, the IC tile edge; the rail tiles' focus ring (3.32.5), which Fabric draws in this role on the field |
 | `railLabel` [T] | #FFFFFF | #FBEFFF 90% | #FFFFFF | #FFFFFF | the field | L 14.00, D 11.72 m, L IC 15.58, D IC 15.81 | C31; 2.2 `railLabel` |
 | `railTileSelected` [T] | white 24% | white 22% | white 32% and a 1 pt `railGlyph` inner edge | white 26% and the edge | the field | see `railGlyph`; D label on it 7.27 m | C31 selected and pressed tab tiles |
+| `bandSearchFill` [T] | #6A416B | #704F74 | #7A527B | #7D5C82 | the field | `railLabel` on it L 8.14, D 5.37, L IC 6.32, D IC 5.64 | C63 the band's search field, flat: Slack's measured fill (owner/01 #6A416B; owner/02 #6F4F74 to #75527A) |
 | `railTileHover` [T] | white 14% | white 12% | white 20% | white 18% | the field | glyph L 9.37, D 10.13 | C31 hover, the pressed space tile, the account tile's ring |
 | `railCreateFill` [T] | white 22% | white 20% | white 28% | white 26% | the field | glyph 3:1 or more over the field (Slack's lighter + circle, owner/02) | C31 + circle |
 | `railHairline` [T] | white 26% | white 16% | white 50% | white 40% | the field | decorative | C31 |
@@ -1820,12 +1821,13 @@ hue in any card background (principle 13, [D42]).
 |------|-------|------|------|------|---------|----------|---------|
 | `cardBackground` (also `card`) | #FFFFFF | #1A1D21 | #FFFFFF | #1A1D21 | the field | | C30; every card: C35, C42, C44, C45, C47, C53, C56, C64, C67, C69 |
 | `cardShadow` | 0 1 2 #1E0028 10%; 0 12 34 #1E0028 16% | 0 1 2 black 30%; 0 6 18 black 22% | none | none | the field | | C30, 2.9.6 |
-| `cardRim` | 0.5 pt #1E0028 10% | 0.5 pt white 10% | none | none | the card's edge | | C30 |
+| `cardRim` | 0.5 pt #1E0028 10% | 1 pt #3E2C44 | none | none | the card's edge; in dark Slack's container rim and the one divider between two panes (owner/02: #382C3C to #422C47, 1 pt) | | C30 |
 | `cardHighlight` | none | 1 pt white 5% along the top | none | none | the card's top edge | | C30 |
 | `cardEdge` | none | none | 1 pt #6E6874 | 1 pt white 42% | the card's edge | | C30, 2.9.9 |
 | `bodyText` | #1D1A20 | #D1D2D3 | #000000 | #E3E4E5 | card | 7:1. L 17.20 m; D 11.17 m; hover 10.16 m, mention row 9.76 m, open root 9.75 m, flash 9.40, result card 9.14 m; D IC 13.28 m | C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles |
 | `nameText` | #1D1A20 | #F8F9FA | #000000 | #FFFFFF | card | D 16.05 m, result card 13.12 m | C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName` |
 | `metaText` | #625C67 | #ABABAD | #47424C | #C4C5C7 | card and every tint below | 4.5:1. L 6.47 m, hover 5.82 m, mention row 5.98 m, open root 5.89 m; D 7.38 m, hover 6.71 m, mention row 6.45 m, open root 6.44 m, flash 6.21, result card 6.03 m, selected result 5.35 m; L IC 8.37 on hover; D IC 9.79 m, mention row 8.56 m | 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs |
+| `headerGlyph` | #454545 | #ABABAD | #2E2E2E | #C4C5C7 | card; the header's glass buttons over the card | L 9.59, D 7.38, L IC 13.58, D IC 9.79 | C35 the bell, Find, the call segments, the member count, More and the unselected tabs; C54 More and Close: Slack's header grey (channel-header/011 #454545, owner/02 #999B9E to #A5A8AC) |
 | `hairline` | #2D1437 11%, renders #E8E5E9 | white 11%, renders #333639 | #2D1437 30% | white 26% | card | decorative | C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70 |
 | `rowHover` | #4A154B 5.5%, renders #F5F2F5 | white 3.5%, renders #222529 | #4A154B 8% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
 | `tileFill` | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9% | white 12% | card | `metaText` on it L 5.75, D 5.87 | C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip |
@@ -2328,32 +2330,33 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 
 | Job | Symbol | Where | Size, weight and rendering | Source |
 |-----|--------|-------|----------------------------|--------|
-| Show Sidebar | `sidebar.left` | the band, a plain button | 15 regular in `railGlyph` | 3.3.2; shell/063 |
-| Back, Forward | `arrow.left`, `arrow.right` | the band, plain arrows | 15 regular in `railGlyph`; at 42 percent when unavailable | 3.3.2; owner/02 |
-| Search | `magnifyingglass` | the band's field (13 regular, `railLabel`), Find in Conversation in the header (16), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
+| Show Sidebar | none: Slack's panel, its leading column filled with three bars cut out, a 17 x 15 pt vector (SlackGlyph.sidebarToggle), as SF Symbols has no match | the band, a plain button | in `railGlyph` | 3.3.2; shell/063 |
+| Back, Forward | `arrow.left`, `arrow.right` | the band, plain arrows | 15 regular (14 x 12.75 pt of ink, Slack's 14 x 12, a 1.5 pt stroke) in `railGlyph`; at 42 percent when unavailable | 3.3.2; owner/02, shell/063 |
+| Search | `magnifyingglass` | the band's field (12.5 regular, 13 pt square of ink as Slack's, `railLabel`), Find in Conversation in the header (17.5, 17 pt of ink as Slack's), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
 | Clear search | `xmark.circle.fill` | the toolbar field while it holds text | 13 regular | [C63] |
-| Rail Home | `house`, `house.fill` | rail tab | 17; outline regular, filled semibold when selected | [C31] |
-| Rail DMs | `bubble.left.and.bubble.right`, `bubble.left.and.bubble.right.fill` | rail tab | 15 (the pair is wide: about 20 pt, as Slack's DMs glyph); outline regular, filled semibold when selected | [C31]; owner/02 |
+| Rail Home | none: Slack's house, 17 x 17 pt vectors (SlackGlyph.home, an outline with a dot for the window; SlackGlyph.homeFilled when selected, the window cut out), as SF Symbols has no match | rail tab | in `railGlyph` | [C31]; shell/002, shell/017 |
+| Rail DMs | none: Slack's two speech bubbles, 17 x 17 pt vectors (SlackGlyph.directMessages; SlackGlyph.directMessagesFilled when selected), as SF's pair is 21 pt wide | rail tab | in `railGlyph` | [C31]; shell/002, owner/02 |
+| Empty account | `bubble.left.and.bubble.right` | the list's empty state | [C38]'s size | [C38] |
 | Rail Mentions | `at` | rail tab (17; semibold when selected); the "@" in count pills (10 bold) and icon-only marks (9 bold); the Mention tool (15) | template | [C29], [C31], [C55] |
 | Create | `plus` | the rail's + (16 regular; turns 45 degrees while its menu is open); the composer's + (14 medium); "N more" rows (14.5) | template | [C31], [C34], [C55] |
 | Filter, New Message | `line.3.horizontal.decrease`, `line.3.horizontal.decrease.circle.fill` (a filter is on), `square.and.pencil` | list header | 15 regular; the filter-on symbol in `listTextUnread` | [C32] |
 | Chevrons | `chevron.down`, `chevron.right`, `chevron.left` | a sheet's back button (13 semibold), the scope button (11 semibold), section headers (9.5 semibold, turning 90 degrees), the header title (10.5 bold, `metaText`), date pills and file names (9), the call split cell (9 semibold), "View thread" (12) | template | [C32], [C33], [C35], [C42], [C45], [C53] |
 | Favourites | `star`, `star.fill` | the Favourites section header (13); the header's favourite button (16; `star.fill` in `favouriteStar` while the conversation carries `m.favourite`) | template | [C33], [C35] |
 | Room anyone can join | `number` | list rows (14.5), the header kind (16 semibold), search tiles and context lines (12), the room intro, search and directory rows | regular; semibold on unread and selected rows | [C34], [C35]; join rule below |
-| Room people must be invited to or ask to join | `lock` | the same places and sizes as `number`; the header's kind at 15 semibold in `nameText` (Slack fills its padlock; Fabric keeps the outline, 2.8's retired padlocks) | regular; semibold on unread and selected rows | [C34]; 3.14.1; join rule below |
+| Room people must be invited to or ask to join | `lock` | the same places and sizes as `number`; the header's kind is Slack's filled padlock instead, a 13 x 15 pt vector (SlackGlyph.padlock) in `nameText`, its ink 5 pt before the name's (channel-header/009); it stands only at that join-rule position, never beside an encryption string, so it keeps the padlock rule's intent | regular; semibold on unread and selected rows | [C34]; 3.14.1; join rule below |
 | Typing | three drawn 3 pt dots, not a symbol | a row's trailing slot; the typing line | `typingCycle` | [C29], [C59] |
 | Degraded federation | `exclamationmark.triangle` | a row's trailing slot (14, `listMeta`), beside a failing control (13, `metaText`), health lines (13, `listMeta`) | outline; never red | [C34], [C36]; 3.21 |
 | Not delivered | `exclamationmark.circle.fill` | a row's trailing slot (14), the avatar gutter (16) | `failure` | [C34], [C48] |
 | Draft | `pencil` | a row's trailing slot | 14 regular, `listMeta` | [C34] |
 | Alerts hidden | `bell.slash` | a row's trailing slot (14, `listMeta`); the header's bell while Hide Alerts is on (16) | template | [C34], [C35] |
-| Notification level | `bell` | the header's bell button | 16 regular | [C35] |
+| Notification level | `bell` | the header's bell button | 17 regular in `headerGlyph` (17 pt of ink, as Slack's) | [C35]; channel-header/011 |
 | Swipe actions | `message.badge.filled.fill` (Mark as Unread), `message.fill` (Mark as Read), `bell.slash.fill` (Hide Alerts), `bell.fill` (Show Alerts) | list rows' swipe actions | Mark in `systemBlue`, alerts in `systemIndigo` | 3.4.5 |
 | Unread mentions, jump pills | `arrow.down`, `arrow.up`, `at` | the "Unread mentions" capsule; "↓ 3 New Messages", "↑ 5 Unread Messages", "@ 2" | 12 semibold | 3.4.8, [C62] |
 | More | `ellipsis` | the header's plain More and the thread card's ⋮, turned upright as Slack's kebab (16 bold); the hover bar (15) | template | [C35], [C51], [C54] |
 | More conditions | `ellipsis.circle` | the "2 more…" health line | 13 regular, `listMeta` | [C36] |
 | Close | `xmark` | the right card (16 regular), search preview (12.5 semibold), the composer's reply row (12), sheets (a 20 pt plain cell), dismissible health lines (10) | template | [C36], [C54], [C56], [C67] |
-| Header tabs | `message`, `bubble.left.and.text.bubble.right`, `pin`, `square.3.layers.3d`; selected `message.fill`, `bubble.left.and.text.bubble.right.fill`, `pin.fill` | Messages, Threads, Pins, Files | 14 regular; the selected tab's filled form where one exists | [C35]; channel-header/001, channel-header/007 |
-| Call | `headphones` | the one-to-one header's call split button, as Slack's huddle button | 16 regular, template on glass | [C35]; 3.25; channel-header/008 |
+| Header tabs | `message`, `bubble.left.and.text.bubble.right`, `pin`, `square.3.layers.3d`; selected `message.fill`, `bubble.left.and.text.bubble.right.fill`, `pin.fill` | Messages, Threads, Pins, Files | the bubbles 12.5 regular (Messages' ink Slack's 14 pt square), Pins and Files 14; the selected tab's filled form where one exists | [C35]; channel-header/001, channel-header/007 |
+| Call | none: Slack's headphones, a band and two outlined ear cups, a 17 x 17.5 pt vector (SlackGlyph.headphones), as SF's cups are filled | the call split button, as Slack's huddle button | in `headerGlyph`, template on glass | [C35]; 3.25; channel-header/008, channel-header/011 |
 | In call | `phone.fill` | the toolbar's in-call item | 12 semibold, white on the system green item | 3.3.2 |
 | Reply context | `arrowshape.turn.up.left` | the name row's "replied to …" (11), the composer's reply row (13) | `metaText` | [C52], [C56] |
 | Hover bar and message actions | `arrowshape.turn.up.left` (Reply), `text.bubble` (Reply in Thread), `arrowshape.turn.up.right` (Forward), `ellipsis` (More) | the hover bar (15) and the message menu (13.5) | template | [C51], [C65] |
@@ -2692,7 +2695,8 @@ The list pane is the only frost surface.
    Checked by `GlassTintAudit`.
 7. Text and glyphs on glass use the label roles (`labelColor`,
    `secondaryLabelColor`, `tertiaryLabelColor` when disabled) and are
-   monochrome. Colour on glass is for status only (the in-call green, End's
+   monochrome; the conversation header's buttons take Slack's own grey,
+   the monochrome `headerGlyph`, as Slack draws them. Colour on glass is for status only (the in-call green, End's
    red) and the hover bar's emoji. Checked by `ColourAudit` over glass
    subtrees.
 8. Only short labels sit on glass: symbols, the search placeholder and query,
@@ -3361,8 +3365,8 @@ Every tile is 36 pt with radius 10 and continuous corners, takes the system focu
 (`focusRingMaskBounds`, `drawFocusRingMask()`), has a tooltip, and carries its marks [C29] at its top trailing corner
 with a 2 pt cut-out. Five kinds:
 
-- Tab tile (Home, DMs, Mentions; [Rail tile]). The symbol at 17 pt in `railGlyph`: `house`, `bubble.left.and.bubble.right`
-  and `at`, Regular; selected, `house.fill`, `bubble.left.and.bubble.right.fill` and `at` in Semibold. The label in
+- Tab tile (Home, DMs, Mentions; [Rail tile]). The glyph 17 x 17 pt in `railGlyph`: Slack's house and speech bubbles
+  as vectors (2.8; outlined at rest, filled when selected) and `at` at 16.5 pt, Regular, Semibold when selected. The label in
   11 pt Semibold `railLabel` ("Home", "DMs", "Mentions"), one line, 3 pt under the tile.
 
   | State | Tile | Symbol |
@@ -7169,7 +7173,7 @@ cannot hide.
 | SM48 | `typingStrip`, `typingLine` | 18; 12 | about 16; 12 to 13 | composer/045, composer/054 | the line under the composer | index | equal | 2; 1 |
 | SM49 | `rightCardWidth` | 400 | 270 to 500 | shell/020, messages/017, threads/002 | the thread pane | index | equal | within the range |
 | SM50 | `cardGutter` | 4 | 4 | visual-language/023 (2x), shell/002 (2x), owner/02 (1x) | card edge x 2550 to 2551 px, frame x 2552 to 2559 px, at y 1300 | measured; index shell/002, shell/020 "about 4"; shell/002 content x 2089 of 2098 px and y 1211 of 1220 px | equal | exact |
-| SM51 | `cardRadius` | 6 | 6 to 8 | shell/002, visual-language/007, visual-language/045 | the content pane's corner | index; shell/002 (2x) 12 px at the sidebar's top and bottom leading corners and the content's top trailing corner | equal: the trailing card's bottom trailing corner alone stays concentric with the 20 pt window corner (16) [G 6] | exact |
+| SM51 | `cardRadius` | 6 | 6 to 8 | shell/002, visual-language/007, visual-language/045 | the content pane's corner | index; shell/002 (2x) 12 px at the sidebar's top and bottom leading corners and the content's top trailing corner | equal: every outer corner of the container, the bottom trailing one included, as Slack's | exact |
 | SM52 | `windowCorner` | 20 | about 10 to 12 | threads/003, visual-language/037, visual-language/045 | Slack's own window art | index | system [G 6] | |
 | SM53 | menu rows | system, 26 | 26 to 28 | channel-header/017, threads/011, message-actions/015 | menu rows | index | system | |
 | SM54 | `sheetTitle` | 22 bold | 22 bold | messages/051, message-actions/036, channel-header/038 | modal titles | index | equal | 0.5 |
@@ -7329,11 +7333,12 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > owner/02, shell/002). Slack's frame replaces the floating cards: the list pane, the conversation card and the right
 > card are one container. They meet with no field between them (`cardSharedInset` 0); the container stops
 > `cardGutter` (4 pt) of field before the window's trailing and bottom edges; its outer corners take `cardRadius`
-> (6 pt): the list pane's two leading corners and the trailing card's top trailing corner, with the trailing card's
-> bottom trailing corner concentric with the window (20 − 4 = 16); every corner two panes share is square. In light
-> nothing separates the list pane from the conversation and a 1 pt `hairline` runs along the right card's leading
-> edge; in dark each card carries its `cardRim` inside its outline (Slack's dark divider and rim); no card casts a
-> shadow inside the container. Check: `cardsJoinTheListPaneInSlacksContainer` (replaces
+> (6 pt): the list pane's two leading corners and the trailing card's two trailing corners, the bottom one included,
+> as Slack's container keeps 6 pt there (shell/002); every corner two panes share is square. In light nothing
+> separates the list pane from the conversation and a 1 pt `hairline` runs along the right card's leading edge; in
+> dark each pane carries Slack's 1 pt `cardRim` (#3E2C44) inside its outline, but a card after another card draws
+> none along its leading edge, so every divider between two panes is one rim wide, as Slack's (owner/02); no card
+> casts a shadow inside the container. Checks: `cardsJoinTheListPaneInSlacksContainer`, `darkCardsMeetOverOneRim`. Check: `cardsJoinTheListPaneInSlacksContainer` (replaces
 > `cardsFloatWithEightPointGutters`). Where the bullets below give 8 pt gutters or 12 pt corners, this note wins; the
 > edge-to-edge layout below 980 pt is unchanged.
 
@@ -7392,9 +7397,11 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 
 > Revision of 2026-11-08 (owner/02, shell/002, shell/063). The toolbar holds one item, the band (`ToolbarBandView`),
 > and the in-call item after it during a call. The band draws Slack's title bar, with nothing in it glass: Show
-> Sidebar as a plain `sidebar.left` at x 84; plain `arrow.left` and `arrow.right` arrows (28 pt cells, centres 32 apart,
-> Forward's 25 before the field, a disabled arrow at 42 percent); and the search field, a flat 28 pt field with 6 pt
-> corners in `railTileSelected`, `magnifyingglass` 9 pt in and the placeholder 31 pt in at 13 pt Lato in `railLabel`.
+> Sidebar as Slack's plain 17 x 15 pt panel glyph (2.8) in a 28 pt cell at x 84; plain `arrow.left` and `arrow.right`
+> arrows, 14 pt of ink as Slack's (28 pt cells, centres 32 apart, Forward's 25 before the field, a disabled arrow at
+> 42 percent); and the search field, a flat 28 pt field with 6 pt corners in `bandSearchFill`, the magnifier's ink 9 pt
+> in and the placeholder's ink 31.5 pt in at 13 pt Lato in `railLabel` (shell/002). Check: `bandInkMatchesSlacksTitleBar`;
+> the band's wiring to the shell, `bandFollowsTheShell`.
 > The field starts at the conversation's leading edge (later only when the list pane is too narrow for the arrows) and
 > takes three fifths of the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`). A drag on the
 > band's empty part moves the window and a double click acts as the title bar's. No history clock and no help button
@@ -7510,7 +7517,7 @@ Every item is centred on x 36.
 | Item | Geometry | Look and behaviour |
 |------|----------|--------------------|
 | Account tile [C31 Rail tiles] | 36 pt, top at y 50 | The window's account [S19]. |
-| Home, DMs, Mentions [C31 Rail tiles] | 36 pt tiles on a 60 pt pitch, tops at y 102, 162 and 222; label 3 pt under the tile | 17 pt symbol (`house` / `house.fill`, `bubble.left.and.bubble.right` / `.fill`, `at`) in `railGlyph`, 11 pt Semibold label in `railLabel` ("Home", "DMs", "Mentions"). Selected: `railTileSelected` and the filled symbol. Hover: `railTileHover`. They choose the list's view [S5]. |
+| Home, DMs, Mentions [C31 Rail tiles] | 36 pt tiles on a 60 pt pitch, tops at y 102, 162 and 222; label 3 pt under the tile | 17 x 17 pt glyph (Slack's house and bubbles as vectors, outlined and filled; `at`) in `railGlyph`, 11 pt Semibold label in `railLabel` ("Home", "DMs", "Mentions"). Selected: `railTileSelected` and the filled symbol. Hover: `railTileHover`. They choose the list's view [S5]. |
 | Hairline | 24 pt wide, 1 pt, at y 282 | `railHairline`. Absent when the account has no spaces. |
 | Space tiles [C31 Rail tiles] | 36 pt, tops on a 48 pt pitch from y 294 | The account's top-level spaces [S5]. The region from y 288 to 12 pt above the + circle scrolls when the tiles overflow, with no scroller, and fades its clipped edge over 12 pt. |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
@@ -8935,15 +8942,19 @@ are glass (DIR §5.2 and §5.3).
 > Revision of 2026-11-08 (channel-header/001, /008, owner/01, owner/02, gallery 2026). The header is Slack's: 87 pt, a
 > 50 pt title row and a 36 pt tab row closed by the 1 pt `hairline`. Title row from 18 pt: the star (rooms only; a
 > one-to-one conversation shows none, as owner/01) as a 28 pt glass button, 10 pt, the kind (a room's "#" in the
-> title's face, `lock` at 15 pt semibold, or the person's 24 pt avatar with presence 8 pt before the name), the name
+> title's face, Slack's filled 13 x 15 pt padlock with its ink 5 pt before the name's, or the person's 24 pt avatar
+> with presence 8 pt before the name), the name
 > in 18 pt Black, the chevron 4 pt after it, then the badge slot. Current Slack shows no topic in the header, so
 > neither does Fabric (the topic and a person's status stay in the details). Trailing: the facepile (rooms), the call
-> split button (Slack's `headphones` segment, a 1 pt rule and the chevron, 58 pt), the bell and Find, each its own 28
-> pt glass button with 8 pt corners, 9 pt apart in one container, then More as a plain vertical ellipsis centred 25 pt
-> from the trailing edge. Tabs: the first symbol 25 pt in, 14 pt symbols (`message`, `square.3.layers.3d` for Files),
-> 13 pt labels (the selected one Bold), the 2 pt `tabUnderline` reaching 8 pt past the symbol and the label. The right
-> card's header is Slack's side pane header: the title row and its hairline (51 pt), the title in 18 pt Black, plain
-> ⋮ and close. Where the bullets below give 78 pt, the topic, the actions capsule or `ellipsis` horizontal, this
+> split button (Slack's outlined headphones segment, a 1 pt rule and the chevron, 58 pt), the bell and Find, each its
+> own 28 pt glass button with 8 pt corners, 9 pt apart in one container, then More as a plain vertical ellipsis
+> centred 25 pt from the trailing edge. The glyphs are Slack's 17 pt and, with the member count, More and the
+> unselected tabs, take Slack's grey `headerGlyph` (channel-header/011): glass is the permitted difference, the ink
+> is Slack's. Tabs, by their ink (channel-header/009): the first symbol 25 pt in, its label 6 pt after it, 22 pt from
+> a label to the next symbol, 13 pt labels (the selected one Bold in `nameText`), the 2 pt `tabUnderline` reaching
+> 8.5 pt past the symbol and the label. Checks: `padlockIsSlacksAndSitsFivePointsBeforeTheName`,
+> `tabsAreSpacedAsSlacks`, `headerButtonsTakeSlacksGrey`. The right card's header is Slack's side pane header: the
+> title row and its hairline (51 pt), the title in 18 pt Black, plain ⋮ and close in `headerGlyph`. Where the bullets below give 78 pt, the topic, the actions capsule or `ellipsis` horizontal, this
 > note wins.
 
 

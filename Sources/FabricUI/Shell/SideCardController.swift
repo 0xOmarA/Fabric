@@ -223,7 +223,7 @@ package final class SideCardHeaderView: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             titleField.textColor = FabricColor.color(.nameText)
-            close.contentTintColor = FabricColor.color(.bodyText)
+            close.contentTintColor = FabricColor.color(.headerGlyph)
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
         }
     }
