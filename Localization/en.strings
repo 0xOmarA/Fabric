@@ -943,6 +943,9 @@
 /* The "Not encrypted" badge after a conversation's name in its header. */
 "headerNotEncrypted" = "Not encrypted";
 
+/* The header menu's first item, which opens the conversation's details (View > Show Details). */
+"headerConversationDetails" = "Conversation Details…";
+
 /* Tooltip of the conversation header's star while the conversation is not a favourite. */
 "headerAddToFavourites" = "Add to Favourites";
 
@@ -996,10 +999,6 @@
 
 /* The profile menu's presence line while the user does not show as online. */
 "profileMenuOffline" = "Offline";
-
-/* Accessibility label of the rail's own avatar, which opens the profile menu. */
-/* @args name:user, presence:text */
-"railProfileLabel" = "%1$@, %2$@";
 
 /* The account menu's subtitle of a guest account: its user ID, then the word Guest. */
 /* @args user:text */
