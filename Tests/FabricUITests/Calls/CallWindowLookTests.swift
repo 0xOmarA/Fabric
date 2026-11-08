@@ -24,7 +24,7 @@ struct CallWindowLookTests {
     }
 
     /// On is the `callControlOn` disc with the dark glyph, off is the bare glass with the label-coloured glyph; held,
-    /// each keeps the look of its state, on at half strength and off with its glyph in `disabledGlyph`: the
+    /// each keeps the look of its state, on with its disc dimmed and off with its glyph in `disabledGlyph`: the
     /// microphone live, the camera off, a share running, and then the same row held.
     @Test func callControlsShowOnAndOffByFillAndGlyph() throws {
         // Arrange
@@ -35,13 +35,13 @@ struct CallWindowLookTests {
 
         // Act
         let live = controls.map { control in
-            controller.circle(for: control).map { (disc: !$0.disc.isHidden, ink: $0.glyph.contentTintColor, strength: $0.glyph.alphaValue) }
+            controller.circle(for: control).map { (disc: !$0.disc.isHidden, ink: $0.glyph.contentTintColor, full: $0.disc.layer?.backgroundColor == FabricColor.color(.callControlOn).cgColor) }
         }
         var heldStreams = streams
         heldStreams.hold = .local
         window.apply(CallWindowContent(.test(.connected(.good), camera: .muted, streams: heldStreams)))
         let held = controls.map { control in
-            controller.circle(for: control).map { (disc: !$0.disc.isHidden, ink: $0.glyph.contentTintColor, strength: $0.glyph.alphaValue) }
+            controller.circle(for: control).map { (disc: !$0.disc.isHidden, ink: $0.glyph.contentTintColor, full: $0.disc.layer?.backgroundColor == FabricColor.color(.callControlOn).cgColor) }
         }
 
         // Assert
@@ -49,12 +49,12 @@ struct CallWindowLookTests {
         #expect(
             live.map { $0?.ink }
                 == [FabricColor.color(.callControlOnGlyph), FabricColor.color(.glassLabel), FabricColor.color(.callControlOnGlyph)])
-        #expect(live.map { $0?.strength } == [1, 1, 1])
+        #expect(live.map { $0?.full } == [true, true, true])
         #expect(held.map { $0?.disc } == [true, false, true])
         #expect(
             held.map { $0?.ink }
                 == [FabricColor.color(.callControlOnGlyph), FabricColor.color(.disabledGlyph), FabricColor.color(.callControlOnGlyph)])
-        #expect(held.map { $0?.strength } == [0.5, 1, 0.5])
+        #expect(held.map { $0?.full } == [false, false, false])
     }
 
     /// The row keeps microphone, camera, screen share, more and End in that order; End sits 16 pt from the trailing

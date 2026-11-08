@@ -137,10 +137,13 @@ package final class CallControlCircle: NSGlassEffectView {
     }
 
     /// The disc's and the glyph's colours. A disabled control keeps the look of its state, so the row shows what a
-    /// resume restores: on, the disc and its dark glyph at half strength; off, the glyph in `disabledGlyph`.
+    /// resume restores: on, the disc dimmed halfway to `callStage` under its dark glyph; off, the glyph in
+    /// `disabledGlyph`.
     private func paint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            disc.layer?.backgroundColor = FabricColor.color(.callControlOn).cgColor
+            let on = FabricColor.color(.callControlOn)
+            let fill = state.isEnabled ? on : on.blended(withFraction: 0.5, of: FabricColor.color(.callStage)) ?? on
+            disc.layer?.backgroundColor = fill.cgColor
         }
         glyph.contentTintColor =
             if state.isOn {
@@ -150,9 +153,6 @@ package final class CallControlCircle: NSGlassEffectView {
             } else {
                 FabricColor.color(.glassLabel)
             }
-        let strength: CGFloat = state.isOn && !state.isEnabled ? 0.5 : 1
-        disc.alphaValue = strength
-        glyph.alphaValue = strength
     }
 }
 
