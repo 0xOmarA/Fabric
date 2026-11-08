@@ -437,19 +437,28 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
     let content: Body
     /// The footer's buttons.
     let footer: Footer
+    /// A button at the footer's leading edge (Resend Code), when the sheet has one.
+    let leading: AnyView?
+    /// The sheet's width.
+    let width: CGFloat
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A sheet titled `title` whose close × runs `close`.
-    package init(_ title: String, close: @escaping () -> Void, @ViewBuilder content: () -> Body, @ViewBuilder footer: () -> Footer) {
+    /// A sheet titled `title`, `width` wide, whose close × runs `close`, with `leading` at the footer's leading edge.
+    package init(
+        _ title: String, width: CGFloat = PrefsSheetWidth.dialog, leading: AnyView? = nil, close: @escaping () -> Void, @ViewBuilder content: () -> Body,
+        @ViewBuilder footer: () -> Footer
+    ) {
         self.title = title
+        self.width = width
+        self.leading = leading
         self.close = close
         self.content = content()
         self.footer = footer()
     }
 
-    /// The sheet's width (Slack's dialog).
-    package static var width: CGFloat { 520 }
+    /// The sheet's default width (Slack's dialog).
+    package static var width: CGFloat { PrefsSheetWidth.dialog }
     /// The close ×.
     package static var closeSymbol: SymbolUse { SymbolUse(.xmark, 15, .medium) }
     /// The close ×'s target side.
@@ -472,12 +481,15 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
             }
             VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 20)
             HStack(spacing: 12) {
+                if let leading {
+                    leading
+                }
                 Spacer(minLength: 0)
                 footer
             }
             .padding(.top, 24)
         }
-        .padding(.horizontal, 28).padding(.vertical, 24).frame(width: Self.width)
+        .padding(.horizontal, 28).padding(.vertical, 24).frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
@@ -487,6 +499,12 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
     private func colour(_ role: ColourRole) -> Color {
         Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
+}
+
+/// The widths of `PrefsSheet`.
+nonisolated package enum PrefsSheetWidth {
+    /// Slack's dialog.
+    package static let dialog: CGFloat = 520
 }
 
 /// The words of `PrefsSheet`.

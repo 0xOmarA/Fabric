@@ -28,6 +28,60 @@ nonisolated package enum AccountFormCopy {
     package static let emailAndPhone = "Email and phone"
     /// The empty card.
     package static let noEmailOrPhone = "No Email or Phone"
+    /// The email and phone card's pull-down (3.24.2).
+    package static let addContact = "Add Email or Phone Number"
+    /// The pull-down's first item.
+    package static let addEmail = "Add Email Address…"
+    /// The pull-down's second item.
+    package static let addPhone = "Add Phone Number…"
+    /// The email sheet's title.
+    package static let addEmailTitle = "Add Email Address"
+    /// The phone sheet's title.
+    package static let addPhoneTitle = "Add Phone Number"
+    /// The email field's label.
+    package static let emailAddress = "Email Address"
+    /// The phone sheet's country pop-up.
+    package static let country = "Country"
+    /// The phone number field's label.
+    package static let phoneNumber = "Phone Number"
+    /// The code field's label.
+    package static let code = "Code"
+    /// The code page's line.
+    package static func codeSent(to address: String) -> String {
+        "Enter the code sent to \(address)."
+    }
+    /// The email link page's title.
+    package static let checkEmail = "Check Your Email"
+    /// The email link page's line.
+    package static func openTheLink(_ server: String) -> String {
+        "Open the link in the email from \(server), then click Continue."
+    }
+    /// The phone confirmation page's line.
+    package static func textConfirms(_ server: String) -> String {
+        "\(server) will confirm this number. Click Continue after you get its text message."
+    }
+    /// Resend Code.
+    package static let resendCode = "Resend Code"
+    /// Resend Email.
+    package static let resendEmail = "Resend Email"
+    /// Resend Text.
+    package static let resendText = "Resend Text"
+    /// Verify.
+    package static let verify = "Verify"
+    /// A code that is not the one sent.
+    package static let wrongCode = "That code isn't right."
+    /// The link was not opened yet.
+    package static let linkNotOpened = "The link in the email hasn't been opened yet."
+    /// The validation session ended.
+    package static let codeExpired = "This code has expired. Send a new one to try again."
+    /// `M_THREEPID_IN_USE`.
+    package static let addressInUse = "This address is already used by another account."
+    /// `M_THREEPID_DENIED`.
+    package static func addressDenied(_ server: String) -> String {
+        "\(server) doesn't accept this address."
+    }
+    /// Any other failure of the add.
+    package static let addressFailed = "Fabric couldn't add this address. Try again."
     /// The card while the list is read.
     package static let contactsLoading = "Reading your email addresses and phone numbers…"
     /// The card when the list could not be read.
@@ -244,6 +298,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var shareTimeZone: Bool?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
     package var contacts: ContactsCard?
+    /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
+    /// here, and Fabric is online); it is drawn under the card in every state.
+    package var addsContacts: Bool
     /// How the password changes (full accounts).
     package var password: PasswordOffer?
     /// Whether Sign Out… (Remove Guest Account… for a guest) is offered.
@@ -263,8 +320,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil
+        failure: AccountFormFailure? = nil, addsContacts: Bool = false
     ) {
+        self.addsContacts = addsContacts
         self.account = account
         self.server = server
         self.displayName = displayName
@@ -316,6 +374,57 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case createAccount
     /// Try Again on a failed read of the email and phone list.
     case readContacts
+    /// Add Email Address… or Add Phone Number…: opens the add sheet.
+    case addContact(ContactKind)
+    /// The add sheet's Continue on its first page: asks the server to validate the address.
+    case submitContact(ContactEntry)
+    /// Verify on the code page: the typed code.
+    case submitContactCode(String)
+    /// Resend Code, Resend Email or Resend Text.
+    case resendContact
+    /// Continue on the link page: adds the address the server confirmed.
+    case finishContact
+    /// The add sheet's Cancel or close ×.
+    case closeContactSheet
+}
+
+/// Which address the email and phone card's pull-down adds (3.24.2).
+nonisolated package enum ContactKind: Sendable, Hashable {
+    /// An email address.
+    case email
+    /// A phone number.
+    case phone
+}
+
+/// What the add sheet's first page sends: an email address, or a phone number with its country (an ISO 3166 region).
+nonisolated package enum ContactEntry: Sendable, Hashable {
+    /// An email address, as typed.
+    case email(String)
+    /// A phone number in `country`.
+    case phone(country: String, number: String)
+}
+
+/// Where the add-address sheet stands (3.24.2): the address being typed, sent, the code page, the page that waits for
+/// the server's own confirmation (an email link or a text), or the address being added; each page may carry the inline
+/// error line of the last step.
+nonisolated package enum ContactSheetState: Sendable, Hashable {
+    /// The first page, with the last request's problem.
+    case entering(ContactKind, problem: String?)
+    /// The validation is being asked for.
+    case sending(ContactKind)
+    /// The code page for `address`.
+    case enterCode(ContactKind, address: String, problem: String?)
+    /// The page that waits for the server's confirmation of `address`.
+    case confirming(ContactKind, address: String, problem: String?)
+    /// The address is being added.
+    case finishing(ContactKind, address: String)
+
+    /// The kind of address the sheet adds.
+    package var kind: ContactKind {
+        switch self {
+        case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .confirming(let kind, _, _), .finishing(let kind, _): kind
+        }
+    }
 }
 
 /// An account's form model: the facts the composition read and the action it carries out.
@@ -330,6 +439,8 @@ package final class AccountFormModel: Observable {
     private var storedFacts: AccountFormFacts
     /// The Change Password sheet, while it shows.
     private var storedPasswordSheet: PasswordSheetState?
+    /// The add-address sheet, while it shows.
+    private var storedContactSheet: ContactSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
 
@@ -368,6 +479,22 @@ package final class AccountFormModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.passwordSheet) {
             storedPasswordSheet = state
+        }
+    }
+
+    /// The add-address sheet, while it shows.
+    package var contactSheet: ContactSheetState? {
+        registrar.access(self, keyPath: \.contactSheet)
+        return storedContactSheet
+    }
+
+    /// Shows the add-address sheet in `state`, or closes it.
+    package func showContactSheet(_ state: ContactSheetState?) {
+        guard state != storedContactSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.contactSheet) {
+            storedContactSheet = state
         }
     }
 }
@@ -424,6 +551,7 @@ struct AccountInformationTab: View {
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
+                    AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
                 }
             }
             if let password = facts.password {
@@ -437,6 +565,9 @@ struct AccountInformationTab: View {
         }
         .sheet(isPresented: Binding(get: { model.passwordSheet != nil }, set: { if !$0 { model.perform(.closePasswordSheet) } })) {
             ChangePasswordSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.contactSheet != nil }, set: { if !$0 { model.perform(.closeContactSheet) } })) {
+            AddContactSheet(model: model, server: facts.server)
         }
     }
 

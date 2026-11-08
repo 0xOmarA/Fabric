@@ -33,6 +33,8 @@ package final class SettingsAccountModels {
     private var formFailure: AccountFormFailure?
     /// The form's failures so far, so each one redraws its row from the stored value.
     private var formFailures = 0
+    /// The validation of the address the add sheet is adding, once the server opened one.
+    private var pendingContact: ContactValidation?
     /// The form, once built.
     private var builtForm: AccountFormModel?
     /// Privacy & Security, once built.
@@ -246,7 +248,8 @@ package final class SettingsAccountModels {
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
-            status: guest ? nil : settings.presence.statusMessage, failure: formFailure)
+            status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -387,6 +390,156 @@ package final class SettingsAccountModels {
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
+        case .addContact(let kind):
+            pendingContact = nil
+            form.showContactSheet(.entering(kind, problem: nil))
+        case .submitContact(let entry):
+            submitContact(entry, server: server)
+        case .submitContactCode(let typed):
+            guard let pending = pendingContact, let sheet = form.contactSheet else {
+                return
+            }
+            let shown = Self.shown(pending.address)
+            form.showContactSheet(.finishing(sheet.kind, address: shown))
+            tasks.spawn { [weak self] in
+                let outcome = await settings.contacts.enterCode(typed, for: pending)
+                self?.codeEntered(outcome, kind: sheet.kind, shown: shown, server: server)
+            }
+        case .resendContact:
+            guard let pending = pendingContact, let sheet = form.contactSheet else {
+                return
+            }
+            tasks.spawn { [weak self] in
+                let start = await settings.contacts.resend(pending)
+                self?.started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server)
+            }
+        case .finishContact:
+            guard let pending = pendingContact, let sheet = form.contactSheet else {
+                return
+            }
+            finishContact(pending, kind: sheet.kind, server: server)
+        case .closeContactSheet:
+            pendingContact = nil
+            form.showContactSheet(nil)
+        }
+    }
+
+    /// The add sheet's first Continue: asks the server to validate the typed address.
+    private func submitContact(_ entry: ContactEntry, server: String) {
+        let settings = session.settings
+        let kind: ContactKind
+        let address: ContactAddress
+        switch entry {
+        case .email(let text):
+            kind = .email
+            address = .email(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .phone(let country, let number):
+            kind = .phone
+            do throws(PhoneNumberError) {
+                address = .phone(try PhoneNumber(country: country, number: number))
+            } catch {
+                form.showContactSheet(.entering(.phone, problem: AccountFormCopy.addressFailed))
+                return
+            }
+        }
+        form.showContactSheet(.sending(kind))
+        tasks.spawn { [weak self] in
+            let start = await settings.contacts.add(address)
+            self?.started(start, kind: kind, shown: Self.shown(address), server: server)
+        }
+    }
+
+    /// The page after a validation request: the code page, the confirmation page, or the first page with why it was
+    /// refused; an account page opened instead closes the sheet.
+    private func started(_ start: ContactStart, kind: ContactKind, shown: String, server: String) {
+        guard form.contactSheet != nil else {
+            return
+        }
+        switch start {
+        case .enterCode(let pending):
+            pendingContact = pending
+            form.showContactSheet(.enterCode(kind, address: shown, problem: nil))
+        case .followTheLink(let pending):
+            pendingContact = pending
+            form.showContactSheet(.confirming(kind, address: shown, problem: nil))
+        case .refused(let refusal):
+            form.showContactSheet(.entering(kind, problem: Self.sentence(refusal, server: server)))
+        case .openedAccountPage:
+            pendingContact = nil
+            form.showContactSheet(nil)
+        case .notPermittedByServer, .serverFactsUnknown, .needsFullAccount:
+            form.showContactSheet(.entering(kind, problem: AccountFormCopy.addressFailed))
+        }
+    }
+
+    /// The code page's Verify answered: a validated code adds the address; otherwise the code page says why.
+    private func codeEntered(_ outcome: ContactCodeOutcome, kind: ContactKind, shown: String, server: String) {
+        guard let pending = pendingContact, form.contactSheet != nil else {
+            return
+        }
+        let problem: String
+        switch outcome {
+        case .submitted(.validated):
+            finishContact(pending, kind: kind, server: server)
+            return
+        case .submitted(.wrongCode), .invalid:
+            problem = AccountFormCopy.wrongCode
+        case .submitted(.sessionExpired):
+            problem = AccountFormCopy.codeExpired
+        case .submitted(.validatesByLink):
+            form.showContactSheet(.confirming(kind, address: shown, problem: nil))
+            return
+        case .submitted:
+            problem = AccountFormCopy.addressFailed
+        case .failed(let refusal):
+            problem = Self.sentence(refusal, server: server)
+        }
+        form.showContactSheet(.enterCode(kind, address: shown, problem: problem))
+    }
+
+    /// Adds `pending`'s validated address: the sheet closes and the card lists it, or the page says why.
+    private func finishContact(_ pending: ContactValidation, kind: ContactKind, server: String) {
+        let settings = session.settings
+        let shown = Self.shown(pending.address)
+        let codePage = if case .enterCode = form.contactSheet { true } else { false }
+        form.showContactSheet(.finishing(kind, address: shown))
+        tasks.spawn { [weak self] in
+            let outcome = await settings.contacts.finishAdding(pending)
+            guard let self, form.contactSheet != nil else {
+                return
+            }
+            let problem: String?
+            switch outcome {
+            case .done:
+                pendingContact = nil
+                form.showContactSheet(nil)
+                refreshForm()
+                return
+            case .notValidatedYet: problem = AccountFormCopy.linkNotOpened
+            case .refused(let refusal): problem = Self.sentence(refusal, server: server)
+            case .cancelled: problem = nil
+            case .openedAccountPage, .notPermittedByServer, .serverFactsUnknown, .needsFullAccount, .ended: problem = AccountFormCopy.addressFailed
+            }
+            form.showContactSheet(
+                codePage && outcome != .notValidatedYet
+                    ? .enterCode(kind, address: shown, problem: problem) : .confirming(kind, address: shown, problem: problem))
+        }
+    }
+
+    /// The address as the sheet names it.
+    private static func shown(_ address: ContactAddress) -> String {
+        switch address {
+        case .email(let text): text
+        case .phone(let number): number.number
+        }
+    }
+
+    /// The inline error line of a refused address.
+    private static func sentence(_ refusal: ContactRefusal, server: String) -> String {
+        switch refusal {
+        case .inUse: AccountFormCopy.addressInUse
+        case .denied, .mediumNotSupported: AccountFormCopy.addressDenied(server)
+        case .failed: AccountFormCopy.addressFailed
         }
     }
 
