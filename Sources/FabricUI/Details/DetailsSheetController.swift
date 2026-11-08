@@ -19,15 +19,15 @@ package final class DetailsSheetController: NSViewController {
     /// The pages pushed, innermost last: each its title and its body.
     package private(set) var pages: [DetailsPage] = []
     /// The fixed header.
-    package private(set) lazy var header = DetailsSheetHeaderView(
-        mode: .tabs(content, selected: selectedTab), command: { [weak self] command in self?.handle(command) },
-        chose: { [weak self] tab in self?.select(tab) })
+    package let header: DetailsSheetHeaderView
     /// The About tab's scroll view.
     package let aboutScroll = NSScrollView()
     /// The About tab's cards.
     package private(set) var aboutCards: [DetailsCardView] = []
     /// The Members tab.
-    package private(set) lazy var members = DetailsMembersView { [weak self] command in self?.handle(command) }
+    package let members: DetailsMembersView
+    /// Hands the header's and the Members tab's commands to the sheet.
+    private let relay: DetailsSheetRelay
     /// The Settings tab's form, if the sheet has one.
     package let settings: NSViewController?
     /// What the sheet's controls ask the window to do.
@@ -39,10 +39,16 @@ package final class DetailsSheetController: NSViewController {
         content: DetailsSheetContent, tab: DetailsTab = .about, settings: NSViewController?, command: @escaping @MainActor (DetailsCommand) -> Void
     ) {
         self.content = content
-        selectedTab = content.tabs.contains(tab) ? tab : .about
+        let selected = content.tabs.contains(tab) ? tab : .about
+        selectedTab = selected
         self.settings = settings
         self.command = command
+        let relay = DetailsSheetRelay()
+        self.relay = relay
+        header = DetailsSheetHeaderView(mode: .tabs(content, selected: selected), command: relay.handle, chose: relay.choose)
+        members = DetailsMembersView(command: relay.handle)
         super.init(nibName: nil, bundle: nil)
+        relay.sheet = self
     }
 
     /// Controllers are built in code only.
@@ -211,6 +217,22 @@ package final class DetailsSheetController: NSViewController {
             y += height + (index < aboutCards.count - 1 ? DetailsMetrics.cardGap : 0)
         }
         aboutScroll.documentView?.frame = CGRect(x: 0, y: 0, width: aboutScroll.contentSize.width, height: max(y + DetailsMetrics.bodyFoot, aboutScroll.contentSize.height))
+    }
+}
+
+/// Hands commands from the sheet's parts to the sheet, which the parts are built before.
+final class DetailsSheetRelay {
+    /// The sheet.
+    weak var sheet: DetailsSheetController?
+
+    /// Hands `command` to the sheet.
+    func handle(_ command: DetailsCommand) {
+        sheet?.handle(command)
+    }
+
+    /// Chooses `tab` in the sheet.
+    func choose(_ tab: DetailsTab) {
+        sheet?.select(tab)
     }
 }
 

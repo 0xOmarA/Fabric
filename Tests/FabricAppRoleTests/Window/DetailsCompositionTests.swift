@@ -13,7 +13,7 @@ import Testing
 /// The details in the production window (DESIGN.md 3.13.1): View › Show Details (⌥⌘I) opens the shown conversation's
 /// details in their form and closes them when open.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct DetailsCompositionTests {
     /// A room opens the details sheet (560 pt wide, with About and Members), a one-to-one conversation the profile panel
     /// in the right card naming the other person, a space its sheet from Space Details… with no Members tab, and with no

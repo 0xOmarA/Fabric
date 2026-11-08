@@ -3,7 +3,7 @@ package import FabricPresentation
 package import FabricSync
 internal import FabricStore
 internal import FabricStrings
-internal import Observation
+internal import SwiftUI
 
 /// Feeds the Members tab from the room's live member list (DESIGN.md 3.13.5, DC 9.3): at most once per frame it reads
 /// the model's content and hands the tab its rows, the joined members (admins and moderators first, then the rest in
