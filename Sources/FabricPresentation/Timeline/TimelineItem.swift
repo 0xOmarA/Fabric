@@ -138,6 +138,37 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The media it sends, read from its content: the frame or chip its row reserves until the placed event replaces it,
     /// which the upload's bar runs along (DESIGN C42, 3.12.1); nil for a message without media.
     package var media: EchoMedia? = nil
+    /// Where it goes, read from its content's `m.relates_to`: the main timeline, a thread, or a reply to a message there,
+    /// so Send as File sends the file to the same place (DESIGN 3.12.3).
+    package var placement = MessagePlacement.main
+}
+
+/// Reading a placement back from an outgoing message's content.
+nonisolated extension MessagePlacement {
+    /// The placement an outgoing message's `content` was sent with, as `MessageRelation` wrote its `m.relates_to`: a
+    /// thread relation answering a message other than its fallback is a reply in the thread, a thread relation falling
+    /// back is a new thread message, `m.in_reply_to` alone is a reply in the main timeline, and anything else the main
+    /// timeline.
+    package static func of(outgoing content: JSONObject) -> MessagePlacement {
+        guard case .object(let relation)? = content["m.relates_to"] else {
+            return .main
+        }
+        let replyTarget: EventId? =
+            if case .object(let reply)? = relation["m.in_reply_to"], case .string(let target)? = reply["event_id"] { try? EventId(target) } else { nil }
+        if relation["rel_type"] == "m.thread" {
+            guard case .string(let rootText)? = relation["event_id"], let root = try? EventId(rootText) else {
+                return .main
+            }
+            guard relation["is_falling_back"] != true, let target = replyTarget else {
+                return .thread(root: root)
+            }
+            return .reply(to: target, .thread(root: root))
+        }
+        if relation["rel_type"] == nil, let target = replyTarget {
+            return .reply(to: target, .main)
+        }
+        return .main
+    }
 }
 
 /// Whether an echo on its way shows the pending look (DESIGN 3.12.1): its row stays as it is for its first 2 s, so an

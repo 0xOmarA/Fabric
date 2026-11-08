@@ -136,6 +136,26 @@ struct TranscriptSendingTests {
         #expect(custom == ["Try Again", "Delete Message", "Copy"])
     }
 
+    /// VoiceOver hears the failure line as one element, "Not delivered, <reason>", whose one child is the Options button;
+    /// the inline fix and the glyph are not elements of their own.
+    @Test func failureLineIsOneElementWithOptions() throws {
+        // Arrange
+        let view = Self.rowView(showing: try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet))
+
+        // Act
+        let children = view.accessibilityChildren() ?? []
+        let line = try #require(view.failureLineElement)
+        let lineChildren = line.accessibilityChildren() ?? []
+
+        // Assert
+        #expect(children.contains { ($0 as AnyObject) === line })
+        #expect(!children.contains { $0 is NSButton })
+        #expect(line.accessibilityLabel() == "Not delivered, Your server didn't respond, so this message wasn't sent.")
+        #expect(lineChildren.count == 1)
+        #expect((lineChildren.first as AnyObject?) === view.fixOptionsButton)
+        #expect(view.inlineFixButton?.isAccessibilityElement() == false)
+    }
+
     /// VoiceOver hears an echo's state at the end of its label: nothing in its first 2 s, "sending" after them, the
     /// waiting reason, the suspension's sentence, "not delivered" with the reason sentence, or "not sent" with it.
     @Test func echoLabelEndsWithItsState() throws {
@@ -249,6 +269,27 @@ struct TranscriptSendingTests {
         #expect(pastTheSeven.mentions == [three])
         #expect(atTheNewLine.unread == nil && atTheNewLine.mentions.isEmpty)
         #expect(backDown == .none)
+    }
+
+    /// The unread pill points up only while an unread message lies above the visible rows: with the New line just off
+    /// the top but every unread message on screen it stays hidden; with one unread message above, it counts them all.
+    @Test func unreadPillNeedsAnUnreadMessageAbove() throws {
+        // Arrange
+        let alice = try UserId("@alice:fabric.test")
+        var rows = [try Self.message("$0", from: alice), TimelineItem(id: .readMarker, content: .readMarker)]
+        for index in 1...5 {
+            rows.append(try Self.message("$\(index)", from: alice))
+        }
+
+        // Act
+        var onScreen = JumpPillTracker()
+        let allVisible = onScreen.update(rows: rows, visible: 2..<7)
+        var oneAbove = JumpPillTracker()
+        let firstAbove = oneAbove.update(rows: rows, visible: 3..<7)
+
+        // Assert
+        #expect(allVisible.unread == nil)
+        #expect(firstAbove.unread == 5)
     }
 
     /// The window's day reader reads its clock's day in its calendar, and when the system says the day changed

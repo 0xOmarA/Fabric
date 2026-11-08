@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
 package import Foundation
@@ -31,6 +32,9 @@ package struct InterfaceParts {
     package let time: TimeSource
     /// The continuous clock of the attention facts and pointer holds: `TimeSourceInstantClock(time)` in production.
     package let clock: any InstantClock
+    /// The wall clock echo stamps and the transcript's day are read from (DESIGN C40, C45): the Mac's clock
+    /// (`WallEchoClock`) in production; by default the wall time at build moved on by `clock`, so a manual clock drives it.
+    package let echoClock: any EchoClock
     /// The locale texts are formatted in.
     package let locale: Locale
     /// Opens the system browser sheet of OAuth and single sign-on.
@@ -56,8 +60,10 @@ package struct InterfaceParts {
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
-        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity()
+        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
+        echoClock: (any EchoClock)? = nil
     ) {
+        self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.frames = frames
         self.presentation = presentation
         self.exporter = exporter
@@ -93,7 +99,7 @@ package struct InterfaceParts {
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time), systemSettings: WorkspaceSettingsOpener(),
-            timeZone: .system, conversations: .standardDefaults())
+            timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)))
     }
 }
 

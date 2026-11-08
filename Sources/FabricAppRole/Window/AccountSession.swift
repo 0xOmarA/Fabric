@@ -661,7 +661,8 @@ package struct SessionServices {
     package let poster: any AccessibilityPosting
     /// The continuous clock of pointer holds.
     package let clock: any InstantClock
-    /// The clock the timelines stamp echoes with and wake their pending look on: the wall time moved on by `clock`.
+    /// The clock the timelines stamp echoes with and wake their pending look on: the window's (the Mac's wall clock in the
+    /// running app), or the wall time moved on by `clock` when none is given.
     package let echoClock: any EchoClock
     /// The locale texts are formatted in.
     package let locale: Locale
@@ -692,7 +693,7 @@ package struct SessionServices {
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
-        conversations: ConversationPreferences = .memory()
+        conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -700,7 +701,7 @@ package struct SessionServices {
         self.focus = focus
         self.poster = poster
         self.clock = clock
-        echoClock = InstantEchoClock(clock: clock)
+        self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.locale = locale
         self.freshness = freshness
         self.warm = warm

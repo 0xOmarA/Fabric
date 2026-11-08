@@ -90,7 +90,8 @@ package enum TimelineItemID: Sendable, Hashable {
     case dateSeparator(DayStamp, after: AnchorID)
 }
 
-/// A calendar day in the user's time zone, as presentation computes it for a date separator.
+/// A calendar day in the user's time zone, as presentation computes it for a date separator: its Gregorian year, month
+/// and day, whatever calendar the user reads dates in.
 package struct DayStamp: Sendable, Hashable {
     /// The year.
     package let year: Int

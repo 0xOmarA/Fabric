@@ -205,7 +205,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
+                today: ClockTranscriptDay(clock: parts.echoClock)))
         pane = RoomPaneController(timeline: timeline)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
@@ -303,6 +303,9 @@ package final class MainWindowController: NSWindowController {
         pane.sendFiles = { [weak self] files, placement in
             self?.sendFiles(files, placement: placement)
         }
+        pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
+            self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
+        }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
         }
@@ -347,7 +350,8 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations,
+            echoClock: parts.echoClock)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the

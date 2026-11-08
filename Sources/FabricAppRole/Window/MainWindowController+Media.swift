@@ -95,6 +95,32 @@ extension MainWindowController {
         }
     }
 
+    /// Send as File (DESIGN 3.12.3): sends `file` to the room of `timeline`, placed as the unsent message `transaction`
+    /// was (its thread, or the message it answers), and drops that message only once the file's send is recorded; a
+    /// file that could not be staged or recorded tells the user why and leaves the message, with its Try Again and
+    /// Delete Message, where it was.
+    func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let sends = session.mediaSends
+        let actions = session.actions
+        tasks.spawn { [weak self] in
+            let outcome = await sends.send(file, in: timeline.room, placement: placement, caption: .none)
+            switch outcome {
+            case .sent:
+                self?.statistics.filesSent += 1
+                do {
+                    try await actions.discardOutgoing(transaction, in: timeline.room)
+                } catch {
+                    Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
+                }
+            case .notPrepared(let failure): self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
+            case .notRecorded: self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+            }
+        }
+    }
+
     /// Tells the user why a file did not open.
     private func mediaOpenFailed(_ failure: MediaOpenFailure) {
         statistics.mediaOpenFailures += 1
