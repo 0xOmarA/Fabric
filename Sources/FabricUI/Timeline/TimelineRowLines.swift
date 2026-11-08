@@ -70,7 +70,7 @@ nonisolated package enum TimelineRowLines {
     package static func drawing(for item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext, reveal: RowReveal) -> RowDrawing {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .media, .notice:
+        case .message, .media, .file, .notice:
             guard let header = TimelineRowHeader.header(of: item.content) else {
                 return RowDrawing()
             }
@@ -201,6 +201,10 @@ nonisolated package enum TimelineRowLines {
         case .location, .poll:
             drawing.lines.append(
                 RowLine(text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
+        case .media(let media) where media.kind == .file || media.kind == .audio:
+            fileCard(of: media, top: top + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
+        case .media(let media) where media.kind == .sticker:
+            break
         case .media(let media):
             let name = media.media.filename ?? media.body.revealForDisplay()
             let font = RowLineStyle.fileName.font
@@ -217,9 +221,28 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
+    /// A file or audio clip's card (DESIGN C42, `rich-content/050`): a 360 x 60 pt card with a hairline edge, a 40 pt
+    /// tile holding the kind's symbol, the file's name in bold and its kind under it.
+    private static func fileCard(of media: MediaItem, top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+        let leading = TimelineRowMetrics.textLeading
+        let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
+        drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
+        let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
+        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .accent, edge: nil)))
+        let symbol: SymbolName = media.kind == .audio ? .playFill : .docFill
+        drawing.marks.append(RowMark(frame: tile, shape: .symbol(symbol, size: 17, weight: .regular, colour: .onPrimary)))
+        let name = media.media.filename ?? media.body.revealForDisplay()
+        let textX = tile.maxX + 12
+        let textWidth = max(card.maxX - 12 - textX, 0)
+        drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: card.minY + 11, width: textWidth, height: 19), style: .fileTitle))
+        let fileExtension = (name as NSString).pathExtension.uppercased()
+        let detail = media.kind == .audio ? L10n.previewAudio() : (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
+        drawing.lines.append(RowLine(text: detail, frame: NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17), style: .fileName))
+    }
+
     /// The frame of a media row's box: under the file name line, in the text column.
     package static func mediaFrame(of item: TimelineItem, box: CGSize) -> NSRect {
-        let top = TimelineRowMetrics.contentTop(of: item) + TimelineRowMetrics.fileNameAbove + TimelineRowMetrics.fileNameHeight + TimelineRowMetrics.mediaAbove
+        let top = TimelineRowMetrics.contentTop(of: item) + TimelineRowMetrics.fileNameLine(of: item) + TimelineRowMetrics.mediaAbove
         return NSRect(x: TimelineRowMetrics.textLeading, y: top, width: box.width, height: box.height)
     }
 

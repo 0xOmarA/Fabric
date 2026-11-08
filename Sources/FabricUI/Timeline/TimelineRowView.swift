@@ -186,7 +186,7 @@ package final class TimelineRowView: NSTableRowView {
         let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         messageText.frame = NSRect(x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item), width: textWidth, height: textHeight)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: CGSize(width: CGFloat(box.width), height: CGFloat(box.height)))
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box))
         }
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
@@ -214,7 +214,7 @@ package final class TimelineRowView: NSTableRowView {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .echo, .media, .notice: return true
+        case .message, .echo, .media, .file, .notice: return true
         case .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }

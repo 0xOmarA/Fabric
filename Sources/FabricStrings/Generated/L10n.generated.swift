@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "91dedd765bc0355490763b9e8f8e3f791f5739dd251be49546f877d60bf7d3c2"
+    package static let baseDigest = "61ce5021fa3ec807ed2cc67416a7e320eb1d8c318effce4902afa3efae6b7dc9"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1021,6 +1021,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
     case timelineIntroNotEncrypted
+
+    /// A file card's kind line when the file's name has no extension (DESIGN C42).
+    case timelineFileKind
 
     /// Typing line under the composer when one other person is typing (DESIGN C59).
     case typingOne
@@ -2817,6 +2820,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineIntroNotEncrypted:
             L10nTemplate(segments: [
                 .literal("Messages here are not encrypted."),
+            ])
+        case .timelineFileKind:
+            L10nTemplate(segments: [
+                .literal("File"),
             ])
         case .typingOne:
             L10nTemplate(segments: [
@@ -6154,6 +6161,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineIntroNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineIntroNotEncrypted, arguments: [])
+    }
+
+    /// A file card's kind line when the file's name has no extension (DESIGN C42).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileKind(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileKind, arguments: [])
     }
 
     /// Typing line under the composer when one other person is typing (DESIGN C59).

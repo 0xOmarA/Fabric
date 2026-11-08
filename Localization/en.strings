@@ -1076,6 +1076,9 @@
 /* The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroNotEncrypted" = "Messages here are not encrypted.";
 
+/* A file card's kind line when the file's name has no extension (DESIGN C42). */
+"timelineFileKind" = "File";
+
 /* Typing line under the composer when one other person is typing (DESIGN C59). */
 /* @args person:user */
 "typingOne" = "%1$@ is typing…";

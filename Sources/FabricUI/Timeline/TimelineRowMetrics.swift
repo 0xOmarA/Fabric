@@ -27,11 +27,11 @@ nonisolated package enum TimelineRowMetrics {
     /// The widest text column (`readableMeasure`, DESIGN 2.5).
     package static let readableMeasure: CGFloat = 820
     /// Space above the first row of a run.
-    package static let runTop: CGFloat = 8
+    package static let runTop: CGFloat = 6
     /// Space below the last block of a row.
-    package static let runBottom: CGFloat = 8
+    package static let runBottom: CGFloat = 5
     /// Space above a continuation row.
-    package static let continuationTop: CGFloat = 4
+    package static let continuationTop: CGFloat = 2
     /// The name row: the sender's name and the time.
     package static let headerHeight: CGFloat = 20
     /// The name row to the body.
@@ -57,13 +57,13 @@ nonisolated package enum TimelineRowMetrics {
     /// The status line.
     package static let statusHeight: CGFloat = 16
     /// A system row: state changes, removals, calls, collapsed runs.
-    package static let compactHeight: CGFloat = 28
+    package static let compactHeight: CGFloat = 26
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
     /// A day divider: the band whose centre carries the hairline and the pill.
-    package static let daySeparatorHeight: CGFloat = 40
+    package static let daySeparatorHeight: CGFloat = 32
     /// The day divider's pill.
-    package static let datePillHeight: CGFloat = 26
+    package static let datePillHeight: CGFloat = 24
     /// The New line.
     package static let readMarkerHeight: CGFloat = 20
     /// The conversation intro at the top of history.
@@ -84,6 +84,7 @@ nonisolated package enum TimelineRowMetrics {
         switch item.content {
         case .message: .message
         case .outgoing: .echo
+        case .media(let media) where media.kind == .file || media.kind == .audio: .file
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
         case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported: .notice
         case .gap: .gap
@@ -92,6 +93,28 @@ nonisolated package enum TimelineRowMetrics {
         case .boundary(.roomStart): .intro
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .boundary(.visibilityLimit): .compact
         }
+    }
+
+    /// A file or audio card (DESIGN C42, `fileCard`): 360 x 60 pt.
+    package static let fileCardWidth: CGFloat = 360
+    /// The file card's height.
+    package static let fileCardHeight: CGFloat = 60
+
+    /// The height of the file name line over media with the space above it; a sticker has none (DESIGN C42).
+    package static func fileNameLine(of item: TimelineItem) -> CGFloat {
+        if case .media(let media) = item.content, media.kind == .sticker {
+            return 0
+        }
+        return fileNameAbove + fileNameHeight
+    }
+
+    /// The largest box media take in a row (DESIGN C42): images and video fit inside 360 x 360 pt.
+    package static let mediaBox: CGFloat = 360
+
+    /// The size `box` takes in a row: scaled down to fit inside the 360 pt square, keeping its aspect; never scaled up.
+    package static func fitted(_ box: DisplayBox) -> CGSize {
+        let scale = min(1, mediaBox / CGFloat(max(box.width, box.height, 1)))
+        return CGSize(width: (CGFloat(box.width) * scale).rounded(), height: (CGFloat(box.height) * scale).rounded())
     }
 
     /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation.
@@ -110,7 +133,9 @@ nonisolated package enum TimelineRowMetrics {
         case .notice:
             return eventHeight(of: item, body: noticeHeight)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameAbove + fileNameHeight + mediaAbove + CGFloat(box.height))
+            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height)
+        case .file:
+            return eventHeight(of: item, body: mediaAbove + fileCardHeight)
         case .compact: return compactHeight
         case .intro: return introHeight
         case .gap: return gapHeight
@@ -162,8 +187,10 @@ nonisolated package enum TimelineRowKind: Hashable {
     case message
     /// The user's own message on its way.
     case echo
-    /// An image, video, audio clip, file or sticker with the box it reserves.
+    /// An image, video or sticker with the box it reserves.
     case media(DisplayBox)
+    /// A file or an audio clip, drawn as a card.
+    case file
     /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
     case notice
     /// A system row.
@@ -183,6 +210,7 @@ nonisolated package enum TimelineRowKind: Hashable {
         case .message: NSUserInterfaceItemIdentifier("timeline.message")
         case .echo: NSUserInterfaceItemIdentifier("timeline.echo")
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
+        case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
         case .intro: NSUserInterfaceItemIdentifier("timeline.intro")
