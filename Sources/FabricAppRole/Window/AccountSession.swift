@@ -91,6 +91,8 @@ package final class AccountSession {
     }
     /// Called when the shown room changed, so the window's chip, title, toolbar and menus follow it.
     package var shownChanged: () -> Void = {}
+    /// Called after the list's filter changed (a rail tab, a space tile, a View menu item).
+    package var filterChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -157,6 +159,9 @@ package final class AccountSession {
         health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
+        }
+        rail.choose = { [weak self] filter in
+            self?.chooseFilter(filter)
         }
         list.show(listModel)
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
@@ -300,8 +305,7 @@ package final class AccountSession {
         guard rail.displayed.indices.contains(index) else {
             return false
         }
-        rail.mark(rail.displayed[index].id)
-        listModel.setFilter(.space(rail.displayed[index].id))
+        chooseFilter(.space(rail.displayed[index].id))
         return true
     }
 
@@ -309,6 +313,18 @@ package final class AccountSession {
     /// 3.20.2).
     package var migrationProgress: MigrationProgress {
         migration?.progress ?? .none
+    }
+
+    /// Shows `filter` in the list, rings the chosen space in the rail (or none), and tells the window, whose rail
+    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected).
+    package func chooseFilter(_ filter: RoomListFilter) {
+        listModel.setFilter(filter)
+        if case .space(let space) = filter {
+            rail.mark(space)
+        } else {
+            rail.mark(nil)
+        }
+        filterChanged()
     }
 
     /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current
