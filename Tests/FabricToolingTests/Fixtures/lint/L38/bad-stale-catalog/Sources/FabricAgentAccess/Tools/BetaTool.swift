@@ -1,0 +1,2 @@
+enum BetaTool: CommandTool {
+}

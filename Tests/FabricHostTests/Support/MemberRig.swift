@@ -28,17 +28,19 @@ struct MemberRig {
         root = try TestScratch.newFolder(named: name)
     }
 
-    /// Starts a member in `role` as `identity`, on a manual clock with relayed signals and a fixed boot session. Its
+    /// Starts a member in `role` as `identity`, on a manual clock with relayed signals and a fixed boot session, with
+    /// `options` added to its command line and its agent-access server listening as `accessListening` says. Its
     /// coordinator sends through what `handOff` makes of its wire to the homeserver (the wire itself unless a test of the
     /// rest rule puts a gate between them, `HandOffGate`), and a breach of the rule is reported as `reporting` says.
     func start(
-        _ role: HostRole, as identity: ProcessIdentity, reporting: RestBreachReporting = .issue,
-        handOff: @escaping @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+        _ role: HostRole, as identity: ProcessIdentity, options extra: [String] = [], accessListening: HostAccessListening = .loopback,
+        reporting: RestBreachReporting = .issue, handOff: @escaping @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
     ) async throws(HostStartFailure) -> StartedMember {
-        let arguments = [
-            "--root", root.path(percentEncoded: false), "--homeserver", Self.homeserver, "--host-role", role.name, "--clock", "manual",
-            "--signals", "relay", "--boot-session", "0123456789abcdef0123456789abcdef",
-        ]
+        let arguments =
+            [
+                "--root", root.path(percentEncoded: false), "--homeserver", Self.homeserver, "--host-role", role.name, "--clock", "manual",
+                "--signals", "relay", "--boot-session", "0123456789abcdef0123456789abcdef",
+            ] + extra
         let options: HostOptions
         do {
             options = try HostOptions.parse(arguments)
@@ -50,7 +52,7 @@ struct MemberRig {
         let platform = HostPlatform(
             process: identity,
             signals: HostSignals(root: options.paths, process: identity, yieldRequests: options.yieldRequests, channel: options.signals.channel(output: output)),
-            probe: NoHolderProbe(), lifeline: .inProcess)
+            probe: NoHolderProbe(), lifeline: .inProcess, accessListening: accessListening)
         let transport = MemoryTransport(servers: ["hs.fabric.test": server])
         let member = try await HostMember.start(options, platform: platform, output: output, wire: { _ in handOff(transport) })
         guard case .manual(let time, _) = member.environment.time else {

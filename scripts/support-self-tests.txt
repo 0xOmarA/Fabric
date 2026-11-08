@@ -1,6 +1,6 @@
 # The self-tests of each test-support module (scripts/affected.py --admit, `scripts/test.sh admit`; docs/TESTING.md
-# section 5). A change to a test-support module adds one 20-repetition run of these tests to its admission, never a run
-# of the module's importers.
+# section 5). A change to a test-support module adds one run of these tests to its admission's parallel pass, never a
+# run of the module's importers.
 #
 # MODULE -> PATH... # why
 #
