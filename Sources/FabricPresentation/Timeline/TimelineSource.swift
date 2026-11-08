@@ -26,6 +26,9 @@ nonisolated package struct TimelinePage: Sendable {
     package let focused: EventId?
     /// The account's own name in the room, read with the rows, which its echoes' name rows show (DESIGN C40).
     package var ownName: MemberNameLookup = .notNamed
+    /// Whether the room is a direct conversation, read from its summary in the same snapshot: a direct one's setup
+    /// shows nothing of its own, as Slack's DMs open on the intro alone (`TimelineBuilder`).
+    package var directness: Directness = .notDirect
 
     /// A thread page's root, read as a main-timeline row reads it (its reactions, reply count and repliers, edit,
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
@@ -264,9 +267,14 @@ nonisolated struct TimelineSnapshot {
             case .after(let key, _) where Self.isMain(windowRows, main: main): .after(key)
             case .after, .beforeEverything: .none
             }
+        let directness: Directness =
+            switch try RoomSummaryRead.summary(of: parameters.room, in: snapshot) {
+            case .summarised(let summary): summary.directness
+            case .notSummarised: .notDirect
+            }
         return TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
-            focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot))
+            focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
     }
 
     /// A thread page: the newest rows of the thread's order.

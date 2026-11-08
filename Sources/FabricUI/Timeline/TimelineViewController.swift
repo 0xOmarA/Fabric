@@ -332,8 +332,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         if target.map(\.id) == displayed.map(\.id), target == displayed {
+            // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
+            let introChanged = context.intro != rowContext.intro
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled {
+            if heightsWidth != .width(width) || isRestyled || introChanged {
                 refreshHeights(width: width, model: model)
             }
             return
@@ -441,10 +443,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// The height of `item`'s row at `width`.
-    func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey) -> CGFloat {
+    /// The height of `item`'s row at `width`; the intro's follows `intro` (the shown context's unless given).
+    func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
-        return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
+        return TimelineRowMetrics.height(
+            of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale)
     }
 
     /// The configuration of the row at `index`.

@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTextLayout
@@ -108,8 +109,8 @@ struct SlackTranscriptTests {
         #expect(abs(sentence.frame.minY + RowLineStyle.tombstone.font.ascender - 20.8) < 0.2)
     }
 
-    /// The root of the thread open beside the conversation takes Slack's highlight across the row with no bar, over any
-    /// mention tint; hovered, `rowHover` lies over it; once the thread closes the row draws no tint.
+    /// The root of the thread open beside the conversation takes Slack's highlight across the row with no bar, a root that
+    /// mentions the account's user included; hovered, `rowHover` lies over it; once the thread closes the row draws no tint.
     @Test func openThreadRootTakesSlacksHighlight() throws {
         // Arrange
         let mentioned = try TranscriptRowTests.message(
@@ -129,6 +130,113 @@ struct SlackTranscriptTests {
         #expect(open == [.threadRootTint])
         #expect(hovered == [.threadRootTint, .rowHover])
         #expect(closed.isEmpty)
+    }
+
+    /// A folded run is Slack's quiet row in words (`messages/013`, `034`): who did what, one sentence per kind in the order
+    /// the kinds first happen, naming one person, two, or the first and how many others; a joiner's invitation and the
+    /// profile set on joining are part of the join. The row draws the first kind's glyph in the avatar column, the
+    /// sentence in 13 pt at the text column and the run's first time 6 pt after it, on one baseline.
+    @Test func foldedRunNamesWhoDidWhatWithItsTime() throws {
+        // Arrange
+        func change(_ user: String, _ name: String, _ kind: MembershipChangeKind) throws -> MembershipChange {
+            MembershipChange(subject: try UserId("@\(user):fabric.test"), subjectName: UserText(name), kind: kind, reason: nil)
+        }
+        let profile = MembershipChangeKind.profileChanged(ProfileChange(name: .set(UserText("Ava C"), previous: nil), avatar: .unchanged))
+        let one = CollapsedRun(changes: [try change("ava", "Ava", .invited), try change("ava", "Ava", .joined), try change("ava", "Ava", profile)], hiddenEvents: 0, time: "4:42 PM")
+        let two = CollapsedRun(changes: [try change("ava", "Ava", .joined), try change("ben", "Ben", .joined)], hiddenEvents: 1, time: "4:42 PM")
+        let many = CollapsedRun(
+            changes: [try change("ava", "Ava", .joined), try change("ben", "Ben", .joined), try change("cy", "Cy", .left), try change("di", "Di", .joined),
+                try change("ed", "Ed", .invited), try change("fa", "Fa", .invited), try change("gil", "Gil", profile)],
+            hiddenEvents: 0, time: "4:42 PM")
+        let leaves = CollapsedRun(changes: [try change("cy", "Cy", .left), try change("di", "Di", .declinedInvite)], hiddenEvents: 0, time: "4:42 PM")
+        let row = TimelineItem(id: .readMarker, content: .collapsedRun(many))
+
+        // Act
+        let words = [one, two, many, leaves].map { TranscriptRowTests.withoutIsolates(RunSentence.text(of: $0)) }
+        let drawing = TimelineRowLines.drawing(for: row, width: Self.width, height: TimelineRowMetrics.compactHeight, context: TranscriptRowTests.context(), reveal: .resting)
+        let glyphs = [many, leaves].map { run in
+            TimelineRowLines.drawing(
+                for: TimelineItem(id: .readMarker, content: .collapsedRun(run)), width: Self.width, height: TimelineRowMetrics.compactHeight,
+                context: TranscriptRowTests.context(), reveal: .resting
+            ).marks.compactMap { mark -> SymbolName? in if case .symbol(let name, _, _, _) = mark.shape { name } else { nil } }
+        }
+
+        // Assert
+        #expect(words[0] == "Ava joined.")
+        #expect(words[1] == "Ava and Ben joined.")
+        #expect(words[2] == "Ava and 2 others joined. Cy left. Ed and Fa were invited. Gil changed their profile.")
+        #expect(words[3] == "Cy left. Di declined the invitation.")
+        #expect(glyphs == [[.personBadgePlus], [.personBadgeMinus]])
+        let sentence = try #require(drawing.lines.first { $0.style == .summary })
+        let time = try #require(drawing.lines.first { $0.style == .secondary })
+        #expect(TranscriptRowTests.withoutIsolates(sentence.text) == words[2])
+        #expect(sentence.frame.minX == 64 && time.text == "4:42 PM" && abs(time.frame.minX - sentence.frame.maxX - 6) < 0.5)
+        #expect(abs((sentence.frame.minY + sentence.style.font.ascender) - (time.frame.minY + time.style.font.ascender)) < 0.5)
+    }
+
+    /// A direct conversation's intro is Slack's (`owner/02`): beside the 100 pt avatar, 12 pt after it, the person's name
+    /// in 18 pt Bold over their user ID, the block centred on the avatar (the name alone centred while the person is
+    /// unknown); the sentence's 22 pt line 14 pt under the avatar, wrapping under itself in a narrow column; then the
+    /// encryption line and, 17 pt under it, the 36 pt View Profile button, whose press opens the person's profile as a
+    /// pill of them does. The row's height holds every part and 40 pt under the button.
+    @Test func directIntroIsSlacksWithItsViewProfileButton() throws {
+        // Arrange
+        let person = try UserId("@colleague:fabric.test")
+        let room = try RoomId("!dm:fabric.test")
+        let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
+        func state(_ person: UserId?, _ encryption: IntroEncryption = .encrypted) -> TranscriptIntroState {
+            .known(TranscriptIntro(room: room, title: .plain(UserText("The colleague")), direct: true, encryption: encryption, person: person))
+        }
+        func context(_ intro: TranscriptIntroState) -> TimelineRowContext {
+            TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: TranscriptRowTests.locale, intro: intro)
+        }
+        func drawing(_ intro: TranscriptIntroState, width: CGFloat = Self.width) -> RowDrawing {
+            TimelineRowLines.drawing(for: item, width: width, height: 300, context: context(intro), reveal: .resting)
+        }
+        let handler = RecordingRowHandler()
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 277))
+
+        // Act
+        let known = drawing(state(person))
+        let unknown = drawing(state(nil, .unknown))
+        let narrow = drawing(state(person), width: 360)
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
+        let heights = [state(person), state(nil, .unknown)].map { TimelineRowLines.introHeight(of: $0, textWidth: textWidth, locale: TranscriptRowTests.locale) }
+        let narrowHeight = TimelineRowLines.introHeight(of: state(person), textWidth: TimelineRowMetrics.textWidth(inTableOf: 360), locale: TranscriptRowTests.locale)
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context(state(person)), handler: handler))
+        row.layoutSubtreeIfNeeded()
+        let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == L10n.timelineIntroViewProfile() })
+        button.performClick(nil)
+
+        // Assert
+        let title = try #require(known.lines.first { $0.style == .introPersonTitle })
+        let subtitle = try #require(known.lines.first { $0.style == .notice })
+        let titleFont = RowLineStyle.introPersonTitle.font
+        let bodyFont = RowLineStyle.notice.font
+        #expect(titleFont.pointSize == 18 && title.text == "The colleague" && title.frame.minX == 132)
+        #expect(subtitle.text == person.rawValue && subtitle.frame.minX == 132)
+        let titleBaseline = title.frame.minY + titleFont.ascender
+        let subtitleBaseline = subtitle.frame.minY + bodyFont.ascender
+        #expect(abs(subtitleBaseline - titleBaseline - 23.5) < 0.01)
+        #expect(abs((titleBaseline - titleFont.ascender + subtitleBaseline - bodyFont.descender) / 2 - 74) < 0.01)
+        let lone = try #require(unknown.lines.first { $0.style == .introPersonTitle })
+        #expect(abs(lone.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
+        #expect(!unknown.lines.contains { $0.style == .notice || $0.style == .introButton } && unknown.profileButton == nil)
+        let sentence = known.lines.filter { $0.style == .introSentence || $0.style == .mention }
+        #expect(abs(sentence[0].frame.minY + bodyFont.ascender - (138 + (22 - bodyFont.ascender + bodyFont.descender) / 2 + bodyFont.ascender)) < 0.01)
+        let profile = try #require(known.profileButton)
+        #expect(profile.person == person && profile.frame.height == 36 && profile.frame.minX == 20)
+        #expect(abs(profile.frame.minY - (138 + 22 + 6 + 18 + 17)) < 0.01)
+        let label = try #require(known.lines.first { $0.style == .introButton })
+        #expect(label.text == L10n.timelineIntroViewProfile() && abs(label.frame.minX - profile.frame.minX - 13) < 0.01)
+        #expect(known.marks.contains { $0.frame == profile.frame && $0.shape == .rounded(radius: 8, fill: nil, edge: .controlEdge) })
+        #expect(abs(heights[0] - (profile.frame.maxY + 40)) < 0.01 && heights[1] == 138 + 22 + 40)
+        let narrowLines = narrow.lines.filter { $0.style == .introSentence }
+        let narrowWidth = TimelineRowMetrics.textWidth(inTableOf: 360) + 44
+        #expect(Set(narrowLines.map(\.frame.minY)).count >= 3)
+        #expect(narrowLines.allSatisfy { ($0.text as NSString).size(withAttributes: [.font: bodyFont]).width <= 20 + narrowWidth - $0.frame.minX + 0.5 })
+        #expect(abs(narrowHeight - (heights[0] + CGFloat(Set(narrowLines.map(\.frame.minY)).count - 1) * 22)) < 0.01)
+        #expect(handler.opened == [.mention(.user(person))])
     }
 
     /// The Add Reaction pill shows after a message's reactions at rest, as Slack's does, not only on hover; under no
@@ -215,7 +323,7 @@ struct SlackTranscriptTests {
                     change: .membership(MembershipChange(subject: TranscriptRowTests.alice, subjectName: UserText("Alice"), kind: .joined, reason: nil)))))
         let topic = TimelineItem(
             id: .item(.event(try EventId("$topic"))), content: .stateChange(StateChangeItem(header: try Self.header("$topic"), change: .topic(UserText("Launch week")))))
-        let run = TimelineItem(id: .readMarker, content: .collapsedRun(CollapsedRun(changes: [], hiddenEvents: 2)))
+        let run = TimelineItem(id: .readMarker, content: .collapsedRun(CollapsedRun(changes: [], hiddenEvents: 2, time: "9:00 AM")))
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
         let width = try LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: Self.width)))
         let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 52))
@@ -293,6 +401,24 @@ private final class QuietRowHandler: TimelineRowHandling {
 
     /// Opens nothing.
     func open(_ target: RegionTarget) {}
+
+    /// Ignores focus.
+    func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+}
+
+/// A row handler that records what the row opens.
+@MainActor
+private final class RecordingRowHandler: TimelineRowHandling {
+    /// The targets opened, in order.
+    private(set) var opened: [RegionTarget] = []
+
+    /// Does nothing.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
+
+    /// Records `target`.
+    func open(_ target: RegionTarget) {
+        opened.append(target)
+    }
 
     /// Ignores focus.
     func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}

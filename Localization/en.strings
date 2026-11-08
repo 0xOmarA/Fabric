@@ -1283,9 +1283,49 @@
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
 
-/* Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers. */
-/* @args count:int */
-"timelineCollapsedChanges" = "%1$d room changes";
+/* A folded run of membership changes (Slack's quiet row, "Ava Chen and 2 others joined."): two people who did the same thing. */
+/* @args first:user, second:user */
+"timelineRunNamesTwo" = "%1$@ and %2$@";
+
+/* A folded run of membership changes: the first of three or more people who did the same thing and how many others did it. */
+/* @args first:user, others:int */
+"timelineRunNamesMany" = "%1$@ and %2$d others";
+
+/* A folded run of membership changes: the people (one name, or the names joined as above) who joined. */
+/* @args names:text */
+"timelineRunJoined" = "%1$@ joined.";
+
+/* A folded run of membership changes: the people who left. */
+/* @args names:text */
+"timelineRunLeft" = "%1$@ left.";
+
+/* A folded run of membership changes: the one person who was invited. */
+/* @args names:text */
+"timelineRunInvitedOne" = "%1$@ was invited.";
+
+/* A folded run of membership changes: the two or more people who were invited. */
+/* @args names:text */
+"timelineRunInvitedMany" = "%1$@ were invited.";
+
+/* A folded run of membership changes: the people who declined their invitations. */
+/* @args names:text */
+"timelineRunDeclined" = "%1$@ declined the invitation.";
+
+/* A folded run of membership changes: the one person whose invitation was withdrawn. */
+/* @args names:text */
+"timelineRunWithdrawnOne" = "The invitation for %1$@ was withdrawn.";
+
+/* A folded run of membership changes: the two or more people whose invitations were withdrawn. */
+/* @args names:text */
+"timelineRunWithdrawnMany" = "The invitations for %1$@ were withdrawn.";
+
+/* A folded run of membership changes: the people who changed their name or picture. */
+/* @args names:text */
+"timelineRunProfile" = "%1$@ changed their profile.";
+
+/* A folded run of membership changes: the people whose membership changed in a way Fabric does not name. */
+/* @args names:text */
+"timelineRunOther" = "%1$@ changed their membership.";
 
 /* Timeline row of a message that was deleted. */
 "timelineRedacted" = "Message deleted";
@@ -1496,9 +1536,12 @@
 /* @args room:user */
 "timelineIntroRoom" = "This is the very beginning of %1$@.";
 
-/* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name. */
+/* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention. */
 /* @args person:user */
-"timelineIntroDirect" = "This conversation is just between %1$@ and you.";
+"timelineIntroDirect" = "This conversation is just between %1$@ and you. Check out their profile to learn more about them.";
+
+/* The button under a one-to-one conversation's intro that opens the other person's profile, as Slack's DM intro offers. */
+"timelineIntroViewProfile" = "View Profile";
 
 /* The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroEncrypted" = "Messages here are end-to-end encrypted.";

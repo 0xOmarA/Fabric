@@ -12,7 +12,7 @@ import Testing
 @testable import FabricPresentation
 
 /// The transcript's rows as Slack draws them (DESIGN C40, C41, C45, C48): the avatar and name row of a run's first
-/// row, a continuation's gutter time, the mention tint, the day divider's words and the status line's readers.
+/// row, a continuation's gutter time, mentions of you, the day divider's words and the status line's readers.
 @MainActor
 struct TranscriptRowTests {
     /// The account.
@@ -59,28 +59,39 @@ struct TranscriptRowTests {
         #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(516))
     }
 
-    /// A message the push rules highlighted takes Slack's pale yellow tint across the row and no bar, which Slack never
-    /// draws; a pill of the account's user without the highlight draws no tint, and the account's own messages never take
-    /// it. Hovered or selected, the highlighted row draws `rowHover` over its tint (the tint is opaque in light mode and
-    /// would hide the row view's own hover fill).
-    @Test func highlightedMessageTakesTheMentionTint() throws {
+    /// A message that mentions the account's user takes no row tint, as Slack lets the yellow pill carry the mention on a
+    /// plain row (`messages/023`, `024`): a highlighted message with a pill of the user, or with `@room`, draws neither a
+    /// tint nor the badge; a highlighted message that shows no such pill (`m.mentions` only) draws the highlight badge, "@"
+    /// on the yellow pill fill 6 pt after the time and before the shield, and starts a run; a pill without the highlight
+    /// and the account's own messages draw nothing. The open thread root alone keeps its yellow tint.
+    @Test func mentionsOfYouTakeNoTintAndTheBadgeOnlyWithoutAPill() throws {
         // Arrange
-        let highlighted = try Self.message("$1", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .highlighted))
-        let pillOnly = try Self.message("$2", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .notHighlighted))
-        let own = try Self.message("$3", from: Self.me, at: 0, mentions: MentionsOfYou(pills: .none, highlight: .highlighted))
+        let pill = try Self.message("$1", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .highlighted))
+        let room = try Self.message("$2", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .none, highlight: .highlighted, roomPill: .present))
+        let pillOnly = try Self.message("$3", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .notHighlighted))
+        let own = try Self.message("$4", from: Self.me, at: 0, mentions: MentionsOfYou(pills: .none, highlight: .highlighted))
+        let bare = try Self.message("$5", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .none, highlight: .highlighted))
+        let earlier = try Self.message("$6", from: Self.alice, at: -30)
 
         // Act
-        let tints = [highlighted, pillOnly, own].map { row in
-            TimelineRowLines.drawing(for: row, width: 900, height: 60, context: Self.context(), reveal: .resting).marks.compactMap(Self.fill)
+        let drawings = [pill, room, pillOnly, own, bare].map { row in
+            TimelineRowLines.drawing(for: row, width: 900, height: 60, context: Self.context(), reveal: .resting)
         }
-
-        let hovered = TimelineRowLines.drawing(for: highlighted, width: 900, height: 60, context: Self.context(), reveal: .revealed).marks.compactMap(Self.fill)
+        let root = TimelineRowLines.drawing(for: pill, width: 900, height: 60, context: Self.context(), reveal: .resting, thread: .openBeside)
+        let runs = TranscriptRuns.placed([earlier, bare]).map(\.placement.run)
 
         // Assert
-        #expect(tints[0] == [.mentionRowTint])
-        #expect(tints[1].isEmpty)
-        #expect(tints[2].isEmpty)
-        #expect(hovered == [.mentionRowTint, .rowHover])
+        #expect(drawings[0...3].allSatisfy { $0.marks.compactMap(Self.fill).isEmpty })
+        #expect(drawings[0...3].allSatisfy { !$0.lines.contains { $0.style == .highlightBadge } })
+        let badge = try #require(drawings[4].lines.first { $0.style == .highlightBadge })
+        let time = try #require(drawings[4].lines.first { $0.style == .secondary })
+        let fill = try #require(drawings[4].marks.first { Self.fill($0) == .mentionSelfFill })
+        #expect(badge.text == "@")
+        #expect(abs(fill.frame.minX - (time.frame.minX + (time.text as NSString).size(withAttributes: [.font: time.style.font]).width + 6)) < 1)
+        #expect(fill.frame.minX < badge.frame.minX && fill.frame.maxX > badge.frame.maxX - 1)
+        #expect(drawings[4].marks.compactMap(Self.fill) == [.mentionSelfFill])
+        #expect(root.marks.compactMap(Self.fill) == [.threadRootTint])
+        #expect(runs == [.first, .first])
     }
 
     /// The day divider says "Today" and "Yesterday" from the current day, the weekday, month and day within its year,
@@ -282,7 +293,7 @@ struct TranscriptRowTests {
         #expect(!unknown.lines.contains { statements.contains($0.text) })
         #expect(symbols == [[.checkmarkShield], [.shieldSlash], []])
         #expect(encrypted.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Design Review")) })
-        let sentence = plain.lines.filter { $0.style == .notice || $0.style == .mention }
+        let sentence = plain.lines.filter { $0.style == .introSentence || $0.style == .mention }
         let name = try #require(sentence.first { $0.style == .mention })
         let pill = try #require(plain.marks.first { if case .rounded(_, .mentionOtherFill?, _) = $0.shape { true } else { false } })
         #expect(sentence.map(\.text).joined() == L10n.timelineIntroDirect(person: UserText("@Design Review")))

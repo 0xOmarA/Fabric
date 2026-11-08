@@ -23,7 +23,7 @@ extension TimelineViewController {
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextHeights[item.id] = height(of: item, width: width, key: model.key)
+            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro)
         }
         let contextChanged = context != rowContext
         let dayChanged = context.today != rowContext.today
@@ -149,7 +149,8 @@ extension TimelineViewController {
                 continue
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
-            heights[item.id] = TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
+            heights[item.id] = TimelineRowMetrics.height(
+                of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale)
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)

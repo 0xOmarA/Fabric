@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "0bf0871fa1e0c37841b914c64c16f3deef7312ca946056cc559dad6e602ca5e2"
+    package static let baseDigest = "d378a64352c4336f9a086c7fc445e60e27c01edd7274cd6255220f68a65060ff"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1214,8 +1214,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
     case composerUnknownCommandTitle
 
-    /// Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers.
-    case timelineCollapsedChanges
+    /// A folded run of membership changes (Slack's quiet row, "Ava Chen and 2 others joined."): two people who did the same thing.
+    case timelineRunNamesTwo
+
+    /// A folded run of membership changes: the first of three or more people who did the same thing and how many others did it.
+    case timelineRunNamesMany
+
+    /// A folded run of membership changes: the people (one name, or the names joined as above) who joined.
+    case timelineRunJoined
+
+    /// A folded run of membership changes: the people who left.
+    case timelineRunLeft
+
+    /// A folded run of membership changes: the one person who was invited.
+    case timelineRunInvitedOne
+
+    /// A folded run of membership changes: the two or more people who were invited.
+    case timelineRunInvitedMany
+
+    /// A folded run of membership changes: the people who declined their invitations.
+    case timelineRunDeclined
+
+    /// A folded run of membership changes: the one person whose invitation was withdrawn.
+    case timelineRunWithdrawnOne
+
+    /// A folded run of membership changes: the two or more people whose invitations were withdrawn.
+    case timelineRunWithdrawnMany
+
+    /// A folded run of membership changes: the people who changed their name or picture.
+    case timelineRunProfile
+
+    /// A folded run of membership changes: the people whose membership changed in a way Fabric does not name.
+    case timelineRunOther
 
     /// Timeline row of a message that was deleted.
     case timelineRedacted
@@ -1403,8 +1433,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
     case timelineIntroRoom
 
-    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name.
+    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention.
     case timelineIntroDirect
+
+    /// The button under a one-to-one conversation's intro that opens the other person's profile, as Slack's DM intro offers.
+    case timelineIntroViewProfile
 
     /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
     case timelineIntroEncrypted
@@ -4065,10 +4098,65 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” isn't a command. Send it as text?"),
             ])
-        case .timelineCollapsedChanges:
+        case .timelineRunNamesTwo:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" room changes"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineRunNamesMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" others"),
+            ])
+        case .timelineRunJoined:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" joined."),
+            ])
+        case .timelineRunLeft:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" left."),
+            ])
+        case .timelineRunInvitedOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was invited."),
+            ])
+        case .timelineRunInvitedMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" were invited."),
+            ])
+        case .timelineRunDeclined:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" declined the invitation."),
+            ])
+        case .timelineRunWithdrawnOne:
+            L10nTemplate(segments: [
+                .literal("The invitation for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was withdrawn."),
+            ])
+        case .timelineRunWithdrawnMany:
+            L10nTemplate(segments: [
+                .literal("The invitations for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" were withdrawn."),
+            ])
+        case .timelineRunProfile:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed their profile."),
+            ])
+        case .timelineRunOther:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed their membership."),
             ])
         case .timelineRedacted:
             L10nTemplate(segments: [
@@ -4371,7 +4459,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("This conversation is just between "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" and you."),
+                .literal(" and you. Check out their profile to learn more about them."),
+            ])
+        case .timelineIntroViewProfile:
+            L10nTemplate(segments: [
+                .literal("View Profile"),
             ])
         case .timelineIntroEncrypted:
             L10nTemplate(segments: [
@@ -9105,13 +9197,105 @@ package enum L10n {
         resolver.render(.composerUnknownCommandTitle, arguments: [.plain(command)])
     }
 
-    /// Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers.
+    /// A folded run of membership changes (Slack's quiet row, "Ava Chen and 2 others joined."): two people who did the same thing.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineCollapsedChanges(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineCollapsedChanges, arguments: [.integer(count)])
+    package static func timelineRunNamesTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunNamesTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// A folded run of membership changes: the first of three or more people who did the same thing and how many others did it.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - others: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunNamesMany(first: UserText, others: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunNamesMany, arguments: [.user(first), .integer(others)])
+    }
+
+    /// A folded run of membership changes: the people (one name, or the names joined as above) who joined.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunJoined(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunJoined, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the people who left.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunLeft(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunLeft, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the one person who was invited.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunInvitedOne(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunInvitedOne, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the two or more people who were invited.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunInvitedMany(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunInvitedMany, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the people who declined their invitations.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunDeclined(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunDeclined, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the one person whose invitation was withdrawn.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunWithdrawnOne(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunWithdrawnOne, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the two or more people whose invitations were withdrawn.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunWithdrawnMany(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunWithdrawnMany, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the people who changed their name or picture.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunProfile(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunProfile, arguments: [.plain(names)])
+    }
+
+    /// A folded run of membership changes: the people whose membership changed in a way Fabric does not name.
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRunOther(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRunOther, arguments: [.plain(names)])
     }
 
     /// Timeline row of a message that was deleted.
@@ -9641,13 +9825,21 @@ package enum L10n {
         resolver.render(.timelineIntroRoom, arguments: [.user(room)])
     }
 
-    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name.
+    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention.
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineIntroDirect(person: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineIntroDirect, arguments: [.user(person)])
+    }
+
+    /// The button under a one-to-one conversation's intro that opens the other person's profile, as Slack's DM intro offers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroViewProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroViewProfile, arguments: [])
     }
 
     /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).

@@ -121,10 +121,18 @@ nonisolated package enum RowLineStyle: Equatable {
     case failure
     /// The conversation intro's title.
     case introTitle
+    /// A direct conversation intro's name (Slack's 18 pt Bold, `owner/02`).
+    case introPersonTitle
+    /// A direct conversation intro's sentence, in the body's size and `introSentenceText`.
+    case introSentence
+    /// The direct conversation intro's View Profile title.
+    case introButton
     /// A file card's name.
     case fileTitle
     /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
     case tombstone
+    /// The highlight badge's "@", at the time's size in the body's colour on the yellow pill, as `@room`'s (`messages/024`).
+    case highlightBadge
 
     /// The font.
     package var font: NSFont {
@@ -143,8 +151,12 @@ nonisolated package enum RowLineStyle: Equatable {
         case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
         case .failure: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
+        case .introPersonTitle: FabricFont.font(.introPersonTitle)
+        case .introSentence: FabricFont.font(.messageBody)
+        case .introButton: FabricFont.font(.introButton)
         case .fileTitle: FabricFont.font(.fileCardTitle)
         case .tombstone: FabricFont.font(.messageBody)
+        case .highlightBadge: FabricFont.font(.messageTime)
         }
     }
 
@@ -152,7 +164,9 @@ nonisolated package enum RowLineStyle: Equatable {
     package var color: NSColor {
         switch self {
         case .sender: FabricColor.color(.nameText)
-        case .notice: FabricColor.color(.bodyText)
+        case .notice, .introPersonTitle, .highlightBadge: FabricColor.color(.bodyText)
+        case .introSentence: FabricColor.color(.introSentenceText)
+        case .introButton: FabricColor.color(.nameText)
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)

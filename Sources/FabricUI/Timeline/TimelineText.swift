@@ -27,7 +27,7 @@ nonisolated package enum TimelineText {
         case .verificationRequest(let header): L10n.verificationRequestUser(requester: sender(header.senderLabel))
         case .poll(let poll): L10n.previewPoll(question: poll.question)
         case .stateChange(let change): StateChangeText.text(of: change)
-        case .collapsedRun(let run): L10n.timelineCollapsedChanges(count: run.changes.count + run.hiddenEvents)
+        case .collapsedRun(let run): RunSentence.text(of: run)
         case .redacted: L10n.timelineRedacted()
         case .awaitingDecryption: L10n.timelineAwaitingDecryption()
         case .undecryptable: L10n.timelineUndecryptable()
@@ -78,6 +78,99 @@ nonisolated package enum TimelineText {
         case .answered: L10n.timelineCallAnswered(sender: name)
         case .ended: L10n.timelineCallEnded(sender: name)
         case .rejected: L10n.timelineCallDeclined(sender: name)
+        }
+    }
+}
+
+/// A folded run of membership changes in words, as Slack writes its quiet rows (`messages/013` "sieun joined
+/// #sglab-fwd-src.", `messages/034` "Also, JhonnyD and 2 others joined."): one sentence per kind of change, in the order
+/// the kinds first happen, each naming one person, two, or the first and how many others. A person who joined in the run
+/// is named only as joining: their invitation and the profile they set on joining are part of it.
+nonisolated package enum RunSentence {
+    /// The kinds of change a sentence names.
+    package enum Kind: Hashable, CaseIterable, Sendable {
+        /// Joins.
+        case joined
+        /// Invitations, third-party ones bound to a member included.
+        case invited
+        /// A member's own leave.
+        case left
+        /// Declined invitations.
+        case declined
+        /// Withdrawn invitations.
+        case withdrawn
+        /// Name or picture changes.
+        case profile
+        /// A membership Fabric does not name.
+        case other
+    }
+
+    /// The run's sentences, separated by a space.
+    package static func text(of run: CollapsedRun) -> String {
+        groups(of: run).map { kind, people in sentence(kind, names: names(people), count: people.count) }.joined(separator: " ")
+    }
+
+    /// The kind of the run's first sentence, which picks its glyph.
+    package static func leadingKind(of run: CollapsedRun) -> Kind? {
+        groups(of: run).first?.kind
+    }
+
+    /// The people of each kind, in the order the kinds first happen and each person once per kind; a joiner's invitation
+    /// and profile changes in the run are left out.
+    static func groups(of run: CollapsedRun) -> [(kind: Kind, people: [UserText])] {
+        let joined = Set(run.changes.filter { kind(of: $0.kind) == .joined }.map(\.subject))
+        var order: [Kind] = []
+        var people: [Kind: [UserId]] = [:]
+        var names: [UserId: UserText] = [:]
+        for change in run.changes {
+            let kind = kind(of: change.kind)
+            if (kind == .invited || kind == .profile) && joined.contains(change.subject) {
+                continue
+            }
+            names[change.subject] = names[change.subject] ?? change.subjectName ?? UserText(change.subject.rawValue)
+            if people[kind] == nil {
+                order.append(kind)
+            }
+            if !(people[kind] ?? []).contains(change.subject) {
+                people[kind, default: []].append(change.subject)
+            }
+        }
+        return order.map { kind in (kind, (people[kind] ?? []).compactMap { names[$0] }) }
+    }
+
+    /// The sentence kind of one change.
+    private static func kind(of change: MembershipChangeKind) -> Kind {
+        switch change {
+        case .joined: .joined
+        case .invited, .thirdPartyInviteBound: .invited
+        case .left: .left
+        case .declinedInvite: .declined
+        case .inviteWithdrawn: .withdrawn
+        case .profileChanged: .profile
+        case .other, .kicked, .banned, .kickedAndBanned, .unbanned, .knocked, .knockedAgain, .knockAccepted, .knockWithdrawn, .knockDeclined: .other
+        }
+    }
+
+    /// One person, two, or the first and how many others.
+    private static func names(_ people: [UserText]) -> String {
+        switch people.count {
+        case 0: ""
+        case 1: people[0].revealForDisplay()
+        case 2: L10n.timelineRunNamesTwo(first: people[0], second: people[1])
+        default: L10n.timelineRunNamesMany(first: people[0], others: people.count - 1)
+        }
+    }
+
+    /// One kind's sentence about `names`, `count` people.
+    private static func sentence(_ kind: Kind, names: String, count: Int) -> String {
+        switch kind {
+        case .joined: L10n.timelineRunJoined(names: names)
+        case .invited: count == 1 ? L10n.timelineRunInvitedOne(names: names) : L10n.timelineRunInvitedMany(names: names)
+        case .left: L10n.timelineRunLeft(names: names)
+        case .declined: L10n.timelineRunDeclined(names: names)
+        case .withdrawn: count == 1 ? L10n.timelineRunWithdrawnOne(names: names) : L10n.timelineRunWithdrawnMany(names: names)
+        case .profile: L10n.timelineRunProfile(names: names)
+        case .other: L10n.timelineRunOther(names: names)
         }
     }
 }

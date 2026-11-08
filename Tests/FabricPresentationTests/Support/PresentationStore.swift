@@ -209,7 +209,13 @@ struct PresentationStore: Sendable {
     /// pipeline's own writer (`GlobalAccountData`), which marks `pushRules` at the account. Rules the document leaves out
     /// are the spec's defaults (`PushRuleset`).
     func syncPushRules(_ content: String) async throws {
-        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"m.push_rules","content":\#(content)}"#.utf8)).root)
+        try await syncGlobalAccountData(type: "m.push_rules", content: content)
+    }
+
+    /// Stores the global account-data event of `type` with `content` (a JSON object) in a live sync commit through the
+    /// sync pipeline's own writer (`GlobalAccountData`): `m.direct` marks the rooms it lists direct (DC 9.5).
+    func syncGlobalAccountData(type: String, content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
         _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in

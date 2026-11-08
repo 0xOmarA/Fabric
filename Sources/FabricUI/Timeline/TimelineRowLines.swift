@@ -1,6 +1,6 @@
 package import AppKit
 internal import Foundation
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricProtocol
 package import FabricPresentation
@@ -24,6 +24,17 @@ nonisolated package struct RowDrawing: Equatable {
     package var failure: FailureControls?
     /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
     package var spinner: NSRect?
+    /// The direct conversation intro's View Profile button.
+    package var profileButton: IntroProfileButton?
+}
+
+/// The direct conversation intro's View Profile button (Slack's, `owner/02`): whose profile it opens and its frame; the
+/// row draws its outline and title, and a transparent button over them takes the click and VoiceOver.
+nonisolated package struct IntroProfileButton: Equatable {
+    /// The person whose profile it opens.
+    package let person: UserId
+    /// The frame in the row.
+    package let frame: NSRect
 }
 
 /// The controls of a failure line (DESIGN 3.12.1): the inline fix, the ellipsis button that opens the fix menu, and the
@@ -106,11 +117,11 @@ nonisolated package enum TimelineRowLines {
                 return RowDrawing()
             }
             var drawing = RowDrawing()
-            tint(of: item, width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
+            tint(width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, time: header.time,
                 textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
-            shield(of: header, in: drawing, into: &drawing)
+            badges(of: item, header: header, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, into: &drawing)
             footer(rowHeight: height, textWidth: textWidth, status: statusText(of: item, header: header, context: context), into: &drawing)
             return drawing
@@ -164,37 +175,62 @@ nonisolated package enum TimelineRowLines {
 
     // MARK: Message rows
 
-    /// The row tint of a message the account's push rules highlighted, on anyone else's message (DESIGN C40, C41, brief
-    /// 3.8.2): Slack's pale yellow highlight across the row, as Slack draws a row it calls out (the open thread root in
-    /// the 2026 gallery), with no bar, which Slack never draws. The tint is opaque in light mode and covers the row view's
-    /// own hover fill, so a hovered or selected highlighted row draws `rowHover` over the tint here (3.8.1).
-    ///
-    /// The root of the thread open beside the conversation takes Slack's yellow highlight across the row, with no bar
-    /// (`gallery-2026-11/…channel-thread`), over any mention tint.
-    private static func tint(of item: TimelineItem, width: CGFloat, height: CGFloat, reveal: RowReveal, thread: ThreadOpening, into drawing: inout RowDrawing) {
+    /// The row tint (DESIGN C40): the root of the thread open beside the conversation takes Slack's yellow highlight
+    /// across the row, with no bar (`gallery-2026-11/…channel-thread`); hovered or selected, it draws `rowHover` over the
+    /// tint, which is opaque in light mode and covers the row view's own hover fill (3.8.1). A message that mentions the
+    /// account's user takes no tint: Slack lets the yellow pill carry the mention on a plain row (`messages/023`, `024`),
+    /// and the highlight badge says it where no pill does (`badges`).
+    private static func tint(width: CGFloat, height: CGFloat, reveal: RowReveal, thread: ThreadOpening, into drawing: inout RowDrawing) {
+        guard thread == .openBeside else {
+            return
+        }
         let row = NSRect(x: 0, y: 0, width: width, height: height)
-        if thread == .openBeside {
-            drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .threadRootTint, edge: nil)))
-            if reveal == .revealed {
-                drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .rowHover, edge: nil)))
-            }
-            return
-        }
-        guard case .message(let message) = item.content, message.header.authorship == .others, message.mentionsOfYou.highlight == .highlighted else {
-            return
-        }
-        drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .mentionRowTint, edge: nil)))
+        drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .threadRootTint, edge: nil)))
         if reveal == .revealed {
             drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .rowHover, edge: nil)))
         }
     }
 
-    /// The authenticity shield in the name row's badge slot, 6 pt after the time (DESIGN 3.8.3): `exclamationmark.shield`
-    /// in `metaText`, in `failure` for a message another user's device encrypted. Trusted messages draw nothing.
-    private static func shield(of header: EventHeader, in current: RowDrawing, into drawing: inout RowDrawing) {
-        guard let time = current.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
+    /// The name row's badge slot, 6 pt after the time: the highlight badge, then the authenticity shield 4 pt after it.
+    /// A continuation has no name row; a message that draws either starts a run (`TranscriptRuns`).
+    private static func badges(of item: TimelineItem, header: EventHeader, into drawing: inout RowDrawing) {
+        guard let time = drawing.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
             return
         }
+        var x = time.style == .secondary ? time.frame.minX + measure(time.text, font: time.style.font) + 6 : time.frame.maxX + 6
+        if header.authorship == .others, mentions(of: item.content).badge == .shown {
+            x = highlightBadge(at: x, into: &drawing) + 4
+        }
+        shield(of: header, at: x, into: &drawing)
+    }
+
+    /// The mention facts of a message or media row.
+    private static func mentions(of content: TimelineItemContent) -> MentionsOfYou {
+        switch content {
+        case .message(let message): message.mentionsOfYou
+        case .media(let media): media.mentionsOfYou
+        default: .unmentioned
+        }
+    }
+
+    /// The highlight badge at `x` (`MentionsOfYou.badge`, never on the account's own messages): Slack's yellow mention
+    /// pill as `@room`'s (`messages/023`, `024`), "@" in `bodyText` on `mentionSelfFill` with 2 pt of fill either side
+    /// and 3 pt corners, at the time's size on the name row's baseline, from the line's ascender to its descender.
+    /// Returns the pill's trailing edge.
+    private static func highlightBadge(at x: CGFloat, into drawing: inout RowDrawing) -> CGFloat {
+        let font = RowLineStyle.highlightBadge.font
+        let text = "@"
+        let width = ceil(measure(text, font: font)) + 1
+        let top = top(of: font, onBaseline: nameBaseline)
+        let height = ceil(font.ascender - font.descender)
+        drawing.marks.append(RowMark(frame: NSRect(x: x, y: top, width: width + 4, height: height), shape: .rounded(radius: 3, fill: .mentionSelfFill, edge: nil)))
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: x + 2, y: top, width: width, height: height + 1), style: .highlightBadge))
+        return x + width + 4
+    }
+
+    /// The authenticity shield at `x` in the name row's badge slot (DESIGN 3.8.3): `exclamationmark.shield` in
+    /// `metaText`, in `failure` for a message another user's device encrypted. Trusted messages draw nothing.
+    private static func shield(of header: EventHeader, at x: CGFloat, into drawing: inout RowDrawing) {
         let colour: ColourRole
         switch header.authenticity {
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return
@@ -203,7 +239,6 @@ nonisolated package enum TimelineRowLines {
             .decrypted(.senderIdentityChanged):
             colour = .metaText
         }
-        let x = time.style == .secondary ? time.frame.minX + measure(time.text, font: time.style.font) + 6 : time.frame.maxX + 6
         // Centred on the time's capitals, as quiet as the time itself.
         let timeFont = RowLineStyle.secondary.font
         let centre = nameBaseline - timeFont.capHeight / 2
@@ -491,14 +526,19 @@ nonisolated package enum TimelineRowLines {
     // MARK: Other rows
 
     /// A system row as Slack's quiet one (`messages/013`, `008`): its 15 pt outline symbol centred in the avatar column,
-    /// the 13 pt sentence in the text column and the 12 pt time after it, on one baseline 8 pt into a 20 pt line. A
+    /// the 13 pt sentence in the text column and the 12 pt time after it, on one baseline 8 pt into a 20 pt line; a folded
+    /// run names who did what ("Ava Chen and 2 others joined.", `RunSentence`) with its first change's time. A
     /// removed message is Slack's tombstone (`messages/020`): a 36 pt `tileFill` tile with the trash glyph where the avatar
     /// goes and the sentence in the body's size, on the name row's line.
     private static func systemRow(of item: TimelineItem, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         let leading = TimelineRowMetrics.textLeading
         let summary = TimelineText.summary(of: item.content, context: context)
-        let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
+        let time: String =
+            switch item.content {
+            case .collapsedRun(let run): run.time
+            default: TimelineRowHeader.header(of: item.content)?.time ?? ""
+            }
         let timeFont = RowLineStyle.secondary.font
         let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
         let style: RowLineStyle
@@ -540,11 +580,19 @@ nonisolated package enum TimelineRowLines {
         (TimelineRowMetrics.compactHeight - compactLine) / 2
     }
 
-    /// The symbol a system row draws in its avatar column (DESIGN C46); a room change is a sender row with its actor's
-    /// avatar instead (`TimelineRowKind.roomChange`).
+    /// The symbol a system row draws in its avatar column (DESIGN C46, 2.8's system rows); a room change is a sender row
+    /// with its actor's avatar instead (`TimelineRowKind.roomChange`). A folded run takes its first sentence's: Slack's
+    /// person with a plus for joins and invitations (`messages/013`), the minus for leaves, declines and withdrawals, the
+    /// pencil for profile changes.
     private static func systemSymbol(of content: TimelineItemContent) -> SymbolName? {
         switch content {
-        case .collapsedRun: .person2
+        case .collapsedRun(let run):
+            switch RunSentence.leadingKind(of: run) {
+            case .joined?, .invited?: .personBadgePlus
+            case .left?, .declined?, .withdrawn?: .personBadgeMinus
+            case .profile?: .pencil
+            case .other?, nil: .person2
+            }
         case .call: .phone
         case .verificationRequest: .personBadgeShieldCheckmark
         case .boundary: nil
@@ -552,22 +600,24 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// The conversation intro at the top of history (DESIGN 3.8.1, `messages/052`): a 64 pt avatar with the title
-    /// beside it, the sentence that says where the conversation starts, and the one line about encryption, absent
-    /// while the encryption is unknown.
+    /// The conversation intro at the top of history (DESIGN 3.8.1): a direct conversation's is Slack's DM intro
+    /// (`directIntro`); a room's is the 100 pt avatar with the title beside it, the sentence that says where the
+    /// conversation starts and the one line about encryption, absent while the encryption is unknown.
     private static func introRow(textWidth: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         guard case .known(let intro) = context.intro else {
             return drawing
         }
+        let title = introTitle(intro.title, locale: context.locale)
+        if intro.direct {
+            directIntro(intro, title: title, textWidth: textWidth, into: &drawing)
+            return drawing
+        }
         let leading = TimelineRowMetrics.leadingInset
         let side = TimelineRowMetrics.introAvatarSide
-        let avatarTop: CGFloat = 24
-        let title = introTitle(intro.title, locale: context.locale)
+        let avatarTop = TimelineRowMetrics.introAvatarTop
         drawing.introAvatar = IntroAvatar(
-            content: intro.direct
-                ? .defaultAvatar(userID: intro.person?.rawValue ?? intro.room.rawValue) : .roomMonogram(roomID: intro.room.rawValue, name: title),
-            frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
+            content: .roomMonogram(roomID: intro.room.rawValue, name: title), frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
         let titleFont = RowLineStyle.introTitle.font
         let titleHeight = ceil(titleFont.ascender - titleFont.descender) + 2
@@ -578,58 +628,174 @@ nonisolated package enum TimelineRowLines {
         // The sentence's 22 pt line starts 20 pt under the avatar, its text on the body's baseline.
         let sentenceLine = avatarTop + side + 20
         let sentenceTop = top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont))
-        if intro.direct {
-            introSentence(naming: title, x: leading, top: sentenceTop, width: width, into: &drawing)
-        } else {
-            let bodyHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
+        let bodyHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
+        drawing.lines.append(
+            RowLine(
+                text: L10n.timelineIntroRoom(room: UserText(title)), frame: NSRect(x: leading, y: sentenceTop, width: width, height: bodyHeight), style: .notice))
+        encryptionLine(intro.encryption, x: leading, top: sentenceLine + 22 + 6, width: width, into: &drawing)
+        return drawing
+    }
+
+    /// A direct conversation's intro as Slack draws it (`owner/02`, measured at its 1x scale, where its 15 pt body and
+    /// subtitle match Lato 15 to the pixel; `messages/052`): the person's 100 pt avatar; 12 pt after it the person's name
+    /// in 18 pt Bold `bodyText` over their user ID in the body's 15 pt and colour, 23.5 pt between the baselines, the two
+    /// lines' block centred on the avatar (the name alone centred while the person is unknown); 14 pt under the avatar
+    /// the sentence on a 22 pt line, "@name" as a mention pill, in `introSentenceText`; the encryption line; then, 17 pt
+    /// under the text, the 36 pt View Profile button: a 1 pt `controlEdge` outline with 8 pt corners around 15 pt Bold
+    /// `nameText`, 13 pt either side.
+    private static func directIntro(_ intro: TranscriptIntro, title: String, textWidth: CGFloat, into drawing: inout RowDrawing) {
+        let leading = TimelineRowMetrics.leadingInset
+        let side = TimelineRowMetrics.introAvatarSide
+        let avatarTop = TimelineRowMetrics.introAvatarTop
+        drawing.introAvatar = IntroAvatar(
+            content: .defaultAvatar(userID: intro.person?.rawValue ?? intro.room.rawValue), frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
+        let width = TimelineRowMetrics.textLeading - leading + textWidth
+        let titleX = leading + side + 12
+        let titleFont = RowLineStyle.introPersonTitle.font
+        let subtitleGap: CGFloat = 23.5
+        let block = intro.person == nil ? titleFont.ascender - titleFont.descender : titleFont.ascender + subtitleGap - bodyFont.descender
+        let titleBaseline = avatarTop + (side - block) / 2 + titleFont.ascender
+        drawing.lines.append(
+            RowLine(
+                text: title,
+                frame: NSRect(
+                    x: titleX, y: top(of: titleFont, onBaseline: titleBaseline), width: max(width - side - 12, 0), height: ceil(titleFont.ascender - titleFont.descender) + 1),
+                style: .introPersonTitle))
+        if let person = intro.person {
             drawing.lines.append(
                 RowLine(
-                    text: L10n.timelineIntroRoom(room: UserText(title)), frame: NSRect(x: leading, y: sentenceTop, width: width, height: bodyHeight),
+                    text: person.rawValue,
+                    frame: NSRect(
+                        x: titleX, y: top(of: bodyFont, onBaseline: titleBaseline + subtitleGap), width: max(width - side - 12, 0),
+                        height: ceil(bodyFont.ascender - bodyFont.descender) + 1),
                     style: .notice))
         }
-        let lineTop = sentenceLine + 22 + 6
-        switch intro.encryption {
+        let sentenceLine = avatarTop + side + TimelineRowMetrics.introSentenceGap
+        let sentenceTop = top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont))
+        let lines = introSentence(naming: title, x: leading, top: sentenceTop, width: width, into: &drawing)
+        var below = sentenceLine + CGFloat(lines) * 22
+        if intro.encryption != .unknown {
+            encryptionLine(intro.encryption, x: leading, top: below + 6, width: width, into: &drawing)
+            below += 6 + 18
+        }
+        guard let person = intro.person else {
+            return
+        }
+        let buttonFont = RowLineStyle.introButton.font
+        let label = L10n.timelineIntroViewProfile()
+        let labelWidth = ceil(measure(label, font: buttonFont))
+        let frame = NSRect(
+            x: leading, y: below + TimelineRowMetrics.introButtonGap, width: labelWidth + 2 * 13, height: TimelineRowMetrics.introButtonHeight)
+        drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: 8, fill: nil, edge: .controlEdge)))
+        let labelBaseline = frame.midY + buttonFont.capHeight / 2
+        drawing.lines.append(
+            RowLine(
+                text: label,
+                frame: NSRect(x: frame.minX + 13, y: top(of: buttonFont, onBaseline: labelBaseline), width: labelWidth + 1, height: ceil(buttonFont.ascender - buttonFont.descender) + 1),
+                style: .introButton))
+        drawing.profileButton = IntroProfileButton(person: person, frame: frame)
+    }
+
+    /// The intro's one statement about encryption at `top` (owner decision 24): the shield and "Messages here are
+    /// end-to-end encrypted.", the slashed shield and "… not encrypted.", or nothing while it is unknown.
+    private static func encryptionLine(_ encryption: IntroEncryption, x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing) {
+        switch encryption {
         case .encrypted, .notEncrypted:
-            let encrypted = intro.encryption == .encrypted
+            let encrypted = encryption == .encrypted
             drawing.marks.append(
                 RowMark(
-                    frame: NSRect(x: leading, y: lineTop, width: 16, height: 18),
+                    frame: NSRect(x: x, y: top, width: 16, height: 18),
                     shape: .symbol(encrypted ? .checkmarkShield : .shieldSlash, size: 13, weight: .regular, colour: .metaText)))
             drawing.lines.append(
                 RowLine(
                     text: encrypted ? L10n.timelineIntroEncrypted() : L10n.timelineIntroNotEncrypted(),
-                    frame: NSRect(x: leading + 21, y: lineTop, width: max(width - 21, 0), height: 18), style: .summary))
+                    frame: NSRect(x: x + 21, y: top, width: max(width - 21, 0), height: 18), style: .summary))
         case .unknown:
             break
         }
-        return drawing
     }
 
     /// A direct conversation's intro sentence as Slack writes it (`owner/02`, `messages/052`): "This conversation is just
-    /// between @The colleague and you.", the person named as a mention pill, in link blue on the blue pill fill, the
-    /// words around it in the body's colour, on one line from `x` whose text starts at `top`.
-    private static func introSentence(naming person: String, x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing) {
+    /// between @The colleague and you. Check out their profile to learn more about them.", the person named as a mention
+    /// pill, in link blue on the blue pill fill, the words around it in `introSentenceText`, from `x` with its first line's
+    /// text at `top`; the words after the name fill the line and wrap at word boundaries onto 22 pt lines under it, as
+    /// Slack's do. Returns how many lines it took.
+    @discardableResult
+    private static func introSentence(naming person: String, x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing) -> Int {
+        let parts = introSentenceParts(naming: person)
+        let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
+        let beforeWidth = ceil(measure(parts.before, font: bodyFont))
+        let nameWidth = min(ceil(measure(parts.name, font: bodyFont)) + 1, max(width - beforeWidth, 0))
+        let nameX = x + beforeWidth
+        if !parts.name.isEmpty {
+            // Slack's pill: 2 pt of fill either side of the name, its 3 pt corners, from the line's ascender to its descender.
+            drawing.marks.append(
+                RowMark(
+                    frame: NSRect(x: nameX - 2, y: top, width: nameWidth + 4, height: ceil(bodyFont.ascender - bodyFont.descender)),
+                    shape: .rounded(radius: 3, fill: .mentionOtherFill, edge: nil)))
+            drawing.lines.append(RowLine(text: parts.before, frame: NSRect(x: x, y: top, width: beforeWidth + 1, height: height), style: .introSentence))
+            drawing.lines.append(RowLine(text: parts.name, frame: NSRect(x: nameX, y: top, width: nameWidth, height: height), style: .mention))
+        }
+        let afterX = parts.name.isEmpty ? x : nameX + nameWidth
+        let rest = wrapped(parts.after, first: x + width - afterX, then: width)
+        for (index, line) in rest.enumerated() {
+            let lineX = index == 0 ? afterX : x
+            drawing.lines.append(
+                RowLine(
+                    text: line, frame: NSRect(x: lineX, y: top + CGFloat(index) * 22, width: max(x + width - lineX, 0), height: height), style: .introSentence))
+        }
+        return max(rest.count, 1)
+    }
+
+    /// The sentence's words before the person's name, the name as a mention, and the words after it; the whole sentence
+    /// after an empty name when a translation leaves the name out.
+    private static func introSentenceParts(naming person: String) -> (before: String, name: String, after: String) {
         let name = "@" + person
         let sentence = L10n.timelineIntroDirect(person: UserText(name))
-        let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
         guard let range = sentence.range(of: name) else {
-            drawing.lines.append(RowLine(text: sentence, frame: NSRect(x: x, y: top, width: width, height: height), style: .notice))
-            return
+            return ("", "", sentence)
         }
-        let before = String(sentence[..<range.lowerBound])
-        let after = String(sentence[range.upperBound...])
-        let beforeWidth = ceil(measure(before, font: bodyFont))
-        let nameWidth = min(ceil(measure(name, font: bodyFont)) + 1, max(width - beforeWidth, 0))
-        let nameX = x + beforeWidth
-        // Slack's pill: 2 pt of fill either side of the name, its 3 pt corners, from the line's ascender to its descender.
-        drawing.marks.append(
-            RowMark(
-                frame: NSRect(x: nameX - 2, y: top, width: nameWidth + 4, height: ceil(bodyFont.ascender - bodyFont.descender)),
-                shape: .rounded(radius: 3, fill: .mentionOtherFill, edge: nil)))
-        drawing.lines.append(RowLine(text: before, frame: NSRect(x: x, y: top, width: beforeWidth + 1, height: height), style: .notice))
-        drawing.lines.append(RowLine(text: name, frame: NSRect(x: nameX, y: top, width: nameWidth, height: height), style: .mention))
-        let afterX = nameX + nameWidth
-        drawing.lines.append(RowLine(text: after, frame: NSRect(x: afterX, y: top, width: max(x + width - afterX, 0), height: height), style: .notice))
+        return (String(sentence[..<range.lowerBound]), name, String(sentence[range.upperBound...]))
+    }
+
+    /// `text` broken at spaces into lines of the body font: the first at most `first` wide, the rest at most `then`; a
+    /// word wider than its line stands alone on it.
+    private static func wrapped(_ text: String, first: CGFloat, then: CGFloat) -> [String] {
+        var lines: [String] = []
+        var current = ""
+        for (index, word) in text.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
+            let candidate = index == 0 ? String(word) : current + " " + word
+            let limit = lines.isEmpty ? first : then
+            if !current.allSatisfy(\.isWhitespace), measure(candidate, font: bodyFont) > limit {
+                lines.append(current)
+                current = String(word)
+            } else {
+                current = candidate
+            }
+        }
+        lines.append(current)
+        return lines
+    }
+
+    /// The height of the intro row at `textWidth` (DESIGN 3.8.1): a room's, and a direct conversation's as `directIntro`
+    /// lays it out, with its sentence's lines, its encryption line while the encryption is known and its View Profile
+    /// button while the person is, and 40 pt under it, so the button sits 60 pt over the day divider's hairline as in
+    /// `owner/02`.
+    package static func introHeight(of state: TranscriptIntroState, textWidth: CGFloat, locale: Locale) -> CGFloat {
+        guard case .known(let intro) = state, intro.direct else {
+            return TimelineRowMetrics.introHeight
+        }
+        var drawing = RowDrawing()
+        let width = TimelineRowMetrics.textLeading - TimelineRowMetrics.leadingInset + textWidth
+        let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.leadingInset, top: 0, width: width, into: &drawing)
+        var height = TimelineRowMetrics.introAvatarTop + TimelineRowMetrics.introAvatarSide + TimelineRowMetrics.introSentenceGap + CGFloat(lines) * 22
+        if intro.encryption != .unknown {
+            height += 6 + 18
+        }
+        if intro.person != nil {
+            height += TimelineRowMetrics.introButtonGap + TimelineRowMetrics.introButtonHeight
+        }
+        return height + TimelineRowMetrics.directIntroBottom
     }
 
     /// The intro's title: the room's name, or the names the list joins for it.

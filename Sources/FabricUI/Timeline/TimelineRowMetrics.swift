@@ -68,6 +68,18 @@ nonisolated package enum TimelineRowMetrics {
     package static let introHeight: CGFloat = 210
     /// The intro's avatar (Slack's 100 pt).
     package static let introAvatarSide: CGFloat = 100
+    /// The intro row's top to its avatar.
+    package static let introAvatarTop: CGFloat = 24
+    /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under
+    /// the avatar).
+    package static let introSentenceGap: CGFloat = 14
+    /// A direct conversation intro's text to its View Profile button (`owner/02`: 22.5 pt from the sentence's baseline).
+    package static let introButtonGap: CGFloat = 17
+    /// The View Profile button (`owner/02`: 36 pt).
+    package static let introButtonHeight: CGFloat = 36
+    /// Space under a direct conversation intro's last part (`owner/02`: the button's bottom 60 pt over the day divider's
+    /// hairline, which sits 20 pt into its band).
+    package static let directIntroBottom: CGFloat = 40
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 
@@ -151,7 +163,9 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
     /// (the reaction pills wrap at it).
-    package static func height(of item: TimelineItem, textHeight: Double, textWidth: CGFloat) -> CGFloat {
+    package static func height(
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent
+    ) -> CGFloat {
         switch kind(of: item) {
         case .message:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
@@ -174,7 +188,7 @@ nonisolated package enum TimelineRowMetrics {
                 return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
             }
             return max(compactBodyBottom(of: item) + compactInteractions(of: item, textWidth: textWidth) + runBottom, avatarTop + avatarSide + runBottom)
-        case .intro: return introHeight
+        case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale)
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight

@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 internal import FabricMedia
 internal import FabricRichText
+internal import FabricCore
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -37,6 +38,10 @@ package final class TimelineRowView: NSTableRowView {
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
     private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+    /// The direct conversation intro's View Profile button: transparent over the outline and title the row draws.
+    private let profileButton = NSButton()
+    /// The person whose profile the intro's button opens.
+    private var profilePerson: UserId?
     /// A rich reply's context in the name row.
     let replyContext = ReplyContextView()
     /// A rich reply's quote under the name row.
@@ -87,7 +92,10 @@ package final class TimelineRowView: NSTableRowView {
         clipsToBounds = false
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [lines, avatar, introAvatar, messageText, media, gapButton, spinner, fixButton, moreButton, glyphButton, replyContext, replyQuote, pills, repliesBar] as [NSView] {
+        for view in [
+            lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, moreButton, glyphButton, replyContext, replyQuote,
+            pills, repliesBar,
+        ] as [NSView] {
             addSubview(view)
         }
         fixButton.isBordered = false
@@ -113,6 +121,14 @@ package final class TimelineRowView: NSTableRowView {
         }
         gapButton.isBordered = false
         gapButton.title = ""
+        profileButton.isBordered = false
+        profileButton.isTransparent = true
+        profileButton.title = ""
+        profileButton.isHidden = true
+        profileButton.target = self
+        profileButton.action = #selector(viewProfile(_:))
+        profileButton.setAccessibilityLabel(L10n.timelineIntroViewProfile())
+        profileButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.intro-view-profile")
         avatar.isHidden = true
         pills.identifier = nil
         replyContext.isHidden = true
@@ -313,6 +329,14 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             introAvatar.isHidden = true
         }
+        if let shown = drawing.profileButton {
+            profileButton.isHidden = false
+            profileButton.frame = shown.frame
+            profilePerson = shown.person
+        } else {
+            profileButton.isHidden = true
+            profilePerson = nil
+        }
         let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
         // starts or ends the message keeps its edge there.
@@ -416,6 +440,8 @@ package final class TimelineRowView: NSTableRowView {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        profileButton.isHidden = true
+        profilePerson = nil
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
@@ -524,8 +550,8 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's links and pills, and the gap button.
     package override func accessibilityChildren() -> [Any]? {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: self)
-        if !gapButton.isHidden {
-            children.append(gapButton)
+        for button in [gapButton, profileButton] where !button.isHidden {
+            children.append(button)
         }
         for button in [fixButton, moreButton] where !button.isHidden {
             children.append(button)
@@ -602,6 +628,14 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap button was pressed.
     @objc private func loadMissing(_ sender: Any?) {
         perform(.loadMissing)
+    }
+
+    /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).
+    @objc private func viewProfile(_ sender: Any?) {
+        guard let profilePerson else {
+            return
+        }
+        configuration?.handler?.open(.mention(.user(profilePerson)))
     }
 
     /// The inline fix was pressed.

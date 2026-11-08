@@ -261,14 +261,14 @@ nonisolated struct EventClassifier {
     }
 
     /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message
-    /// someone else sent, and, apart from them, whether the push rules highlighted it.
+    /// someone else sent, whether it shows an `@room` pill and, apart from them, whether the push rules highlighted it.
     private func mentionsOfYou(_ event: SourceEvent, document: RichDocument?) -> MentionsOfYou {
         guard event.sender != account else {
             return .unmentioned
         }
-        let pills: OwnPills =
-            if let document, MentionExtractor.mentions(in: document).users.contains(account) { .naming(account) } else { .none }
-        return MentionsOfYou(pills: pills, highlight: event.highlight)
+        let shown = document.map(MentionExtractor.mentions(in:))
+        let pills: OwnPills = if let shown, shown.users.contains(account) { .naming(account) } else { .none }
+        return MentionsOfYou(pills: pills, highlight: event.highlight, roomPill: shown?.room ?? .absent)
     }
 
     /// What a call invite says: an invite whose ring the ledger suppressed is shown as ignored with its reason (spec
