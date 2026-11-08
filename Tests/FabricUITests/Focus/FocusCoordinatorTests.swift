@@ -190,6 +190,28 @@ struct FocusCoordinatorTests {
         #expect(fixture.window.firstResponder === fixture.composer.view)
     }
 
+    /// A composer under a hidden view (a locked account's page hides the conversation, DESIGN.md 3.20.6) takes no focus
+    /// and no typing: AppKit would make it first responder and type into it, out of sight.
+    @Test func aComposerThatIsNotDrawnTakesNoFocusAndNoTyping() throws {
+        // Arrange
+        let fixture = FocusWindow()
+        defer { fixture.close() }
+        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.focus(.timeline(ComposerFixture.room))
+        let event = try #require(Self.key("h", in: fixture.window))
+        fixture.window.contentView?.isHidden = true
+
+        // Act
+        let focused = fixture.focus.focus(.mainComposer(ComposerFixture.room))
+        let forward = fixture.focus.forwardTyping(event)
+
+        // Assert
+        #expect(focused == .notRegistered)
+        #expect(forward == .notForwarded)
+        #expect(fixture.composer.text == "")
+        #expect(fixture.window.firstResponder !== fixture.composer.view)
+    }
+
     /// A sheet pushed over the composer takes focus; dismissing it returns focus to the composer.
     @Test func transientSurfaceRestoresThePreviousOwner() {
         // Arrange

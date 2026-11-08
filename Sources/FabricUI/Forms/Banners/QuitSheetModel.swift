@@ -66,6 +66,8 @@ nonisolated package enum QuitDecision: Sendable, Equatable {
     case fix(BannerButton)
     /// Quit; the reasons ticked "Don't ask again" were remembered.
     case quit
+    /// Do not quit and fix nothing (Cancel, Escape, ⌘.).
+    case cancel
 }
 
 /// Where the quit sheet stands.
@@ -132,6 +134,22 @@ package final class QuitSheetModel: StateModel<QuitSheetState> {
         }
         let button = content.reasons.lazy.compactMap { BannerContent.button(for: $0.problem) }.first ?? .showSettings(.notifications)
         move(to: .decided(.fix(button)))
+    }
+
+    /// The fix of the reason with `code`: do not quit, and carry out that reason's fix (the quit alert's fix buttons).
+    package func fix(code: String) {
+        guard case .asking(let content) = state, let reason = content.reasons.first(where: { $0.code == code }) else {
+            return
+        }
+        move(to: .decided(.fix(BannerContent.button(for: reason.problem) ?? .showSettings(.notifications))))
+    }
+
+    /// Cancel: do not quit and change nothing.
+    package func cancel() {
+        guard case .asking = state else {
+            return
+        }
+        move(to: .decided(.cancel))
     }
 
     /// "Quit Anyway": remember the ticked reasons, then quit.

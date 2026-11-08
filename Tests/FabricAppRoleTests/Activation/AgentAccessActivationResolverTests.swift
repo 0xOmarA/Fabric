@@ -8,11 +8,12 @@ import FabricStore
 import FabricSync
 import Testing
 
-/// Where the app opens an agent-access notice's URL (agent access 4.4, 4.7; CR-W14-29): until W14.9 builds Settings >
-/// Agents and its sheets, a request, a step and an operation notice each open Settings > Notifications, the pane that
-/// shows agent access's preference, and never the last state, since the click must show the user where to act.
+/// Where the app opens an agent-access notice's URL (agent access 4.4, 4.7; CR-W14-29): a request, a step and an operation
+/// notice each open Settings > Agents, the pane that shows agent access and its apps, and never the last state, since
+/// the click must show the user where to act. A request's notice names its request, which the pane selects.
 struct AgentAccessActivationResolverTests {
-    /// Each of the three agent-access URLs resolves to Settings > Notifications without reading the store.
+    /// Each of the three agent-access URLs resolves to Settings > Agents without reading the store; the request's URL
+    /// carries its request code.
     @Test func agentAccessUrlsOpenTheAgentAccessPane() async throws {
         // Arrange
         let resolver = StoreActivationResolver(lookups: NoDestinations())
@@ -30,7 +31,25 @@ struct AgentAccessActivationResolverTests {
         }
 
         // Assert
-        #expect(resolved == Array(repeating: .destination(.settings(.notifications)), count: 3))
+        #expect(resolved == [
+            .destination(.settings(.agents(request: RequestCode("K7Q-42F")))), .destination(.settings(.agents(request: nil))),
+            .destination(.settings(.agents(request: nil))),
+        ])
+    }
+
+    /// A verification notice of one account opens Privacy & Security for that account, not for whichever account
+    /// Settings chose last (DESIGN.md 3.24, "Rows that belong to one account").
+    @Test func verificationNoticeOpensPrivacyForItsAccount() async throws {
+        // Arrange
+        let resolver = StoreActivationResolver(lookups: NoDestinations())
+        let ben = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        let url = ActivationURL(.notification(NotificationDestination(account: ben, target: .verification(AlertKeyDigest(of: .verificationFlow("flow"))))))
+
+        // Act
+        let resolved = await resolver.destination(of: url)
+
+        // Assert
+        #expect(resolved == .destination(.settings(.privacyAndSecurity, account: ben)))
     }
 }
 

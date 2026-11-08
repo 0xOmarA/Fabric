@@ -8,54 +8,28 @@ import FabricStore
 import FabricSync
 import FabricWork
 
-/// The test-only catalog entries the composition tests add to production's: no production tool waits on the event hub,
-/// reads exactly one store row or charges a daily quota yet (W12.8 brings the initial tools).
+/// The test-only catalog entries the composition tests add to production's: a wait on the event hub for production's
+/// `message` kind that answers with a count, a tool that reads exactly one store row, and one that charges a daily
+/// quota, which no production tool does exactly.
 enum HostTestTools {
     /// Production's entries plus the test-only ones.
     static var entries: [AccessCatalogEntry] {
-        AccessCatalog.productionEntries + [.tool(EventWaitProbe.self), .tool(ReadOneRow.self), .tool(QuotaProbe.self), .eventKind(TestMessageEvent.self)]
+        AccessCatalog.productionEntries + [.tool(EventWaitProbe.self), .tool(ReadOneRow.self), .tool(QuotaProbe.self)]
+    }
+
+    /// `entries` without the tools whose listing reads an account's facts (an account gate, 5.6), for a test that
+    /// counts what a `tools/list` reads: such a tool's listing reads the account's server facts from its store.
+    static var entriesListedWithoutFacts: [AccessCatalogEntry] {
+        entries.filter { entry in
+            guard case .tool(let tool) = entry else {
+                return true
+            }
+            return !tool.descriptor.listingReadsAccountFacts
+        }
     }
 }
 
-/// `test_message`: every `m.room.message` placed in a room the client's grant shows, with its conversation.
-enum TestMessageEvent: AccessEventKind {
-    /// The conversation.
-    struct Payload: ToolOutput {
-        /// The conversation.
-        let conversation: RoomId
-
-        /// The shape.
-        static let shape = ObjectShape(Payload.init(conversation:), Field("conversation", \.conversation, doc: "The conversation."))
-    }
-
-    /// `test_message`.
-    static let name: EventKindName = "test_message"
-    /// The documentation line.
-    static let summary: StaticString = "A message, for the composition tests."
-    /// It refines nothing.
-    static let refines: EventKindName? = nil
-    /// Placed messages.
-    static let arrivals = ArrivalFilter.roomEvent(["m.room.message"])
-    /// It never changes the conversation list.
-    static let changesConversationList = false
-
-    /// The arrival's room.
-    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        arrival.room.map(Payload.init(conversation:))
-    }
-
-    /// It touches no resource.
-    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
-    }
-
-    /// Never pushed on a channel.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
-        nil
-    }
-}
-
-/// `test_wait_events`: waits on the event hub (`QueryContext.events`) for `test_message` on every granted account and
+/// `test_wait_events`: waits on the event hub (`QueryContext.events`) for `message` on every granted account and
 /// answers how many came.
 enum EventWaitProbe: QueryTool {
     /// No arguments.
@@ -81,7 +55,7 @@ enum EventWaitProbe: QueryTool {
 
     /// One wait of at most 15 seconds of the injected clock, from now.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        let result = try await context.events.wait(kinds: [TestMessageEvent.name], includeMyOwn: true, after: nil, timeout: .seconds(15))
+        let result = try await context.events.wait(kinds: [MessageEvent.name], includeMyOwn: true, after: nil, timeout: .seconds(15))
         return Output(events: Int64(result.events.count))
     }
 }

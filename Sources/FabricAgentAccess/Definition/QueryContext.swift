@@ -40,12 +40,16 @@ package struct QueryContext: Sendable {
     package let events: EventReads
     /// The source of the resolved account's keys, for `tokens()`.
     private let keys: any AccessKeySource
+    /// The catalog's gates: what an account or a conversation does not offer, and why (15.1, 15.3).
+    package let offers: ToolOffers
 
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource
+        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource,
+        offers: ToolOffers
     ) {
+        self.offers = offers
         self.events = events
         self.client = client
         self.device = device
@@ -69,7 +73,7 @@ package struct QueryContext: Sendable {
     var withoutRaised: QueryContext {
         QueryContext(
             client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, events: events, keys: keys)
+            raised: nil, events: events, keys: keys, offers: offers)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -130,6 +134,19 @@ package struct AccountReads: Sendable, Hashable {
         try await source.visibleRoom(reference, in: memberships, under: grant)
     }
 
+    /// The homeserver reads of the account (6.2): the directory, people search and profiles, through the running
+    /// episode's request sender whoever owns the account.
+    package func directory() async throws(ToolError) -> DirectoryReads {
+        try await source.directory(under: grant)
+    }
+
+    /// The account's standing now (15.1): its kind, device, state and capabilities; never fails, since an account
+    /// whose store cannot be read is listed as `unavailable`; `nil` for an account that is never listed (being created,
+    /// retired or logging out, or no longer registered).
+    package func standing() async -> AccountStanding? {
+        await source.standing(under: grant)
+    }
+
     /// The room of `event` through the grant's resolver (4.10): `event_not_found` for an event the store does not hold
     /// or one of a room the grant hides, so a reply or thread target is checked against its conversation.
     package func visibleRoom(ofEvent event: EventId) async throws(ToolError) -> VisibleRoom {
@@ -177,6 +194,10 @@ package protocol AccountReadSource: Sendable {
     func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
     /// The room of `event` when the store holds the event and `grant` shows its room; `event_not_found` otherwise.
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+    /// The homeserver reads of `grant`'s account (6.2).
+    func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads
+    /// `grant`'s account's standing now (15.1).
+    func standing(under grant: AccessGrant) async -> AccountStanding?
     /// The room `alias` names and its servers, as `grant`'s homeserver answers.
     func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
     /// `person`'s profile, as `grant`'s homeserver answers.
@@ -265,10 +286,13 @@ package struct ResultBudget: Sendable, Hashable {
 package struct LocalCommands: Sendable {
     /// The gateway and the call's parts; absent for a call that resolved no account.
     private let submitter: QuerySubmitter?
+    /// The call's activity assertion, let go while a submission is followed.
+    private let assertion: CallAssertion
 
-    /// Local submissions through `submitter`.
-    init(submitter: QuerySubmitter?) {
+    /// Local submissions through `submitter`, followed outside `assertion`.
+    init(submitter: QuerySubmitter?, assertion: CallAssertion) {
         self.submitter = submitter
+        self.assertion = assertion
     }
 
     /// Submits `payload`, on `room`'s lane when given; a value of another kind or class is `internal_fault` with nothing
@@ -278,6 +302,25 @@ package struct LocalCommands: Sendable {
             throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
         }
         return try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .local, call: submitter.call)
+    }
+
+    /// Submits each of `payloads` by its key once (6.4: one history fill per gap): a key whose last submission on the
+    /// account is still running joins it instead of submitting again. Then follows them all on the account's change feed
+    /// for up to `wait` of the injected clock, outside the call's activity assertion, reporting their measured progress
+    /// to `progress`; answers whether every one ended within the wait. A value of another kind or class is
+    /// `internal_fault` with nothing more submitted.
+    package func submitOnce<Payload: RegisteredCommandPayload>(
+        _ payloads: [(key: String, payload: Payload)], in room: VisibleRoom?, following wait: Duration, progress: CallProgress
+    ) async throws(ToolError) -> Bool {
+        guard let submitter else {
+            throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
+        }
+        var submissions: [OnceSubmission] = []
+        for (key, payload) in payloads {
+            submissions.append(OnceSubmission(key: key, prepared: try CommandDrafts().prepare(payload, in: room)))
+        }
+        return try await submitter.gateway.submitOnceFromQuery(
+            submissions, rule: .local, call: submitter.call, wait: wait, progress: progress, outside: assertion)
     }
 }
 
@@ -342,19 +385,88 @@ package struct EventReads: Sendable {
     private let connection: Int
     /// The grants of the accounts the call covers.
     private let accounts: [AccessGrant]
+    /// Step 2 run again.
+    private let reapproval: CallReapproval
 
-    /// Reads of `hub` for `client`'s call on `connection` covering `accounts`; only the dispatcher builds them.
-    init(hub: EventHub, client: ClientKey, connection: Int, accounts: [AccessGrant]) {
+    /// Reads of `hub` for `client`'s call on `connection` covering `accounts`, with step 2 run again by `reapproval`;
+    /// only the dispatcher builds them.
+    init(hub: EventHub, client: ClientKey, connection: Int, accounts: [AccessGrant], reapproval: CallReapproval) {
         self.hub = hub
         self.client = client
         self.connection = connection
         self.accounts = accounts
+        self.reapproval = reapproval
+    }
+
+    /// The error a wait answers when a change of access left its client's grant none of its accounts (4.6, 15.5):
+    /// step 2's refusal of the call's client now, `client_not_approved` after a revocation.
+    package func refusalAfterAccessChange() async -> ToolError {
+        await reapproval.refusal()
+    }
+
+    /// Whether `room` on `account` is visible to the client's grant now (4.6, 4.10): the grant view the hub applies
+    /// after every wait, for a body that waited and must not answer from a room the grant hid, or an account it
+    /// stopped covering, while it waited.
+    package func visibleNow(_ room: RoomId, on account: AccountKey) async -> Bool {
+        await hub.visible(room, to: client, on: account)
     }
 
     /// Waits for events of `kinds` after the cursor `after` (from now when `nil`) on every covered account, at most
     /// `timeout` of the injected clock (8.5).
     package func wait(kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
-        try await hub.wait(
-            EventWaitRequest(client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout))
+        try await wait(EventFilter(kinds: kinds, includeMyOwn: includeMyOwn), after: after, timeout: timeout)
+    }
+
+    /// Waits for the events `filter` keeps on the covered accounts it names (every covered account when it names none),
+    /// after the cursor `after`, at most `timeout` of the injected clock (8.5, 15.5).
+    package func wait(_ filter: EventFilter, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
+        let covered = filter.accounts.map { named in accounts.filter { named.contains($0.user) } } ?? accounts
+        return try await hub.wait(
+            EventWaitRequest(
+                client: client, connection: connection, accounts: covered, kinds: filter.kinds, includeMyOwn: filter.includeMyOwn, after: after,
+                timeout: timeout, conversations: filter.conversations, people: filter.people, maxEvents: filter.maxEvents))
+    }
+}
+
+/// Step 2 run again for a call whose client's access changed while it waited (agent access 4.6, 15.5): the refusal the
+/// call would get if it came now. The server builds it, since only the server knows the connection's measured client and
+/// records an unapproved client's request.
+package struct CallReapproval: Sendable {
+    /// The refusal now.
+    let refusal: @Sendable () async -> ToolError
+
+    /// Step 2 run again by `refusal`.
+    init(_ refusal: @escaping @Sendable () async -> ToolError) {
+        self.refusal = refusal
+    }
+}
+
+/// What a wait keeps (agent access 15.5): its kinds (refining kinds and `messages_missing` are added), whether the
+/// user's own events are included, and the accounts, conversations and senders it narrows to.
+package struct EventFilter: Sendable, Hashable {
+    /// The kinds named.
+    package let kinds: Set<EventKindName>
+    /// Whether the user's own events are included.
+    package let includeMyOwn: Bool
+    /// The accounts by user ID, `nil` for every covered one.
+    package let accounts: Set<UserId>?
+    /// The conversations, `nil` for every one.
+    package let conversations: Set<RoomId>?
+    /// The senders, `nil` for everyone.
+    package let people: Set<UserId>?
+    /// The most events one answer carries.
+    package let maxEvents: Int
+
+    /// A filter from its parts.
+    package init(
+        kinds: Set<EventKindName>, includeMyOwn: Bool, accounts: Set<UserId>? = nil, conversations: Set<RoomId>? = nil, people: Set<UserId>? = nil,
+        maxEvents: Int = EventHub.maximumEvents
+    ) {
+        self.kinds = kinds
+        self.includeMyOwn = includeMyOwn
+        self.accounts = accounts
+        self.conversations = conversations
+        self.people = people
+        self.maxEvents = maxEvents
     }
 }

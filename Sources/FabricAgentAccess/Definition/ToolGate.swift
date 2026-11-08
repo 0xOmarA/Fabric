@@ -165,17 +165,23 @@ package enum AccountGate: Sendable, Hashable {
     }
 }
 
-/// The account's own membership a room gate may require, and the memberships the grant's resolver names a room in
-/// (agent access 4.10: joined, invited, left).
+/// The account's own membership a room gate may require, and the membership the grant's resolver names a room in
+/// (agent access 4.10): the store's own membership, one case each, so a tool that reads left rooms never reads a room the
+/// account was banned from or only knocked on. The resolver names every one of them, so a gate can say how the account
+/// stands in a room it is not in (`not_in_conversation`, `no_pending_invite`) and an operation's answer can still name
+/// the room it acted in; a read asks only for the memberships its tool reads.
 package enum OwnMembership: String, Sendable, Hashable, CaseIterable {
     /// Joined.
     case joined
     /// Invited.
     case invited
-    /// No longer in the room: left, removed, banned, or asking to join again after any of these. No gate requires it;
-    /// the resolver names such a room so a gate can say how the account stands there (`not_in_conversation`,
-    /// `no_pending_invite`) and an operation's answer can still name the room it acted in.
+    /// Asking to join (a knock) with no answer yet: a room the user is not in, which no read tool reads (15.3).
+    case knocked
+    /// Left, removed, or an invitation declined or withdrawn: the one membership out of the room whose last known state
+    /// `read_messages` and `get_conversation` read (15.3, 15.4).
     case left
+    /// Banned: a room the user is not in, which no read tool reads (15.3, 15.4).
+    case banned
 }
 
 /// The actions on other people no event type expresses, governed by `m.room.power_levels`' own keys (5.6).
@@ -220,13 +226,17 @@ package enum RoomGate: Sendable, Hashable {
         }
     }
 
-    /// Membership: joined or invited as allowed; another known membership is `notInConversation`; unknown is unknown.
+    /// Membership: joined, invited or left as allowed; another known membership is `notInConversation`; unknown is
+    /// unknown.
     private static func membershipVerdict(_ membership: CapabilityMembership, allowed: Set<OwnMembership>) -> GateVerdict {
         switch membership {
         case .joined:
             return allowed.contains(.joined) ? .holds : .fails(.notInConversation(.joined))
         case .notJoined(let fact):
             if case .invited = fact, allowed.contains(.invited) {
+                return .holds
+            }
+            if case .left = fact, allowed.contains(.left) {
                 return .holds
             }
             return .fails(.notInConversation(allowed.contains(.joined) ? .joined : .invited))

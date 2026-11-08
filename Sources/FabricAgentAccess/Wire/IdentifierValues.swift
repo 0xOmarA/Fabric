@@ -79,7 +79,7 @@ extension RoomId: EdgeIdentifier {
     package var edgeText: String { rawValue }
 }
 
-/// A server name crosses the edge as `matrix-server-name` (`join_conversation`'s `via`).
+/// A server name crosses the edge as `matrix-server-name` (`join_conversation`'s `via`, a directory's server, an account's homeserver).
 extension ServerName: EdgeIdentifier {
     /// The format name.
     package static var format: StaticString { "matrix-server-name" }
@@ -194,4 +194,20 @@ extension Field where Value == ConversationRef {
     package static func conversation(_ property: any KeyPath<Object, ConversationRef> & Sendable) -> Field {
         Field("conversation", property, doc: "The conversation, by room ID (!...) or alias (#...).")
     }
+}
+
+/// A device ID crosses the edge as `matrix-device-id` (the account's own device on this Mac). Outputs only.
+extension DeviceId: EdgeIdentifier {
+    /// `matrix-device-id`.
+    package static var format: StaticString { "matrix-device-id" }
+    /// Any non-empty text.
+    package static var pattern: StaticString { "^.+$" }
+
+    /// Parses with the engine's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The ID text.
+    package var edgeText: String { rawValue }
 }

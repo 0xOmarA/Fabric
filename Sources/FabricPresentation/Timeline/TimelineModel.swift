@@ -83,6 +83,11 @@ package final class TimelineModel: Observable {
     private var storedEchoes: [TimelineItem] = []
     /// The echoes as the last echo read gave them, each with the phase its row records.
     private var recordedEchoes: [OutgoingEchoItem] = []
+    /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
+    /// card (Reply in Thread), they show in no row of this timeline but in its card's upload row.
+    private var recordedThreadUploads: [OutgoingEchoItem] = []
+    /// The uploading echoes sent from this timeline's card, each with its live figure.
+    private var storedCardUploads: [TimelineItem] = []
     /// The echoes uploading now, by transaction: the live counts of each one's files and the followers that keep them.
     private var uploads: [TransactionId: UploadFollow] = [:]
     /// The backward history request.
@@ -191,6 +196,14 @@ package final class TimelineModel: Observable {
     package var echoes: [TimelineItem] {
         registrar.access(self, keyPath: \.echoes)
         return storedEchoes
+    }
+
+    /// The echoes uploading now that were sent from this timeline's card, each with its live figure, for the composer's
+    /// upload row (DESIGN.md 3.11.8): this timeline's own and, for the main timeline, those sent into the room's
+    /// threads, whose rows show in no timeline of this card.
+    package var cardUploads: [TimelineItem] {
+        registrar.access(self, keyPath: \.cardUploads)
+        return storedCardUploads
     }
 
     /// The rows the table shows: the window, then the echoes when the window holds the newest rows (a main window that
@@ -765,12 +778,14 @@ package final class TimelineModel: Observable {
             return
         }
         let records = items.filter(isInThisTimeline).compactMap(Self.echo)
+        let threadUploads = thread == .main ? items.filter { $0.thread != .main }.compactMap(Self.echo).filter { Self.isUploading($0.phase) } : []
         let held = records.contains { $0.phase == .blocked(.trustPolicy) } ? await HeldSendNames(room: room, account: ownUser, reader: reader).current() : []
         guard number > shownEchoRead else {
             return
         }
         shownEchoRead = number
         recordedEchoes = records
+        recordedThreadUploads = threadUploads
         heldBy = held
         stampEchoes()
         followUploads()
@@ -807,7 +822,7 @@ package final class TimelineModel: Observable {
     /// or gone, and each read rebases its counts on the figure its row records now.
     private func followUploads() {
         var uploading: [TransactionId: UploadBytes] = [:]
-        for echo in recordedEchoes {
+        for echo in recordedEchoes + recordedThreadUploads {
             if case .uploading(let done, let total) = echo.phase {
                 uploading[echo.transaction] = UploadBytes(done: done, total: total)
             }
@@ -869,11 +884,39 @@ package final class TimelineModel: Observable {
             return TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(shown))
         }
         wakeForPendingLook(at: nextLook)
+        let threadRows = recordedThreadUploads.map { recorded in
+            let shown = uploads[recorded.transaction].map { recorded.showing($0.counts.shown) } ?? recorded
+            return TimelineItem(id: .item(.outgoing(recorded.transaction)), content: .outgoing(shown))
+        }
+        let cardUploads = rows.filter(Self.isUploadingEcho) + threadRows
+        if cardUploads != storedCardUploads {
+            registrar.withMutation(of: self, keyPath: \.cardUploads) {
+                storedCardUploads = cardUploads
+            }
+        }
         guard rows != storedEchoes else {
             return
         }
         registrar.withMutation(of: self, keyPath: \.echoes) {
             storedEchoes = rows
+        }
+    }
+
+    /// Whether `item` is an echo uploading now.
+    private static func isUploadingEcho(_ item: TimelineItem) -> Bool {
+        if case .outgoing(let echo) = item.content {
+            isUploading(echo.phase)
+        } else {
+            false
+        }
+    }
+
+    /// Whether `phase` is an upload running.
+    private static func isUploading(_ phase: OutgoingPhase) -> Bool {
+        if case .uploading = phase {
+            true
+        } else {
+            false
         }
     }
 

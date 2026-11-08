@@ -48,6 +48,18 @@ package actor CredentialStore: CredentialSource {
         await credentialsMayHaveChanged(account)
     }
 
+    /// Makes `account`'s credentials readable from `readers` for the authenticated reads any process may make (agent
+    /// access 6.2, BB 3.4) when no runtime of this process attached them: a process that does not own the account
+    /// never refreshes, so the route asks nothing and a rejected token waits for the owner's refresh. An attachment
+    /// already present (the owner's, with its refresher) is kept, so this never replaces an owner's route; the owner's
+    /// own `attach` replaces this one.
+    package func attachForReads(_ account: AccountKey, readers: ReaderPool, route: RefreshRoute) async {
+        guard attached[account] == nil else {
+            return
+        }
+        await attach(account, readers: readers, route: route)
+    }
+
     /// Forgets `account` (its runtime was torn down); reads answer `unavailable` until it is attached again, and
     /// the next attach announces the generation it reads.
     package func detach(_ account: AccountKey) {

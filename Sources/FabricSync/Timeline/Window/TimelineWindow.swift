@@ -138,6 +138,12 @@ package struct WindowCursor: Sendable, Hashable {
     package let sequence: SequenceID
     /// The key.
     package let order: OrderKey
+
+    /// The position `order` in `sequence` (a cursor a caller kept, such as agent access's sealed message cursor).
+    package init(sequence: SequenceID, order: OrderKey) {
+        self.sequence = sequence
+        self.order = order
+    }
 }
 
 /// Which rows a window holds.

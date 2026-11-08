@@ -175,7 +175,8 @@ package final class AccountSettings {
                 }
                 return ValidationHosts(profile)
             },
-            open: { [weak self] url in self?.openPage(url) })
+            open: { [weak self] url in self?.openPage(url) },
+            currentAccess: { [capabilities] in capabilities.current.tokenAccess == .member ? .member : .guest })
         contactsModel = model
         tasks.spawn { [weak model] in
             await model?.refresh()

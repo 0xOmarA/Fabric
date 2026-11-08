@@ -1,0 +1,863 @@
+package import FabricAccount
+internal import FabricCore
+internal import AppKit
+internal import FabricE2EE
+package import FabricPresentation
+package import SwiftUI
+
+/// The sentences of Privacy & Security (3.24.6).
+nonisolated package enum PrivacyCopy {
+    /// Invitations.
+    package static let invitations = "Invitations"
+    /// Allow invitations.
+    package static let allowInvitations = "Allow invitations"
+    /// Blocked people.
+    package static let blocked = "Blocked people"
+    /// Its description.
+    package static let blockedDescription = "You don't see messages, invitations or calls from people you block."
+    /// The empty well.
+    package static let noBlocked = "No Blocked People"
+    /// Block Someone….
+    package static let blockSomeone = "Block Someone…"
+    /// The block sheet's title.
+    package static let blockTitle = "Block Someone"
+    /// Its field.
+    package static let blockField = "@name:example.org"
+    /// Block.
+    package static let block = "Block"
+    /// Cancel.
+    package static let cancel = "Cancel"
+    /// Encryption.
+    package static let encryption = "Encryption"
+    /// The This Mac row.
+    package static let thisMac = "This Mac"
+    /// The Recovery row.
+    package static let recovery = "Recovery"
+    /// The Key backup row.
+    package static let keyBackup = "Key backup"
+    /// The Message keys row.
+    package static let messageKeys = "Message keys"
+    /// Export Keys….
+    package static let exportKeys = "Export Keys…"
+    /// Import Keys….
+    package static let importKeys = "Import Keys…"
+    /// Send message keys to.
+    package static let sendKeysTo = "Send message keys to"
+    /// Its items, default first.
+    package static let sharingPolicies = ["Devices Their Owners Verified", "Also People Who Don't Verify", "Only People I've Verified"]
+    /// Its help.
+    package static let sendKeysHelp =
+        "Devices that don't get keys can't read your new messages in encrypted conversations. People who don't verify haven't set up verification at all."
+    /// The This Mac row's unverified line.
+    package static let macUnverified = "This Mac isn't verified."
+    /// The This Mac row's verified line.
+    package static let macVerified = "This Mac is verified."
+    /// The This Mac row's line while no other device can verify it but recovery is set up.
+    package static let macUnverifiedUseRecovery = "This Mac isn't verified. Enter your recovery key to verify it."
+    /// The This Mac row's line while nothing can verify it.
+    package static let macUnverifiedNoVerifier = "This Mac isn't verified, and none of your other devices can verify it."
+    /// Verify This Mac….
+    package static let verifyMac = "Verify This Mac…"
+    /// Set Up Recovery….
+    package static let setUpRecovery = "Set Up Recovery…"
+    /// Recovery holds only some of the keys.
+    package static let recoveryIncomplete = "Recovery is missing some of your keys. Enter your recovery key to store them."
+    /// Recovery's keys are also stored under old recovery keys.
+    package static let recoveryOtherCopies = "Old recovery keys can still unlock your keys."
+    /// Remove Old Copies….
+    package static let removeOldCopies = "Remove Old Copies…"
+    /// An identity change is still being published.
+    package static let recoveryFinishing = "Fabric is finishing a change to your keys."
+    /// Key backup's checkbox.
+    package static let backUpKeys = "Back up message keys"
+    /// The backup is on and this Mac can use it.
+    package static let backupOn = "Message keys are backed up to your server."
+    /// The backup is off.
+    package static let backupOff = "Your server keeps no copy of your message keys, so a new device can't read earlier messages."
+    /// This Mac can't use the backup.
+    package static let backupUnreadable = "This Mac can't read your key backup. Enter your recovery key, or reset the backup."
+    /// The backup needs recovery first.
+    package static let backupNeedsRecovery = "Set up recovery to back up your message keys."
+    /// The backup waits for recovery's repair.
+    package static let backupWaits = "Key backup can change once recovery is repaired."
+    /// The backup's state is being read.
+    package static let backupLoading = "Checking your key backup…"
+    /// The encryption settings could not be read.
+    package static let encryptionUnreadable = "Fabric couldn't read this account's encryption settings."
+    /// The guest line.
+    package static let guestLine = "With a full account you can also choose who may invite you, block people, verify this Mac and set up recovery and key backup."
+
+    /// The help of Allow invitations.
+    package static func allowInvitationsHelp(_ server: String) -> String {
+        "When this is off, \(server) refuses invitations to you, so they don't reach any of your devices."
+    }
+
+    /// A remove button's label.
+    package static func unblock(_ name: String) -> String {
+        "Unblock \(name)"
+    }
+
+    /// The blocked people are being read.
+    package static let blockedLoading = "Reading the people you blocked…"
+    /// The blocked people could not be read.
+    package static let blockedUnreadable = "Fabric couldn't read the people you blocked."
+    /// An unblock that could not be recorded.
+    package static func unblockFailed(_ name: String) -> String {
+        "Fabric couldn't unblock \(name)."
+    }
+
+    /// A block that could not be recorded.
+    package static func blockFailed(_ name: String) -> String {
+        "Fabric couldn't block \(name)."
+    }
+
+    /// A block of the account's own user.
+    package static let blockSelf = "You can't block yourself."
+    /// A block or unblock a guest asked for.
+    package static let blockNeedsFullAccount = "Blocking people needs a full account."
+}
+
+/// A person on the blocked list.
+nonisolated package struct BlockedPerson: Sendable, Hashable {
+    /// The user ID.
+    package let userId: String
+    /// The display name, when known.
+    package let name: String?
+
+    /// A person of their parts.
+    package init(userId: String, name: String?) {
+        self.userId = userId
+        self.name = name
+    }
+}
+
+/// The Blocked people card (3.24.6): loading until the ignore list is first read, the people, or a read that failed.
+nonisolated package enum BlockedCard: Sendable, Hashable {
+    /// The first read has not answered.
+    case loading
+    /// The people, sorted.
+    case listed([BlockedPerson])
+    /// The first read failed.
+    case failed
+
+    /// The people the card lists.
+    package var people: [BlockedPerson] {
+        if case .listed(let people) = self {
+            return people
+        }
+        return []
+    }
+
+    /// The card's line while it lists nobody: the read in progress, no one blocked, or the read that failed.
+    package var line: String {
+        switch self {
+        case .loading: PrivacyCopy.blockedLoading
+        case .listed: PrivacyCopy.noBlocked
+        case .failed: PrivacyCopy.blockedUnreadable
+        }
+    }
+}
+
+/// A block or unblock that did not happen: the sentence under the card, and the action Try Again repeats when asking
+/// again can help.
+nonisolated package struct BlockFailure: Sendable, Hashable {
+    /// Why it failed.
+    package let sentence: String
+    /// What Try Again does, or nothing.
+    package let retry: PrivacyAction?
+
+    /// A failure of its parts.
+    package init(sentence: String, retry: PrivacyAction?) {
+        self.sentence = sentence
+        self.retry = retry
+    }
+}
+
+/// What Privacy & Security shows for the chosen account (3.24.6). A row whose value is nil is absent.
+nonisolated package struct PrivacyFacts: Sendable, Equatable {
+    /// The account.
+    package var account: SettingsAccount
+    /// The server's name.
+    package var server: String
+    /// Allow invitations, on servers that advertise v1.18 (full accounts).
+    package var allowInvitations: Bool?
+    /// The blocked people card (full accounts); nil while absent.
+    package var blocked: BlockedCard?
+    /// The last block or unblock that failed, until the next one.
+    package var blockFailure: BlockFailure?
+    /// The chosen key-sharing policy's index in `PrivacyCopy.sharingPolicies`, when the composition can write it.
+    package var sharingPolicy: Int?
+
+    /// Facts of their parts.
+    package init(
+        account: SettingsAccount, server: String, allowInvitations: Bool?, blocked: BlockedCard?, blockFailure: BlockFailure? = nil, sharingPolicy: Int?
+    ) {
+        self.account = account
+        self.server = server
+        self.allowInvitations = allowInvitations
+        self.blocked = blocked
+        self.blockFailure = blockFailure
+        self.sharingPolicy = sharingPolicy
+    }
+}
+
+/// What Privacy & Security's rows do.
+nonisolated package enum PrivacyAction: Sendable, Hashable {
+    /// Allow invitations.
+    case allowInvitations(Bool)
+    /// Unblock a user.
+    case unblock(String)
+    /// Block a user.
+    case block(String)
+    /// Choose the key-sharing policy.
+    case sharingPolicy(Int)
+    /// Read the blocked people again (Try Again on a failed read).
+    case readBlocked
+}
+
+/// Privacy & Security's model: the chosen account's facts and the action its rows carry out; the encryption card's
+/// rows read the account's security models.
+package final class PrivacyPaneModel: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The facts.
+    private var storedFacts: PrivacyFacts
+    /// Carries out an action.
+    package let perform: (PrivacyAction) -> Void
+    /// The account's security overview, for the encryption card.
+    package let security: SecurityModel?
+    /// The account's security actions.
+    package let securityActions: SecurityActionModel?
+    /// What the account may do (ES 1.4.7), which every encryption control is gated by; it follows a guest's upgrade.
+    package let capabilities: LiveCapabilities
+
+    /// A model over `facts`.
+    package init(
+        facts: PrivacyFacts, security: SecurityModel?, securityActions: SecurityActionModel?, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        perform: @escaping (PrivacyAction) -> Void
+    ) {
+        storedFacts = facts
+        self.security = security
+        self.securityActions = securityActions
+        self.capabilities = capabilities
+        self.perform = perform
+    }
+
+    /// The facts shown.
+    package var facts: PrivacyFacts {
+        registrar.access(self, keyPath: \.facts)
+        return storedFacts
+    }
+
+    /// The composition read new facts.
+    package func show(_ facts: PrivacyFacts) {
+        guard facts != storedFacts else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.facts) {
+            storedFacts = facts
+        }
+    }
+}
+
+/// Settings › Privacy & Security (3.24.6): the Account pop-up with two or more accounts, Invitations, Blocked people and
+/// the encryption card.
+struct PrivacyPane: View {
+    /// The pane's model.
+    let model: PrivacyPaneModel
+    /// The Account pop-up, when two or more accounts are signed in.
+    let accountPicker: AnyView?
+    /// The save and open panels of the key sheets.
+    let chooser: any FileChoosing
+    /// The block sheet's field, while it shows.
+    @State private var blocking: String?
+    /// The key sheet shown.
+    @State private var sheet: SecurityInputSheet?
+    /// The key storage repair whose recovery key is asked for.
+    @State private var repair: SecurityRepairOffer?
+
+    /// The pane.
+    var body: some View {
+        let facts = model.facts
+        let guest = facts.account.isGuest
+        VStack(alignment: .leading, spacing: 0) {
+            if let accountPicker {
+                accountPicker
+            }
+            if let allow = facts.allowInvitations {
+                PrefsSection(PrivacyCopy.invitations) {
+                    PrefsCheckboxRow(
+                        PrivacyCopy.allowInvitations, help: PrivacyCopy.allowInvitationsHelp(facts.server),
+                        isOn: Binding(get: { allow }, set: { model.perform(.allowInvitations($0)) }))
+                }
+                PrefsSectionDivider()
+            }
+            if let card = facts.blocked {
+                let blocked = card.people
+                PrefsSection(PrivacyCopy.blocked, description: PrivacyCopy.blockedDescription) {
+                    PrefsListCard(
+                        rows: blocked.map(\.userId), empty: card.line,
+                        removal: PrefsRowRemoval(
+                            label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
+                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { blocking = "" }
+                    ) { id in
+                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
+                    }
+                    .padding(.bottom, 8)
+                    if card == .failed {
+                        PrefsErrorLine(PrivacyCopy.blockedUnreadable) { model.perform(.readBlocked) }.padding(.bottom, 8)
+                    }
+                    if let failure = facts.blockFailure {
+                        PrefsErrorLine(failure.sentence, retry: failure.retry.map { action in { model.perform(action) } }).padding(.bottom, 8)
+                    }
+                }
+                .padding(.bottom, 2)
+                PrefsSectionDivider()
+            }
+            if guest {
+                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 12)
+            }
+            PrefsSection(PrivacyCopy.encryption) {
+                EncryptionCard(model: model, guest: guest) { opened in
+                    if case .repair(let offer) = opened {
+                        repair = offer
+                    } else {
+                        sheet = opened.input
+                    }
+                }
+            }
+        }
+        .sheet(item: $sheet) { shown in
+            if let actions = model.securityActions {
+                SecurityInputSheetView(sheet: shown, actions: actions, chooser: chooser) { sheet = nil }
+            }
+        }
+        .sheet(isPresented: Binding(get: { repair != nil }, set: { if !$0 { repair = nil } })) {
+            if let offer = repair, let actions = model.securityActions {
+                RepairSheet(offer: offer, actions: actions) { repair = nil }
+            }
+        }
+        .sheet(isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } })) {
+            BlockSheet(text: Binding(get: { blocking ?? "" }, set: { blocking = $0 })) { user in
+                if let user {
+                    model.perform(.block(user))
+                }
+                blocking = nil
+            }
+        }
+    }
+}
+
+/// A blocked person's row: the 28 pt monogram, the name and the user ID.
+private struct BlockedRow: View {
+    /// The person.
+    let person: BlockedPerson
+
+    /// The row.
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(
+                nsImage: MonogramRenderer.image(
+                    MonogramInitials.person(name: person.name, userID: person.userId, side: 28, locale: .current), hue: MonogramPalette.hue(for: person.userId),
+                    side: 28)
+            )
+            .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
+            .accessibilityHidden(true)
+            PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
+            if person.name != nil {
+                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The Block Someone sheet: one field, Cancel and Block.
+private struct BlockSheet: View {
+    /// The typed user ID.
+    @Binding var text: String
+    /// Ends the sheet with the user ID to block, or nothing.
+    let finish: (String?) -> Void
+
+    /// The sheet.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PrefsText(PrivacyCopy.blockTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+            TextField(PrivacyCopy.blockField, text: $text).textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(PrivacyCopy.blockField)
+            HStack {
+                Spacer()
+                Button(PrivacyCopy.cancel) { finish(nil) }.keyboardShortcut(.cancelAction).accessibilityLabel(PrivacyCopy.cancel)
+                Button(PrivacyCopy.block) { finish(text) }.keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block)
+                    .disabled(!(text.hasPrefix("@") && text.contains(":")))
+            }
+        }
+        .padding(20).frame(width: 420)
+    }
+}
+
+/// A control of an encryption-card row: a security action it starts, or the input sheet that collects what an action
+/// needs first.
+package enum EncryptionControl: Sendable, Equatable {
+    /// Starts `action` (an action that loses something asks first in the status strip).
+    case action(String, SecurityAction)
+    /// Opens `sheet`.
+    case sheet(String, EncryptionSheet)
+
+    /// The control's title.
+    package var title: String {
+        switch self {
+        case .action(let title, _), .sheet(let title, _): title
+        }
+    }
+
+    /// The account action the control's work is, which decides whether the account is offered it.
+    package var accountAction: AccountAction {
+        switch self {
+        case .action(_, let action): action.accountAction
+        case .sheet(_, .exportKeys): .exportKeys
+        case .sheet(_, .importKeys): .importKeys
+        case .sheet(_, .setUpRecovery), .sheet(_, .changeRecoveryKey), .sheet(_, .enterRecovery), .sheet(_, .repair): .recoveryAndBackup
+        }
+    }
+}
+
+/// The input sheets the encryption card opens.
+package enum EncryptionSheet: Sendable, Equatable {
+    /// Set Up Recovery….
+    case setUpRecovery
+    /// Change Recovery Key….
+    case changeRecoveryKey
+    /// Enter Recovery Key….
+    case enterRecovery
+    /// The recovery key that completes the key storage's repair (EI 1.26).
+    case repair(SecurityRepairOffer)
+    /// Export Keys….
+    case exportKeys
+    /// Import Keys….
+    case importKeys
+
+    /// The input sheet the pane presents; a repair's recovery key is asked for by its own sheet.
+    var input: SecurityInputSheet {
+        switch self {
+        case .setUpRecovery: .setUpRecovery
+        case .changeRecoveryKey: .changeRecoveryKey
+        case .enterRecovery, .repair: .enterRecovery
+        case .exportKeys: .exportKeys
+        case .importKeys: .importKeys
+        }
+    }
+}
+
+/// The Key backup row's checkbox: on while the verdict finds the backup on and trusted.
+package struct EncryptionToggle: Sendable, Equatable {
+    /// Whether the checkbox is on.
+    package let isOn: Bool
+
+    /// The action a click starts: turning the backup off or on.
+    package var action: SecurityAction {
+        isOn ? .disableBackup : .enableBackup
+    }
+}
+
+/// What one row of the encryption card shows (3.24.6's row anatomy): one status line, at most one push button, a quiet
+/// link after it, and Key backup's checkbox.
+package struct EncryptionRow: Sendable, Equatable {
+    /// The status line.
+    package let line: String
+    /// The push button.
+    package let button: EncryptionControl?
+    /// The quiet link.
+    package let link: EncryptionControl?
+    /// Key backup's checkbox.
+    package let toggle: EncryptionToggle?
+
+    /// A row of its parts.
+    package init(line: String, button: EncryptionControl? = nil, link: EncryptionControl? = nil, toggle: EncryptionToggle? = nil) {
+        self.line = line
+        self.button = button
+        self.link = link
+        self.toggle = toggle
+    }
+}
+
+/// The encryption card's rows from the account's security overview (EI 1.23, 1.26): This Mac from the identity state
+/// and its verifiers, Recovery from secret storage and the key storage verdict's one repair, Key backup from the
+/// verdict. Nothing is offered that the state cannot use: Verify This Mac… only while another device can verify, the
+/// recovery key in its place when recovery is set up.
+package enum EncryptionRows {
+    /// This Mac's row.
+    package static func thisMac(_ overview: SecurityOverview?) -> EncryptionRow {
+        guard let overview else {
+            return EncryptionRow(line: SecurityPaneCopy.loading)
+        }
+        let reset = EncryptionControl.action(SecurityCopy.resetIdentity, .resetIdentity)
+        switch overview.identity {
+        case .loading:
+            return EncryptionRow(line: SecurityPaneCopy.loading)
+        case .noIdentity:
+            return EncryptionRow(line: SecurityPaneCopy.noIdentity, button: .action(SecurityPaneCopy.createIdentity, .bootstrapCrossSigning))
+        case .verified:
+            return EncryptionRow(line: PrivacyCopy.macVerified, link: reset)
+        case .identityChanged:
+            return EncryptionRow(line: SecurityPaneCopy.identityChanged, button: .action(SecurityPaneCopy.acknowledge, .acknowledgeIdentityChange))
+        case .thisDeviceUnverified(let options):
+            if !options.verifiers.isEmpty {
+                return EncryptionRow(line: PrivacyCopy.macUnverified, button: .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)), link: reset)
+            }
+            if case .loaded(.configured) = overview.recovery {
+                return EncryptionRow(line: PrivacyCopy.macUnverifiedUseRecovery, button: .sheet(SecurityCopy.enterRecovery, .enterRecovery), link: reset)
+            }
+            return EncryptionRow(line: PrivacyCopy.macUnverifiedNoVerifier, link: reset)
+        }
+    }
+
+    /// Recovery's row, with the key storage's repair when it has one.
+    package static func recovery(_ overview: SecurityOverview?) -> EncryptionRow {
+        guard let overview, case .loaded(let setup) = overview.recovery else {
+            return EncryptionRow(line: SecurityPaneCopy.recoveryLoading)
+        }
+        let setUp = EncryptionRow(line: SecurityPaneCopy.recoveryMissing, button: .sheet(PrivacyCopy.setUpRecovery, .setUpRecovery))
+        guard case .configured = setup else {
+            return setUp
+        }
+        let offer = SecurityRepairOffer(overview.keyStorage.repair)
+        switch offer {
+        case .setUpRecovery:
+            return setUp
+        case .storeHeldSecrets, .reencryptUnderDefault:
+            return EncryptionRow(line: PrivacyCopy.recoveryIncomplete, button: .sheet(SecurityCopy.enterRecovery, .repair(offer)))
+        case .removeOtherCopies(let secret, let keys):
+            return EncryptionRow(line: PrivacyCopy.recoveryOtherCopies, button: .action(PrivacyCopy.removeOldCopies, .removeOtherCopies(secret, keys)))
+        case .notYetAvailable:
+            return EncryptionRow(line: PrivacyCopy.recoveryFinishing)
+        case .nothing, .waitForData, .enterRecoveryOrResetBackup, .verifyThisDevice:
+            return EncryptionRow(
+                line: SecurityPaneCopy.recoveryConfigured, button: .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey),
+                link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+        }
+    }
+
+    /// Key backup's row from the verdict and whether the server holds a backup: the checkbox on only while a backup
+    /// exists and is trusted (a click turns it off); off while it is turned off or the server has none (a click turns it
+    /// on, which creates one); the recovery key and Reset Key Backup… while this Mac cannot use the backup.
+    package static func backup(_ overview: SecurityOverview?) -> EncryptionRow {
+        guard let overview else {
+            return EncryptionRow(line: PrivacyCopy.backupLoading)
+        }
+        switch overview.keyStorage {
+        case .loading:
+            return EncryptionRow(line: PrivacyCopy.backupLoading)
+        case .consistent:
+            switch overview.serverBackup {
+            case .notRead: return EncryptionRow(line: PrivacyCopy.backupLoading)
+            case .absent: return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
+            case .present: return EncryptionRow(line: PrivacyCopy.backupOn, toggle: EncryptionToggle(isOn: true))
+            }
+        case .backupDisabledByPreference:
+            return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
+        case .backupUntrusted, .backupKeyMismatchesBackupVersion:
+            return EncryptionRow(
+                line: PrivacyCopy.backupUnreadable, button: .sheet(SecurityCopy.enterRecovery, .enterRecovery), link: .action(SecurityCopy.resetBackup, .resetBackup))
+        case .noSecretStorage:
+            return EncryptionRow(line: PrivacyCopy.backupNeedsRecovery)
+        case .secretEncryptedWithNonDefaultKey, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage, .publicKeysNotPublished,
+            .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys:
+            return EncryptionRow(line: PrivacyCopy.backupWaits)
+        }
+    }
+
+    /// Message keys' row: Export Keys… and Import Keys….
+    package static let messageKeys = [EncryptionControl.sheet(PrivacyCopy.exportKeys, .exportKeys), .sheet(PrivacyCopy.importKeys, .importKeys)]
+}
+
+/// Where the encryption card's read of the account's security overview stands: still loading, read (also when a later
+/// read failed and the last answer stays shown), or failed before any answer, which the card says with Try Again in
+/// place of This Mac, Recovery and Key backup instead of leaving their loading lines up for good.
+package enum EncryptionRead: Equatable {
+    /// The first read has not answered.
+    case loading
+    /// The overview to show.
+    case read(SecurityOverview)
+    /// The first read failed.
+    case failed
+
+    /// The state of `content`; no model reads as loading.
+    package init(_ content: SecurityContent?) {
+        switch content {
+        case .loaded(let overview), .failedKeeping(let overview, _): self = .read(overview)
+        case .failed: self = .failed
+        case .loading, nil: self = .loading
+        }
+    }
+
+    /// The overview, once read.
+    package var overview: SecurityOverview? {
+        if case .read(let overview) = self {
+            return overview
+        }
+        return nil
+    }
+}
+
+/// The encryption card's status strip (EI E7): what a destructive action loses while it waits for the user, the spinner
+/// while one runs, and how it ended, also when it was refused or failed, until the user dismisses it.
+package enum EncryptionStatus: Sendable, Equatable {
+    /// Nothing to say.
+    case none
+    /// `action` waits for confirmation; its title and what it loses.
+    case confirming(title: String, consequences: [String])
+    /// An action runs.
+    case running
+    /// An action ended: the sentence, whether it worked, and a recovery key made for the user, shown once.
+    case finished(sentence: String, succeeded: Bool, recoveryKey: String?)
+
+    /// The strip of `state`.
+    package init(_ state: SecurityActionState) {
+        switch state {
+        case .idle:
+            self = .none
+        case .confirming(let action):
+            self = .confirming(title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map(SecurityCopy.consequence))
+        case .running:
+            self = .running
+        case .finished(_, let result):
+            let key: String? = if case .completed(.recoveryKeyCreated(.some(let key))) = result { key.revealForRecovery() } else { nil }
+            self = .finished(sentence: SecurityCopy.result(result), succeeded: result.succeeded, recoveryKey: key)
+        }
+    }
+
+    /// Whether the card's controls wait: an action waits for confirmation or runs.
+    package var isBusy: Bool {
+        switch self {
+        case .confirming, .running: true
+        case .none, .finished: false
+        }
+    }
+}
+
+/// The encryption card (3.24.6): This Mac, Recovery, Key backup, Message keys and Send message keys to, each row its
+/// title in `prefsLabel` over its line, button and link; a guest's card holds Message keys and Send message keys to.
+/// The status strip above the card shows the one running action.
+private struct EncryptionCard: View {
+    /// The pane's model.
+    let model: PrivacyPaneModel
+    /// Whether the chosen account is a guest.
+    let guest: Bool
+    /// Opens a key sheet.
+    let open: (EncryptionSheet) -> Void
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The strip and the card.
+    var body: some View {
+        let status = model.securityActions.map { EncryptionStatus($0.state) } ?? .none
+        VStack(alignment: .leading, spacing: 0) {
+            if let actions = model.securityActions {
+                EncryptionStatusStrip(status: status, actions: actions)
+            }
+            card.disabled(status.isBusy)
+        }
+    }
+
+    /// The card's rows.
+    private var card: some View {
+        let read = EncryptionRead(model.security?.content)
+        let overview = read.overview
+        return VStack(alignment: .leading, spacing: 0) {
+            if !guest {
+                if case .failed = read {
+                    PrefsErrorLine(PrivacyCopy.encryptionUnreadable) { model.security?.reread() }
+                        .padding(.vertical, 14).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
+                    divider
+                } else {
+                    row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
+                    divider
+                    row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
+                    divider
+                    row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
+                    divider
+                }
+            }
+            HStack(alignment: .center, spacing: 8) {
+                PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
+                Spacer(minLength: 8)
+                ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+            }
+            .padding(.vertical, 14).padding(.horizontal, 16)
+            if let policy = model.facts.sharingPolicy {
+                divider
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 8) {
+                        PrefsText(PrivacyCopy.sendKeysTo, role: .prefsLabel, colour: .fixed(.bodyText))
+                        Spacer(minLength: 8)
+                        PopUpButton(items: PrivacyCopy.sharingPolicies, selection: Binding(get: { policy }, set: { model.perform(.sharingPolicy($0)) }))
+                            .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
+                    }
+                    PrefsText(PrivacyCopy.sendKeysHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                }
+                .padding(.vertical, 14).padding(.horizontal, 16)
+            }
+        }
+        .frame(width: PreferencesRows.measure, alignment: .leading)
+        .background(colour(.cardBackground))
+        .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
+        .padding(.bottom, 10)
+    }
+
+    /// A card row: 14 pt above and below, 16 pt at the sides, the title in `prefsLabel`, 4 pt, the status line with its
+    /// button trailing, then the quiet link and the checkbox.
+    private func row(_ title: String, _ content: EncryptionRow) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
+            if let toggle = content.toggle {
+                PrefsCheckboxRow(
+                    PrivacyCopy.backUpKeys, help: content.line,
+                    isOn: Binding(get: { toggle.isOn }, set: { _ in model.securityActions?.begin(toggle.action) }))
+                    .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        if let button = content.button {
+                            Spacer(minLength: 8)
+                            control(button)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        if let button = content.button {
+                            control(button)
+                        }
+                    }
+                }
+            }
+            if let link = content.link {
+                PrefsQuietLink(link.title) { run(link) }.gated(availability(of: link.accountAction), link.accountAction)
+            }
+        }
+        .padding(.vertical, 14).padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
+    private func control(_ control: EncryptionControl) -> some View {
+        Button(control.title) { run(control) }.accessibilityLabel(control.title)
+            .gated(availability(of: control.accountAction), control.accountAction)
+    }
+
+    /// Carries out `control`.
+    private func run(_ control: EncryptionControl) {
+        switch control {
+        case .action(_, let action): model.securityActions?.begin(action)
+        case .sheet(_, let sheet): open(sheet)
+        }
+    }
+
+    /// Whether the account is offered `action`.
+    private func availability(of action: AccountAction) -> ActionAvailability {
+        model.capabilities.availability(of: action)
+    }
+
+    /// The hairline between rows.
+    private var divider: some View {
+        Rectangle().fill(colour(.hairline)).frame(height: 1)
+    }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+}
+
+/// The status strip above the encryption card: the confirmation with what the action loses and Cancel and Continue,
+/// "Working…" with a small spinner, or the result with Done.
+private struct EncryptionStatusStrip: View {
+    /// What the strip says.
+    let status: EncryptionStatus
+    /// The running action's model.
+    let actions: SecurityActionModel
+
+    /// The strip, nothing while idle.
+    var body: some View {
+        switch status {
+        case .none:
+            EmptyView()
+        case .confirming(let title, let consequences):
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
+                ForEach(consequences, id: \.self) { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
+                PrefsButtonRow([PrefsButton(SecurityCopy.decline) { actions.decline() }, PrefsButton(SecurityCopy.confirm) { actions.confirm() }])
+                    .padding(.top, 4)
+            }
+            .padding(.bottom, 12)
+        case .running:
+            HStack(spacing: 8) {
+                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.metaText))
+                ProgressView().controlSize(.small)
+            }
+            .padding(.bottom, 12)
+        case .finished(let sentence, let succeeded, let key):
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
+                if let key {
+                    PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
+                    Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }
+                PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
+            }
+            .padding(.bottom, 12)
+        }
+    }
+}
+
+extension RecoveryEntry {
+    /// What the person typed: a recovery key when it looks like one (groups of letters and digits), otherwise a
+    /// passphrase, as the Enter Recovery Key sheet reads it.
+    fileprivate static func typed(_ text: String) -> RecoveryEntry {
+        let compact = text.filter { !$0.isWhitespace }
+        let looksLikeKey = compact.count >= 48 && compact.allSatisfy { $0.isLetter || $0.isNumber }
+        return looksLikeKey ? .recoveryKey(RecoveryKeyText(text)) : .passphrase(Passphrase(text))
+    }
+}
+
+/// The sheet that asks for the recovery key a key storage repair needs (EI 1.26), then starts the repair's action.
+private struct RepairSheet: View {
+    /// The repair.
+    let offer: SecurityRepairOffer
+    /// The running action's model.
+    let actions: SecurityActionModel
+    /// Closes the sheet.
+    let close: () -> Void
+    /// The typed key or passphrase.
+    @State private var secret = ""
+
+    /// The sheet.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PrefsText(SecurityCopy.enterRecovery, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+            SecureField(SecurityCopy.recoveryKeyField, text: $secret).textFieldStyle(.roundedBorder).controlSize(.large)
+                .accessibilityLabel(SecurityCopy.recoveryKeyField)
+            HStack {
+                Spacer()
+                Button(SecurityCopy.decline) { close() }.keyboardShortcut(.cancelAction).accessibilityLabel(SecurityCopy.decline)
+                Button(SecurityCopy.confirm) {
+                    if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
+                        actions.begin(action)
+                    }
+                    close()
+                }
+                .keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
+            }
+        }
+        .padding(20).frame(width: 420)
+    }
+}
+
+extension SettingsPaneViews {
+    /// Privacy & Security for the chosen account, with the Account pop-up when two or more accounts are signed in.
+    package static func privacy(_ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing) -> AnyView {
+        AnyView(PrivacyPane(model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser))
+    }
+}

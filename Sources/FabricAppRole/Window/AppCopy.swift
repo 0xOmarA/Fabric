@@ -1,6 +1,7 @@
 package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
+package import FabricPresentation
 package import FabricVoIP
 internal import Foundation
 internal import FabricUI
@@ -179,6 +180,45 @@ nonisolated package enum AppCopy {
     package static let clearMediaCacheQuestion = Confirmation(
         message: "Clear the media cache?", detail: "Downloaded pictures, videos and files are removed from this Mac. Fabric downloads them again when you open them.",
         confirmTitle: "Clear Media Cache")
+    /// The question before Sign Out… signs `user` out of this Mac (3.24.2), saying what the sign-out loses (EI 1.11's
+    /// logout confirmation): the message keys no backup this Mac trusts holds and whether such a backup exists, with
+    /// where to keep them first; `risk` nil when it could not be read, which is never said to be safe.
+    package static func signOutQuestion(_ user: String, risk: SignOutRisk?) -> Confirmation {
+        Confirmation(message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk), confirmTitle: "Sign Out")
+    }
+
+    /// The sign-out question's sentences about the message keys it loses.
+    private static func keysLost(_ risk: SignOutRisk?) -> String {
+        guard let risk else {
+            return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
+                + "unless another device has them."
+        }
+        let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
+        switch (risk.trustedBackup, risk.keysAtRisk) {
+        case (true, 0):
+            return "Every message key is in your key backup, so your recovery key unlocks earlier encrypted messages when you sign in again."
+        case (false, 0):
+            return "This Mac holds no message keys, so no encrypted messages are lost."
+        case (true, _):
+            return "\(keys) on this Mac \(risk.keysAtRisk == 1 ? "isn't" : "aren't") in your key backup yet. The messages they unlock can't be "
+                + "read again unless another device has them. To keep them, cancel, then wait for the backup or export your keys in Privacy & Security."
+        case (false, _):
+            return "This Mac has no key backup it can use, so \(keys) on this Mac \(risk.keysAtRisk == 1 ? "isn't" : "aren't") backed up. The "
+                + "messages they unlock can't be read again unless another device has them. To keep them, cancel, then turn on key backup or "
+                + "export your keys in Privacy & Security."
+        }
+    }
+
+    /// The question before Remove Guest Account… (3.22.11).
+    package static let removeGuestQuestion = Confirmation(
+        message: "Remove this guest account?", detail: "It can't be signed into again. Other people will see that you left.", confirmTitle: "Remove")
+    /// A sign-out that could not start.
+    package static func signOutFailed(_ user: String) -> String {
+        "Fabric couldn't sign out of \(user). Try again."
+    }
+
+    /// A guest removal that could not start.
+    package static let removeGuestFailed = "Fabric couldn't remove this guest account. Try again."
     /// The Media pane's automatic download label.
     package static let automaticDownloadLabel = "Download encrypted pictures automatically:"
     /// An automatic download limit.

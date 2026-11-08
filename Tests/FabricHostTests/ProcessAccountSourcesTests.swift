@@ -194,6 +194,39 @@ struct ProcessAccountSourcesTests {
         #expect(plainAfter == .eventNotFound)
     }
 
+    /// The resolver names each membership as the store holds it (4.10, 15.3, 15.4): once Alice leaves the plain room and
+    /// Bob bans her from the encrypted one, the left room is named among left rooms and its image still resolves to it,
+    /// as `read_messages` reads a left room's messages; the banned room is not a left one, so it is not named among left
+    /// rooms and its image answers `event_not_found`, while a gate, which asks for every membership, still names it to say
+    /// how the account stands there (the breach: knocked, left and banned rooms were all named left, and an image of a
+    /// left room answered `event_not_found`).
+    @Test func bannedRoomIsNotALeftOne() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-banned")
+        let every = try world.grant(rooms: .everyRoom)
+        let plainImage = try EventId("$image-plain")
+        let secretImage = try EventId("$image-secret")
+        try await world.sync(SourcesWorld.images)
+        try await world.sync(SourcesWorld.plainLeftAndSecretBanned)
+
+        // Act
+        let leftRoom = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(.room(Self.plain), in: [.left], under: every) }
+        let bannedRoom = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(.room(Self.secret), in: [.left], under: every) }
+        let bannedForAGate = await Self.failure { () async throws(ToolError) in
+            _ = try await world.sources.visibleRoom(.room(Self.secret), in: [.banned], under: every)
+        }
+        let leftImage = try await world.sources.visibleRoom(ofEvent: plainImage, under: every)
+        let bannedImage = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(ofEvent: secretImage, under: every) }
+        await world.stop()
+
+        // Assert
+        #expect(leftRoom == nil)
+        #expect(bannedRoom == .conversationNotFound)
+        #expect(bannedForAGate == nil)
+        #expect(leftImage == VisibleRoom(resolvedByGrant: Self.plain))
+        #expect(bannedImage == .eventNotFound)
+    }
+
     /// The tool error `body` throws, `nil` when it returns.
     private static func failure(_ body: () async throws(ToolError) -> Void) async -> ToolError? {
         do {
@@ -311,6 +344,25 @@ struct SourcesWorld {
                             "events": [state("m.room.encryption", "", ["algorithm": "m.megolm.v1.aes-sha2"], id: "$encryption-plain")], "limited": false,
                         ]
                     ]
+                ]
+            ],
+        ]
+    }
+
+    /// A `/sync` in which Alice leaves `!plain` and Bob bans her from `!secret`, each over her join.
+    static var plainLeftAndSecretBanned: JSONValue {
+        let out = { (id: String, membership: String, sender: String) -> JSONValue in
+            [
+                "type": "m.room.member", "state_key": "@alice:fabric.test", "sender": .string(sender), "event_id": .string(id),
+                "origin_server_ts": 1_793_005_300_000, "content": ["membership": .string(membership)], "unsigned": ["prev_content": ["membership": "join"]],
+            ]
+        }
+        return [
+            "next_batch": "s3",
+            "rooms": [
+                "leave": [
+                    "!plain:fabric.test": ["timeline": ["events": [out("$alice-leaves-plain", "leave", "@alice:fabric.test")], "limited": false]],
+                    "!secret:fabric.test": ["timeline": ["events": [out("$alice-banned-secret", "ban", "@bob:fabric.test")], "limited": false]],
                 ]
             ],
         ]
