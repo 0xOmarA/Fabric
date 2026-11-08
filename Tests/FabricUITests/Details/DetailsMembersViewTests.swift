@@ -133,6 +133,36 @@ struct DetailsMembersViewTests {
         #expect(faces.last == .personMonogram(userID: "@ivy:example.org", name: "Ivy"))
         #expect(photos.released.count == 1)
     }
+
+    /// Ending the tab (the sheet closing) releases every photo subscription its rows hold, each once, though the table
+    /// reports no row removed; ending it again releases nothing more.
+    @Test func endingTheTabReleasesEveryRowsPhoto() throws {
+        // Arrange
+        let photos = try DeliveringAvatars()
+        let view = DetailsMembersView { _ in }
+        view.avatars = photos
+        let members = try (0..<3).map { index in
+            DetailsMember(
+                id: try UserId("@p\(index):example.org"), name: "P\(index)", avatar: .personMonogram(userID: "@p\(index):example.org", name: "P\(index)"),
+                photo: try MxcUri("mxc://example.org/p\(index)"))
+        }
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: members)]))
+        let window = Self.shown(view, height: 400)
+        let held = view.photoSubscriptions
+
+        // Act
+        view.releasePhotos()
+        let afterEnd = view.photoSubscriptions
+        view.releasePhotos()
+        window.contentView = nil
+
+        // Assert
+        #expect(held == 3)
+        #expect(photos.asked.count == 3)
+        #expect(afterEnd == 0)
+        #expect(Set(photos.released.map(\.value)) == [1, 2, 3])
+        #expect(photos.released.count == 3)
+    }
 }
 
 /// An avatar source that delivers one image at once to every subscription and records what was asked and released.

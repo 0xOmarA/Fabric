@@ -727,7 +727,7 @@ package final class DetailsWatch {
             var concerned = true
             repeat {
                 let records = commits.drain()
-                concerned = concerned || Self.concerns(records, room: room)
+                concerned = concerned || Self.concerns(records.map(\.changes), room: room)
                 guard concerned else {
                     continue
                 }
@@ -745,10 +745,10 @@ package final class DetailsWatch {
         }
     }
 
-    /// Whether any of `records` changed something the details of `room` show: one of `kinds` in the room or at the
-    /// account's scope.
-    nonisolated static func concerns(_ records: [CommitRecord], room: RoomId) -> Bool {
-        records.contains { ChangeMatch.touches($0.changes, kinds: kinds, room: room) }
+    /// Whether any of the commits that changed `changes` changed something the details of `room` show: one of `kinds`
+    /// in the room or at the account's scope.
+    nonisolated package static func concerns(_ changes: [DirtySet], room: RoomId) -> Bool {
+        changes.contains { ChangeMatch.touches($0, kinds: kinds, room: room) }
     }
 }
 

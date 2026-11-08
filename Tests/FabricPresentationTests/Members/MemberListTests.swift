@@ -108,6 +108,42 @@ struct MemberListTests {
         await store.release()
     }
 
+    /// A member the list leads with is read though the page of 200 ends before them: Zed, joined after 200 others in
+    /// user order, is in the list's led members once it leads with him, and nowhere before.
+    @Test func ledMembersAreReadWhereverThePageEnds() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let room = try RoomId("!led:example.org")
+        let zed = try UserId("@zed:example.org")
+        let crowd = try (0..<199).map { try UserId("@m\(1_000 + $0):example.org") }
+        try await store.join(room, name: "Led", members: [PresentationStore.alice] + crowd + [zed])
+        let frames = TestFrames()
+        let list = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        await frames.run { list.statistics.applications == 1 }
+        let before = Self.output(list)
+
+        // Act
+        list.lead([zed])
+        await frames.run { list.statistics.applications == 2 }
+        let after = Self.output(list)
+
+        // Assert
+        #expect(before?.items.contains { $0.id == zed } == false)
+        #expect(before?.leading.isEmpty == true)
+        #expect(after?.leading.map(\.id) == [zed])
+        #expect(after?.items.count == 200)
+        #expect(after?.items.contains { $0.id == zed } == false)
+        await store.release()
+    }
+
+    /// The list's output, once loaded.
+    static func output(_ list: MemberListModel) -> MemberListOutput? {
+        guard case .loaded(let output) = list.content else {
+            return nil
+        }
+        return output
+    }
+
     /// The labels a list shows, in its order.
     static func labels(_ list: MemberListModel) -> [SenderLabel] {
         guard case .loaded(let output) = list.content else {

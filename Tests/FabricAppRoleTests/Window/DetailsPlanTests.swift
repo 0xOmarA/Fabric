@@ -61,8 +61,71 @@ struct DetailsPlanTests {
             case .label(let label): label.label
             case .toggle(let title, _, _), .notificationLevel(let title, _, _), .staticValue(_, let title, _), .action(let title, _, _, _): title
             case .disclosure(let disclosure): disclosure.title
+            case .choice(let choice): choice.title
+            case .note(let text): text
+            case .conversation(let conversation): conversation.name
             }
         }
+    }
+
+    /// The Encryption page of an encrypted room whose history is shared (3.13.15): the row with both sentences, then
+    /// "Send message keys to:" with Use Default naming the account's choice, a separator, the three policies, the room's
+    /// override chosen and its effect under it; a held room's page leaves the key sharing card out, and an unencrypted
+    /// room has no page.
+    @Test func encryptionPageOffersKeySharingWhileJoined() throws {
+        // Arrange
+        let base = try Self.facts(power: 0)
+        let encrypted = { (membership: DetailsMembership) in
+            DetailsRoomFacts(
+                topic: "", alias: nil, encryption: .encrypted(historyShared: true), capabilities: base.capabilities, isSpace: false, membership: membership,
+                joinedCount: 2, keySharing: DetailsKeySharingState(account: .unverifiedPeople, room: .verifiedPeople))
+        }
+
+        // Act
+        let joined = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account())
+        let held = DetailsPlan.encryptionCards(facts: encrypted(.held), account: Self.account())
+        let plain = DetailsPlan.encryptionCards(facts: base, account: Self.account())
+        let choice = joined.flatMap(\.rows).compactMap { row -> DetailsChoiceRow? in
+            if case .choice(let choice) = row { choice } else { nil }
+        }.first
+
+        // Assert
+        #expect(
+            Self.titles(joined) == [
+                L10n.detailsEncrypted(), "\(L10n.detailsEncryptedExplanation()) \(L10n.detailsSharedHistoryExplanation())", L10n.detailsSendKeysTo(),
+                L10n.detailsKeysVerifiedPeopleEffect(),
+            ])
+        #expect(
+            choice?.items.map(\.title) == [
+                L10n.detailsKeysUseDefault(policy: L10n.detailsKeysUnverifiedPeople()), L10n.detailsKeysVerifiedDevices(), L10n.detailsKeysUnverifiedPeople(),
+                L10n.detailsKeysVerifiedPeople(),
+            ])
+        #expect(choice?.items.map(\.command) == [.keySharing(nil), .keySharing(.verifiedDevices), .keySharing(.unverifiedPeople), .keySharing(.verifiedPeople)])
+        #expect(choice?.chosen == 3)
+        #expect(choice?.separatorAfter == 0)
+        #expect(held.count == 1)
+        #expect(plain.isEmpty)
+    }
+
+    /// The switches show what the conversation holds: Send Read Receipts and Show Joins and Leaves off in the sheet when
+    /// the switches say so, and Send Read Receipts off in the profile panel.
+    @Test func switchRowsShowTheConversationsValues() throws {
+        // Arrange
+        let facts = try Self.facts(power: 0)
+        let off = DetailsSwitches(readReceipts: false, joinsAndLeaves: false)
+
+        // Act
+        let sheet = DetailsPlan.sheet(name: "Design Review", room: Self.room, facts: facts, access: .restricted, account: Self.account(), isGroup: false, members: nil, switches: off)
+        let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: facts, account: Self.account(), switches: off)
+        let values = { (cards: [DetailsCard]) in
+            cards.flatMap(\.rows).compactMap { row -> Bool? in
+                if case .toggle(_, let isOn, _) = row { isOn } else { nil }
+            }
+        }
+
+        // Assert
+        #expect(values(sheet.about) == [false, false])
+        #expect(values(panel.cards) == [false])
     }
 
     /// The Name row's Edit link shows only where the user may change the name or the photo (`m.room.name` at 50 here):

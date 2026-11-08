@@ -102,4 +102,32 @@ struct DetailsMembersFeedTests {
         #expect(rows.more)
         #expect(!rows.addPeople)
     }
+
+    /// An admin and a moderator whose IDs sort after the loaded page lead the Joined group from the list's led members,
+    /// admins first, though the page never reached them; the led members are those the power levels name at 50 or more
+    /// and the creators, admins and creators first.
+    @Test func adminsBeyondTheLoadedPageLeadTheJoinedGroup() throws {
+        // Arrange
+        let facts = DetailsMemberFacts(
+            own: Self.me, canInvite: false, capabilities: try Self.capabilities(users: ["@zed:example.org": 100, "@yan:example.org": 50, "@bob:example.org": 0]))
+        let page = try (0..<3).map { try Self.item("M\(1_000 + $0)", .join) }
+        let led = [try Self.item("Zed", .join), try Self.item("Yan", .join)]
+        guard case .loaded(let output) = Self.output(page, present: .counted(205), more: .available) else {
+            Issue.record("no output")
+            return
+        }
+        let content = MemberListContent.loaded(
+            MemberListOutput(
+                items: output.items, diff: output.diff, coverage: output.coverage, present: output.present, more: output.more, pendingInvites: output.pendingInvites,
+                leading: led))
+
+        // Act
+        let rows = DetailsMembersFeed.rows(of: content, facts: facts)
+        let joined = rows.groups.first { $0.kind == .joined }?.members.map(\.name) ?? []
+        let privileged = DetailsMembersFeed.privileged(facts)
+
+        // Assert
+        #expect(joined == ["Zed", "Yan", "M1000", "M1001", "M1002"])
+        #expect(privileged == [try UserId("@zed:example.org"), try UserId("@yan:example.org")])
+    }
 }
