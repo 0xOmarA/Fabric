@@ -49,7 +49,7 @@ extension TimelineViewController {
         restore(before)
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge {
-            newMessagesPill.isHidden = false
+            showJumpPill(adding: arrivals.count)
         }
         announce(arrivals)
         viewportChanged()

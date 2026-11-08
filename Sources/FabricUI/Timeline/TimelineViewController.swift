@@ -37,7 +37,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The table.
     package let table = TimelineTableView()
     /// The "new messages" pill.
-    let newMessagesPill = NSButton()
+    /// The "New below" jump pill [C62]: W14.1's glass capsule with the count of messages that arrived below a list
+    /// scrolled away from the live end.
+    let newMessagesPill = NewMessagesCapsule(count: 1)
+    /// How many messages arrived below while the list was away from the live end.
+    var unseenBelow = 0
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -114,10 +118,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.media?.onImage = { [weak self] row, image in
             self?.imageArrived(image, for: row)
         }
-        newMessagesPill.title = L10n.timelineNewMessages()
-        newMessagesPill.bezelStyle = .push
-        newMessagesPill.target = self
-        newMessagesPill.action = #selector(jumpToLatest(_:))
+        newMessagesPill.button.target = self
+        newMessagesPill.button.action = #selector(jumpToLatest(_:))
         newMessagesPill.isHidden = true
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
@@ -140,8 +142,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package override func viewDidLayout() {
         super.viewDidLayout()
         scrollView.frame = view.bounds
-        let size = newMessagesPill.fittingSize
-        newMessagesPill.frame = NSRect(x: (view.bounds.width - size.width) / 2, y: 12, width: size.width, height: size.height)
+        layoutJumpPill()
         if displayed.isEmpty, model != nil {
             requestFrame()
         }
@@ -330,6 +331,27 @@ package final class TimelineViewController: NSViewController, FrameClient {
     @objc package func jumpToLatest(_ sender: Any?) {
         model?.jumpToLatest()
         scrollToLiveEdge()
+        hideJumpPill()
+    }
+
+    /// Centres the jump pill 8 pt under the top of the list, which is the header's hard edge [C62].
+    func layoutJumpPill() {
+        let size = newMessagesPill.intrinsicContentSize
+        let top = view.isFlipped ? NewMessagesCapsule.gapBelowHeader : view.bounds.height - NewMessagesCapsule.gapBelowHeader - size.height
+        newMessagesPill.frame = NSRect(x: ((view.bounds.width - size.width) / 2).rounded(), y: top, width: size.width, height: size.height)
+    }
+
+    /// Shows the jump pill with `count` more messages below.
+    func showJumpPill(adding count: Int) {
+        unseenBelow += count
+        newMessagesPill.update(count: unseenBelow)
+        newMessagesPill.isHidden = false
+        layoutJumpPill()
+    }
+
+    /// Hides the jump pill and forgets the unseen count.
+    func hideJumpPill() {
+        unseenBelow = 0
         newMessagesPill.isHidden = true
     }
 
@@ -359,7 +381,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
     private func scrolled() {
         if isPinnedToLiveEdge {
-            newMessagesPill.isHidden = true
+            hideJumpPill()
         }
         viewportChanged()
     }

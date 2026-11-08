@@ -274,7 +274,7 @@ nonisolated package enum TimelineRowLines {
     /// The status line of a placed message (DESIGN C48, 3.10): on the newest own message, "Delivered" until someone
     /// else's receipt reaches it, then "Read 9:41 AM" in a one-to-one conversation or the readers in a group; nothing
     /// elsewhere.
-    static func statusText(of item: TimelineItem, header: EventHeader, context: TimelineRowContext) -> String? {
+    package static func statusText(of item: TimelineItem, header: EventHeader, context: TimelineRowContext) -> String? {
         guard item.placement.statusLine == .reserved else {
             return nil
         }

@@ -101,6 +101,13 @@ nonisolated package struct ShownReaders: Sendable, Equatable {
     /// Whether the room is one-to-one.
     package let room: ReaderRoomSize
 
+    /// Readers of `event` in a room of `room`'s size, newest receipt first.
+    package init(event: EventId, readers: [NamedReader], room: ReaderRoomSize) {
+        self.event = event
+        self.readers = readers
+        self.room = room
+    }
+
     /// How many people read it.
     package var count: Int {
         readers.count
@@ -134,6 +141,12 @@ nonisolated package struct NamedReader: Sendable, Equatable {
     package let reader: MessageReader
     /// Their disambiguated name, when the summary projection named them.
     package let name: MemberNameLookup
+
+    /// A reader with their name.
+    package init(reader: MessageReader, name: MemberNameLookup) {
+        self.reader = reader
+        self.name = name
+    }
 }
 
 /// A test waiting for the model's applications.
