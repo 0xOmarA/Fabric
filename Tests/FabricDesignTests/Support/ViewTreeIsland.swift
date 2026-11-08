@@ -18,6 +18,11 @@ enum ViewTreeIsland {
         unsafe view.nextKeyView = next
     }
 
+    /// The window `view` is in (`NSView.window` is imported as `unowned(unsafe)`).
+    static func window(of view: NSView) -> NSWindow? {
+        unsafe view.window
+    }
+
     /// `text.textStorage`.
     static func textStorage(of text: NSTextView) -> NSTextStorage? {
         unsafe text.textStorage

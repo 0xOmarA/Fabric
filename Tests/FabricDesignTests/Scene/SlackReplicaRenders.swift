@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -97,7 +98,7 @@ struct SlackReplicaRenders {
             let world = ReplicaWorld(scene: scene, ownName: "The admin")
             try await world.signIn()
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
-            // Slack drew The colleague's default avatar in its purple pair (ava_0019); this user ID picks the same pair.
+            /* Slack drew The colleague's default avatar in its purple pair (ava_0019); this user ID picks the same pair. */
             let colleague = try await world.person("colleague8", "The colleague")
             let direct = try await world.ownDirectRoom(with: colleague)
             try await world.at(CorpusTime.monday(hour: 11, minute: 2))
@@ -506,19 +507,14 @@ enum SideBySide {
         let fabricWidth = Int((Double(fabric.width) * Double(height) / Double(fabric.height)).rounded())
         let gap = 16
         let width = capture.width + gap + fabricWidth
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+        let scale = CGFloat(height) / CGFloat(fabric.height)
+        let right = CIImage(cgImage: fabric).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            .transformed(by: CGAffineTransform(translationX: CGFloat(capture.width + gap), y: 0))
+        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: canvas)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = unsafe CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
-            throw RenderFailure.encoding
-        }
-        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.interpolationQuality = .high
-        context.draw(capture, in: CGRect(x: 0, y: 0, width: capture.width, height: height))
-        context.draw(fabric, in: CGRect(x: capture.width + gap, y: 0, width: fabricWidth, height: height))
-        guard let composed = context.makeImage(),
+            let composed = CIContext().createCGImage(
+                right.composited(over: CIImage(cgImage: capture).composited(over: white)), from: canvas, format: .RGBA8, colorSpace: space),
             let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil)
         else {
             throw RenderFailure.encoding
