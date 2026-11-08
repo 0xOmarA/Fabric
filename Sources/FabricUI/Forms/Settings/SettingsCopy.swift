@@ -11,10 +11,12 @@ nonisolated package enum SettingsCopy {
     package static let guest = "Guest"
     /// The pane list's accessibility label.
     package static let paneList = "Settings sections"
-    /// The help button's accessibility label.
-    package static let help = "Help"
     /// The line the account-dependent parts show while no account is signed in.
     package static let signInFirst = "Sign in to change these settings."
+    /// The line an account's panes show while its data is opened on this Mac.
+    package static let accountLoading = "Loading this account's settings…"
+    /// The line an account's panes show when its data cannot be opened on this Mac.
+    package static let accountUnavailable = "Fabric can't open this account's data on this Mac."
     /// The example card's caption (C69).
     package static let example = "Here's an example:"
 
@@ -51,21 +53,6 @@ nonisolated package enum SettingsCopy {
         case .agents: .appConnectedToAppBelowFill
         case .storage: .internaldrive
         case .advanced: .gearshape
-        }
-    }
-
-    /// The Fabric Help anchor each pane's help button opens.
-    package static func helpAnchor(_ pane: SettingsPane) -> String {
-        switch pane.row {
-        case .account: "settings-accounts"
-        case .pane(.notifications): "settings-notifications"
-        case .pane(.appearance): "settings-appearance"
-        case .pane(.messagesAndMedia): "settings-messages-and-media"
-        case .pane(.calls): "settings-calls"
-        case .pane(.privacyAndSecurity): "settings-privacy-and-security"
-        case .pane(.agents): "settings-agents"
-        case .pane(.storage): "settings-storage"
-        case .pane(.advanced): "settings-advanced"
         }
     }
 

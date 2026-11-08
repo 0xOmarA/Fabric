@@ -1,8 +1,10 @@
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
+package import FabricAccount
 package import FabricCore
 internal import FabricMedia
+internal import FabricVoIP
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
@@ -24,18 +26,26 @@ extension MainWindowController {
         let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel))
         settings = controller
         controller.showAccounts()
+        controller.opened(pane)
         statistics.settingsOpened += 1
         if case .onScreen = parts.presentation {
             controller.showWindow(nil)
         }
     }
 
+    /// The window's text size, download limit or camera changed outside Settings: its app-wide rows follow.
+    func settingsValuesChanged() {
+        settings?.panes.preferencesChanged()
+    }
+
     /// What the Settings panes act through.
     private func settingsParts(_ process: WindowProcessParts) -> SettingsWindowParts {
         SettingsWindowParts(
-            sessions: { [weak self] in (self?.openedSessions() ?? []).sorted { $0.surface.account.userId.rawValue < $1.surface.account.userId.rawValue } },
+            sessions: { [weak self] in self?.openedSessions() ?? [] },
+            accounts: process.accounts,
+            openSession: process.openSession,
             preferences: { [weak self] in self?.settingsValues ?? .standard },
-            keepPreferences: { [weak self] values in self?.keepSettingsValues(values) },
+            keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
             accountFolder: process.accountFolder,
             cameras: SystemCameras(), captureAccess: SystemCaptureAccess(), systemSettings: parts.systemSettings, prompts: parts.prompts,
@@ -44,46 +54,48 @@ extension MainWindowController {
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
             time: parts.time,
-            agentAccess: { true }, keepAgentAccess: { on in Self.keepAgentAccess(on, process: process) },
-            helperPath: Bundle.main.bundlePath + "/Contents/Helpers/FabricAgent",
-            copySetup: { _ in },
+            agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps),
+            helperPath: parts.agentHelperPath,
+            copyText: { [weak self] text in
+                guard let pasteboard = self?.pane.pasteboard else {
+                    return
+                }
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            },
             addAccount: process.addAccount,
             accountAction: { _, _ in },
             departures: process.departures)
     }
 
-    /// The app-wide rows' values: the window's text size and download limit with the rows kept for this run.
+    /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
     private var settingsValues: SettingsPreferenceValues {
-        var values = settings?.panes.local.values ?? .standard
         let points = textLayout.style.textSize.points
-        values.textScale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
-        values.downloadLimit = downloadLimit.bytes
-        return values
+        let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
+        return SettingsPreferenceValues(textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera)
     }
 
-    /// Applies the app-wide rows' values to the window at once and keeps them.
-    private func keepSettingsValues(_ values: SettingsPreferenceValues) {
-        if let size = try? TextSize(points: Double(values.textScale.bodyPointSize)), size != textLayout.style.textSize {
+    /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
+    /// of another row never moves a text size set by View › Bigger to Settings' nearest step.
+    private func keepSettingsValues(from previous: SettingsPreferenceValues, to next: SettingsPreferenceValues) {
+        if previous.textScale != next.textScale, let size = try? TextSize(points: Double(next.textScale.bodyPointSize)) {
             applyTextSize(size)
         }
-        if values.downloadLimit != downloadLimit.bytes {
-            downloadLimit.bytes = values.downloadLimit
-            parts.preferences.automaticDownloadLimit = values.downloadLimit
+        if previous.downloadLimit != next.downloadLimit {
+            downloadLimit.bytes = next.downloadLimit
+            parts.preferences.automaticDownloadLimit = next.downloadLimit
+        }
+        if previous.camera != next.camera {
+            parts.preferences.pinnedCamera = next.camera
+            for session in openedSessions() {
+                session.calls.devices.select(Self.cameraChoice(next.camera))
+            }
         }
     }
 
-    /// Keeps the agent-access preference in this Mac's preferences.
-    private static func keepAgentAccess(_ on: Bool, process: WindowProcessParts) {
-        guard let preferences = process.devicePreferences else {
-            return
-        }
-        process.tasks.spawn {
-            do {
-                try await preferences.setAgentAccess(on ? .on : .off)
-            } catch {
-                Log.launch.error("agent access could not be kept: \(String(describing: error), privacy: .public)")
-            }
-        }
+    /// The camera choice of a pinned camera's `uniqueID`.
+    static func cameraChoice(_ pinned: String?) -> CameraChoice {
+        pinned.map { .pinned(uniqueID: $0) } ?? .systemDefault
     }
 
     /// The media caches of the accounts the window opened.
@@ -142,6 +154,12 @@ package struct WindowProcessParts {
     package let reauthentication: ReauthenticationParts
     /// This Mac's preferences (agent access), when the process opened them.
     package let devicePreferences: DevicePreferences?
+    /// The apps that use Fabric, when the process can read them (Settings › Agents).
+    package let agentApps: AgentAppsReader?
+    /// The registry's signed-in accounts, in its order.
+    package let accounts: () async -> [RegisteredAccount]
+    /// Opens an account's session without showing it (Settings' panes of an account the window has not shown).
+    package let openSession: (AccountKey) async -> AccountSession?
     /// Opens the sign-in for another account (Settings' Add Account…).
     package let addAccount: () -> Void
     /// W14.13's departure consent, which Account Information's account-ending buttons open.
@@ -154,14 +172,18 @@ package struct WindowProcessParts {
     /// Parts of their values.
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
-        devicePreferences: DevicePreferences? = nil, addAccount: @escaping () -> Void = {}, departures: AccountDepartureSlot = AccountDepartureSlot(),
-        accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
+        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> [RegisteredAccount] = { [] },
+        openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
+        departures: AccountDepartureSlot = AccountDepartureSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
         self.drafts = drafts
         self.reauthentication = reauthentication
         self.devicePreferences = devicePreferences
+        self.agentApps = agentApps
+        self.accounts = accounts
+        self.openSession = openSession
         self.addAccount = addAccount
         self.departures = departures
         self.accountFolder = accountFolder

@@ -42,7 +42,7 @@ struct NotificationSettingsView: View {
                 whatToNotify(snapshot)
                 PrefsSectionDivider()
                 PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
-                    KeywordTokenField(keywords: snapshot.keywords) { change in model.apply(.rule(change)) }
+                    KeywordTokenField(keywords: snapshot.keywords) { edits in model.applyKeywords(edits) }
                         .frame(width: PreferencesRows.measure, height: 28)
                     PrefsText(NotificationCopy.keywordsHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
                 }
@@ -166,8 +166,8 @@ private struct ExceptionRow: View {
 struct KeywordTokenField: NSViewRepresentable {
     /// The keywords the account's rules hold.
     let keywords: [String]
-    /// Adds or removes a keyword.
-    let change: (NotificationSettingChoice) -> Void
+    /// Applies the edits of one token change, in order.
+    let change: ([NotificationSettingChoice]) -> Void
 
     /// The field.
     func makeNSView(context: Context) -> NSTokenField {
@@ -179,10 +179,10 @@ struct KeywordTokenField: NSViewRepresentable {
         return field
     }
 
-    /// Shows the keywords unless the person is typing.
+    /// Shows the keywords unless the person is typing; the coordinator learns the account's keywords either way.
     func updateNSView(_ field: NSTokenField, context: Context) {
         context.coordinator.change = change
-        context.coordinator.keywords = keywords
+        context.coordinator.follow(keywords, editing: field.currentEditor() != nil)
         if field.currentEditor() == nil {
             field.objectValue = keywords
         }
@@ -196,36 +196,65 @@ struct KeywordTokenField: NSViewRepresentable {
     /// Turns token edits into rule changes.
     @MainActor
     final class Coordinator: NSObject, NSTokenFieldDelegate {
-        /// The keywords shown.
-        var keywords: [String]
-        /// Adds or removes a keyword.
-        var change: (NotificationSettingChoice) -> Void
+        /// The edits of a token change.
+        var change: ([NotificationSettingChoice]) -> Void
+        /// The rules' keywords as the field knows them: the account's, with the field's own additions and removals.
+        private(set) var known: [String]
+        /// The tokens the field showed after the last change.
+        private(set) var shown: [String]
 
         /// A coordinator over `keywords`.
-        init(keywords: [String], change: @escaping (NotificationSettingChoice) -> Void) {
-            self.keywords = keywords
+        init(keywords: [String], change: @escaping ([NotificationSettingChoice]) -> Void) {
+            known = keywords
+            shown = keywords
             self.change = change
         }
 
-        /// A new token adds its keyword.
-        func tokenField(_ tokenField: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
-            for case let word as String in tokens {
-                let trimmed = word.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty, !keywords.contains(trimmed) {
-                    change(.addKeyword(trimmed))
-                }
+        /// The account's keywords were read again. While the person types, the field keeps its tokens, and a keyword
+        /// that arrived from another device is known but not shown, so no keystroke removes it.
+        func follow(_ keywords: [String], editing: Bool) {
+            known = keywords
+            if !editing {
+                shown = keywords
             }
+        }
+
+        /// New tokens add their keywords, every one of them (a paste of "deploy, outage" adds both).
+        func tokenField(_ tokenField: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
+            change(added(tokens.compactMap { $0 as? String }))
             return tokens
         }
 
-        /// A deleted token removes its keyword.
+        /// Tokens the person deleted remove their keywords, every one of them (two selected tokens and Delete remove
+        /// both); only tokens the field showed count, so a keyword it never showed is never removed.
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTokenField, let tokens = field.objectValue as? [String] else {
                 return
             }
-            for word in keywords where !tokens.contains(word) {
-                change(.removeKeyword(word))
+            change(removed(now: tokens))
+        }
+
+        /// The additions of `tokens`: each new trimmed word once.
+        func added(_ tokens: [String]) -> [NotificationSettingChoice] {
+            var edits: [NotificationSettingChoice] = []
+            for word in tokens {
+                let trimmed = word.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !known.contains(trimmed) else {
+                    continue
+                }
+                known.append(trimmed)
+                shown.append(trimmed)
+                edits.append(.addKeyword(trimmed))
             }
+            return edits
+        }
+
+        /// The removals the field's tokens `now` make: each known keyword the field showed and no longer does.
+        func removed(now tokens: [String]) -> [NotificationSettingChoice] {
+            let gone = shown.filter { !tokens.contains($0) && known.contains($0) }
+            shown = tokens
+            known.removeAll { gone.contains($0) }
+            return gone.map(NotificationSettingChoice.removeKeyword)
         }
     }
 }

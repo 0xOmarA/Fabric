@@ -1,4 +1,5 @@
 package import FabricTextLayout
+package import FabricPresentation
 package import FabricUI
 package import Foundation
 internal import Synchronization
@@ -58,6 +59,11 @@ package protocol WindowPreferences: AnyObject {
     /// The automatic download limit in bytes (Settings › Media, ES 1.5.6): a display setting, so it lives beside the text
     /// size and survives a damaged `ui.sqlite`.
     var automaticDownloadLimit: Int64 { get set }
+    /// The camera every account's next call uses (Settings › Calls, ES 1.6.6): the pinned camera's `uniqueID`, or nil for
+    /// the system's default. It is kept beside the text size and applies to every account, also one opened later.
+    var pinnedCamera: String? { get set }
+    /// Where Settings keeps its chosen row and each account's last tab, so they come back after a relaunch (3.24).
+    var settingsMemory: any SettingsMemory { get }
 }
 
 /// The running app's preferences in its user defaults.
@@ -74,6 +80,23 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the automatic download limit, in bytes.
     private static let downloadLimitKey = "FabricAutomaticDownloadLimit"
+    /// The key of the pinned camera's `uniqueID`.
+    private static let cameraKey = "FabricPinnedCamera"
+
+    /// The pinned camera, or nil for the system's default.
+    package var pinnedCamera: String? {
+        get {
+            defaults.string(forKey: Self.cameraKey)
+        }
+        set {
+            defaults.set(newValue, forKey: Self.cameraKey)
+        }
+    }
+
+    /// Settings' chosen row and tabs, in the same defaults.
+    package var settingsMemory: any SettingsMemory {
+        DefaultsSettingsMemory(defaults: defaults)
+    }
 
     /// The stored automatic download limit, or 1 MiB when none or a negative one is stored.
     package var automaticDownloadLimit: Int64 {
@@ -116,6 +139,10 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package let quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
+    /// The pinned camera.
+    package var pinnedCamera: String?
+    /// Settings' chosen row and tabs, kept as long as these preferences, so a relaunch over the same preferences finds them.
+    package let settingsMemory: any SettingsMemory = MemorySettingsMemory()
 
     /// Preferences starting at `textSize`.
     package init(textSize: TextSize = .standard) {

@@ -1,6 +1,10 @@
 package import AppKit
+internal import FabricAccount
+internal import FabricAPI
 internal import FabricCallMedia
 package import FabricCore
+internal import FabricE2EE
+internal import FabricRuntime
 internal import FabricMedia
 package import FabricPresentation
 package import FabricUI
@@ -33,9 +37,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         self.model = model
         self.panes = panes
         split = SettingsSplitController(
-            model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }, help: { anchor in
-                NSHelpManager.shared.openHelpAnchor(NSHelpManager.AnchorName(anchor), inBook: nil)
-            }),
+            model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = NSWindow(contentViewController: split)
         Self.configure(window)
@@ -99,9 +101,23 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package func showAccounts() {
         panes.showAccounts()
     }
+
+    /// Settings opened on `pane`: the app-wide rows read the window's values again, and an agent request's notice
+    /// selects its request.
+    package func opened(_ pane: SettingsPane) {
+        panes.preferencesChanged()
+        if case .agents(let request) = pane {
+            panes.selectRequest(request?.text)
+        }
+    }
 }
 
 /// The models of the Settings panes, built on first use and kept while the window lives.
+///
+/// The pane list's account rows are the registry's signed-in accounts in its order (3.24, `settingsAccountRowsFollowTheRegistry`),
+/// read again whenever the window's accounts change; an account whose session is not open yet has its session opened
+/// when one of its panes is shown. The badges follow every open full account's security overview and the agent's
+/// pending requests.
 package final class SettingsPanes {
     /// The window parts the panes act through.
     private let window: SettingsWindowParts
@@ -117,15 +133,27 @@ package final class SettingsPanes {
     private var logs: LogExportModel?
     /// Each account's models.
     private var accounts: [AccountKey: SettingsAccountModels] = [:]
-    /// The background reads.
-    private let tasks = ModelTasks()
+    /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
+    private var rows: [RegisteredAccount]?
+    /// The accounts whose sessions are being opened for a pane.
+    private var opening: Set<AccountKey> = []
+    /// The accounts whose sessions could not be opened.
+    private var unopenable: Set<AccountKey> = []
+    /// Changes when a session a pane waited for opened or failed to, so the column draws it.
+    private let sessionsOpened = ObservedValue(0)
+    /// The badges' observation, so only the newest one follows.
+    private var badgeGeneration = 0
+    /// The background reads, counted in the window's activity.
+    private let tasks: ModelTasks
 
     /// Panes acting through `window` for `settings`.
     package init(window: SettingsWindowParts, settings: SettingsModel) {
         self.window = window
         self.settings = settings
+        tasks = ModelTasks(census: ResourceCensus(activity: window.time.activity))
         showAccounts()
         measure()
+        readAgents()
     }
 
     /// The app-wide rows.
@@ -134,7 +162,7 @@ package final class SettingsPanes {
             return builtLocal
         }
         let actions = SettingsLocalActions(
-            write: { [weak self] values in self?.write(values) }, clearMediaCache: { [weak self] in self?.clearMediaCache() },
+            write: { [weak self] previous, next in self?.window.keepPreferences(previous, next) }, clearMediaCache: { [weak self] in self?.clearMediaCache() },
             openPrivacySettings: { [weak self] pane in self?.openPrivacySettings(pane) })
         let made = SettingsLocalModel(values: window.preferences(), actions: actions)
         builtLocal = made
@@ -146,7 +174,7 @@ package final class SettingsPanes {
         if let builtAgents {
             return builtAgents
         }
-        let made = AgentsPaneModel(facts: AgentsFacts(enabled: window.agentAccess(), apps: [], helperPath: window.helperPath)) { [weak self] action in
+        let made = AgentsPaneModel(facts: AgentsFacts(access: .reading, apps: .reading, helperPath: window.helperPath)) { [weak self] action in
             self?.perform(action)
         }
         builtAgents = made
@@ -158,14 +186,50 @@ package final class SettingsPanes {
         tasks.spawn { work() }
     }
 
-    /// The signed-in accounts in the registry's order, as the pane list's rows.
+    /// The window's values changed elsewhere (View › Bigger, a relaunch's stored values): the app-wide rows show them
+    /// without writing.
+    package func preferencesChanged() {
+        local.show(window.preferences())
+    }
+
+    /// A request's notice opened Agents: the card selects `code`'s request, read again.
+    package func selectRequest(_ code: String?) {
+        showAgents { $0.selectedRequest = code }
+        readAgents()
+    }
+
+    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry.
     package func showAccounts() {
-        let rows = window.sessions().map { session in
-            SettingsAccount(
-                key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session).map(UserText.init),
-                access: session.surface.account.access)
+        publishAccounts()
+        let read = window.accounts
+        tasks.spawn { [weak self] in
+            let rows = await read()
+            self?.rows = rows
+            self?.publishAccounts()
         }
+    }
+
+    /// The pane list's rows: the registry's accounts in its order, each with its open session's display name and access
+    /// (which follows a guest's upgrade); before the registry's first answer, the open sessions.
+    private func publishAccounts() {
+        let opened = window.sessions()
+        let rows: [SettingsAccount] =
+            if let rows = self.rows {
+                rows.map { row in
+                    let session = opened.first { $0.surface.key == row.key }
+                    return SettingsAccount(
+                        key: row.key, userId: row.userId, displayName: session.flatMap(Self.displayName).map(UserText.init),
+                        access: session.map(SettingsAccountModels.access) ?? row.access)
+                }
+            } else {
+                opened.map { session in
+                    SettingsAccount(
+                        key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session).map(UserText.init),
+                        access: SettingsAccountModels.access(of: session))
+                }
+            }
         settings.showAccounts(rows)
+        followBadges()
     }
 
     /// Add Account…: the window's sign-in.
@@ -178,7 +242,7 @@ package final class SettingsPanes {
         switch pane {
         case .account(let key, let tab):
             guard let models = models(of: key) else {
-                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+                return SettingsPaneViews.line(waitingLine(for: key))
             }
             switch tab {
             case .accountInformation: return SettingsPaneViews.accountInformation(models.form)
@@ -186,8 +250,11 @@ package final class SettingsPanes {
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
         case .notifications:
-            guard let models = chosenModels() else {
+            guard let account = settings.chosenAccount else {
                 return SettingsPaneViews.line(SettingsCopy.signInFirst)
+            }
+            guard let models = models(of: account.key) else {
+                return SettingsPaneViews.line(waitingLine(for: account.key))
             }
             guard let notifications = models.notifications else {
                 return SettingsPaneViews.line(models.notificationsLine)
@@ -196,22 +263,25 @@ package final class SettingsPanes {
         case .appearance:
             return SettingsPaneViews.appearance(local)
         case .messagesAndMedia:
-            return SettingsPaneViews.messagesAndMedia(local, everyAccountIsAGuest: !settings.accounts.isEmpty && settings.accounts.allSatisfy(\.isGuest))
+            return SettingsPaneViews.messagesAndMedia(local)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:
-            guard let models = chosenModels() else {
+            guard let account = settings.chosenAccount else {
                 return SettingsPaneViews.line(SettingsCopy.signInFirst)
+            }
+            guard let models = models(of: account.key) else {
+                return SettingsPaneViews.line(waitingLine(for: account.key))
             }
             return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser)
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
             return SettingsPaneViews.storage(storage(), accounts: settings.accounts.map { account in
-                StorageAccountFigures(account: account, used: models(of: account.key)?.used)
+                StorageAccountFigures(account: account, used: accounts[account.key]?.used)
             })
         case .advanced:
-            return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
+            return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
         }
     }
 
@@ -220,23 +290,46 @@ package final class SettingsPanes {
         accounts[key]
     }
 
-    /// The models of the window's chosen account.
-    private func chosenModels() -> SettingsAccountModels? {
-        settings.chosenAccount.flatMap { models(of: $0.key) }
+    /// The line an account's pane shows until its session opened: loading while it opens, or why it cannot.
+    private func waitingLine(for key: AccountKey) -> String {
+        unopenable.contains(key) ? SettingsCopy.accountUnavailable : SettingsCopy.accountLoading
     }
 
-    /// The models of `key`'s account, built the first time.
+    /// The models of `key`'s account, built the first time; an account whose session is not open has it opened, and the
+    /// pane draws again once it is.
     private func models(of key: AccountKey) -> SettingsAccountModels? {
+        _ = sessionsOpened.value
         if let existing = accounts[key] {
             return existing
         }
         guard let session = window.sessions().first(where: { $0.surface.key == key }) else {
+            open(key)
             return nil
         }
         let made = SettingsAccountModels(session: session, parts: window)
         accounts[key] = made
-        made.start { [weak self] in self?.showAccounts() }
+        made.start { [weak self] in self?.publishAccounts() }
         return made
+    }
+
+    /// Opens `key`'s session for its panes, once.
+    private func open(_ key: AccountKey) {
+        guard !unopenable.contains(key), opening.insert(key).inserted else {
+            return
+        }
+        let openSession = window.openSession
+        tasks.spawn { [weak self] in
+            let session = await openSession(key)
+            guard let self else {
+                return
+            }
+            opening.remove(key)
+            if session == nil {
+                unopenable.insert(key)
+            }
+            sessionsOpened.value += 1
+            publishAccounts()
+        }
     }
 
     /// The storage pane's damaged files' model.
@@ -260,19 +353,6 @@ package final class SettingsPanes {
         return model
     }
 
-    /// The app-wide rows changed: each goes to the window at once.
-    func write(_ values: SettingsPreferenceValues) {
-        window.keepPreferences(values)
-        for session in window.sessions() {
-            let cameras = window.cameras.cameras()
-            if let index = values.camera, cameras.indices.contains(index) {
-                session.calls.devices.select(.pinned(uniqueID: cameras[index].uniqueID))
-            } else {
-                session.calls.devices.select(.systemDefault)
-            }
-        }
-    }
-
     /// Clear Media Cache…: asks first, then clears every opened account's cache and measures again.
     func clearMediaCache() {
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
@@ -292,20 +372,96 @@ package final class SettingsPanes {
         window.systemSettings.open(pane == .camera ? .cameraPrivacy : .microphonePrivacy)
     }
 
-    /// The agents pane's rows.
+    /// The agents pane's rows: an access change shows at once and goes back to the stored value, saying so, when it
+    /// could not be kept.
     func perform(_ action: AgentsAction) {
         switch action {
         case .enable(let on):
-            window.keepAgentAccess(on)
-            agents.show(AgentsFacts(enabled: on, apps: agents.facts.apps, helperPath: window.helperPath))
+            let stored = agents.facts.access
+            showAgents {
+                $0.access = .known(on)
+                $0.accessWriteFailed = false
+            }
+            let keep = window.agents.keepAccess
+            tasks.spawn { [weak self] in
+                guard await !keep(on) else {
+                    return
+                }
+                self?.showAgents {
+                    $0.access = stored
+                    $0.accessWriteFailed = true
+                }
+            }
+        case .reread:
+            showAgents { $0.accessWriteFailed = false }
+            readAgents()
         case .copySetup(let target):
-            window.copySetup(target)
+            window.copyText(AgentsCopy.setup(target: target, helperPath: window.helperPath))
+        }
+    }
+
+    /// Reads agent access and the apps, for the pane and the Agents row's count.
+    private func readAgents() {
+        let parts = window.agents
+        let accounts = window.accounts
+        tasks.spawn { [weak self] in
+            let access = await parts.access()
+            let apps = await parts.apps(await accounts().map(\.key))
+            self?.showAgents {
+                $0.access = access
+                $0.apps = apps
+            }
+        }
+    }
+
+    /// Changes the agents pane's facts with `edit`; the Agents row's count follows.
+    private func showAgents(_ edit: (inout AgentsFacts) -> Void) {
+        var facts = agents.facts
+        edit(&facts)
+        agents.show(facts)
+        followBadges()
+    }
+
+    /// The pane list's badges: the pending agent requests, and the dot while an open full account's overview reports this
+    /// Mac unverified; read again whenever an overview or an account's access changes.
+    private func followBadges() {
+        badgeGeneration += 1
+        let generation = badgeGeneration
+        let keys = Set(settings.accounts.map(\.key))
+        let sessions = window.sessions().filter { keys.contains($0.surface.key) }
+        let unverified = withObservationTracking {
+            sessions.contains { session in
+                session.capabilities.current.tokenAccess == .member && Self.isUnverified(session.settings.security.content)
+            }
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.later {
+                    guard let self, self.badgeGeneration == generation else {
+                        return
+                    }
+                    self.followBadges()
+                }
+            }
+        }
+        settings.showBadges(SettingsBadges(pendingAgentRequests: builtAgents?.facts.pendingRequests ?? 0, macUnverified: unverified))
+    }
+
+    /// Whether `content` reports this Mac unverified.
+    private static func isUnverified(_ content: SecurityContent) -> Bool {
+        switch content {
+        case .loaded(let overview), .failedKeeping(let overview, _):
+            if case .thisDeviceUnverified = overview.identity {
+                return true
+            }
+            return false
+        case .loading, .failed:
+            return false
         }
     }
 
     /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
     private func measure() {
-        let cameras = window.cameras.cameras().map(\.name)
+        let cameras = window.cameras.cameras()
         let camera = Self.permission(window.captureAccess.authorization(for: .camera))
         let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
         local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring))

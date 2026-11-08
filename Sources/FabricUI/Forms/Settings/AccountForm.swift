@@ -28,6 +28,12 @@ nonisolated package enum AccountFormCopy {
     package static let emailAndPhone = "Email and phone"
     /// The empty card.
     package static let noEmailOrPhone = "No Email or Phone"
+    /// The card while the list is read.
+    package static let contactsLoading = "Reading your email addresses and phone numbers…"
+    /// The card when the list could not be read.
+    package static let contactsFailed = "Fabric couldn't read your email addresses and phone numbers."
+    /// Try Again.
+    package static let tryAgain = "Try Again"
     /// Password.
     package static let password = "Password"
     /// Change Password….
@@ -96,6 +102,33 @@ nonisolated package enum PasswordOffer: Sendable, Hashable {
     case unknown
 }
 
+/// The email and phone list as the server last answered (3.24.2): "No Email or Phone" only for an answer that lists none.
+nonisolated package enum ContactsCard: Sendable, Hashable {
+    /// The list is being read.
+    case loading
+    /// The server's list.
+    case listed([String])
+    /// The read failed; Try Again reads it again.
+    case failed
+
+    /// The card's rows.
+    package var addresses: [String] {
+        if case .listed(let addresses) = self {
+            return addresses
+        }
+        return []
+    }
+
+    /// The card's one line in place of rows: the empty, loading or failed line.
+    package var line: String {
+        switch self {
+        case .loading: AccountFormCopy.contactsLoading
+        case .listed: AccountFormCopy.noEmailOrPhone
+        case .failed: AccountFormCopy.contactsFailed
+        }
+    }
+}
+
 /// What an account's form shows (3.24.2, 3.24.4), read by the composition from the account's profile, presence,
 /// contacts and server facts. A row whose value is nil is absent.
 nonisolated package struct AccountFormFacts: Sendable, Equatable {
@@ -111,8 +144,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var showOnline: Bool?
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
     package var shareTimeZone: Bool?
-    /// The email and phone addresses, when the account may have them (full accounts); nil while absent.
-    package var contacts: [String]?
+    /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
+    package var contacts: ContactsCard?
     /// How the password changes (full accounts).
     package var password: PasswordOffer?
     /// Whether Sign Out… (Remove Guest Account… for a guest) is offered.
@@ -126,7 +159,7 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
 
     /// Facts of their parts.
     package init(
-        account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: [String]?,
+        account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool
     ) {
         self.account = account
@@ -164,6 +197,8 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case deactivate
     /// Create Account… (a guest).
     case createAccount
+    /// Try Again on a failed read of the email and phone list.
+    case readContacts
 }
 
 /// An account's form model: the facts the composition read and the action it carries out.
@@ -238,10 +273,13 @@ struct AccountInformationTab: View {
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.emailAndPhone) {
-                    PrefsListCard(rows: contacts, empty: AccountFormCopy.noEmailOrPhone) { address in
+                    PrefsListCard(rows: contacts.addresses, empty: contacts.line) { address in
                         PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
                     }
-                    .padding(.bottom, 10)
+                    .padding(.bottom, contacts == .failed ? 8 : 10)
+                    if contacts == .failed {
+                        PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
+                    }
                 }
             }
             if let password = facts.password {
@@ -398,8 +436,8 @@ package enum SettingsPaneViews {
     }
 
     /// Messages & Media.
-    package static func messagesAndMedia(_ local: SettingsLocalModel, everyAccountIsAGuest: Bool) -> AnyView {
-        AnyView(MessagesAndMediaPane(model: local, everyAccountIsAGuest: everyAccountIsAGuest))
+    package static func messagesAndMedia(_ local: SettingsLocalModel) -> AnyView {
+        AnyView(MessagesAndMediaPane(model: local))
     }
 
     /// Calls.
@@ -408,8 +446,8 @@ package enum SettingsPaneViews {
     }
 
     /// Advanced.
-    package static func advanced(_ local: SettingsLocalModel, logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(AdvancedPane(model: local, logs: logs, chooser: chooser))
+    package static func advanced(logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
+        AnyView(AdvancedPane(logs: logs, chooser: chooser))
     }
 
     /// Notifications for the chosen account, with the Account pop-up when two or more accounts are signed in.

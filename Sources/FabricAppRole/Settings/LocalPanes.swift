@@ -1,5 +1,6 @@
 package import AppKit
-internal import FabricAccount
+package import FabricAccount
+internal import FabricAPI
 package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
@@ -44,17 +45,28 @@ package final class SettingsAccountModels {
         return made
     }
 
-    /// Privacy & Security.
+    /// Privacy & Security. The encryption card reads the account's overview whatever its access, so a guest's upgrade
+    /// draws This Mac, Recovery and Key backup at once; the card hides them while the account is a guest.
     package var privacy: PrivacyPaneModel {
         if let builtPrivacy {
             return builtPrivacy
         }
-        let guest = session.surface.account.access == .guest
-        let made = PrivacyPaneModel(facts: privacyFacts(), security: guest ? nil : session.settings.security, securityActions: session.settings.securityActions) {
-            [weak self] action in self?.perform(action)
-        }
+        let made = PrivacyPaneModel(
+            facts: privacyFacts(), security: session.settings.security, securityActions: session.settings.securityActions, capabilities: session.capabilities
+        ) { [weak self] action in self?.perform(action) }
         builtPrivacy = made
         return made
+    }
+
+    /// The access the account has now, from its live capabilities: a guest's upgrade (W12.4) changes it while the session
+    /// stays open, where the surface's registry row does not.
+    package static func access(of session: AccountSession) -> AccountAccess {
+        session.capabilities.current.tokenAccess == .member ? .member : .guest
+    }
+
+    /// Whether the account is a guest now.
+    private var isGuest: Bool {
+        Self.access(of: session) == .guest
     }
 
     /// The models of `session`'s account acting through `parts`.
@@ -79,9 +91,11 @@ package final class SettingsAccountModels {
         storedUsed.value
     }
 
-    /// Starts following the account's settings; `renamed` runs when the display name changes, so the pane list follows.
+    /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane
+    /// list follows.
     func start(renamed: @escaping @MainActor () -> Void) {
         let settings = session.settings
+        followAccess(renamed: renamed)
         settings.profile.changed = { [weak self] in
             self?.refreshForm()
             renamed()
@@ -108,6 +122,29 @@ package final class SettingsAccountModels {
         form.show(formFacts())
     }
 
+    /// Follows the account's capabilities: when its access changes (a guest's upgrade), the form, Privacy & Security and
+    /// the pane list draw a member's rows at once, and the blocked people are read.
+    private func followAccess(renamed: @escaping @MainActor () -> Void) {
+        let capabilities = session.capabilities
+        let access = withObservationTracking {
+            capabilities.current.tokenAccess
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.tasks.spawn { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    followAccess(renamed: renamed)
+                    refreshForm()
+                    privacy.show(privacyFacts())
+                    renamed()
+                    await readBlocked()
+                }
+            }
+        }
+        _ = access
+    }
+
     /// The notification pane's state now.
     private func followNotifications() {
         let (model, line): (NotificationSettingsModel?, String) =
@@ -122,7 +159,7 @@ package final class SettingsAccountModels {
 
     /// Reads the ignore list.
     private func readBlocked() async {
-        guard session.surface.account.access != .guest, let users = try? await session.surface.ignoredUsers.list() else {
+        guard !isGuest, let users = try? await session.surface.ignoredUsers.list() else {
             return
         }
         blocked = users.map { BlockedPerson(userId: $0.rawValue, name: nil) }.sorted { $0.userId < $1.userId }
@@ -153,7 +190,7 @@ package final class SettingsAccountModels {
     private var account: SettingsAccount {
         let surface = session.surface
         let name: String? = if case .loaded(let profile) = session.settings.profile.profile { profile.displayName } else { nil }
-        return SettingsAccount(key: surface.key, userId: surface.account.userId, displayName: name.map(UserText.init), access: surface.account.access)
+        return SettingsAccount(key: surface.key, userId: surface.account.userId, displayName: name.map(UserText.init), access: Self.access(of: session))
     }
 
     /// The server's name: the user ID's server part.
@@ -165,7 +202,7 @@ package final class SettingsAccountModels {
     /// The form's facts from the account's settings.
     private func formFacts() -> AccountFormFacts {
         let settings = session.settings
-        let guest = session.surface.account.access == .guest
+        let guest = isGuest
         let account = self.account
         let name = SettingsCopy.name(of: account)
         let editable: Bool = if case .editable = settings.profile.editability.displayName { true } else { false }
@@ -181,13 +218,15 @@ package final class SettingsAccountModels {
             case .off: false
             case .notOffered, .needsFullAccount: nil
             }
-        let contacts: [String]? =
+        let contacts: ContactsCard? =
             if guest {
                 nil
-            } else if case .loaded(let list) = settings.contacts.contacts {
-                list.map(\.address)
             } else {
-                []
+                switch settings.contacts.contacts {
+                case .notLoaded: .loading
+                case .loaded(let list): .listed(list.map(\.address))
+                case .failed: .failed
+                }
             }
         let actions = settings.accountSecurity.actions
         let password: PasswordOffer? =
@@ -220,8 +259,7 @@ package final class SettingsAccountModels {
 
     /// Privacy & Security's facts.
     private func privacyFacts() -> PrivacyFacts {
-        let guest = session.surface.account.access == .guest
-        return PrivacyFacts(account: account, server: server, allowInvitations: nil, blocked: guest ? nil : blocked, sharingPolicy: nil)
+        PrivacyFacts(account: account, server: server, allowInvitations: nil, blocked: isGuest ? nil : blocked, sharingPolicy: nil)
     }
 
     /// Carries out a form action.
@@ -242,6 +280,9 @@ package final class SettingsAccountModels {
             parts.departures.present(.signOutOfAllDevices, for: session.surface.key)
         case .deactivate:
             parts.departures.present(.deactivate, for: session.surface.key)
+        case .readContacts:
+            refreshForm()
+            tasks.spawn { await settings.contacts.refresh() }
         case .signOut, .changePassword, .createAccount:
             parts.accountAction(action, session.surface.key)
         }
@@ -276,17 +317,23 @@ package final class SettingsAccountModels {
     }
 }
 
-/// What the Settings panes act through: the signed-in sessions, the window's preferences and their effects, the
-/// opened accounts' media caches, the cameras and capture permissions, the panels, prompts and System Settings opener,
-/// the storage pane's file access and drafts, the log exporter, the departure consent's slot and the window's clocks.
+/// What the Settings panes act through: the registry's signed-in accounts and their open sessions, the window's
+/// preferences and their effects, the opened accounts' media caches, the cameras and capture permissions, the panels,
+/// prompts and System Settings opener, the storage pane's file access and drafts, the log exporter, agent access, the
+/// departure consent's slot and the window's clocks.
 @MainActor
 package struct SettingsWindowParts {
-    /// The signed-in accounts' sessions, in the registry's order.
+    /// The sessions the composition opened.
     package let sessions: () -> [AccountSession]
+    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order.
+    package let accounts: () async -> [RegisteredAccount]
+    /// Opens an account's session for its panes without showing it in the main window.
+    package let openSession: (AccountKey) async -> AccountSession?
     /// The app-wide rows' values now.
     package let preferences: () -> SettingsPreferenceValues
-    /// Applies and keeps the app-wide rows' values.
-    package let keepPreferences: (SettingsPreferenceValues) -> Void
+    /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows
+    /// that changed are applied.
+    package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
     /// The media caches of the opened accounts.
     package let mediaCaches: () -> [DiskMediaCache]
     /// An account's folder on this Mac, when the process knows it.
@@ -315,14 +362,12 @@ package struct SettingsWindowParts {
     package let exporter: any LogExporting
     /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
     package let time: TimeSource
-    /// Whether agent access is on.
-    package let agentAccess: () -> Bool
-    /// Keeps the agent-access preference.
-    package let keepAgentAccess: (Bool) -> Void
-    /// This bundle's helper path.
+    /// Agent access's preference and the apps that use it.
+    package let agents: SettingsAgentParts
+    /// This bundle's `fabric-mcp` helper, which the Agents pane names and Copy Setup writes into the set-up.
     package let helperPath: String
-    /// Copies a set-up for a target of the Agents pane.
-    package let copySetup: (Int) -> Void
+    /// Puts text on the pasteboard (Copy Setup).
+    package let copyText: (String) -> Void
     /// Opens the window's sign-in for another account.
     package let addAccount: () -> Void
     /// The account actions whose sheets live with the main window (Change Password…, Create Account…).

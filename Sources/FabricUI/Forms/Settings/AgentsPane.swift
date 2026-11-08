@@ -22,41 +22,122 @@ nonisolated package enum AgentsCopy {
     package static let apps = "Apps"
     /// The empty card.
     package static let noApps = "No apps yet. Use Set Up to connect one."
+    /// The card when the apps could not be read.
+    package static let appsUnreadable = "Fabric couldn't read the apps that use it."
+    /// The line under the checkbox when the preference could not be read.
+    package static let accessUnreadable = "Fabric couldn't read whether agent access is on."
+    /// The line under the checkbox when a change could not be kept.
+    package static let accessFailed = "Fabric couldn't change agent access."
+    /// Try Again.
+    package static let tryAgain = "Try Again"
+    /// The card while the apps are read.
+    package static let appsReading = "Reading the apps that use Fabric…"
+    /// A pending request's status.
+    package static let waiting = "Waiting for you"
+    /// A damaged request's name.
+    package static let damagedRequest = "Damaged request"
+    /// A damaged request's status.
+    package static let damagedRequestStatus = "Fabric can't tell which app sent this request."
+    /// An approved app that may read.
+    package static let canRead = "Can read"
+    /// An approved app that may read and send.
+    package static let canReadAndSend = "Can read and send"
+    /// A refused app.
+    package static let notAllowed = "Not allowed"
+    /// An app whose approval does not verify.
+    package static let approvalDamaged = "Approval damaged"
+    /// The line under the card when a notice's request is no longer waiting.
+    package static let requestGone = "This request is no longer waiting."
 
     /// The help line naming the helper.
     package static func uses(_ path: String) -> String {
         "Uses \(path)"
     }
+
+    /// The setup Copy Setup copies for the target at `index` of `targets` (agent access 3.9), with this bundle's helper.
+    package static func setup(target index: Int, helperPath: String) -> String {
+        switch index {
+        case 0: "claude mcp add --scope user fabric -- \"\(helperPath)\""
+        case 1: "claude mcp add --scope user fabric-live -- \"\(helperPath)\" --claude-channel"
+        case 2: "{\"mcpServers\": {\"fabric\": {\"command\": \"\(helperPath)\"}}}"
+        default: helperPath
+        }
+    }
 }
 
-/// An app in the Agents pane's card: its name and its status line ("Can read", "Waiting for you", …).
+/// An app in the Agents pane's card (3.24.13): its name and its status line, and for a pending request its code.
 nonisolated package struct AgentAppRow: Sendable, Hashable {
+    /// What identifies the row in the card: the client's key or a request's code.
+    package let id: String
     /// The app's name, as Fabric measured it.
     package let name: String
     /// Its status line.
     package let status: String
+    /// A pending request's code ("K7Q-42F").
+    package let request: String?
 
     /// A row of its parts.
-    package init(name: String, status: String) {
+    package init(id: String, name: String, status: String, request: String? = nil) {
+        self.id = id
         self.name = name
         self.status = status
+        self.request = request
     }
+}
+
+/// Whether agent access is on, as this Mac's preference reads.
+nonisolated package enum AgentAccessState: Sendable, Hashable {
+    /// Being read.
+    case reading
+    /// On or off.
+    case known(Bool)
+    /// The preference could not be read.
+    case unreadable
+}
+
+/// The apps card's content.
+nonisolated package enum AgentAppsState: Sendable, Hashable {
+    /// Being read.
+    case reading
+    /// The apps, pending requests first.
+    case listed([AgentAppRow])
+    /// The apps could not be read.
+    case unreadable
 }
 
 /// What the Agents pane shows (3.24.13).
 nonisolated package struct AgentsFacts: Sendable, Equatable {
     /// Whether agent access is on.
-    package var enabled: Bool
-    /// The apps, pending requests first.
-    package var apps: [AgentAppRow]
+    package var access: AgentAccessState
+    /// Whether the last change of agent access could not be kept (the checkbox shows the stored value).
+    package var accessWriteFailed: Bool
+    /// The apps.
+    package var apps: AgentAppsState
+    /// The request a notice named, which the card selects.
+    package var selectedRequest: String?
     /// This bundle's helper path, which Copy Setup writes into the set-up.
     package var helperPath: String
 
     /// Facts of their parts.
-    package init(enabled: Bool, apps: [AgentAppRow], helperPath: String) {
-        self.enabled = enabled
+    package init(access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String) {
+        self.access = access
+        self.accessWriteFailed = accessWriteFailed
         self.apps = apps
+        self.selectedRequest = selectedRequest
         self.helperPath = helperPath
+    }
+
+    /// Whether the sections under the checkbox are live: only while access is known to be on.
+    package var enabled: Bool {
+        access == .known(true)
+    }
+
+    /// The number of requests waiting, which the pane list's Agents row counts.
+    package var pendingRequests: Int {
+        guard case .listed(let rows) = apps else {
+            return 0
+        }
+        return rows.filter { $0.request != nil }.count
     }
 }
 
@@ -64,6 +145,8 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
 nonisolated package enum AgentsAction: Sendable, Hashable {
     /// Turns agent access on or off.
     case enable(Bool)
+    /// Reads the preference and the apps again.
+    case reread
     /// Copies the set-up of the target at an index of `AgentsCopy.targets`.
     case copySetup(Int)
 }
@@ -101,12 +184,14 @@ package final class AgentsPaneModel: Observable {
 }
 
 /// Settings › Agents (3.24.13): agent access, set up, and the apps card; with access off every section below is dimmed
-/// and inert.
+/// and inert. A request a notice named is the card's chosen row.
 struct AgentsPane: View {
     /// The pane's model.
     let model: AgentsPaneModel
     /// The chosen set-up target.
     @State private var target = 0
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
     /// The pane.
     var body: some View {
@@ -114,7 +199,14 @@ struct AgentsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsSection(AgentsCopy.agentAccess) {
                 PrefsCheckboxRow(AgentsCopy.letApps, help: AgentsCopy.letAppsHelp, isOn: Binding(get: { facts.enabled }, set: { model.perform(.enable($0)) }))
-                if !facts.enabled {
+                    .disabled(facts.access == .reading)
+                if facts.accessWriteFailed || facts.access == .unreadable {
+                    PrefsStatusLine(
+                        facts.accessWriteFailed ? AgentsCopy.accessFailed : AgentsCopy.accessUnreadable,
+                        button: PrefsButton(AgentsCopy.tryAgain) { model.perform(.reread) }
+                    )
+                    .padding(.bottom, 10)
+                } else if facts.access == .known(false) {
                     PrefsText(AgentsCopy.turnOn, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 10)
                 }
             }
@@ -131,21 +223,48 @@ struct AgentsPane: View {
                 }
                 PrefsSectionDivider()
                 PrefsSection(AgentsCopy.apps) {
-                    PrefsListCard(rows: facts.apps.map(\.name), empty: AgentsCopy.noApps) { name in
-                        if let app = facts.apps.first(where: { $0.name == name }) {
-                            VStack(alignment: .leading, spacing: 0) {
-                                PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
-                                PrefsText(app.status, role: .prefsDescription, colour: .fixed(.metaText))
-                            }
-                            .padding(.vertical, 8)
-                        }
-                    }
-                    .padding(.bottom, 10)
+                    apps(facts)
                 }
             }
             .opacity(facts.enabled ? 1 : 0.5)
             .disabled(!facts.enabled)
         }
+    }
+
+    /// The apps card, or the line in its place.
+    @ViewBuilder private func apps(_ facts: AgentsFacts) -> some View {
+        switch facts.apps {
+        case .reading:
+            PrefsStatusLine(AgentsCopy.appsReading).padding(.bottom, 10)
+        case .unreadable:
+            PrefsStatusLine(AgentsCopy.appsUnreadable, button: PrefsButton(AgentsCopy.tryAgain) { model.perform(.reread) }).padding(.bottom, 10)
+        case .listed(let rows):
+            PrefsListCard(rows: rows.map(\.id), empty: AgentsCopy.noApps) { id in
+                if let app = rows.first(where: { $0.id == id }) {
+                    row(app, chosen: app.request != nil && app.request == facts.selectedRequest)
+                }
+            }
+            .padding(.bottom, 10)
+            if let code = facts.selectedRequest, !rows.contains(where: { $0.request == code }) {
+                PrefsText(AgentsCopy.requestGone, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+            }
+        }
+    }
+
+    /// One app: its name over its status, the chosen row tinted.
+    private func row(_ app: AgentAppRow, chosen: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
+            PrefsText(app.status, role: .prefsDescription, colour: .fixed(.metaText))
+        }
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(chosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
+                .padding(.horizontal, -6).padding(.vertical, 2)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 

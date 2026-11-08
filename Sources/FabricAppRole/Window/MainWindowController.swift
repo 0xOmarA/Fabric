@@ -110,8 +110,8 @@ package final class MainWindowController: NSWindowController {
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
     package internal(set) var settings: SettingsWindowController?
-    /// The settings model the Settings window shows.
-    package let settingsModel = SettingsModel()
+    /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
+    package let settingsModel: SettingsModel
     /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
     /// for before then opens now.
     package var processParts: WindowProcessParts? {
@@ -151,6 +151,7 @@ package final class MainWindowController: NSWindowController {
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
+        settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false

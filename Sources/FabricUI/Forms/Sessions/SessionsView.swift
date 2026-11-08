@@ -1,7 +1,7 @@
 internal import FabricPresentation
 package import FabricAccount
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import Foundation
 internal import SwiftUI
 
@@ -128,14 +128,26 @@ struct SessionsView: View {
         }
     }
 
-    /// The devices' card.
+    /// The devices' card: a focusable list whose ↑ and ↓ choose the device above or below, so the keyboard reaches each
+    /// device's sign-out as the pointer does.
     private func card(_ sessions: [DeviceSession]) -> some View {
-        let current = chosen ?? sessions.first?.id
+        let ids = sessions.map(\.id)
+        let current = chosen ?? ids.first
         return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
         }
+        .focusable()
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: chosen = DeviceChoice.moved(from: current, in: ids, by: -1)
+            case .down: chosen = DeviceChoice.moved(from: current, in: ids, by: 1)
+            default: break
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(SessionsCopy.title)
     }
 
     /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled.
@@ -162,6 +174,7 @@ struct SessionsView: View {
         .contentShape(Rectangle())
         .onTapGesture { chosen = session.id }
         .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAction { chosen = session.id }
     }
 
     /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
@@ -214,5 +227,19 @@ struct SessionsView: View {
     private func commitRename(_ device: DeviceId) {
         model.rename(device, to: newName)
         renaming = nil
+    }
+}
+
+/// Which device the Devices card's arrow keys choose.
+nonisolated package enum DeviceChoice {
+    /// The device `step` rows from `current` among `devices`, kept inside the list; the first device when none is chosen.
+    package static func moved(from current: DeviceId?, in devices: [DeviceId], by step: Int) -> DeviceId? {
+        guard !devices.isEmpty else {
+            return nil
+        }
+        guard let current, let index = devices.firstIndex(of: current) else {
+            return devices.first
+        }
+        return devices[min(max(index + step, 0), devices.count - 1)]
     }
 }

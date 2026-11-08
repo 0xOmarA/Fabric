@@ -19,8 +19,8 @@ nonisolated package enum SettingsColumnMetrics {
     package static let inset: CGFloat = 32
     /// The space above the first section.
     package static let top: CGFloat = 20
-    /// The help button's inset from the column's trailing edge.
-    package static let helpInset: CGFloat = 24
+    /// The header's trailing inset from the column's trailing edge.
+    package static let trailingInset: CGFloat = 24
     /// The gap between account tabs.
     package static let tabGap: CGFloat = 24
 }
@@ -28,18 +28,16 @@ nonisolated package enum SettingsColumnMetrics {
 /// A pane's rows as the composition hands them to the column.
 package typealias SettingsPaneBody = AnyView
 
-/// What the content column draws for a pane: the composition supplies each pane's rows.
+/// What the content column draws for a pane: the composition supplies each pane's rows. Fabric ships no help book, so
+/// the header has no help button until one exists (owner decision 15: a control that cannot work is left out).
 @MainActor
 package struct SettingsColumnContent {
     /// The rows of `pane`.
     package let pane: (SettingsPane) -> AnyView
-    /// Opens Fabric Help at an anchor.
-    package let help: (String) -> Void
 
     /// Content of its parts.
-    package init(pane: @escaping (SettingsPane) -> AnyView, help: @escaping (String) -> Void) {
+    package init(pane: @escaping (SettingsPane) -> AnyView) {
         self.pane = pane
-        self.help = help
     }
 }
 
@@ -100,7 +98,7 @@ struct SettingsColumnView: View {
     var body: some View {
         let pane = model.pane
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeaderView(model: model, help: content.help)
+            SettingsHeaderView(model: model)
             Rectangle().fill(colour(.hairline)).frame(height: 1)
             ScrollView(.vertical) {
                 content.pane(pane)
@@ -122,13 +120,10 @@ struct SettingsColumnView: View {
 }
 
 /// A pane's header (3.24): the pane's name in `prefsPaneTitle` at the column's 32 pt inset, its baseline 34 pt below
-/// the window top, and the system help button trailing; an account's header adds the user ID after the name and the
-/// three tabs under it (3.24.2).
+/// the window top; an account's header adds the user ID after the name and the three tabs under it (3.24.2).
 struct SettingsHeaderView: View {
     /// The window's navigation.
     let model: SettingsModel
-    /// Opens Fabric Help at an anchor.
-    let help: (String) -> Void
 
     /// The header.
     var body: some View {
@@ -137,9 +132,8 @@ struct SettingsHeaderView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 title(for: pane)
                 Spacer(minLength: 8)
-                HelpLink { help(SettingsCopy.helpAnchor(pane)) }.accessibilityLabel(SettingsCopy.help)
             }
-            .padding(.leading, SettingsColumnMetrics.inset).padding(.trailing, SettingsColumnMetrics.helpInset)
+            .padding(.leading, SettingsColumnMetrics.inset).padding(.trailing, SettingsColumnMetrics.trailingInset)
             .frame(height: SettingsColumnMetrics.header)
             if case .account(_, let tab) = pane {
                 SettingsTabRow(chosen: tab) { model.selectTab($0) }

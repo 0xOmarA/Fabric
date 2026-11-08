@@ -46,13 +46,23 @@ package struct InterfaceParts {
     /// The Mac's time zone and its changes, which Settings' own profile keeps a shared `m.tz` current from.
     package let timeZone: SystemTimeZone
 
+    /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
+    /// in the running app, a fixed path in renders.
+    package let agentHelperPath: String
+
+    /// The helper of the bundle the process runs from.
+    package static var bundledAgentHelper: String {
+        Bundle.main.bundleURL.appending(path: "Contents/Helpers/fabric-mcp").path(percentEncoded: false)
+    }
+
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
-        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone
+        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone, agentHelperPath: String = InterfaceParts.bundledAgentHelper
     ) {
+        self.agentHelperPath = agentHelperPath
         self.frames = frames
         self.presentation = presentation
         self.exporter = exporter
