@@ -1217,7 +1217,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `jumpPill` | 13 semibold, one line | no | glass | [C62] |
 | `listScopeName` | 18 black, one line | no | `listTextUnread` | [C32]; [SM17] |
 | `listScopeTopic` | 12.5 regular, one line | no | `listMeta` | [C32] |
-| `listSwitchLabel` ("Unreads") | 12 regular, one line | no | `listText` | [C32] |
+| `listSwitchLabel` ("Unreads") | 12 bold, one line | no | `listText` | [C32] |
 | `listRow` | 15 regular, one line (14 small, 17 large) | list | `listText` | [C34]; [SM15] |
 | `listRowUnread` | 15 black, one line (14 small, 17 large) | list | `listTextUnread` | [C34] |
 | `listRowSelected` | 15 regular, one line, black while also unread (14 small, 17 large) | list | `listSelectedText` | [C34] |
@@ -8447,7 +8447,7 @@ subspaces, one holding a third; a room in two subspaces);
   capsule; off, a 1 pt `listText` outline with an 11 pt `listText` knob 3 pt
   in from the leading end; on, filled `listSelected` with the knob in
   `listSelectedText` at the trailing end, as Slack's switch takes its theme's
-  selection colour, sidebar/011, 031, 032; label 12 pt `listText`, 2.2
+  selection colour, sidebar/011, 031, 032; label 12 pt Bold `listText`, 2.2
   `listSwitchLabel`, 7 pt before the switch, the switch 12 pt before New
   Message; VoiceOver "Unread only, switch") bound to the window's Unread
   filter, and New Message. The label always shows: in a narrow pane the title

@@ -126,7 +126,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case listScopeName
     /// listScopeTopic: 12.5 regular, one line ([C32]).
     case listScopeTopic
-    /// listSwitchLabel ("Unreads"): 12 regular, one line ([C32]).
+    /// listSwitchLabel ("Unreads"): 12 bold, one line ([C32]; Slack's label, sidebar/011).
     case listSwitchLabel
     /// listRow: 15 regular, one line (14 small, 17 large) ([C34]; [SM15]).
     case listRow
@@ -362,7 +362,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .jumpPill: TextStyle(13, .semibold, lines: .atMost(1))
         case .listScopeName: TextStyle(18, .black, lines: .atMost(1))
         case .listScopeTopic: TextStyle(12.5, .regular, lines: .atMost(1))
-        case .listSwitchLabel: TextStyle(12, .regular, lines: .atMost(1))
+        case .listSwitchLabel: TextStyle(12, .bold, lines: .atMost(1))
         case .listRow: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowUnread: TextStyle(15, .black, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowSelected: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))

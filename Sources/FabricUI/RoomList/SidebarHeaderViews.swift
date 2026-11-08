@@ -324,6 +324,11 @@ package final class ListHeaderView: NSView {
         !switchLabel.isHidden
     }
 
+    /// The font of the Unread switch's label (tests read it back).
+    package var switchLabelFont: NSFont? {
+        switchLabel.font
+    }
+
     /// Whether the space menu's chevron shows after the name (tests read it back).
     package var chevronShown: Bool {
         !chevron.isHidden

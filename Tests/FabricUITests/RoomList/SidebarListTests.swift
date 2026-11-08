@@ -674,8 +674,8 @@ struct SidebarListTests {
     /// its name, Slack's thin `chevron.down` 9 pt after its text (7 after the label) that opens the space menu and the
     /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct Messages" at
     /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
-    /// label 7 pt before it, the label kept in a 260 pt pane where the title truncates instead, as Slack's header name
-    /// does, and the whole title in a 340 pt one.
+    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011), the label kept in a 260 pt pane where the title
+    /// truncates instead, as Slack's header name does, and the whole title in a 340 pt one.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 66))
@@ -722,6 +722,7 @@ struct SidebarListTests {
         #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
         #expect(narrow == (true, true) && wide == (false, true))
         #expect(narrowTitle.maxX <= switchFrame.minX - 7)
+        #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
     }
 
     /// With no filter, Filter is `line.3.horizontal.decrease` labelled "Filter"; with Unread on it is
