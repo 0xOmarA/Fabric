@@ -34,7 +34,7 @@ package enum SymbolAudit {
     /// The symbol names DESIGN.md 2.8's Symbol column lists, spelled as the table spells them. Kept equal to the table
     /// by `symbolTableMatchesDesignSectionTwoEight`, so the audit and the design cannot disagree on a symbol.
     package static let documented: Set<String> = [
-        "app.connected.to.app.below.fill", "archivebox", "arrow.clockwise", "arrow.down", "arrow.down.to.line",
+        "app.connected.to.app.below.fill", "archivebox", "arrow.clockwise", "arrow.left", "arrow.right", "arrow.down", "arrow.down.to.line",
         "arrow.turn.down.left", "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
         "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "bell", "bell.badge", "bell.fill", "bell.slash",
         "bell.slash.fill", "bold", "bubble.left", "bubble.left.and.bubble.right", "bubble.left.and.bubble.right.fill",
@@ -46,7 +46,7 @@ package enum SymbolAudit {
         "exclamationmark.circle", "exclamationmark.circle.fill", "exclamationmark.shield", "exclamationmark.triangle",
         "exclamationmark.triangle.fill", "externaldrive.badge.exclamationmark", "eye", "fabric.face.smiling",
         "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square", "film.fill", "flag",
-        "fork.knife", "gearshape", "globe", "hand.raised", "heart", "heart.square", "house", "house.fill",
+        "fork.knife", "gearshape", "globe", "hand.raised", "headphones", "heart", "heart.square", "house", "house.fill",
         "info.circle", "info.circle.fill", "internaldrive", "iphone", "italic", "key.fill", "laptopcomputer",
         "laptopcomputer.and.iphone", "leaf", "lightbulb", "line.3.horizontal.decrease",
         "line.3.horizontal.decrease.circle.fill", "link", "list.bullet", "list.number", "location", "location.fill",
@@ -55,9 +55,9 @@ package enum SymbolAudit {
         "person.2", "person.badge.minus", "person.badge.plus", "person.badge.shield.checkmark", "person.crop.circle",
         "person.crop.circle.badge.exclamationmark", "person.crop.circle.badge.plus", "person.fill", "phone",
         "phone.arrow.down.left", "phone.down.fill", "phone.fill", "photo.fill", "photo.on.rectangle",
-        "photo.on.rectangle.fill", "pin", "pin.fill", "pin.slash", "play.fill", "plus", "qrcode", "qrcode.viewfinder",
+        "pin", "pin.fill", "pin.slash", "play.fill", "plus", "qrcode", "qrcode.viewfinder",
         "rectangle.on.rectangle", "rectangle.portrait.and.arrow.right", "server.rack", "shield.slash", "sidebar.left",
-        "sportscourt", "square.and.arrow.down", "square.and.arrow.up", "square.and.pencil", "square.grid.2x2", "star",
+        "sportscourt", "square.3.layers.3d", "square.and.arrow.down", "square.and.arrow.up", "square.and.pencil", "square.grid.2x2", "star",
         "star.fill", "star.slash", "strikethrough", "tag", "text.bubble", "text.bubble.fill", "text.quote",
         "textformat", "trash", "underline", "video", "video.fill", "video.slash.fill", "wifi.slash", "xmark",
         "xmark.circle.fill", "xmark.shield",

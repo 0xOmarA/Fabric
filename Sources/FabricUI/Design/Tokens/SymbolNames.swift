@@ -7,8 +7,12 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Show Sidebar.
     case sidebarLeft = "sidebar.left"
     /// 2.8: Back, Forward.
-    case chevronLeft = "chevron.left"
+    case arrowLeft = "arrow.left"
     /// 2.8: Back, Forward.
+    case arrowRight = "arrow.right"
+    /// 2.8: Chevrons.
+    case chevronLeft = "chevron.left"
+    /// 2.8: Chevrons.
     case chevronRight = "chevron.right"
     /// 2.8: Search.
     case magnifyingglass = "magnifyingglass"
@@ -79,15 +83,15 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Header tabs.
     case photoOnRectangle = "photo.on.rectangle"
     /// 2.8: Header tabs.
-    case textBubbleFill = "text.bubble.fill"
-    /// 2.8: Header tabs.
     case bubbleLeftAndTextBubbleRightFill = "bubble.left.and.text.bubble.right.fill"
     /// 2.8: Header tabs.
     case pinFill = "pin.fill"
-    /// 2.8: Header tabs.
-    case photoOnRectangleFill = "photo.on.rectangle.fill"
     /// 2.8: Call.
     case video = "video"
+    /// 2.8: Call.
+    case headphones = "headphones"
+    /// 2.8: Header tabs.
+    case square3Layers3d = "square.3.layers.3d"
     /// 2.8: In call.
     case phoneFill = "phone.fill"
     /// 2.8: Reply context.

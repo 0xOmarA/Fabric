@@ -59,10 +59,10 @@
     {
      "kind": "metric",
      "name": "searchFieldWidth",
-     "relation": "system",
+     "relation": "deviation",
      "tolerance": 0,
      "field": 0,
-     "fabric": 325,
+     "fabric": 200,
      "slackMin": 39,
      "slackMax": 45
     }
@@ -113,7 +113,7 @@
      "relation": "equal",
      "tolerance": 1,
      "field": 0,
-     "fabric": 10,
+     "fabric": 9,
      "slackMin": 9,
      "slackMax": 10
     }
@@ -127,10 +127,10 @@
     {
      "kind": "metric",
      "name": "railTabPitch",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 60,
+     "fabric": 68,
      "slackMin": 52,
      "slackMax": 68
     }
@@ -358,10 +358,10 @@
     {
      "kind": "metric",
      "name": "headerHeight",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 0,
-     "fabric": 78,
+     "fabric": 87,
      "slackMin": 86,
      "slackMax": 86
     }
@@ -460,7 +460,7 @@
      "relation": "equal",
      "tolerance": 1,
      "field": 0,
-     "fabric": 8,
+     "fabric": 9,
      "slackMin": 8,
      "slackMax": 8
     }
@@ -949,10 +949,10 @@
     {
      "kind": "metric",
      "name": "cardGutter",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 8,
+     "fabric": 4,
      "slackMin": 4,
      "slackMax": 4
     }
@@ -966,10 +966,10 @@
     {
      "kind": "metric",
      "name": "cardRadius",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 12,
+     "fabric": 6,
      "slackMin": 6,
      "slackMax": 8
     }
