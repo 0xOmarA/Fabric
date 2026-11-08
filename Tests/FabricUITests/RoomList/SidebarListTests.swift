@@ -242,9 +242,10 @@ struct SidebarListTests {
         #expect(none == nil)
     }
 
-    /// A row with alerts hidden shows its mention count as "@ 2" and otherwise no mark in its trailing slot, never a
-    /// plain count and never a dot: as on Slack's muted channels, `bell.slash` 10 pt after its name says it is muted
-    /// (sidebar/041). A row with alerts on shows its count and no `bell.slash`; an invitation its dot.
+    /// A row with alerts hidden shows its mention count and otherwise no mark in its trailing slot, never its
+    /// notification count and never a dot: as on Slack's muted channels, `bell.slash` 10 pt after its name says it is
+    /// muted (sidebar/041). A row with alerts on shows its count and no `bell.slash`; an invitation its dot. Every count,
+    /// a mention's too, is plain digits with no "@", as Slack's sidebar badges (owner-01, owner-02, sidebar/008, 041).
     @Test func mutedRowShowsMentionsAndTheBellAfterItsName() throws {
         // Arrange
         let cases = [
@@ -252,6 +253,7 @@ struct SidebarListTests {
             try Self.item("Muted count", badge: .notify(.exact(5)), alerts: .hidden),
             try Self.item("Count", badge: .notify(.exact(5))),
             try Self.item("Invite", section: .invites),
+            try Self.item("Mention", badge: .highlight(.exact(1))),
         ]
 
         // Act
@@ -259,13 +261,15 @@ struct SidebarListTests {
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
             row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
             row.layoutSubtreeIfNeeded()
-            return (row.partFrames.pill != nil, row.trailingDot, row.muteMarkFrame.map { $0.minX - row.partFrames.name.maxX })
+            return (row.partFrames.pill != nil, row.trailingDot, row.muteMarkFrame.map { $0.minX - row.partFrames.name.maxX }, row.shownCount)
         }
 
         // Assert
-        #expect(marks.map(\.0) == [true, false, true, false])
-        #expect(marks.map(\.1) == [nil, nil, nil, .invitation])
-        #expect(marks.map { $0.2 == nil } == [false, false, true, true])
+        #expect(marks.map(\.0) == [true, false, true, false, true])
+        #expect(marks.map { $0.3?.digits } == ["2", nil, "5", nil, "1"])
+        #expect(marks.map { $0.3?.at } == [false, nil, false, nil, false])
+        #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil])
+        #expect(marks.map { $0.2 == nil } == [false, false, true, true, true])
         #expect(marks.compactMap(\.2).allSatisfy { abs($0 - 8) <= 0.5 }, "\(marks.map(\.2))")
     }
 
@@ -734,6 +738,7 @@ struct SidebarListTests {
         let newMessage = header.newMessage.frame
         let narrow = (header.titleTruncated, header.switchLabelShown)
         let narrowTitle = header.titleFrame
+        let labelFont = header.switchLabelFont
         header.frame.size.width = 340
         header.layoutSubtreeIfNeeded()
         let wide = (header.titleTruncated, header.switchLabelShown)

@@ -171,6 +171,14 @@ package final class RoomListRowView: NSTableRowView {
         name.font
     }
 
+    /// The count pill's digits and whether it leads with "@", nil without a pill (tests read it back).
+    package var shownCount: (digits: String, at: Bool)? {
+        guard let pill, !pill.isHidden else {
+            return nil
+        }
+        return (pill.label.stringValue, !pill.at.isHidden)
+    }
+
     /// The pills' corner radius at the row's density (tests read it back).
     package var pillRadius: CGFloat {
         Self.pillRadius(density)
@@ -455,20 +463,18 @@ package final class RoomListRowView: NSTableRowView {
         needsDisplay = true
     }
 
-    /// The count a row shows (C29): its highlight count as "@ 2", otherwise its notification count; a row with
-    /// alerts hidden shows only a highlight count (its other unread states are the hollow dot), a held row none.
+    /// The count a row shows (C29): its highlight count, otherwise its notification count, always as plain digits, as
+    /// Slack's sidebar badges are (owner-01, owner-02, sidebar/008, 009, 041, 042 never show "@"); a row with alerts
+    /// hidden shows only a highlight count, a held row none.
     static func countMark(of item: RoomListItem) -> CountMark {
         if case .held = item.standing {
             return .none
         }
-        let mark = CountMark(item.badge)
-        guard item.alerts == .hidden else {
-            return mark
+        switch CountMark(item.badge) {
+        case .none: return .none
+        case .count(let count): return item.alerts == .hidden ? .none : .count(count)
+        case .mention(let count): return .count(count)
         }
-        if case .mention = mark {
-            return mark
-        }
-        return .none
     }
 
     /// Whether a row draws at `listMuted`: alerts hidden, or a held row (3.4.4).

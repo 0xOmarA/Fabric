@@ -3266,8 +3266,8 @@ label colours only (2.9.7 rule 7).
 
 | Mark | Shape and size | Roles | Where | Means |
 |------|----------------|-------|-------|-------|
-| List count pill | capsule 18 pt high, at least 18 wide, 7 pt side padding, 11.5 pt Bold tabular digits | `listCountPill`, `listCountText` | a row's count slot [C34] | the room's notification count |
-| Mention pill | the list count pill holding `at` 10 pt Bold, 1.5 pt, then the count | same | same | the room's highlight count ("@ 2") |
+| List count pill | capsule 18 pt high, at least 18 wide, 7 pt side padding, 11.5 pt Bold tabular digits | `listCountPill`, `listCountText` | a row's count slot [C34] | the room's highlight count, otherwise its notification count, always plain digits: Slack's sidebar badges never show "@" (owner-01, owner-02, sidebar/008, 009, 041, 042) |
+| Mention pill | the list count pill holding `at` 10 pt Bold, 1.5 pt, then the count | same | never on a list row (the list count pill shows the highlight count) | a highlight count where a surface outside the list asks for "@ 2" |
 | Rail badge | capsule 17 pt high, at least 17 wide, 5 pt padding, 11 pt Bold tabular digits | `railBadge`, `railBadgeText` | a rail tile's top trailing corner [C31] | 3.5.3's counts |
 | Rail dot | 10 pt circle | `railBadge` | same place | 3.5.3's dots; unread on another account [S19] |
 | Unread dot | 6 pt circle | `listTextUnread` | the count slot, with Differentiate Without Color and no count | unread [D9] |
@@ -3569,9 +3569,9 @@ States of a compact row (3.4.4 gives when each applies):
 |-------|---------|
 | Read | Regular `listText`; no mark |
 | Unread, alerts on (or marked unread) | Bold `listTextUnread`; the count pill when there is a count; with Differentiate Without Color and no count, the unread dot |
-| Mentions | the mention pill "@ 2" [C29] |
+| Mentions | the count pill with the highlight count, plain digits as Slack's badge [C29] |
 | Alerts hidden, read | everything but the pill at `listMuted`; `bell.slash` |
-| Alerts hidden, unread | the same, never Bold, the hollow dot; a highlight still shows its mention pill |
+| Alerts hidden, unread | the same, never Bold, the hollow dot; a highlight still shows its count pill |
 | Invitation | Bold; the invitation dot |
 | Request sent (knock) | Regular `listText`; the suffix "request sent"; no mark |
 | Typing | the typing dots |
@@ -7821,8 +7821,10 @@ Compact row, 28 pt on the medium sidebar size (3.0):
   through the composition.
 - Count [C29 Marks: unread, counts and presence]: an 18 pt pill in `listCountPill` with 11.5 pt Bold
   `listCountText` digits ("99+" above 99). It shows the room's highlight
-  count as "@ 2" when the room has highlights, otherwise its notification
-  count; a room that is unread with no count shows no pill.
+  count when the room has highlights, otherwise its notification count,
+  always in plain digits with no "@", as Slack's sidebar badge (owner-01,
+  sidebar/008, 041); a room that is unread with no count shows no pill.
+  Check: `mutedRowShowsMentionsAndTheBellAfterItsName`.
 
 Marks [C29 Marks: unread, counts and presence], from the room's unread state as DC computes it (ES 1.8.4):
 
@@ -8158,7 +8160,7 @@ Priority, read back from the server's request log);
 #### 3.4.8 "Unread mentions" capsule
 
 A 28 pt glass capsule centred at the bottom of the list pane, 8 pt above the
-footer lines or the pane's bottom, only while a row whose count carries "@"
+footer lines or the pane's bottom, only while a row with a highlight count
 is scrolled out of view: "↓ Unread mentions" when such a row lies below the
 visible rows, "↑ Unread mentions" when they all lie above. A click scrolls
 the nearest such row into view and leaves the selection alone. It appears and
@@ -8412,7 +8414,7 @@ their hollow dot shows only in their row. Check:
 `railCountsFollowTheRoomFormulas` (property test over random room states of
 two accounts, hidden alerts and marked-unread rooms included: every mark
 equals its formula; the DMs count equals the number of Bold rows in the DMs
-view, and the Mentions count the number of rows whose pill carries "@" in the
+view, and the Mentions count the number of rows with a highlight count in the
 Home view of the whole account with no filter).
 
 #### 3.5.4 Subspaces and unjoined children
