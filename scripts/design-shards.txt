@@ -12,5 +12,6 @@ actions ActionsRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
 sidebar SidebarRenders
 transcript TranscriptRenders
+composer ComposerRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders

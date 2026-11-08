@@ -61,7 +61,7 @@ nonisolated package enum RoomListText {
             parts.append(L10n.a11yAlertsHidden())
         }
         if item.sendQueue == .failed {
-            parts.append(L10n.a11yNotDelivered())
+            parts.append(L10n.a11yRoomNotDelivered())
         }
         if let suffix = suffix(of: item) {
             parts.append(suffix)

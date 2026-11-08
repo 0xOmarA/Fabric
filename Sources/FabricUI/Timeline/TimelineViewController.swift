@@ -80,7 +80,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The timeline shown.
     package private(set) var model: TimelineModel?
     /// The rows the table shows.
-    package internal(set) var displayed: [TimelineItem] = []
+    package internal(set) var displayed: [TimelineItem] = [] {
+        didSet { displayedChanged() }
+    }
+    /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
+    package var displayedChanged: @MainActor () -> Void = {}
     /// The height of each shown row.
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.
@@ -178,12 +182,21 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Frames the scroll view and the pill, and re-measures when the width changed.
+    /// Frames the scroll view and the pill, and re-measures when the width changed. A list pinned to the newest message
+    /// stays pinned when its height changes (the composer below it grows or shrinks, the window resizes), so the last
+    /// message stays in view above the composer and new messages keep being followed.
     package override func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
         let inset = min(bottomInset, bounds.height)
-        scrollView.frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
+        let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
+        let resized = scrollView.frame.size != frame.size
+        let pinned = resized && isPinnedToLiveEdge
+        scrollView.frame = frame
+        if pinned {
+            scrollView.tile()
+            scrollToLiveEdge()
+        }
         layoutJumpPill()
         if displayed.isEmpty, model != nil {
             requestFrame()

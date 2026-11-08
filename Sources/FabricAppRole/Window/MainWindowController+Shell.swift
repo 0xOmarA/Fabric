@@ -171,10 +171,11 @@ extension MainWindowController: MenuBarFacts {
             PeerPresence(state: $0.state.map(PresenceState.init(wireValue:)), status: $0.statusMessage)
         }
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
-        header.show(
-            Self.headerContent(
-                name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
-                images: headerImages.images))
+        let content = Self.headerContent(
+            name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
+            images: headerImages.images)
+        header.show(content)
+        pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
         refreshProfileCall()
     }
