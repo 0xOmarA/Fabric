@@ -2,6 +2,6 @@
 # and section 3). One entry per line, `path[:function]  # tag: reason`. The tag is `witness:` for a window-server
 # reading whose only use is to prove that nothing reached the screen, or `opt-in:` for an opt-in suite outside
 # Tests/Platform/ and Tests/XCUI/ (the design renders). Every other window stays off screen.
-Tests/FabricDesignTests/Scene/DesignSceneTests.swift:look  # witness: the screen watch proves a composed scene put no window of this process on screen
+Tests/FabricDesignTests/Support/RenderChecks.swift:look  # witness: the screen watch proves a composed scene put no window of this process on screen
 Tests/FabricDesignTests/Support/FixtureWindows.swift:make  # opt-in: the design suite's fixture windows, rendered for the design critic
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:count  # witness: a headless role refused at launch owned no window

@@ -3,6 +3,7 @@
 #
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
+#        scripts/test.sh design|cost design [--shard NAME] [options as above]
 #        scripts/test.sh admit|gate [--base REF] [--scratch-path DIR]
 #        scripts/test.sh report [--opt-in] [--scratch-path DIR] [-- [--filter PATTERN] [bench.sh options]]
 #        scripts/test.sh report flaky|slow|hang [--json]
@@ -10,6 +11,8 @@
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
+#   --shard NAME        the one shard of the design suite to run (scripts/design-shards.txt), for `design` and
+#                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side
 #   --print-calls       print the `swift test` calls the run would make instead of making them, one line each: the
 #                       call's label, then its selection arguments (the serial flag, --filter and --skip patterns as
 #                       `narrow` builds them, the pass's repetitions, the extra arguments), separated by tabs; exits 0
@@ -59,10 +62,15 @@
 #   ui           the interface tests: FabricUITests and FabricAppRoleTests (the app role's composition, scenes and
 #                settings panes), which `unit` leaves to it
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
-#   design       the design harness and renders of wave 14 (FabricDesignTests) against tuwunel and the nio venv,
-#                offscreen: no window is shown, nothing reads the screen, nothing asks for a permission and no
-#                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
-#                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
+#   design       the design harness and renders of wave 14 (FabricDesignTests) in process: the scene composes the
+#                app role over MemoryHomeserver worlds and in-process peers on one manual clock, so no tuwunel, nio or
+#                other process starts; offscreen: no window is shown, nothing reads the screen, nothing asks for a
+#                permission and no logged-in GUI session is needed beyond the one every AppKit test uses. Sharded by
+#                surface (scripts/design-shards.txt): one `swift test` call per shard, labelled design-<shard>, one
+#                after another, or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
+#                of its own; a caller's --filter without --shard runs one call over the whole target instead, since
+#                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
+#                (DESIGN.md 4.4, 5.1; CR-W14-14)
 #   all          every suite above except design, after `scripts/lint.sh --changed` (every rule but L6 before the
 #                build, its per-file rules on the files that differ from develop's merge base; L6 on the symbol graphs
 #                of the build right after it); the whole tree is linted by `gate`. `report` is not part of it
@@ -100,7 +108,8 @@
 #                grown against REF; L6 runs after the build, as in `all`), then `admit`, then every suite of `all`
 #                (without a second lint); a failed step ends the run before the next
 #   cost        each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
-#                lint, each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
+#                lint, each run serially; `cost design` measures one shard of the design suite (`--shard NAME`, the
+#                scene shard when none is named), the figure DESIGN.md 5.1 asks for before W14.3; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
 #                time). Every test's (every parameterized case's) own duration is checked against its class in
 #                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
 #                run. Never part of `all`, and it never calls a test flaky
@@ -267,11 +276,16 @@ EXTRA=()
 COST_SUITES=()
 # The ref whose merge base with HEAD an `affected` run maps the change from.
 AFFECTED_BASE=develop
+# The one design shard `--shard` names (scripts/design-shards.txt); empty runs every shard.
+DESIGN_SHARD=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        unit | integration | interop | calls | system | ui | locale)
+        unit | integration | interop | calls | system | ui | locale | design)
             [[ "$SUITE" == cost && ${#COST_SUITES[@]} -eq 0 ]] || fail "unknown argument $1"
             COST_SUITES=("$1"); shift ;;
+        --shard)
+            [[ $# -ge 2 ]] || fail "--shard needs a shard name"
+            DESIGN_SHARD="$2"; shift 2 ;;
         --base)
             [[ "$SUITE" == affected || "$SUITE" == admit || "$SUITE" == gate ]] \
                 || fail "--base is an option of the affected, admit and gate suites"
@@ -309,6 +323,27 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 EXTRA=(${PASSED_ON[@]+"${PASSED_ON[@]}"})
+
+# The design suite's shards, `name<TAB>pattern` lines: the pattern selects the shard's suites by their IDs.
+DESIGN_SHARDS=()
+if [[ "$SUITE" == design || ( "$SUITE" == cost && "${COST_SUITES[*]-}" == design ) ]]; then
+    while read -r shard suites rest; do
+        [[ -z "$shard" || "$shard" == \#* ]] && continue
+        [[ -n "$suites" && -z "$rest" && "$shard" =~ ^[a-z0-9-]+$ && "$suites" =~ ^[A-Za-z0-9,]+$ ]] \
+            || fail "scripts/design-shards.txt: a line is \`<shard> <Suite>[,<Suite>...]\`, not: $shard $suites $rest"
+        DESIGN_SHARDS+=("$shard"$'\t'"FabricDesignTests\\.(${suites//,/|})(/|$)")
+    done < "$SCRIPT_DIR/design-shards.txt"
+    [[ ${#DESIGN_SHARDS[@]} -gt 0 ]] || fail "scripts/design-shards.txt names no shard"
+    # `cost design` measures one shard: the one --shard names, or the scene shard.
+    [[ "$SUITE" == cost && -z "$DESIGN_SHARD" ]] && DESIGN_SHARD=scene
+    if [[ -n "$DESIGN_SHARD" ]]; then
+        known=0
+        for entry in "${DESIGN_SHARDS[@]}"; do [[ "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] && known=1; done
+        [[ $known -eq 1 ]] || fail "unknown design shard $DESIGN_SHARD; scripts/design-shards.txt names: $(printf '%s ' "${DESIGN_SHARDS[@]%%$'\t'*}")"
+    fi
+elif [[ -n "$DESIGN_SHARD" ]]; then
+    fail "--shard names a shard of the design suite; it is an option of \`design\` and \`cost design\` only"
+fi
 
 if [[ -n "$SCRATCH_PATH" ]]; then
     case "$SCRATCH_PATH" in /*) ;; *) SCRATCH_PATH="$PWD/$SCRATCH_PATH" ;; esac
@@ -424,7 +459,7 @@ swift_test() {
     # The interval follows the suite the label names (before the cost and admission prefixes), so each run_suite line
     # keeps the `suite) swift_test suite ARGS` shape the affected selection and its oracle read.
     local interval="$WATCHDOG_SECONDS"
-    [[ "$suite" == design ]] && interval="$DESIGN_WATCHDOG_SECONDS"
+    [[ "$suite" == design || "$suite" == design-* ]] && interval="$DESIGN_WATCHDOG_SECONDS"
     run_call "$label" "$interval" console swift test --skip-build "${SWIFT_FLAGS[@]}" ${serial[@]+"${serial[@]}"} \
         --event-stream-output-path "$FABRIC_RUN_DIR/events-$label.jsonl" --xunit-output "$FABRIC_RUN_DIR/xunit-$label.xml" \
         ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
@@ -466,6 +501,22 @@ run_call() {
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi
     return "$status"
+}
+
+# swift_test_shard SHARD PATTERN: one shard of the design suite, labelled design-<shard> (its watchdog interval is the
+# design suite's, read from the label's first word).
+swift_test_shard() {
+    swift_test "design-$1" --filter "$2"
+}
+
+# design_suite: the design suite as the caller asked for it: every shard (or the --shard one) in calls of their own,
+# or, for a caller's --filter without --shard, one call over the target that the filter narrows.
+design_suite() {
+    if [[ ${#USER_FILTERS[@]} -gt 0 && -z "$DESIGN_SHARD" ]]; then
+        run_suite design
+    else
+        run_suite design-shards
+    fi
 }
 
 # unit_bundles_apply: whether this `unit` call runs one test process per bundle (see `unit` in the header): not at
@@ -703,6 +754,14 @@ run_suite() {
         system) swift_test system --filter FabricSystemTests ;;
         ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests ;;
         design) swift_test design --filter FabricDesignTests ;;
+        design-shards)
+            # The sharded design run (see the header): one call per shard, or the one --shard names.
+            local entry status=0
+            for entry in "${DESIGN_SHARDS[@]}"; do
+                [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
+                swift_test_shard "${entry%%$'\t'*}" "${entry#*$'\t'}" || status=1
+            done
+            return $status ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
@@ -748,7 +807,10 @@ if [[ $PRINT_CALLS -eq 1 ]]; then
         cost)
             [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
             COST=1
-            for suite in "${COST_SUITES[@]}"; do run_suite "$suite"; done ;;
+            for suite in "${COST_SUITES[@]}"; do
+                if [[ "$suite" == design ]]; then design_suite; else run_suite "$suite"; fi
+            done ;;
+        design) design_suite ;;
         *) run_suite "$SUITE" ;;
     esac
     exit 0
@@ -1353,9 +1415,14 @@ case "$SUITE" in
         [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
         COST=1
         for suite in "${COST_SUITES[@]}"; do
-            run_suite "$suite" || { echo "test.sh: suite $suite failed in the cost run" >&2; OVERALL=1; }
+            if [[ "$suite" == design ]]; then
+                design_suite || { echo "test.sh: suite design failed in the cost run" >&2; OVERALL=1; }
+            else
+                run_suite "$suite" || { echo "test.sh: suite $suite failed in the cost run" >&2; OVERALL=1; }
+            fi
         done
         COST=0 ;;
+    design) design_suite || OVERALL=1 ;;
     *) run_suite "$SUITE" || OVERALL=1 ;;
 esac
 case "$SUITE" in
