@@ -103,6 +103,13 @@
 /* @args requester:user */
 "verificationRequestUser" = "%1$@ wants to verify";
 
+/* Body of the notification for a request to verify from another of the account's own devices that offers no method Fabric supports. */
+"verificationRequestOwnDeviceUnsupported" = "Another of your devices wants to verify, but it doesn't offer a method Fabric supports.";
+
+/* Body of the notification for a request to verify from another user whose device offers no method Fabric supports. */
+/* @args requester:user */
+"verificationRequestUserUnsupported" = "%1$@ wants to verify, but their device doesn't offer a method Fabric supports.";
+
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 
@@ -2107,6 +2114,21 @@
 
 /* The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81). */
 "designStoreHeadline" = "Fabric Can't Read This Account";
+
+/* Header of the Dock menu's section of conversations holding a message that was not delivered (DESIGN.md 3.28.2). */
+"dockNotDelivered" = "Not Delivered";
+
+/* Header of the Dock menu's section of conversations with recent mentions (DESIGN.md 3.28.2). */
+"dockMentions" = "Mentions";
+
+/* Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2). */
+"dockShowAllMentions" = "Show All Mentions";
+
+/* What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3). */
+"dockSubmenuAnnouncement" = "menu";
+
+/* What VoiceOver adds after a Dock menu item that cannot be chosen now (DESIGN.md 3.28.3). */
+"dockDimmedAnnouncement" = "dimmed";
 
 /* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
 "detailsSheetLabel" = "Conversation Details";
