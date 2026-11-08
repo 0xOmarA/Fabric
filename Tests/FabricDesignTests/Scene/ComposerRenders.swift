@@ -12,9 +12,9 @@ import Testing
 
 /// The composer and the bar in its place (DESIGN.md 3.11, C55, C56, C60) rendered over the design corpus through
 /// `DesignScene`, light and dark: the empty composer of an encrypted conversation and of one without encryption, one
-/// line typed, text that wraps into two rows, the formatting row, the reply row, the notice row, attachment chips, the
-/// narrow card's two rows, and the invite bar in the composer's place; each render with the composer's audits and the
-/// surface's critic packet.
+/// line typed, text that wraps into two rows, the formatting row, the reply row, Reply in Thread's row, the notice row,
+/// attachment chips, the narrow card's two rows, and the invite bar in the composer's place; each render with the
+/// composer's audits and the surface's critic packet.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerRenders {
@@ -66,6 +66,14 @@ struct ComposerRenders {
             }
             outputs += try await Self.renderBoth("reply", in: scene, window: window, into: folder)
             await scene.operate("scene.cancelReply") { window.pane.composer?.cancelReply() }
+            await scene.operate("scene.replyInThread") {
+                guard case .item(let identity) = replied.id, case .event(let event) = identity else {
+                    return
+                }
+                window.pane.composer?.beginThread(root: event, rooting: .mayRoot)
+            }
+            outputs += try await Self.renderBoth("thread-reply", in: scene, window: window, into: folder)
+            await scene.operate("scene.cancelThread") { window.pane.composer?.cancelReply() }
             await Self.type("/invite", in: scene, window: window)
             await scene.operate("scene.send") { window.pane.composer?.send() }
             try await scene.settle("the notice row") { window.pane.composer?.notice != nil }
@@ -90,7 +98,7 @@ struct ComposerRenders {
 
         // Assert
         let renders = run.value.renders
-        #expect(renders.count == 16)
+        #expect(renders.count == 18)
         for render in renders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
@@ -235,6 +243,10 @@ struct ComposerRenders {
             if !drawn.contains(where: { text in text.contains("to send") }) { problems.append("no Return hint in \(drawn)") }
         case "two-rows", "formatting", "reply", "notice", "chips":
             if height < 84 { problems.append("height \(height) is not two rows") }
+        case "thread-reply":
+            if height < 84 { problems.append("height \(height) is not two rows") }
+            if !drawn.contains(where: { text in text.hasPrefix("Replying in thread to") }) { problems.append("no thread row in \(drawn)") }
+            if !drawn.contains(where: { text in text.hasPrefix("Reply…") }) { problems.append("no Reply… placeholder in \(drawn)") }
         case "not-encrypted":
             if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }
         case "invite-bar":
