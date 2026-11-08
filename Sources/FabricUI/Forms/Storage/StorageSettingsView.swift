@@ -51,9 +51,12 @@ nonisolated package enum StorageCopy {
         "When Fabric's storage passes \(Self.bytes(budget)), it may remove older messages of conversations you haven't opened for 30 days; they load again from \(server) when you scroll back. Turn this on to keep every message of encrypted conversations on this Mac."
     }
 
-    /// A number of bytes in the system's file style.
+    /// A number of bytes in the system's file style, in figures also when there are none ("0 bytes", never "Zero kB").
     package static func bytes(_ count: Int64) -> String {
-        count.formatted(.byteCount(style: .file))
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: count)
     }
 
     /// What removing the file loses.
