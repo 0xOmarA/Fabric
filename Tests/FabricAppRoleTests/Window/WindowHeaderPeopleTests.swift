@@ -195,7 +195,7 @@ struct WindowHeaderPeopleTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
-        let field = window.toolbar.search.searchField
+        let field = window.toolbar.searchField
         let accountPlaceholder = field.placeholderString
         window.header.find.performClick(nil)
         let scoped = window.toolbar.searchScope

@@ -33,7 +33,7 @@ struct RevisionThreeAuditTests {
         }
         #expect(
             Set(elements) == [
-                "band height", "toolbar item height", "search field width", "_NSThemeCloseWidget centre x", "rail width", "list pane join with the rail",
+                "band height", "toolbar item height", "search field leading", "_NSThemeCloseWidget centre x", "rail width", "list pane join with the rail",
                 "list row pitch", "right gutter", "bottom gutter", "header height", "message avatar side", "message avatar inset", "message text column",
             ], "\(planted)")
         #expect(planted.allSatisfy { $0.audit == .geometry })
@@ -300,7 +300,7 @@ struct GeometryFixture {
         let views = [
             Self.view(0, nil, "NSThemeFrame", nil, DesignRect(x: 0, y: 0, width: 1440, height: 900)),
             Self.view(1, 0, "NSTitlebarContainerView", .toolbar, DesignRect(x: 0, y: 0, width: 1440, height: 40 + o)),
-            Self.view(2, 1, "NSSearchField", nil, DesignRect(x: 557.5 + o / 2, y: 6, width: 325 - o, height: 28)),
+            Self.view(2, 1, "NSSearchField", nil, DesignRect(x: 332 + o, y: 6, width: 665, height: 28)),
             Self.view(3, 1, "NSToolbarItemViewer", nil, DesignRect(x: 100, y: 6, width: 28, height: 28 + o)),
             Self.view(4, 1, "_NSThemeCloseWidget", nil, DesignRect(x: 12 + o, y: 13, width: 14, height: 14)),
             Self.view(5, 1, "_NSThemeWidget", nil, DesignRect(x: 35, y: 13, width: 14, height: 14)),
@@ -308,16 +308,16 @@ struct GeometryFixture {
             Self.view(7, 0, "NSView", .rail, DesignRect(x: 0, y: 40, width: 72 - o, height: 860)),
             Self.view(8, 0, "NSView", .listPane, DesignRect(x: 72, y: 40, width: 260, height: 860)),
             Self.view(9, 8, "NSTableRowView", nil, DesignRect(x: 80, y: 100, width: 244, height: 28 + o), row: .unselected),
-            Self.view(10, 0, "NSView", .card, DesignRect(x: 340, y: 48, width: 1092 + o, height: 844 + o)),
-            Self.view(11, 10, "NSView", .conversationHeader, DesignRect(x: 340, y: 48, width: 1092, height: 78 + o)),
-            Self.view(12, 10, "NSView", .cardDocument, DesignRect(x: 340, y: 126, width: 1092, height: 700)),
-            Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: 340, y: 200, width: 1092, height: 60), row: .unselected),
-            Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: 360 + o, y: 204, width: 36 - o, height: 36)),
+            Self.view(10, 0, "NSView", .card, DesignRect(x: 332, y: 40, width: 1104 + o, height: 856 + o)),
+            Self.view(11, 10, "NSView", .conversationHeader, DesignRect(x: 332, y: 40, width: 1104, height: 87 + o)),
+            Self.view(12, 10, "NSView", .cardDocument, DesignRect(x: 332, y: 127, width: 1104, height: 700)),
+            Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: 332, y: 200, width: 1104, height: 60), row: .unselected),
+            Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: 352 + o, y: 204, width: 36 - o, height: 36)),
             Self.view(
-                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 408 + o, y: 204, width: 600, height: 18),
+                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 400 + o, y: 204, width: 600, height: 18),
                 text: SidecarTextRun(
                     text: "Pushed the padding fix.", font: ".AppleSystemUIFont", size: 14, weight: 0, ink: .context, colourRole: nil,
-                    frame: DesignRect(x: 408 + o, y: 204, width: 160, height: 18))),
+                    frame: DesignRect(x: 400 + o, y: 204, width: 160, height: 18))),
         ]
         return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
     }

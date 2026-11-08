@@ -5,11 +5,11 @@ package import AppKit
 /// edge. The list pane and the cards sit in the split view; the field shows in the band, the rail, the gutters and the
 /// corners outside the rounded list pane.
 ///
-/// In the floating layout the split view stops 8 pt above the window's bottom and each card insets itself 8 pt from the
-/// list pane, the rail or the window's trailing edge and 4 pt from an edge it shares with the other card, so every
-/// gutter is 8 pt of field. Below 980 pt, or when `ShellLayout.floatingAllowed` is false, the shell goes edge to edge
-/// (2.9.12): no gutters, and the corners 2.4 gives that layout. In full screen the gutters stay and the cards keep fixed
-/// 12 pt corners.
+/// Above the narrow width the list pane and the cards are one container, as Slack's sidebar, conversation and thread
+/// are: they meet one another with no field between them, and the container stops `cardGutter` (4 pt) of field before
+/// the window's trailing and bottom edges, its outer corners in `cardRadius`. Below 980 pt, or when
+/// `ShellLayout.floatingAllowed` is false, the shell goes edge to edge (2.9.12): the container meets the window's edges,
+/// with the corners 2.4 gives that layout. In full screen the inset stays and the corners are fixed.
 ///
 /// ```swift
 /// let shell = ShellRootController(list: sidebar, conversation: conversation, right: inspector, options: .shared)
@@ -34,6 +34,9 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
+    /// Called with the window x at which the conversation starts whenever the list pane or the layout changes, so the
+    /// toolbar's search field starts there, as Slack's does.
+    package var contentLeadingChanged: (CGFloat) -> Void = { _ in }
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
         didSet {
@@ -97,18 +100,28 @@ package final class ShellRootController: NSViewController {
         return FabricMetric.isFloating(windowWidth: width, floatingAllowed: ShellLayout.floatingAllowed) ? .floating : .edgeToEdge
     }
 
-    /// Gives each card its insets and placement, and the list pane its corners, for the layout and what is open.
+    /// Gives each card its insets and placement, and the list pane its corners, for the layout and what is open: the
+    /// cards meet the list pane and each other (`cardSharedInset`), and the trailing card stops `cardGutter` before the
+    /// window's trailing edge above the narrow width.
     private func placeCards() {
         let floating = layout != .edgeToEdge
         let gutter = floating ? FabricMetric[.cardGutter] : 0
-        let shared = floating ? FabricMetric[.cardSharedInset] : 0
+        let shared = FabricMetric[.cardSharedInset]
         let rightShown = split.isRightCardShown
         let listShown = !split.listItem.isCollapsed
         listPane.corners = floating ? .floating : .edgeToEdge
-        conversationCard.insets = CardInsets(leading: gutter, trailing: rightShown ? shared : gutter)
+        conversationCard.insets = CardInsets(leading: shared, trailing: rightShown ? shared : gutter)
         conversationCard.card.placement = CardPlacement(layout: layout, isLeadingPane: !listShown, isTrailingPane: !rightShown, follows: listShown ? .listPane : .field)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
         rightCard.card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: true, follows: .card)
+        contentLeadingChanged(conversationLeading)
+    }
+
+    /// The window x at which the conversation card starts: after the list pane, or after the rail while the list pane
+    /// is collapsed.
+    package var conversationLeading: CGFloat {
+        let list = split.listItem.isCollapsed ? 0 : listPane.view.frame.width
+        return FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
     }
 }
 
@@ -234,8 +247,8 @@ package final class ListPaneController: NSViewController {
     }
 }
 
-/// A view that clips its subviews to the list pane's corners (2.4): 12 pt at all four floating, at the top leading
-/// corner only edge to edge, the circular corners `PaneCorners.path(in:)` draws the wash in.
+/// A view that clips its subviews to the list pane's corners (2.4): the two leading corners in Slack's container, the
+/// top leading corner only edge to edge, the circular corners `PaneCorners.path(in:)` draws the wash in.
 package final class PaneClipView: NSView {
     /// The corners clipped.
     package var corners = PaneCorners.floating {
@@ -259,9 +272,11 @@ package final class PaneClipView: NSView {
     /// The layer's corner radius and the corners it rounds (the layer's y runs up, so the top is `maxY`).
     private func applyCorners() {
         layer?.cornerRadius = FabricMetric[.cardRadius]
-        let leadingTop: CACornerMask = userInterfaceLayoutDirection == .rightToLeft ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner
+        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        let leadingTop: CACornerMask = rightToLeft ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner
+        let leadingBottom: CACornerMask = rightToLeft ? .layerMaxXMinYCorner : .layerMinXMinYCorner
         switch corners {
-        case .floating: layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        case .floating: layer?.maskedCorners = [leadingTop, leadingBottom]
         case .edgeToEdge: layer?.maskedCorners = leadingTop
         }
     }

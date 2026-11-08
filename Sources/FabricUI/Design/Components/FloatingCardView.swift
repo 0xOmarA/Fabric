@@ -20,34 +20,46 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
         self.follows = follows
     }
 
-    /// The separation 2.9.12 gives the card in this placement: in the floating layout and full screen 2.9.6's
-    /// shadow, rim and highlight; edge to edge none against the list pane, a 1 pt `hairline` along the leading edge of
-    /// a card that follows another card (the thread card after the conversation); `cardEdge` under Increase Contrast
-    /// in every layout.
+    /// The separation 2.9.12 gives the card in this placement. Above the narrow width the list pane and the cards are
+    /// one container, as Slack's sidebar and conversation are: in light nothing separates them but a 1 pt `hairline`
+    /// along the leading edge of a card that follows another card (the thread card after the conversation); in dark
+    /// each card carries its 1 pt `cardRim` inside its outline, which draws Slack's dark divider and rim. Edge to edge
+    /// nothing against the list pane, and the same hairline after another card; `cardEdge` under Increase Contrast in
+    /// every layout.
     package func separation(in appearance: DesignAppearance) -> CardSeparation {
         if appearance.isHighContrast {
             return .edge
         }
         switch layout {
-        case .floating, .fullScreen: return .floating
+        case .floating, .fullScreen:
+            if appearance.isDark {
+                return .rim
+            }
+            return follows == .card ? .leadingHairline : .none
         case .edgeToEdge: return follows == .card ? .leadingHairline : .none
         }
     }
 
-    /// The radii 2.4 gives the card here: 12 pt at all four corners floating and in full screen (where the square
-    /// window drops the concentric corners to their 12 pt minimum); edge to edge, 12 pt only at the leading pane's top
-    /// leading and the trailing card's top trailing corner, the window's 20 pt at the trailing card's bottom trailing
-    /// corner, every other corner square.
+    /// The radii 2.4 gives the card here. Above the narrow width and in full screen the container's outer corners take
+    /// `cardRadius` (Slack's 6 pt): the leading pane's leading corners and the trailing card's top trailing corner, and
+    /// the trailing card's bottom trailing corner is concentric with the window's (20 less the 4 pt inset, 16; the
+    /// fixed 6 in full screen, where the window is square); a corner the card shares with a neighbour is square. Edge to
+    /// edge, `cardRadius` only at the leading pane's top leading and the trailing card's top trailing corner, the
+    /// window's corner at the trailing card's bottom trailing corner, every other corner square.
     package var radii: CornerRadii {
         let card = FabricMetric[.cardRadius]
+        let square = FabricMetric[.cardRadiusEdge]
         switch layout {
         case .floating, .fullScreen:
-            return CornerRadii(uniform: card)
+            let concentric = layout == .floating ? max(FabricMetric[.windowCorner] - FabricMetric[.cardGutter], card) : card
+            return CornerRadii(
+                topLeading: isLeadingPane ? card : square, topTrailing: isTrailingPane ? card : square, bottomLeading: isLeadingPane ? card : square,
+                bottomTrailing: isTrailingPane ? concentric : square)
         case .edgeToEdge:
             return CornerRadii(
-                topLeading: isLeadingPane ? card : FabricMetric[.cardRadiusEdge],
-                topTrailing: isTrailingPane ? card : FabricMetric[.cardRadiusEdge], bottomLeading: FabricMetric[.cardRadiusEdge],
-                bottomTrailing: isTrailingPane ? FabricMetric[.windowCorner] : FabricMetric[.cardRadiusEdge])
+                topLeading: isLeadingPane ? card : square,
+                topTrailing: isTrailingPane ? card : square, bottomLeading: square,
+                bottomTrailing: isTrailingPane ? FabricMetric[.windowCorner] : square)
         }
     }
 }
@@ -68,19 +80,22 @@ nonisolated package enum CardSeparation: Sendable, Hashable {
     case floating
     /// Edge to edge against the list pane or the window: nothing, since the colours differ.
     case none
-    /// Edge to edge after another card: a 1 pt `hairline` along the leading edge.
+    /// Edge to edge after another card, and in light after another card in the container: a 1 pt `hairline` along
+    /// the leading edge.
     case leadingHairline
+    /// Dark, in the container: the 1 pt `cardRim` inside the outline, no shadow and no highlight.
+    case rim
     /// Increase Contrast: a 1 pt `cardEdge` all round, in every layout.
     case edge
 }
 
 /// The shell's layouts (2.9.12).
 nonisolated package enum CardLayout: Sendable, Hashable, CaseIterable {
-    /// 8 pt gutters of field around the cards.
+    /// Slack's container: the list pane and the cards meet, 4 pt of field from the window's trailing and bottom edges.
     case floating
     /// No gutters: below `narrowWidth`, or when floating is not allowed.
     case edgeToEdge
-    /// The window in full screen: square, so the cards keep fixed 12 pt corners.
+    /// The window in full screen: square, so the cards keep fixed `cardRadius` corners.
     case fullScreen
 }
 
@@ -121,14 +136,15 @@ nonisolated package struct CornerRadii: Sendable, Hashable {
     }
 }
 
-/// The opaque rounded card of DESIGN.md C30 and 2.9.6: `cardBackground`, 12 pt corners through 2.4's corner
-/// configuration, separated from the field by `cardShadow` in light, by `cardRim` and `cardHighlight` in dark, and by
-/// `cardEdge` under Increase Contrast. Used by the conversation, right, search results and search preview cards.
+/// The opaque rounded card of DESIGN.md C30 and 2.9.6: `cardBackground`, the container's outer corners in `cardRadius`
+/// through 2.4's corner configuration, separated by its placement's `CardSeparation`: nothing or a leading hairline in
+/// light and `cardRim` in dark inside Slack's container, `cardShadow` or the rim and `cardHighlight` for a card that
+/// floats alone, and `cardEdge` under Increase Contrast. Used by the conversation and right cards.
 ///
-/// On macOS 27 the card overrides `cornerConfiguration` with fixed top corners and `.containerConcentric(12)` bottom
-/// corners at the 8 pt gutter, as 2.4's code does, and applies `effectiveCornerRadii`; R1's on-screen probe settles
-/// whether the split view resolves the concentric corners to the window's. Offscreen, where there is no window corner,
-/// the placement's radii apply.
+/// On macOS 27 the card overrides `cornerConfiguration` with the placement's fixed corners and the trailing card's
+/// bottom trailing corner `.containerConcentric` with the window; R1's on-screen probe settles whether the split view
+/// resolves the concentric corner to the window's. Offscreen, where there is no window corner, the placement's radii
+/// apply.
 ///
 /// ```swift
 /// let card = FloatingCardView(options: .shared)
@@ -218,34 +234,32 @@ package final class FloatingCardView: NSView {
         registration?.cancel()
     }
 
-    /// 2.4's corner configuration: fixed 12 pt top corners and bottom corners concentric with the window at the
-    /// 8 pt gutter; edge to edge, 12 pt top corners only where the placement keeps them and the window's corner at the
-    /// trailing card's bottom trailing corner.
+    /// 2.4's corner configuration: the placement's fixed corners, and the trailing card's bottom trailing corner
+    /// concentric with the window's.
     @available(macOS 27.0, *)
     override package var cornerConfiguration: NSViewCornerConfiguration? {
         cardCornerConfiguration()
     }
 
-    /// The configuration of the placement.
+    /// The configuration of the placement: `radii`' corners, the trailing card's bottom trailing corner concentric with
+    /// the window's above the narrow width.
     @available(macOS 27.0, *)
     private func cardCornerConfiguration() -> NSViewCornerConfiguration {
-        let fixed = NSViewCornerRadius.fixed(FabricMetric[.cardRadius])
+        let card = NSViewCornerRadius.fixed(FabricMetric[.cardRadius])
         let square = NSViewCornerRadius.fixed(0)
+        let leftToRight = userInterfaceLayoutDirection == .leftToRight
+        let leading = placement.isLeadingPane ? card : square
+        let trailing = placement.isTrailingPane ? card : square
+        let window: NSViewCornerRadius
         switch placement.layout {
-        case .floating:
-            let bottom = NSViewCornerRadius.containerConcentric(FabricMetric[.cardRadius])
-            return .corners(topLeftRadius: fixed, topRightRadius: fixed, bottomLeftRadius: bottom, bottomRightRadius: bottom)
-        case .fullScreen:
-            return .corners(topLeftRadius: fixed, topRightRadius: fixed, bottomLeftRadius: fixed, bottomRightRadius: fixed)
-        case .edgeToEdge:
-            let leftToRight = userInterfaceLayoutDirection == .leftToRight
-            let leading = placement.isLeadingPane ? fixed : square
-            let trailing = placement.isTrailingPane ? fixed : square
-            let window = placement.isTrailingPane ? NSViewCornerRadius.containerConcentric : square
-            return .corners(
-                topLeftRadius: leftToRight ? leading : trailing, topRightRadius: leftToRight ? trailing : leading,
-                bottomLeftRadius: leftToRight ? square : window, bottomRightRadius: leftToRight ? window : square)
+        case .floating: window = placement.isTrailingPane ? .containerConcentric(FabricMetric[.cardRadius]) : square
+        case .fullScreen: window = trailing
+        case .edgeToEdge: window = placement.isTrailingPane ? .containerConcentric : square
         }
+        let bottomLeading = placement.layout == .edgeToEdge ? square : leading
+        return .corners(
+            topLeftRadius: leftToRight ? leading : trailing, topRightRadius: leftToRight ? trailing : leading,
+            bottomLeftRadius: leftToRight ? bottomLeading : window, bottomRightRadius: leftToRight ? window : bottomLeading)
     }
 
     /// Lays out again when the system resolves the corners anew.
@@ -256,8 +270,8 @@ package final class FloatingCardView: NSView {
     }
 
     /// The radii the card draws: the placement's (2.4). `effectiveCornerRadii` is not read: under strict memory safety
-    /// the SDK's accessor is an unsafe construct outside BB 1.6's island files, and at the 8 pt gutter the concentric
-    /// value equals the fixed 12 pt the placement gives; R1's on-screen probe compares the two on a real window.
+    /// the SDK's accessor is an unsafe construct outside BB 1.6's island files, and the placement gives the concentric
+    /// value at the 4 pt inset (20 less 4); R1's on-screen probe compares the two on a real window.
     package var resolvedRadii: CornerRadii {
         placement.radii
     }
@@ -315,7 +329,7 @@ package final class FloatingCardView: NSView {
         surface.borderWidth = 0
         let edgeRole: ColourRole? = switch separation {
         case .edge: .cardEdge
-        case .floating: FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil
+        case .floating, .rim: FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil
         case .none, .leadingHairline: nil
         }
         let flipped = contentView.isFlipped, leftToRight = userInterfaceLayoutDirection == .leftToRight

@@ -1,0 +1,306 @@
+package import AppKit
+internal import FabricStrings
+
+/// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): Show Sidebar as a plain glyph beside the
+/// traffic lights, plain Back and Forward arrows, and the search field, a flat rounded field of the band's lighter
+/// aubergine that starts where the conversation starts. Nothing in the band is glass.
+///
+/// The band is one toolbar item that fills the toolbar, so it places its parts in window coordinates: Show Sidebar
+/// centred on x 98; the search field from the conversation's leading edge (`contentLeading`), or later when the list
+/// pane is too narrow for the arrows, 28 pt high with 6 pt corners, 60 percent of the room to the window's trailing
+/// edge (200 to 680 pt); Forward centred 25 pt before the field and Back 32 pt before Forward, as Slack places its
+/// arrows before the field. A click on the band's empty part drags the window, and a double click acts as the title
+/// bar's.
+///
+/// ```swift
+/// let band = ToolbarBandView()
+/// band.contentLeading = 332
+/// band.onToggleSidebar = { split.toggleListPane() }
+/// ```
+package final class ToolbarBandView: NSView {
+    /// The controls' height: Slack's 28 pt field, arrows and toggle.
+    package static let controlHeight = FabricMetric[.toolbarItem]
+    /// Show Sidebar's leading edge in the window.
+    package static let sidebarLeading = FabricMetric[.showSidebarLeading]
+    /// Forward's centre before the field's leading edge.
+    package static let forwardBeforeSearch = MetricToken.backForward.numbers[2]
+    /// Back's centre before Forward's.
+    package static let arrowPitch = MetricToken.backForward.numbers[1]
+    /// The field's share of the room from its leading edge to the window's trailing edge: three fifths.
+    package static let searchShare: CGFloat = 3 / 5
+    /// The field's narrowest and widest.
+    package static let searchWidths = MetricToken.searchFieldWidth.numbers[0]...MetricToken.searchFieldWidth.numbers[1]
+
+    /// Show Sidebar.
+    package let sidebarButton = BandGlyphButton(symbol: SymbolUse(.sidebarLeft, 15), label: L10n.menuShowSidebar())
+    /// Back.
+    package let back = BandGlyphButton(symbol: SymbolUse(.arrowLeft, 15), label: L10n.toolbarBack())
+    /// Forward.
+    package let forward = BandGlyphButton(symbol: SymbolUse(.arrowRight, 15), label: L10n.toolbarForward())
+    /// The search field.
+    package let searchField = BandSearchField()
+    /// The window x at which the conversation starts: the list pane's trailing edge, or the rail's while the list pane
+    /// is collapsed.
+    package var contentLeading: CGFloat = 332 {
+        didSet {
+            if contentLeading != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+    /// Show Sidebar was pressed.
+    package var onToggleSidebar: () -> Void = {}
+
+    /// An empty band.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.controlHeight))
+        identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.band")
+        setAccessibilityElement(false)
+        sidebarButton.target = self
+        sidebarButton.action = #selector(sidebarPressed(_:))
+        back.action = FabricMenuAction.goBack.selector
+        forward.action = FabricMenuAction.goForward.selector
+        for view in [sidebarButton, back, forward, searchField] as [NSView] {
+            addSubview(view)
+        }
+    }
+
+    /// Bands are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The band asks for the controls' height and any width: the toolbar gives it the room it has.
+    override package var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: Self.controlHeight)
+    }
+
+    /// The field's leading edge in the window for a conversation starting at `contentLeading`: there, or far enough
+    /// right that Back clears Show Sidebar.
+    package static func searchLeading(contentLeading: CGFloat) -> CGFloat {
+        let backMinimum = sidebarLeading + controlHeight + 4
+        let arrowsReach = forwardBeforeSearch + arrowPitch + controlHeight / 2
+        return max(contentLeading, backMinimum + arrowsReach)
+    }
+
+    /// The field's width from `leading` in a window `windowWidth` wide, before the band's own end trims it.
+    package static func searchWidth(leading: CGFloat, windowWidth: CGFloat) -> CGFloat {
+        min(max((windowWidth - leading) * searchShare, searchWidths.lowerBound), searchWidths.upperBound).rounded()
+    }
+
+    /// Places the parts at their window positions.
+    override package func layout() {
+        super.layout()
+        let origin = convert(CGPoint.zero, to: nil).x
+        let windowWidth = (unsafe window)?.frame.width ?? (origin + bounds.width)
+        let height = Self.controlHeight
+        let top = ((bounds.height - height) / 2).rounded()
+        func local(_ windowX: CGFloat) -> CGFloat {
+            (windowX - origin).rounded()
+        }
+        sidebarButton.frame = CGRect(x: local(Self.sidebarLeading), y: top, width: height, height: height)
+        let leading = Self.searchLeading(contentLeading: contentLeading)
+        let forwardCentre = leading - Self.forwardBeforeSearch
+        forward.frame = CGRect(x: local(forwardCentre - height / 2), y: top, width: height, height: height)
+        back.frame = CGRect(x: local(forwardCentre - Self.arrowPitch - height / 2), y: top, width: height, height: height)
+        let start = local(leading)
+        let width = min(Self.searchWidth(leading: leading, windowWidth: windowWidth), max(bounds.width - 8 - start, 0))
+        searchField.frame = CGRect(x: start, y: top, width: width, height: height)
+    }
+
+    /// The band's empty part behaves as the title bar: the window moves with a drag and zooms or minimises with a
+    /// double click, as the person's setting says.
+    override package func mouseDown(with event: NSEvent) {
+        guard let window = unsafe window else {
+            return
+        }
+        if event.clickCount == 2 {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "Minimize": window.performMiniaturize(nil)
+            case "None": break
+            default: window.performZoom(nil)
+            }
+            return
+        }
+        window.performDrag(with: event)
+    }
+
+    /// A drag on the empty band moves the window.
+    override package var mouseDownCanMoveWindow: Bool {
+        true
+    }
+
+    /// Show Sidebar was pressed.
+    @objc private func sidebarPressed(_ sender: NSButton) {
+        onToggleSidebar()
+    }
+}
+
+/// A plain glyph button of the band (Slack's title-bar arrows and toggle): no bezel and no glass, the glyph in
+/// `railGlyph` centred in a 28 pt square, drawn at 42 percent while disabled.
+package final class BandGlyphButton: NSButton {
+    /// The glyph.
+    private let symbol: SymbolUse
+
+    /// A button showing `symbol`, labelled `label`.
+    package init(symbol: SymbolUse, label: String) {
+        self.symbol = symbol
+        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
+        isBordered = false
+        title = ""
+        imagePosition = .imageOnly
+        image = FabricSymbol.image(symbol)
+        toolTip = label
+        setAccessibilityLabel(label)
+        setButtonType(.momentaryChange)
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Drawn at 42 percent while there is nowhere to go.
+    override package var isEnabled: Bool {
+        didSet {
+            alphaValue = isEnabled ? 1 : 0.42
+        }
+    }
+
+    /// The glyph in `railGlyph`, centred: drawn here rather than by the cell, so it shows in an offscreen render as on
+    /// screen.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let image else {
+            return
+        }
+        var tinted = image
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            tinted = FabricSymbol.image(symbol, hierarchicalColour: FabricColor.color(.railGlyph)) ?? image
+        }
+        let size = tinted.size
+        let rect = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+        tinted.draw(in: rect, from: .zero, operation: .sourceOver, fraction: isHighlighted ? 0.7 : 1, respectFlipped: true, hints: nil)
+    }
+}
+
+/// The band's search field (Slack's title-bar search, [C63]): a flat 28 pt field with 6 pt corners in
+/// `railTileSelected` over the band, `magnifyingglass` 9 pt from its leading edge and the placeholder or query 31 pt
+/// from it in 13 pt Lato, the placeholder in `railLabel` and the query in `railGlyph`. The focus ring follows the
+/// field's corners.
+package final class BandSearchField: NSSearchField {
+    /// The field's corner radius.
+    package static let radius: CGFloat = 6
+    /// The text's inset from the leading edge.
+    package static let textInset: CGFloat = 31
+    /// The glyph's inset from the leading edge.
+    package static let glyphInset: CGFloat = 9
+
+    /// The placeholder, kept to draw in the field's colours.
+    private var placeholder = ""
+
+    /// An empty field.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 28))
+        cell = BandSearchFieldCell(textCell: "")
+        isBezeled = false
+        isBordered = false
+        drawsBackground = false
+        isEditable = true
+        isSelectable = true
+        focusRingType = .exterior
+        font = Self.font
+        usesSingleLineMode = true
+        cell?.wraps = false
+        cell?.isScrollable = true
+        identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.search")
+        applyColours()
+    }
+
+    /// Fields are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// 13 pt Lato regular.
+    static var font: NSFont {
+        FabricFont.font(size: 13, weight: .regular, design: .standard)
+    }
+
+    /// The placeholder string, drawn in `railLabel`.
+    override package var placeholderString: String? {
+        get { placeholder }
+        set {
+            placeholder = newValue ?? ""
+            applyColours()
+        }
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColours()
+    }
+
+    /// The query and placeholder colours in the field's appearance.
+    private func applyColours() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            textColor = FabricColor.color(.railGlyph)
+            placeholderAttributedString = NSAttributedString(
+                string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.railLabel)])
+        }
+        needsDisplay = true
+    }
+
+    /// The fill and the glyph, then the text over them.
+    override package func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            FabricColor.color(.railTileSelected).setFill()
+            shape.fill()
+            if let glyph = FabricSymbol.image(SymbolUse(.magnifyingglass, 13), hierarchicalColour: FabricColor.color(.railLabel)) {
+                let size = glyph.size
+                let rect = CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+                glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+        }
+        super.draw(dirtyRect)
+    }
+
+    /// The focus ring hugs the rounded field.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
+    }
+}
+
+/// The band field's cell: no search button (the field draws its glyph), the text 31 pt in and centred on the field's
+/// height, the cancel button at the trailing end.
+final class BandSearchFieldCell: NSSearchFieldCell {
+    /// The text between the glyph and the cancel button, one line high and centred.
+    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
+        let font = font ?? BandSearchField.font
+        let line = (font.ascender - font.descender + font.leading).rounded(.up)
+        let cancel = cancelButtonRect(forBounds: rect)
+        let trailing = cancel.isEmpty ? rect.maxX - 8 : cancel.minX - 4
+        return NSRect(x: rect.minX + BandSearchField.textInset, y: rect.minY + ((rect.height - line) / 2).rounded(), width: max(trailing - rect.minX - BandSearchField.textInset, 0), height: line)
+    }
+
+    /// No search button: the field draws the glyph.
+    override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
+        .zero
+    }
+
+    /// The cancel button, 16 pt, 6 pt from the trailing edge.
+    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        NSRect(x: rect.maxX - 22, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
+    }
+}
