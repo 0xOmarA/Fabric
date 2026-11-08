@@ -80,6 +80,7 @@ struct WindowHeaderTests {
 
         // Act
         open.session.chooseFilter(.people)
+        await open.scene.settle { open.session.listModel.filter == .people && !open.session.list.displayed.contains { $0.id == open.rooms[1] } }
         try await open.showHeader(of: open.rooms[1])
         let hidden = (title: open.window.window?.title, header: open.window.header.content?.name)
         open.session.showNoRoom()
