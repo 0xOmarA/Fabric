@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricPresentation
-internal import FabricSearch
+package import FabricSearch
 package import FabricUI
 
 /// Edit › Search All Rooms (ES 1.8.11, SEARCH-05/08/09): one field over the account's results. Each edit of the field
@@ -62,14 +62,18 @@ package final class SearchPaneController: NSViewController {
         window?.makeFirstResponder(field)
     }
 
-    /// Searches every room of the account for `text`.
-    package func search(for text: String) {
+    /// The scope the field searches: the account's rooms, or the conversation the toolbar's field was scoped to.
+    package private(set) var scope = SearchScope.account
+
+    /// Searches `scope` (every room of the account unless given) for `text`.
+    package func search(for text: String, scope: SearchScope = .account) {
+        self.scope = scope
         field.stringValue = text
-        model.query(text, scope: .account)
+        model.query(text, scope: scope)
     }
 
-    /// The field's action: the text as it stands.
+    /// The field's action: the text as it stands, in the scope searched last.
     @objc private func search(_ sender: NSSearchField) {
-        model.query(sender.stringValue, scope: .account)
+        model.query(sender.stringValue, scope: scope)
     }
 }
