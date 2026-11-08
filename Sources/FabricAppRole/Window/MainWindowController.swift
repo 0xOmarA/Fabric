@@ -171,6 +171,8 @@ package final class MainWindowController: NSWindowController {
     private let input: InputActivityMonitor
     /// Follows the window's appearance, so the transcript's baked ink follows light and dark.
     private var appearanceObservation: NSKeyValueObservation?
+    /// The Quick Look windows search opened over a series of files, kept until the user closes them.
+    var quickLooks: [QuickLookSeriesWindowController] = []
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -734,6 +736,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var quitSheets = 0
     /// Media rows asked to open.
     package var mediaOpens = 0
+    /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
+    package var quickLookSeries: [QuickLookSeries] = []
     /// Originals fetched into a local file for a viewer.
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.

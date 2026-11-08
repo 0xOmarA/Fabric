@@ -137,7 +137,8 @@ struct WindowHeaderPeopleTests {
         let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
         let pair = StoredHeaderFacts(
             topic: "Room topic", access: .restricted, joinedMembers: [AppScene.me, alice], encryption: .encrypted,
-            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: alice, name: "Alice", avatar: picture)])
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: alice, name: "Alice", avatar: picture)],
+            soleOther: alice)
         let crowd = StoredHeaderFacts(
             topic: "Room topic", access: .anyone, joinedMembers: [AppScene.me] + others, joinedCount: 4, encryption: .encrypted,
             profiles: [

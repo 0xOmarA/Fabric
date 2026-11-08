@@ -32,6 +32,8 @@ package final class WindowDetails {
     package internal(set) var panel: ProfilePanelController?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
+    /// The account session the open details belong to: another account may hold a conversation of the same ID.
+    weak var owner: AccountSession?
     /// The conversation whose details are being read before they open, if any.
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
@@ -229,6 +231,7 @@ extension MainWindowController {
     /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab).
     private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, tab: DetailsTab, session: AccountSession) {
         details.room = room
+        details.owner = session
         details.facts = facts
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
         let sheet = DetailsSheetController(content: content, tab: tab, settings: settings) {
@@ -295,6 +298,7 @@ extension MainWindowController {
     /// Opens the profile panel of `peer` for the one-to-one conversation `room` in the right card slot.
     private func openProfilePanel(of peer: UserId, in room: RoomId, facts: DetailsRoomFacts, session: AccountSession) {
         details.room = room
+        details.owner = session
         details.facts = facts
         let panel = ProfilePanelController(content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false) {
             [weak self] command in
@@ -447,6 +451,7 @@ extension MainWindowController {
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
         details.room = nil
+        details.owner = nil
         details.facts = nil
         details.watch = nil
         details.personPage = nil
@@ -472,9 +477,17 @@ extension MainWindowController {
         endDetails()
     }
 
-    /// Another conversation was selected: the details of the one they belong to close (3.13.3).
+    /// Another conversation was selected: the details of the one they belong to close (3.13.3). Another account's
+    /// details close whatever it shows, though it shows a conversation of the same ID (both accounts in one room).
     func closeDetailsOfAnotherConversation() {
-        guard let room = details.room, session?.shownRoom != room, details.form != .none else {
+        guard details.form != .none else {
+            return
+        }
+        if details.owner !== session {
+            closeDetails()
+            return
+        }
+        guard let room = details.room, session?.shownRoom != room else {
             return
         }
         if details.sheet != nil, details.sheet?.content.kind != nil, case .space = details.sheet?.content.kind {
@@ -882,12 +895,24 @@ package enum DetailsPlan {
         facts.membership == .joined && account.availability(of: .invite) == .offered && facts.capabilities.invite(.notAMember) == .allowed
     }
 
-    /// The About tab of a room or group (3.13.2): identity, encryption, preferences, report, leave.
+    /// The About tab of a room or group (3.13.2), in Slack's channel details order: the name in a card of its own; the
+    /// topic and the address with Leave (or Forget) ending that card, as Slack's topic card ends in Leave channel; then
+    /// the cards Slack has no rows for, as its Files card follows: encryption, preferences, report.
     static func groupCards(
         name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
         switches: DetailsSwitches = .standard
     ) -> [DetailsCard] {
-        var cards = [DetailsCard(rows: identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo))]
+        let identity = identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo)
+        var cards = [DetailsCard(rows: Array(identity.prefix(1)))]
+        var about = Array(identity.dropFirst())
+        if joined {
+            about.append(.action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave))
+        } else if facts.membership == .held, account.availability(of: .forget) == .offered {
+            about.append(.action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget))
+        }
+        if !about.isEmpty {
+            cards.append(DetailsCard(rows: about))
+        }
         if let encryption = encryptionRow(facts.encryption) {
             cards.append(DetailsCard(rows: [encryption]))
         }
@@ -899,11 +924,6 @@ package enum DetailsPlan {
         cards.append(DetailsCard(rows: preferences))
         if reportsRooms(account) {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsReportConversation(), symbol: nil, isDestructive: false, command: .reportConversation)]))
-        }
-        if joined {
-            cards.append(DetailsCard(rows: [.action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave)]))
-        } else if facts.membership == .held, account.availability(of: .forget) == .offered {
-            cards.append(DetailsCard(rows: [.action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget)]))
         }
         return cards
     }
@@ -940,11 +960,13 @@ package enum DetailsPlan {
         let edits = joined && account.availability(of: .changeRoomSettings) == .offered
         let editName = edits && (allowed(facts.capabilities, "m.room.name") || allowed(facts.capabilities, "m.room.avatar"))
         let editTopic = edits && allowed(facts.capabilities, "m.room.topic")
+        // Slack's channel name row has no picture: a room's own picture (m.room.avatar) leads the row only where the
+        // room has one, its monogram standing in while the picture loads.
+        let picture: AvatarContent? = photo.map(AvatarContent.photo) ?? (facts.avatar == nil ? nil : .roomMonogram(roomID: room.rawValue, name: name))
         var rows: [DetailsRow] = [
             .label(
                 DetailsLabelRow(
-                    label: L10n.detailsName(), value: name, avatar: photo.map(AvatarContent.photo) ?? .roomMonogram(roomID: room.rawValue, name: name),
-                    link: editName ? DetailsLink(title: L10n.detailsEdit(), command: .editName) : nil))
+                    label: L10n.detailsName(), value: name, avatar: picture, link: editName ? DetailsLink(title: L10n.detailsEdit(), command: .editName) : nil))
         ]
         if !facts.topic.isEmpty {
             rows.append(

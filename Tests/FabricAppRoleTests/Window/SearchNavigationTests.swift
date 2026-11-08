@@ -18,9 +18,10 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SearchNavigationTests {
     /// Return on a result makes its conversation the window's (its list row selected, search closed); Back shows the
-    /// results again with their query, tab and chosen result; Back again leaves them as Escape does (the conversation
-    /// search started from shows again, not the history's previous room); Forward shows them again. A chosen result
-    /// beside the results is no visit of Back's history; Return's conversation is.
+    /// results again with their query, tab and chosen result; Back again leaves them for the conversation search started
+    /// from, as the history's Back (no new visit of it); Forward shows them again and Forward again the result, as a
+    /// browser walks the same steps. A chosen result beside the results is no visit of Back's history and no choice of
+    /// the list pane, whose row stays the conversation search started from; Return's conversation is both.
     @Test func returnOnAResultOpensItAndBackReturnsToResults() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)
@@ -36,6 +37,7 @@ struct SearchNavigationTests {
         await open.scene.settled { search.results.choose(card.hit.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         let previewed = controller.history.entries.map(\.room)
+        let previewRow = open.session.list.room(atRow: open.session.list.table.selectedRow)
 
         // Act
         await open.scene.settled { search.results.insertNewline(nil) }
@@ -50,14 +52,20 @@ struct SearchNavigationTests {
         )
         await open.scene.settled { controller.perform(.back) }
         await open.scene.settle { open.session.shownRoom == open.rooms[0] }
-        let left = (search.isOpen, controller.searchField.field.stringValue, controller.toolbar.navigation.forward)
+        let left = (
+            search.isOpen, controller.searchField.field.stringValue, controller.toolbar.navigation.forward, controller.history.entries.map(\.room),
+            controller.history.current?.room
+        )
         await open.scene.settled { controller.perform(.forward) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
-        let forward = (search.isOpen, search.results.query, search.results.selectedTab, search.results.chosen)
+        let forward = (search.isOpen, search.results.query, search.results.selectedTab, search.results.chosen, controller.toolbar.navigation.forward)
+        await open.scene.settled { controller.perform(.forward) }
+        let forwardAgain = (search.isOpen, open.session.shownRoom, controller.history.entries.map(\.room), controller.history.current?.room)
         await open.close()
 
         // Assert
         #expect(previewed == [open.rooms[0]])
+        #expect(previewRow == open.rooms[0])
         #expect(committed.0 == false)
         #expect(committed.1 == open.rooms[1])
         #expect(committed.2 == [open.rooms[0], open.rooms[1]])
@@ -72,10 +80,51 @@ struct SearchNavigationTests {
         #expect(left.0 == false)
         #expect(left.1 == "")
         #expect(left.2 == .enabled)
+        #expect(left.3 == [open.rooms[0], open.rooms[1]])
+        #expect(left.4 == open.rooms[0])
         #expect(forward.0)
         #expect(forward.1 == "message")
         #expect(forward.2 == .messages)
         #expect(forward.3 == card.hit.event)
+        #expect(forward.4 == .enabled)
+        #expect(forwardAgain.0 == false)
+        #expect(forwardAgain.1 == open.rooms[1])
+        #expect(forwardAgain.2 == [open.rooms[0], open.rooms[1]])
+        #expect(forwardAgain.3 == open.rooms[1])
+    }
+
+    /// While the results are open, Forward never walks the room history behind them: with a conversation ahead in the
+    /// history, the toolbar's Forward is disabled and the command changes nothing beside the results, and Escape then
+    /// shows the conversation search started from.
+    @Test func forwardWhileResultsAreOpenNeverWalksTheHistoryBehindThem() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        await open.scene.settled { open.session.show(open.rooms[1], anchor: .liveEnd, thread: .main) }
+        await open.scene.settled { controller.perform(.back) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.results.content?.cards.count == 4 }
+
+        // Act
+        let offered = (controller.canPerform(.forward), controller.toolbar.navigation.forward)
+        await open.scene.settled { controller.perform(.forward) }
+        let afterForward = (search.isOpen, open.session.shownRoom, controller.history.current?.room)
+        await open.scene.settled { search.results.cancelOperation(nil) }
+        let afterEscape = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(offered.0 == false)
+        #expect(offered.1 == .disabled)
+        #expect(afterForward.0)
+        #expect(afterForward.1 == open.rooms[0])
+        #expect(afterForward.2 == open.rooms[0])
+        #expect(afterEscape == open.rooms[0])
     }
 
     /// Below 980 pt a chosen result replaces the results and Back returns to them, so the toolbar's Back is enabled
@@ -247,8 +296,117 @@ struct SearchNavigationTests {
         #expect(composer != nil && focused === composer)
     }
 
+    /// The card beside the results carries the 28 pt close circle after its header's actions capsule (3.6.5): the
+    /// circle shows while a conversation is beside the results, the header's capsules making room for it; it closes
+    /// that card and the results card widens to the content area; choosing a result shows the card and its circle again.
+    @Test func besideCardsCloseCircleWidensTheResults() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.results.content?.cards.count == 4 }
+        let cards = try #require(search.results.content?.cards.filter { $0.hit.room == open.rooms[1] })
+        await open.scene.settled { search.results.choose(cards[0].hit.event) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let circle = search.besideClose
+        let beside = (
+            controller.header.subviews.contains(circle), controller.header.trailingReserve, search.presenter.arrangement,
+            search.presenter.host.view.frame.width
+        )
+
+        // Act
+        circle.button.performClick(nil)
+        window.layoutIfNeeded()
+        let closed = (
+            search.presenter.arrangement, controller.split.conversationItem.isCollapsed, !controller.header.subviews.contains(circle),
+            controller.header.trailingReserve,
+            search.presenter.host.view.frame.width, search.isOpen
+        )
+        await open.scene.settled { search.results.choose(cards[1].hit.event) }
+        let chosenAgain = (search.presenter.arrangement, controller.header.subviews.contains(circle))
+        await open.close()
+
+        // Assert
+        #expect(beside.0)
+        #expect(beside.1 == SearchBesideCloseView.side + SearchBesideCloseView.gap)
+        #expect(beside.2 == .beside)
+        #expect(closed.0 == .resultsOnly)
+        #expect(closed.1)
+        #expect(closed.2)
+        #expect(closed.3 == 0)
+        #expect(closed.4 > beside.3 * 1.5)
+        #expect(closed.5)
+        #expect(chosenAgain.0 == .beside)
+        #expect(chosenAgain.1)
+    }
+
+    /// Photo results can be opened (3.6.5): the Files tab draws the photos as a row of tiles, a click on a tile chooses
+    /// that photo and shows its message beside the results with the tile marked, → chooses the next photo, ↓ the
+    /// document under them, Space opens Quick Look over the tab's files (the photos and the document, in the list's
+    /// order) from the chosen one, and Return makes the chosen photo's message the window's conversation.
+    @Test func photoResultsOpenTheirMessageAndQuickLookOverTheTabsFiles() async throws {
+        // Arrange
+        let notes = SceneMessage(
+            room: try RoomId("!room0:fabric.test"), id: "$notes:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
+            timestamp: 1_700_000_090_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [notes])
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[1], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "photo") }
+        search.results.choose(tab: .files)
+        await open.scene.settle { search.results.tabFiles.count == 4 }
+        let files = search.results.tabFiles
+        let tilesRow = try #require(search.results.items.firstIndex { if case .visuals = $0 { true } else { false } })
+        let documentRow = try #require(search.results.items.firstIndex { if case .document = $0 { true } else { false } })
+        let tiles = try #require(search.results.table.rowView(atRow: tilesRow, makeIfNecessary: true) as? SearchVisualsRowView)
+
+        // Act
+        await open.scene.settled { _ = tiles.tile(at: 1)?.accessibilityPerformPress() }
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        let clicked = (search.results.chosen, search.results.table.selectedRow, tiles.chosen, search.isOpen)
+        await open.scene.settled { search.results.moveRight(nil) }
+        let stepped = search.results.chosen
+        let space = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: " ",
+                charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        await open.scene.settled { search.results.table.keyDown(with: space) }
+        let photoLook = controller.statistics.quickLookSeries.last
+        await open.scene.settled { search.results.table.selectRowIndexes(IndexSet(integer: documentRow), byExtendingSelection: false) }
+        await open.scene.settled { search.results.table.keyDown(with: space) }
+        let documentLook = controller.statistics.quickLookSeries.last
+        await open.scene.settled { search.results.table.selectRowIndexes(IndexSet(integer: tilesRow), byExtendingSelection: false) }
+        await open.scene.settled { search.results.insertNewline(nil) }
+        let committed = (search.isOpen, open.session.shownRoom, controller.history.current?.room)
+        await open.close()
+
+        // Assert
+        #expect(files.count == 4)
+        #expect(files.last?.event == (try EventId("$notes:fabric.test")))
+        #expect(clicked.0 == files[1].event)
+        #expect(clicked.1 == tilesRow)
+        #expect(clicked.2 == files[1].event)
+        #expect(clicked.3)
+        #expect(stepped == files[2].event)
+        #expect(photoLook?.entries.map(\.id) == files.map(\.event))
+        #expect(photoLook?.index == 2)
+        #expect(documentLook?.index == 3)
+        #expect(committed.0 == false)
+        #expect(committed.1 == open.rooms[0])
+        #expect(committed.2 == open.rooms[0])
+    }
+
     /// The focused, empty field shows Recent Photos from the conversations opened last: one row of six of the eight
-    /// images, newest first, with Show More, which grows the section to all eight; a click on a photo opens it.
+    /// images, newest first, with Show More, which grows the section to all eight; a click on a photo opens Quick Look
+    /// over the section's eight photos from that one.
     @Test func searchSuggestionsShowRecentPhotosAndShowMoreGrowsThem() async throws {
         // Arrange
         let images = (0..<8).map { Self.image($0) }
@@ -264,9 +422,10 @@ struct SearchNavigationTests {
         field.suggestions.showMoreLink?.performClick(nil)
         let expanded = (Self.photos(in: field.content), field.suggestions.showMoreLink != nil)
         let first = try #require(field.suggestions.photosRow?.photos.first)
-        field.suggestions.photosRow?.press(first)
-        await open.scene.settle { open.window.statistics.mediaOpens == 1 }
-        let opens = open.window.statistics.mediaOpens
+        let third = try #require(field.suggestions.photosRow?.photos.dropFirst(2).first)
+        field.suggestions.photosRow?.press(third)
+        await open.scene.settle { open.window.statistics.mediaFilesOpened == 1 }
+        let series = open.window.statistics.quickLookSeries
         await open.close()
 
         // Assert
@@ -278,7 +437,9 @@ struct SearchNavigationTests {
         #expect(expanded.0?.expanded == true)
         #expect(!expanded.1)
         #expect(first.event == newest[0])
-        #expect(opens == 1)
+        #expect(series.count == 1)
+        #expect(series.first?.entries.map(\.id) == newest)
+        #expect(series.first?.index == 2)
     }
 
     /// The photos the panel lists and whether the section is grown, when it shows Recent Photos.

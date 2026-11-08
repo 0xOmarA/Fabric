@@ -2,56 +2,66 @@ package import AppKit
 internal import FabricStrings
 
 /// The details' geometry (DESIGN.md 3.13.2, 3.13.3, 3.13.5), one place for every number the sheet, the panel and their
-/// cards lay out by.
+/// cards lay out by. The numbers are Slack's, measured on its channel details modal (`channel-header/039` at 2x,
+/// `channel-header/041`) and its profile pane (`gallery-2026-11/01-desktop-app/slack-product-social-profile`).
 nonisolated package enum DetailsMetrics {
-    /// The sheet's width.
-    package static let sheetWidth: CGFloat = 560
+    /// The sheet's width: Slack's channel details modal.
+    package static let sheetWidth: CGFloat = 580
     /// The sheet's tallest height.
     package static let sheetMaxHeight: CGFloat = 640
     /// The sheet's smallest height.
     package static let sheetMinHeight: CGFloat = 400
     /// What the sheet leaves of the window's height.
     package static let sheetWindowMargin: CGFloat = 80
-    /// The sheet's title row.
-    package static let titleRow: CGFloat = 56
-    /// The sheet's pills row.
-    package static let pillsRow: CGFloat = 36
-    /// The sheet's tab row, its hairline included.
-    package static let tabRow: CGFloat = 34
+    /// The sheet's title row, down to the pills: the title and the close centred 36 pt from the top.
+    package static let titleRow: CGFloat = 61
+    /// The centre of the title and the close button, from the sheet's top.
+    package static let titleCentre: CGFloat = 36
+    /// The sheet's pills row: the pills themselves.
+    package static let pillsRow: CGFloat = 28
+    /// The sheet's tab row, its hairline included: the tabs' words centred 27 pt under the pills, the underline on the
+    /// hairline.
+    package static let tabRow: CGFloat = 44
     /// The sheet's side insets.
-    package static let sideInset: CGFloat = 24
+    package static let sideInset: CGFloat = 28
     /// The close and back buttons' side.
     package static let closeSide: CGFloat = 28
-    /// The close button's distance from the sheet's top and trailing edges.
-    package static let closeInset: CGFloat = 16
+    /// The close button's centre from the sheet's trailing edge.
+    package static let closeCentreInset: CGFloat = 37
     /// The pills' height.
     package static let pillHeight: CGFloat = 28
+    /// The pills' corner radius.
+    package static let pillRadius: CGFloat = 4
     /// The gap between pills.
     package static let pillGap: CGFloat = 8
+    /// The gap between tabs.
+    package static let tabGap: CGFloat = 32
     /// The body's first card under the hairline.
     package static let bodyTop: CGFloat = 16
     /// The gap between cards.
-    package static let cardGap: CGFloat = 12
+    package static let cardGap: CGFloat = 16
     /// The space after the last card.
     package static let bodyFoot: CGFloat = 24
     /// A card's corner radius.
-    package static let cardRadius: CGFloat = 12
+    package static let cardRadius: CGFloat = 9
     /// A row's side insets inside its card.
-    package static let rowInset: CGFloat = 16
-    /// A label row's smallest height.
-    package static let labelRowMinimum: CGFloat = 56
-    /// The space above and below a label row's text.
-    package static let labelRowPadding: CGFloat = 12
-    /// Every other row's height.
-    package static let row: CGFloat = 44
-    /// A subtitle row with one line of subtitle.
-    package static let subtitleRowOne: CGFloat = 58
+    package static let rowInset: CGFloat = 20
+    /// A label row's smallest height: the label's and the value's 22 pt lines with the padding.
+    package static let labelRowMinimum: CGFloat = 76
+    /// The space above and below a row's text.
+    package static let labelRowPadding: CGFloat = 16
+    /// A line of a row's 15 pt text.
+    package static let rowLine: CGFloat = 22
+    /// Every other row's height: one 22 pt line with the padding, as Slack's Leave channel row.
+    package static let row: CGFloat = 54
+    /// A subtitle row with one line of subtitle: the title's line, an 18 pt subtitle line and the padding.
+    package static let subtitleRowOne: CGFloat = 72
     /// The Name row's avatar.
     package static let identityAvatar: CGFloat = 48
     /// The title row's avatar for a group or a space.
     package static let titleAvatar: CGFloat = 28
     /// A member row and the Add People row.
-    package static let memberRow: CGFloat = 52
+    package static let memberRow: CGFloat = 60
     /// A group header of the Members tab.
     package static let groupHeader: CGFloat = 28
     /// A member's avatar and the Add People tile.
@@ -62,16 +72,24 @@ nonisolated package enum DetailsMetrics {
     package static let conversationAvatar: CGFloat = 20
     /// The member row's hover ⋯ button.
     package static let memberMore: CGFloat = 26
-    /// The profile panel's header, its hard edge at the bottom.
-    package static let panelHeader: CGFloat = 78
+    /// The profile panel's header: Slack's pane title row, with no edge under it.
+    package static let panelHeader: CGFloat = 44
     /// The profile panel's title row.
     package static let panelTitleRow: CGFloat = 44
     /// The profile body's side insets.
-    package static let panelInset: CGFloat = 20
+    package static let panelInset: CGFloat = 14
     /// The profile photo's largest side.
-    package static let photoMaximum: CGFloat = 240
+    package static let photoMaximum: CGFloat = 256
+    /// What the photo leaves of the panel's width: Slack's photo is the pane's width less 86 pt, at most 256 pt.
+    package static let photoMargin: CGFloat = 86
+    /// The space above the photo, under the title row.
+    package static let photoTop: CGFloat = 10
     /// The profile photo's corner radius.
     package static let photoRadius: CGFloat = 12
+    /// The gap between the profile's identity lines, each on a 22 pt line.
+    package static let identityGap: CGFloat = 8
+    /// The profile's overflow button's side.
+    package static let overflowSide: CGFloat = 28
 
     /// The sheet's height in a window `windowHeight` tall: min(640, the window's height minus 80), at least 400.
     package static func sheetHeight(windowHeight: CGFloat) -> CGFloat {
@@ -79,39 +97,42 @@ nonisolated package enum DetailsMetrics {
     }
 
     /// The sheet's fixed header height: the title row, the pills row where it shows, and the tab row where there are
-    /// tabs.
+    /// tabs. Without pills the tabs sit where Slack's sit under its buttons.
     package static func headerHeight(pills: Bool, tabs: Bool) -> CGFloat {
         titleRow + (pills ? pillsRow : 0) + (tabs ? tabRow : 0)
     }
 }
 
-/// The details' type (3.13.2, 3.13.3): each through `FabricFont` at the sizes the section names.
+/// The details' type (3.13.2, 3.13.3): Slack's, measured on its channel details modal and profile pane, each through
+/// `FabricFont` in Lato.
 @MainActor
 enum DetailsType {
-    /// The sheet's title and the profile's name: 22 pt Bold.
-    static var title: NSFont { FabricFont.font(size: 22, weight: .bold, design: .standard) }
-    /// A label row's label: 13 pt Bold.
-    static var label: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
-    /// A row's title and a label row's value: 14 pt.
-    static var row: NSFont { FabricFont.font(size: 14, weight: .regular, design: .standard) }
-    /// A link and a tab: 13 pt Semibold.
-    static var link: NSFont { FabricFont.font(size: 13, weight: .semibold, design: .standard) }
+    /// The sheet's title: 22 pt Black, as Slack's modal titles.
+    static var title: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
+    /// The profile's name: 20 pt Black, as Slack's profile pane names the person.
+    static var profileName: NSFont { FabricFont.font(size: 20, weight: .black, design: .standard) }
+    /// A label row's label and an action row's words: 15 pt Bold.
+    static var label: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
+    /// A row's title and a label row's value: 15 pt.
+    static var row: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
+    /// A link, a pill's words and a tab: 13 pt Bold.
+    static var link: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
     /// A tab's count: 13 pt Regular.
     static var count: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
-    /// Subtitles, roles, presence and the context row: 12.5 pt.
-    static var meta: NSFont { FabricFont.font(size: 12.5, weight: .regular, design: .standard) }
-    /// A card's caption: 12 pt Semibold.
-    static var caption: NSFont { FabricFont.font(size: 12, weight: .semibold, design: .standard) }
-    /// A member's name: 14 pt Bold.
-    static var memberName: NSFont { FabricFont.font(size: 14, weight: .bold, design: .standard) }
-    /// Add People: 14 pt Semibold.
-    static var addPeople: NSFont { FabricFont.font(size: 14, weight: .semibold, design: .standard) }
-    /// A group header: 13 pt Semibold.
-    static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .semibold, design: .standard) }
-    /// The profile panel's title: 17 pt Bold.
-    static var panelTitle: NSFont { FabricFont.font(size: 17, weight: .bold, design: .standard) }
-    /// The profile's identity lines: 13 pt.
-    static var identity: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
+    /// Subtitles, roles, presence and the context row: 13 pt.
+    static var meta: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
+    /// A section's caption: 15 pt Black, as Slack's profile pane heads Contact information.
+    static var caption: NSFont { FabricFont.font(size: 15, weight: .black, design: .standard) }
+    /// A member's name: 15 pt Bold.
+    static var memberName: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
+    /// Add People: 15 pt Bold.
+    static var addPeople: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
+    /// A group header: 13 pt Bold.
+    static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
+    /// The profile panel's title: 18 pt Black, as Slack's pane titles.
+    static var panelTitle: NSFont { FabricFont.font(size: 18, weight: .black, design: .standard) }
+    /// The profile's identity lines: 15 pt.
+    static var identity: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
 }
 
 /// A one-line label for the details, not selectable, not editable, truncating at its tail.
@@ -128,16 +149,29 @@ func detailsLabel(_ text: String, font: NSFont, lines: Int = 1) -> NSTextField {
     return field
 }
 
-/// A details card (C67, DESIGN.md 3.13.2): `cardBackground` with radius 12 and a 1 pt `hairline` edge, its rows in the
-/// forms 3.13.2 names, separated by hairlines inset 16 pt; an optional caption sits above the card.
+/// A details card (C67, DESIGN.md 3.13.2), as Slack's channel details cards: `cardBackground` with radius 9 and a 1 pt
+/// `hairline` edge, its rows in the forms 3.13.2 names, separated by hairlines across the card; an optional caption
+/// sits above the card.
 ///
 /// ```swift
 /// let view = DetailsCardView(card: card) { command in window.perform(command) }
 /// view.frame.size.height = view.height(forWidth: 512)
 /// ```
 package final class DetailsCardView: NSView {
+    /// How a card draws: Slack's channel details card, or a section of Slack's profile pane, which draws no surface: a
+    /// hairline across the pane above it, its caption in 15 pt Black, and its rows at the pane's inset with no lines
+    /// between them.
+    package enum Style: Equatable {
+        /// A card (the details sheet, the pages).
+        case card
+        /// A section of the profile pane, its rows `inset` from the pane's edges.
+        case section(inset: CGFloat)
+    }
+
     /// The card.
     package let card: DetailsCard
+    /// How it draws.
+    package let style: Style
     /// One view per row.
     package let rowViews: [DetailsRowView]
     /// The caption over the card.
@@ -149,12 +183,17 @@ package final class DetailsCardView: NSView {
     /// The separators between rows.
     private var separators: [CALayer] = []
 
-    /// A card view of `card`, its controls sending `command`.
-    package init(card: DetailsCard, command: @escaping @MainActor (DetailsCommand) -> Void) {
+    /// A card view of `card` drawn in `style`, its controls sending `command`.
+    package init(card: DetailsCard, style: Style = .card, command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.card = card
+        self.style = style
         rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
         caption = card.caption.map { detailsLabel($0, font: DetailsType.caption) }
         super.init(frame: CGRect(x: 0, y: 0, width: 512, height: 100))
+        if case .section(let inset) = style {
+            wantsLayer = true
+            rowViews.forEach { $0.inset = inset }
+        }
         surface.wantsLayer = true
         surface.layer?.cornerRadius = DetailsMetrics.cardRadius
         surface.layer?.cornerCurve = .continuous
@@ -180,14 +219,21 @@ package final class DetailsCardView: NSView {
         true
     }
 
-    /// The caption's height and the gap under it.
+    /// The caption's height and the gap under it; in a section, the 16 pt above the caption too, or 8 pt with none.
     private var captionHeight: CGFloat {
-        caption == nil ? 0 : 22
+        switch style {
+        case .card: caption == nil ? 0 : 22
+        case .section: caption == nil ? Self.sectionPadding / 2 : Self.sectionPadding + DetailsMetrics.rowLine
+        }
     }
 
-    /// The card's height at `width`: the caption, then every row's height.
+    /// The space a section leaves above its caption.
+    private static let sectionPadding: CGFloat = 16
+
+    /// The card's height at `width`: the caption, then every row's height; a section ends 8 pt under its last row.
     package func height(forWidth width: CGFloat) -> CGFloat {
-        captionHeight + rowViews.reduce(0) { $0 + $1.height(forWidth: width) }
+        let foot: CGFloat = style == .card ? 0 : Self.sectionPadding / 2
+        return captionHeight + rowViews.reduce(0) { $0 + $1.height(forWidth: width) } + foot
     }
 
     /// Lays the caption, the surface and the rows out top to bottom, with a hairline between rows.
@@ -196,14 +242,27 @@ package final class DetailsCardView: NSView {
         let width = bounds.width
         if let caption {
             caption.sizeToFit()
-            caption.frame = CGRect(x: 0, y: 0, width: width, height: caption.frame.height)
+            switch style {
+            case .card:
+                caption.frame = CGRect(x: 0, y: 0, width: width, height: caption.frame.height)
+            case .section(let inset):
+                let top = Self.sectionPadding + ((DetailsMetrics.rowLine - caption.frame.height) / 2).rounded()
+                caption.frame = CGRect(x: inset, y: top, width: max(width - 2 * inset, 0), height: caption.frame.height)
+            }
         }
-        surface.frame = CGRect(x: 0, y: captionHeight, width: width, height: max(bounds.height - captionHeight, 0))
+        let foot: CGFloat = style == .card ? 0 : Self.sectionPadding / 2
+        surface.frame = CGRect(x: 0, y: captionHeight, width: width, height: max(bounds.height - captionHeight - foot, 0))
         let appearance = DesignAppearance(effectiveAppearance)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         separators.forEach { $0.removeFromSuperlayer() }
         separators = []
+        if case .section = style {
+            layoutSection(width: width, appearance: appearance)
+            CATransaction.commit()
+            caption?.textColor = FabricColor.resolved(.nameText, in: appearance).color
+            return
+        }
         var y: CGFloat = 0
         let flippedHeight = surface.bounds.height
         for (index, view) in rowViews.enumerated() {
@@ -212,7 +271,7 @@ package final class DetailsCardView: NSView {
             y += height
             if index < rowViews.count - 1 {
                 let line = CALayer()
-                line.frame = CGRect(x: DetailsMetrics.rowInset, y: flippedHeight - y, width: width - 2 * DetailsMetrics.rowInset, height: 1)
+                line.frame = CGRect(x: 0, y: flippedHeight - y, width: width, height: 1)
                 line.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
                 surface.layer?.addSublayer(line)
                 separators.append(line)
@@ -222,6 +281,24 @@ package final class DetailsCardView: NSView {
         edge.place(in: surface.bounds, radius: DetailsMetrics.cardRadius, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
         CATransaction.commit()
         caption?.textColor = FabricColor.resolved(.metaText, in: appearance).color
+    }
+
+    /// A section's rows stacked with no lines between them and no surface, the hairline across its top.
+    private func layoutSection(width: CGFloat, appearance: DesignAppearance) {
+        var y: CGFloat = 0
+        let flippedHeight = surface.bounds.height
+        for view in rowViews {
+            let height = view.height(forWidth: width)
+            view.frame = CGRect(x: 0, y: flippedHeight - y - height, width: width, height: height)
+            y += height
+        }
+        let line = CALayer()
+        line.frame = CGRect(x: 0, y: 0, width: width, height: 1)
+        line.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        layer?.addSublayer(line)
+        separators.append(line)
+        surface.layer?.backgroundColor = nil
+        edge.isHidden = true
     }
 
     /// Colours follow the appearance.
@@ -256,6 +333,10 @@ package final class DetailsRowView: NSView {
     package let toggle: NSSwitch?
     /// The trailing pop-up of the notification level row.
     package let popUp: NSPopUpButton?
+    /// The row's side insets: a card's 20 pt, or the profile's own inset in a section.
+    var inset = DetailsMetrics.rowInset {
+        didSet { needsLayout = true }
+    }
 
     /// A view of `row` whose control sends `command`.
     package init(row: DetailsRow, command: @escaping @MainActor (DetailsCommand) -> Void) {
@@ -311,7 +392,7 @@ package final class DetailsRowView: NSView {
             detail = value.map { detailsLabel($0, font: DetailsType.row) }
             symbol = glyph.map { Self.glyph($0) }
         case .action(let text, let glyph, _, _):
-            title = detailsLabel(text, font: DetailsType.row)
+            title = detailsLabel(text, font: DetailsType.label)
             symbol = glyph.map { Self.glyph($0) }
         case .choice(let choice):
             title = detailsLabel(choice.title, font: DetailsType.row)
@@ -412,21 +493,21 @@ package final class DetailsRowView: NSView {
         }
     }
 
-    /// The row's height at `width` (3.13.2): a label row fits its label and value with 12 pt above and below, at least
-    /// 56 pt and at least its avatar with the same padding; a subtitle row is 58 pt; every other row 44 pt.
+    /// The row's height at `width` (3.13.2), as Slack's rows: a label row is its label's 22 pt line over its value's
+    /// lines with 16 pt above and below, at least 76 pt and at least its avatar with the same padding; a subtitle row is
+    /// 72 pt; every other row 54 pt.
     package func height(forWidth width: CGFloat) -> CGFloat {
         switch row {
         case .label:
             let textWidth = labelTextWidth(in: width)
-            let labelHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
             let valueHeight = detail?.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height ?? 0
-            let text = DetailsMetrics.labelRowPadding * 2 + labelHeight + 2 + valueHeight
+            let text = DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + valueHeight + valueLeading
             let avatarHeight = avatar == nil ? 0 : DetailsMetrics.identityAvatar + 2 * DetailsMetrics.labelRowPadding
             return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight)
         case .disclosure where subtitle != nil:
             return DetailsMetrics.subtitleRowOne
         case .note:
-            let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * DetailsMetrics.rowInset, 40), height: .greatestFiniteMagnitude)).height
+            let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * inset, 40), height: .greatestFiniteMagnitude)).height
             return (textHeight + 2 * DetailsMetrics.labelRowPadding).rounded(.up)
         case .conversation:
             return DetailsMetrics.conversationRow
@@ -438,21 +519,30 @@ package final class DetailsRowView: NSView {
     /// The text column's leading edge: after the avatar or symbol where there is one.
     private var textLeading: CGFloat {
         if case .conversation = row {
-            return DetailsMetrics.rowInset + DetailsMetrics.conversationAvatar + 10
+            return inset + DetailsMetrics.conversationAvatar + 10
         }
         if avatar != nil {
-            return DetailsMetrics.rowInset + DetailsMetrics.identityAvatar + 12
+            return inset + DetailsMetrics.identityAvatar + 12
         }
         if symbol != nil {
-            return DetailsMetrics.rowInset + 15 + 10
+            return inset + 15 + 10
         }
-        return DetailsMetrics.rowInset
+        return inset
+    }
+
+    /// The space a value's lines take beyond their glyphs to sit on Slack's 22 pt lines: what one line of the value's
+    /// font leaves of 22 pt.
+    private var valueLeading: CGFloat {
+        guard let detail, let font = detail.font else {
+            return 0
+        }
+        return max(DetailsMetrics.rowLine - (font.ascender - font.descender + font.leading).rounded(.up), 0)
     }
 
     /// A label row's text width: the row less its insets, its avatar and its link.
     private func labelTextWidth(in width: CGFloat) -> CGFloat {
         let linkWidth = link.map { $0.attributedTitle.size().width.rounded(.up) + 12 } ?? 0
-        return max(width - textLeading - DetailsMetrics.rowInset - linkWidth, 40)
+        return max(width - textLeading - inset - linkWidth, 40)
     }
 
     /// Places the row's parts in its form.
@@ -462,30 +552,34 @@ package final class DetailsRowView: NSView {
         let width = bounds.width
         let height = bounds.height
         let leading = textLeading
-        let trailing = width - DetailsMetrics.rowInset
+        let trailing = width - inset
         switch row {
         case .label:
             let textWidth = labelTextWidth(in: width)
+            let line = DetailsMetrics.rowLine
             let labelHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-            title.frame = CGRect(x: leading, y: DetailsMetrics.labelRowPadding, width: textWidth, height: labelHeight)
+            title.frame = CGRect(x: leading, y: (DetailsMetrics.labelRowPadding + (line - labelHeight) / 2).rounded(), width: textWidth, height: labelHeight)
             if let detail {
                 let valueHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-                detail.frame = CGRect(x: leading, y: title.frame.maxY + 2, width: textWidth, height: valueHeight)
+                let top = DetailsMetrics.labelRowPadding + line + (valueLeading / 2).rounded()
+                detail.frame = CGRect(x: leading, y: top, width: textWidth, height: valueHeight)
             }
             if let avatar {
-                avatar.frame = CGRect(x: DetailsMetrics.rowInset, y: DetailsMetrics.labelRowPadding, width: DetailsMetrics.identityAvatar, height: DetailsMetrics.identityAvatar)
+                avatar.frame = CGRect(x: inset, y: DetailsMetrics.labelRowPadding, width: DetailsMetrics.identityAvatar, height: DetailsMetrics.identityAvatar)
             }
             if let link {
                 let size = link.attributedTitle.size()
-                link.frame = CGRect(x: trailing - size.width.rounded(.up), y: DetailsMetrics.labelRowPadding, width: size.width.rounded(.up), height: labelHeight)
+                let linkHeight = size.height.rounded(.up)
+                link.frame = CGRect(
+                    x: trailing - size.width.rounded(.up), y: (title.frame.midY - linkHeight / 2).rounded(), width: size.width.rounded(.up), height: linkHeight)
             }
         case .note:
-            let textWidth = max(width - 2 * DetailsMetrics.rowInset, 40)
+            let textWidth = max(width - 2 * inset, 40)
             let textHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-            title.frame = CGRect(x: DetailsMetrics.rowInset, y: DetailsMetrics.labelRowPadding, width: textWidth, height: textHeight)
+            title.frame = CGRect(x: inset, y: DetailsMetrics.labelRowPadding, width: textWidth, height: textHeight)
         case .conversation:
             let side = DetailsMetrics.conversationAvatar
-            avatar?.frame = CGRect(x: DetailsMetrics.rowInset, y: ((height - side) / 2).rounded(), width: side, height: side)
+            avatar?.frame = CGRect(x: inset, y: ((height - side) / 2).rounded(), width: side, height: side)
             title.sizeToFit()
             title.frame = CGRect(x: leading, y: ((height - title.frame.height) / 2).rounded(), width: max(trailing - leading, 0), height: title.frame.height)
         default:
@@ -517,7 +611,7 @@ package final class DetailsRowView: NSView {
                 right = detail.frame.minX - 12
             }
             if let symbol {
-                symbol.frame = CGRect(x: DetailsMetrics.rowInset, y: (height - 18) / 2, width: 15, height: 18)
+                symbol.frame = CGRect(x: inset, y: (height - 18) / 2, width: 15, height: 18)
             }
             title.sizeToFit()
             let titleHeight = title.frame.height

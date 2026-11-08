@@ -49,6 +49,9 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     package var committed: (Destination) -> Void = { _ in }
     /// Escape in the list.
     package var escaped: () -> Void = {}
+    /// Space or a double-click on a file: Quick Look over the tab's files (their media, in the list's order) from the
+    /// one at the index (3.6.5).
+    package var quickLook: ([MediaItem], Int) -> Void = { _, _ in }
     /// Where photos' and videos' thumbnails come from.
     package var files: (any MediaFiles)?
     /// The automatic download limit an image without a sender thumbnail is fetched under.
@@ -62,7 +65,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// The scroll view of the list.
     private let scrollView = NSScrollView()
     /// The list.
-    package let table = NSTableView()
+    package let table: NSTableView = SearchResultsTableView()
     /// The server row, kept so its state and its button survive reloads.
     package let serverRow: SearchServerRowView
     /// The search shown.
@@ -87,6 +90,8 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     package private(set) var serverOffer = ServerSearchOffer.hidden
     /// The chosen result's event.
     package private(set) var chosen: EventId?
+    /// The tile a row of tiles chooses when it is selected: the one clicked, else its first.
+    private var chosenTile: EventId?
     /// Whether the chosen result shows beside the results; false once the results replaced it again (Back below
     /// 980 pt), so choosing it again opens it again.
     package private(set) var chosenShown = false
@@ -154,7 +159,10 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         table.setAccessibilityLabel(L10n.searchResultsLabel())
         table.target = self
         table.action = #selector(clicked(_:))
-        table.doubleAction = #selector(openChosen(_:))
+        table.doubleAction = #selector(doubleClicked(_:))
+        (table as? SearchResultsTableView)?.spacePressed = { [weak self] in
+            self?.quickLookChosenFile() ?? false
+        }
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
@@ -303,6 +311,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// Forgets the chosen result and the list's selection.
     private func clearChoice() {
         chosen = nil
+        chosenTile = nil
         chosenShown = false
         chosenThread = .main
         if table.selectedRow >= 0 {
@@ -317,6 +326,101 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         case .document(let file): file.event
         default: nil
         }
+    }
+
+    /// The files of the tab shown, in the list's order: the photos and videos of its rows of tiles and its documents.
+    package var tabFiles: [SearchFileResult] {
+        items.flatMap { item -> [SearchFileResult] in
+            switch item {
+            case .visuals(let files): files
+            case .document(let file): [file]
+            default: []
+            }
+        }
+    }
+
+    /// The file chosen in the list: a document row's, or the chosen tile of a row of tiles.
+    package var chosenFile: SearchFileResult? {
+        let row = table.selectedRow
+        guard items.indices.contains(row) else {
+            return nil
+        }
+        switch items[row] {
+        case .document(let file): return file
+        case .visuals(let files): return files.first { $0.event == chosen } ?? files.first
+        default: return nil
+        }
+    }
+
+    /// Space: Quick Look over the tab's files from the chosen one; false when no file is chosen.
+    private func quickLookChosenFile() -> Bool {
+        guard let file = chosenFile else {
+            return false
+        }
+        quickLook(over: file)
+        return true
+    }
+
+    /// Quick Look over the tab's files that can be opened, from `file`.
+    private func quickLook(over file: SearchFileResult) {
+        let openable = tabFiles.filter { $0.media != nil }
+        guard let index = openable.firstIndex(where: { $0.event == file.event }) else {
+            return
+        }
+        quickLook(openable.compactMap(\.media), index)
+    }
+
+    /// A click on a tile of the row of tiles `view`: it chooses that file and opens its message beside the results; a
+    /// double-click opens Quick Look over the tab's files from it.
+    private func tileClicked(_ view: SearchVisualsRowView, index: Int, clicks: Int) {
+        let row = table.row(for: view)
+        guard items.indices.contains(row), case .visuals(let files) = items[row], files.indices.contains(index) else {
+            return
+        }
+        let file = files[index]
+        if table.selectedRow != row {
+            chosenTile = file.event
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        } else if chosen != file.event || !chosenShown {
+            choose(file: file)
+        }
+        if clicks >= 2 {
+            quickLook(over: file)
+        }
+    }
+
+    /// Chooses `file` and opens its message beside the results, as a message result (3.6.5).
+    private func choose(file: SearchFileResult) {
+        chosen = file.event
+        chosenTile = file.event
+        chosenThread = file.thread
+        chosenShown = true
+        open(.event(account, file.room, file.event, file.thread))
+        markChosen()
+    }
+
+    /// ← and → in a row of tiles choose the tile before or after.
+    override package func moveLeft(_ sender: Any?) {
+        stepTile(by: -1)
+    }
+
+    /// ← and → in a row of tiles choose the tile before or after.
+    override package func moveRight(_ sender: Any?) {
+        stepTile(by: 1)
+    }
+
+    /// Chooses the tile `offset` away from the chosen one in the selected row of tiles.
+    private func stepTile(by offset: Int) {
+        let row = table.selectedRow
+        guard items.indices.contains(row), case .visuals(let files) = items[row] else {
+            return
+        }
+        let current = files.firstIndex { $0.event == chosen } ?? 0
+        let next = current + offset
+        guard files.indices.contains(next) else {
+            return
+        }
+        choose(file: files[next])
     }
 
     /// Asks for the next server page.
@@ -532,24 +636,41 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         search(query, scope: choice)
     }
 
-    /// A double-click or Return makes the chosen result the window's conversation at that event, in its thread for a
-    /// thread reply.
-    @objc private func openChosen(_ sender: Any?) {
-        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+    /// Return makes the chosen result the window's conversation at that event, in its thread for a thread reply: a
+    /// message, a conversation, or a file's message.
+    private func openChosen(row: Int) {
         guard items.indices.contains(row) else {
             return
         }
         switch items[row] {
         case .message(let card): committed(.event(account, card.hit.room, card.hit.event, card.thread))
         case .document(let file): committed(.event(account, file.room, file.event, file.thread))
+        case .visuals(let files):
+            if let file = files.first(where: { $0.event == chosen }) ?? files.first {
+                committed(.event(account, file.room, file.event, file.thread))
+            }
         case .conversation(let conversation): committed(.room(account, .room(conversation.room), via: []))
         default: break
         }
     }
 
+    /// A double-click: on a message or a conversation it makes that result the window's conversation; on a document
+    /// it opens Quick Look over the tab's files (3.6.5); a tile's double-click reaches the tile itself.
+    @objc private func doubleClicked(_ sender: Any?) {
+        let row = table.clickedRow
+        guard items.indices.contains(row) else {
+            return
+        }
+        if case .document(let file) = items[row] {
+            quickLook(over: file)
+            return
+        }
+        openChosen(row: row)
+    }
+
     /// Return in the list commits the chosen result.
     override package func insertNewline(_ sender: Any?) {
-        openChosen(sender)
+        openChosen(row: table.selectedRow)
     }
 
     /// Escape in the list closes search.
@@ -577,6 +698,10 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
                 chosen = nil
                 chosenShown = true
                 open(.room(account, .room(conversation.room), via: []))
+            }
+        case .visuals(let files):
+            if let file = files.first(where: { $0.event == chosenTile }) ?? files.first {
+                choose(file: file)
             }
         default:
             break
@@ -666,7 +791,15 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
             return SearchConversationRowView(conversation: conversation, query: query)
         case .visuals(let files):
             files.forEach(askForPicture)
-            return SearchVisualsRowView(files: files, pictures: pictures)
+            let view = SearchVisualsRowView(files: files, pictures: pictures)
+            view.chosen = chosen
+            view.tileClicked = { [weak self, weak view] index, clicks in
+                guard let self, let view else {
+                    return
+                }
+                self.tileClicked(view, index: index, clicks: clicks)
+            }
+            return view
         case .document(let file):
             return SearchDocumentRowView(file: file, query: query)
         case .message(let card):
@@ -692,13 +825,13 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         nil
     }
 
-    /// Messages, conversations and documents can be chosen.
+    /// Messages, conversations, documents and the photos and videos of a row of tiles can be chosen.
     package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         guard items.indices.contains(row) else {
             return false
         }
         switch items[row] {
-        case .message, .conversation, .document: return true
+        case .message, .conversation, .document, .visuals: return true
         default: return false
         }
     }
@@ -722,11 +855,14 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         markChosen()
     }
 
-    /// Marks the chosen card and row.
+    /// Marks the chosen card, row and tile.
     private func markChosen() {
         table.enumerateAvailableRowViews { view, _ in
             if let card = view as? SearchMessageCardView {
                 card.chosen = card.card.hit.event == chosen
+            }
+            if let tiles = view as? SearchVisualsRowView {
+                tiles.chosen = chosen
             }
         }
     }
@@ -802,4 +938,18 @@ nonisolated package enum SearchIdentifier {
     package static let resultsHeader = NSUserInterfaceItemIdentifier("fabric.design.side-card-header fabric.part.search-header")
     /// The suggestions panel's content.
     package static let suggestions = NSUserInterfaceItemIdentifier("fabric.part.search-suggestions")
+}
+
+/// The results list: Space on a chosen file opens Quick Look over the tab's files (3.6.5) rather than type-selecting.
+final class SearchResultsTableView: NSTableView {
+    /// Space: true when it opened Quick Look.
+    var spacePressed: () -> Bool = { false }
+
+    /// Space opens Quick Look on a file; every other key is the table's.
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, spacePressed() {
+            return
+        }
+        super.keyDown(with: event)
+    }
 }

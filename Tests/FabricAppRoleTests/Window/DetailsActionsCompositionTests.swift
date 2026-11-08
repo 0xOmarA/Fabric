@@ -343,7 +343,8 @@ struct DetailsActionsCompositionTests {
 
     /// A conversation the user was removed from offers Forget Conversation… in its sheet; choosing it asks once, naming
     /// the conversation by its own name though the list, scoped to a space, does not show it, and sends
-    /// `POST /rooms/{roomId}/forget`, closing the sheet.
+    /// `POST /rooms/{roomId}/forget`, closing the sheet; once forgotten, its switches leave this Mac while another
+    /// conversation's stay.
     @Test func forgetConversationForgetsAHeldConversation() async throws {
         // Arrange
         let forget = "/_matrix/client/v3/rooms/!room0:fabric.test/forget"
@@ -362,13 +363,18 @@ struct DetailsActionsCompositionTests {
         let offersForget = sheet.content.about.flatMap(\.rows).contains { row in
             if case .action(_, _, true, .forget) = row { true } else { false }
         }
+        let switches = window.parts.conversations
+        switches.set(.readReceipts, of: open.rooms[0], account: open.account.key, to: false)
+        switches.set(.readReceipts, of: open.rooms[1], account: open.account.key, to: false)
 
         // Act
         sheet.handle(.forget)
         await open.scene.settle { open.scene.transport.count(.post, forget) == 1 }
+        await open.commandsSettled()
         let asked = open.scene.prompts.confirmations.map(\.message)
         let sent = open.scene.transport.count(.post, forget)
         let form = window.details.form
+        let kept = [open.rooms[0], open.rooms[1]].map { switches.value(.readReceipts, of: $0, account: open.account.key) }
         await open.close()
 
         // Assert
@@ -377,6 +383,7 @@ struct DetailsActionsCompositionTests {
         #expect(asked == [L10n.detailsForgetQuestion(name: "Room 0")])
         #expect(sent == 1)
         #expect(form == DetailsForm.none)
+        #expect(kept == [nil, false])
     }
 
     /// With no conversation shown View › Show Details and Conversation Details are disabled; with a room shown the

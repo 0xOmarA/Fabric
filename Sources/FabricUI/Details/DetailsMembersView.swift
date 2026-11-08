@@ -334,8 +334,8 @@ final class DetailsMemberRowView: NSTableRowView {
     override func drawSelection(in dirtyRect: NSRect) {}
 }
 
-/// The Add People row (3.13.5): a 36 pt `tileFill` tile, radius 8, with `person.crop.circle.badge.plus` 17 pt in
-/// `accent`, then "Add People" in 14 pt Semibold.
+/// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
+/// 8, with `person.badge.plus` 17 pt in `link`, then "Add People" in 15 pt Bold.
 final class DetailsAddPeopleCell: NSView {
     /// The tile.
     private let tile = NSView()
@@ -350,7 +350,7 @@ final class DetailsAddPeopleCell: NSView {
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 8
         tile.layer?.cornerCurve = .continuous
-        glyph.image = FabricSymbol.image(SymbolUse(.personCropCircleBadgePlus, 17))
+        glyph.image = FabricSymbol.image(SymbolUse(.personBadgePlus, 17))
         addSubview(tile)
         tile.addSubview(glyph)
         addSubview(words)
@@ -370,12 +370,12 @@ final class DetailsAddPeopleCell: NSView {
         super.layout()
         let side = DetailsMetrics.memberAvatar
         tile.frame = CGRect(x: DetailsMetrics.sideInset, y: (bounds.height - side) / 2, width: side, height: side)
-        glyph.frame = tile.bounds.insetBy(dx: 7, dy: 7)
+        glyph.frame = tile.bounds.insetBy(dx: 8, dy: 8)
         words.sizeToFit()
         words.frame = CGRect(x: tile.frame.maxX + 12, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
         let appearance = DesignAppearance(effectiveAppearance)
-        tile.layer?.backgroundColor = FabricColor.resolved(.tileFill, in: appearance).color.cgColor
-        glyph.contentTintColor = FabricColor.resolved(.accent, in: appearance).color
+        tile.layer?.backgroundColor = FabricColor.resolved(.mentionOtherFill, in: appearance).color.cgColor
+        glyph.contentTintColor = FabricColor.resolved(.link, in: appearance).color
         words.textColor = FabricColor.resolved(.nameText, in: appearance).color
     }
 

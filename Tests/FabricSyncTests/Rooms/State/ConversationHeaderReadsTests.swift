@@ -63,6 +63,41 @@ struct ConversationHeaderReadsTests {
         #expect(header.asked == 2)
     }
 
+    /// While the member list is partly loaded, the header's one-to-one person follows the server's joined count, as the
+    /// details' form does: a direct group whose store holds the user and Alice while the server counts three has no
+    /// such person; a conversation whose store holds no member event of Bob's while the server counts two and names Bob
+    /// is Bob's; and a one-to-one conversation the user left, whose stored count is still the two from when they were
+    /// in it (a left room's section carries no summary), is still Alice's.
+    @Test func soleOtherPersonFollowsTheServersCountWhileTheMemberListIsPartial() async throws {
+        // Arrange
+        let trio = try await RoomStateHarness.make()
+        try await trio.apply(try RoomEvents.join(Self.lazy(try RoomEvents.baseRoom())))
+        try await Self.hint(joined: 3, in: trio)
+        let bob = try UserId("@bob:example.org")
+        let unstored = try await RoomStateHarness.make()
+        // The base room's second event is Alice's member event.
+        let withoutAlice = try RoomEvents.baseRoom().enumerated().filter { $0.offset != 1 }.map(\.element)
+        try await unstored.apply(try RoomEvents.join(Self.lazy(withoutAlice)))
+        try await Self.hint(joined: 2, heroes: [bob], in: unstored)
+        let held = try await RoomStateHarness.make()
+        try await held.apply(try RoomEvents.join(Self.lazy(try RoomEvents.baseRoom())))
+        try await Self.hint(joined: 2, in: held)
+        let leave = try RoomEvents.state("m.room.member", "@me:example.org", #"{"membership":"leave"}"#, id: "$me-leave", sender: "@me:example.org")
+        try await held.apply(try RoomEvents.delta(.leave, RoomEvents.after([leave])))
+
+        // Act
+        let trioPerson = try await Self.header(in: trio).soleOther
+        let unstoredPerson = try await Self.header(in: unstored).soleOther
+        let heldPerson = try await Self.header(in: held).soleOther
+        let heldProfile = try await Self.header(in: held).profile(of: try UserId("@alice:example.org"))
+
+        // Assert
+        #expect(trioPerson == nil)
+        #expect(unstoredPerson == bob)
+        #expect(heldPerson == (try UserId("@alice:example.org")))
+        #expect(heldProfile.name == "Alice")
+    }
+
     /// Alice's picture.
     static let alicePicture = "mxc://example.org/alice"
     /// Alice's member event: joined, named, with her picture.
@@ -76,10 +111,10 @@ struct ConversationHeaderReadsTests {
     }
 
     /// Stores the room summary's `m.joined_member_count` of `joined`, as the sync engine's room ingest does.
-    private static func hint(joined: Int64, in harness: RoomStateHarness) async throws {
+    private static func hint(joined: Int64, heroes: [UserId]? = nil, in harness: RoomStateHarness) async throws {
         let hints = ServerRoomHints(
-            summary: RoomSummaryHints(heroes: .absent, joinedMemberCount: .present(joined), invitedMemberCount: .present(0)), unread: .none,
-            threadUnread: .absent)
+            summary: RoomSummaryHints(heroes: heroes.map { .present($0) } ?? .absent, joinedMemberCount: .present(joined), invitedMemberCount: .present(0)),
+            unread: .none, threadUnread: .absent)
         try await harness.write { txn throws(StoreFailure) in
             try ServerHintWrites.write(hints, room: RoomEvents.room, in: &txn)
         }

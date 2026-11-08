@@ -45,6 +45,45 @@ extension MainWindowController {
         }
     }
 
+    /// Quick Look over `items` of the shown account from the one at `index` (DESIGN.md 3.6.2, 3.6.5: the Files tab's
+    /// files, Recent Photos' photos), ← and → stepping through them; each original is fetched as `openMedia` fetches
+    /// one. In-process tests keep the window off screen: there the original of the file chosen is fetched and closed.
+    func openQuickLook(_ items: [MediaItem], at index: Int, account: AccountKey) {
+        guard let session, session.surface.key == account, let series = QuickLookSeries(entries: items.map(GalleryEntry.init), index: index) else {
+            return
+        }
+        statistics.quickLookSeries.append(series)
+        let opener = session.mediaOpener
+        switch parts.presentation {
+        case .onScreen:
+            let controller = QuickLookSeriesWindowController(series: series) { [weak self] entry in
+                do throws(MediaOpenFailure) {
+                    return try await opener.open(entry)
+                } catch {
+                    self?.mediaOpenFailed(error)
+                    return nil
+                }
+            } onClose: { [weak self] closed in
+                self?.quickLooks.removeAll { $0 === closed }
+            }
+            guard let controller else {
+                return
+            }
+            quickLooks.append(controller)
+            controller.showWindow(nil)
+        case .offscreen:
+            tasks.spawn { [weak self] in
+                do throws(MediaOpenFailure) {
+                    let file = try await opener.open(series.current)
+                    file.close()
+                    self?.statistics.mediaFilesOpened += 1
+                } catch {
+                    self?.mediaOpenFailed(error)
+                }
+            }
+        }
+    }
+
     /// The gallery of the shown room in its window (Room Info's Media and Files).
     func showGallery(of room: RoomId) {
         guard let session else {

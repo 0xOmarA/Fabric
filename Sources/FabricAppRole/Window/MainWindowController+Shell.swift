@@ -281,12 +281,11 @@ extension MainWindowController: MenuBarFacts {
         return others.count >= 3 ? Array(others.prefix(3)) : Array(stored.joinedMembers.prefix(3))
     }
 
-    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its joined members are the
-    /// user and at most one other, who is the person.
+    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its other person is the
+    /// store's sole other joined member, by the rule the details open by (the server's joined count while the member
+    /// list is partly loaded), so the header and the details agree on a one-to-one conversation and a group.
     static func directPeer(of facts: ShownConversationFacts, me: UserId) -> StoredHeaderMember? {
-        guard facts.directness == .direct, let stored = facts.header, stored.joinedMembers.count <= 2,
-            let peer = stored.joinedMembers.first(where: { $0 != me })
-        else {
+        guard facts.directness == .direct, let stored = facts.header, let peer = stored.soleOther, peer != me else {
             return nil
         }
         return stored.profile(of: peer)

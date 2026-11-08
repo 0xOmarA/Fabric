@@ -43,6 +43,8 @@ package final class WindowSearch {
     package internal(set) var recommit: Destination?
     /// Whether a chosen result is being shown beside the results: such a preview is no visit of Back's history.
     var previewing = false
+    /// The close circle of the card beside the results, in the conversation header while that card is beside them.
+    package let besideClose = SearchBesideCloseView()
 
     /// A search of these parts.
     init(
@@ -149,6 +151,8 @@ extension MainWindowController {
         if search != nil {
             closeSearch(restore: false)
         }
+        search?.besideClose.removeFromSuperview()
+        header.trailingReserve = 0
         search = nil
         searchField.clear()
         searchField.forgetAccount()
@@ -185,12 +189,21 @@ extension MainWindowController {
         results.spaceChosen = { [weak self] space in
             self?.chooseSpaceResult(space)
         }
+        results.quickLook = { [weak self] media, index in
+            self?.openQuickLook(media, at: index, account: key)
+        }
         let presenter = SearchCardPresenter(split: split, results: results, options: .shared)
         let search = WindowSearch(model: model, availability: availability, results: results, presenter: presenter, describer: describer) { [weak self] text in
             self?.searchField.show(text: text)
             self?.openSearch(text, scope: .everywhere)
         }
         self.search = search
+        presenter.arranged = { [weak self] in
+            self?.followBesideClose()
+        }
+        search.besideClose.onClose = { [weak self] in
+            self?.closeBesideCard()
+        }
         results.scopeChanged = { [weak self] choice, name in
             self?.searchField.choose(choice, name: name)
         }
@@ -213,12 +226,13 @@ extension MainWindowController {
             reader: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
         field.files = surface.media.repository
         field.downloadLimit = downloadLimit.bytes
-        field.onOpenPhoto = { [weak self] photo in
-            guard let media = photo.media else {
+        field.onOpenPhotos = { [weak self] photos, index in
+            let openable = photos.filter { $0.media != nil }
+            guard let start = openable.firstIndex(where: { $0.event == photos[index].event }) else {
                 return
             }
             self?.searchField.clear()
-            self?.openMedia(media, in: TimelineKey(account: key, room: photo.room, thread: .main))
+            self?.openQuickLook(openable.compactMap(\.media), at: start, account: key)
         }
         field.onSubmit = { [weak self] text, scope in
             self?.openSearch(text, scope: scope)
@@ -451,10 +465,16 @@ extension MainWindowController {
         search?.isOpen == true && search?.presenter.arrangement == .conversationOnly
     }
 
+    /// Whether search holds Back and Forward: while the results are open, no step walks the room history behind them,
+    /// which would change the conversation beside them (3.6.3, 3.6.6).
+    var searchHoldsHistory: Bool {
+        search?.isOpen == true
+    }
+
     /// Whether a step in `direction` belongs to search (3.6.3, 3.6.5): Back while the results are open (it returns to
-    /// them below 980 pt, else it leaves them as Escape does); Forward while results Back reopened are open (the result
-    /// Return opened is the window's conversation again); and either step to results parked for it, while the history
-    /// is where they were parked.
+    /// them below 980 pt, else it leaves them as Escape does); Forward while results Back or Forward reopened over the
+    /// result Return opened are open (that result is the window's conversation again); and either step to results
+    /// parked for it, while the history is where they were parked.
     func searchCanStep(_ direction: HistoryDirection) -> Bool {
         guard let search, let session else {
             return false
@@ -468,9 +488,10 @@ extension MainWindowController {
         return parked.way == direction
     }
 
-    /// Takes a step in `direction` when it belongs to search; false when the history takes it.
+    /// Takes a step in `direction` when it belongs to search; false when the history takes it. While the results are
+    /// open every step is search's: one search cannot take does nothing.
     func stepSearch(_ direction: HistoryDirection) -> Bool {
-        guard searchCanStep(direction), let search else {
+        guard let search, searchHoldsHistory || searchCanStep(direction) else {
             return false
         }
         if search.isOpen {
@@ -504,6 +525,41 @@ extension MainWindowController {
         histories[entry.account, default: NavigationHistory()].visit(entry)
     }
 
+    /// Shows the close circle in the conversation header, after its actions capsule, exactly while the conversation
+    /// card is beside the results (3.6.5).
+    func followBesideClose() {
+        guard let search else {
+            return
+        }
+        let shows = search.isOpen && search.presenter.arrangement == .beside
+        let circle = search.besideClose
+        header.trailingReserve = shows ? SearchBesideCloseView.side + SearchBesideCloseView.gap : 0
+        guard shows else {
+            circle.removeFromSuperview()
+            return
+        }
+        if !header.subviews.contains(circle) {
+            header.addSubview(circle)
+        }
+        let side = SearchBesideCloseView.side
+        circle.frame = CGRect(
+            x: header.bounds.width - FabricMetric[.headerTrailing] - side, y: ((ConversationHeaderView.titleRow - side) / 2).rounded(), width: side,
+            height: side)
+        circle.autoresizingMask = [.minXMargin]
+    }
+
+    /// The close circle: the card beside the results closes and the results card widens to the content area; the
+    /// chosen result, if any, opens again when chosen.
+    func closeBesideCard() {
+        guard let search, search.isOpen else {
+            return
+        }
+        search.results.resultsReturned()
+        search.presenter.closeBeside(windowWidth: window?.frame.width ?? 0)
+        window?.makeFirstResponder(search.results.table)
+        refreshNavigation()
+    }
+
     /// Back below 980 pt: the results show again in place of the chosen result's conversation, and choosing it again
     /// opens it again.
     func returnToResults() {
@@ -513,14 +569,35 @@ extension MainWindowController {
     }
 
     /// Back while the results are open: they close as Escape closes them, and Forward shows them again as they were.
+    /// Results Back reopened over the result Return opened are a step of the history of their own, between the
+    /// conversation search started from and that result: while the history stands on that result, Back from them is
+    /// the history's Back to the conversation before, never a new visit of it, so Forward shows the results again and
+    /// Forward again the result.
     private func leaveSearch() {
         guard let search, let session else {
             return
         }
-        let parked = park(search, way: .forward, committed: nil, account: session.surface.key)
+        let committed = search.recommit
+        let parked = park(search, way: .forward, committed: committed, account: session.surface.key)
         searchField.clear()
-        escapeSearch()
+        if let committed, let room = Self.room(of: committed), history.current?.room == room, history.canStep(.back) {
+            search.parked = nil
+            closeSearch(restore: false)
+            step(.back)
+            restoreFocus()
+            refreshNavigation()
+        } else {
+            escapeSearch()
+        }
         search.parked = parked(history.current)
+    }
+
+    /// The conversation a result's destination opens.
+    private static func room(of destination: Destination) -> RoomId? {
+        switch destination {
+        case .event(_, let room, _, _), .room(_, .room(let room), _): room
+        default: nil
+        }
     }
 
     /// The parts of the open results that showing them again needs; the history entry is given once it is current.
@@ -564,6 +641,7 @@ extension MainWindowController {
                 search.results.resultsReturned()
             }
         case .forward:
+            search.recommit = parked.committed
             if wide, parked.chosenShown {
                 search.results.reopenChosen()
             } else {
@@ -575,14 +653,18 @@ extension MainWindowController {
         window?.makeFirstResponder(search.results.table)
     }
 
-    /// A result was chosen: its conversation shows beside the results, which is no visit of Back's history.
+    /// A result was chosen: its conversation shows beside the results, which is no visit of Back's history, and no
+    /// choice of the list pane: its selected row and the selection kept for the next launch stay the conversation's
+    /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6).
     private func openSearchResult(_ destination: Destination) {
         guard let search else {
             return
         }
         search.origin?.navigated = true
         search.previewing = true
+        session?.showsPreview = true
         navigate(to: destination)
+        session?.showsPreview = false
         search.previewing = false
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
         if case .event(_, _, let event, _) = destination {

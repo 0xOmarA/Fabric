@@ -4,7 +4,7 @@ internal import FabricStrings
 
 /// The Members tab's rows (DESIGN.md 3.13.5): Add People where the user may invite, the partial-list line, then the
 /// groups in 3.13.5's order (Asked to Join, Joined, Invited) whatever order they are given in, each under its header
-/// with the group's whole count. A long list is paged: the rows hold what is loaded, `more` says more follow, and the
+/// with the group's whole count; joined members alone take no header, as Slack's channel members. A long list is paged: the rows hold what is loaded, `more` says more follow, and the
 /// counts are every member's, loaded or not.
 ///
 /// ```swift
@@ -44,8 +44,13 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         if partial {
             rows.append(.loadingAll)
         }
+        // Slack lists a channel's members under no header: the header shows only where another group (asked to join,
+        // invited) sets the joined members apart.
+        let headed = groups.count > 1 || groups.first?.kind != .joined
         for group in groups {
-            rows.append(.header(group.kind, count: group.total))
+            if headed {
+                rows.append(.header(group.kind, count: group.total))
+            }
             rows += group.members.map(DetailsMemberListRow.member)
         }
         return rows
@@ -54,13 +59,13 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
 
 /// One row of the Members table.
 nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
-    /// Add People, 52 pt.
+    /// Add People, 60 pt.
     case addPeople
     /// "Loading all members…".
     case loadingAll
     /// A group's 28 pt header with its count.
     case header(DetailsMemberGroupKind, count: Int)
-    /// A member, 52 pt.
+    /// A member, 60 pt.
     case member(DetailsMember)
 
     /// The row's height.

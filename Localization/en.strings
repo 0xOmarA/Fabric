@@ -2032,6 +2032,9 @@
 /* Accessibility label of the search results. */
 "searchResultsLabel" = "Search results";
 
+/* Tooltip and accessibility label of the close circle of the conversation shown beside the search results. */
+"searchCloseConversation" = "Close Conversation";
+
 /* Line above the search results while a search runs. */
 "searchSearching" = "Searching…";
 

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "3b09144513987f92733d3bcfc19586c1b142170da0ce31832d1ac488a9251394"
+    package static let baseDigest = "d94ba781e465c7843b211d74e338cb31dc4d768ef321f9f2ca21ae70f0286733"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1864,6 +1864,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the search results.
     case searchResultsLabel
+
+    /// Tooltip and accessibility label of the close circle of the conversation shown beside the search results.
+    case searchCloseConversation
 
     /// Line above the search results while a search runs.
     case searchSearching
@@ -5111,6 +5114,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchResultsLabel:
             L10nTemplate(segments: [
                 .literal("Search results"),
+            ])
+        case .searchCloseConversation:
+            L10nTemplate(segments: [
+                .literal("Close Conversation"),
             ])
         case .searchSearching:
             L10nTemplate(segments: [
@@ -11016,6 +11023,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchResultsLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchResultsLabel, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the close circle of the conversation shown beside the search results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCloseConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCloseConversation, arguments: [])
     }
 
     /// Line above the search results while a search runs.

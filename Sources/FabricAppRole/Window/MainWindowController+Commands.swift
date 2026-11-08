@@ -58,9 +58,9 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             textLayout.style.textSize != .standard
         case .back:
-            history.canStep(.back) || searchCanStep(.back)
+            searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back))
         case .forward:
-            history.canStep(.forward) || searchCanStep(.forward)
+            searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward))
         case .previousRoom:
             traversal(.previous, rooms: .any) != .none
         case .nextRoom:
@@ -159,7 +159,7 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Go › Back and Forward: the room shown before or after, in its account.
-    private func step(_ direction: HistoryDirection) {
+    func step(_ direction: HistoryDirection) {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }

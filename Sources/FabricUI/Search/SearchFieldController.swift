@@ -59,8 +59,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var files: (any MediaFiles)?
     /// The automatic download limit a thumbnail is fetched under.
     package var downloadLimit = AutomaticDownloadLimit.standardBytes
-    /// A photo was clicked: Quick Look opens it.
-    package var onOpenPhoto: (SearchPhoto) -> Void = { _ in }
+    /// A photo was clicked: Quick Look opens over the section's photos (the ones it shows) from that one (3.6.2).
+    package var onOpenPhotos: ([SearchPhoto], Int) -> Void = { _, _ in }
     /// Focus entered the field from this responder (nil when unknown), which Escape gives focus back to.
     package var focusEntered: (NSResponder?) -> Void = { _ in }
     /// The texts the typed rows were asked for, in order (tests read that each keystroke asked).
@@ -123,7 +123,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             self?.showMorePhotos()
         }
         suggestions.photoClicked = { [weak self] photo in
-            self?.onOpenPhoto(photo)
+            guard let self, let shown = self.suggestions.photosRow?.photos, let index = shown.firstIndex(where: { $0.event == photo.event }) else {
+                return
+            }
+            self.onOpenPhotos(shown, index)
         }
     }
 

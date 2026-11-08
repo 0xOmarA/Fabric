@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricPresentation
-internal import FabricCore
+package import FabricCore
 internal import FabricSearch
 internal import FabricStrings
 
@@ -509,18 +509,24 @@ package final class SearchMessageCardView: SearchRowView {
 
 /// A row of photo and video thumbnails (3.6.3): 96 pt squares, radius 8, a 1 pt `hairline`, 6 pt apart, each with the
 /// sender's 20 pt avatar at its top trailing corner.
-final class SearchVisualsRowView: SearchRowView {
+package final class SearchVisualsRowView: SearchRowView {
     /// The thumbnails.
-    private var tiles: [(NSView, NSImageView, AvatarView)] = []
+    private var tiles: [(SearchTileView, NSImageView, AvatarView)] = []
     /// The files.
-    let files: [SearchFileResult]
+    package let files: [SearchFileResult]
+    /// The chosen file's event, whose tile takes the chosen card's 1.5 pt `accent` edge.
+    package internal(set) var chosen: EventId? {
+        didSet { refreshColours() }
+    }
+    /// A click on a tile: its index and the click count (two opens Quick Look).
+    var tileClicked: (Int, Int) -> Void = { _, _ in }
 
     /// A row of `files`, showing the thumbnails `pictures` holds.
     init(files: [SearchFileResult], pictures: [EventId: CGImage]) {
         self.files = files
         super.init(frame: .zero)
-        for file in files {
-            let tile = FlippedClearView()
+        for (index, file) in files.enumerated() {
+            let tile = SearchTileView()
             tile.wantsLayer = true
             tile.layer?.cornerRadius = 8
             tile.layer?.cornerCurve = .continuous
@@ -528,8 +534,9 @@ final class SearchVisualsRowView: SearchRowView {
             tile.layer?.contentsGravity = .resizeAspectFill
             tile.layer?.borderWidth = 1
             tile.setAccessibilityElement(true)
-            tile.setAccessibilityRole(.image)
+            tile.setAccessibilityRole(.button)
             tile.setAccessibilityLabel(file.name)
+            tile.clicked = { [weak self] count in self?.tileClicked(index, count) }
             let glyph = NSImageView()
             glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 22))
             glyph.contentTintColor = FabricColor.color(.metaText)
@@ -551,8 +558,13 @@ final class SearchVisualsRowView: SearchRowView {
     }
 
     /// Rows are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The tile of the file at `index`, for tests and VoiceOver.
+    package func tile(at index: Int) -> SearchTileView? {
+        tiles.indices.contains(index) ? tiles[index].0 : nil
     }
 
     /// Shows the decoded thumbnail of `event`'s file in its tile.
@@ -566,7 +578,7 @@ final class SearchVisualsRowView: SearchRowView {
     }
 
     /// Places the thumbnails.
-    override func layout() {
+    override package func layout() {
         super.layout()
         let side = SearchRowMetrics.thumbnail
         var x = SearchRowMetrics.sideInset
@@ -578,12 +590,36 @@ final class SearchVisualsRowView: SearchRowView {
         }
     }
 
-    /// The tiles' fill and edge.
-    override func refreshColours() {
-        for (tile, _, _) in tiles {
+    /// The tiles' fill and edge: the chosen file's tile edged in `accent`.
+    override package func refreshColours() {
+        for ((tile, _, _), file) in zip(tiles, files) {
+            let isChosen = file.event == chosen
             tile.layer?.backgroundColor = cg(.tileFill)
-            tile.layer?.borderColor = cg(.hairline)
+            tile.layer?.borderColor = isChosen ? cg(.accent) : cg(.hairline)
+            tile.layer?.borderWidth = isChosen ? 1.5 : 1
         }
+    }
+}
+
+/// A photo or video tile of the Files results: a click chooses its file, a double-click opens Quick Look.
+package final class SearchTileView: NSView {
+    /// A click, with its click count.
+    var clicked: (Int) -> Void = { _ in }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The tile takes the click, which the table would otherwise read as a click on the row.
+    override package func mouseDown(with event: NSEvent) {
+        clicked(event.clickCount)
+    }
+
+    /// VoiceOver's press chooses the file.
+    override package func accessibilityPerformPress() -> Bool {
+        clicked(1)
+        return true
     }
 }
 

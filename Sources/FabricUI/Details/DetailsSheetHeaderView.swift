@@ -56,7 +56,7 @@ package final class DetailsSheetHeaderView: NSView {
             button.title = ""
             button.target = self
         }
-        close.image = FabricSymbol.image(SymbolUse(.xmark, 13, .semibold))
+        close.image = FabricSymbol.image(SymbolUse(.xmark, 15, .regular))
         close.toolTip = L10n.detailsClose()
         close.setAccessibilityLabel(L10n.detailsClose())
         close.action = #selector(closeClicked(_:))
@@ -138,10 +138,10 @@ package final class DetailsSheetHeaderView: NSView {
         super.layout()
         let width = bounds.width
         let inset = DetailsMetrics.sideInset
-        let centre = DetailsMetrics.titleRow / 2
+        let centre = DetailsMetrics.titleCentre
         close.frame = CGRect(
-            x: width - DetailsMetrics.closeInset - DetailsMetrics.closeSide, y: DetailsMetrics.closeInset, width: DetailsMetrics.closeSide,
-            height: DetailsMetrics.closeSide)
+            x: width - DetailsMetrics.closeCentreInset - DetailsMetrics.closeSide / 2, y: centre - DetailsMetrics.closeSide / 2,
+            width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
         var x = inset
         var content: DetailsSheetContent?
         switch mode {
@@ -183,7 +183,7 @@ package final class DetailsSheetHeaderView: NSView {
             var pillX = inset
             let pillY = rowTop + (DetailsMetrics.pillsRow - DetailsMetrics.pillHeight) / 2
             if !favourite.isHidden {
-                favourite.frame = CGRect(x: pillX, y: pillY, width: DetailsMetrics.pillHeight, height: DetailsMetrics.pillHeight)
+                favourite.frame = CGRect(x: pillX, y: pillY, width: favourite.fittingWidth, height: DetailsMetrics.pillHeight)
                 pillX = favourite.frame.maxX + DetailsMetrics.pillGap
             }
             if !notifications.isHidden {
@@ -198,12 +198,13 @@ package final class DetailsSheetHeaderView: NSView {
         underline.isHidden = true
         for button in tabButtons {
             let size = button.fittingWidth
-            button.frame = CGRect(x: tabX, y: rowTop + 6, width: size, height: DetailsMetrics.tabRow - 9)
+            // Slack centres the tabs' words 27 pt under its buttons, the underline on the hairline.
+            button.frame = CGRect(x: tabX, y: rowTop + 27 - 11, width: size, height: 22)
             if button.isSelected {
                 underline.isHidden = false
                 underline.frame = CGRect(x: tabX, y: bounds.height - 1 - 2, width: size, height: 2)
             }
-            tabX += size + 24
+            tabX += size + DetailsMetrics.tabGap
         }
         hairline.frame = CGRect(x: 0, y: bounds.height - 1, width: width, height: 1)
         hairline.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
@@ -298,9 +299,9 @@ package final class DetailsSheetHeaderView: NSView {
     }
 }
 
-/// An outlined pill of the sheet's pills row and the profile's buttons row (3.13.2, 3.13.3): 28 pt tall, radius 6,
-/// `cardBackground` with a 1 pt `controlEdge`, a leading symbol, an optional 13 pt Semibold title and an optional 9 pt
-/// `chevron.down`. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
+/// An outlined pill of the sheet's pills row and the profile's buttons row (3.13.2, 3.13.3), as Slack's outlined buttons:
+/// 28 pt tall, radius 4, `cardBackground` with a 1 pt `controlEdge`, a leading symbol, an optional 13 pt Bold title and
+/// an optional 9 pt `chevron.down`; a symbol alone sits in a 40 pt pill. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
 /// split and draws only its hover. A disabled pill draws its symbol and title in `disabledGlyph`.
 package final class DetailsPillButton: NSButton {
     /// The leading symbol.
@@ -343,7 +344,7 @@ package final class DetailsPillButton: NSButton {
         self.title = ""
         wantsLayer = true
         layer?.addSublayer(edge)
-        layer?.cornerRadius = outlined ? 6 : 0
+        layer?.cornerRadius = outlined ? DetailsMetrics.pillRadius : 0
         layer?.cornerCurve = .continuous
         chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
         for view in [glyph, words, chevronGlyph] {
@@ -357,15 +358,21 @@ package final class DetailsPillButton: NSButton {
         nil
     }
 
-    /// The pill's width: 10 pt, the symbol, 6 pt and the title, 6 pt and the chevron, 10 pt; square without a title.
+    /// The pill's width, as Slack's: 14 pt, the symbol, 6 pt and the title, 6 pt and the chevron, 14 pt; 40 pt with a
+    /// symbol alone, 28 pt for a split button's segment.
     package var fittingWidth: CGFloat {
         guard let label, !label.isEmpty else {
-            return DetailsMetrics.pillHeight
+            return outlined ? Self.symbolWidth : DetailsMetrics.pillHeight
         }
         words.stringValue = label
         words.sizeToFit()
-        return (10 + 16 + 6 + words.frame.width + (chevron ? 6 + 9 : 0) + 10).rounded(.up)
+        return (Self.padding + 16 + 6 + words.frame.width + (chevron ? 6 + 9 : 0) + Self.padding).rounded(.up)
     }
+
+    /// A pill's padding before its symbol and after its title or chevron.
+    private static let padding: CGFloat = 14
+    /// The width of a pill showing a symbol alone.
+    package static let symbolWidth: CGFloat = 40
 
     /// Places the symbol, the title and the chevron, and colours the pill.
     override package func layout() {
@@ -378,7 +385,7 @@ package final class DetailsPillButton: NSButton {
         if hasTitle {
             words.stringValue = label ?? ""
             words.sizeToFit()
-            let lead = max(10, ((bounds.width - fittingWidth) / 2).rounded() + 10)
+            let lead = max(Self.padding, ((bounds.width - fittingWidth) / 2).rounded() + Self.padding)
             glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: 16, height: 16)
             words.frame = CGRect(x: glyph.frame.maxX + 6, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
             chevronGlyph.frame = CGRect(x: words.frame.maxX + 6, y: (bounds.height - 10) / 2, width: 9, height: 10)
@@ -394,7 +401,7 @@ package final class DetailsPillButton: NSButton {
         let hover = hovered && isEnabled
         if outlined {
             layer?.backgroundColor = FabricColor.resolved(hover ? .rowHover : .cardBackground, in: appearance).color.cgColor
-            edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+            edge.place(in: bounds, radius: DetailsMetrics.pillRadius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         } else {
             layer?.backgroundColor = hover ? FabricColor.resolved(.rowHover, in: appearance).color.cgColor : nil
         }

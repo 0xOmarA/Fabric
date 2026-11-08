@@ -178,6 +178,11 @@ package final class ConversationHeaderView: NSView {
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
+    /// The width kept free at the trailing end of the title row, before the capsules: the close circle of the card
+    /// beside the search results (3.6.5) sits there.
+    package var trailingReserve: CGFloat = 0 {
+        didSet { needsLayout = true }
+    }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages
     /// The star button.
@@ -472,7 +477,7 @@ package final class ConversationHeaderView: NSView {
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + FabricMetric[.headerNameGap]
         let capsulesWidth = layoutCapsules(width: width, centre: centre)
-        let capsulesLeading = width - FabricMetric[.headerTrailing] - capsulesWidth
+        let capsulesLeading = width - FabricMetric[.headerTrailing] - trailingReserve - capsulesWidth
         badge.isHidden = !content.notEncrypted
         let badgeWidth = badge.isHidden ? 0 : badge.fittingWidth + FabricMetric[.headerBadgeGap]
         let showsTopic = width >= 600 && !(content.topic ?? "").isEmpty
@@ -560,7 +565,8 @@ package final class ConversationHeaderView: NSView {
         }
         let total = actionsCapsule.frame.maxX
         capsuleContent.frame = CGRect(x: 0, y: 0, width: total, height: height)
-        capsules.frame = CGRect(x: width - FabricMetric[.headerTrailing] - total, y: (centre - height / 2).rounded(), width: total, height: height)
+        capsules.frame = CGRect(
+            x: width - FabricMetric[.headerTrailing] - trailingReserve - total, y: (centre - height / 2).rounded(), width: total, height: height)
         return total
     }
 
