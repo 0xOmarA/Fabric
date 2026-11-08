@@ -106,9 +106,9 @@ struct GateCustody: OutboundCustody {
     /// The lease's mirror.
     let mirror: CustodyMirror
 
-    /// Returns once the gate is confirmed (or the waiting task ends).
+    /// Returns once the gate is confirmed (or the waiting task is cancelled).
     func awaitOutboundAllowed() async {
-        _ = try? await gate.awaitConfirmed()
+        _ = await gate.awaitConfirmed()
     }
 
     /// Returns once the Keychain item records `watermark`.

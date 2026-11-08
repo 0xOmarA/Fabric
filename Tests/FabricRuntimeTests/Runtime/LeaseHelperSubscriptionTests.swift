@@ -148,7 +148,8 @@ struct LeaseHelperSubscriptionTests {
         let owner = await lease.owner
         let mirrorState = await owner.mirror.state
         let custody = GateCustody(
-            gate: IdentityGateObserver(readers: owner.readers, feed: owner.feed), mirror: owner.mirror, initial: .unavailable(.interactionRequired))
+            gate: IdentityGateObserver(readers: owner.readers, feed: owner.feed, time: time.timeSource), mirror: owner.mirror,
+            initial: .unavailable(.interactionRequired))
         let states = TrackedStream<MirrorState>.makeStream()
         states.continuation.yield(.unavailable(.interactionRequired))
 
