@@ -30,8 +30,6 @@ package final class WindowSearch {
     private let open: (String) -> Void
     /// The conversation shown when the results opened, which Escape shows again.
     var before: RoomId?
-    /// Follows the window's width for the narrow-window stack.
-    var resize: (any NSObjectProtocol)?
 
     /// A search of these parts.
     init(model: SearchModel, results: SearchResultsViewController, presenter: SearchCardPresenter, describer: StoreSearchDescriber, open: @escaping (String) -> Void) {
@@ -57,9 +55,8 @@ extension MainWindowController {
     /// Builds `session`'s search: the model over its message index and server search, the results card and its place,
     /// and the field's sources and actions.
     func configureSearch(for session: AccountSession) {
-        if let previous = search {
+        if search != nil {
             closeSearch()
-            previous.resize.map(NotificationCenter.default.removeObserver)
         }
         let surface = session.surface
         let locale = parts.locale
@@ -111,14 +108,6 @@ extension MainWindowController {
         let search = WindowSearch(model: model, results: results, presenter: presenter, describer: describer) { [weak self] text in
             self?.searchField.show(text: text)
             self?.openSearch(text, scope: .everywhere)
-        }
-        search.resize = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let search = self.search, search.isOpen else {
-                    return
-                }
-                search.presenter.arrange(windowWidth: self.window?.frame.width ?? 0)
-            }
         }
         self.search = search
         results.scopeChanged = { [weak self] choice in

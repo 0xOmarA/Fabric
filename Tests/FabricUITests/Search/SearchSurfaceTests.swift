@@ -261,8 +261,11 @@ struct SearchSurfaceTests {
     /// The results card is half the content area, clamped to 400 to 600 pt (532 pt in a 1440 pt window's 1108 pt
     /// content area); below 980 pt the cards stack, a chosen result replacing the results.
     @Test func searchResultsAreMasterDetailAndNarrowWindowsStack() {
+        // Arrange
+        let content: CGFloat = 1_108
+
         // Act
-        let standard = SearchLayout.cardWidth(contentArea: 1_108)
+        let standard = SearchLayout.cardWidth(contentArea: content)
         let narrow = SearchLayout.cardWidth(contentArea: 700)
         let wide = SearchLayout.cardWidth(contentArea: 2_000)
 

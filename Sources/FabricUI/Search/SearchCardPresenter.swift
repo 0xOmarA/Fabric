@@ -72,6 +72,24 @@ package final class SearchCardPresenter {
         item.canCollapse = true
         item.titlebarSeparatorStyle = .none
         item.holdingPriority = NSLayoutConstraint.Priority(260)
+        let placeCards = split.layoutChanged
+        split.layoutChanged = { [weak self] in
+            placeCards()
+            self?.followWindowWidth()
+        }
+    }
+
+    /// Follows the window's width at each layout of the split view: crossing 980 pt stacks or unstacks the cards. The
+    /// change waits for the next layout pass instead of laying out inside this one.
+    private func followWindowWidth() {
+        let width = split.windowWidth
+        guard isOpen, width > 0,
+            SearchLayout.arrangement(windowWidth: width, chosen: chosen) != arrangement
+                || ShellRootController.layout(width: width, fullScreen: false) != host.layout
+        else {
+            return
+        }
+        arrange(windowWidth: width, now: false)
     }
 
     /// Opens the results card in a window `width` wide.
@@ -111,8 +129,9 @@ package final class SearchCardPresenter {
         arrange(windowWidth: width)
     }
 
-    /// Applies the arrangement and the card's width for a window `width` wide.
-    package func arrange(windowWidth width: CGFloat) {
+    /// Applies the arrangement and the card's width for a window `width` wide, laying the split view out `now` unless a
+    /// layout pass is running.
+    package func arrange(windowWidth width: CGFloat, now: Bool = true) {
         guard isOpen else {
             return
         }
@@ -140,6 +159,10 @@ package final class SearchCardPresenter {
         case .conversationOnly:
             split.conversationItem.isCollapsed = false
             item.isCollapsed = true
+        }
+        guard now else {
+            split.splitView.needsLayout = true
+            return
         }
         split.splitView.layoutSubtreeIfNeeded()
         if arrangement == .beside {

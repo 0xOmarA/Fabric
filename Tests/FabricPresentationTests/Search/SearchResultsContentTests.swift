@@ -137,8 +137,11 @@ struct SearchResultsContentTests {
 
     /// A server that answered it does not search shows no row, and the footnote says so.
     @Test func unsupportedServerShowsTheFootnoteAlone() {
+        // Arrange
+        let phase = SearchPhase.listed([], .unsupported)
+
         // Act
-        let server = Self.content(.listed([], .unsupported)).server
+        let server = Self.content(phase).server
 
         // Assert
         #expect(server.row == nil)
@@ -167,13 +170,16 @@ struct SearchResultsContentTests {
     /// A tab with nothing reads its own empty state, and the All tab "No Results"; loading shows the skeleton cards and
     /// a failure the unavailable state.
     @Test func emptyLoadingAndFailedTabsShowTheirStates() {
+        // Arrange
+        let tabs = SearchTab.allCases
+
         // Act
         let empty = Self.content(.listed([], .notOffered))
         let loading = Self.content(.loading).items(for: .all)
         let failed = Self.content(.failed).items(for: .messages)
 
         // Assert
-        #expect(SearchTab.allCases.map { empty.items(for: $0) } == SearchTab.allCases.map { [.empty($0)] })
+        #expect(tabs.map { empty.items(for: $0) } == tabs.map { [.empty($0)] })
         #expect(loading == [.skeleton, .skeleton, .skeleton])
         #expect(failed == [.unavailable])
     }
