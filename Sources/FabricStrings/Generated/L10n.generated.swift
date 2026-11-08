@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "b70c6e27cb6d0a742cdb93df9e12e071bd7d6335734210354f56bf92281cbdf4"
+    package static let baseDigest = "b39fa88b3b0bc2eb358a08584e370fb2976ce0d496d75d0e86fbacfc727d0d7a"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1459,6 +1459,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Link of the Recent Photos section that grows it.
     case searchShowMore
+
+    /// VoiceOver label of a Recent Photos thumbnail in the search suggestions.
+    case searchPhotoFrom
 
     /// Section header of the search suggestions: matching conversations.
     case searchConversationsHeader
@@ -3627,6 +3630,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchShowMore:
             L10nTemplate(segments: [
                 .literal("Show More"),
+            ])
+        case .searchPhotoFrom:
+            L10nTemplate(segments: [
+                .literal("Photo from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchConversationsHeader:
             L10nTemplate(segments: [
@@ -7748,6 +7756,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchShowMore(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchShowMore, arguments: [])
+    }
+
+    /// VoiceOver label of a Recent Photos thumbnail in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPhotoFrom(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPhotoFrom, arguments: [.user(sender)])
     }
 
     /// Section header of the search suggestions: matching conversations.

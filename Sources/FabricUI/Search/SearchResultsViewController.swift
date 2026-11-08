@@ -242,6 +242,38 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         chosenShown = false
     }
 
+    /// Opens the chosen result beside the results again (Forward to results Back left).
+    package func reopenChosen() {
+        let row = table.selectedRow
+        guard items.indices.contains(row) else {
+            return
+        }
+        open(item: items[row])
+        markChosen()
+    }
+
+    /// The words the result of `event` marks: the server's highlights for a hit the server found, else the query's terms.
+    package func marks(of event: EventId) -> [String] {
+        if let card = content?.cards.first(where: { $0.hit.event == event }) {
+            return card.marks
+        }
+        if let hit = displayed.first(where: { $0.hit.event == event })?.hit {
+            return SearchMessageCard.marks(of: hit, query: query)
+        }
+        return query.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    /// The list's scroll position, which results shown again by Back or Forward take back.
+    package var scrollOffset: CGPoint {
+        get { scrollView.contentView.bounds.origin }
+        set {
+            let clip = scrollView.contentView
+            let maximum = max(table.bounds.height - clip.bounds.height, 0)
+            clip.scroll(to: CGPoint(x: 0, y: min(max(newValue.y, 0), maximum)))
+            scrollView.reflectScrolledClipView(clip)
+        }
+    }
+
     /// Chooses the result in `row`: a row not selected is selected, which opens it; the selected row opens again unless
     /// it shows beside the results.
     private func choose(row: Int) {

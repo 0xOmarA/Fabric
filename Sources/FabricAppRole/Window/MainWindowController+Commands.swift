@@ -55,9 +55,9 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             textLayout.style.textSize != .standard
         case .back:
-            history.canStep(.back) || backReturnsToResults
+            history.canStep(.back) || searchCanStep(.back)
         case .forward:
-            history.canStep(.forward)
+            history.canStep(.forward) || searchCanStep(.forward)
         case .previousRoom:
             traversal(.previous, rooms: .any) != .none
         case .nextRoom:
@@ -115,8 +115,9 @@ extension MainWindowController: MenuCommandHandling {
         case .bigger: stepTextSize(.bigger)
         case .smaller: stepTextSize(.smaller)
         case .actualSize: applyTextSize(.standard)
-        case .back where backReturnsToResults: returnToResults()
+        case .back where stepSearch(.back): break
         case .back: step(.back)
+        case .forward where stepSearch(.forward): break
         case .forward: step(.forward)
         case .previousRoom: traverse(.previous, rooms: .any)
         case .nextRoom: traverse(.next, rooms: .any)

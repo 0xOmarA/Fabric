@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricPresentation
-internal import FabricCore
+package import FabricCore
 internal import FabricStrings
 
 /// The suggestions panel ([C63], DESIGN.md 3.6.2): dropped from the toolbar's search field as Slack's is, its leading
@@ -35,10 +35,26 @@ package final class SearchSuggestionsView: NSView {
     private var rows: [NSView] = []
     /// The rounded, opaque surface the rows sit on; the view itself casts the menu's shadow around it.
     private let surface = FlippedClearView()
+    /// Scrolls the rows past 480 pt.
+    private let scroller = NSScrollView()
+    /// The rows' container.
+    private let rowsView = FlippedClearView()
     /// The selectable rows' views, in order.
     private var selectable: [SuggestionRowView] = []
+    /// The Recent Photos row, while one shows.
+    package private(set) var photosRow: SuggestionPhotosView?
+    /// The Recent Photos header's Show More, while it shows.
+    package private(set) var showMoreLink: NSButton?
+    /// The decoded thumbnails, by event, which new photo rows draw.
+    package var pictures: [EventId: CGImage] = [:]
+    /// How many recent photos there are, which decides whether the one-row section offers Show More.
+    package var photosAvailable = 0
     /// Called when a selectable row is clicked, with its index.
     package var clicked: (Int) -> Void = { _ in }
+    /// Called when Show More is clicked.
+    package var showMore: () -> Void = {}
+    /// Called when a photo is clicked.
+    package var photoClicked: (SearchPhoto) -> Void = { _ in }
 
     /// An empty panel.
     package init() {
@@ -55,6 +71,12 @@ package final class SearchSuggestionsView: NSView {
         surface.layer?.borderWidth = 1
         surface.layer?.masksToBounds = true
         addSubview(surface)
+        scroller.drawsBackground = false
+        scroller.contentView.drawsBackground = false
+        scroller.hasVerticalScroller = true
+        scroller.autohidesScrollers = true
+        scroller.documentView = rowsView
+        surface.addSubview(scroller)
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -72,9 +94,20 @@ package final class SearchSuggestionsView: NSView {
         true
     }
 
-    /// The panel's height for its content.
+    /// The rows' height with the panel's 6 pt insets.
+    private var rowsHeight: CGFloat {
+        rows.reduce(0) { $0 + $1.frame.height } + 12
+    }
+
+    /// The panel's height for its content: its rows up to 480 pt, past which they scroll.
     package var contentHeight: CGFloat {
-        min(rows.reduce(0) { $0 + $1.frame.height } + 12, Self.maximumHeight)
+        min(rowsHeight, Self.maximumHeight)
+    }
+
+    /// Draws `picture` on the tile of `event`'s photo.
+    package func show(_ picture: CGImage, for event: EventId) {
+        pictures[event] = picture
+        photosRow?.show(picture, for: event)
     }
 
     /// Shows `content` with the row at `selection` selected.
@@ -84,6 +117,8 @@ package final class SearchSuggestionsView: NSView {
         rows.forEach { $0.removeFromSuperview() }
         rows = []
         selectable = []
+        photosRow = nil
+        showMoreLink = nil
         switch content {
         case .hidden:
             isHidden = true
@@ -96,8 +131,19 @@ package final class SearchSuggestionsView: NSView {
                 }
             }
             if !photos.isEmpty {
-                add(SuggestionHeaderView(title: L10n.searchRecentPhotos(), trailing: L10n.searchShowMore()))
-                add(SuggestionPhotosView(photos: photos))
+                let expanded: Bool = if case .recents(_, _, let grown) = content { grown } else { false }
+                let header = SuggestionHeaderView(title: L10n.searchRecentPhotos(), trailing: expanded || photosAvailable <= photos.count ? nil : L10n.searchShowMore())
+                header.linkPressed = { [weak self] in
+                    self?.showMore()
+                }
+                showMoreLink = header.trailingLink
+                add(header)
+                let row = SuggestionPhotosView(photos: photos, pictures: pictures)
+                row.pressed = { [weak self] photo in
+                    self?.photoClicked(photo)
+                }
+                photosRow = row
+                add(row)
             }
         case .typing(let suggestions):
             var conversationsHeaded = false
@@ -127,10 +173,13 @@ package final class SearchSuggestionsView: NSView {
     override package func layout() {
         super.layout()
         surface.frame = bounds
+        scroller.frame = surface.bounds
         layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).cgPath
+        let width = scroller.contentSize.width
+        rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(rowsHeight, scroller.contentSize.height))
         var y: CGFloat = 6
         for row in rows {
-            row.frame = CGRect(x: 0, y: y, width: bounds.width, height: row.frame.height)
+            row.frame = CGRect(x: 0, y: y, width: width, height: row.frame.height)
             y += row.frame.height
         }
     }
@@ -153,7 +202,7 @@ package final class SearchSuggestionsView: NSView {
     /// Adds a row.
     private func add(_ row: NSView) {
         rows.append(row)
-        surface.addSubview(row)
+        rowsView.addSubview(row)
     }
 
     /// Adds a selectable row.
@@ -171,18 +220,28 @@ package final class SearchSuggestionsView: NSView {
 final class SuggestionHeaderView: NSView {
     /// The title.
     private let title = searchLabel(FabricFont.font(size: 12, weight: .semibold, design: .standard))
-    /// The trailing link.
-    private let link = searchLabel(FabricFont.font(size: 12, weight: .semibold, design: .standard))
+    /// The trailing link (Show More), a borderless button in 12 pt Semibold `link`.
+    private let link = NSButton(title: "", target: nil, action: nil)
+    /// Called when the link is clicked.
+    var linkPressed: () -> Void = {}
+
+    /// The trailing link, while the header offers one.
+    var trailingLink: NSButton? {
+        link.isHidden ? nil : link
+    }
 
     /// A header titled `title` with `trailing` as its link.
     init(title text: String, trailing: String?) {
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: SearchSuggestionsView.headerHeight))
         title.stringValue = text
         title.textColor = FabricColor.color(.metaText)
-        link.stringValue = trailing ?? ""
-        link.textColor = FabricColor.color(.link)
+        link.isBordered = false
+        link.attributedTitle = NSAttributedString(
+            string: trailing ?? "", attributes: [.font: FabricFont.font(size: 12, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)])
         link.alignment = .right
         link.isHidden = trailing == nil
+        link.target = self
+        link.action = #selector(pressLink(_:))
         addSubview(title)
         addSubview(link)
         setAccessibilityElement(true)
@@ -204,7 +263,13 @@ final class SuggestionHeaderView: NSView {
     override func layout() {
         super.layout()
         title.frame = CGRect(x: 12, y: 5, width: max(bounds.width / 2, 0), height: 16)
-        link.frame = CGRect(x: bounds.width / 2, y: 5, width: max(bounds.width / 2 - 12, 0), height: 16)
+        let size = link.fittingSize
+        link.frame = CGRect(x: max(bounds.width - 12 - size.width, bounds.width / 2), y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+    }
+
+    /// The link's action.
+    @objc private func pressLink(_ sender: NSButton) {
+        linkPressed()
     }
 }
 
@@ -348,20 +413,33 @@ final class SuggestionRowView: NSView {
     }
 }
 
-/// The Recent Photos row: up to six 72 pt square thumbnails (radius 8, 6 pt apart), each with the sender's 20 pt avatar
-/// at its top trailing corner.
-final class SuggestionPhotosView: NSView {
-    /// The thumbnails and their avatars.
+/// The Recent Photos row: up to six 72 pt square thumbnails (radius 8, 6 pt apart) a row, each with the sender's 20 pt
+/// avatar at its top trailing corner; one row, or four once Show More grew the section. A click opens the photo in
+/// Quick Look.
+package final class SuggestionPhotosView: NSView {
+    /// The photos shown.
+    package let photos: [SearchPhoto]
+    /// The thumbnails and their avatars, in the photos' order.
     private var tiles: [(NSView, AvatarView)] = []
+    /// Called when a photo is clicked.
+    var pressed: (SearchPhoto) -> Void = { _ in }
 
-    /// A row of `photos`.
-    init(photos: [SearchPhoto]) {
-        let rows = (photos.count + 5) / 6
+    /// A row of `photos`, drawing the decoded `pictures` it has.
+    init(photos: [SearchPhoto], pictures: [EventId: CGImage]) {
+        self.photos = photos
+        let rows = (photos.count + SearchSuggestionRules.photoRow - 1) / SearchSuggestionRules.photoRow
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: CGFloat(rows) * (SearchSuggestionsView.photo + 6) + 4))
         for photo in photos {
             let tile = NSView()
             tile.wantsLayer = true
             tile.layer?.cornerRadius = 8
+            tile.layer?.cornerCurve = .continuous
+            tile.layer?.masksToBounds = true
+            tile.layer?.contentsGravity = .resizeAspectFill
+            tile.layer?.contents = pictures[photo.event]
+            tile.setAccessibilityElement(true)
+            tile.setAccessibilityRole(.image)
+            tile.setAccessibilityLabel(L10n.searchPhotoFrom(sender: UserText(photo.sender.name)))
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = photo.sender.user {
                 avatar.show(.personMonogram(userID: user.rawValue, name: photo.sender.name))
@@ -378,22 +456,52 @@ final class SuggestionPhotosView: NSView {
     }
 
     /// Top-left coordinates.
-    override var isFlipped: Bool {
+    override package var isFlipped: Bool {
         true
     }
 
+    /// Whether the tile of `event` draws a decoded thumbnail (tests).
+    package func drawsPicture(for event: EventId) -> Bool {
+        guard let index = photos.firstIndex(where: { $0.event == event }) else {
+            return false
+        }
+        return tiles[index].0.layer?.contents != nil
+    }
+
+    /// Draws `picture` on the tile of `event`.
+    func show(_ picture: CGImage, for event: EventId) {
+        guard let index = photos.firstIndex(where: { $0.event == event }) else {
+            return
+        }
+        tiles[index].0.layer?.contents = picture
+    }
+
+    /// Clicks `photo`, as a click on its tile does (tests).
+    package func press(_ photo: SearchPhoto) {
+        pressed(photo)
+    }
+
     /// Places the thumbnails six to a row.
-    override func layout() {
+    override package func layout() {
         super.layout()
         let side = SearchSuggestionsView.photo
         for (index, (tile, avatar)) in tiles.enumerated() {
-            let x = 12 + CGFloat(index % 6) * (side + 6)
-            let y = 2 + CGFloat(index / 6) * (side + 6)
+            let x = 12 + CGFloat(index % SearchSuggestionRules.photoRow) * (side + 6)
+            let y = 2 + CGFloat(index / SearchSuggestionRules.photoRow) * (side + 6)
             tile.frame = CGRect(x: x, y: y, width: side, height: side)
             avatar.frame = CGRect(x: tile.frame.maxX - 24, y: y + 4, width: 20, height: 20)
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 tile.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
             }
         }
+    }
+
+    /// A click on a tile opens its photo.
+    override package func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let index = tiles.firstIndex(where: { $0.0.frame.contains(point) }) else {
+            return
+        }
+        pressed(photos[index])
     }
 }

@@ -4,6 +4,7 @@ import FabricPresentation
 @testable import FabricSearch
 import FabricUI
 import Foundation
+import Synchronization
 import Testing
 
 /// The search surfaces' AppKit parts (DESIGN.md 3.6, C63, C64): the toolbar field's scope, placeholder and typed rows,
@@ -333,5 +334,63 @@ actor GatedDescriber: SearchResultsDescribing {
     /// Answers `text` with `conversations`.
     func answer(_ text: String, with conversations: [SearchConversation]) {
         waiting.removeValue(forKey: text)?.resume(returning: conversations)
+    }
+}
+
+/// The main-actor half of the per-keystroke conversation query's budget (3.6.2, BB 6.2): the field asks on each
+/// keystroke from the main actor, and the describer's reads are `@concurrent`, so none of a read runs there.
+@MainActor
+struct SearchSuggestionIsolationTests {
+    /// Three keystrokes ask three times, and every ask ran off the main thread.
+    @Test func suggestionQueryDoesNoMainActorWork() async {
+        // Arrange
+        let (controller, window) = SearchSurfaceTests.field()
+        let describer = ThreadRecordingDescriber()
+        controller.describer = describer
+
+        // Act
+        for text in ["g", "gl", "gla"] {
+            SearchSurfaceTests.type(text, into: controller)
+        }
+        await controller.settled()
+        let asks = describer.asks
+        window.close()
+
+        // Assert
+        #expect(asks.count == 3)
+        #expect(asks.allSatisfy { !$0 })
+    }
+}
+
+/// A describer recording, for each conversation query, whether it ran on the main thread.
+final class ThreadRecordingDescriber: SearchResultsDescribing {
+    /// For each ask, in order, whether it ran on the main thread.
+    private let recorded = Mutex<[Bool]>([])
+
+    /// The asks so far.
+    var asks: [Bool] {
+        recorded.withLock { $0 }
+    }
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// Records the thread, matches nothing.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        let main = Self.onMainThread()
+        recorded.withLock { $0.append(main) }
+        return []
+    }
+
+    /// No recents.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        []
+    }
+
+    /// Whether the calling thread is the main thread (read in a synchronous function, where Foundation allows it).
+    nonisolated static func onMainThread() -> Bool {
+        Thread.isMainThread
     }
 }

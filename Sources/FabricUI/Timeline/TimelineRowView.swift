@@ -36,6 +36,10 @@ package final class TimelineRowView: NSTableRowView {
     package var tableKeyboardFocus = RowFocus.unfocused {
         didSet { needsDisplay = true }
     }
+    /// The jump flash of a search result opened at this row (3.6.5), if it is that row.
+    package private(set) var jumpFlash: JumpFlashPhase?
+    /// The flash's 3 pt bar on the row's leading edge.
+    private let jumpBar = CALayer()
 
     /// An empty row; `configure` fills it.
     package override init(frame frameRect: NSRect) {
@@ -60,6 +64,24 @@ package final class TimelineRowView: NSTableRowView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        jumpBar.isHidden = true
+        layer?.addSublayer(jumpBar)
+    }
+
+    /// Shows the jump flash in `phase` (nil: none), the matched words on `searchMatchFill`: a phase change after the
+    /// first fades over `quick`, at once under Reduce Motion.
+    package func showJump(_ phase: JumpFlashPhase?, marks: [String], options: DisplayOptions) {
+        messageText.matches = phase == nil ? [] : marks
+        guard phase != jumpFlash else {
+            return
+        }
+        let fades = jumpFlash != nil && phase != nil && options.motion != .reduced
+        jumpFlash = phase
+        CATransaction.begin()
+        CATransaction.setDisableActions(!fades)
+        CATransaction.setAnimationDuration(MotionToken.quick.seconds)
+        updateLayer()
+        CATransaction.commit()
     }
 
     /// Views are built in code only.
@@ -164,7 +186,20 @@ package final class TimelineRowView: NSTableRowView {
     /// Shows the keyboard focus ring and the selection as a layer background.
     package override func updateLayer() {
         let focused = isSelected && tableKeyboardFocus == .focused
-        layer?.backgroundColor = focused ? LegacyStyle.focusedRowFill.cgColor : NSColor.clear.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let tint = FabricColor.color(.jumpFlashTint)
+            let fill: NSColor =
+                switch jumpFlash {
+                case _ where focused: LegacyStyle.focusedRowFill
+                case .flashing: tint
+                case .resting: tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare)
+                case .waiting, nil: .clear
+                }
+            layer?.backgroundColor = fill.cgColor
+            jumpBar.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
+        }
+        jumpBar.isHidden = jumpFlash != .flashing
+        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
         layer?.borderWidth = focused ? 2 : 0
         layer?.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
     }
@@ -187,6 +222,9 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
         hoverBar.isHidden = true
+        jumpFlash = nil
+        messageText.matches = []
+        jumpBar.isHidden = true
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue

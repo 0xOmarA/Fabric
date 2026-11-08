@@ -1583,6 +1583,10 @@
 /* Link of the Recent Photos section that grows it. */
 "searchShowMore" = "Show More";
 
+/* VoiceOver label of a Recent Photos thumbnail in the search suggestions. */
+/* @args sender:user */
+"searchPhotoFrom" = "Photo from %1$@";
+
 /* Section header of the search suggestions: matching conversations. */
 "searchConversationsHeader" = "Conversations";
 

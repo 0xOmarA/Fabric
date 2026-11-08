@@ -15,18 +15,18 @@ nonisolated package enum SearchSuggestion: Sendable, Hashable {
 }
 
 /// A recent photo of the focused, empty panel: a thumbnail with its sender's avatar at the top trailing corner.
-nonisolated package struct SearchPhoto: Sendable, Hashable {
+nonisolated package struct SearchPhoto: Sendable, Equatable {
     /// The event that carries it.
     package let event: EventId
     /// Its room.
     package let room: RoomId
     /// The sender.
     package let sender: SearchSender
-    /// The thumbnail's media, if the event names one.
-    package let media: MxcUri?
+    /// The image message as the timeline reads it: its thumbnail and original, which Quick Look opens.
+    package let media: MediaItem?
 
     /// A photo of these facts.
-    package init(event: EventId, room: RoomId, sender: SearchSender, media: MxcUri?) {
+    package init(event: EventId, room: RoomId, sender: SearchSender, media: MediaItem?) {
         self.event = event
         self.room = room
         self.sender = sender

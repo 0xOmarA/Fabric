@@ -28,16 +28,18 @@ nonisolated package struct SearchListing: Sendable, Equatable {
 }
 
 /// Reads what the search surfaces draw beyond the hits themselves (DESIGN.md 3.6.2, 3.6.3): each hit's context, sender
-/// and time, which hits are files, and the conversations matching a query, off the main actor.
+/// and time, which hits are files, and the conversations matching a query, off the main actor. Every read is
+/// `@concurrent`: a surface on the main actor asking on each keystroke runs none of the read's work there (BB 6.2;
+/// without it a `nonisolated` async read would run on its caller's actor until its reader hop).
 nonisolated package protocol SearchResultsDescribing: Sendable {
     /// The cards and files of `hits` for `query` searched in `scope`, their times relative to `now`.
-    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
+    @concurrent func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
         -> SearchListing
     /// The conversations whose name, address, topic or direct members match `text`, best first (SEARCH-06); every
     /// membership is returned, and the surfaces list only joined and invited ones.
-    func conversations(matching text: String) async -> [SearchConversation]
+    @concurrent func conversations(matching text: String) async -> [SearchConversation]
     /// The conversations of `rooms`, in that order, as the recents of the suggestions panel list them.
-    func conversations(of rooms: [RoomId]) async -> [SearchConversation]
+    @concurrent func conversations(of rooms: [RoomId]) async -> [SearchConversation]
 }
 
 /// Reads search descriptions from the account's store: the hit's event through the timeline's own reader and
@@ -80,7 +82,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
     }
 
     /// The cards and files of `hits`, read in one snapshot; an unreadable store lists nothing.
-    package func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
+    @concurrent package func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
         -> SearchListing
     {
         let own = own
@@ -142,7 +144,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
     }
 
     /// The directory's matches for `text`, each with its facts; an unreadable store or directory matches nothing.
-    package func conversations(matching text: String) async -> [SearchConversation] {
+    @concurrent package func conversations(matching text: String) async -> [SearchConversation] {
         let rooms: [RoomId]
         do {
             rooms = try await directory.rooms(matching: UserText(text), limit: Self.directoryLimit)
@@ -153,7 +155,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
     }
 
     /// The facts of `rooms`, in order.
-    package func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+    @concurrent package func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
         guard !rooms.isEmpty else {
             return []
         }

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+internal import FabricMedia
 internal import FabricStrings
 
 /// The toolbar's search field ([C63], DESIGN.md 3.6.1, 3.6.2): its placeholder naming the account, its scope (Find in
@@ -52,6 +53,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onMessage: (UserId) -> Void = { _ in }
     /// Escape: the field is cleared; the results close.
     package var onEscape: () -> Void = {}
+    /// Where Recent Photos come from: the gallery query over the recent conversations.
+    package var recentPhotos: SearchRecentPhotos?
+    /// Where the photos' thumbnails come from.
+    package var files: (any MediaFiles)?
+    /// The automatic download limit a thumbnail is fetched under.
+    package var downloadLimit = AutomaticDownloadLimit.standardBytes
+    /// A photo was clicked: Quick Look opens it.
+    package var onOpenPhoto: (SearchPhoto) -> Void = { _ in }
     /// Focus entered the field from this responder (nil when unknown), which Escape gives focus back to.
     package var focusEntered: (NSResponder?) -> Void = { _ in }
     /// The texts the typed rows were asked for, in order (tests read that each keystroke asked).
@@ -78,6 +87,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private var matches: (text: String, value: [SearchConversation]) = ("", [])
     /// The recents' conversations, once read.
     private var recentConversations: [SearchConversation] = []
+    /// The recent photos, once read, newest first (up to the grown section's 24).
+    package private(set) var recentPhotoList: [SearchPhoto] = []
+    /// Whether Show More grew Recent Photos to four rows.
+    package private(set) var photosExpanded = false
+    /// The decoded thumbnails, by event.
+    private var pictures: [EventId: CGImage] = [:]
+    /// The thumbnails asked for.
+    private var picturesAsked: Set<EventId> = []
     /// Whether the field held text at the last change.
     private var hadText = false
     /// The off-main reads.
@@ -101,6 +118,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.addSubview(scopeLabel)
         suggestions.clicked = { [weak self] index in
             self?.act(on: index)
+        }
+        suggestions.showMore = { [weak self] in
+            self?.showMorePhotos()
+        }
+        suggestions.photoClicked = { [weak self] photo in
+            self?.onOpenPhoto(photo)
         }
     }
 
@@ -147,6 +170,17 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
+        recentConversations = []
+        recentPhotoList = []
+        photosExpanded = false
+        pictures = [:]
+        picturesAsked = []
+    }
+
+    /// Show More: Recent Photos grows in place to four rows.
+    package func showMorePhotos() {
+        photosExpanded = true
+        refresh()
     }
 
     /// The results card's scope control chose `choice`.
@@ -186,7 +220,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         let matched = matches.text == text ? matches.value : []
         let content = SearchSuggestionRules.content(
-            text: text, scoped: scope != .everywhere, recents: recentConversations, photos: [], photosExpanded: false, matches: matched,
+            text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
+            matches: matched,
             canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false })
         show(content)
     }
@@ -367,16 +402,63 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         responder === field || ((responder as? NSTextView).map { $0.delegate === field } ?? false)
     }
 
-    /// Reads the recents' conversations.
+    /// Reads the recents' conversations and the recent photos of the conversations opened last.
     private func readRecents() {
-        guard let describer else {
+        let opened = recents()
+        if let describer {
+            let rooms = Array(opened.prefix(SearchSuggestionRules.recentLimit))
+            tasks.spawn { [weak self] in
+                let found = await describer.conversations(of: rooms)
+                self?.recentsRead(found.filter { $0.membership != .other })
+            }
+        }
+        if let recentPhotos {
+            let rooms = Array(opened.prefix(Self.photoRooms))
+            tasks.spawn { [weak self] in
+                let photos = await recentPhotos.photos(in: rooms, limit: SearchSuggestionRules.photoLimit)
+                self?.photosRead(photos)
+            }
+        }
+    }
+
+    /// The recently opened conversations Recent Photos are read from.
+    static let photoRooms = 12
+
+    /// Takes the recent photos and asks for their thumbnails.
+    private func photosRead(_ photos: [SearchPhoto]) {
+        recentPhotoList = photos
+        photos.forEach(askForPicture)
+        refresh()
+    }
+
+    /// Asks the media repository for `photo`'s thumbnail once; a decoded one shows on its tile.
+    private func askForPicture(_ photo: SearchPhoto) {
+        guard let files, let media = photo.media, !picturesAsked.contains(photo.event), let pixels = try? TargetPixels(144),
+            case .request(let request) = GalleryMediaRequests.thumbnail(of: GalleryEntry(media), pixels: pixels, automaticLimit: downloadLimit)
+        else {
             return
         }
-        let rooms = Array(recents().prefix(SearchSuggestionRules.recentLimit))
+        picturesAsked.insert(photo.event)
+        let event = photo.event
         tasks.spawn { [weak self] in
-            let found = await describer.conversations(of: rooms)
-            self?.recentsRead(found.filter { $0.membership != .other })
+            let subscription = await files.subscribe(request, for: MediaConsumer())
+            for await state in subscription.states {
+                if case .ready(.still(let decoded)) = state {
+                    self?.pictureDecoded(decoded.image, for: event)
+                    break
+                }
+                if case .failed = state {
+                    break
+                }
+            }
+            await files.release(subscription)
         }
+    }
+
+    /// Shows a decoded thumbnail on its tile.
+    private func pictureDecoded(_ picture: CGImage, for event: EventId) {
+        pictures[event] = picture
+        suggestions.show(picture, for: event)
     }
 
     /// Takes the recents.
@@ -389,6 +471,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private func show(_ content: SearchSuggestionsContent) {
         let first: Int = if case .recents = content { -1 } else { 0 }
         let selection = content == suggestions.content ? suggestions.selection : first
+        suggestions.pictures = pictures
+        suggestions.photosAvailable = recentPhotoList.count
         suggestions.show(content, selection: min(selection, content.selectableCount - 1))
         guard !suggestions.isHidden, let host else {
             return
