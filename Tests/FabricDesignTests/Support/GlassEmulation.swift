@@ -39,7 +39,7 @@ enum GlassEmulation {
         let containers = glassContainers(in: contentView)
         // Hiding a view resigns the first responder inside it (a focused message box sits on glass), so the backdrop
         // pass keeps the responder and gives it back once the glass shows again.
-        let window = unsafe contentView.window
+        let window = ViewTreeIsland.window(of: contentView)
         let responder = window?.firstResponder
         for glass in contentGlass {
             glass.isHidden = true

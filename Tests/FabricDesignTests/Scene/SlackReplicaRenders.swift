@@ -86,7 +86,8 @@ struct SlackReplicaRenders {
     }
 
     /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
-    /// the person's default avatar though they have sent nothing.
+    /// the person's default avatar though they have sent nothing. Slack drew The colleague's default avatar in its purple
+    /// pair (ava_0019); the user ID `colleague8` picks the same pair.
     @Test func ownerComposerDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -97,7 +98,6 @@ struct SlackReplicaRenders {
             let world = ReplicaWorld(scene: scene, ownName: "The admin")
             try await world.signIn()
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
-            // Slack drew The colleague's default avatar in its purple pair (ava_0019); this user ID picks the same pair.
             let colleague = try await world.person("colleague8", "The colleague")
             let direct = try await world.ownDirectRoom(with: colleague)
             try await world.at(CorpusTime.monday(hour: 11, minute: 2))
@@ -511,9 +511,7 @@ enum SideBySide {
         let gap = 16
         let width = capture.width + gap + fabricWidth
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = unsafe CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            let context = ViewTreeIsland.bitmapContext(width: width, height: height, space: space)
         else {
             throw RenderFailure.encoding
         }
