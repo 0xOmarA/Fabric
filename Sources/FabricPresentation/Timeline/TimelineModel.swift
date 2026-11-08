@@ -181,6 +181,16 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// The thread's root as the thread window's last read shows it (DESIGN.md C54: the card's first row, live with its
+    /// reactions, reply count, edits and removal): `.read(nil)` when the store does not hold it, `.notRead` before the
+    /// first read and after a first failure, and `.read(nil)` in the main timeline once read.
+    package var threadRoot: ThreadRootRead {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): .read(loaded.output.threadRoot)
+        case .loading, .failed: .notRead
+        }
+    }
+
     /// Whether an echo's event is already a row of the window (sent and placed, its row not yet reconciled).
     private static func isPlaced(_ echo: TimelineItem, among placed: Set<TimelineRowID>) -> Bool {
         guard case .outgoing(let item) = echo.content, case .sent(let event) = item.phase else {
@@ -937,6 +947,14 @@ package enum TimelineContent {
         case .loading, .failed: []
         }
     }
+}
+
+/// A thread window's root as the window's reads give it.
+package enum ThreadRootRead: Equatable {
+    /// No read has given a window yet.
+    case notRead
+    /// The last read's root, nil when the store does not hold it.
+    case read(TimelineItem?)
 }
 
 /// A window with the store version it reflects.

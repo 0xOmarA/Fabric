@@ -15,6 +15,14 @@ enum RecordedAction: Equatable, Sendable {
     case hangUp(RoomId)
     /// `setMute(_:_:in:)`.
     case setMute(LocalTrackKind, MuteState, RoomId)
+    /// `setHold(_:in:)`.
+    case setHold(Bool, RoomId)
+    /// `turnOnCamera(in:)`.
+    case turnOnCamera(RoomId)
+    /// `setSharing(_:in:)`.
+    case setSharing(Bool, RoomId)
+    /// `callBack(in:)`.
+    case callBack(RoomId)
 }
 
 /// Call actions that record every request in order and let a test wait for the next ones on a stream, so no
@@ -64,6 +72,26 @@ final class RecordingActions: CallActions {
     /// Records a mute change.
     func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
         sink.yield(.setMute(track, state, room))
+    }
+
+    /// Records a hold or resume.
+    func setHold(_ held: Bool, in room: RoomId) async {
+        sink.yield(.setHold(held, room))
+    }
+
+    /// Records Turn On Camera.
+    func turnOnCamera(in room: RoomId) async {
+        sink.yield(.turnOnCamera(room))
+    }
+
+    /// Records a share starting or stopping.
+    func setSharing(_ sharing: Bool, in room: RoomId) async {
+        sink.yield(.setSharing(sharing, room))
+    }
+
+    /// Records Call Back.
+    func callBack(in room: RoomId) async {
+        sink.yield(.callBack(room))
     }
 }
 
@@ -122,6 +150,30 @@ final class CompletingActions: CallActions {
         await inner.setMute(track, state, in: room)
         sink.yield(.setMute(track, state, room))
     }
+
+    /// Holds or resumes through `inner`, then records it.
+    func setHold(_ held: Bool, in room: RoomId) async {
+        await inner.setHold(held, in: room)
+        sink.yield(.setHold(held, room))
+    }
+
+    /// Turns the camera on through `inner`, then records it.
+    func turnOnCamera(in room: RoomId) async {
+        await inner.turnOnCamera(in: room)
+        sink.yield(.turnOnCamera(room))
+    }
+
+    /// Starts or stops a share through `inner`, then records it.
+    func setSharing(_ sharing: Bool, in room: RoomId) async {
+        await inner.setSharing(sharing, in: room)
+        sink.yield(.setSharing(sharing, room))
+    }
+
+    /// Calls back through `inner`, then records it.
+    func callBack(in room: RoomId) async {
+        await inner.callBack(in: room)
+        sink.yield(.callBack(room))
+    }
 }
 
 /// Call surfaces that draw nothing and record what the window told the engine about its visibility.
@@ -162,6 +214,8 @@ struct SamplingRequest: Equatable {
 final class RecordingMenus: MenuPresenting {
     /// The titles of every item of every menu shown, with the item's check state.
     private(set) var shown: [[MenuEntry]] = []
+    /// The menus shown, in order.
+    private(set) var menus: [NSMenu] = []
 
     /// A recorder with nothing recorded.
     init() {}
@@ -169,6 +223,15 @@ final class RecordingMenus: MenuPresenting {
     /// Records the menu.
     func show(_ menu: NSMenu, below anchor: NSView) {
         shown.append(menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) })
+        menus.append(menu)
+    }
+
+    /// Chooses the item titled `title` in the last menu shown, as a click on it does; false when it has none.
+    func choose(_ title: String) -> Bool {
+        guard let item = menus.last?.items.first(where: { $0.title == title }), let action = item.action else {
+            return false
+        }
+        return NSApplication.shared.sendAction(action, to: item.target, from: item)
     }
 }
 
@@ -256,11 +319,11 @@ extension CallFacts {
     /// A call of `media` in `room` at `stage`, with the given mute settings.
     static func test(
         _ stage: CallStage, media: FabricVoIP.CallMedia = .video, room: String = "room", microphone: MuteState = .unmuted,
-        camera: MuteState = .unmuted, session: UInt64? = 1
+        camera: MuteState = .unmuted, session: UInt64? = 1, streams: CallMediaFacts? = nil
     ) -> CallFacts {
         CallFacts(
             room: CallIDs.room(room), call: CallIDs.call("call-\(room)"), stage: stage, media: media,
             counterpart: .user(CallIDs.user("alice")), microphone: microphone, camera: camera,
-            session: session.map(MediaSessionID.init))
+            session: session.map(MediaSessionID.init), streams: streams ?? CallMediaFacts(cameraTrack: media == .video))
     }
 }
