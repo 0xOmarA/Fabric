@@ -26,18 +26,19 @@ extension AttentionFacts {
     /// How long a row must be at least half visible without interruption to be seen (PN 1.11.3).
     package static let seenDwell: Duration = .seconds(1)
 
-    /// Focus suppression (PN 1.7.9): the window is key and visible, the session active, the last input
-    /// less than 5 minutes before `now`, and the visible timeline is this account's room and thread at
-    /// its live edge. Evaluated against the caller's clock, never a published conclusion.
+    /// Focus suppression (PN 1.7.9, DESIGN.md 3.27.5): the window is key and visible, the session active, the last
+    /// input less than 5 minutes before `now`, and one of the timelines the window shows is this account's room and
+    /// thread at its live edge: the conversation card's history, the thread card's thread or the search preview's
+    /// conversation. Evaluated against the caller's clock, never a published conclusion.
     package func isFocused(account: AccountKey, room: RoomId, thread: ThreadSelection, at now: ContinuousClock.Instant) -> Bool {
         guard case .app(let app) = self, app.window == .keyAndVisible, app.session == .active,
-            case .last(let input) = app.lastInput, now - input < Self.focusInputRecency,
-            case .showing(let timeline) = app.timeline
+            case .last(let input) = app.lastInput, now - input < Self.focusInputRecency
         else {
             return false
         }
-        return timeline.account == account && timeline.room == room && timeline.thread == thread
-            && timeline.liveEdge == .visible
+        return app.shownTimelines.contains { timeline in
+            timeline.account == account && timeline.room == room && timeline.thread == thread && timeline.liveEdge == .visible
+        }
     }
 
     /// Whether a visible row has been seen by an attentive user (PN 1.11.3): the window is key and
@@ -65,7 +66,8 @@ extension AttentionFacts {
             case .last(let published): max(published, systemInput)
             }
         return .app(
-            AppAttention(window: app.window, session: app.session, lastInput: .last(refreshed), timeline: app.timeline))
+            AppAttention(
+                window: app.window, session: app.session, lastInput: .last(refreshed), timeline: app.timeline, alsoShown: app.alsoShown))
     }
 }
 
@@ -79,15 +81,29 @@ package struct AppAttention: Sendable, Equatable {
     /// The last user input anywhere in the login session, refreshed by the consumer from
     /// `InputIdleSource` (not only input in a Fabric window).
     package let lastInput: InputHistory
-    /// The visible timeline, if any.
+    /// The conversation card's history, if the window shows it (its Messages tab chosen).
     package let timeline: TimelineView
+    /// The other timelines the window shows beside it (DESIGN.md 3.27.5, 4.4's H1): the thread card's thread and the
+    /// search preview card's conversation. The focus rule reads them with `timeline`; the receipt gate reads `timeline`.
+    package let alsoShown: [VisibleTimeline]
 
     /// Facts as published.
-    package init(window: WindowAttention, session: SessionAttention, lastInput: InputHistory, timeline: TimelineView) {
+    package init(
+        window: WindowAttention, session: SessionAttention, lastInput: InputHistory, timeline: TimelineView, alsoShown: [VisibleTimeline] = []
+    ) {
         self.window = window
         self.session = session
         self.lastInput = lastInput
         self.timeline = timeline
+        self.alsoShown = alsoShown
+    }
+
+    /// Every timeline the window shows: the conversation card's history first, then the others.
+    package var shownTimelines: [VisibleTimeline] {
+        switch timeline {
+        case .none: alsoShown
+        case .showing(let shown): [shown] + alsoShown
+        }
     }
 }
 
