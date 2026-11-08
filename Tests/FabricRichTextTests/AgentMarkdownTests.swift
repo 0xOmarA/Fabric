@@ -59,4 +59,45 @@ struct AgentMarkdownTests {
         #expect(blank)
         #expect(!written)
     }
+
+    /// The candidates are the full IDs the text runs write at a word's start, ending where an identifier may end: before
+    /// a colon or a comma, with a port, and inside a longer server name as that longer ID; an ID in inline code, an `@`
+    /// inside a word and a name with no server are none.
+    @Test func candidatesAreTheFullIDsTheTextWrites() throws {
+        // Arrange
+        let text = UserText("@bob:example.org: hi, @carol:example.org, @dave:example.org:8448 @erin:example.org.uk `@code:example.org` mail@frank:example.org @room @nobody")
+
+        // Act
+        let candidates = AgentMarkdown.candidates(in: text)
+
+        // Assert
+        #expect(
+            candidates
+                == Set(try ["@bob:example.org", "@carol:example.org", "@dave:example.org:8448", "@erin:example.org.uk"].map { try UserId($0) }))
+    }
+
+    /// A member's ID is a pill wherever it stands among many other `@` words, and the longer of two member IDs that
+    /// share a start wins where it is written: the lookup at each `@` tries the members' lengths, longest first.
+    @Test func longestMemberIDWinsAmongManyAtWords() throws {
+        // Arrange
+        let short = try UserId("@bob:example.org")
+        let long = try UserId("@bob:example.org.uk")
+        let text = UserText(String(repeating: "@x ", count: 200) + "@bob:example.org.uk and @bob:example.org")
+
+        // Act
+        let document = AgentMarkdown.document(markdown: text, members: [short, long])
+
+        // Assert
+        guard case .paragraph(let inlines) = document.blocks.first else {
+            Issue.record("no paragraph")
+            return
+        }
+        let pills = inlines.compactMap { inline -> UserId? in
+            guard case .mention(.user(let user), _) = inline else {
+                return nil
+            }
+            return user
+        }
+        #expect(pills == [long, short])
+    }
 }
