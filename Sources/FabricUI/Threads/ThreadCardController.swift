@@ -80,6 +80,9 @@ package final class ThreadCardController: NSViewController {
         composerSurface.heightChanged = { [weak self] in
             self?.view.needsLayout = true
         }
+        timeline.displayedChanged = { [weak self] in
+            self?.view.needsLayout = true
+        }
         container.addSubview(composerSurface)
         header.onClose = { [weak self] in
             self?.onClose()
@@ -93,19 +96,39 @@ package final class ThreadCardController: NSViewController {
         view = container
     }
 
-    /// Frames the header at the top, the composer at the bottom and the timeline between them.
+    /// Frames the timeline at the top and the message box under it. As in Slack's thread pane, the box follows the last
+    /// reply while the thread is shorter than the card, and rests at the card's foot once the replies fill it.
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
         composerSurface.isHidden = composer == nil
-        var listBottom: CGFloat = 0
-        if composer != nil {
-            composerSurface.frame.size.width = bounds.width
-            let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
-            composerSurface.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
-            listBottom = height + ComposerLayout.listGap
+        guard composer != nil else {
+            timeline.view.frame = bounds
+            return
         }
-        timeline.view.frame = CGRect(x: 0, y: listBottom, width: bounds.width, height: max(bounds.height - listBottom, 0))
+        composerSurface.frame.size.width = bounds.width
+        let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
+        let room = max(bounds.height - height - ComposerLayout.listGap, 0)
+        let rows = Self.rowsHeight(of: timeline)
+        let list = rows > 0 ? min(rows, room) : room
+        let box = CGRect(x: 0, y: room - list, width: bounds.width, height: height)
+        if composerSurface.frame != box {
+            composerSurface.frame = box
+        }
+        let frame = CGRect(x: 0, y: box.maxY + ComposerLayout.listGap, width: bounds.width, height: list)
+        if timeline.view.frame != frame {
+            timeline.view.frame = frame
+        }
+    }
+
+    /// The height the timeline's rows take, their scroll view's top inset included; zero before any row shows.
+    private static func rowsHeight(of timeline: TimelineViewController) -> CGFloat {
+        let table = timeline.table
+        let count = table.numberOfRows
+        guard count > 0 else {
+            return 0
+        }
+        return table.rect(ofRow: count - 1).maxY + (table.enclosingScrollView?.contentInsets.top ?? 0)
     }
 
     /// Shows the thread of `content`: `model` (the thread's timeline) in the card's timeline, with `composer`, which
