@@ -34,8 +34,7 @@ package final class RingMirrorView: NSView {
         guard appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua else {
             return FabricColor.color(.glassSecondary)
         }
-        let white = FabricColor.color(.callControlOn)
-        return white.blended(withFraction: 0.2, of: FabricColor.color(.callStage)) ?? white
+        return FabricColor.color(.callControlOn).blended(withFraction: 0.2, of: FabricColor.color(.callStage)) ?? FabricColor.color(.callControlOn)
     }
 
     /// The glass container, the mirror's design region.
