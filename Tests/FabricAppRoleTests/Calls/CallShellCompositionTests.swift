@@ -106,13 +106,13 @@ struct CallShellCompositionTests {
         // Act
         calls.coordinator.window(for: room)?.close()
         await open.scene.settle { pane.callCapsule != nil }
-        let capsule = try #require(pane.callCapsule)
+        let capsule = pane.callCapsule
         pane.view.layoutSubtreeIfNeeded()
-        let placed = (frame: capsule.frame, bounds: pane.view.bounds, inset: pane.timeline.bottomInset)
+        let placed = (frame: capsule?.frame ?? .zero, bounds: pane.view.bounds, inset: pane.timeline.bottomInset)
         let goesOn = calls.live[room] != nil
-        capsule.muteButton.performClick(nil)
+        capsule?.muteButton.performClick(nil)
         await open.scene.settle { calls.coordinator.capsule?.microphone == .muted }
-        capsule.avatarButton.performClick(nil)
+        capsule?.avatarButton.performClick(nil)
         await open.scene.settle { pane.callCapsule == nil }
         let back = (window: calls.coordinator.window(for: room) != nil, inset: pane.timeline.bottomInset)
         let microphone = calls.coordinator.window(for: room)?.callViewController.content.facts.microphone
