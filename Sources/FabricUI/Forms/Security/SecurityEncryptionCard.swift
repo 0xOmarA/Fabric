@@ -147,6 +147,13 @@ package struct ThisMacSlot: View {
     /// Carries a control's request out.
     let perform: (SecuritySlotAction) -> Void
 
+    /// The slot for `row`.
+    package init(row: ThisMacRowContent, busy: Bool, perform: @escaping (SecuritySlotAction) -> Void) {
+        self.row = row
+        self.busy = busy
+        self.perform = perform
+    }
+
     /// The slot.
     package var body: some View {
         SecurityStatusLine(
@@ -167,6 +174,13 @@ package struct RecoverySlot: View {
     let busy: Bool
     /// Carries a control's request out.
     let perform: (SecuritySlotAction) -> Void
+
+    /// The slot for `line`.
+    package init(line: KeyStorageLine, busy: Bool, perform: @escaping (SecuritySlotAction) -> Void) {
+        self.line = line
+        self.busy = busy
+        self.perform = perform
+    }
 
     /// The slot.
     package var body: some View {
@@ -189,6 +203,13 @@ package struct KeyBackupSlot: View {
     let busy: Bool
     /// Carries a control's request out.
     let perform: (SecuritySlotAction) -> Void
+
+    /// The slot for `row`.
+    package init(row: KeyBackupRowContent, busy: Bool, perform: @escaping (SecuritySlotAction) -> Void) {
+        self.row = row
+        self.busy = busy
+        self.perform = perform
+    }
 
     /// The slot.
     package var body: some View {
@@ -215,6 +236,12 @@ package struct MessageKeysSlot: View {
     let busy: Bool
     /// Carries a control's request out.
     let perform: (SecuritySlotAction) -> Void
+
+    /// The slot.
+    package init(busy: Bool, perform: @escaping (SecuritySlotAction) -> Void) {
+        self.busy = busy
+        self.perform = perform
+    }
 
     /// The slot.
     package var body: some View {

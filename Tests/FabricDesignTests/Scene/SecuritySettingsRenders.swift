@@ -1,0 +1,306 @@
+import AppKit
+import FabricCore
+import FabricE2EE
+import FabricPresentation
+import FabricProtocol
+import FabricStore
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import SwiftUI
+import Testing
+
+/// Security in Settings and the own-device line ([S14]'s part b, DESIGN.md 3.14.8, 3.14.12, 3.14.13, 3.24.6): the
+/// encryption card's rows for each verdict and state, the devices list, and the own-device request line on the list
+/// pane, each in light and dark, drawn by the production views from their content values. The card and the devices
+/// list sit in a stand-in of the Settings content column (its 22 pt pane header and hairline, 32 pt insets, the 496 pt
+/// measure) until W14.9's window hosts the slots; the line sits at the bottom of a list-pane strip, 8 pt above its edge.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SecuritySettingsRenders {
+    /// The encryption card for an unverified Mac without recovery, a verified Mac with recovery and backup, an untrusted
+    /// backup, a backup in progress, and a guest; light and dark, with the unverified card also in Increase Contrast.
+    /// Every render draws the card's rows, and the unverified card reads its line and its fix.
+    @Test func encryptionCardRendersEachState() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "security-settings")
+        let states: [(String, SecurityEncryptionContent, SecuritySlot?)] = [
+            ("encryption-unverified", Self.content(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp), nil),
+            ("encryption-verified", Self.content(.verified, .consistent, .enabled, .upToDate), nil),
+            ("encryption-backup-untrusted", Self.content(.verified, .backupUntrusted, .enabled, .notBackingUp), nil),
+            ("encryption-backing-up", Self.content(.verified, .consistent, .unset, .backingUp(remaining: 120)), nil),
+            ("encryption-turning-on-backup", Self.content(.verified, .consistent, .unset, .notBackingUp), .keyBackup),
+            ("encryption-guest", SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: nil), nil),
+        ]
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for (state, content, running) in states {
+            for appearance in RenderSet.a.appearances {
+                let view = SettingsColumn(title: "Privacy & Security") {
+                    PrefsSection(SecurityRowCopy.sectionTitle) { SecurityEncryptionCard(content: content, running: running) { _ in } }
+                }
+                outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder))
+            }
+        }
+        for appearance in RenderSet.c.appearances {
+            let content = states[0].1
+            let view = SettingsColumn(title: "Privacy & Security") {
+                PrefsSection(SecurityRowCopy.sectionTitle) { SecurityEncryptionCard(content: content, running: nil) { _ in } }
+            }
+            .environment(\.fabricContrast, .increased)
+            outputs.append(
+                try SecurityRender.render(view, surface: "s14-settings", state: "encryption-unverified", appearance: appearance, contrast: .high, into: folder))
+        }
+        _ = try DesignAudits.write(outputs, surface: "s14-settings", context: .other, into: folder)
+        let words = try await RenderedWords.lines(in: outputs[0].png)
+
+        // Assert
+        #expect(outputs.count == states.count * 2 + 2)
+        for output in outputs {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+        }
+        #expect(RenderedWords.contains(SecurityRowCopy.thisMacUnverified, in: words), "\(words)")
+        #expect(RenderedWords.contains(SecurityRowCopy.recoveryMissing, in: words), "\(words)")
+        #expect(RenderedWords.contains("Set Up Recovery", in: words), "\(words)")
+    }
+
+    /// Every key storage verdict's line, fix and link (3.14.12), one Recovery row each in one card, light and dark.
+    @Test func everyKeyStorageVerdictRendersItsLine() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "security-settings")
+        let lines = try Self.verdicts.map(KeyStorageLine.init)
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            let view = SettingsColumn(title: "Privacy & Security") {
+                PrefsSection("Recovery", description: "Each verdict of the key storage line.") { VerdictGallery(lines: lines) }
+            }
+            outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: "key-storage-verdicts", appearance: appearance, into: folder))
+        }
+        let words = try await RenderedWords.lines(in: outputs[0].png)
+
+        // Assert
+        #expect(outputs.count == 2)
+        for line in Set(lines.map(\.sentence)) {
+            #expect(RenderedWords.contains(line, in: words), "\(line) not read in \(words)")
+        }
+    }
+
+    /// The devices list (3.14.13) with This Mac, a verified phone and an unverified laptop: the phone selected in a key
+    /// window and in a window that is not key, and the loading list; light and dark.
+    @Test func devicesListRendersSelectionAndLoading() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "security-settings")
+        let rows = try Self.deviceRows()
+        let states: [(String, DeviceListCardState, DeviceSelectionEmphasis)] = [
+            ("devices-key", .listed(rows), .key), ("devices-not-key", .listed(rows), .notKey), ("devices-loading", .loading, .key),
+        ]
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for (state, list, emphasis) in states {
+            for appearance in RenderSet.a.appearances {
+                let view = SettingsColumn(title: "Ava Chen") {
+                    PrefsSection("Devices") {
+                        DeviceListCard(
+                            state: list, selection: .constant(rows[1].id), offersSignOut: true, offersSignInCode: true, emphasis: emphasis
+                        ) { _ in }
+                    }
+                }
+                outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder))
+            }
+        }
+        _ = try DesignAudits.write(outputs, surface: "s14-devices", context: .other, into: folder)
+        let words = try await RenderedWords.lines(in: outputs[0].png)
+
+        // Assert
+        #expect(outputs.count == 6)
+        #expect(RenderedWords.contains("This Mac", in: words), "\(words)")
+        #expect(RenderedWords.contains("Last seen 2 days ago", in: words), "\(words)")
+    }
+
+    /// `ownDeviceRequestLineKeepsItsVerb` (3.14.8): at the 200 pt minimum list width with a 40-character device name the
+    /// line still ends with "wants to verify." and its button reads whole, light and dark; the unnamed and unsupported
+    /// forms render at 260 pt.
+    @Test func ownDeviceRequestLineKeepsItsVerb() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "security-line")
+        let long = OwnDeviceRequestLine(deviceName: "Ava Chen's iPhone 15 Pro Max for Travels", methods: .supported)
+        let states: [(String, OwnDeviceRequestLine, CGFloat)] = [
+            ("own-device-long-name", long, 200),
+            ("own-device-named", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .supported), 260),
+            ("own-device-unnamed", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 260),
+            ("own-device-unsupported", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 420),
+        ]
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for (state, line, width) in states {
+            for appearance in RenderSet.a.appearances {
+                let view = ListPaneStrip(width: width) { OwnDeviceRequestLineView(line: line) { _ in } }
+                outputs.append(try SecurityRender.render(view, surface: "s14-line", state: state, appearance: appearance, into: folder))
+            }
+        }
+        var longWords: [[String]] = []
+        for output in outputs.prefix(2) {
+            longWords.append(try await RenderedWords.lines(in: output.png))
+        }
+
+        // Assert
+        #expect(long.name?.count == 40)
+        for words in longWords {
+            #expect(RenderedWords.contains("wants to verify.", in: words), "\(words)")
+            #expect(RenderedWords.contains("Verify", in: words.filter { !$0.contains("wants") }), "\(words)")
+        }
+    }
+
+    /// Verification choices of an unverified Mac.
+    static let options = VerificationOptions(verifiers: [], recovery: .configured)
+
+    /// Every key storage verdict.
+    static var verdicts: [CryptoConfigurationVerdict] {
+        get throws {
+            let key = try SecretStorageKeyId("k1")
+            return [
+                .consistent, .noSecretStorage, .crossSigningMissingFromSecretStorage, .secretEncryptedWithNonDefaultKey(.crossSigningMaster, key),
+                .secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]), .backupKeyMismatchesBackupVersion, .backupUntrusted,
+                .publicKeysNotPublished(try IntentID(bytes: Array(repeating: 1, count: 16))), .privateKeysMismatchPublished([]), .backupDisabledByPreference,
+            ]
+        }
+    }
+
+    /// The card's content for a member account.
+    static func content(_ identity: OwnIdentityState, _ verdict: CryptoConfigurationVerdict, _ choice: KeyBackupChoice, _ activity: KeyBackupActivity)
+        -> SecurityEncryptionContent
+    {
+        SecurityEncryptionContent(
+            thisMac: ThisMacRowContent(identity), recovery: KeyStorageLine(verdict), keyBackup: KeyBackupRowContent(choice: choice, activity: activity))
+    }
+
+    /// This Mac, a verified phone seen two days ago and an unverified laptop seen five hours ago, at a fixed now.
+    static func deviceRows() throws -> [DeviceRowContent] {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let locale = Locale(identifier: "en_US")
+        let mac = DeviceSession(id: try DeviceId("FABRICMAC"), name: UserText("Fabric on MacBook Pro"), lastSeen: now, isCurrent: true)
+        let phone = DeviceSession(id: try DeviceId("PIXELEIGHT"), name: UserText("Element on Pixel 8"), lastSeen: now - 2 * 86_400, isCurrent: false)
+        let laptop = DeviceSession(id: try DeviceId("OLDLAPTOP"), name: UserText("Work laptop"), lastSeen: now - 5 * 3_600, isCurrent: false)
+        return [
+            DeviceRowContent(mac, verified: true, now: now, locale: locale), DeviceRowContent(phone, verified: true, now: now, locale: locale),
+            DeviceRowContent(laptop, verified: false, now: now, locale: locale),
+        ]
+    }
+}
+
+/// Renders a SwiftUI view in a window of its fitting size whose titlebar view (traffic lights and its band) is taken
+/// out, so nothing but the view draws: the column stands in for the right side of the Settings window, where the
+/// traffic lights never sit.
+@MainActor
+enum SecurityRender {
+    /// Renders `view` at its fitting size as `surface`/`state` in `appearance`.
+    static func render(
+        _ view: some View, surface: String, state: String, appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard,
+        into folder: RenderRunFolder
+    ) throws -> RenderOutput {
+        let hosting = NSHostingView(rootView: view.ignoresSafeArea())
+        let fitting = hosting.fittingSize
+        let size = DesignSize(width: Int(fitting.width.rounded(.up)), height: Int(fitting.height.rounded(.up)))
+        let window = FixtureWindows.make(size: size)
+        window.titlebarSeparatorStyle = .none
+        hosting.frame = NSRect(x: 0, y: 0, width: size.width, height: size.height)
+        window.contentView = hosting
+        for view in FrameView.of(window)?.subviews ?? [] where NSStringFromClass(type(of: view)).contains("Titlebar") {
+            view.removeFromSuperview()
+        }
+        let key = try RenderKey(surface: surface, state: state, appearance: appearance, contrast: contrast, size: size)
+        return try WindowRenderer.render(window, RenderRequest(key: key, set: contrast == .high ? .c : .a), into: folder)
+    }
+}
+
+/// A stand-in of the Settings content column (3.24 pane layout): `cardBackground` edge to edge, the pane's name in
+/// `prefsPaneTitle` 32 pt from the leading edge in a 52 pt header closed by a hairline, then the body 20 pt under it
+/// with 32 pt insets, 560 pt wide (the 780 pt window less its 220 pt pane list).
+struct SettingsColumn<Content: View>: View {
+    /// The pane's name.
+    let title: String
+    /// The body.
+    let content: Content
+
+    /// A column titled `title`.
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    /// The column.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).padding(.leading, 32).frame(height: 52)
+            Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline)))).frame(height: 1)
+            content.padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 32)
+        }
+        .frame(width: 560, alignment: .leading)
+        .background(Color(nsColor: FabricColor.color(.fixed(.cardBackground))))
+    }
+}
+
+/// Every verdict's Recovery row, stacked in one card.
+struct VerdictGallery: View {
+    /// The lines.
+    let lines: [KeyStorageLine]
+
+    /// The card.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                VStack(alignment: .leading, spacing: 4) {
+                    PrefsText(SecurityRowCopy.recoveryTitle, role: .prefsLabel, colour: .fixed(.bodyText))
+                    RecoverySlotPreview(line: line)
+                }
+                .padding(.vertical, 14).padding(.horizontal, 16)
+                if index < lines.count - 1 {
+                    Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline)))).frame(height: 1)
+                }
+            }
+        }
+        .frame(width: 496)
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: FabricColor.color(.fixed(.hairline))), lineWidth: 1))
+    }
+}
+
+/// The production Recovery slot for one line.
+struct RecoverySlotPreview: View {
+    /// The line.
+    let line: KeyStorageLine
+
+    /// The slot.
+    var body: some View {
+        RecoverySlot(line: line, busy: false) { _ in }
+    }
+}
+
+/// A list-pane strip: `listWashOpaque`, the line 8 pt above its bottom edge ([C36]).
+struct ListPaneStrip<Content: View>: View {
+    /// The pane's width.
+    let width: CGFloat
+    /// The line.
+    let content: Content
+
+    /// A strip `width` wide.
+    init(width: CGFloat, @ViewBuilder content: () -> Content) {
+        self.width = width
+        self.content = content()
+    }
+
+    /// The strip.
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            content.padding(.bottom, 8)
+        }
+        .frame(width: width, height: 84)
+        .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque))))
+    }
+}

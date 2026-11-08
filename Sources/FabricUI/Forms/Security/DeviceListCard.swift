@@ -81,7 +81,7 @@ nonisolated package enum DeviceSelectionEmphasis: Sendable, Equatable {
 }
 
 /// What the list shows.
-nonisolated package enum DeviceListState: Sendable, Equatable {
+nonisolated package enum DeviceListCardState: Sendable, Equatable {
     /// The first read runs: two skeleton rows.
     case loading
     /// The rows, This Mac first.
@@ -115,7 +115,7 @@ nonisolated package enum DeviceListAction: Sendable, Equatable {
 /// ```
 package struct DeviceListCard: View {
     /// What the list shows.
-    let state: DeviceListState
+    let state: DeviceListCardState
     /// The selected device's ID.
     @Binding var selection: String?
     /// Whether another device's sign-out is offered under the card.
@@ -133,7 +133,7 @@ package struct DeviceListCard: View {
 
     /// A list card.
     package init(
-        state: DeviceListState, selection: Binding<String?>, offersSignOut: Bool, offersSignInCode: Bool, emphasis: DeviceSelectionEmphasis = .followWindow,
+        state: DeviceListCardState, selection: Binding<String?>, offersSignOut: Bool, offersSignInCode: Bool, emphasis: DeviceSelectionEmphasis = .followWindow,
         perform: @escaping (DeviceListAction) -> Void
     ) {
         self.state = state
@@ -177,7 +177,7 @@ package struct DeviceListCard: View {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     rowView(row)
                     if index < rows.count - 1 {
-                        separator
+                        separator.opacity(selection == row.id || selection == rows[index + 1].id ? 0 : 1)
                     }
                 }
             }
@@ -240,7 +240,9 @@ package struct DeviceListCard: View {
         }
         .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
-        .background(selected ? selectionFill : Color.clear)
+        .background(
+            RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous).fill(selected ? selectionFill : Color.clear)
+                .padding(.horizontal, Self.selectionInset).padding(.vertical, 2))
         .contentShape(Rectangle())
         .onTapGesture { selection = row.id }
         .accessibilityElement(children: .combine)
@@ -248,6 +250,10 @@ package struct DeviceListCard: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 
+    /// The selection's inset from the card's sides, as Slack's Preferences list selection sits inside its column.
+    package static let selectionInset: CGFloat = 4
+    /// The selection's corner radius.
+    package static let selectionRadius: CGFloat = 8
     /// The device glyph's size (3.14.13).
     package static let glyphSize: CGFloat = 17
     /// The seal's size (3.14.5).

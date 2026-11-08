@@ -43,6 +43,8 @@ package struct OwnDeviceRequestLineView: View {
     package static let buttonTrailing: CGFloat = 16
     /// The glyph's size.
     package static let glyphSize: CGFloat = 13
+    /// The least space between the sentence and the button.
+    package static let buttonGap: CGFloat = 6
     /// The text's size ([C36]'s `healthLine`).
     package static let textSize: CGFloat = 12.5
 
@@ -50,8 +52,8 @@ package struct OwnDeviceRequestLineView: View {
     package var body: some View {
         HStack(spacing: 0) {
             glyph.frame(width: Self.glyphColumn).padding(.leading, Self.glyphLeading)
-            sentence.padding(.leading, Self.textLeading - Self.glyphLeading - Self.glyphColumn)
-            Spacer(minLength: 6)
+            sentence.padding(.leading, Self.textLeading - Self.glyphLeading - Self.glyphColumn).layoutPriority(1)
+            Spacer(minLength: Self.buttonGap)
             Button(line.action.title) { perform(line.action) }.controlSize(.small).fixedSize()
                 .environment(\.colorScheme, buttonScheme)
                 .accessibilityHint(line.help)
@@ -70,20 +72,40 @@ package struct OwnDeviceRequestLineView: View {
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 
-    /// The sentence: the quoted name, which alone truncates, then the rest, which never does.
+    /// The sentence: the quoted name, which alone truncates (in the middle, inside its quotes), then the rest, which
+    /// never does. The whole name shows when it fits; otherwise the name truncates; when not even its quotes and an
+    /// ellipsis fit beside the rest, the name goes and the sentence reads from the verb, so the verb and the button stay
+    /// whole at the 200 pt minimum pane (the tooltip and VoiceOver keep the whole sentence).
     private var sentence: some View {
-        HStack(spacing: 0) {
-            if let name = line.name {
-                text("“")
-                text(name).truncationMode(.middle)
-                text("”")
-            } else {
-                text(line.quotedName).truncationMode(.middle)
-            }
-            text(line.rest).fixedSize().layoutPriority(1)
+        ViewThatFits(in: .horizontal) {
+            named(capped: false)
+            named(capped: true)
+            text(line.restWithoutName).fixedSize()
         }
         .accessibilityHidden(true)
     }
+
+    /// The quoted name and the rest; `capped` offers the name only a short ideal width, so the form fits when a middle
+    /// truncation of the name does.
+    private func named(capped: Bool) -> some View {
+        HStack(spacing: 0) {
+            if let name = line.name {
+                text("“").fixedSize()
+                if capped {
+                    text(name).truncationMode(.middle).frame(minWidth: 0, idealWidth: Self.cappedName, alignment: .leading)
+                } else {
+                    text(name).fixedSize()
+                }
+                text("”").fixedSize()
+            } else {
+                text(line.quotedName).fixedSize()
+            }
+            text(line.rest).fixedSize()
+        }
+    }
+
+    /// The ideal width a truncated name is offered.
+    private static let cappedName: CGFloat = 20
 
     /// `string` in the line's type and `listText`.
     private func text(_ string: String) -> some View {

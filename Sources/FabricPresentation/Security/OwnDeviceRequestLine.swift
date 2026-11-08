@@ -43,6 +43,12 @@ nonisolated package struct OwnDeviceRequestLine: Sendable, Equatable {
         }
     }
 
+    /// The rest as the line shows it when the pane is too narrow for even a truncated name: from the verb, capitalised.
+    package var restWithoutName: String {
+        let trimmed = rest.drop { $0 == " " }
+        return trimmed.prefix(1).uppercased() + trimmed.dropFirst()
+    }
+
     /// The sentence as the line shows it when nothing truncates.
     package var sentence: String {
         quotedName + rest
