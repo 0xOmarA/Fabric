@@ -168,6 +168,10 @@ package final class ConversationHeaderView: NSView {
     private var facepileSize = CGSize.zero
     /// The member count on the facepile capsule.
     private let memberCount = NSTextField(labelWithString: "")
+    /// The facepile capsule's transparent full-size button, which opens the members (3.7.2).
+    private let facepileButton = NSButton()
+    /// The header menu `more` opens: the window gives it, mirroring the Conversation menu ([D54]).
+    package var headerMenu: () -> NSMenu? = { nil }
     /// The actions capsule.
     private let actionsCapsule = NSGlassEffectView()
     /// The actions capsule's buttons: the bell, Find and More.
@@ -207,6 +211,11 @@ package final class ConversationHeaderView: NSView {
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         bell.toolTip = L10n.headerAlerts()
         bell.setAccessibilityLabel(L10n.headerAlerts())
+        bell.action = FabricMenuAction.toggleAlerts.selector
+        facepileButton.isBordered = false
+        facepileButton.isTransparent = true
+        facepileButton.title = ""
+        facepileButton.action = FabricMenuAction.toggleDetails.selector
         find.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14.5))
         find.toolTip = L10n.headerFind()
         find.setAccessibilityLabel(L10n.headerFind())
@@ -214,6 +223,8 @@ package final class ConversationHeaderView: NSView {
         more.image = FabricSymbol.image(SymbolUse(.ellipsis, 14.5))
         more.toolTip = L10n.headerMore()
         more.setAccessibilityLabel(L10n.headerMore())
+        more.target = self
+        more.action = #selector(moreClicked(_:))
         for view in [star, kindGlyph, kindAvatar, name, chevron, badge, topic] as [NSView] {
             addSubview(view)
         }
@@ -226,6 +237,7 @@ package final class ConversationHeaderView: NSView {
         }
         let facepileInner = NSView()
         facepileInner.addSubview(memberCount)
+        facepileInner.addSubview(facepileButton)
         facepileCapsule.contentView = facepileInner
         let actionsInner = NSView()
         for button in [bell, find, more] {
@@ -295,6 +307,7 @@ package final class ConversationHeaderView: NSView {
             let pile = FacepileView(members: Array(members.faces.prefix(FacepileView.maximum)))
             facepileSize = pile.frame.size
             facepileCapsule.contentView?.addSubview(pile)
+            facepileCapsule.contentView?.addSubview(facepileButton, positioned: .above, relativeTo: nil)
             facepile = pile
             memberCount.stringValue = members.count.formatted(.number.notation(members.count > 9_999 ? .compactName : .automatic))
             facepileCapsule.setAccessibilityLabel(L10n.headerMemberCount(count: members.count))
@@ -369,6 +382,8 @@ package final class ConversationHeaderView: NSView {
             let pileWidth = pile.width
             memberCount.frame = CGRect(
                 x: 5 + pileWidth + 6, y: (height - memberCount.frame.height) / 2, width: memberCount.frame.width, height: memberCount.frame.height)
+            facepileButton.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: height)
+            facepileButton.setAccessibilityLabel(facepileCapsule.accessibilityLabel())
             x = facepileCapsule.frame.maxX + gap
         }
         let cells = [bell, find, more].filter { $0.image != nil }
@@ -438,6 +453,11 @@ package final class ConversationHeaderView: NSView {
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
         }
         badge.needsDisplay = true
+    }
+
+    /// Opens the header menu under `more`.
+    @objc private func moreClicked(_ sender: NSButton) {
+        headerMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
     }
 
     /// A tab was clicked: it becomes the selected tab (its content is W14.6's and W14.8's).
