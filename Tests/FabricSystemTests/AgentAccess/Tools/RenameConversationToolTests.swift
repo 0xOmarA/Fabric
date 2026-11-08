@@ -46,6 +46,40 @@ struct RenameConversationToolTests {
             #expect(requests.isEmpty)
         }
     }
+
+    /// alice loses the power between the gate's check and the send: the server refuses the name with `M_FORBIDDEN` (the
+    /// test's refusal at alice's listener stands in for the power change), the operation ends `failed` with
+    /// `not_permitted`, and the refused name is off the room's lane: a message sent into the room next goes out at once,
+    /// instead of waiting behind a failed head nothing in the window could retry or cancel.
+    @Test func renameLosingPowerAfterTheCheckFailsAndFreesTheRoom() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = try kit.scratchRoom()
+            try await kit.refuseAtOwner(.put, path: "^/_matrix/client/v3/rooms/[^/]+/state/m\\.room\\.name/?$", status: 403, code: "M_FORBIDDEN")
+
+            // Act
+            let call = try await client.callTool(
+                "rename_conversation", arguments: ["conversation": .string(room.rawValue), "name": "Never applied", "wait_seconds": 0]
+            ).member("structured")
+            try await kit.settle()
+            let report = try await kit.report(of: call, through: client)
+            let intents = try await kit.ownerIntentKinds()
+            let mark = try await kit.requestMark()
+            let send = try await client.callTool("send_message", arguments: ["conversation": .string(room.rawValue), "markdown": "Still here", "wait_seconds": 0])
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "failed")
+            #expect(try report.member("failure").decode(String.self, at: "code") == "not_permitted")
+            #expect(!intents.contains("sync.setState"))
+            #expect(!ToolCallAnswer(send).isError)
+            #expect(requests.contains { $0.hasPrefix("PUT ") && $0.contains("/send/m.room.message/") })
+        }
+    }
 }
 
 /// What the generic tests need to call `rename_conversation` (agent access 17.4): a new name for a scratch room alice

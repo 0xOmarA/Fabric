@@ -12,7 +12,7 @@ import Testing
 struct RespondToInviteToolTests {
     /// bob invites alice to two rooms; `accept` of the first succeeds with `joined` and bob reads her joined there,
     /// `decline` of the second succeeds with `declined` and bob reads her gone; a second `accept` of the first is
-    /// `not_in_conversation`, since she has joined, and alice's hosts send nothing for it.
+    /// `no_pending_invite`, since she has joined, and alice's hosts send nothing for it.
     @Test func acceptJoinsAndDeclineLeavesAsBobSees() async throws {
         try await MCPScenario.with { kit in
             // Arrange
@@ -52,7 +52,7 @@ struct RespondToInviteToolTests {
             #expect(try left.member("outcome").decode(String.self, at: "membership") == "declined")
             #expect(bobSeesJoined == "join")
             #expect(bobSeesLeft == "leave")
-            #expect(ToolCallAnswer(again) == ToolCallAnswer(isError: true, leadingCode: "not_in_conversation"))
+            #expect(ToolCallAnswer(again) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
             #expect(requests.isEmpty)
         }
     }
@@ -89,6 +89,125 @@ struct RespondToInviteToolTests {
             #expect(try report.member("outcome").decode(Bool.self, at: "hidden_by_grant"))
             #expect((try? report.member("outcome").decode(String.self, at: "conversation")) == nil)
             #expect(bobSees == "join")
+        }
+    }
+
+    /// With no invitation pending the answer says so, whichever way the call answers: accepting the plain room alice
+    /// joined and declining a scratch room she left are both `no_pending_invite`, while a room ID her store does not hold
+    /// is `conversation_not_found`; alice's hosts send nothing.
+    @Test func respondingToAMissingInvitationSaysSo() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let left = try kit.scratchRoom()
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(left.rawValue)/leave", body: [:]), as: kit.world.alice.user)
+                    .requiring(status: 200..<300, path: "leave")
+            }
+            let unknown = "!\(kit.rig.tenant.name("nowhere")):\(kit.rig.tenant.serverName)"
+            let mark = try await kit.requestMark()
+
+            // Act
+            let joined = try await client.callTool(
+                "respond_to_invite", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "response": "accept", "wait_seconds": 0])
+            let wasLeft = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(left.rawValue), "response": "decline", "wait_seconds": 0])
+            let never = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(unknown), "response": "accept", "wait_seconds": 0])
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(ToolCallAnswer(joined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
+            #expect(ToolCallAnswer(wasLeft) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
+            #expect(ToolCallAnswer(never) == ToolCallAnswer(isError: true, leadingCode: "conversation_not_found"))
+            #expect(requests.isEmpty)
+        }
+    }
+
+    /// With "Ask before joining conversations" on, accepting bob's invitation waits for the user: the call answers
+    /// `waiting`, one `joining` step is posted naming the conversation and bob as the one who invited, and nothing
+    /// reaches the server; declining another of his invitations meanwhile asks nothing and is sent at once. Once the
+    /// user allows the acceptance, alice joins and the operation succeeds.
+    @Test func acceptWaitsForTheUserWhenAskIsOnAndDeclineDoesNot() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend, joining: .ask)
+            let alice = kit.world.alice.user.userID
+            var rooms: [RoomId] = []
+            try await kit.atServer {
+                for _ in 0..<2 {
+                    rooms.append(try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]]))
+                }
+            }
+            let accepted = rooms[0]
+            let declined = rooms[1]
+            let mark = try await kit.requestMark()
+
+            // Act
+            let accept = try await client.callTool(
+                "respond_to_invite", arguments: ["conversation": .string(accepted.rawValue), "response": "accept", "wait_seconds": 0]
+            ).member("structured")
+            try await kit.settle()
+            let beforeAllow = try await kit.stateChangingRequests(since: mark)
+            let rows = try await kit.stepRows()
+            let decline = try await kit.callReadingItsNews("respond_to_invite", ["conversation": .string(declined.rawValue), "response": "decline"], through: client)
+            let left = try await kit.report(of: decline, through: client)
+            let steps = try kit.postedSteps()
+            for step in steps {
+                try await kit.answerStepAndReadItsNews(step)
+            }
+            let joined = try await kit.report(of: accept, through: client)
+            let bobSeesJoined = try await kit.membership(of: alice, in: accepted, as: kit.world.bob)
+            let bobSeesLeft = try await kit.membership(of: alice, in: declined, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try accept.decode(String.self, at: "state") == "waiting")
+            #expect(beforeAllow.isEmpty)
+            #expect(rows == [["conversation": accepted.rawValue, "invitedBy": kit.world.bob.userID.rawValue]])
+            #expect(steps.count == 1)
+            #expect(try left.member("outcome").decode(String.self, at: "membership") == "declined")
+            #expect(try joined.decode(String.self, at: "state") == "succeeded")
+            #expect(try joined.member("outcome").decode(String.self, at: "membership") == "joined")
+            #expect(bobSeesJoined == "join")
+            #expect(bobSeesLeft == "leave")
+        }
+    }
+
+    /// The server answers alice's decline of bob's invitation `404 M_NOT_FOUND`, and the member event Fabric reads back
+    /// still states the invitation, so the refusal stands (the test's answers at alice's listener stand in for a server
+    /// that lost the room): the operation ends `failed` with `invitation_gone`, the invitation is dismissed locally (the
+    /// failure reads the dismissal), and the refused leave is off the room's lane (alice's store holds no membership
+    /// change any more).
+    @Test func declineThenDismissOn404() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            var invited: RoomId?
+            try await kit.atServer {
+                invited = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(kit.world.alice.user.userID.rawValue)]])
+            }
+            let room = try #require(invited)
+            try await kit.refuseAtOwner(.post, path: "^/_matrix/client/v3/rooms/[^/]+/leave$", status: 404, code: "M_NOT_FOUND")
+            _ = try await kit.owningHost.listener.addRule(
+                ProxyMatch(method: .get, path: "^/_matrix/client/v3/rooms/[^/]+/state/m\\.room\\.member/"),
+                .replace(ReplacementResponse(status: 200, body: .json(["membership": "invite"])), forward: .never), times: 1)
+
+            // Act
+            let call = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(room.rawValue), "response": "decline", "wait_seconds": 0])
+                .member("structured")
+            try await kit.settle()
+            let report = try await kit.report(of: call, through: client)
+            let intents = try await kit.ownerIntentKinds()
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "failed")
+            #expect(try report.member("failure").decode(String.self, at: "code") == "invitation_gone")
+            #expect(!intents.contains("sync.membership"))
         }
     }
 }

@@ -88,6 +88,73 @@ extension MCPScenario {
     }
 }
 
+extension MCPScenario {
+    /// How far the rig's clocks move while a call waits for its operation's end (`callWaitingForItsEnd`): past the
+    /// owner's commit-signal windows (`CommitSignalPoster`, 100 ms after a commit on the owner's own clock), which carry
+    /// the owner's commits to the agent when the app owns the account, and well inside the call's `wait_seconds`.
+    static let commitSignalWindows: Duration = .seconds(1)
+
+    /// The host that owns alice's account now: the app while it runs, else the serving agent.
+    var owningHost: ProcessRigHost {
+        rig.launched.last { $0.role == .app && !$0.system.hasExited } ?? agent
+    }
+
+    /// Calls `tool` with `arguments` through `client` with the call left to wait for its operation's end
+    /// (`wait_seconds`, 10 when `arguments` leave it out, as a client that never names it gets), and returns the call's
+    /// structured report. The call runs beside the test: once the owner's long poll parked before the call is answered
+    /// (the command made news at the server), the rig settles and its clocks move by `commitSignalWindows`, which is what
+    /// lets the agent read commits the app makes. With the app as owner the agent's commit wakeups come from the app's
+    /// `storeCommitted` signals, posted on the trailing edge of a 100 ms window of the app's clock; the rig's clocks
+    /// move only when a test moves them, so a call that waits while nothing moves them never returns.
+    func callWaitingForItsEnd(_ tool: String, _ arguments: JSONObject, through client: MCPClientPeer) async throws -> JSONView {
+        let owner = owningHost
+        try await rig.settle()
+        let poll = try await owner.parkedPoll()
+        async let answer = client.callTool(tool, arguments: arguments)
+        try await owner.waitForAnswer(to: poll)
+        try await rig.settle()
+        try await rig.advance(by: Self.commitSignalWindows)
+        return try await answer.member("structured")
+    }
+
+    /// The kinds of the live intents of alice's account store, as the owning host's `intents` probe lists them: a
+    /// failed intent stays live (and holds its serial lane) until it is retried, cancelled or taken off.
+    func ownerIntentKinds() async throws -> [String] {
+        let answer = try await owningHost.command("probe", ["probe": "intents", "account": .string(world.alice.key.rawValue)])
+        return try answer.member("intents").elements().map { try $0.decode(String.self, at: "kind") }
+    }
+
+    /// The labelled rows of each open step of alice's account, oldest first, as the step itself names them (`Person`,
+    /// `Conversation`, `Invited by`): each row's label and its value's identifier or text, read from the step's opened
+    /// body through the agent host's `accessSteps` probe.
+    func stepRows() async throws -> [[String: String]] {
+        let answer = try await agent.command("probe", ["probe": "accessSteps", "account": .string(world.alice.key.rawValue)])
+        return try answer.member("steps").elements().map { step in
+            var rows: [String: String] = [:]
+            for row in try step.member("body").member("rows").elements() {
+                let value = try row.member("value")
+                let text = try (try? value.decode(String.self, at: "user")) ?? (try? value.decode(String.self, at: "room")) ?? value.decode(String.self, at: "data")
+                rows[try row.decode(String.self, at: "label")] = text
+            }
+            return rows
+        }
+    }
+
+    /// `event` in `room` as `viewer` reads it at the server, whole: its type, content and the rest.
+    func serverEvent(_ event: String, in room: RoomId, as viewer: TestAccount) async throws -> JSONView {
+        try await rig.tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/event/\(event)"), as: viewer)
+            .requiring(status: 200..<300, path: "event").document().root
+    }
+
+    /// Answers each matching request at the owning host's listener with `status` and the Matrix error `code`, never
+    /// forwarding it: the server's refusal as a test needs it, for the next `times` matching requests.
+    func refuseAtOwner(_ method: HTTPMethod, path: String, status: Int, code: String, times: Int = 1) async throws {
+        let body: JSONValue = ["errcode": .string(code), "error": "refused by the test"]
+        _ = try await owningHost.listener.addRule(
+            ProxyMatch(method: method, path: path), .replace(ReplacementResponse(status: status, body: .json(body)), forward: .never), times: times)
+    }
+}
+
 /// Why a writing tool's run could not go on.
 enum WriteToolRunFailure: Error, Equatable {
     /// The call started no operation, so no news would come: the tool and the code its answer led with.

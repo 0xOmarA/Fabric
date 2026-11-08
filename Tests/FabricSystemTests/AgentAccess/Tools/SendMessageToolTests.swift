@@ -49,6 +49,62 @@ struct SendMessageToolTests {
         }
     }
 
+    /// A message into the encrypted direct chat bob started with alice reaches the server encrypted: bob reads one new
+    /// event of alice's there, the operation's event, an `m.room.encrypted` event under Megolm whose content holds no
+    /// plaintext, and the raw event carries none of the words sent.
+    @Test func messageToAnEncryptedConversationReachesTheServerEncrypted() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let room = try await kit.directChat(from: kit.world.bob, encrypted: true, accepted: true)
+            let client = try await kit.client(.readAndSend)
+            let words = "Quarterly figures attached"
+
+            // Act
+            let call = try await kit.callReadingItsNews("send_message", ["conversation": .string(room.rawValue), "markdown": .string(words)], through: client)
+            let report = try await kit.report(of: call, through: client)
+            let sent = try report.member("outcome").decode(String.self, at: "event_id")
+            let events = try await kit.roomEvents(sentBy: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            let event = try await kit.serverEvent(sent, in: room, as: kit.world.bob)
+            let raw = String(decoding: try event.value().encoded(), as: UTF8.self)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(events == [sent])
+            #expect(try event.decode(String.self, at: "type") == "m.room.encrypted")
+            #expect(try event.member("content").decode(String.self, at: "algorithm") == "m.megolm.v1.aes-sha2")
+            #expect((try? event.member("content").decode(String.self, at: "body")) == nil)
+            #expect(!raw.contains(words))
+        }
+    }
+
+    /// A message into the plain room whose call leaves `wait_seconds` out waits for its operation's end (10 seconds at
+    /// most) and returns `succeeded` with its event, and the agent posts its send notice ("Notify me when it sends" is on
+    /// by default), with each host as the owner. With the app as owner the agent learns of the app's commits from the
+    /// app's commit signals, which the rig carries once its clocks move (`callWaitingForItsEnd`).
+    @Test(arguments: MCPOwner.allCases)
+    func waitingSendSucceedsAndPostsItsNoticeUnderEitherOwner(owner: MCPOwner) async throws {
+        try await MCPScenario.with(owner: owner) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = kit.world.plainRoom
+
+            // Act
+            let report = try await kit.callWaitingForItsEnd("send_message", ["conversation": .string(room.rawValue), "markdown": "Waiting for the end"], through: client)
+            try await kit.settle()
+            let notices = try kit.sentNotices()
+            let messages = try await kit.rig.messages(in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(try messages.last?.event == report.member("outcome").decode(String.self, at: "event_id"))
+            #expect(notices.count == 1)
+        }
+    }
+
     /// A reply to an event of another conversation (the separated room's latest) is `event_not_found`, and alice's
     /// hosts send nothing.
     @Test func replyToAnEventOfAnotherConversationIsRefused() async throws {

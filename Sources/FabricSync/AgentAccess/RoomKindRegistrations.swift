@@ -11,7 +11,7 @@ package import FabricWork
 /// | Kind | Classes | Succeeds when | Own failure reasons |
 /// |------|---------|---------------|---------------------|
 /// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`, or `event_txn` names the placed event; cancelled with `sync.cancelOutgoing` | `not_permitted` (403) |
-/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget`; a join with a first message (version 2) succeeds once that message has its event, which its success names | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room), `first_message_not_sent` (joined, and the join's first message failed or was cancelled or dismissed in Fabric) |
+/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget`; a join with a first message (version 2) succeeds once that message has its event, which its success names | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room), `first_message_not_sent` (joined, and the join's first message failed or was cancelled or dismissed in Fabric), `invitation_gone` (an agent's refused answer to an invitation, which dismissed it) |
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
 /// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event; until then the send's own state (running, waiting, needing the user for its park) | `not_permitted` (403), `first_message_not_sent` (the chat exists and its first message failed or was cancelled or dismissed in Fabric) |
@@ -340,6 +340,9 @@ extension MembershipCommand: RegisteredCommandPayload {
         KindFailureReason(
             code: "first_message_not_sent", retry: .final,
             sentence: "The conversation was joined, but the message was not sent: it failed, or was cancelled in Fabric. Fabric shows any unsent message in the conversation."),
+        KindFailureReason(
+            code: "invitation_gone", retry: .final,
+            sentence: "The invitation no longer holds at the server, so Fabric removed it from the conversation list."),
     ]
     /// The room's waits.
     package static let waits = RoomKindDefaults.waits
@@ -392,11 +395,15 @@ extension MembershipCommand: RegisteredCommandPayload {
         }
     }
 
-    /// The server's 403 is `person_not_in_conversation` for a kick of someone the store does not show joined, invited
-    /// or knocking, and `not_permitted` otherwise.
+    /// A refused answer to an invitation that dismissed it (`AgentCommandFailures`: a decline the server did not find, an
+    /// acceptance it refused) is `invitation_gone`; otherwise the server's 403 is `person_not_in_conversation` for a kick
+    /// of someone the store does not show joined, invited or knocking, and `not_permitted` otherwise.
     package static func failure(of reason: TerminalReason, payload: MembershipCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureMeaning
     {
+        if case .rejected = reason, payload.answersInvitation, try InviteDismissals.isDismissed(payload.room, in: snapshot) {
+            return .registered(failureReasons[3])
+        }
         guard RoomKindDefaults.refused(reason) else {
             return .shared
         }
@@ -419,6 +426,14 @@ extension MembershipCommand: RegisteredCommandPayload {
 }
 
 extension MembershipCommand {
+    /// Whether the change answers an invitation: the user's own join or leave.
+    var answersInvitation: Bool {
+        switch action {
+        case .join, .leave: true
+        case .invite, .kick, .ban, .unban, .knock, .forget: false
+        }
+    }
+
     /// The membership the change leads to (agent access 6.3): `join`, `leave`, `knock` for the own values (`forget`
     /// keeps `leave`), and the target's `invite`, `leave` (kicked), `ban`, `leave` (unbanned).
     var leadsTo: ExpectedMembership {
