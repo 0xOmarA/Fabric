@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "47e7c9d5ed506cd4efa291f90dba059281929c08467cd736226433de01570760"
+    package static let baseDigest = "10857c3e4aa26d92a99db8da4ca97fd02f227dc2dbde13417882b587e5952c03"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -85,6 +85,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of the notification for a request from another user to verify.
     case verificationRequestUser
+
+    /// Body of the notification for a request to verify from another of the account's own devices that offers no method Fabric supports.
+    case verificationRequestOwnDeviceUnsupported
+
+    /// Body of the notification for a request to verify from another user whose device offers no method Fabric supports.
+    case verificationRequestUserUnsupported
 
     /// Body of the notification that tells the user a reply sent from a notification is waiting in the app.
     case responseNotSent
@@ -1422,6 +1428,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify"),
+            ])
+        case .verificationRequestOwnDeviceUnsupported:
+            L10nTemplate(segments: [
+                .literal("Another of your devices wants to verify, but it doesn't offer a method Fabric supports."),
+            ])
+        case .verificationRequestUserUnsupported:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" wants to verify, but their device doesn't offer a method Fabric supports."),
             ])
         case .responseNotSent:
             L10nTemplate(segments: [
@@ -3396,6 +3411,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func verificationRequestUser(requester: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.verificationRequestUser, arguments: [.user(requester)])
+    }
+
+    /// Body of the notification for a request to verify from another of the account's own devices that offers no method Fabric supports.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationRequestOwnDeviceUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationRequestOwnDeviceUnsupported, arguments: [])
+    }
+
+    /// Body of the notification for a request to verify from another user whose device offers no method Fabric supports.
+    ///
+    /// - Parameters:
+    ///   - requester: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationRequestUserUnsupported(requester: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationRequestUserUnsupported, arguments: [.user(requester)])
     }
 
     /// Body of the notification that tells the user a reply sent from a notification is waiting in the app.

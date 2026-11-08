@@ -70,10 +70,14 @@ package struct NotificationTextRenderer: Sendable {
             return roomTitled(room, body: L10n.roomSummary(room: RoomLabelText.userText(room), count: count.messages, resolver: resolver))
         case .activity:
             return fabricTitled(body: L10n.notificationNewActivity(resolver: resolver))
-        case .verificationRequest(_, .ownDevice, _):
+        case .verificationRequest(_, .ownDevice, true):
             return fabricTitled(body: L10n.verificationRequestOwnDevice(resolver: resolver))
-        case .verificationRequest(_, .user(let requester), _):
+        case .verificationRequest(_, .user(let requester), true):
             return fabricTitled(body: L10n.verificationRequestUser(requester: requester.userText, resolver: resolver))
+        case .verificationRequest(_, .ownDevice, false):
+            return fabricTitled(body: L10n.verificationRequestOwnDeviceUnsupported(resolver: resolver))
+        case .verificationRequest(_, .user(let requester), false):
+            return fabricTitled(body: L10n.verificationRequestUserUnsupported(requester: requester.userText, resolver: resolver))
         case .responseNotSent(let room, .guestsNotAllowed):
             return roomTitled(room, body: L10n.responseNotSentGuestsNotAllowed(resolver: resolver))
         case .responseNotSent(let room, .blockedByPolicy), .responseNotSent(let room, .interactiveAuthRequired), .responseNotSent(let room, .signedOut),

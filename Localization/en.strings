@@ -103,6 +103,13 @@
 /* @args requester:user */
 "verificationRequestUser" = "%1$@ wants to verify";
 
+/* Body of the notification for a request to verify from another of the account's own devices that offers no method Fabric supports. */
+"verificationRequestOwnDeviceUnsupported" = "Another of your devices wants to verify, but it doesn't offer a method Fabric supports.";
+
+/* Body of the notification for a request to verify from another user whose device offers no method Fabric supports. */
+/* @args requester:user */
+"verificationRequestUserUnsupported" = "%1$@ wants to verify, but their device doesn't offer a method Fabric supports.";
+
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 

@@ -1,5 +1,6 @@
 import FabricCore
 import FabricNotify
+import FabricRichText
 import FabricStrings
 import FabricSync
 import FabricVoIP
@@ -43,6 +44,8 @@ struct NotificationRenderingTests {
         .summary(room: lounge, count: SummaryCount(messages: 12, mentions: 2, more: .unfilledGap)), .activity(me),
         .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE")), supportedMethod: true),
         .verificationRequest(account: me, requester: .user(carol), supportedMethod: true),
+        .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE")), supportedMethod: false),
+        .verificationRequest(account: me, requester: .user(carol), supportedMethod: false),
         .responseNotSent(room: lounge, reason: .interactiveAuthRequired), .responseNotSent(room: lounge, reason: .guestsNotAllowed),
         .quarantinedActivity(room: lounge),
     ]
@@ -106,6 +109,45 @@ struct NotificationRenderingTests {
         #expect(guest.body == "This room doesn't allow guests.")
         #expect(guest.title == reply.title)
         #expect(reply.body == "Your reply was not sent. Open Fabric to send it again.")
+    }
+
+    /// A verification request whose methods hold none Fabric offers posts in the Ignore-only category with the band's
+    /// sentence of [S14] as its body, at every privacy level but `hidden`, where it keeps the category (so its
+    /// placeholder stays "Verification request") and the body is "New activity"; a request with a supported method
+    /// keeps the Verify and Ignore category and its own body (DESIGN 3.27.3).
+    @Test func requestWithoutSupportedMethodNotifiesWithIgnoreOnly() throws {
+        // Arrange
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let builders = NotificationPrivacy.allCases.map { privacy in
+            NotificationContentBuilder(account: account, user: Self.me.user, storeTag: try! StoreTag("a1b2c3d4"), privacy: privacy, vocabulary: words)
+        }
+        let ava = SenderLabel.name(UserText("Ava Chen"))
+        let unsupported = NotificationText.verificationRequest(account: Self.me, requester: .user(ava), supportedMethod: false)
+        let ownUnsupported = NotificationText.verificationRequest(account: Self.me, requester: .ownDevice(try DeviceId("PHONE")), supportedMethod: false)
+        let supported = NotificationText.verificationRequest(account: Self.me, requester: .user(ava), supportedMethod: true)
+
+        // Act
+        let posted = try builders.map { builder in
+            (builder.privacy, try builder.alert(key: .verificationFlow("t1"), generation: 1, roomNid: nil, text: unsupported))
+        }
+        let own = try builders[0].alert(key: .verificationFlow("t2"), generation: 1, roomNid: nil, text: ownUnsupported)
+        let plain = try builders[0].alert(key: .verificationFlow("t3"), generation: 1, roomNid: nil, text: supported)
+
+        // Assert
+        for (privacy, request) in posted {
+            #expect(request.category == .verificationRequestUnsupported, "\(privacy)")
+            let body = renderer.render(request.text).body
+            switch privacy {
+            case .full, .senderOnly: #expect(body == "Ava Chen wants to verify, but their device doesn't offer a method Fabric supports.")
+            case .hidden: #expect(body == "New activity")
+            }
+        }
+        #expect(own.category == .verificationRequestUnsupported)
+        #expect(renderer.render(own.text).body == "Another of your devices wants to verify, but it doesn't offer a method Fabric supports.")
+        #expect(plain.category == .verificationRequest)
+        #expect(renderer.render(plain.text).body == "Ava Chen wants to verify")
     }
 
     /// Every case renders a non-empty title and body under every table; broken and blank tables render exactly the
