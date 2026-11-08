@@ -255,7 +255,7 @@ extension MainWindowController {
     }
 
     /// The ⋯ menu of a person's profile (3.13.3): Copy User ID, then Block or Unblock and Report…, each under its gate.
-    func personMenu(of user: UserId, in room: RoomId) -> NSMenu? {
+    func personMenu(of user: UserId, in room: RoomId?) -> NSMenu? {
         guard let session, details.room == room else {
             return nil
         }

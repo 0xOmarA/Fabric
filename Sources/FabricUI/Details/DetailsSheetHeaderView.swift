@@ -154,10 +154,14 @@ package final class DetailsSheetHeaderView: NSView {
             glyph.isHidden = !isRoom
             avatar.isHidden = isRoom
             if isRoom {
-                // Slack sets the channel's # or padlock 5 pt before its name, its foot on the name's baseline.
+                // Slack's ink, measured at 2x (`channel-header/039`, `043`): the # from 29 to 46.5 pt and the name's
+                // first ink at 51.5 pt; the padlock from 29.5 to 44 pt and the name's ink at 50.5 pt. The symbol's image
+                // pads its ink, so both are placed by those numbers rather than by the image's width.
                 let size = glyph.image?.size ?? CGSize(width: 18, height: 18)
-                glyph.frame = CGRect(x: x, y: (centre - size.height / 2 - 1).rounded(), width: size.width, height: size.height)
-                x = glyph.frame.maxX + 5
+                let isPublic: Bool = if case .room(true) = shown.kind { true } else { false }
+                glyph.frame = CGRect(
+                    x: x + (isPublic ? -1.5 : 1.5), y: (centre - size.height / 2 - 1).rounded(), width: size.width, height: size.height)
+                x += isPublic ? 21 : 20
             } else {
                 avatar.frame = CGRect(x: x, y: centre - DetailsMetrics.titleAvatar / 2, width: DetailsMetrics.titleAvatar, height: DetailsMetrics.titleAvatar)
                 x = avatar.frame.maxX + 8

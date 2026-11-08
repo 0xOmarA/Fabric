@@ -2505,6 +2505,13 @@
 /* The person page's first button, which opens the one-to-one conversation. */
 "detailsMessage" = "Message";
 
+/* The profile card's second button, which opens the person's profile in the profile panel. */
+"detailsViewProfile" = "View Profile";
+
+/* VoiceOver's name for the profile card a click on a person opens. */
+/* @args name:user */
+"detailsProfileCard" = "Profile of %1$@";
+
 /* Accessibility label of the person page's Message button. */
 /* @args name:user */
 "detailsMessagePerson" = "Message %1$@";

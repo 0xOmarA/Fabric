@@ -8,6 +8,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -294,8 +295,8 @@ struct RoomFormsCompositionTests {
         #expect(paths.contains("/_matrix/client/v3/profile/@stranger:remote.test"))
     }
 
-    /// A profile opens with the user's ID and then names the user by the display name the profile lookup found, the ID
-    /// under it.
+    /// A user link's person page in the profile panel opens with the user's ID and then names the user by the display name
+    /// the profile lookup found, the ID under it.
     @Test func profileNamesTheUserByTheLookedUpDisplayName() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -304,9 +305,9 @@ struct RoomFormsCompositionTests {
         // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
-        let profile = open.window.inspector.shown as? UserProfileController
-        let name = profile?.nameField.stringValue
-        let id = profile?.idField.stringValue
+        let page = PersonPanelProbe.content(in: open.window)
+        let name = page?.name
+        let id = page?.userID
         await open.close()
 
         // Assert
@@ -314,14 +315,21 @@ struct RoomFormsCompositionTests {
         #expect(id == AppScene.alice.rawValue)
     }
 
-    /// A profile's Report User sends the server's report request for that user and ends `sent` when the server takes it.
+    /// A person page's Report… (on a server known to reach v1.14, which defines reporting a user) sends the server's
+    /// report request for that user and ends `sent` when the server takes it.
     @Test func reportUserSendsTheReportRequest() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? UserProfileController)?.report(nil) }
+        let form = await Self.form(in: open) { PersonPanelProbe.choose(L10n.detailsReportPerson(), in: $0) }
         guard case .report(let model) = form else {
             Issue.record("the report form is not shown")
             return

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "e8389aee0a1451692bae59ed9e856c866d57a138fa590775bb2eda77b90655e3"
+    package static let baseDigest = "2bd39cd3da8bacf5660235a68acaa1d47b8e5e34301741f7142862d1bb1d2305"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2308,6 +2308,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The person page's first button, which opens the one-to-one conversation.
     case detailsMessage
+
+    /// The profile card's second button, which opens the person's profile in the profile panel.
+    case detailsViewProfile
+
+    /// VoiceOver's name for the profile card a click on a person opens.
+    case detailsProfileCard
 
     /// Accessibility label of the person page's Message button.
     case detailsMessagePerson
@@ -5761,6 +5767,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsMessage:
             L10nTemplate(segments: [
                 .literal("Message"),
+            ])
+        case .detailsViewProfile:
+            L10nTemplate(segments: [
+                .literal("View Profile"),
+            ])
+        case .detailsProfileCard:
+            L10nTemplate(segments: [
+                .literal("Profile of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsMessagePerson:
             L10nTemplate(segments: [
@@ -12269,6 +12284,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsMessage, arguments: [])
+    }
+
+    /// The profile card's second button, which opens the person's profile in the profile panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsViewProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsViewProfile, arguments: [])
+    }
+
+    /// VoiceOver's name for the profile card a click on a person opens.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileCard(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileCard, arguments: [.user(name)])
     }
 
     /// Accessibility label of the person page's Message button.

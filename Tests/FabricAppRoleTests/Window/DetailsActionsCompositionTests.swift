@@ -480,3 +480,46 @@ struct DetailsActionsCompositionTests {
         #expect(afterClose == 0)
     }
 }
+
+/// Slack's profile card over the production window (DESIGN.md 3.13.3, `people/023`): a click on a person opens it.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ProfileCardCompositionTests {
+    /// The card names Alice by her stored member event and asks the server nothing; it offers Message and View Profile,
+    /// and View Profile opens her person page in the profile panel, closing the card; the user's own card has no
+    /// Message.
+    @Test func profileCardAsksNothingAndOpensTheProfile() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
+        let asked = open.scene.transport.count(.get, profile)
+
+        // Act
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.commandsSettled()
+        let card = window.details.card
+        let askedByCard = open.scene.transport.count(.get, profile)
+        card?.press(.viewProfile)
+        await open.commandsSettled()
+        let afterView = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
+        window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.commandsSettled()
+        let own = window.details.card?.content
+        await open.close()
+
+        // Assert
+        #expect(card?.content.name == "Alice Liddell")
+        #expect(card?.content.offersMessage == true)
+        #expect(card?.buttons.map(\.command) == [.message, .viewProfile])
+        #expect(askedByCard == asked)
+        #expect(window.statistics.profileCards == [AppScene.alice, AppScene.me])
+        #expect(afterView.card == nil)
+        #expect(afterView.form == .panel)
+        #expect(afterView.person == AppScene.alice.rawValue)
+        #expect(own?.offersMessage == false)
+    }
+}

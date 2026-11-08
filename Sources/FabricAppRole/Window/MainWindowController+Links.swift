@@ -133,8 +133,11 @@ extension MainWindowController {
         }
     }
 
-    /// Shows `user`'s profile in the inspector, switching the window to `account` first when needed.
+    /// Shows `user`'s profile (3.13.3), switching the window to `account` first when needed: a click on the person (a
+    /// user pill, a sender) opens the profile card where it was; a link or a command opens the person page in the
+    /// profile panel.
     func showProfile(_ user: UserId, of account: AccountKey) {
+        let click = clickPoint()
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
@@ -143,15 +146,23 @@ extension MainWindowController {
             if self.session !== session {
                 self.show(session: session)
             }
-            let profile = UserProfileController(
-                user: user, buttons: UserProfileButton.offered(by: session.capabilities.current),
-                actions: UserProfileActions(
-                    message: { [weak self] user in self?.openDirectMessage(with: user, in: session) },
-                    verify: { [weak self] user in self?.verify(user, in: session) }, report: { [weak self] user in self?.presentReport(.user(user)) }))
-            self.inspect(.profile(user), controller: profile)
             self.parts.recording.record(.navigated(.profile(account, user)))
-            profile.show(await session.profileLookup(of: user))
+            if let click {
+                self.showProfileCard(of: user, in: session, at: click)
+            } else {
+                self.openPersonPanel(of: user, in: session)
+            }
         }
+    }
+
+    /// Where the click being handled landed in the window's content, when a click in this window is being handled.
+    private func clickPoint() -> CGPoint? {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown, let window, event.window === window,
+            let content = window.contentView
+        else {
+            return nil
+        }
+        return content.convert(event.locationInWindow, from: nil)
     }
 
     /// Asks whether to join `room` of `session`'s account, which it is not in; once agreed, joins it through `via` and

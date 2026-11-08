@@ -30,6 +30,13 @@ package final class WindowDetails {
     package internal(set) var feed: DetailsMembersFeed?
     /// The profile panel, while open.
     package internal(set) var panel: ProfilePanelController?
+    /// The person whose page the panel shows, when a user link or a profile card's View Profile opened it rather than
+    /// a one-to-one conversation's details.
+    var panelPerson: PanelPerson?
+    /// The profile card a click on a person opened, while it is open.
+    package internal(set) var card: ProfileCardController?
+    /// The popover holding the card on screen.
+    var cardPopover: NSPopover?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account session the open details belong to: another account may hold a conversation of the same ID.
@@ -339,7 +346,7 @@ extension MainWindowController {
     /// The window's call facts changed (a call rang, started or ended; the connection or the user's power moved): the
     /// open profile panel's call split button takes the header's new state.
     func refreshProfileCall() {
-        guard let session, let room = details.room, let panel = details.panel, let facts = details.facts,
+        guard let session, let room = details.room, let panel = details.panel, let facts = details.facts, details.panelPerson == nil,
             let peer = Self.directPeer(of: facts), panel.content.call != profileCall(of: room, in: session)
         else {
             return
@@ -375,7 +382,9 @@ extension MainWindowController {
         if let sheet = details.sheet {
             sheet.show(sheetContent(of: room, facts: facts, members: details.feed?.shown, settings: sheet.settings != nil, in: session))
         }
-        if let panel = details.panel, let peer = Self.directPeer(of: facts) {
+        if let panel = details.panel, let person = details.panelPerson {
+            panel.show(personPanelContent(of: person.user, name: person.name, in: session))
+        } else if let panel = details.panel, let peer = Self.directPeer(of: facts) {
             panel.show(panelContent(of: peer, in: room, facts: facts, session: session))
         }
     }
@@ -448,6 +457,7 @@ extension MainWindowController {
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
         details.room = nil
+        details.panelPerson = nil
         details.owner = nil
         details.facts = nil
         details.watch = nil
@@ -1068,20 +1078,25 @@ package enum DetailsPlan {
 
     /// The person rows every profile of another person holds: Verify and Shared Conversations.
     static func personCards(name: String, account: AccountCapabilities) -> [DetailsCard] {
-        var rows: [DetailsRow] = [.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify)]
+        var rows: [DetailsRow] = []
+        if account.availability(of: .verifyOtherDevice) == .offered {
+            rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+        }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
             rows.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsSharedConversations(), command: .sharedConversations)))
         }
-        return [DetailsCard(rows: rows)]
+        return rows.isEmpty ? [] : [DetailsCard(rows: rows)]
     }
 
-    /// The person page of `user` pushed from the Members tab (3.13.3): no conversation rows; Message first; the user's
-    /// own page holds the identity alone.
-    package static func personPage(of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil) -> ProfileContent {
+    /// The person page of `user` (3.13.3), pushed from the Members tab or shown in the profile panel: no conversation
+    /// rows; Message first where `offersMessage`; the user's own page holds the identity alone.
+    package static func personPage(
+        of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true
+    ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
-            isVerified: false, presence: nil, status: nil, localTime: nil, buttons: isOwn ? [] : [.message, .overflow],
+            isVerified: false, presence: nil, status: nil, localTime: nil, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account))
     }
 

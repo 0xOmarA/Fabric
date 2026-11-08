@@ -26,8 +26,9 @@ import Testing
 struct GuestWindowCompositionTests {
     /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
     /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info
-    /// has no Report Room, nor Invite on a server not known to reach v1.2 (N03), and a profile neither Send Message nor
-    /// Report User. A member gets all of them.
+    /// has no Report Room, nor Invite on a server not known to reach v1.2 (N03), and a user link's person page no
+    /// Message. A member gets all of them (a person's Report… waits for a server known to reach v1.14, which
+    /// `reportUserSendsTheReportRequest` gives).
     @Test(arguments: [WindowAccess.member, .guest])
     func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
         // Arrange
@@ -44,7 +45,7 @@ struct GuestWindowCompositionTests {
         let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
-        let profile = (open.window.inspector.shown as? UserProfileController)?.buttons
+        let profile = PersonPanelProbe.offers(in: open.window)
         let personPrompts = open.scene.prompts.personPrompts
         let told = open.scene.prompts.informations
         await open.close()
@@ -313,7 +314,7 @@ struct GuestWindowCompositionTests {
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
         let lookups = open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test")
-        let name = (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue
+        let name = PersonPanelProbe.content(in: open.window)?.name
         await open.close()
 
         // Assert
@@ -455,7 +456,7 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         switch token {
         case .member:
             WindowExpectations(
-                deletes: true, personPrompts: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify, .report],
+                deletes: true, personPrompts: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify],
                 attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test", asksTurn: true)
         case .guest:
             WindowExpectations(

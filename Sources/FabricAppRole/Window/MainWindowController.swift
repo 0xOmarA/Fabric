@@ -759,6 +759,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaOpens = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
     package var quickLookSeries: [QuickLookSeries] = []
+    /// The people whose profile card a click opened, in order.
+    package var profileCards: [UserId] = []
     /// Originals fetched into a local file for a viewer.
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.
