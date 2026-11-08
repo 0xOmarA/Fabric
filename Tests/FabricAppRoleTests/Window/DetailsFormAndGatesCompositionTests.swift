@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricStrings
@@ -156,6 +157,51 @@ struct DetailsFormAndGatesCompositionTests {
         #expect(header != .hidden)
         #expect(shown == header)
         #expect(chevronHidden == true)
+    }
+
+    /// The profile panel and the thread card take the right card from each other (DESIGN.md 3.13.3): the panel opened
+    /// over the one-to-one conversation's open thread holds the card's header slot and the thread card lets go of its
+    /// thread; the thread opened again closes the panel's details and holds the slot itself.
+    @Test func profilePanelAndThreadCardTakeTheCardFromEachOther() async throws {
+        // Arrange
+        let threads = ThreadCardCompositionTests.self
+        let room = try RoomId("!room0:fabric.test")
+        let thread = [SceneMessage.text(threads.root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)] + [
+            SceneMessage(
+                room: room, id: threads.reply.rawValue, type: "m.room.message",
+                content: #"{"msgtype":"m.text","body":"reply 0","m.relates_to":{"rel_type":"m.thread","event_id":"\#(threads.root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(threads.root.rawValue)"}}}"#,
+                timestamp: 1_700_000_200_000)
+        ]
+        let open = try await OpenWindow.launch(rooms: 2, extra: thread) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive([ThreadLiveReply(event: threads.reply, root: threads.root)], batch: batch, in: &txn)
+            }
+        }
+        let window = open.window
+        try await threads.openFromRepliesBar(open)
+        let threadOpen = threads.cardIsOpen(open)
+
+        // Act
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panel = (
+            form: window.details.form, inspector: window.inspector.content,
+            slot: window.sideCard.slots.controller(in: .header) === window.details.panel?.headerController, threadLetGo: window.threadCard.composer == nil
+        )
+        try await threads.openFromRepliesBar(open)
+        let reopened = (form: window.details.form, card: threads.cardIsOpen(open))
+        await open.close()
+
+        // Assert
+        #expect(threadOpen)
+        #expect(panel.form == .panel)
+        #expect(panel.inspector == .profile(AppScene.alice))
+        #expect(panel.slot)
+        #expect(panel.threadLetGo)
+        #expect(reopened.form == DetailsForm.none)
+        #expect(reopened.card)
     }
 
     /// Where the account sends private receipts, a conversation never switched sends no typing notification and its
