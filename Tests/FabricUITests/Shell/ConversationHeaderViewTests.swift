@@ -262,6 +262,21 @@ struct RailGeometryTests {
         }
     }
 
+    /// The account tile and + read their labels through their cells too, where VoiceOver reaches a borderless button,
+    /// and the own avatar reads the person's name.
+    @Test func railTilesLabelTheirCells() {
+        // Arrange
+        let rail = Self.rail(windowHeight: 900)
+
+        // Act
+        rail.show(account: RailAccount(user: "@noor:example.org", server: "example.org", displayName: "Noor Haddad", locale: Locale(identifier: "en")))
+
+        // Assert
+        #expect(rail.accountTile.cell?.accessibilityLabel() == "@noor:example.org")
+        #expect(rail.createTile.cell?.accessibilityLabel()?.isEmpty == false)
+        #expect(rail.profileTile.cell?.accessibilityLabel() == "Noor Haddad")
+    }
+
     /// A locked account's rail takes no clicks on its tabs or +, and its account tile still opens the account menu.
     @Test func lockedRailKeepsOnlyTheAccountTile() {
         // Arrange

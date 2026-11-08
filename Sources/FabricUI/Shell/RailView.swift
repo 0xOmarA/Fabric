@@ -135,7 +135,7 @@ package final class RailTileButton: NSButton {
     /// reads as an unlabelled button.
     override package func setAccessibilityLabel(_ accessibilityLabel: String?) {
         super.setAccessibilityLabel(accessibilityLabel)
-        _ = accessibilityLabel
+        cell?.setAccessibilityLabel(accessibilityLabel)
     }
 
     /// Shows the account's letter and tooltip.
