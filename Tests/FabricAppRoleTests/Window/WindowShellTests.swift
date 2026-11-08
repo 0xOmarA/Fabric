@@ -328,6 +328,30 @@ struct WindowShellTests {
         #expect(side.body.view.frame.maxY == composer.view.frame.minY)
         #expect(controller.split.isRightCardShown == false)
     }
+
+    /// Escape with focus inside the right card closes it: the cancel command sent from the card's body travels up
+    /// the responder chain to the card; sent from the conversation card, it leaves the right card open.
+    @Test func escapeClosesTheRightCardFromInsideIt() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let cancel = #selector(NSResponder.cancelOperation(_:))
+
+        // Act
+        _ = controller.conversationCard.view.tryToPerform(cancel, with: nil)
+        let openAfterConversationEscape = controller.split.isRightCardShown
+        let handled = controller.sideCard.body.view.tryToPerform(cancel, with: nil)
+
+        // Assert
+        #expect(openAfterConversationEscape)
+        #expect(handled)
+        #expect(controller.split.isRightCardShown == false)
+    }
 }
 
 /// A controller a slot holds in a check.
