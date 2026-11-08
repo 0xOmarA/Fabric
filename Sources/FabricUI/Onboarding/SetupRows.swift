@@ -153,7 +153,8 @@ struct SetupRowBuilder {
             side = SetupText.headerSymbolSide
         case .success:
             let image = NSImageView()
-            image.image = SetupText.headerSymbol(.checkmarkCircleFill, colour: FabricColor.color(.primaryGreen))
+            image.image = FabricSymbol.image(SymbolUse(.checkmarkCircleFill, SetupText.headerSymbolSize))
+            image.contentTintColor = FabricColor.color(.primaryGreen)
             image.imageScaling = .scaleNone
             view = image
             side = SetupText.headerSymbolSide
