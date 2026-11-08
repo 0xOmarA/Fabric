@@ -166,4 +166,33 @@ struct EditInPlaceCompositionTests {
         #expect(opened.row.maxY <= opened.visible.maxY + 0.5 && opened.visible.maxY >= opened.end - 2, "\(opened)")
         #expect(grown.row.maxY <= grown.visible.maxY + 0.5 && grown.visible.maxY >= grown.end - 2, "\(grown)")
     }
+
+    /// Resizing the window while editing keeps the focus in the editor: the rows are prepared again for the appearance
+    /// and measured again at the new width, the edited row leaves the list for a moment and comes back, and the editor
+    /// takes the keyboard focus back with it, so typing still goes into the edit.
+    @Test func resizingTheWindowKeepsTheFocusInTheEditor() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let pane = window.pane
+        let shell = try #require(window.window)
+        let row = try #require(window.timeline.displayed.last { TimelineActionsTests.isOwnMessage($0) })
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        _ = await bench.scene.rest()
+        let opened = shell.firstResponder === editor.composer.textView
+
+        // Act
+        shell.appearance = NSAppearance(named: .aqua)
+        shell.setFrame(NSRect(origin: shell.frame.origin, size: NSSize(width: shell.frame.width + 160, height: shell.frame.height + 100)), display: false)
+        shell.layoutIfNeeded()
+        _ = await bench.scene.rest()
+        let after = (focused: shell.firstResponder === editor.composer.textView, shown: !editor.view.isHiddenOrHasHiddenAncestor, drawn: editor.view.textFocused)
+        await bench.close()
+
+        // Assert
+        #expect(opened)
+        #expect(after.shown && after.focused && after.drawn, "\(after)")
+    }
 }

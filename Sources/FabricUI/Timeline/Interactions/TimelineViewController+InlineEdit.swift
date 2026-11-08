@@ -106,18 +106,31 @@ extension TimelineViewController {
     }
 
     /// Frames the cover over its row and the editor from the row's text column to the pane's trailing margin, as Slack's
-    /// edit box runs; hides them while the row is not in the list (it scrolled out of the loaded window, or another
-    /// timeline shows).
+    /// edit box runs; hides them while the row is not in the list (it scrolled out of the loaded window, another
+    /// timeline shows, or the rows are measured again at a new width). An editor that had the keyboard focus when its
+    /// row went takes it back when the row returns, unless something else took the focus meanwhile.
     func placeInlineEditor() {
         guard let inlineEdit else {
             return
         }
+        let cover = inlineEdit.cover
+        let composer = cover.editor.composer
         guard let index = displayed.firstIndex(where: { $0.id == inlineEdit.item }) else {
-            inlineEdit.cover.isHidden = true
+            if !cover.isHidden {
+                // Hiding the cover takes the keyboard focus from the editor inside it; it goes back when the row does.
+                cover.refocus = composer.window?.firstResponder === composer.textView
+                cover.isHidden = true
+            }
             return
         }
         let row = table.rect(ofRow: index)
-        inlineEdit.cover.isHidden = false
+        if cover.isHidden {
+            cover.isHidden = false
+            if cover.refocus, let window = composer.window, window.firstResponder === window {
+                window.makeFirstResponder(composer.textView)
+            }
+            cover.refocus = false
+        }
         inlineEdit.cover.frame = row.offsetBy(dx: table.frame.minX, dy: table.frame.minY)
         let leading = TimelineRowMetrics.textLeading
         let width = max(row.width - leading - TimelineRowMetrics.trailingInset, 1)
@@ -149,6 +162,8 @@ struct InlineEditPlacement {
 final class InlineEditCover: NSView {
     /// The editor.
     let editor: InlineEditorView
+    /// Whether the editor had the keyboard focus when the cover was hidden, so it takes it back when shown.
+    var refocus = false
 
     /// A cover holding `editor`.
     init(editor: InlineEditorView) {
