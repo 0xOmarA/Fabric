@@ -136,10 +136,10 @@ package final class CardHostController: NSViewController {
     /// The card's insets inside the item.
     package var insets = CardInsets(leading: 8, trailing: 8) {
         didSet {
-            guard insets != oldValue else {
+            guard insets != oldValue, isViewLoaded else {
                 return
             }
-            viewIfLoaded?.needsLayout = true
+            placeCard()
         }
     }
 
@@ -170,6 +170,11 @@ package final class CardHostController: NSViewController {
     /// Insets the card.
     override package func viewDidLayout() {
         super.viewDidLayout()
+        placeCard()
+    }
+
+    /// Frames the card by the insets at once, so a change of what is open never waits for another layout pass.
+    private func placeCard() {
         let bounds = view.bounds
         card.frame = CGRect(x: insets.leading, y: 0, width: max(bounds.width - insets.leading - insets.trailing, 0), height: bounds.height)
         content.view.frame = card.contentView.bounds
