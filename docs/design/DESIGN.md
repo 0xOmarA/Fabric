@@ -1201,7 +1201,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `composerFillRow` ("Replying to Ava Chen", notices, "Uploading …") | 12.5 regular, one line; names 12.5 semibold | yes | `glassLabel` | [C56] |
 | `composerFillQuote` | 13 regular, one line | yes | `glassSecondary` | [C56] |
 | `typingLine` | 12 regular, one line; names 12 semibold | yes | `metaText`; names `bodyText` | [C59]; [SM48] |
-| `returnHint` ("Return to send · Shift-Return for a new line") | 12 regular, one line; the key names 12 semibold | yes | `metaText` | [C55] |
+| `returnHint` ("Shift + Return to add a new line") | 10.5 regular, one line; the key names 10.5 bold (Slack's hint, 144.5 pt long in `composer/022` and `composer/034`) | yes | `composerGlyph` | [C55] |
 | `barText` (join and replacement bars) | 13 regular, two lines | yes | `metaText` | [C60] |
 | `introTitle` | 22 heavy, two lines, line height 28 | no | `nameText` | [Dir 7]; [SM57] |
 | `introBody` | 13 regular, three lines, line height 19 | no | `metaText` | [Dir 7] |
@@ -1935,7 +1935,7 @@ exemption for code.
 | `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
 | `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus | C55 message box edge |
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
-| `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands; C56 fill row glyphs |
+| `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
 | `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |

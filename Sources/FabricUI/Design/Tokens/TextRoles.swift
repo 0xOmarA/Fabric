@@ -96,7 +96,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case composerFillQuote
     /// typingLine: 12 regular, one line; names 12 semibold ([C59]; [SM48]).
     case typingLine
-    /// returnHint ("Return to send · Shift-Return for a new line"): 12 regular, one line; the key names 12 semibold ([C55]).
+    /// returnHint ("Shift + Return to add a new line"): 10.5 regular, one line; the key names 10.5 bold ([C55]).
     case returnHint
     /// barText (join and replacement bars): 13 regular, two lines ([C60]).
     case barText
@@ -347,7 +347,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerFillRow: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .composerFillQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .typingLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
-        case .returnHint: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
+        case .returnHint: TextStyle(10.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .barText: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
         case .introTitle: TextStyle(22, .heavy, lines: .atMost(2), lineHeight: .exact(28))
         case .introBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(19))
@@ -499,7 +499,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerFillRow: .role(.fixed(.glassLabel))
         case .composerFillQuote: .role(.fixed(.glassSecondary))
         case .typingLine: .role(.fixed(.metaText))
-        case .returnHint: .role(.fixed(.metaText))
+        case .returnHint: .role(.fixed(.composerGlyph))
         case .barText: .role(.fixed(.metaText))
         case .introTitle: .role(.fixed(.nameText))
         case .introBody: .role(.fixed(.metaText))
