@@ -52,6 +52,7 @@ struct SlackReplicaRenders {
             let arcadio = try await world.person("arcadio", "Arcadio Buendia")
             let matt = try await world.person("matt", "Matt Brewer")
             let shruti = try await world.person("shruti", "Shruti Vasa")
+            world.present([(arcadio, "online"), (matt, "online"), (shruti, "online")])
             let direct = try await world.directRoom(with: arcadio)
             _ = try await world.directRoom(with: matt)
             _ = try await world.directRoom(with: shruti)
@@ -99,6 +100,7 @@ struct SlackReplicaRenders {
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
             // Slack drew The colleague's default avatar in its purple pair (ava_0019); this user ID picks the same pair.
             let colleague = try await world.person("colleague8", "The colleague")
+            world.present([(colleague, "unavailable")])
             let direct = try await world.ownDirectRoom(with: colleague)
             try await world.at(CorpusTime.monday(hour: 11, minute: 2))
             try await world.joins(colleague, direct)
@@ -238,6 +240,20 @@ final class ReplicaWorld {
     /// Moves the clock to `instant`.
     func at(_ instant: Duration) async throws {
         try await signedIn().at(instant)
+    }
+
+    /// Every `/sync` of the world from now on reports each person's presence (`online`, `unavailable`), as Slack's
+    /// capture shows them: the header's avatar and the list's rows draw the mark Fabric gives that presence.
+    func present(_ people: [(ReplicaPerson, String)]) {
+        Self.present(people.map { ($0.0.account.userId.rawValue, $0.1) }, on: scene.worlds.org.server)
+    }
+
+    /// Every `/sync` of `server` from now on reports each user's presence, as a homeserver's top-level `presence`.
+    static func present(_ users: [(String, String)], on server: MemoryHomeserver) {
+        let events: [JSONValue] = users.map { user, state in
+            ["type": "m.presence", "sender": .string(user), "content": ["presence": .string(state), "currently_active": .bool(state == "online"), "last_active_ago": 0]]
+        }
+        server.shape(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/sync"), .setting(JSONPath(.key("presence")), ["events": .array(events)]))
     }
 
     /// Registers `localpart` named `name` with a peer whose keys are on the world.

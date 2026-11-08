@@ -65,6 +65,30 @@ struct ToolbarBandTests {
         withExtendedLifetime(window) {}
     }
 
+    /// When the toolbar gives the band less room than its window positions need (an item 240 pt wide that starts after
+    /// the traffic lights, at x 78), the field does not shrink to nothing: it keeps 123 pt, ending 8 pt inside the band
+    /// from the arrows' floor, and Back and Forward stay before it, clear of Show Sidebar.
+    @Test func narrowBandKeepsTheSearchField() {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
+        let band = ToolbarBandView()
+        band.frame = CGRect(x: 78, y: 0, width: 240, height: 28)
+        window.contentView?.addSubview(band)
+        band.contentLeading = 332
+        band.windowWidth = 1_440
+
+        // Act
+        band.layoutSubtreeIfNeeded()
+
+        // Assert
+        let field = band.searchField.frame
+        #expect(abs(field.width - 123) < 0.01, "\(field)")
+        #expect(abs(field.maxX - 232) < 0.01, "\(field)")
+        #expect(band.forward.frame.maxX <= field.minX)
+        #expect(band.back.frame.minX >= band.sidebarButton.frame.maxX + 4)
+        withExtendedLifetime(window) {}
+    }
+
     /// Nothing in the band is glass or bezelled: the arrows and Show Sidebar are plain glyph buttons, a disabled arrow
     /// draws at 42 percent, and the field draws Slack's flat fill with no bezel.
     @Test func bandControlsArePlain() {

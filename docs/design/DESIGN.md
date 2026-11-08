@@ -2331,8 +2331,8 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Job | Symbol | Where | Size, weight and rendering | Source |
 |-----|--------|-------|----------------------------|--------|
 | Show Sidebar | none: Slack's panel, its leading column filled with three bars cut out, a 17 x 15 pt vector (SlackGlyph.sidebarToggle), as SF Symbols has no match | the band, a plain button | in `railGlyph` | 3.3.2; shell/063 |
-| Back, Forward | `arrow.left`, `arrow.right` | the band, plain arrows | 15 regular (14 x 12.75 pt of ink, Slack's 14 x 12, a 1.5 pt stroke) in `railGlyph`; at 42 percent when unavailable | 3.3.2; owner/02, shell/063 |
-| Search | `magnifyingglass` | the band's field (12.5 regular, 13 pt square of ink as Slack's, `railLabel`), Find in Conversation in the header (17.5, 17 pt of ink as Slack's), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
+| Back, Forward | `arrow.left`, `arrow.right` | the band, plain arrows | 15.5 regular (14 x 11.5 pt of ink, Slack's 14 x 12, a 1.5 pt stroke) in `railGlyph`; at 42 percent when unavailable | 3.3.2; owner/02, shell/063 |
+| Search | `magnifyingglass` | the band's field (13.5 regular, 13 pt square of ink as Slack's, `railLabel`), Find in Conversation in the header (17.5, 17 pt of ink as Slack's), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
 | Clear search | `xmark.circle.fill` | the toolbar field while it holds text | 13 regular | [C63] |
 | Rail Home | none: Slack's house, 17 x 17 pt vectors (SlackGlyph.home, an outline with a dot for the window; SlackGlyph.homeFilled when selected, the window cut out), as SF Symbols has no match | rail tab | in `railGlyph` | [C31]; shell/002, shell/017 |
 | Rail DMs | none: Slack's two speech bubbles, 17 x 17 pt vectors (SlackGlyph.directMessages; SlackGlyph.directMessagesFilled when selected), as SF's pair is 21 pt wide | rail tab | in `railGlyph` | [C31]; shell/002, owner/02 |
@@ -7405,8 +7405,15 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > The field starts at the conversation's leading edge (later only when the list pane is too narrow for the arrows) and
 > takes three fifths of the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`). A drag on the
 > band's empty part moves the window and a double click acts as the title bar's. No history clock and no help button
-> (Fabric has neither). Check: `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Where the
-> bullets below give the centred `NSSearchToolbarItem`, the glass capsule or the glass Show Sidebar, this note wins.
+> (Fabric has neither). Check: `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
+> toolbar give the band less room than its window positions need, the field keeps what there is up to its 200 pt
+> minimum, ending 8 pt inside the band, and the arrows move with it, so search never disappears
+> (`narrowBandKeepsTheSearchField`). Still to confirm on screen, as toolbar items do not lay out offscreen: the band
+> item's real width in the compact toolbar, that the borderless item gets no glass platter on macOS 27, that a drag
+> and a double click on the band's empty part act as the title bar's, and the in-call item's trailing margin; the
+> on-screen glass shell checks (`GlassShellChecks`) still drive the probe's earlier toolbar and must be moved to the
+> band. Where the bullets below give the centred `NSSearchToolbarItem`, the glass capsule or the glass Show Sidebar,
+> this note wins.
 
 
 - `NSToolbar` (`allowsUserCustomization = false`, `displayMode = .iconOnly`),

@@ -2,7 +2,7 @@ package import AppKit
 internal import FabricStrings
 
 /// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): Show Sidebar as Slack's plain panel glyph
-/// beside the traffic lights, plain Back and Forward arrows (14 x 12.75 pt of ink, as Slack's 14 x 12), and the
+/// beside the traffic lights, plain Back and Forward arrows (14 pt of ink, as Slack's), and the
 /// search field, a flat rounded field in `bandSearchFill` that starts where the conversation starts. Nothing in the
 /// band is glass.
 ///
@@ -60,9 +60,10 @@ package final class ToolbarBandView: NSView {
     /// Show Sidebar was pressed.
     package var onToggleSidebar: () -> Void = {}
 
-    /// An arrow as Slack's title bar draws it: 15 pt regular, 14 x 12.75 pt of ink with a 1.5 pt stroke.
+    /// An arrow as Slack's title bar draws it: 15.5 pt regular, 14 x 11.5 pt of ink (Slack's 14 x 12) with a 1.5 pt
+    /// stroke.
     package static func arrow(_ name: SymbolName) -> SymbolUse {
-        SymbolUse(name, 15)
+        SymbolUse(name, 15.5)
     }
 
     /// An empty band.
@@ -107,7 +108,10 @@ package final class ToolbarBandView: NSView {
         min(max((windowWidth - leading) * searchShare, searchWidths.lowerBound), searchWidths.upperBound).rounded()
     }
 
-    /// Places the parts at their window positions.
+    /// Places the parts at their window positions. When the toolbar gives the band less room than its window positions
+    /// need (its item narrower, or starting later, than the window's width suggests), the field keeps what room there
+    /// is up to its 200 pt minimum: it ends 8 pt inside the band and moves left as far as the arrows' floor allows, and
+    /// the arrows move with it, so search never shrinks to nothing.
     override package func layout() {
         super.layout()
         let origin = convert(CGPoint.zero, to: nil).x
@@ -119,12 +123,19 @@ package final class ToolbarBandView: NSView {
         }
         sidebarButton.frame = CGRect(x: local(Self.sidebarLeading), y: top, width: height, height: height)
         let leading = Self.searchLeading(contentLeading: contentLeading)
-        let forwardCentre = leading - Self.forwardBeforeSearch
+        let end = bounds.width - 8
+        let floor = local(Self.searchLeading(contentLeading: 0))
+        var start = local(leading)
+        var width = min(Self.searchWidth(leading: leading, windowWidth: windowWidth), end - start)
+        let least = max(min(Self.searchWidths.lowerBound, end - floor), 0)
+        if width < least {
+            start = max(floor, end - least)
+            width = end - start
+        }
+        let forwardCentre = origin + start - Self.forwardBeforeSearch
         forward.frame = CGRect(x: local(forwardCentre - height / 2), y: top, width: height, height: height)
         back.frame = CGRect(x: local(forwardCentre - Self.arrowPitch - height / 2), y: top, width: height, height: height)
-        let start = local(leading)
-        let width = min(Self.searchWidth(leading: leading, windowWidth: windowWidth), max(bounds.width - 8 - start, 0))
-        searchField.frame = CGRect(x: start, y: top, width: width, height: height)
+        searchField.frame = CGRect(x: start, y: top, width: max(width, 0), height: height)
     }
 
     /// The band's empty part is the title bar's: a drag there moves the window, and the toolbar under it answers a
@@ -183,7 +194,7 @@ package final class BandGlyphButton: NSButton {
 }
 
 /// The band's search field (Slack's title-bar search, [C63]): a flat 28 pt field with 6 pt corners in
-/// `bandSearchFill` over the band, the ink of a 12.5 pt `magnifyingglass` (13 pt square, as Slack's) 9 pt from its
+/// `bandSearchFill` over the band, the ink of a 13.5 pt `magnifyingglass` (13 pt square, as Slack's) 9 pt from its
 /// leading edge and the placeholder's or query's ink 31.5 pt from it in 13 pt Lato, the placeholder in `railLabel`
 /// and the query in `railGlyph`, as measured on shell/002. The focus ring follows the field's corners.
 package final class BandSearchField: NSSearchField {
@@ -192,10 +203,10 @@ package final class BandSearchField: NSSearchField {
     /// The text cell's inset from the leading edge: the cell draws its text 2.5 pt further in, so the placeholder's ink
     /// starts 31.5 pt in.
     package static let textInset: CGFloat = 29
-    /// The magnifier's image inset from the leading edge: the symbol's own 1 pt of padding puts its ink 9 pt in.
-    package static let glyphInset: CGFloat = 8
+    /// The magnifier's image inset from the leading edge: the symbol's own 1.5 pt of padding puts its ink 9 pt in.
+    package static let glyphInset: CGFloat = 7.5
     /// The magnifier.
-    package static let glyph = SymbolUse(.magnifyingglass, 12.5)
+    package static let glyph = SymbolUse(.magnifyingglass, 13.5)
 
     /// `image` drawn in `colour` wherever it has ink: a template image, symbol or not, in one colour.
     package static func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {

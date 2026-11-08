@@ -37,6 +37,7 @@ struct AssembledWindowRenders {
         // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
+            ReplicaWorld.present([(CorpusPerson.alice.userID, "online")], on: scene.worlds.org.server)
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
             let designReview = try #require(manifest.rooms[.designReview])
             let alice = try #require(manifest.rooms[.aliceDirect])
