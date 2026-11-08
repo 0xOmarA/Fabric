@@ -108,11 +108,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case introEncryption
     /// headerTitle (conversation and right-card titles): 18 black, one line ([C35]; [SM22]).
     case headerTitle
-    /// headerTopic: 14 regular, one line ([C35]; [SM23]).
+    /// headerTopic: 13 regular, one line ([C35]; [SM23]).
     case headerTopic
-    /// headerSubtitle (the thread card's "# design-review"): 12.5 regular, one line ([C54]).
+    /// headerSubtitle (the thread card's "# design-review"): 13 regular, one line ([C54]).
     case headerSubtitle
-    /// headerTab: 13 semibold, one line ([C35]; [SM24]).
+    /// headerTab: 13 bold, one line ([C35]; [SM24]).
     case headerTab
     /// headerTabCount: 13 medium, one line ([C35]).
     case headerTabCount
@@ -353,9 +353,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(19))
         case .introEncryption: TextStyle(13, .regular, lines: .atMost(1))
         case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
-        case .headerTopic: TextStyle(14, .regular, lines: .atMost(1))
-        case .headerSubtitle: TextStyle(12.5, .regular, lines: .atMost(1))
-        case .headerTab: TextStyle(13, .semibold, lines: .atMost(1))
+        case .headerTopic: TextStyle(13, .regular, lines: .atMost(1))
+        case .headerSubtitle: TextStyle(13, .regular, lines: .atMost(1))
+        case .headerTab: TextStyle(13, .bold, lines: .atMost(1))
         case .headerTabCount: TextStyle(13, .medium, lines: .atMost(1))
         case .facepileCount: TextStyle(13, .semibold, design: .monospacedDigits)
         case .notEncryptedBadge: TextStyle(11.5, .semibold, lines: .atMost(1))
@@ -505,8 +505,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introBody: .role(.fixed(.metaText))
         case .introEncryption: .role(.fixed(.metaText))
         case .headerTitle: .role(.fixed(.nameText))
-        case .headerTopic: .role(.fixed(.metaText))
-        case .headerSubtitle: .role(.fixed(.metaText))
+        case .headerTopic: .role(.fixed(.headerSecondary))
+        case .headerSubtitle: .role(.fixed(.headerSecondary))
         case .headerTab: .role(.fixed(.headerGlyph))
         case .headerTabCount: .role(.fixed(.metaText))
         case .facepileCount: .glass

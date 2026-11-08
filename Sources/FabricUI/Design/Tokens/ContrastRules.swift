@@ -129,6 +129,9 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.presenceOnline), base: .card, .glyph, "presence on a card"),
             ContrastPair(.fixed(.presenceOnline), on: [.fixed(.rowHover)], base: .card, .glyph, "presence on a hovered row"),
             ContrastPair(.fixed(.presenceOnline), on: [.fixed(.tileFill)], base: .card, .glyph, "presence on a tile"),
+            ContrastPair(.fixed(.presenceAway), base: .card, .glyph, "the away ring on a card"),
+            ContrastPair(.fixed(.presenceAway), on: [.fixed(.rowHover)], base: .card, .glyph, "the away ring on a hovered row"),
+            ContrastPair(.fixed(.headerSecondary), base: .card, .text, "the header's topic and the thread's room name"),
         ]
         return pairs
     }

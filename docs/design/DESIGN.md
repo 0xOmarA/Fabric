@@ -1207,9 +1207,9 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `introBody` | 13 regular, three lines, line height 19 | no | `metaText` | [Dir 7] |
 | `introEncryption` ("Messages here are …") | 13 regular, one line | no | `metaText` | 3.14 |
 | `headerTitle` (conversation and right-card titles) | 18 black, one line | no | `nameText` | [C35]; [SM22] |
-| `headerTopic` | 14 regular, one line | no | `metaText` | [C35]; [SM23] |
-| `headerSubtitle` (the thread card's "# design-review") | 12.5 regular, one line | no | `metaText` | [C54] |
-| `headerTab` | 13 semibold, one line | no | `headerGlyph`; the selected tab `nameText` in 13 bold | [C35]; [SM24] |
+| `headerTopic` | 13 regular, one line | no | `headerSecondary` | [C35]; [SM23] |
+| `headerSubtitle` (the thread card's "# design-review") | 13 regular, one line | no | `headerSecondary` | [C54] |
+| `headerTab` | 13 bold, one line | no | `headerGlyph`; the selected tab `nameText` | [C35]; [SM24] |
 | `headerTabCount` | 13 medium, one line | no | `metaText` | [C35] |
 | `facepileCount` | 13 semibold, monospaced digits | no | glass | [C35] |
 | `notEncryptedBadge` | 11.5 semibold, one line | no | `metaText` | [C35] |
@@ -1828,6 +1828,7 @@ hue in any card background (principle 13, [D42]).
 | `nameText` | #1D1A20 | #F8F9FA | #000000 | #FFFFFF | card | D 16.05 m, result card 13.12 m | C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName` |
 | `metaText` | #625C67 | #ABABAD | #47424C | #C4C5C7 | card and every tint below | 4.5:1. L 6.47 m, hover 5.82 m, mention row 5.98 m, open root 5.89 m; D 7.38 m, hover 6.71 m, mention row 6.45 m, open root 6.44 m, flash 6.21, result card 6.03 m, selected result 5.35 m; L IC 8.37 on hover; D IC 9.79 m, mention row 8.56 m | 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs |
 | `headerGlyph` | #454545 | #ABABAD | #2E2E2E | #C4C5C7 | card; the header's glass buttons over the card | L 9.59, D 7.38, L IC 13.58, D IC 9.79 | C35 the bell, Find, the call segments, the member count, More and the unselected tabs; C54 More and Close: Slack's header grey (channel-header/011 #454545, owner/02 #999B9E to #A5A8AC) |
+| `headerSecondary` | #616061 | #ABABAD | #454245 | #C4C5C7 | card | 4.5:1. L 6.26, D 7.38, L IC 9.66, D IC 9.79 | C35 the topic after the title; C54 the room name after "Thread": Slack's secondary grey (channel-header/005 #616061, threads/009 #606060) |
 | `hairline` | #2D1437 11%, renders #E8E5E9 | white 11%, renders #333639 | #2D1437 30% | white 26% | card | decorative | C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70 |
 | `rowHover` | #4A154B 5.5%, renders #F5F2F5 | white 3.5%, renders #222529 | #4A154B 8% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
 | `tileFill` | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9% | white 12% | card | `metaText` on it L 5.75, D 5.87 | C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip |
@@ -1924,7 +1925,8 @@ exemption for code.
 | `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |
 | `inputError` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover`, the sheet background (C67), the sign-in window | 4.5:1 text, 3:1 glyph. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15) |
-| `presenceOnline`, `presenceAway` | #0A6E42 | #3DBB83 | #075A36 | #5FD39F | the surface behind an avatar on a card, cut out by 2 pt (C28): card, `rowHover`, each row tint, `resultCard`; popover and menu glass | mark 3:1. L 6.32 on the card, hover 5.69, mention row 5.84, open root 5.76, on `tileFill` 5.61, opaque menu glass 5.78; D 6.95 on the card, hover 6.33, mention row 6.08, open root 6.07, result card 5.69, opaque menu glass 6.07; L IC 7.39, D IC 7.45 at their worst | C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme` |
+| `presenceOnline` | #189E6C | #3DBB83 | #075A36 | #5FD39F | the surface behind an avatar on a card, cut out by 2 pt (C28): card, `rowHover`, each row tint, `resultCard`; popover and menu glass | mark 3:1. L 3.42 on the card, hover 3.08, on `tileFill` 3.04; D 6.95 on the card, hover 6.33, mention row 6.08, open root 6.07, result card 5.69, opaque menu glass 6.07; L IC 7.39, D IC 7.45 at their worst | C28 and C29 presence on avatars in cards (the header's person, message rows, the details pane's member list), 3.13 profile card and pane: Slack's green dot, owner/01's header dot (#1BA571 in the JPEG, #13A06B to #1FA573 across its middle) at its darkest that keeps 3:1 on a hovered row and a tile. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme` |
+| `presenceAway` | #5F5E5F | #ABABAD | #454245 | #C4C5C7 | as `presenceOnline` | mark 3:1. L 6.46 on the card, hover 5.8; D 7.38 on the card | C29's away ring on avatars in cards, drawn 1.6 pt wide: Slack's hollow grey ring (shell/030 #5F5E5F, owner/02's header), so the shape and the hue tell it from `presenceOnline` |
 | `warningGlyph` | #8A6200 | #F2C15A | #6B4C00 | #FFD27A | composer glass; chips | 3:1. L 5.40, D 7.28 on the stand-ins; L IC 7.10, D IC 9.72 | C56 |
 | `bannerWarningFill`, `bannerWarningGlyph` | #FDF3D6; #8A6200 | #F2B634 14%, renders #383224; #F2C15A | #FBEBC0; #6B4C00 | #F2B634 18%; #FFD27A | card | glyph L 4.96, D 7.61, L IC 6.67; body D 8.41; meta L 5.84, D 5.55, L IC 8.25, D IC 6.62 | C37 |
 | `bannerInfoFill`, `bannerInfoGlyph` | #E8F2FC; #0F5C99 | #1D9BD1 14%, renders #1A2F3A; #4CB4DE | #DCEBFA; #0A4778 | #1D9BD1 18%; #9AD6F2 | card | glyph L 6.16, D 5.88, L IC 7.92; meta L 5.71, D 6.06, D IC 7.53 | C37 |
@@ -2181,7 +2183,7 @@ What changed when B became the shipped light values:
 | Monogram pink | prose only | asserted by `monogramHuesAreDistinctAndClearOfStatus` (2.6.11) | `ThemeDriftCheck` excludes avatars and rail tiles |
 | Dark `listText` | #BAAAC0 | #BFAFC4 | #BAAAC0 gives 6.65:1 on a white 6% hover |
 | `listHover`, `listTile`, `listDropTarget`, `listSkeleton`, `listMentionPill` | not drawn | defined, [Design] | C29, C33, C34, C36 name them |
-| Presence | #2BAC76 everywhere in light | `presenceOnline` #0A6E42 on light cards; `listPresence` #3DBB83 on the light pane and #0A6E42 on its pill; `presenceOnTheme` #3DBB83 on the field | #2BAC76 gave 2.89:1 on white; the dark pane takes the lighter green, the near-white pill the darker one |
+| Presence | #2BAC76 everywhere in light | `presenceOnline` #189E6C on light cards (owner/01's header dot, 3:1 on a hovered row and a tile); `listPresence` #3DBB83 on the light pane and #0A6E42 on its pill; `presenceOnTheme` #3DBB83 on the field; `presenceAway` Slack's grey ring | #2BAC76 gave 2.89:1 on white; the dark pane takes the lighter green, the near-white pill the darker one |
 | Reds | `systemRed`; destructive menu text #FF6961 | `failure`, `destructive`, `destructiveFill`, `listFailure` | `systemRed` gives 3.55:1 on white; no single dark red serves both white titles and red text |
 | Dark jump flash | #BEAAD2 9% with an #A58FB4 bar | white 6% with an #8A8D91 bar | the last plum mark in the content column [J1], [J2] |
 | Monograms | the mockups' warm gradients; the selected space #D571CC | eight one-hue gradients, rose capped at chroma 0.12 | the space tile was the brightest pink on the dark screen [J1], [J2] |
@@ -2217,7 +2219,7 @@ One name per role. Names the drafts used for the same roles resolve as follows, 
 | `listSelection`, `listSelectionText`, `listSelectionNotKey`, `listSelectionNotKeyText`, `listSelectionEdge` | 2.9, 3.3, 3.4 | `listSelected`, `listSelectedText`, `listSelectedInactive`, `listSelectedInactiveText`, `listSelectedEdge` |
 | `listPane` | 2.11 part 1 | the pane as a surface: `listWash` over the field |
 | `listTextRead`, `listGlyph` | 3.14 | `listText`, `listMeta` |
-| `presence` | 3.3, C29 | `presenceOnline` on cards, `listPresence` in rows, `presenceOnTheme` on the field and the pill. `presenceAway` is its own role with `presenceOnline`'s values, drawn as the ring |
+| `presence` | 3.3, C29 | `presenceOnline` on cards, `listPresence` in rows, `presenceOnTheme` on the field and the pill. `presenceAway` is its own role, Slack's grey, drawn as the ring on cards |
 | `notEncryptedBadgeFill` | 2.11 part 2 | `notEncryptedBadge` |
 | `codeBlockText` | 2.2 | `codeText` |
 | `reactionCount`, `ownReactionCount` | 2.2 | `reactionCountOther`, `reactionCountOwn` |
@@ -7145,8 +7147,8 @@ cannot hide.
 | SM20 | `headerHeight` | 87 (50 + 36 + 1) | 86 (about 48 + 38) | channel-header/001 (2x), owner/02 (1x) | card top y 20 px and hairline y 192 to 193 px at x 1300; star centred at y 69.5 px; tab labels centred at y 156 px; owner/02: card top y 40, title centred at y 65, tab labels at y 110, hairline y 127 | measured | equal | 1 |
 | SM21 | `tabUnderline` | 2 | 2 | channel-header/001 (2x) | y 190 to 193 px at x 300; x 190 to 385 px at y 190 | measured | equal | 0.5 |
 | SM22 | `headerTitle` | 18 black | 17 to 18 bold | channel-header/001, channel-header/004, shell/002 | the channel name | index | equal | 1 |
-| SM23 | `headerTopic` | 14 regular | 14 regular | channel-header/004, channel-header/005 | the inline topic | index | equal | 0.5 |
-| SM24 | `headerTab` | 13 semibold | 13 to 15 | channel-header/014, channel-header/001 | tab labels | index | deviation: channel-header/014's 13 pt; tabs read secondary under the 17 pt title [Dir 7] | exact |
+| SM23 | `headerTopic` | 13 regular | 13 regular (x-height 6.5 pt, cap height 9.5 pt at 2x) | channel-header/004, channel-header/005 | the inline topic | measured | equal | 0.5 |
+| SM24 | `headerTab` | 13 bold | 13 to 15 | channel-header/014, channel-header/001 | tab labels | index | deviation: channel-header/014's 13 pt; tabs read secondary under the 17 pt title [Dir 7] | exact |
 | SM25 | `headerCapsule`, `headerCapsuleGap` | 28; 9 | 28; 8 | channel-header/001 (2x) | star button x 194 to 249 px at y 70 | measured (28); index channel-header/051 "about 6 apart" | equal | 1 |
 | SM26 | `messageAvatar` | 36 | 36 | messages/002, visual-language/013, threads/006 | message avatars | index | equal | 0.5 |
 | SM27 | `avatarRadius` at 36 | 8 | 6 to 8 | messages/002, visual-language/013, visual-language/002 | message avatars | index | equal | 2 |

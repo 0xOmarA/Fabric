@@ -417,9 +417,9 @@
      "name": "headerTopic",
      "relation": "equal",
      "tolerance": 0.5,
-     "fabric": 14,
-     "slackMin": 14,
-     "slackMax": 14
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 13
     }
    ]
   },

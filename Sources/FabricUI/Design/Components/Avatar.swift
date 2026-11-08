@@ -112,6 +112,15 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
     /// The field (the rail's own avatar): `presenceOnTheme`.
     case field
 
+    /// The away ring's role on this surface: Slack's grey ring on a card (`presenceAway`), the online mark's role on
+    /// the list and the field.
+    package var awayRole: PaintRole {
+        switch self {
+        case .card: .fixed(.presenceAway)
+        case .listPane, .listSelected, .listSelectedInactive, .field: presenceRole
+        }
+    }
+
     /// The presence role on this surface.
     package var presenceRole: PaintRole {
         switch self {
@@ -373,18 +382,17 @@ package final class AvatarView: NSView {
                 break
             }
             presence.isHidden = false
-            let colour = FabricColor.resolved(surface.presenceRole, in: appearance).color.cgColor
             switch state {
             case .online:
                 presence.path = Shapes.ellipse(frame)
-                presence.fillColor = colour
+                presence.fillColor = FabricColor.resolved(surface.presenceRole, in: appearance).color.cgColor
                 presence.strokeColor = nil
                 presence.lineWidth = 0
             case .away:
                 let width = FabricMetric.presenceRingWidth(side: side)
                 presence.path = Shapes.ellipse(frame.insetBy(dx: width / 2, dy: width / 2))
                 presence.fillColor = nil
-                presence.strokeColor = colour
+                presence.strokeColor = FabricColor.resolved(surface.awayRole, in: appearance).color.cgColor
                 presence.lineWidth = width
             }
         case .badge(let content):
