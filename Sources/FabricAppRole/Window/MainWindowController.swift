@@ -572,7 +572,7 @@ extension MainWindowController: DestinationNavigating {
         case .room(let account, .room(let room), _):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
         case .event(let account, let room, let event, let thread):
-            show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event))
+            showEvent(event, in: room, of: account, thread: thread)
         case .call(let account, let room, let call, let action):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)

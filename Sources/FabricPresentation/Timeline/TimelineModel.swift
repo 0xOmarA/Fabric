@@ -391,6 +391,32 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Whether `loadOlder()` can still bring older rows into the window: while the first read runs, or the window has a
+    /// gap to fill, room to grow, or a main-timeline row to move back from. False once it holds the timeline's first row,
+    /// after a failed read, and for a thread window that already holds as many rows as a window holds (a thread reads its
+    /// newest rows only), so whatever waits for an older row knows it will not come. A thread the store holds no order
+    /// for shows nothing stored until its first open (DC 8.5) is answered and read, so it stays true until then.
+    package var canLoadOlder: Bool {
+        let loaded: LoadedTimeline
+        switch storedContent {
+        case .loading: return true
+        case .failed, .failedKeeping: return false
+        case .loaded(let window): loaded = window
+        }
+        switch loaded.output.older {
+        case .gap:
+            return true
+        case .stored where query.parameters.rows != .maximum && query.parameters.anchor == .liveEnd:
+            return true
+        case .stored:
+            return Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) != nil
+        case .nothingStored:
+            return threadStartPending(loaded.output)
+        case .boundary:
+            return false
+        }
+    }
+
     /// The view's bottom came near the window's bottom while the window does not reach the live end: move the window
     /// toward newer rows.
     package func loadNewer() {
@@ -648,11 +674,12 @@ package final class TimelineModel: Observable {
     }
 
     /// Takes the end of a thread's first open: waits for ownership and asks again when another process owned the
-    /// account; any other failure is asked again by `refresh()`.
+    /// account; any other failure is asked again by `refresh()`. An answer or a failure reads the window again, so what
+    /// waits on `canLoadOlder` looks once more even when the answer placed nothing.
     private func threadStarted(_ result: PaginationResult) {
         switch result {
         case .threadNotStarted(.ownershipLost):
-            threadStart = .failed
+            threadStart = .waitingForOwner
             let pagination = pagination
             tasks.spawn { [weak self] in
                 await pagination.untilOwned()
@@ -661,8 +688,23 @@ package final class TimelineModel: Observable {
             }
         case .threadNotStarted, .storeFailed, .threadFailing, .failing, .unavailable:
             threadStart = .failed
+            query.refresh()
         case .paged, .nothingToFill, .focused, .focusedDate:
-            break
+            threadStart = .answered
+            query.rereadFromNow()
+        }
+    }
+
+    /// Whether a thread window that shows nothing stored before its first row is still waiting for its first open
+    /// (DC 8.5): about to ask (the read shows no row), asked, answered but not read since, or waiting for ownership.
+    private func threadStartPending(_ output: TimelineOutput) -> Bool {
+        guard case .thread = thread else {
+            return false
+        }
+        switch threadStart {
+        case .notAsked: return output.items.isEmpty
+        case .asked, .answered, .waitingForOwner: return true
+        case .settled, .failed: return false
         }
     }
 
@@ -714,6 +756,9 @@ package final class TimelineModel: Observable {
 
     /// Takes one application of the window's query.
     private func applied(_ application: QueryApplication<TimelineOutput>) {
+        if case .answered = threadStart {
+            threadStart = .settled
+        }
         let next: TimelineContent =
             switch (application, storedContent) {
             case (.output(let output, let version), _): .loaded(LoadedTimeline(output: output, version: version))
@@ -1116,9 +1161,15 @@ private enum PendingLookWake {
 private enum ThreadStartRequest {
     /// Not asked.
     case notAsked
-    /// Asked; DC's answer is pending or placed the thread.
+    /// Asked; DC's answer is pending.
     case asked
-    /// The seed or the fill failed; `refresh()`, or ownership after an `ownershipLost` answer, asks again.
+    /// DC placed what it found; the read that shows it is not applied yet.
+    case answered
+    /// DC's answer is placed and a read after it applied: the window shows what the first open brought.
+    case settled
+    /// Another process owned the account; asked again once this process owns it.
+    case waitingForOwner
+    /// The seed or the fill failed; `refresh()` asks again.
     case failed
 }
 

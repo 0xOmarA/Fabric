@@ -519,6 +519,47 @@ struct FocusOutcomeTests {
         #expect(scene.pagination.demands.count == 2)
         await scene.store.release()
     }
+
+    /// A read of the thread's window that started before the first open's answer was committed ends after the answer:
+    /// it shows the thread as nothing stored, so the window drops it and shows the read after the answer, with the reply
+    /// the first open brought, and never says that nothing older will come while it still shows no reply.
+    @Test func threadStartAnswerIsShownByAReadAfterIt() async throws {
+        // Arrange
+        let root = try EventId("$root")
+        let reply = try EventId("$reply")
+        let scene = try await FocusScene.make(extra: [
+            TestMessage("$root", in: Self.room, body: "root", at: Self.day + 1_000),
+            TestMessage(
+                "$reply", in: Self.room, from: PresentationStore.alice,
+                content: #"{"msgtype":"m.text","body":"reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":true,"m.in_reply_to":{"event_id":"$root"}}}"#,
+                at: Self.day + 2_000),
+        ])
+        let thread = TimelineModel(context: scene.context, room: Self.room, thread: .thread(root: root))
+        await scene.frames.run { thread.statistics.applications == 1 }
+        await scene.pagination.untilAsked(1)
+        scene.reader.holdNextResult()
+        thread.refresh()
+        await scene.frames.nextRequest()
+        scene.frames.tick()
+        await scene.reader.untilHeld()
+
+        // Act
+        let batch = ThreadLiveBatch(room: Self.room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+        try await scene.store.write { txn throws(StoreFailure) in
+            try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root)], batch: batch, in: &txn)
+        }
+        scene.pagination.answerOldest(with: .nothingToFill)
+        await scene.pagination.untilAnswered(1)
+        scene.reader.releaseHeld()
+        await scene.frames.run { thread.statistics.applications == 2 }
+        let shown = FocusScene.events(in: thread.rows)
+        let looking = thread.canLoadOlder || !shown.isEmpty
+
+        // Assert
+        #expect(shown.contains(reply))
+        #expect(looking)
+        await scene.store.release()
+    }
 }
 
 /// A store holding the room's newest message below a gap, a timeline model of its main timeline, and the stand-ins
@@ -537,6 +578,8 @@ private struct FocusScene {
     let context: TimelineContext
     /// The model of the room's main timeline.
     let model: TimelineModel
+    /// The reader every model of the scene reads through, which a test can hold a read of.
+    let reader: CountingReader
 
     /// A scene whose store also holds `extra` in main, on a server advertising `versions`, for an account of `access`.
     static func make(extra: [TestMessage] = [], versions: [String] = [], access: AccountAccess = .member) async throws -> FocusScene {
@@ -550,15 +593,16 @@ private struct FocusScene {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let known: Knowledge<SupportedVersions> = versions.isEmpty ? .unknown(.notYetLoaded) : .known(SupportedVersions(versions: versions))
+        let reader = CountingReader(store.readers)
         let context = TimelineContext(
-            account: PresentationStore.account, ownUser: PresentationStore.me, ownDevice: PresentationStore.device, reader: store.readers,
+            account: PresentationStore.account, ownUser: PresentationStore.me, ownDevice: PresentationStore.device, reader: reader,
             feed: store.feed, scheduler: frames,
             pagination: pagination, events: RecordingFetches(), echoes: NoEchoes(), freshness: board, warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")),
             capabilities: LiveCapabilities(AccountCapabilities(access: access, versions: known)))
         let model = TimelineModel(context: context, room: FocusOutcomeTests.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
-        return FocusScene(store: store, frames: frames, pagination: pagination, board: board, context: context, model: model)
+        return FocusScene(store: store, frames: frames, pagination: pagination, board: board, context: context, model: model, reader: reader)
     }
 
     /// The stream goes `offline` and back to `live`, each change taken by the model.
