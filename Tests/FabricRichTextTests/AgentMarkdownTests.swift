@@ -47,9 +47,13 @@ struct AgentMarkdownTests {
 
     /// Text that shows nothing once read is empty; any visible character is not.
     @Test func whitespaceOnlyTextIsEmpty() {
+        // Arrange
+        let blankText = UserText(" \n \n")
+        let writtenText = UserText(" x ")
+
         // Act
-        let blank = AgentMarkdown.isEmpty(AgentMarkdown.document(markdown: UserText(" \n \n"), members: []))
-        let written = AgentMarkdown.isEmpty(AgentMarkdown.document(markdown: UserText(" x "), members: []))
+        let blank = AgentMarkdown.isEmpty(AgentMarkdown.document(markdown: blankText, members: []))
+        let written = AgentMarkdown.isEmpty(AgentMarkdown.document(markdown: writtenText, members: []))
 
         // Assert
         #expect(blank)

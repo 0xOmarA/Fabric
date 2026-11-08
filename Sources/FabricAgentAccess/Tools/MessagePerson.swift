@@ -10,7 +10,9 @@ internal import FabricWork
 
 /// `message_person` (agent access 15.8): messages one person in the direct chat DC 9.5's reuse order picks
 /// (`DirectChatChoices`): a joined direct chat with exactly that person gets the message as the composer would send it;
-/// a pending direct invitation shared with them alone is accepted (the user asked to message them); otherwise the
+/// a pending direct invitation shared with them alone is accepted (the user asked to message them), the operation's
+/// outcome `accepted_invite` with no event, since the message after the join is not yet a dependent send of the join
+/// (the client sends it into the joined chat with `send_message` or a second call); otherwise the
 /// person's profile is looked up (`M_NOT_FOUND` is `person_not_found` before anything is created; an unreachable server
 /// does not block) and `OpenDMCommand` version 2 creates the chat with the message as its first message, a dependent
 /// send queued in the transaction that records the room, so it is sent once even when the process stops before the

@@ -650,6 +650,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
         return .succeeded(DirectChatSuccess(room: room, event: event))
     }
 
+    /// The server's 403 is `not_permitted`.
     package static func failure(of reason: TerminalReason, payload: OpenDMCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureMeaning
     {
