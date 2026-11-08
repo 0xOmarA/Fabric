@@ -1155,6 +1155,130 @@
 /* Notice above the composer when /topic is refused because the user can't send the room's topic. */
 "composerRefusedTopic" = "You can't change the topic of this conversation.";
 
+/* The composer's placeholder before the conversation's glyph and name ("Message ⟨#⟩ design-review"). */
+"composerPlaceholderMessage" = "Message";
+
+/* The composer's placeholder in a thread card and while a rich reply is being written. */
+"composerPlaceholderReply" = "Reply…";
+
+/* The composer's placeholder when exactly one attachment waits and its text is the attachment's caption. */
+"composerPlaceholderCaption" = "Add a caption";
+
+/* The end of the composer's placeholder in a conversation without encryption. */
+"composerPlaceholderNotEncrypted" = "(not encrypted)";
+
+/* The composer's placeholder as VoiceOver reads it in a conversation without encryption; the argument is the placeholder without its suffix. */
+/* @args placeholder:text */
+"composerPlaceholderSpokenNotEncrypted" = "%1$@, not encrypted";
+
+/* The key that sends or breaks the line in the hint under the composer. */
+"composerKeyReturn" = "Return";
+
+/* The chord that sends or breaks the line in the hint under the composer. */
+"composerKeyShiftReturn" = "Shift-Return";
+
+/* The hint under the composer; the arguments are the key that sends and the key that breaks the line. */
+/* @args send:text, newLine:text */
+"composerReturnHint" = "%1$@ to send · %2$@ for a new line";
+
+/* Accessibility label and tooltip of the composer's add button. */
+"composerAdd" = "Add";
+
+/* Accessibility label of the composer's formatting button; its tooltip says what a click does. */
+"composerFormatting" = "Formatting";
+
+/* Tooltip of the composer's formatting button while the formatting row is hidden. */
+"composerShowFormatting" = "Show Formatting";
+
+/* Tooltip of the composer's formatting button while the formatting row is shown. */
+"composerHideFormatting" = "Hide Formatting";
+
+/* Accessibility label and tooltip of the composer's emoji button. */
+"composerEmoji" = "Emoji";
+
+/* Accessibility label and tooltip of the composer's mention button. */
+"composerMention" = "Mention someone";
+
+/* Accessibility label and tooltip of the composer's commands button. */
+"composerCommands" = "Commands";
+
+/* Accessibility label of the composer's Send button. */
+"composerSend" = "Send";
+
+/* Tooltip of the composer's Send button; the argument is the key that sends. */
+/* @args key:text */
+"composerSendTooltip" = "Send · %1$@";
+
+/* The add menu's item that attaches photos and videos. */
+"composerAddPhotos" = "Photos…";
+
+/* The add menu's item that attaches files. */
+"composerAddFiles" = "Files…";
+
+/* The reply row inside the composer; the argument is the name of the person replied to. */
+/* @args name:user */
+"composerReplyingTo" = "Replying to %1$@";
+
+/* The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message. */
+/* @args name:user */
+"composerReplyingInThread" = "Replying in thread to %1$@";
+
+/* The quote of the reply row when the original is a photo. */
+"composerReplyPhoto" = "Photo";
+
+/* The quote of the reply row when the original is a video. */
+"composerReplyVideo" = "Video";
+
+/* The quote of the reply row when the original is not loaded yet. */
+"composerReplyWaiting" = "Waiting for this message…";
+
+/* Accessibility label and tooltip of the reply row's close button. */
+"composerCancelReply" = "Cancel Reply";
+
+/* Accessibility label of an attachment chip's remove button. */
+"composerRemoveAttachment" = "Remove";
+
+/* The detail line of an image attachment chip pasted without a file name. */
+"composerPastedImage" = "Pasted image";
+
+/* The composer's upload row while one own file uploads; the argument is the file's name. */
+/* @args name:text */
+"composerUploadingOne" = "Uploading %1$@";
+
+/* The composer's upload row while several own files upload; the argument is how many. */
+/* @args count:int */
+"composerUploadingMany" = "Uploading %1$d files";
+
+/* The formatting row's Bold cell. */
+"composerFormatBold" = "Bold ⌘B";
+
+/* The formatting row's Italic cell. */
+"composerFormatItalic" = "Italic ⌘I";
+
+/* The formatting row's Underline cell. */
+"composerFormatUnderline" = "Underline ⌘U";
+
+/* The formatting row's Strikethrough cell. */
+"composerFormatStrikethrough" = "Strikethrough ⇧⌘X";
+
+/* The formatting row's Add Link cell. */
+"composerFormatLink" = "Add Link… ⌘K";
+
+/* The formatting row's Bulleted List cell. */
+"composerFormatBulleted" = "Bulleted List";
+
+/* The formatting row's Numbered List cell. */
+"composerFormatNumbered" = "Numbered List";
+
+/* The formatting row's Quote cell. */
+"composerFormatQuote" = "Quote";
+
+/* The formatting row's Inline Code cell. */
+"composerFormatInlineCode" = "Inline Code ⌥⌘K";
+
+/* The formatting row's Code Block cell. */
+"composerFormatCodeBlock" = "Code Block";
+
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
@@ -1598,6 +1722,70 @@
 /* Room list line while the account's rooms are first being loaded. */
 "roomListLoading" = "Loading rooms…";
 
+/* Room list section of pending invitations and requests to join (DESIGN.md 3.4.3). */
+"listSectionInvitations" = "Invitations";
+
+/* Room list section of the conversations carrying the Favourites tag. */
+"listSectionFavourites" = "Favourites";
+
+/* Room list section of joined rooms that are not direct conversations and carry no tag. */
+"listSectionRooms" = "Rooms";
+
+/* Room list section of direct conversations. */
+"listSectionDirectMessages" = "Direct Messages";
+
+/* Room list section of conversations moved to Low Priority. */
+"listSectionLowPriority" = "Low Priority";
+
+/* Grey suffix after the name of a conversation the user was removed from. */
+"listRowRemoved" = "removed";
+
+/* Grey suffix after the name of a conversation the user was banned from. */
+"listRowBanned" = "banned";
+
+/* Tooltip and label of the list header's Filter button while no filter is on. */
+"listFilter" = "Filter";
+
+/* Tooltip and label of the list header's Filter button while a filter is on, naming it ("Filter: Unread"). */
+/* @args filter:text */
+"listFilterOn" = "Filter: %1$@";
+
+/* Filter menu submenu listing the account's user tags. */
+"listFilterTags" = "Tags";
+
+/* VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded"). */
+/* @args section:text, count:int */
+"a11yListSectionExpanded" = "%1$@, %2$d conversations, expanded";
+
+/* VoiceOver label of a collapsed section header of the room list. */
+/* @args section:text, count:int */
+"a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
+
+/* VoiceOver label of the DMs view's Unread switch. */
+"a11yUnreadOnly" = "Unread only";
+
+/* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
+"spaceMenuBrowse" = "Browse Conversations";
+
+/* VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu"). */
+/* @args space:text */
+"a11ySpaceMenu" = "%1$@, space menu";
+
+/* Part of a room's VoiceOver label: its alerts are hidden. */
+"a11yAlertsHidden" = "alerts hidden";
+
+/* Part of a room's VoiceOver label: a message could not be delivered. */
+"a11yNotDelivered" = "not delivered";
+
+/* The list pane's capsule that scrolls to a conversation with an unread mention out of view. */
+"listUnreadMentions" = "Unread mentions";
+
+/* VoiceOver label of the list's capsule while the unread mentions lie below the visible rows. */
+"a11yUnreadMentionsBelow" = "Unread mentions below";
+
+/* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
+"a11yUnreadMentionsAbove" = "Unread mentions above";
+
 /* List status line while Fabric catches up with what happened while it was away. */
 "listCatchingUp" = "Updating…";
 
@@ -1607,6 +1795,10 @@
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
+
+/* Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you"). */
+/* @args inviter:user */
+"roomPreviewInvitation" = "%1$@ invited you";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:text */

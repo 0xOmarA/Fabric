@@ -26,20 +26,25 @@ package final class ComposerController: NSObject {
     package let textView: ComposerTextView
     /// The model.
     package let model: ComposerModel
-    /// The notice line shown above the composer.
-    package let noticeLabel = NSTextField(wrappingLabelWithString: "")
     /// The room view hosting the composer.
     package weak var host: (any ComposerHost)?
     /// Asks the user questions.
     package weak var prompts: (any ComposerPrompting)?
     /// Hears composing signals.
     package weak var signalSink: (any ComposingSignalSink)?
+    /// The surface drawing the composer, told of every change it draws: the text, the mode, the notice, the chips.
+    package weak var observer: (any ComposerStateObserving)?
     /// The window the composer is in, which places the autocomplete popup under the caret.
     package weak var window: NSWindow?
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
     /// The attachment chips waiting to be sent.
-    package private(set) var attachments: [ComposerAttachment] = []
+    package private(set) var attachments: [ComposerAttachment] = [] {
+        didSet { attachmentsRevision &+= 1 }
+    }
+    /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
+    /// pasted images' bytes on each keystroke.
+    package private(set) var attachmentsRevision = 0
 
     /// Which draft this composer keeps.
     let draftKey: DraftKey
@@ -79,8 +84,7 @@ package final class ComposerController: NSObject {
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
-        noticeLabel.isHidden = true
-        noticeLabel.textColor = LegacyStyle.color(.secondaryLabel)
+        autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
@@ -94,6 +98,7 @@ package final class ComposerController: NSObject {
             return false
         case .main, .thread:
             model.setMode(.reply(to: event, thread))
+            stateChanged()
             return true
         }
     }
@@ -102,13 +107,65 @@ package final class ComposerController: NSObject {
     /// thread rule rejects the root; it returns whether the composer is now in the thread.
     @discardableResult
     package func beginThread(root: EventId, rooting: ThreadRooting) -> Bool {
-        model.beginThread(root: root, rooting: rooting)
+        defer { stateChanged() }
+        return model.beginThread(root: root, rooting: rooting)
     }
 
     /// Loads `message` for editing.
     package func beginEdit(of message: EditableMessage) {
         model.setMode(.edit(message.event, mentions: message.mentions))
         textView.setDocument(message.document)
+        stateChanged()
+    }
+
+    /// The reply row's ✕: the reply, or the thread Reply in Thread started from the main timeline, ends and the text
+    /// stays; a thread composer stays in its thread.
+    package func cancelReply() {
+        switch model.mode {
+        case .reply:
+            break
+        case .thread where model.mode != model.restingMode:
+            break
+        case .thread, .new, .edit:
+            return
+        }
+        model.cancelReplyOrEdit()
+        stateChanged()
+    }
+
+    /// Removes the attachment chip at `index`.
+    package func removeAttachment(at index: Int) {
+        guard attachments.indices.contains(index) else {
+            return
+        }
+        attachments.remove(at: index)
+        host?.composerAttachmentsChanged(self)
+        stateChanged()
+    }
+
+    /// Whether the account may attach files here (a guest may not, ES 1.4.7).
+    package var mayAttach: Bool {
+        model.capabilities.offers(.sendAttachment)
+    }
+
+    /// The Add menu's Photos… or Files… for an account that may not upload: the host explains why.
+    package func refuseAttachment() {
+        host?.composer(self, needsFullAccountFor: .sendAttachment)
+    }
+
+    /// Adds files the user chose from the Add menu as chips, as a paste or a drop of them would; an account that may not
+    /// upload gets none and the host explains why.
+    package func attach(_ chosen: [ComposerAttachment]) {
+        guard !chosen.isEmpty else {
+            return
+        }
+        guard model.capabilities.offers(.sendAttachment) else {
+            host?.composer(self, needsFullAccountFor: .sendAttachment)
+            return
+        }
+        attachments += chosen
+        host?.composerAttachmentsChanged(self)
+        stateChanged()
     }
 
     /// The suggestions the autocomplete popup shows.
@@ -138,8 +195,12 @@ package final class ComposerController: NSObject {
     /// Shows or hides the notice.
     func setNotice(_ newNotice: ComposerNotice?) {
         notice = newNotice
-        noticeLabel.stringValue = newNotice?.text ?? ""
-        noticeLabel.isHidden = newNotice == nil
+        stateChanged()
+    }
+
+    /// Tells the surface the composer changed.
+    func stateChanged() {
+        observer?.composerStateChanged(self)
     }
 
     /// Delivers composing signals for the room.
@@ -182,6 +243,7 @@ extension ComposerController: ComposerTextViewActions {
             textView.clear()
         }
         model.cancelReplyOrEdit()
+        stateChanged()
     }
 
     /// Escape with nothing to cancel.
@@ -199,9 +261,13 @@ extension ComposerController: ComposerTextViewActions {
         autocomplete.handle(command, in: view)
     }
 
-    /// A committed change: a waiting restore, autocomplete, composing signals and the draft save.
+    /// A committed change: a waiting restore, the notice goes (the user edited the text it refers to, DESIGN.md 3.11.8),
+    /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
         applyPendingRestore()
+        if notice != nil {
+            notice = nil
+        }
         autocomplete.textChanged(in: view)
         if view.string.isEmpty {
             deliver(signals.ended(at: time.continuousNow))
@@ -210,6 +276,7 @@ extension ComposerController: ComposerTextViewActions {
             signalSink?.typed(in: model.room, by: self, stopsAt: signals.stopDeadline)
         }
         scheduleDraftSave()
+        stateChanged()
     }
 
     /// Removes every attachment chip and returns them, in the order they were pasted.
@@ -220,6 +287,7 @@ extension ComposerController: ComposerTextViewActions {
         }
         attachments = []
         host?.composerAttachmentsChanged(self)
+        stateChanged()
         return taken
     }
 
@@ -235,6 +303,7 @@ extension ComposerController: ComposerTextViewActions {
         }
         attachments += pasted
         host?.composerAttachmentsChanged(self)
+        stateChanged()
     }
 
     /// Long text pasted: asks whether to send it as a file; an account that may not upload is told why instead, and the
@@ -296,6 +365,15 @@ extension ComposerController: NSTextViewDelegate {
     package func undoManager(for view: NSTextView) -> UndoManager? {
         undo
     }
+}
+
+/// What draws a composer and redraws when it changes.
+@MainActor
+package protocol ComposerStateObserving: AnyObject {
+    /// The composer's text, mode, notice or chips changed.
+    func composerStateChanged(_ composer: ComposerController)
+    /// The composer's glass on screen, which the autocomplete panel sits above; `nil` while it is not in a window.
+    func composerFrameOnScreen() -> NSRect?
 }
 
 /// A document waiting to be put back into the composer.

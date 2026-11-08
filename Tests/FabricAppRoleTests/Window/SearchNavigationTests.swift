@@ -41,7 +41,8 @@ struct SearchNavigationTests {
         await open.scene.settled { search.results.insertNewline(nil) }
         let committed = (search.isOpen, open.session.shownRoom, controller.history.entries.map(\.room))
         let listRow = open.session.list.table.selectedRow
-        let roomRow = open.session.list.displayed.firstIndex { $0.id == open.rooms[1] }
+        let roomRow = open.session.list.row(of: open.rooms[1])
+        let selectedListRoom = open.session.list.room(atRow: listRow)
         await open.scene.settled { controller.perform(.back) }
         let back = (
             search.isOpen, controller.searchField.field.stringValue, search.results.query, search.results.selectedTab, search.results.chosen,
@@ -61,6 +62,7 @@ struct SearchNavigationTests {
         #expect(committed.1 == open.rooms[1])
         #expect(committed.2 == [open.rooms[0], open.rooms[1]])
         #expect(roomRow != nil && listRow == roomRow)
+        #expect(selectedListRoom == open.rooms[1])
         #expect(back.0)
         #expect(back.1 == "message")
         #expect(back.2 == "message")

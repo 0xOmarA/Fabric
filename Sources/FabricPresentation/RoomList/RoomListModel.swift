@@ -87,7 +87,21 @@ package final class RoomListModel: Observable {
     /// Shows `filter`, starting again from the first page.
     package func setFilter(_ filter: RoomListFilter) {
         let current = query.parameters
-        query.update(RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale))
+        query.update(RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows))
+    }
+
+    /// Whether the read adds the unread rooms past its page, for the sidebar's Unread filter.
+    package var unreadRows: Bool {
+        query.parameters.unreadRows
+    }
+
+    /// Whether the sidebar's Unread filter is on, so the read adds the unread rooms past its page (DESIGN.md 3.5.7).
+    package func setUnreadRows(_ on: Bool) {
+        let current = query.parameters
+        guard current.unreadRows != on else {
+            return
+        }
+        query.update(RoomListParameters(filter: current.filter, rows: current.rows, locale: current.locale, unreadRows: on))
     }
 
     /// Grows the page by `pageRows` when more rows exist.
@@ -96,7 +110,8 @@ package final class RoomListModel: Observable {
             return
         }
         let current = query.parameters
-        query.update(RoomListParameters(filter: current.filter, rows: current.rows.growing(by: Self.pageRows), locale: current.locale))
+        query.update(
+            RoomListParameters(filter: current.filter, rows: current.rows.growing(by: Self.pageRows), locale: current.locale, unreadRows: current.unreadRows))
     }
 
     /// Reads again at the next frame (after a failure).

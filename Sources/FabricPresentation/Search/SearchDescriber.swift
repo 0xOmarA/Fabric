@@ -260,7 +260,7 @@ nonisolated struct RoomReader {
         if membership == .invited {
             line = .invitation(from: inviter ?? name)
         } else if mark == .space {
-            line = .space(conversations: try SpaceChildren.count(of: room, in: snapshot))
+            line = .space(conversations: try SpaceChildTally.count(of: room, in: snapshot))
         } else if encrypted == false {
             line = .notEncrypted(members: members)
         } else {
@@ -276,7 +276,7 @@ nonisolated struct RoomReader {
 }
 
 /// The children a space lists, for "Space · 6 conversations".
-nonisolated enum SpaceChildren {
+nonisolated enum SpaceChildTally {
     /// The number of `m.space.child` state events of `space` with content.
     static func count(of space: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int {
         guard case .interned(let nid) = try snapshot.lookup(space) else {

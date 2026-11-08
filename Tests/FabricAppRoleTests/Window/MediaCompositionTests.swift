@@ -38,7 +38,8 @@ struct MediaCompositionTests {
         #expect(paths.contains { $0.contains("/media/thumbnail/fabric.test/beach") })
     }
 
-    /// A room with an avatar asks the account's repository for its crop thumbnail from the room list (ES 1.8.4).
+    /// A room with an avatar asks the account's repository for its crop thumbnail from the room list's standard rows (ES
+    /// 1.8.4; compact rows keep a room's glyph, DESIGN.md 3.4.4).
     @Test func roomListAsksTheRepositoryForARoomsAvatar() async throws {
         // Arrange
         let scene = try AppScene()
@@ -51,6 +52,7 @@ struct MediaCompositionTests {
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
         let avatars = try #require(composition.window?.session?.avatars)
+        composition.window?.session?.list.setDensity(.standard)
         await scene.settle { avatars.statistics.subscribed > 0 && scene.transport.paths.contains { $0.contains("/media/thumbnail/fabric.test/room-face") } }
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)

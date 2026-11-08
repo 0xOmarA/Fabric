@@ -1,4 +1,5 @@
 import AppKit
+import FabricAccount
 import FabricCore
 import FabricPresentation
 import FabricRichText
@@ -403,16 +404,18 @@ struct ComposerControllerFixture {
     let prompts = ScriptedComposerPrompts()
 
     /// A controller whose sends end with `failure` once `sendGate` opens (open by default), waiting for draft saves
-    /// and measuring composing signals on `time`.
+    /// and measuring composing signals on `time`, for an account of `capabilities` (a full account's by default).
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
-        suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource()
+        suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
+        capabilities: LiveCapabilities = LiveCapabilities(.member)
     ) {
         if openSends {
             sendGate.open()
         }
         let sender = GatedSender(failing: failure, gate: sendGate)
-        let model = ComposerModel(room: ComposerFixture.room, sender: sender)
+        let model = ComposerModel(
+            room: ComposerFixture.room, own: ComposerModelFixtures.me, timeline: .main, sender: sender, fallback: RootThreadFallback(), capabilities: capabilities)
         controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions, time: time.timeSource,

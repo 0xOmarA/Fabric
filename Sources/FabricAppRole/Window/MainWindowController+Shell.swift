@@ -171,10 +171,11 @@ extension MainWindowController: MenuBarFacts {
             PeerPresence(state: $0.state.map(PresenceState.init(wireValue:)), status: $0.statusMessage)
         }
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
-        header.show(
-            Self.headerContent(
-                name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
-                images: headerImages.images))
+        let content = Self.headerContent(
+            name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
+            images: headerImages.images)
+        header.show(content)
+        pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
         refreshProfileCall()
     }
@@ -433,6 +434,26 @@ extension MainWindowController: MenuBarFacts {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: L10n.menuShareMyScreen(), action: FabricMenuAction.shareMyScreen.selector, keyEquivalent: ""))
         return menu
+    }
+
+    /// The space menu the list header's name and chevron open in a space scope (3.5.2): Browse Conversations, the
+    /// space browser on that space, absent for a guest, who cannot browse spaces (ES 1.4.7).
+    package func spaceMenu(of space: RoomId) -> NSMenu {
+        let menu = NSMenu()
+        let browse = NSMenuItem(title: L10n.spaceMenuBrowse(), action: #selector(MainWindowController.browseSpace(_:)), keyEquivalent: "")
+        browse.target = self
+        browse.representedObject = space.rawValue
+        browse.isHidden = session?.capabilities.availability(of: .browseSpace) != .offered
+        menu.addItem(browse)
+        return menu
+    }
+
+    /// The space menu's Browse Conversations: the space browser on the menu's space.
+    @objc func browseSpace(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let space = try? RoomId(raw) else {
+            return
+        }
+        presentSpaceExplorer(of: space)
     }
 
     /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
