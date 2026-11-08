@@ -9,6 +9,7 @@ internal import FabricSync
 internal import FabricTextLayout
 package import FabricUI
 internal import FabricStore
+internal import FabricStrings
 internal import os
 
 /// Fabric's menu commands of the main window (ES 1.8.8): each one is enabled exactly when it can act on what the window
@@ -303,10 +304,22 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Inspector
 
-    /// Shows `controller` as `content` in the inspector and the inspector itself.
-    private func inspect(_ content: InspectorContent, controller: NSViewController) {
+    /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
+    func inspect(_ content: InspectorContent, controller: NSViewController) {
         inspector.show(content, controller: controller)
+        sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
         split.showRightCard(true)
+    }
+
+    /// The right card's title for `content`.
+    static func sideCardTitle(of content: InspectorContent) -> String {
+        switch content {
+        case .empty, .roomInfo: L10n.sideCardDetails()
+        case .members: L10n.sideCardMembers()
+        case .threads: L10n.sideCardThreads()
+        case .search: L10n.sideCardSearch()
+        case .profile: L10n.sideCardProfile()
+        }
     }
 
     /// View › Members: the shown room's members.
