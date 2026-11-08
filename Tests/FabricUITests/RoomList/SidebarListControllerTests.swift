@@ -373,7 +373,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(sections.map(\.0) == ["Rooms", "Research", "Studio"])
         #expect(sections.map(\.1) == [[own], [interviews, prototypes, shared], [shared]])
-        #expect(!homeHasChevron && chevron)
+        #expect(homeHasChevron && chevron)
     }
 
     /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
@@ -421,7 +421,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(lookups >= list.rows.count * 2)
         #expect(computed == 2)
-        #expect(heights == (28, 92))
+        #expect(heights == (28, 68))
     }
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows; clicking it

@@ -2,16 +2,21 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRuntime
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricUI
 import Foundation
 import Testing
 
 /// The list pane's Home list (DESIGN.md 3.4, 3.5, C32 to C34) rendered over the design corpus through `DesignScene`,
 /// in light and dark: the sections with design-review selected, the Unread filter on, Rooms collapsed with Low
-/// Priority open, the small window with the "Unread mentions" capsule, standard rows, a space's scope, and the DMs
-/// view. Each render shows the list header and the conversations.
+/// Priority open, the small window with the "Unread mentions" capsule, standard rows, a space's scope chosen as the
+/// rail chooses it (its tile ringed and scrolled into view), and the DMs view. Alice is online and Bob offline, as a
+/// server with presence on reports them, so their rows show Slack's dot and ring. Each render shows the list header and
+/// the conversations.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarRenders {
@@ -35,6 +40,7 @@ struct SidebarRenders {
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+            try await scene.report(presence: [(try UserId(CorpusPerson.alice.userID), "online"), (try UserId(CorpusPerson.bob.userID), "offline")], in: session)
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
             let list = session.list
             var outputs: [RenderOutput] = []
@@ -64,7 +70,7 @@ struct SidebarRenders {
                     "space", .standard,
                     {
                         list.setDensity(.compact)
-                        session.listModel.setFilter(.space(space))
+                        session.chooseFilter(.space(space))
                     }
                 ),
                 (
@@ -77,6 +83,7 @@ struct SidebarRenders {
             ]
             var capsule: [String: Bool] = [:]
             var headers: [String] = []
+            var ringed: [String: Bool] = [:]
             for (state, size, change) in states {
                 await scene.operate("scene.\(state)", change)
                 for appearance in RenderSet.a.appearances {
@@ -87,9 +94,10 @@ struct SidebarRenders {
                 sections.append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 capsule[state] = !list.mentionsCapsule.isHidden
                 headers.append(list.header.title)
+                ringed[state] = session.rail.tiles.contains { $0.ringBounds != nil && Self.visible($0, in: session.rail) }
             }
             _ = try DesignAudits.write(outputs, surface: "s4-home", context: .other, into: folder)
-            return SidebarRun(outputs: outputs, sections: sections, headers: headers, capsule: capsule)
+            return SidebarRun(outputs: outputs, sections: sections, headers: headers, capsule: capsule, ringed: ringed)
         }
 
         // Assert
@@ -99,6 +107,8 @@ struct SidebarRenders {
             #expect(!RenderedTranscript.listRows(in: output.sidecar).isEmpty, "\(output.sidecar.render)")
         }
         #expect(run.value.headers.suffix(2) == ["Fabric Design", "Direct Messages"])
+        #expect(run.value.headers.first == "example.org")
+        #expect(run.value.ringed["space"] == true && run.value.ringed["home"] == false)
         #expect(run.value.sections.last == [])
         #expect(run.value.capsule["home-small"] == true)
         #expect(run.value.capsule["home"] == false)
@@ -106,6 +116,29 @@ struct SidebarRenders {
         #expect(home == home.sorted())
         #expect(home.first == .invitations)
         #expect(home.contains(.favourites) && home.contains(.rooms) && home.contains(.directMessages) && home.contains(.lowPriority))
+    }
+
+    /// Whether `tile` lies whole inside the rail's space region as scrolled.
+    static func visible(_ tile: NSView, in rail: SpacesRailViewController) -> Bool {
+        let region = rail.scrollingView
+        let frame = region.contentView.convert(tile.frame, from: region.documentView)
+        return region.contentView.bounds.contains(frame)
+    }
+}
+
+extension DesignScene {
+    /// Gives `people` their presence as a server with presence on reports it: the server answers each one's presence
+    /// read with their state ("online", "unavailable", "offline") and the account reads it through its lease, as the
+    /// Details header reads someone it shows; the scene settles once the account holds each state.
+    func report(presence people: [(UserId, String)], in session: AccountSession) async throws {
+        let reads = session.surface.presence
+        let relay = session.surface.ephemeral
+        for (user, state) in people {
+            worlds.org.routes.setPresence(user.rawValue, state)
+            let read = Task { await reads.refresh(user) }
+            try await settle("presence of \(user.rawValue)") { relay.snapshot().presence[user]?.state == state }
+            _ = await read.value
+        }
     }
 }
 
@@ -119,4 +152,6 @@ struct SidebarRun {
     let headers: [String]
     /// Whether the "Unread mentions" capsule showed after each state's renders.
     let capsule: [String: Bool]
+    /// Whether a ringed space tile showed whole in the rail after each state's renders.
+    let ringed: [String: Bool]
 }

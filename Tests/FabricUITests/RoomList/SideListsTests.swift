@@ -148,6 +148,196 @@ struct SideListsTests {
         #expect(faces == [.initials("FD"), .initials("R"), .initials("S4"), .emoji("🚀"), .initials("BF"), .initials("X")])
     }
 
+    /// A space tile marks its rooms as Slack's workspace switcher marks a workspace (DESIGN.md 3.5.3, shell/020): the
+    /// number of its rooms with a mention (subspaces' rooms included), else a 7 pt dot just outside its top trailing
+    /// corner while one is unread with alerts on; a space whose only unread room has its alerts hidden, or with nothing
+    /// unread, shows neither. A later message changes a tile's mark in place: the tiles are not built again.
+    @Test func spaceTileMarksFollowTheRoomFormulas() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let id = { (name: String) in try RoomId("!\(name):example.org") }
+        let mentions = try id("mentions"), dots = try id("dots"), muted = try id("muted"), quiet = try id("quiet"), inner = try id("inner")
+        let m1 = try id("m1"), m2 = try id("m2"), m3 = try id("m3"), d1 = try id("d1"), q1 = try id("q1"), z1 = try id("z1")
+        let alice = [ListsStore.alice]
+        try await store.joinAll(
+            [m1, m2, m3, d1, q1, z1].map { ListsRoom(room: $0, name: $0.rawValue, members: alice) } + [
+                ListsRoom(room: mentions, name: "Mentions", kind: .space, children: [m1, m2, inner]), ListsRoom(room: inner, name: "Inner", kind: .space, children: [m3]),
+                ListsRoom(room: dots, name: "Dots", kind: .space, children: [d1]), ListsRoom(room: muted, name: "Muted", kind: .space, children: [q1]),
+                ListsRoom(room: quiet, name: "Quiet", kind: .space, children: [z1]),
+            ])
+        try await store.syncGlobalAccountData(
+            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!q1:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        let mention = #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#
+        try await store.sync([
+            ListsMessage("$m1", in: m1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$m3", in: m3, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$m2", in: m2, body: "plain"), ListsMessage("$d1", in: d1, body: "plain"),
+            ListsMessage("$q1", in: q1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+        ])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        let window = Self.window(for: rail)
+        let markOf = { (space: RoomId) in rail.displayed.first { $0.id == space }?.mark }
+        let tileOf = { (space: RoomId) in rail.tiles.first { $0.kind == .space(space) } }
+
+        // Act
+        await frames.run { rail.displayed.count == 4 && markOf(dots) == .dot && scheduler.state == .paused }
+        window.layoutIfNeeded()
+        let marks = [mentions, dots, muted, quiet].map(markOf)
+        let tilesBefore = rail.tiles
+        let dot = try #require(tileOf(dots)).markDotFrame
+        let count = tileOf(mentions)?.markCount
+        let bare = (tileOf(quiet)?.markDotFrame, tileOf(quiet)?.markCount)
+        try await store.sync([ListsMessage("$z1", in: z1, body: "later")])
+        await frames.run { markOf(quiet) == .dot && scheduler.state == .paused }
+        let rebuilt = zip(tilesBefore, rail.tiles).contains { $0 !== $1 }
+
+        // Assert
+        #expect(marks == [.mentions(2), .dot, SpaceTileMark.none, SpaceTileMark.none])
+        #expect(count == 2)
+        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 32 + 1.25) } == true)
+        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 32)) - 1.75) < 0.01 } == true)
+        #expect(bare.0 == nil && bare.1 == nil)
+        #expect(!rebuilt && tileOf(quiet)?.markDotFrame != nil)
+        window.close()
+        await store.release()
+    }
+
+    /// The space region rests on whole tiles after every kind of scroll, so no tile is ever cut at rest: a trackpad's
+    /// live scroll follows the fingers (it rests mid-tile while it runs) and settles on the nearest pitch when AppKit
+    /// says it ended; a mouse wheel's notch moves exactly one pitch; keyboard focus scrolling a tile into view lands on a
+    /// pitch; and choosing a space scrolled out of view brings its tile in whole.
+    @Test func spaceRegionRestsOnWholeTilesAfterEveryScroll() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let spaces = try (0..<10).map { try RoomId("!space\($0):example.org") }
+        try await store.joinAll(spaces.enumerated().map { ListsRoom(room: $1, name: "Space \($0)", kind: .space) })
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
+        let window = Self.window(for: rail, size: NSSize(width: 72, height: 208))
+        await frames.run { rail.displayed.count == 10 && scheduler.state == .paused }
+        window.layoutIfNeeded()
+        let region = rail.scrollingView
+        let clip = region.contentView
+        let whole = { (offset: CGFloat) in offset.truncatingRemainder(dividingBy: 52) == 0 }
+        let shown = { (index: Int) -> Bool in
+            let tile = rail.tiles[index]
+            return clip.bounds.contains(clip.convert(tile.frame, from: clip.documentView))
+        }
+
+        // Act
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: region)
+        clip.scroll(to: NSPoint(x: 0, y: 70))
+        let duringLive = rail.scrollOffset
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: region)
+        let afterLive = rail.scrollOffset
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
+        region.scrollWheel(with: wheel)
+        let afterWheel = rail.scrollOffset
+        clip.scroll(to: NSPoint(x: 0, y: 0))
+        rail.tiles[6].scrollToVisible(rail.tiles[6].bounds)
+        let afterFocus = rail.scrollOffset
+        let focused = shown(6)
+        clip.scroll(to: NSPoint(x: 0, y: 0))
+        rail.mark(spaces[9])
+        let afterChoosing = rail.scrollOffset
+        let chosen = shown(9)
+
+        // Assert
+        #expect(duringLive == 70)
+        #expect(afterLive == 52)
+        #expect(afterWheel == 104)
+        #expect(whole(afterFocus) && focused)
+        #expect(whole(afterChoosing) && chosen && afterChoosing == 6 * 52)
+        window.close()
+        await store.release()
+    }
+
+    /// The region gives back each tile's photo subscription when it builds its tiles again (a space renamed) and when it
+    /// goes, so no photo interest outlives its tile.
+    @Test func spacePhotosAreGivenBackOnRebuildAndWhenTheRegionGoes() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let first = try RoomId("!first:example.org"), second = try RoomId("!second:example.org")
+        try await store.joinAll([
+            ListsRoom(room: first, name: "First", kind: .space, avatar: "first"), ListsRoom(room: second, name: "Second", kind: .space, avatar: "second"),
+        ])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let avatars = RecordingRoomAvatars()
+        var rail: SpacesRailViewController? = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars, choose: { _ in })
+        let window = Self.window(for: try #require(rail))
+        await frames.run { rail?.displayed.count == 2 && scheduler.state == .paused }
+        let firstAsked = avatars.asked.count
+
+        // Act
+        try await store.sync(
+            [],
+            state: [ListsMessage("$rename", in: first, from: ListsStore.alice, type: "m.room.name", content: #"{"name":"Renamed"}"#, at: 1_700_000_001_000, stateKey: "")])
+        await frames.run { rail?.title(at: 0) == "Renamed" || rail?.title(at: 1) == "Renamed" }
+        await frames.run { scheduler.state == .paused }
+        let afterRebuild = (avatars.asked.count, avatars.released.count)
+        // The window lets go of the region inside a pool that ends here, so dropping the last reference frees it at once.
+        autoreleasepool {
+            window.contentViewController = nil
+            window.close()
+        }
+        weak let gone = rail
+        rail = nil
+        let freed = gone == nil
+        let released = avatars.released.count
+        await store.release()
+
+        // Assert
+        #expect(firstAsked == 2)
+        #expect(afterRebuild == (4, 2))
+        #expect(freed)
+        #expect(released == 4)
+    }
+
+    /// A direct conversation's row draws the right people (C28): a one-to-one conversation its one other member, joined
+    /// or invited, with that person's photo from their member event; a group the first of its other members by user ID,
+    /// joined or invited (never the account, never someone who left), with that person's photo and the number of others,
+    /// even when the group is named.
+    @Test func directConversationsNameTheirPeopleFromTheStore() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let pair = try RoomId("!pair:example.org"), trio = try RoomId("!trio:example.org")
+        let zoe = try UserId("@zoe:example.org"), yan = try UserId("@yan:example.org"), xia = try UserId("@xia:example.org"), abe = try UserId("@abe:example.org")
+        try await store.joinAll([ListsRoom(room: pair, name: "Zoe", members: [zoe]), ListsRoom(room: trio, name: "Trio", members: [zoe, yan])])
+        let member = { (id: String, room: RoomId, user: UserId, content: String) in
+            ListsMessage(id, in: room, from: user, type: "m.room.member", content: content, at: 1_700_000_002_000, stateKey: user.rawValue)
+        }
+        try await store.sync(
+            [],
+            state: [
+                member("$zoe-photo", pair, zoe, #"{"membership":"join","displayname":"Zoe","avatar_url":"mxc://example.org/zoe"}"#),
+                member("$xia", trio, xia, #"{"membership":"invite","avatar_url":"mxc://example.org/xia"}"#),
+                member("$abe", trio, abe, #"{"membership":"leave"}"#),
+                member("$yan-photo", trio, yan, #"{"membership":"join","displayname":"Yan","avatar_url":"mxc://example.org/yan"}"#),
+            ])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@zoe:example.org":["!pair:example.org","!trio:example.org"]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+
+        // Act
+        await window.run { list.displayed.count == 2 && list.displayed.allSatisfy { $0.directness == .direct } && window.scheduler.state == .paused }
+        let item = { (room: RoomId) in list.displayed.first { $0.id == room } }
+        let one = item(pair), group = item(trio)
+        let zoePhoto = try MxcUri("mxc://example.org/zoe"), xiaPhoto = try MxcUri("mxc://example.org/xia")
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(one?.directPeer == zoe && one?.groupLead == nil && one?.personAvatar == zoePhoto)
+        #expect(group?.directPeer == nil && group?.groupLead == xia && group?.otherMembers == 3)
+        #expect(group?.personAvatar == xiaPhoto)
+    }
+
     /// A room whose members arrived lazily shows its known members under "Loading all members…", never as the room's
     /// whole member list; a fully loaded room shows no such line.
     @Test func lazilyLoadedMemberListIsLabelledPartial() async throws {

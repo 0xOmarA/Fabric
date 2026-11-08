@@ -74,6 +74,8 @@ struct SlackReplicaRenders {
             try await world.reacts(arcadio, "\u{1F973}", to: thanks, in: direct)
             try await world.at(CorpusTime.tuesday(hour: 10, minute: 0))
             try await world.settle()
+            // Slack shows the three people active: a green dot on each row.
+            try await world.report(presence: [arcadio, matt, shruti].map { ($0, "online") })
             return (try await world.render(capture, showing: direct, appearance: .light, into: folder), arcadio.account.userId)
         }
 
@@ -106,6 +108,8 @@ struct SlackReplicaRenders {
             _ = try await world.ownSays("hey, i'm testing the trello app for slack", in: direct)
             try await world.at(CorpusTime.wednesday(hour: 10, minute: 0) + .seconds(86_400))
             try await world.settle()
+            // Slack rings The colleague, who is not active.
+            try await world.report(presence: [(colleague, "offline")])
             return (try await world.render(capture, showing: direct, appearance: .dark, focusing: true, into: folder), colleague.account.userId)
         }
 
@@ -233,6 +237,12 @@ final class ReplicaWorld {
             throw CorpusFailure.world("the replica scene has not signed in")
         }
         return corpus
+    }
+
+    /// Reports `people`'s presence as a server with presence on does (`DesignScene.report(presence:in:)`).
+    func report(presence people: [(ReplicaPerson, String)]) async throws {
+        let session = try signedIn().session
+        try await scene.report(presence: people.map { ($0.0.account.userId, $0.1) }, in: session)
     }
 
     /// Moves the clock to `instant`.

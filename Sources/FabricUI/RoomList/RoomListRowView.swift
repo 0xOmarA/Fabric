@@ -210,9 +210,10 @@ package final class RoomListRowView: NSTableRowView {
         if sideChanged {
             avatar.removeFromSuperview()
             avatar = AvatarView(side: Self.avatarSide(density: density, listSize: listSize), surface: .listPane)
-            avatar.presencePlacement = density == .compact ? .sidebarRow : .corner
             addSubview(avatar)
         }
+        // Slack's sidebar rows hang the mark past the avatar's trailing edge; its list with previews keeps the corner.
+        avatar.presencePlacement = density == .compact ? .sidebarRow : .corner
         let leading = RowLeading(item)
         var glyphMade = false
         if case .countTile(let count) = leading {
@@ -335,6 +336,17 @@ package final class RoomListRowView: NSTableRowView {
     /// The mark drawn on the avatar's corner (tests read it back).
     package var avatarMark: AvatarMark {
         avatar.mark
+    }
+
+    /// The presence mark's frame in the avatar's coordinates (y up from its foot), nil where the side carries none
+    /// (tests read it back).
+    package var presenceFrame: CGRect? {
+        avatar.presenceFrame
+    }
+
+    /// The frame of the row's name label (tests read it back).
+    package var nameFrame: NSRect {
+        name.frame
     }
 
     /// Gives the avatar subscription back, to its source while that source is alive: a source that went has cancelled
