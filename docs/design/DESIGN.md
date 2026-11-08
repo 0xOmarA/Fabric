@@ -1348,12 +1348,12 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `railSpaceTop` | 12 | no | the hairline's top (y 282) to the first space tile (y 294) | [C31] |
 | `railSpaceFade` | 12 | no | the fade over the scrolling space region's clipped edges, and the gap between the region and the + | [C31] |
 | `railCreateFromBottom` / `railAvatarFromBottom` | 108 / 60 | no | the window's bottom edge to the top of the + circle and of the own avatar | [C31] |
-| `listHeaderLeading` / `listHeaderTrailing` | 16 / 12 | no | the scope name from the leading edge; the last header button from the trailing edge; buttons 4 apart | [C32] |
-| `listTitleBaseline` | 29 | no | the header's top to the scope name's baseline; the topic's baseline 20 below it | [C32] |
-| `listSectionGap` | 6 | list | above every section header but the first | [C33] |
-| `listChevronCentre` / `listSectionLabel` | 20 / 30 | no | the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it | [C33] |
+| `listHeaderLeading` / `listHeaderTrailing` | 20 / 12 | no | the scope name from the leading edge; the last header button from the trailing edge; buttons 4 apart | [C32] |
+| `listTitleBaseline` | 31 | no | the header's top to the scope name's baseline; the topic's baseline 20 below it (Slack: the name's caps centred 24 to 25 under the pane's top, the first row 50 under it) | [C32] |
+| `listSectionGap` | 10 | list | above every section header but the first (Slack: 10 between a section's last row and the next header, sidebar/039, sidebar/046 at 1x) | [C33] |
+| `listChevronCentre` / `listSectionLabel` | 30 / 48 | no | the section caret's centre and the section label's leading edge, on the rows' glyph column and name, as Slack's (sidebar/039, sidebar/046, the owner's dark capture at 1x: caret centres at 30 to 32, labels at 48 to 50) | [C33] |
 | `listRowInset` | 8 | no | the hover, selection and drop pills to both sides of the pane | [C34]; [SM13] |
-| `listGlyphColumn` | 16 to 34 | no | the leading slot's column; the name starts at 42 | [C34] |
+| `listGlyphColumn` | 20 to 40 | no | the leading slot's column; the name starts at 48 (Slack: avatars at 20 to 40, glyphs centred on 30, names at 48, sidebar/039 at 1x) | [C34] |
 | `listTrailingInset` | 16 | no | the trailing slot's end, and a count pill's trailing edge, to the pane's trailing edge | [C29], [C34] |
 | `listTrailingGap` | 4 | no | between the items of a row's trailing slot | [C34] |
 | `listSuffixGap` | 6 | no | the name to its suffix | [C34] |
@@ -1422,8 +1422,9 @@ Density rules:
 | `cardRadius` | 12 | the floating cards and the list pane: top corners fixed, bottom corners concentric with the window (20 − 8 = 12, minimum 12) | [C30]; 3.3.1; [SM51] |
 | `cardRadiusEdge` | 0 | while `cardGutter` is 0, every card and list pane corner except the leading pane's top leading corner and the trailing card's top trailing corner (which keep 12) and the trailing card's bottom trailing corner (which takes the window's 20) | 3.3.1; 2.9.12 |
 | `avatarRadius` | C28's table: 3.5 at 14, 4 at 16, 4.5 at 18, 5 at 20, 6 at 24, 7 at 28, 7.5 at 32, 8 at 36, 9 at 40, 12 at 72, 14 at 96; other sizes interpolated between neighbours, rounded to 0.5 | every avatar, monogram and skeleton block | [C28]; [SM27] |
-| `railTileRadius` | 10 | the account tile, rail tab tiles, space tiles, the own avatar in the rail, and their fills; the + is a circle | [C31]; [SM7] |
-| `railRingRadius` | 14 | the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it | [C31] |
+| `railTileRadius` | 10 | the account tile, rail tab tiles, the own avatar in the rail, and their fills; the + is a circle | [C31]; [SM7] |
+| `railSpaceTileRadius` | 8 | space tiles, as Slack's workspace switcher tiles (shell/020 at 2x: 32 pt tiles, a quarter of the side) | [C31] |
+| `railRingRadius` | 12 | the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it | [C31] |
 | `listPillRadius` | 6 (8 on standard and Mentions rows) | hover, selection and drop pills of list rows; section header hover; list header buttons and the scope button | [C32], [C33], [C34]; [SM14] |
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
 | `headerButtonRadius` | 6 | the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle | [C35] |
@@ -1555,22 +1556,23 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `backForward` | 66 × 28 | one capsule ending 8 before the search field | 3.3.2 |
 | `searchFieldWidth` | 325, the system's width, centred on the window | the compact toolbar's centred `NSSearchToolbarItem` keeps it at window widths of 760, 1100, 1440 and 1680 whatever `preferredWidthForSearchField` asks, so Fabric sets no width and draws no custom field (R4 in 4.2) | 3.3.2; [SM4] |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
-| `railTile` | 36 | the account tile, tab tiles, space tiles, the + circle and the own avatar | [C31]; [SM6] |
+| `railTile` | 36 | the account tile, tab tiles, the + circle and the own avatar | [C31]; [SM6] |
+| `railSpaceTile` | 32 | a space tile, as Slack's workspace switcher draws a workspace (shell/020 at 2x: tiles x 32 to 95 px, y 212 to 275 px) | [C31] |
 | `railTabPitch` | 60 | tab tiles at y 102, 162 and 222; tile 36, gap 3, an 11 pt label line, then the next tile | [C31]; [SM8] |
 | `railHairline` | 24 × 1 at y 282 | absent when the account has no spaces | [C31] |
-| `railSpacePitch` | 48 | space tiles from y 294, in a region from y 288 to 12 above the +, scrolling with no scroller | [C31] |
+| `railSpacePitch` | 52 | space tiles centred half a pitch into a region of whole pitches from y 288, so no tile is cut at rest; scrolling with no scroller (Slack's workspace switcher, shell/020 at 2x: tile tops 104 px apart) | [C31] |
 | `railBadge` | 17 high, at least 17 wide, 5 pt padding | its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out | [C29]; [SM10] |
 | `railDot` | 10 | at the same place as the badge | [C29] |
 | `railRing` | 2 | the chosen space's ring, its inner edge 2 outside the tile | [C31] |
 | `listWidth` | 260 default, 200 to 420; 56 icon-only | a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`) | 3.3.3; [SM11] |
-| `listHeader` | 62 with a topic line, 46 without | | [C32] |
+| `listHeader` | 66 with a topic line, 50 without | | [C32] |
 | `listHeaderButton` | 26 × 24 | Filter and New Message, 15 pt symbols | [C32] |
 | `listRowPitch` | 28 (24 small, 32 large) | compact rows, section headers, the "N more" row | [C33], [C34]; [SM12] |
-| `listPill` | the pitch minus 2 (26 at 28), the pane's width minus 16 | the hover, selection and drop pill, 1 pt clear above and below | [C34]; [SM13] |
+| `listPill` | the pitch (28 at 28), the pane's width minus 16 | the hover, selection and drop pill, the row's full height, as Slack's adjacent selected and hovered rows | [C34]; [SM13] |
 | `listRowAvatar` | 20 (18 small, 24 large) | DMs and people rows, the count tile | [C28], [C34]; [SM19] |
 | `listRoomGlyph` | 14.5 (13 small, 16.5 large) | `number` and `lock` in the glyph column | [C34] |
 | `listTrailingGlyph` | 14 (12 small, 16 large) | the trailing slot's glyphs | [C34] |
-| `listCountPill` | 18 high, at least 18 wide, 5.5 pt padding (16 small, 20 large) | the count and mention pills | [C29], [C34]; [SM18] |
+| `listCountPill` | 18 high, at least 18 wide, 7 pt padding (16 small, 20 large) | the count and mention pills (Slack's badge, sidebar/041: 18 high, 22 wide for one digit) | [C29], [C34]; [SM18] |
 | `unreadDot` / `invitationDot` | 6 / 8 | the unread dot under Differentiate Without Color and the hollow dot; the invitation dot | [C29] |
 | `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | standard density and the DMs view; text from x 62 | [C34]; [SM65] |
 | `mentionsRow` | 76, avatar 28 | the Mentions view | [C34] |
@@ -3264,7 +3266,7 @@ label colours only (2.9.7 rule 7).
 
 | Mark | Shape and size | Roles | Where | Means |
 |------|----------------|-------|-------|-------|
-| List count pill | capsule 18 pt high, at least 18 wide, 5.5 pt side padding, 11.5 pt Bold tabular digits | `listCountPill`, `listCountText` | a row's count slot [C34] | the room's notification count |
+| List count pill | capsule 18 pt high, at least 18 wide, 7 pt side padding, 11.5 pt Bold tabular digits | `listCountPill`, `listCountText` | a row's count slot [C34] | the room's notification count |
 | Mention pill | the list count pill holding `at` 10 pt Bold, 1.5 pt, then the count | same | same | the room's highlight count ("@ 2") |
 | Rail badge | capsule 17 pt high, at least 17 wide, 5 pt padding, 11 pt Bold tabular digits | `railBadge`, `railBadgeText` | a rail tile's top trailing corner [C31] | 3.5.3's counts |
 | Rail dot | 10 pt circle | `railBadge` | same place | 3.5.3's dots; unread on another account [S19] |
@@ -3426,9 +3428,9 @@ with a 2 pt cut-out. Five kinds:
   Shell, sidebar and type for Fabric                            topic 12.5 listMeta (space scope only)
 ```
 
-- A top-aligned accessory of the list pane's split item (`addTopAlignedAccessoryViewController(_:)`), 62 pt with a
-  second line and 46 pt without (3.4.2). The list scrolls under it with the `.automatic` edge (2.9.8).
-- Title: 18 pt Heavy, -0.35 tracking, `listTextUnread`, from x 16, its baseline 29 pt below the header's top in both
+- A top-aligned accessory of the list pane's split item (`addTopAlignedAccessoryViewController(_:)`), 66 pt with a
+  second line and 50 pt without (3.4.2). The list scrolls under it with the `.automatic` edge (2.9.8).
+- Title: 18 pt Heavy, -0.35 tracking, `listTextUnread`, from x 20, its baseline 31 pt below the header's top in both
   heights; one line, tail-truncated 8 pt before the buttons. What it says: "Home" in the whole-account Home view;
   the space's name in a space scope; "Direct Messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
 - In a space scope `chevron.down` at 11 pt Semibold follows the name 6 pt later, and name and chevron are one button
@@ -7132,7 +7134,7 @@ cannot hide.
 | SM10 | `railBadge` | 17 | 16 with a 2 pt ring | visual-language/032 | DMs and Activity badges | index | equal | 1 |
 | SM11 | `listWidth` | 260 | 248 to 260 | shell/003, visual-language/001, visual-language/012 | the sidebar column | index | equal | 12 |
 | SM12 | `listRowPitch` | 28 | 28 | sidebar/039 (1x) | row text centred at y 306, 334, 362 and 390 | measured; index sidebar/052, sidebar/022, visual-language/002 | equal | 0.5 |
-| SM13 | `listRowInset`, `listPill` height | 8; 26 | 8; 28 | sidebar/039 (1x) | selected fill x 79 to 504 in the panel x 71 to 512; y 348 to 375 at x 300 | measured; index sidebar/023 "about 26" | equal | 1; 2 |
+| SM13 | `listRowInset`, `listPill` height | 8; 28 | 8; 28 | sidebar/039 (1x) | selected fill x 79 to 504 in the panel x 71 to 512; y 348 to 375 at x 300 | measured; index sidebar/023 "about 26" | equal | 1; 2 |
 | SM14 | `listPillRadius` | 6 | 6 | sidebar/039, sidebar/002, visual-language/001 | the selected fill | index | equal | 1 |
 | SM15 | `listRow` | 15 regular | 15 regular | sidebar/039, sidebar/022, visual-language/002 | channel rows | index | equal | 0.5 |
 | SM16 | `listSection` | 15 bold | 13 medium (15 medium at 100 percent zoom; 15 bold in the owner's dark capture, measured by text width) | visual-language/002, sidebar/008, sidebar/039 | section headers | index | equal: Slack's 15 pt at 100 percent zoom; bold, as the owner's capture shows | 2 |
@@ -7666,7 +7668,7 @@ specified here; the DMs and Mentions views and the scope are [S5].
 
 #### 3.4.2 List header
 
-[C32 List header], 62 pt with a topic line, 46 pt without.
+[C32 List header], 66 pt with a topic line, 50 pt without.
 
 - Name row: the scope's name in 18 pt Heavy (-0.35 tracking) in
   `listTextUnread`, 16 pt from the pane's leading edge, one line, truncating.

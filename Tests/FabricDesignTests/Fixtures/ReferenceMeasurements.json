@@ -231,7 +231,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 1,
-     "fabric": 26,
+     "fabric": 28,
      "slackMin": 28,
      "slackMax": 28
     }
