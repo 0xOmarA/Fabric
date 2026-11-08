@@ -65,10 +65,12 @@ struct DetailsSheetTests {
         #expect(sheet.aboutCards.first?.frame.minX == 28)
     }
 
-    /// Each row form takes Slack's channel details geometry: a label row with the 48 pt avatar is 80 pt and one without
-    /// is 76 pt (its label's 22 pt line over its value's, 16 pt above and below), switch, disclosure, static and action
-    /// rows are 54 pt, a subtitle row 72 pt; text starts 20 pt in (after the avatar 80 pt in, after a symbol 45 pt in)
-    /// and the link and the switch end 20 pt from the trailing edge, the link centred on the label's line.
+    /// Each row form takes Slack's channel details geometry (`channel-header/039`, `043`): a label row with the 48 pt
+    /// avatar is 80 pt and one without is 76 pt (its label's 22 pt line over its value's, 16 pt above and below);
+    /// disclosure, static and action rows are 54 pt, a subtitle row 72 pt; a checkbox row is its Bold title's line over
+    /// the checkbox and its sentence, 20 pt below; a select row is its label's line, 16 pt, the 36 pt box and 16 pt; text
+    /// starts 20 pt in (after the avatar 80 pt in, after an action's glyph 53 pt in, a checkbox's sentence 45 pt in) and
+    /// the link ends 20 pt from the trailing edge, centred on the label's line.
     @Test func detailsCardRowFormsFollowTheGeometry() throws {
         // Arrange
         let card = DetailsCard(rows: [
@@ -82,6 +84,7 @@ struct DetailsSheetTests {
             .disclosure(DetailsDisclosureRow(symbol: .checkmarkShield, title: "Encrypted", subtitle: "Earlier messages may be shared", command: .encryption)),
             .staticValue(symbol: .shieldSlash, title: "Not encrypted", value: nil),
             .action(title: "Leave this Conversation", symbol: nil, isDestructive: true, command: .leave),
+            .notificationLevel(title: "Notifications", level: .defaultLevel(.everyMessage), menu: DetailsNotificationMenu(implying: .defaultLevel(.everyMessage))),
         ])
         let view = DetailsCardView(card: card) { _ in }
 
@@ -92,17 +95,23 @@ struct DetailsSheetTests {
         let rows = view.rowViews
 
         // Assert
-        #expect(rows.map(\.frame.height) == [80, 76, 54, 54, 72, 54, 54])
+        let sentence = try #require(rows[2].detail)
+        #expect(rows.map(\.frame.height) == [80, 76, rows[2].frame.height, 54, 72, 54, 54, 106])
+        #expect(abs(rows[2].frame.height - (sentence.frame.maxY + 20)) <= 3)
         #expect(rows[0].title.frame.minX == 80)
         #expect(rows[1].title.frame.minX == 20)
-        #expect(rows[3].title.frame.minX == 45)
+        #expect(rows[3].title.frame.minX == 53)
         let link = try #require(rows[0].link)
         #expect(abs(link.frame.maxX - (512 - 20)) < 0.5)
         #expect(abs(link.frame.midY - rows[0].title.frame.midY) <= 1)
         #expect(abs(rows[0].title.frame.midY - (16 + 11)) <= 1)
-        let toggle = try #require(rows[2].toggle)
-        #expect(abs(toggle.frame.maxX - (512 - 20)) < 0.5)
-        #expect(toggle.controlSize == .small)
+        let checkbox = try #require(rows[2].checkbox)
+        #expect(checkbox.frame.minX == 20)
+        #expect(sentence.frame.minX == 45)
+        #expect(abs(checkbox.frame.midY - (16 + 22 + 11)) <= 1)
+        let select = try #require(rows[7].select)
+        #expect(select.frame == CGRect(x: 20, y: 16 + 22 + 16, width: 224, height: 36))
+        #expect(select.choice == "Every Message")
         #expect(view.frame.height == rows.reduce(0) { $0 + $1.frame.height })
     }
 

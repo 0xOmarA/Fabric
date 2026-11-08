@@ -25,6 +25,8 @@ import UniformTypeIdentifiers
 /// 3. The 2026 gallery's profile pane: the profile pane beside a conversation, against the profile panel of a one-to-one
 ///    conversation with a person of the same name, in a window scaled as the replica scenes scale theirs.
 /// 4. The 2026 gallery's search: a query with nothing found, against Fabric's results for the same query.
+/// 5. `channel-header/043`: a private channel's details on their Settings tab (2x), against the details sheet's Settings
+///    tab of a private room of the same name, at 580 by 640 pt.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PeopleReplicaRenders {
@@ -49,6 +51,29 @@ struct PeopleReplicaRenders {
         // Assert
         let tabs = run.value.tabs
         #expect(tabs.first == .about)
+        #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+    }
+
+    /// The details sheet's Settings tab of a private room against `channel-header/043`.
+    @Test func detailsSettingsAgainstSlacksSettingsTab() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "people-replica")
+        let capture = PeopleCapture.settingsTab
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let world = ReplicaWorld(scene: scene, ownName: "sieun")
+            try await world.signIn()
+            try await world.at(CorpusTime.monday(hour: 9, minute: 0))
+            let room = try await world.ownRoom("sg1003-private-test")
+            try await PeopleReplica.state("m.room.join_rules", ["join_rule": "invite"], of: room, in: scene)
+            try await world.at(CorpusTime.monday(hour: 9, minute: 5))
+            try await world.settle()
+            return try await PeopleReplica.renderSheet(capture, of: room, tab: .settings, in: scene, into: folder)
+        }
+
+        // Assert
+        #expect(run.value.tabs.contains(.settings))
         #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
     }
 
@@ -141,6 +166,10 @@ struct PeopleCapture {
     static let aboutTab = PeopleCapture(
         state: "slack-039-about", reference: "channel-header/039-channel-details-about-tab-filled-light.png", crop: nil,
         size: DesignSize(width: 580, height: 582))
+    /// `channel-header/043`, a 2x crop of the modal's top 640 pt.
+    static let settingsTab = PeopleCapture(
+        state: "slack-043-settings", reference: "channel-header/043-channel-details-settings-tab-private-light.png",
+        crop: CGRect(x: 0, y: 0, width: 1152, height: 1280), size: DesignSize(width: 580, height: 640))
     /// `channel-header/041`, the modal at about 1.17x inside a window.
     static let membersTab = PeopleCapture(
         state: "slack-041-members", reference: "channel-header/041-channel-details-members-tab-light.png",
@@ -181,6 +210,12 @@ enum PeopleReplica {
         let corpus = try corpus(of: scene)
         _ = try await corpus.request(
             scene.noorAccount, on: scene.worlds.org, .put, "rooms/\(DesignCorpus.segment(room.rawValue))/state/m.room.topic/", body: ["topic": .string(text)])
+    }
+
+    /// Sets `room`'s state `type` to `content` as Fabric's account.
+    static func state(_ type: String, _ content: JSONValue, of room: RoomId, in scene: DesignScene) async throws {
+        let corpus = try corpus(of: scene)
+        _ = try await corpus.request(scene.noorAccount, on: scene.worlds.org, .put, "rooms/\(DesignCorpus.segment(room.rawValue))/state/\(type)/", body: content)
     }
 
     /// `person` joins `room`, which Fabric's account made public, under their name.

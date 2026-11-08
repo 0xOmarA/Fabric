@@ -52,6 +52,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case bellSlash = "bell.slash"
     /// 2.8: Notification level.
     case bell = "bell"
+    /// 2.8: Every message notifies.
+    case bellAndWavesLeftAndRight = "bell.and.waves.left.and.right"
     /// 2.8: Swipe actions.
     case messageBadgeFilledFill = "message.badge.filled.fill"
     /// 2.8: Swipe actions.

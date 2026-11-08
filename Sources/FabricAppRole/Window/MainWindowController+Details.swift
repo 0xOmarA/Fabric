@@ -835,11 +835,21 @@ package enum DetailsPlan {
         let about =
             facts.isSpace
             ? spaceCards(name: name, room: room, facts: facts, account: account, photo: photo)
-            : groupCards(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, switches: switches)
+            : groupCards(
+                name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, switches: switches, nameGlyph: Self.nameGlyph(of: kind))
         return DetailsSheetContent(
             title: name, kind: kind, notEncrypted: !facts.isSpace && facts.encryption == .unencrypted, star: star,
             notifications: notifies ? (level?.level ?? .defaultLevel(.everyMessage)) : nil, notificationMenu: notifies ? level?.menu : nil, members: membersTab,
             settings: settingsForm ? settingsTab(facts: facts, account: account) : nil, about: about)
+    }
+
+    /// The glyph Slack sets before a channel's name in its Name row: `#` for a room anyone may join, the padlock
+    /// otherwise; none for a group or a space, which Slack has no form of.
+    static func nameGlyph(of kind: DetailsSheetKind) -> DetailsValueGlyph? {
+        if case .room(let isPublic) = kind {
+            return isPublic ? .number : .lock
+        }
+        return nil
     }
 
     /// The level in effect and the menu of a room in `state` (3.13.4): the default level named after the room's
@@ -897,9 +907,9 @@ package enum DetailsPlan {
     /// the cards Slack has no rows for, as its Files card follows: encryption, preferences, report.
     static func groupCards(
         name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
-        switches: DetailsSwitches = .standard
+        switches: DetailsSwitches = .standard, nameGlyph: DetailsValueGlyph? = nil
     ) -> [DetailsCard] {
-        let identity = identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo)
+        let identity = identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, nameGlyph: nameGlyph)
         var cards = [DetailsCard(rows: Array(identity.prefix(1)))]
         var about = Array(identity.dropFirst())
         if joined {
@@ -951,9 +961,10 @@ package enum DetailsPlan {
 
     /// The identity card's rows: Name (with the room's photo, or its monogram without one), Topic and Address, each under
     /// its gate.
-    static func identityRows(name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil)
-        -> [DetailsRow]
-    {
+    static func identityRows(
+        name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
+        nameGlyph: DetailsValueGlyph? = nil
+    ) -> [DetailsRow] {
         let edits = joined && account.availability(of: .changeRoomSettings) == .offered
         let editName = edits && (allowed(facts.capabilities, "m.room.name") || allowed(facts.capabilities, "m.room.avatar"))
         let editTopic = edits && allowed(facts.capabilities, "m.room.topic")
@@ -963,7 +974,8 @@ package enum DetailsPlan {
         var rows: [DetailsRow] = [
             .label(
                 DetailsLabelRow(
-                    label: L10n.detailsName(), value: name, avatar: picture, link: editName ? DetailsLink(title: L10n.detailsEdit(), command: .editName) : nil))
+                    label: L10n.detailsName(), value: name, avatar: picture, link: editName ? DetailsLink(title: L10n.detailsEdit(), command: .editName) : nil,
+                    valueGlyph: nameGlyph))
         ]
         if !facts.topic.isEmpty {
             rows.append(

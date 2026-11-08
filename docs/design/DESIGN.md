@@ -2347,6 +2347,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Draft | `pencil` | a row's trailing slot | 14 regular, `listMeta` | [C34] |
 | Alerts hidden | `bell.slash` | a row's trailing slot (14, `listMeta`); the header's bell while Hide Alerts is on (14.5) | template | [C34], [C35] |
 | Notification level | `bell` | the header actions capsule | 14.5 regular | [C35] |
+| Every message notifies | `bell.and.waves.left.and.right` | the details' notification pill while every message notifies, as Slack's "All new posts" rings | 14 regular | 3.13.2, 3.13.4; `channel-header/039` |
 | Swipe actions | `message.badge.filled.fill` (Mark as Unread), `message.fill` (Mark as Read), `bell.slash.fill` (Hide Alerts), `bell.fill` (Show Alerts) | list rows' swipe actions | Mark in `systemBlue`, alerts in `systemIndigo` | 3.4.5 |
 | Unread mentions, jump pills | `arrow.down`, `arrow.up`, `at` | the "Unread mentions" capsule; "↓ 3 New Messages", "↑ 5 Unread Messages", "@ 2" | 12 semibold | 3.4.8, [C62] |
 | More | `ellipsis` | header actions (14.5), the right card's capsule (14.5), the hover bar (15) | template | [C35], [C51], [C54] |

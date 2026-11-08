@@ -3,51 +3,49 @@ internal import FabricCore
 internal import FabricAccount
 package import Foundation
 
-/// One row of a Settings tab card (DESIGN.md 3.13.2's row forms, as 3.18.1 uses them).
+/// One row of a Settings tab card (DESIGN.md 3.13.2's row forms, as 3.18.1 uses them), drawn as the About tab draws
+/// its rows and as Slack's channel details Settings tab draws its own (`channel-header/043`).
 @MainActor
 package enum SettingsRow {
-    /// A label row: a 13 pt Bold label over a 14 pt value (`metaText` for a placeholder), an optional 12.5 pt line
-    /// under it, a leading avatar or symbol, and a trailing link ("Edit", "Copy") on the label's baseline.
-    case label(label: String, value: String, placeholder: Bool, line: String?, leading: NSView?, link: (String, Selector)?, monospaced: Bool)
-    /// A switch row: the title in 14 pt, an optional line under it, and a small `NSSwitch` trailing.
-    case toggle(title: String, line: String?, isOn: Bool, action: Selector?)
-    /// An action row: an optional 15 pt leading symbol and the title in 14 pt `link`.
+    /// A label row: a 15 pt Bold label over a 15 pt value (`metaText` for a placeholder) on 22 pt lines, an optional 13 pt
+    /// line under it, a leading glyph before the value (a room's `#` or padlock), and a trailing link ("Edit", "Copy")
+    /// on the label's line.
+    case label(label: String, value: String, placeholder: Bool, line: String?, glyph: DetailsValueGlyph?, link: (String, Selector)?, monospaced: Bool)
+    /// A checkbox row, as Slack's "Channel member suggestions": the title in 15 pt Bold, then the checkbox and its
+    /// sentence in 15 pt.
+    case toggle(title: String, line: String, isOn: Bool, action: Selector?)
+    /// An action row, as Slack's "Change to a public channel": an optional 17 pt leading symbol and the title in 15 pt
+    /// Bold `bodyText`, 54 pt tall.
     case action(symbol: SymbolName?, title: String, action: Selector)
 }
 
-/// A content card of the Settings tab ([C67]): `cardBackground`, radius 12, a 1 pt `hairline` edge, rows with 16 pt
-/// side insets and hairlines between them inset 16 pt; a read-only card ends with "Only admins can change this.".
+/// A content card of the Settings tab ([C67]), as the About tab's cards: `cardBackground`, radius 9, a 1 pt `hairline`
+/// edge, rows with 20 pt side insets and hairlines across the card between them; a read-only card ends with "Only admins
+/// can change this.".
 package final class SettingsCardView: FormSurfaceView {
     /// The card holding `rows`, sending its controls' actions to `target`, read-only or not.
     package init(rows: [SettingsRow], target: AnyObject?, readOnly: Bool) {
-        super.init(fill: .cardBackground, edge: .hairline, radius: 12)
+        super.init(fill: .cardBackground, edge: .hairline, radius: DetailsMetrics.cardRadius)
         let stack = FormKit.column([], spacing: 0)
         for (index, row) in rows.enumerated() {
             if index > 0 {
                 let rule = HairlineView()
-                let holder = NSView()
-                holder.translatesAutoresizingMaskIntoConstraints = false
-                holder.addSubview(rule)
-                NSLayoutConstraint.activate([
-                    holder.heightAnchor.constraint(equalToConstant: 1),
-                    rule.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 16),
-                    rule.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -16),
-                    rule.topAnchor.constraint(equalTo: holder.topAnchor),
-                ])
-                stack.addArrangedSubview(holder)
+                rule.translatesAutoresizingMaskIntoConstraints = false
+                rule.heightAnchor.constraint(equalToConstant: 1).isActive = true
+                stack.addArrangedSubview(rule)
             }
             stack.addArrangedSubview(Self.view(of: row, target: target))
         }
         if readOnly {
-            let line = FormKit.label(FormsCopy.onlyAdmins, font: FormKit.helpFont, ink: .metaText)
+            let line = FormKit.label(FormsCopy.onlyAdmins, font: DetailsType.meta, ink: .metaText)
             let holder = NSView()
             holder.translatesAutoresizingMaskIntoConstraints = false
             holder.addSubview(line)
             NSLayoutConstraint.activate([
-                line.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 16),
-                line.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor, constant: -16),
+                line.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: Self.inset),
+                line.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor, constant: -Self.inset),
                 line.topAnchor.constraint(equalTo: holder.topAnchor),
-                line.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -12),
+                line.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -DetailsMetrics.labelRowPadding),
             ])
             stack.addArrangedSubview(holder)
         }
@@ -68,107 +66,137 @@ package final class SettingsCardView: FormSurfaceView {
         nil
     }
 
+    /// A row's side insets.
+    private static let inset = DetailsMetrics.rowInset
+
+    /// A label on the 22 pt line of Slack's rows.
+    private static func onLine(_ view: NSView) -> NSView {
+        let line = NSView()
+        line.translatesAutoresizingMaskIntoConstraints = false
+        line.addSubview(view)
+        NSLayoutConstraint.activate([
+            line.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.rowLine),
+            view.leadingAnchor.constraint(equalTo: line.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: line.trailingAnchor),
+            view.centerYAnchor.constraint(equalTo: line.centerYAnchor),
+            view.topAnchor.constraint(greaterThanOrEqualTo: line.topAnchor),
+        ])
+        return line
+    }
+
     /// The view of one row.
     private static func view(of row: SettingsRow, target: AnyObject?) -> NSView {
         let view = NSView()
         view.translatesAutoresizingMaskIntoConstraints = false
+        let padding = DetailsMetrics.labelRowPadding
         switch row {
-        case .label(let label, let value, let placeholder, let line, let leading, let link, let monospaced):
-            let title = FormKit.label(label, font: FabricFont.font(size: 13, weight: .bold, design: .standard), ink: .bodyText)
-            let valueFont = monospaced ? FabricFont.font(size: 12.5, weight: .regular, design: .monospaced) : FormKit.bodyFont
+        case .label(let label, let value, let placeholder, let line, let glyph, let link, let monospaced):
+            let title = FormKit.label(label, font: DetailsType.label, ink: .bodyText)
+            let valueFont = monospaced ? FabricFont.font(size: 13, weight: .regular, design: .monospaced) : DetailsType.row
             let shown = FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3)
-            var lines: [NSView] = [title, shown]
+            var valueLine: NSView = shown
+            if let glyph, !placeholder {
+                // Slack's "Channel name" sets the channel's `#` or padlock 5 pt before the name.
+                let mark: NSView
+                switch glyph {
+                case .number: mark = FormKit.label("#", font: DetailsType.row, ink: .bodyText)
+                case .lock:
+                    let image = NSImageView(image: DetailsGlyphs.filledLock(height: 12))
+                    image.contentTintColor = FabricColor.color(.bodyText)
+                    mark = image
+                }
+                valueLine = FormKit.row([mark, shown], spacing: 5)
+            }
+            var lines: [NSView] = [onLine(title), onLine(valueLine)]
             if let line {
-                lines.append(FormKit.label(line, font: FormKit.helpFont, ink: .metaText, lines: 2))
+                lines.append(FormKit.label(line, font: DetailsType.meta, ink: .metaText, lines: 2))
             }
-            let text = FormKit.column(lines, spacing: 2)
-            text.setCustomSpacing(4, after: title)
+            let text = FormKit.column(lines, spacing: 0)
             view.addSubview(text)
-            var leadingAnchor = view.leadingAnchor
-            var inset: CGFloat = 16
-            if let leading {
-                view.addSubview(leading)
-                NSLayoutConstraint.activate([
-                    leading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-                    leading.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-                ])
-                leadingAnchor = leading.trailingAnchor
-                inset = 12
-            }
             NSLayoutConstraint.activate([
-                view.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
-                text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-                text.topAnchor.constraint(equalTo: view.topAnchor, constant: 12),
-                text.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12),
+                view.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.labelRowMinimum),
+                text.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                text.topAnchor.constraint(equalTo: view.topAnchor, constant: padding),
+                text.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -padding),
             ])
             if let (title: linkTitle, action) = link.map({ (title: $0.0, action: $0.1) }) {
-                let button = LinkButton(title: linkTitle)
+                let button = LinkButton(title: linkTitle, size: 13, weight: .bold)
                 button.target = target
                 button.action = action
                 view.addSubview(button)
                 NSLayoutConstraint.activate([
-                    button.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-                    button.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
+                    button.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
+                    button.centerYAnchor.constraint(equalTo: title.centerYAnchor),
                     text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
                 ])
             } else {
-                text.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16).isActive = true
+                text.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset).isActive = true
             }
             view.setAccessibilityElement(true)
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
         case .toggle(let title, let line, let isOn, let action):
-            let toggle = NSSwitch()
-            toggle.controlSize = .small
-            toggle.state = isOn ? .on : .off
-            toggle.target = target
-            toggle.action = action
-            toggle.isEnabled = action != nil
-            toggle.translatesAutoresizingMaskIntoConstraints = false
-            toggle.setAccessibilityLabel(title)
-            let titleLabel = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
-            let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
-            view.addSubview(text)
-            view.addSubview(toggle)
+            let titleLabel = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
+            let sentence = FormKit.label(line, font: DetailsType.row, ink: .bodyText, lines: 3)
+            let box = DetailsCheckbox(isOn: isOn, label: title)
+            box.translatesAutoresizingMaskIntoConstraints = false
+            box.target = target
+            box.action = action
+            box.isEnabled = action != nil
+            box.setAccessibilityHelp(line)
+            let titleLine = onLine(titleLabel)
+            let firstLine = onLine(sentence)
+            view.addSubview(titleLine)
+            view.addSubview(box)
+            view.addSubview(firstLine)
             NSLayoutConstraint.activate([
-                view.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-                text.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-                text.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
-                text.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
-                text.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -12),
-                toggle.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-                toggle.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                titleLine.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                titleLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
+                titleLine.topAnchor.constraint(equalTo: view.topAnchor, constant: padding),
+                box.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                box.widthAnchor.constraint(equalToConstant: DetailsCheckbox.side),
+                box.heightAnchor.constraint(equalToConstant: DetailsCheckbox.side),
+                box.centerYAnchor.constraint(equalTo: titleLine.bottomAnchor, constant: DetailsMetrics.rowLine / 2),
+                firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 25),
+                firstLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
+                firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
+                firstLine.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
             ])
+            view.setAccessibilityElement(false)
         case .action(let symbol, let title, let action):
-            let button = LinkButton(title: title, size: 14, weight: .regular)
+            let button = LinkButton(title: title, size: 15, weight: .bold, ink: .bodyText)
             button.target = target
             button.action = action
-            var views: [NSView] = []
+            view.addSubview(button)
+            var leading: CGFloat = inset
             if let symbol {
-                views.append(FormKit.symbol(symbol, size: 15, ink: .link))
+                let glyph = FormKit.symbol(symbol, size: 17, ink: .bodyText)
+                view.addSubview(glyph)
+                NSLayoutConstraint.activate([
+                    glyph.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: inset + 10.5),
+                    glyph.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                ])
+                leading = inset + 33
             }
-            views.append(button)
-            let row = FormKit.row(views, spacing: 8)
-            view.addSubview(row)
             NSLayoutConstraint.activate([
-                view.heightAnchor.constraint(equalToConstant: 44),
-                row.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-                row.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                view.heightAnchor.constraint(equalToConstant: DetailsMetrics.row),
+                button.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: leading),
+                button.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             ])
         }
         return view
     }
 }
 
-/// A text link drawn as Slack's "Edit": 13 pt Semibold in `link`, no bezel.
+/// A text link drawn as Slack's "Edit": 13 pt Semibold in `link`, no bezel; an action row's words in another ink.
 package final class LinkButton: NSButton {
     /// A link reading `title`.
-    package init(title: String, size: CGFloat = 13, weight: FontWeight = .semibold) {
+    package init(title: String, size: CGFloat = 13, weight: FontWeight = .semibold, ink: ColourRole = .link) {
         super.init(frame: .zero)
         isBordered = false
         bezelStyle = .regularSquare
         translatesAutoresizingMaskIntoConstraints = false
         attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: FabricFont.font(size: size, weight: weight, design: .standard), .foregroundColor: FabricColor.color(.link)])
+            string: title, attributes: [.font: FabricFont.font(size: size, weight: weight, design: .standard), .foregroundColor: FabricColor.color(ink)])
         setAccessibilityLabel(title)
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -228,11 +256,12 @@ nonisolated package enum SettingsWords {
     }
 }
 
-/// The Settings tab of a room's details (DESIGN.md 3.18, Slack's channel details Settings tab
-/// `channel-management/022`, `028`): the groups General, Access, History, Encryption and Advanced as white (light) or
-/// graphite (dark) cards on the sheet's grey body, each row a Bold label over its value with Edit at the trailing end;
-/// an Edit opens a stacked sheet with Cancel and Save Changes. An account not offered room settings sees every value
-/// with no Edit, and each card ends "Only admins can change this.".
+/// The Settings tab of a room's details (DESIGN.md 3.18, Slack's channel details Settings tab `channel-header/043`):
+/// one card per setting (Name, Topic, Who can join, Allow Guests, New members can read, Encryption, Internal ID) on the
+/// sheet's grey body, drawn as the About tab's cards are, each a 15 pt Bold label over its value with Edit at the
+/// trailing end of the label's line; Allow Guests is Slack's checkbox form and Turn On Encryption an action row. An
+/// Edit opens a stacked sheet with Cancel and Save Changes. An account not offered room settings sees every value with
+/// no Edit, and each card it cannot change ends "Only admins can change this.".
 ///
 /// ```swift
 /// let tab = RoomSettingsTabController(model: model, roomName: "Design Review")
@@ -240,8 +269,8 @@ nonisolated package enum SettingsWords {
 package final class RoomSettingsTabController: NSViewController {
     /// The model.
     package let model: RoomSettingsModel
-    /// The column of groups.
-    private let column = FormKit.column([], spacing: 16)
+    /// The column of cards, Slack's 16 pt apart.
+    private let column = FormKit.column([], spacing: DetailsMetrics.cardGap)
     /// Follows the model.
     private var follower: FormFollower?
     /// The state last drawn.
@@ -267,7 +296,7 @@ package final class RoomSettingsTabController: NSViewController {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
         root.translatesAutoresizingMaskIntoConstraints = true
         root.frame = CGRect(x: 0, y: 0, width: 560, height: 640)
-        let wash = FormSurfaceView(fill: .tileFill, edge: nil, radius: 0)
+        let wash = FormSurfaceView(fill: .localNoticeFill, edge: nil, radius: 0)
         root.addSubview(wash)
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -292,10 +321,10 @@ package final class RoomSettingsTabController: NSViewController {
             document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             document.topAnchor.constraint(equalTo: clip.topAnchor),
-            column.topAnchor.constraint(equalTo: document.topAnchor, constant: 16),
-            column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24),
-            column.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 24),
-            column.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -24),
+            column.topAnchor.constraint(equalTo: document.topAnchor, constant: DetailsMetrics.bodyTop),
+            column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -DetailsMetrics.bodyFoot),
+            column.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: DetailsMetrics.sideInset),
+            column.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -DetailsMetrics.sideInset),
         ])
         /* The host places the tab by frame; these give it a size of its own to fit a window to. */
         for minimum in [root.widthAnchor.constraint(greaterThanOrEqualToConstant: 360), root.heightAnchor.constraint(greaterThanOrEqualToConstant: 320)] {
@@ -353,73 +382,79 @@ package final class RoomSettingsTabController: NSViewController {
         }
     }
 
-    /// Lays out the groups for `settings`, with `failure` at the foot of the first card when a save was refused.
+    /// Lays out the cards for `settings`, one per setting as Slack's Settings tab gives each its card, with `failure`
+    /// under the first card when a save was refused.
     private func show(_ settings: RoomSettings, failure: String?) {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let readOnly = !editable
         let edit: (Selector) -> (String, Selector)? = { readOnly ? nil : (FormsCopy.edit, $0) }
-        let avatar = AvatarView(side: 48, surface: .card)
-        avatar.show(.roomMonogram(roomID: model.room.rawValue, name: settings.name))
-        avatar.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 48), avatar.heightAnchor.constraint(equalToConstant: 48)])
-        let general: [SettingsRow] = [
-            .label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, leading: avatar, link: edit(#selector(editName)), monospaced: false),
-            .label(
-                label: FormsCopy.topicLabel, value: settings.topic.isEmpty ? FormsCopy.addATopic : settings.topic, placeholder: settings.topic.isEmpty, line: nil,
-                leading: nil, link: edit(#selector(editTopic)), monospaced: false),
-        ]
-        let access: [SettingsRow] = [
-            .label(
-                label: FormsCopy.whoCanJoin, value: SettingsWords.joinRule(settings.joinRule), placeholder: false, line: SettingsWords.joinRuleLine(settings.joinRule),
-                leading: nil, link: edit(#selector(editJoinRule)), monospaced: false),
-            .toggle(title: FormsCopy.allowGuests, line: FormsCopy.allowGuestsLine, isOn: settings.guests == .allowed, action: readOnly ? nil : #selector(guestsToggled(_:))),
-        ]
-        let history: [SettingsRow] = [
-            .label(
-                label: FormsCopy.newMembersCanRead, value: SettingsWords.history(settings.history), placeholder: false,
-                line: SettingsWords.historyFooter(settings.history, encrypted: settings.encrypted), leading: nil, link: edit(#selector(editHistory)),
-                monospaced: false)
-        ]
+        let glyph: DetailsValueGlyph = settings.joinRule == .publicRoom ? .number : .lock
         var encryption: [SettingsRow]
         if settings.encrypted {
             encryption = [
                 .label(
-                    label: FormsCopy.encryption, value: FormsCopy.encryptedLine, placeholder: false, line: FormsCopy.encryptionFixed,
-                    leading: FormKit.symbol(.checkmarkShield, size: 14, weight: .medium, ink: .bodyText), link: nil, monospaced: false)
+                    label: FormsCopy.encryption, value: FormsCopy.encryptedLine, placeholder: false, line: FormsCopy.encryptionFixed, glyph: nil, link: nil,
+                    monospaced: false)
             ]
         } else {
-            encryption = [
-                .label(
-                    label: FormsCopy.encryption, value: FormsCopy.notEncrypted, placeholder: false, line: nil,
-                    leading: FormKit.symbol(.shieldSlash, size: 14, weight: .medium, ink: .bodyText), link: nil, monospaced: false)
-            ]
+            encryption = [.label(label: FormsCopy.encryption, value: FormsCopy.notEncrypted, placeholder: false, line: nil, glyph: nil, link: nil, monospaced: false)]
             if !readOnly {
                 encryption.append(.action(symbol: .checkmarkShield, title: FormsCopy.turnOnEncryption, action: #selector(turnOnEncryption)))
             }
         }
-        let advanced: [SettingsRow] = [
-            .label(
-                label: FormsCopy.internalID, value: model.room.rawValue, placeholder: false, line: nil, leading: nil, link: (FormsCopy.copy, #selector(copyID)),
-                monospaced: true)
+        let cards: [(String, [SettingsRow], Bool)] = [
+            (
+                FormsCopy.nameLabel,
+                [.label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, glyph: glyph, link: edit(#selector(editName)), monospaced: false)],
+                readOnly
+            ),
+            (
+                FormsCopy.topicLabel,
+                [
+                    .label(
+                        label: FormsCopy.topicLabel, value: settings.topic.isEmpty ? FormsCopy.addATopic : settings.topic, placeholder: settings.topic.isEmpty,
+                        line: nil, glyph: nil, link: edit(#selector(editTopic)), monospaced: false)
+                ], readOnly
+            ),
+            (
+                FormsCopy.whoCanJoin,
+                [
+                    .label(
+                        label: FormsCopy.whoCanJoin, value: SettingsWords.joinRule(settings.joinRule), placeholder: false,
+                        line: SettingsWords.joinRuleLine(settings.joinRule), glyph: nil, link: edit(#selector(editJoinRule)), monospaced: false)
+                ], readOnly
+            ),
+            (
+                FormsCopy.allowGuests,
+                [.toggle(title: FormsCopy.allowGuests, line: FormsCopy.allowGuestsLine, isOn: settings.guests == .allowed, action: readOnly ? nil : #selector(guestsToggled(_:)))],
+                readOnly
+            ),
+            (
+                FormsCopy.newMembersCanRead,
+                [
+                    .label(
+                        label: FormsCopy.newMembersCanRead, value: SettingsWords.history(settings.history), placeholder: false,
+                        line: SettingsWords.historyFooter(settings.history, encrypted: settings.encrypted), glyph: nil, link: edit(#selector(editHistory)),
+                        monospaced: false)
+                ], readOnly
+            ),
+            (FormsCopy.encryption, encryption, readOnly && !settings.encrypted),
+            (
+                FormsCopy.internalID,
+                [.label(label: FormsCopy.internalID, value: model.room.rawValue, placeholder: false, line: nil, glyph: nil, link: (FormsCopy.copy, #selector(copyID)), monospaced: true)],
+                false
+            ),
         ]
-        let groups: [(String, [SettingsRow], Bool)] = [
-            (FormsCopy.settingsGroups[0], general, readOnly), (FormsCopy.settingsGroups[1], access, readOnly), (FormsCopy.settingsGroups[2], history, readOnly),
-            (FormsCopy.settingsGroups[3], encryption, readOnly && !settings.encrypted), (FormsCopy.settingsGroups[7], advanced, false),
-        ]
-        for (index, (title, rows, cardReadOnly)) in groups.enumerated() {
-            let label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText)
+        for (index, (title, rows, cardReadOnly)) in cards.enumerated() {
             let card = SettingsCardView(rows: rows, target: self, readOnly: cardReadOnly)
             card.setAccessibilityLabel(title)
-            var views: [NSView] = [label, card]
+            column.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             if index == 0, let failure {
-                views.append(FormWeatherLine(failure))
+                let line = FormWeatherLine(failure)
+                column.addArrangedSubview(line)
+                line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
-            let group = FormKit.column(views, spacing: 6)
-            for view in [label, card] {
-                view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-            }
-            column.addArrangedSubview(group)
-            group.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
         if case .confirmingEncryption = model.state {
             askEncryption(settings)
@@ -465,10 +500,10 @@ package final class RoomSettingsTabController: NSViewController {
     }
 
     /// The Allow Guests switch changed: the change is saved at once (a guest is asked first).
-    @objc private func guestsToggled(_ sender: NSSwitch) {
+    @objc private func guestsToggled(_ sender: DetailsCheckbox) {
         model.dismiss()
         var draft = model.settingsShown
-        draft = draft.with(guests: sender.state == .on ? .allowed : .notAllowed)
+        draft = draft.with(guests: sender.isOn ? .allowed : .notAllowed)
         model.save(draft)
     }
 

@@ -192,8 +192,9 @@ struct RoomFormSheetsTests {
         #expect(plain[3] == "Anyone can read this conversation without joining.")
     }
 
-    /// The Settings tab of a member who can change nothing has no Edit and ends each editable card with the read-only
-    /// line; an admin's has Edit and no such line (3.18.1).
+    /// The Settings tab gives each setting its own card, as Slack's does, with no group captions; a member who can change
+    /// nothing has no Edit and each card they cannot change ends with the read-only line; an admin's has Edit and no such
+    /// line (3.18.1).
     @Test func roomSettingsSectionsAndReadOnlyRows() {
         // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
@@ -208,12 +209,14 @@ struct RoomFormSheetsTests {
         let memberWords = Self.words(in: member.view)
 
         // Assert
-        let groups = ["General", "Access", "History", "Encryption", "Advanced"]
-        #expect(adminWords.filter(groups.contains).reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } } == groups)
+        let captions = ["General", "Access", "History", "Advanced"]
+        let labels = [FormsCopy.nameLabel, FormsCopy.topicLabel, FormsCopy.whoCanJoin, FormsCopy.allowGuests, FormsCopy.newMembersCanRead, FormsCopy.encryption]
+        #expect(adminWords.filter(captions.contains).isEmpty)
+        #expect(adminWords.filter(labels.contains) == labels)
         #expect(adminWords.contains("Edit") && adminWords.contains(FormsCopy.turnOnEncryption))
         #expect(!adminWords.contains(FormsCopy.onlyAdmins))
         #expect(!memberWords.contains("Edit") && !memberWords.contains(FormsCopy.turnOnEncryption))
-        #expect(memberWords.filter { $0 == FormsCopy.onlyAdmins }.count == 4)
+        #expect(memberWords.filter { $0 == FormsCopy.onlyAdmins }.count == 6)
     }
 
     /// The join sheet's room card reads the address and member count, and is absent with neither (3.15.5).

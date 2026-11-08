@@ -1,0 +1,167 @@
+package import AppKit
+
+/// Slack's checkbox, as its channel details draw "Channel member suggestions" (`channel-header/043`): a 14 pt square,
+/// radius 3, filled in `link` with a white check while on, a 1 pt `controlEdge` outline on `cardBackground` while off.
+/// A click or Space turns it; its action follows, and VoiceOver reads it as a checkbox.
+package final class DetailsCheckbox: NSButton {
+    /// The square's side.
+    package static let side: CGFloat = 14
+
+    /// Whether it is checked.
+    package var isOn: Bool {
+        get { state == .on }
+        set {
+            state = newValue ? .on : .off
+            needsDisplay = true
+        }
+    }
+
+    /// A checkbox, on or off, read by VoiceOver as `label`.
+    package init(isOn: Bool, label: String) {
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        setButtonType(.switch)
+        isBordered = false
+        title = ""
+        imagePosition = .noImage
+        state = isOn ? .on : .off
+        focusRingType = .exterior
+        setAccessibilityRole(.checkBox)
+        setAccessibilityLabel(label)
+    }
+
+    /// Checkboxes are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The square and, while on, the check.
+    override package func draw(_ dirtyRect: NSRect) {
+        let appearance = DesignAppearance(effectiveAppearance)
+        let box = CGRect(x: 0, y: (bounds.height - Self.side) / 2, width: Self.side, height: Self.side)
+        if isOn {
+            FabricColor.resolved(.link, in: appearance).color.setFill()
+            NSBezierPath(roundedRect: box, xRadius: 3, yRadius: 3).fill()
+            let check = NSBezierPath()
+            check.lineWidth = 2
+            check.lineCapStyle = .round
+            check.lineJoinStyle = .round
+            let flipped = isFlipped
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: box.minX + x, y: flipped ? box.minY + y : box.maxY - y)
+            }
+            check.move(to: point(3.4, 7.2))
+            check.line(to: point(6, 9.8))
+            check.line(to: point(10.8, 4.4))
+            FabricColor.resolved(.onPrimary, in: appearance).color.setStroke()
+            check.stroke()
+        } else {
+            let outline = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+            FabricColor.resolved(.cardBackground, in: appearance).color.setFill()
+            outline.fill()
+            outline.lineWidth = 1
+            FabricColor.resolved(.metaText, in: appearance).color.setStroke()
+            outline.stroke()
+        }
+    }
+
+    /// Redraws in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// Accessibility's value: 1 while checked.
+    override package func accessibilityValue() -> Any? {
+        isOn ? 1 : 0
+    }
+}
+
+/// Slack's select box, as its channel details draw "Everyone ⌄" (`channel-header/043`): a 36 pt outlined box, radius 4,
+/// a 1 pt `controlEdge` on `cardBackground`, the choice in 15 pt `bodyText` 13 pt in, and a 10 pt `chevron.down` 16 pt
+/// from its trailing edge. A click or Space opens its menu under it.
+package final class DetailsSelectBox: NSButton {
+    /// The box's height.
+    package static let height: CGFloat = 36
+    /// The widest the box grows.
+    package static let maximumWidth: CGFloat = 224
+
+    /// The menu the box opens.
+    package var choices: NSMenu
+    /// The words shown.
+    package var choice: String {
+        didSet { needsLayout = true }
+    }
+    /// The words' view.
+    private let words = detailsLabel("", font: DetailsType.row)
+    /// The chevron.
+    private let chevron = NSImageView()
+    /// The outline.
+    private let edge = InsideEdgeLayer()
+
+    /// A box showing `choice` that opens `choices`, read by VoiceOver as `label`.
+    package init(choice: String, choices: NSMenu, label: String) {
+        self.choice = choice
+        self.choices = choices
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.maximumWidth, height: Self.height))
+        isBordered = false
+        title = ""
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        layer?.cornerCurve = .continuous
+        layer?.addSublayer(edge)
+        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10, .semibold))
+        addSubview(words)
+        addSubview(chevron)
+        target = self
+        action = #selector(open(_:))
+        setAccessibilityRole(.popUpButton)
+        setAccessibilityLabel(label)
+    }
+
+    /// Boxes are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The width the box takes for its words: at most 224 pt.
+    package var fittingWidth: CGFloat {
+        words.stringValue = choice
+        words.sizeToFit()
+        return min(Self.maximumWidth, (13 + words.frame.width + 12 + 10 + 16).rounded(.up))
+    }
+
+    /// The words, the chevron and the outline.
+    override package func layout() {
+        super.layout()
+        let appearance = DesignAppearance(effectiveAppearance)
+        words.stringValue = choice
+        words.sizeToFit()
+        let chevronX = bounds.width - 16 - 10
+        chevron.frame = CGRect(x: chevronX, y: (bounds.height - 10) / 2, width: 10, height: 10)
+        words.frame = CGRect(
+            x: 13, y: ((bounds.height - words.frame.height) / 2).rounded(), width: max(min(words.frame.width, chevronX - 12 - 13), 0), height: words.frame.height)
+        words.textColor = FabricColor.resolved(.bodyText, in: appearance).color
+        chevron.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
+        edge.place(in: bounds, radius: 4, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        CATransaction.commit()
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// Opens the menu under the box.
+    @objc private func open(_ sender: Any?) {
+        choices.popUp(positioning: nil, at: CGPoint(x: 0, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+    }
+
+    /// The words shown, for VoiceOver.
+    override package func accessibilityValue() -> Any? {
+        choice
+    }
+}

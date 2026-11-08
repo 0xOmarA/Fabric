@@ -2409,8 +2409,14 @@
 /* The switch row for the per-conversation read receipt setting. */
 "detailsSendReadReceipts" = "Send Read Receipts";
 
+/* The sentence beside the Send Read Receipts checkbox, saying what it does. */
+"detailsSendReadReceiptsLine" = "Let people here see when you've read their messages and when you're typing.";
+
 /* The switch row for showing joins and leaves in the conversation. */
 "detailsShowJoinsAndLeaves" = "Show Joins and Leaves";
+
+/* The sentence beside the Show Joins and Leaves checkbox, saying what it does. */
+"detailsShowJoinsAndLeavesLine" = "Show people joining and leaving among this conversation's messages.";
 
 /* The About tab's action that reports the conversation to the server's administrators. */
 "detailsReportConversation" = "Report Conversation…";

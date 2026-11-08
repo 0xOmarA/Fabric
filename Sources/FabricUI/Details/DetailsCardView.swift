@@ -34,8 +34,8 @@ nonisolated package enum DetailsMetrics {
     package static let pillRadius: CGFloat = 4
     /// The gap between pills.
     package static let pillGap: CGFloat = 8
-    /// The gap between tabs.
-    package static let tabGap: CGFloat = 32
+    /// The gap between tabs: Slack's 29.5 pt from one tab's last ink to the next's first, less the tab's own padding.
+    package static let tabGap: CGFloat = 26.5
     /// The body's first card under the hairline.
     package static let bodyTop: CGFloat = 16
     /// The gap between cards.
@@ -84,8 +84,8 @@ nonisolated package enum DetailsMetrics {
     package static let photoMargin: CGFloat = 86
     /// The space above the photo, under the title row.
     package static let photoTop: CGFloat = 10
-    /// The profile photo's corner radius.
-    package static let photoRadius: CGFloat = 12
+    /// The profile photo's corner radius: Slack's 8 pt (`people/027`, `people/030`).
+    package static let photoRadius: CGFloat = 8
     /// The gap between the profile's identity lines, each on a 22 pt line.
     package static let identityGap: CGFloat = 8
     /// The profile's overflow button's side.
@@ -323,16 +323,14 @@ package final class DetailsRowView: NSView {
     package let subtitle: NSTextField?
     /// The leading symbol, if any.
     private let symbol: NSImageView?
-    /// The trailing chevron of a disclosure.
-    private let chevron: NSImageView?
     /// The leading avatar of the Name row.
     private let avatar: AvatarView?
     /// The trailing link of a label row.
     package let link: NSButton?
-    /// The trailing switch of a switch row.
-    package let toggle: NSSwitch?
-    /// The trailing pop-up of the notification level row.
-    package let popUp: NSPopUpButton?
+    /// The checkbox of a switch row, before its line, as Slack's channel details set a checkbox.
+    package let checkbox: DetailsCheckbox?
+    /// The select box of the notification level row and of a row of choices, under the row's label.
+    package let select: DetailsSelectBox?
     /// The row's side insets: a card's 20 pt, or the profile's own inset in a section.
     var inset = DetailsMetrics.rowInset {
         didSet { needsLayout = true }
@@ -345,11 +343,10 @@ package final class DetailsRowView: NSView {
         var detail: NSTextField?
         var subtitle: NSTextField?
         var symbol: NSImageView?
-        var chevron: NSImageView?
         var avatar: AvatarView?
         var link: NSButton?
-        var toggle: NSSwitch?
-        var popUp: NSPopUpButton?
+        var checkbox: DetailsCheckbox?
+        var select: DetailsSelectBox?
         switch row {
         case .label(let label):
             title = detailsLabel(label.label, font: DetailsType.label)
@@ -365,50 +362,44 @@ package final class DetailsRowView: NSView {
                 button.setAccessibilityRole(.link)
                 link = button
             }
-        case .toggle(let text, let isOn, _):
-            title = detailsLabel(text, font: DetailsType.row)
-            let control = NSSwitch()
-            control.controlSize = .small
-            control.state = isOn ? .on : .off
-            control.setAccessibilityLabel(text)
-            toggle = control
+        case .toggle(let text, let isOn, let which):
+            // Slack's checkbox form (`channel-header/043`): the setting's name in 15 pt Bold, then the checkbox and
+            // the sentence saying what it does.
+            title = detailsLabel(text, font: DetailsType.label)
+            detail = detailsLabel(which.line, font: DetailsType.row, lines: 0)
+            checkbox = DetailsCheckbox(isOn: isOn, label: text)
         case .disclosure(let disclosure):
-            title = detailsLabel(disclosure.title, font: DetailsType.row)
+            // Slack's action rows: Bold words after a leading glyph, no chevron.
+            title = detailsLabel(disclosure.title, font: DetailsType.label)
             detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
             subtitle = disclosure.subtitle.map { detailsLabel($0, font: DetailsType.meta) }
             symbol = disclosure.symbol.map { Self.glyph($0) }
-            let image = NSImageView()
-            image.image = FabricSymbol.image(SymbolUse(.chevronRight, 11, .semibold))
-            chevron = image
         case .notificationLevel(let text, let level, let menu):
-            title = detailsLabel(text, font: DetailsType.row)
-            let button = NSPopUpButton(frame: .zero, pullsDown: true)
-            button.controlSize = .small
-            button.menu = DetailsNotificationMenuBuilder.menu(menu, current: level, title: level.title)
-            button.setAccessibilityLabel(text)
-            popUp = button
+            title = detailsLabel(text, font: DetailsType.label)
+            let choices = DetailsNotificationMenuBuilder.menu(menu, current: level, title: level.title)
+            choices.removeItem(at: 0)
+            select = DetailsSelectBox(choice: level.title, choices: choices, label: text)
         case .staticValue(let glyph, let text, let value):
-            title = detailsLabel(text, font: DetailsType.row)
+            title = detailsLabel(text, font: DetailsType.label)
             detail = value.map { detailsLabel($0, font: DetailsType.row) }
             symbol = glyph.map { Self.glyph($0) }
         case .action(let text, let glyph, _, _):
             title = detailsLabel(text, font: DetailsType.label)
             symbol = glyph.map { Self.glyph($0) }
         case .choice(let choice):
-            title = detailsLabel(choice.title, font: DetailsType.row)
-            let button = NSPopUpButton(frame: .zero, pullsDown: false)
-            button.controlSize = .small
+            title = detailsLabel(choice.title, font: DetailsType.label)
+            let choices = NSMenu()
             for (index, item) in choice.items.enumerated() {
                 let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
                 menuItem.tag = index
-                button.menu?.addItem(menuItem)
+                menuItem.state = index == choice.chosen ? .on : .off
+                choices.addItem(menuItem)
                 if index == choice.separatorAfter {
-                    button.menu?.addItem(.separator())
+                    choices.addItem(.separator())
                 }
             }
-            button.select(button.menu?.items.first { $0.tag == choice.chosen && !$0.isSeparatorItem })
-            button.setAccessibilityLabel(choice.title)
-            popUp = button
+            let chosen = choice.items.indices.contains(choice.chosen) ? choice.items[choice.chosen].title : ""
+            select = DetailsSelectBox(choice: chosen, choices: choices, label: choice.title)
         case .note(let text):
             title = detailsLabel(text, font: DetailsType.meta, lines: 0)
         case .conversation(let conversation):
@@ -420,22 +411,21 @@ package final class DetailsRowView: NSView {
         self.detail = detail
         self.subtitle = subtitle
         self.symbol = symbol
-        self.chevron = chevron
         self.avatar = avatar
         self.link = link
-        self.toggle = toggle
-        self.popUp = popUp
+        self.checkbox = checkbox
+        self.select = select
         super.init(frame: CGRect(x: 0, y: 0, width: 512, height: DetailsMetrics.row))
-        for view in [avatar, symbol, title, detail, subtitle, chevron, link, toggle, popUp] as [NSView?] {
+        for view in [avatar, symbol, title, detail, subtitle, link, checkbox, select] as [NSView?] {
             if let view {
                 addSubview(view)
             }
         }
         link?.target = self
         link?.action = #selector(linkClicked(_:))
-        toggle?.target = self
-        toggle?.action = #selector(toggled(_:))
-        for item in popUp?.menu?.items ?? [] where !item.isSeparatorItem {
+        checkbox?.target = self
+        checkbox?.action = #selector(toggled(_:))
+        for item in select?.choices.items ?? [] where !item.isSeparatorItem {
             item.target = self
             item.action = #selector(levelChosen(_:))
         }
@@ -452,10 +442,10 @@ package final class DetailsRowView: NSView {
         true
     }
 
-    /// A 15 pt leading symbol.
+    /// A 17 pt leading symbol, as Slack's action rows lead with theirs.
     private static func glyph(_ name: SymbolName) -> NSImageView {
         let view = NSImageView()
-        view.image = FabricSymbol.image(SymbolUse(name, 15))
+        view.image = FabricSymbol.image(SymbolUse(name, 17))
         return view
     }
 
@@ -486,7 +476,11 @@ package final class DetailsRowView: NSView {
         case .label(let label):
             title.setAccessibilityElement(false)
             detail?.setAccessibilityLabel("\(label.label), \(label.value)")
-        case .toggle, .notificationLevel, .choice:
+        case .toggle:
+            title.setAccessibilityElement(false)
+            detail?.setAccessibilityElement(false)
+            checkbox?.setAccessibilityHelp(detail?.stringValue)
+        case .notificationLevel, .choice:
             title.setAccessibilityElement(false)
         case .note:
             break
@@ -494,8 +488,9 @@ package final class DetailsRowView: NSView {
     }
 
     /// The row's height at `width` (3.13.2), as Slack's rows: a label row is its label's 22 pt line over its value's
-    /// lines with 16 pt above and below, at least 76 pt and at least its avatar with the same padding; a subtitle row is
-    /// 72 pt; every other row 54 pt.
+    /// lines with 16 pt above and below, at least 76 pt and at least its avatar with the same padding; a checkbox row
+    /// the same with 20 pt below its sentence; a select row its label's line, 16 pt, the 36 pt box and 16 pt; a subtitle
+    /// row is 72 pt; every other row 54 pt.
     package func height(forWidth width: CGFloat) -> CGFloat {
         switch row {
         case .label:
@@ -504,6 +499,11 @@ package final class DetailsRowView: NSView {
             let text = DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + valueHeight + valueLeading
             let avatarHeight = avatar == nil ? 0 : DetailsMetrics.identityAvatar + 2 * DetailsMetrics.labelRowPadding
             return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight)
+        case .toggle:
+            let lineHeight = detail?.sizeThatFits(CGSize(width: checkboxTextWidth(in: width), height: .greatestFiniteMagnitude)).height ?? 0
+            return (DetailsMetrics.labelRowPadding + DetailsMetrics.rowLine + lineHeight + valueLeading + Self.checkboxFoot).rounded(.up)
+        case .notificationLevel, .choice:
+            return DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + Self.selectGap + DetailsSelectBox.height
         case .disclosure where subtitle != nil:
             return DetailsMetrics.subtitleRowOne
         case .note:
@@ -511,9 +511,21 @@ package final class DetailsRowView: NSView {
             return (textHeight + 2 * DetailsMetrics.labelRowPadding).rounded(.up)
         case .conversation:
             return DetailsMetrics.conversationRow
-        case .toggle, .disclosure, .notificationLevel, .staticValue, .action, .choice:
+        case .disclosure, .staticValue, .action:
             return DetailsMetrics.row
         }
+    }
+
+    /// The space under a checkbox row's sentence.
+    private static let checkboxFoot: CGFloat = 20
+    /// The space between a select row's label and its box.
+    private static let selectGap: CGFloat = 16
+    /// Where a checkbox row's sentence starts after the checkbox: Slack's 25 pt from the checkbox's leading edge.
+    private static let checkboxText: CGFloat = 25
+
+    /// A checkbox row's sentence width.
+    private func checkboxTextWidth(in width: CGFloat) -> CGFloat {
+        max(width - 2 * inset - Self.checkboxText, 40)
     }
 
     /// The text column's leading edge: after the avatar or symbol where there is one.
@@ -525,10 +537,13 @@ package final class DetailsRowView: NSView {
             return inset + DetailsMetrics.identityAvatar + 12
         }
         if symbol != nil {
-            return inset + 15 + 10
+            return inset + Self.symbolText
         }
         return inset
     }
+
+    /// Where an action row's words start after its glyph: Slack's 33 pt, the glyph centred 10.5 pt in.
+    private static let symbolText: CGFloat = 33
 
     /// The space a value's lines take beyond their glyphs to sit on Slack's 22 pt lines: what one line of the value's
     /// font leaves of 22 pt.
@@ -573,6 +588,28 @@ package final class DetailsRowView: NSView {
                 link.frame = CGRect(
                     x: trailing - size.width.rounded(.up), y: (title.frame.midY - linkHeight / 2).rounded(), width: size.width.rounded(.up), height: linkHeight)
             }
+        case .toggle:
+            let line = DetailsMetrics.rowLine
+            let titleHeight = title.sizeThatFits(CGSize(width: width - 2 * inset, height: .greatestFiniteMagnitude)).height
+            title.frame = CGRect(x: inset, y: (DetailsMetrics.labelRowPadding + (line - titleHeight) / 2).rounded(), width: width - 2 * inset, height: titleHeight)
+            let textWidth = checkboxTextWidth(in: width)
+            let top = DetailsMetrics.labelRowPadding + line + (valueLeading / 2).rounded()
+            if let detail {
+                let lineHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+                detail.frame = CGRect(x: inset + Self.checkboxText, y: top, width: textWidth, height: lineHeight)
+            }
+            let side = DetailsCheckbox.side
+            checkbox?.frame = CGRect(x: inset, y: (DetailsMetrics.labelRowPadding + line + (line - side) / 2).rounded(), width: side, height: side)
+        case .notificationLevel, .choice:
+            let line = DetailsMetrics.rowLine
+            title.sizeToFit()
+            title.frame = CGRect(
+                x: inset, y: (DetailsMetrics.labelRowPadding + (line - title.frame.height) / 2).rounded(), width: min(title.frame.width, width - 2 * inset),
+                height: title.frame.height)
+            if let select {
+                let boxWidth = min(DetailsSelectBox.maximumWidth, width - 2 * inset)
+                select.frame = CGRect(x: inset, y: DetailsMetrics.labelRowPadding + line + Self.selectGap, width: boxWidth, height: DetailsSelectBox.height)
+            }
         case .note:
             let textWidth = max(width - 2 * inset, 40)
             let textHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
@@ -584,34 +621,15 @@ package final class DetailsRowView: NSView {
             title.frame = CGRect(x: leading, y: ((height - title.frame.height) / 2).rounded(), width: max(trailing - leading, 0), height: title.frame.height)
         default:
             var right = trailing
-            if let chevron {
-                chevron.frame = CGRect(x: right - 9, y: (height - 14) / 2, width: 9, height: 14)
-                right = chevron.frame.minX - 8
-            }
-            if let toggle {
-                let size = toggle.fittingSize
-                toggle.frame = CGRect(x: right - size.width, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
-                right = toggle.frame.minX - 12
-            }
-            if let popUp {
-                popUp.sizeToFit()
-                var size = popUp.frame.size
-                if case .choice = row {
-                    // The title keeps its words; a long choice ("Use Default (…)") truncates inside its pop-up instead.
-                    title.sizeToFit()
-                    size.width = min(size.width, max(right - leading - title.frame.width - 12, 80))
-                }
-                popUp.frame = CGRect(x: right - size.width, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
-                right = popUp.frame.minX - 12
-            }
             if let detail {
                 detail.sizeToFit()
                 let detailWidth = min(detail.frame.width, max(right - leading - 80, 40))
                 detail.frame = CGRect(x: right - detailWidth, y: ((height - detail.frame.height) / 2).rounded(), width: detailWidth, height: detail.frame.height)
                 right = detail.frame.minX - 12
             }
-            if let symbol {
-                symbol.frame = CGRect(x: inset, y: (height - 18) / 2, width: 15, height: 18)
+            if let symbol, let size = symbol.image?.size {
+                symbol.frame = CGRect(
+                    x: (inset + 10.5 - size.width / 2).rounded(), y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
             }
             title.sizeToFit()
             let titleHeight = title.frame.height
@@ -636,28 +654,57 @@ package final class DetailsRowView: NSView {
         }
         title.textColor = ink(.bodyText)
         subtitle?.textColor = ink(.metaText)
-        chevron?.contentTintColor = ink(.metaText)
         symbol?.contentTintColor = ink(.bodyText)
+        checkbox?.needsDisplay = true
         switch row {
         case .label(let label):
             detail?.textColor = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
             if label.linksActive, !label.isPlaceholder, let detail {
                 detail.attributedStringValue = Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link))
+            } else if let glyph = label.valueGlyph, let detail {
+                detail.attributedStringValue = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
             }
             if let link, let linked = label.link {
                 link.attributedTitle = NSAttributedString(string: linked.title, attributes: [.font: DetailsType.link, .foregroundColor: ink(.link)])
             }
         case .action(_, _, let isDestructive, _):
-            title.textColor = isDestructive ? ink(.destructive) : ink(.link)
-            symbol?.contentTintColor = isDestructive ? ink(.destructive) : ink(.link)
+            // Slack's action rows are in the body's ink ("Change to a public channel"), red where they destroy.
+            title.textColor = isDestructive ? ink(.destructive) : ink(.bodyText)
+            symbol?.contentTintColor = isDestructive ? ink(.destructive) : ink(.bodyText)
         case .staticValue, .disclosure:
             detail?.textColor = ink(.metaText)
-            symbol?.contentTintColor = ink(.metaText)
         case .note:
             title.textColor = ink(.metaText)
-        case .toggle, .notificationLevel, .choice, .conversation:
+        case .toggle:
+            detail?.textColor = ink(.bodyText)
+        case .notificationLevel, .choice, .conversation:
             break
         }
+    }
+
+    /// `value` after `glyph`, as Slack's "Channel name" sets a channel's `#` or padlock 5 pt before its name.
+    static func leading(_ glyph: DetailsValueGlyph, value: String, ink: NSColor) -> NSAttributedString {
+        let font = DetailsType.row
+        let string = NSMutableAttributedString()
+        switch glyph {
+        case .number:
+            string.append(NSAttributedString(string: "#", attributes: [.font: font, .foregroundColor: ink]))
+        case .lock:
+            let lock = DetailsGlyphs.filledLock(height: 12)
+            let tinted = NSImage(size: lock.size, flipped: false) { rect in
+                lock.draw(in: rect)
+                ink.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            let attachment = NSTextAttachment()
+            attachment.image = tinted
+            attachment.bounds = CGRect(x: 0, y: 0, width: lock.size.width, height: lock.size.height)
+            string.append(NSAttributedString(attachment: attachment))
+        }
+        string.append(NSAttributedString(string: "\u{2009}" + value, attributes: [.font: font, .foregroundColor: ink, .kern: 0]))
+        string.addAttribute(.kern, value: 2, range: NSRange(location: 0, length: 1))
+        return string
     }
 
     /// `text` in `ink` with its web addresses in `link`, as Slack draws a topic's links.
@@ -784,10 +831,10 @@ package final class DetailsRowView: NSView {
         }
     }
 
-    /// The switch moved.
-    @objc private func toggled(_ sender: NSSwitch) {
+    /// The checkbox turned.
+    @objc private func toggled(_ sender: DetailsCheckbox) {
         if case .toggle(_, _, let which) = row {
-            command(.toggle(which, sender.state == .on))
+            command(.toggle(which, sender.isOn))
         }
     }
 

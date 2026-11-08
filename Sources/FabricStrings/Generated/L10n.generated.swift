@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "40401632e6c6080ea9a172a4fc0258bb9e950ef04b333eff264fff35324c73cc"
+    package static let baseDigest = "e8389aee0a1451692bae59ed9e856c866d57a138fa590775bb2eda77b90655e3"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2216,8 +2216,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The switch row for the per-conversation read receipt setting.
     case detailsSendReadReceipts
 
+    /// The sentence beside the Send Read Receipts checkbox, saying what it does.
+    case detailsSendReadReceiptsLine
+
     /// The switch row for showing joins and leaves in the conversation.
     case detailsShowJoinsAndLeaves
+
+    /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
+    case detailsShowJoinsAndLeavesLine
 
     /// The About tab's action that reports the conversation to the server's administrators.
     case detailsReportConversation
@@ -5628,9 +5634,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Send Read Receipts"),
             ])
+        case .detailsSendReadReceiptsLine:
+            L10nTemplate(segments: [
+                .literal("Let people here see when you've read their messages and when you're typing."),
+            ])
         case .detailsShowJoinsAndLeaves:
             L10nTemplate(segments: [
                 .literal("Show Joins and Leaves"),
+            ])
+        case .detailsShowJoinsAndLeavesLine:
+            L10nTemplate(segments: [
+                .literal("Show people joining and leaving among this conversation's messages."),
             ])
         case .detailsReportConversation:
             L10nTemplate(segments: [
@@ -12006,12 +12020,28 @@ package enum L10n {
         resolver.render(.detailsSendReadReceipts, arguments: [])
     }
 
+    /// The sentence beside the Send Read Receipts checkbox, saying what it does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSendReadReceiptsLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSendReadReceiptsLine, arguments: [])
+    }
+
     /// The switch row for showing joins and leaves in the conversation.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsShowJoinsAndLeaves(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsShowJoinsAndLeaves, arguments: [])
+    }
+
+    /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsShowJoinsAndLeavesLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsShowJoinsAndLeavesLine, arguments: [])
     }
 
     /// The About tab's action that reports the conversation to the server's administrators.

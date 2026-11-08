@@ -89,7 +89,8 @@ package final class ProfileBodyView: NSView {
             let pill: DetailsPillButton
             switch button {
             case .message:
-                pill = DetailsPillButton(symbol: .bubbleLeft, title: L10n.detailsMessage())
+                // Slack's profile leads with its round speech bubble.
+                pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage())
                 pill.setAccessibilityLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
             case .call(let item):
@@ -103,7 +104,9 @@ package final class ProfileBodyView: NSView {
                 split.call.action = #selector(callClicked(_:))
                 return split.call
             case .overflow:
+                // Slack's profile overflow is the vertical ⋮.
                 pill = DetailsPillButton(symbol: .ellipsis, title: nil)
+                pill.drawnGlyph = DetailsGlyphs.verticalEllipsis()
                 pill.setAccessibilityLabel(L10n.detailsMoreActions())
                 pill.toolTip = L10n.detailsMoreActions()
                 pill.action = #selector(overflowClicked(_:))

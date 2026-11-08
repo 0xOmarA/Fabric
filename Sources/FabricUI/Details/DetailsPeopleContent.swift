@@ -268,6 +268,6 @@ nonisolated package enum ProfileButton: Sendable, Hashable {
     case message
     /// The call split button (the Person kind), in the state the header's call split button has.
     case call(CallToolbarItem)
-    /// The overflow (`ellipsis`).
+    /// The overflow, Slack's vertical ⋮.
     case overflow
 }

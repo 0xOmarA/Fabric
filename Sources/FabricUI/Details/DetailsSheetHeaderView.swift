@@ -106,7 +106,8 @@ package final class DetailsSheetHeaderView: NSView {
             titleLabel.toolTip = content.title
             switch content.kind {
             case .room(let isPublic):
-                glyph.image = FabricSymbol.image(SymbolUse(isPublic ? .number : .lock, 18, .semibold))
+                // Slack's channel # is 18 pt wide and heavy; its private channel's padlock is a filled one, 15 x 18 pt.
+                glyph.image = isPublic ? FabricSymbol.image(SymbolUse(.number, 20.25, .bold)) : DetailsGlyphs.filledLock(height: 18)
             case .group(let face), .space(let face):
                 avatar.show(face)
             }
@@ -153,9 +154,10 @@ package final class DetailsSheetHeaderView: NSView {
             glyph.isHidden = !isRoom
             avatar.isHidden = isRoom
             if isRoom {
-                // Slack sets the channel's # close before its name.
-                glyph.frame = CGRect(x: x, y: centre - 11, width: 20, height: 22)
-                x = glyph.frame.maxX + 3
+                // Slack sets the channel's # or padlock 5 pt before its name, its foot on the name's baseline.
+                let size = glyph.image?.size ?? CGSize(width: 18, height: 18)
+                glyph.frame = CGRect(x: x, y: (centre - size.height / 2 - 1).rounded(), width: size.width, height: size.height)
+                x = glyph.frame.maxX + 5
             } else {
                 avatar.frame = CGRect(x: x, y: centre - DetailsMetrics.titleAvatar / 2, width: DetailsMetrics.titleAvatar, height: DetailsMetrics.titleAvatar)
                 x = avatar.frame.maxX + 8
@@ -309,6 +311,10 @@ package final class DetailsPillButton: NSButton {
     package var symbol: SymbolName {
         didSet { needsLayout = true }
     }
+    /// A drawn glyph shown in place of the symbol (`DetailsGlyphs`), for a shape SF Symbols lacks.
+    package var drawnGlyph: NSImage? {
+        didSet { needsLayout = true }
+    }
     /// The title, if any.
     package var label: String? {
         didSet { needsLayout = true }
@@ -367,7 +373,12 @@ package final class DetailsPillButton: NSButton {
         }
         words.stringValue = label
         words.sizeToFit()
-        return (Self.padding + 16 + 6 + words.frame.width + (chevron ? 6 + 9 : 0) + Self.padding).rounded(.up)
+        return (Self.padding + glyphWidth + 6 + words.frame.width + (chevron ? 6 + 9 : 0) + Self.padding).rounded(.up)
+    }
+
+    /// The symbol's width: 16 pt, or the wider ringing bell's own.
+    private var glyphWidth: CGFloat {
+        max(16, (FabricSymbol.image(SymbolUse(symbol, 14))?.size.width ?? 16).rounded(.up))
     }
 
     /// A pill's padding before its symbol and after its title or chevron.
@@ -379,7 +390,7 @@ package final class DetailsPillButton: NSButton {
     override package func layout() {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
-        glyph.image = FabricSymbol.image(SymbolUse(symbol, 14))
+        glyph.image = drawnGlyph ?? FabricSymbol.image(SymbolUse(symbol, 14))
         let hasTitle = !(label ?? "").isEmpty
         words.isHidden = !hasTitle
         chevronGlyph.isHidden = !chevron || !hasTitle
@@ -387,7 +398,7 @@ package final class DetailsPillButton: NSButton {
             words.stringValue = label ?? ""
             words.sizeToFit()
             let lead = max(Self.padding, ((bounds.width - fittingWidth) / 2).rounded() + Self.padding)
-            glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: 16, height: 16)
+            glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: glyphWidth, height: 16)
             words.frame = CGRect(x: glyph.frame.maxX + 6, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
             chevronGlyph.frame = CGRect(x: words.frame.maxX + 6, y: (bounds.height - 10) / 2, width: 9, height: 10)
         } else {

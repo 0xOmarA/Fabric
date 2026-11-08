@@ -137,10 +137,12 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
         }
     }
 
-    /// `bell`, or `bell.slash` while alerts are hidden.
+    /// Slack's ringing bell while every message notifies (its "All new posts"), `bell` for mentions and keywords, and
+    /// `bell.slash` while alerts are hidden.
     var symbol: SymbolName {
         switch self {
-        case .defaultLevel, .everyMessage: .bell
+        case .defaultLevel(.everyMessage), .everyMessage: .bellAndWavesLeftAndRight
+        case .defaultLevel(.mentionsAndKeywords): .bell
         case .hidden: .bellSlash
         }
     }
@@ -205,10 +207,13 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
     /// Whether the value's web addresses are links, in `link` and opened by a click (the Topic row, 3.13.2's "links
     /// active"); every other value is plain text, so an address or a name holding a domain reads as written.
     package let linksActive: Bool
+    /// The glyph before the value: a room's `#` or padlock before its name, as Slack's "Channel name" sets it.
+    package let valueGlyph: DetailsValueGlyph?
 
     /// A label row.
     package init(
-        label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil, linksActive: Bool = false
+        label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil, linksActive: Bool = false,
+        valueGlyph: DetailsValueGlyph? = nil
     ) {
         self.label = label
         self.value = value
@@ -216,7 +221,16 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
         self.avatar = avatar
         self.link = link
         self.linksActive = linksActive
+        self.valueGlyph = valueGlyph
     }
+}
+
+/// The glyph a label row's value starts with.
+nonisolated package enum DetailsValueGlyph: Sendable, Hashable {
+    /// A room anyone may join: `#`.
+    case number
+    /// A room people must be invited to or ask to join: the filled padlock.
+    case lock
 }
 
 /// A trailing link of a label row.
@@ -323,6 +337,14 @@ nonisolated package enum DetailsToggle: Sendable, Hashable {
     case readReceipts
     /// Show Joins and Leaves.
     case showJoinsAndLeaves
+
+    /// The sentence beside the switch's checkbox, saying what it does.
+    var line: String {
+        switch self {
+        case .readReceipts: L10n.detailsSendReadReceiptsLine()
+        case .showJoinsAndLeaves: L10n.detailsShowJoinsAndLeavesLine()
+        }
+    }
 }
 
 /// What the notification level menu offers (3.13.4).
