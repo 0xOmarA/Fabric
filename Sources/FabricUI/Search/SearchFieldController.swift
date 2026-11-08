@@ -123,10 +123,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             self?.showMorePhotos()
         }
         suggestions.photoClicked = { [weak self] photo in
-            guard let self, let shown = self.suggestions.photosRow?.photos, let index = shown.firstIndex(where: { $0.event == photo.event }) else {
+            guard let self, let index = self.suggestions.photosRow?.photos.firstIndex(where: { $0.event == photo.event }) else {
                 return
             }
-            self.onOpenPhotos(shown, index)
+            self.openPhoto(at: index)
         }
     }
 
@@ -262,6 +262,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// The text changed: the first row is selected, the typed rows are asked for again, and clearing the text ends the
     /// scope.
     package func controlTextDidChange(_ obj: Notification) {
+        if let photo = suggestions.photoFocus, field.stringValue == " " {
+            // Space on a Recent Photo opens Quick Look over the section's photos (3.6.2); the field keeps the keyboard, so
+            // the space it typed is taken back.
+            field.stringValue = ""
+            openPhoto(at: photo)
+            return
+        }
         let text = field.stringValue
         focused = true
         if text.isEmpty, hadText, scope != .everywhere {
@@ -283,8 +290,18 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         case #selector(NSResponder.moveUp(_:)):
             move(by: -1)
             return true
+        case #selector(NSResponder.moveLeft(_:)) where suggestions.photoFocus != nil:
+            movePhoto(by: -1)
+            return true
+        case #selector(NSResponder.moveRight(_:)) where suggestions.photoFocus != nil:
+            movePhoto(by: 1)
+            return true
         case #selector(NSResponder.insertNewline(_:)):
-            act(on: suggestions.selection)
+            if let photo = suggestions.photoFocus {
+                openPhoto(at: photo)
+            } else {
+                act(on: suggestions.selection)
+            }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             escape()
@@ -308,9 +325,27 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onEscape()
     }
 
-    /// Moves the selection by `step`, within the selectable rows.
+    /// Moves the selection by `step`, within the selectable rows; ↓ past the last row goes on to Recent Photos, and ↑
+    /// and ↓ there move a row of photos, ↑ from the first row going back to the last conversation.
     package func move(by step: Int) {
         let count = suggestions.content.selectableCount
+        let photos = suggestions.photosRow?.photos.count ?? 0
+        if let photo = suggestions.photoFocus {
+            let target = photo + step * SearchSuggestionRules.photoRow
+            if target >= 0 {
+                if target < photos {
+                    suggestions.focusPhoto(target)
+                }
+            } else if count > 0 {
+                suggestions.focusPhoto(nil)
+                suggestions.select(count - 1)
+            }
+            return
+        }
+        if step > 0, photos > 0, count == 0 || suggestions.selection == count - 1 {
+            suggestions.focusPhoto(0)
+            return
+        }
         guard count > 0 else {
             return
         }
@@ -318,6 +353,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         if suggestions.selection < 0 {
             suggestions.select(0)
         }
+    }
+
+    /// ← and → on Recent Photos: the photo before or after, staying at either end.
+    private func movePhoto(by step: Int) {
+        guard let photo = suggestions.photoFocus, let photos = suggestions.photosRow?.photos else {
+            return
+        }
+        suggestions.focusPhoto(min(max(photo + step, 0), photos.count - 1))
+    }
+
+    /// Opens Quick Look over the section's shown photos from the one at `index` (3.6.2).
+    private func openPhoto(at index: Int) {
+        guard let shown = suggestions.photosRow?.photos, shown.indices.contains(index) else {
+            return
+        }
+        onOpenPhotos(shown, index)
     }
 
     /// Acts on the selectable row at `index`.

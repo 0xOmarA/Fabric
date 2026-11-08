@@ -402,7 +402,8 @@ struct SearchNavigationTests {
 
     /// The focused, empty field shows Recent Photos from the conversations opened last: one row of six of the eight
     /// images, newest first, with Show More, which grows the section to all eight; a click on a photo opens Quick Look
-    /// over the section's eight photos from that one.
+    /// over the section's eight photos from that one, and so does Space on the photo the keyboard is on (↓ past the
+    /// recent conversations, then →), the field keeping no space.
     @Test func searchSuggestionsShowRecentPhotosAndShowMoreGrowsThem() async throws {
         // Arrange
         let images = (0..<8).map { Self.image($0) }
@@ -420,7 +421,18 @@ struct SearchNavigationTests {
         let first = try #require(field.suggestions.photosRow?.photos.first)
         let third = try #require(field.suggestions.photosRow?.photos.dropFirst(2).first)
         field.suggestions.photosRow?.press(third)
+        let clicked = open.window.statistics.quickLookSeries
+        // Quick Look cleared the field and closed the panel; the field keeps the keyboard, so the panel shows again.
+        field.refresh()
+        for _ in 0...field.content.selectableCount {
+            _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        }
+        _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveRight(_:)))
+        let focus = field.suggestions.photoFocus
+        field.field.stringValue = " "
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         let series = open.window.statistics.quickLookSeries
+        let typed = field.field.stringValue
         await open.close()
 
         // Assert
@@ -432,9 +444,14 @@ struct SearchNavigationTests {
         #expect(expanded.0?.expanded == true)
         #expect(!expanded.1)
         #expect(first.event == newest[0])
-        #expect(series.count == 1)
-        #expect(series.first?.entries.map(\.id) == newest)
-        #expect(series.first?.index == 2)
+        #expect(clicked.count == 1)
+        #expect(clicked.first?.entries.map(\.id) == newest)
+        #expect(clicked.first?.index == 2)
+        #expect(focus == 1)
+        #expect(series.count == 2)
+        #expect(series.last?.entries.map(\.id) == newest)
+        #expect(series.last?.index == 1)
+        #expect(typed.isEmpty)
     }
 
     /// The photos the panel lists and whether the section is grown, when it shows Recent Photos.

@@ -55,6 +55,8 @@ package final class SearchSuggestionsView: NSView {
     package var showMore: () -> Void = {}
     /// Called when a photo is clicked.
     package var photoClicked: (SearchPhoto) -> Void = { _ in }
+    /// The Recent Photo the keyboard is on, by its place among the shown photos; nil while the keyboard is on the rows.
+    package private(set) var photoFocus: Int?
 
     /// An empty panel.
     package init() {
@@ -112,8 +114,10 @@ package final class SearchSuggestionsView: NSView {
 
     /// Shows `content` with the row at `selection` selected.
     package func show(_ content: SearchSuggestionsContent, selection: Int) {
+        let keptFocus = content == self.content ? photoFocus : nil
         self.content = content
         self.selection = selection
+        photoFocus = nil
         rows.forEach { $0.removeFromSuperview() }
         rows = []
         selectable = []
@@ -144,6 +148,10 @@ package final class SearchSuggestionsView: NSView {
                 }
                 photosRow = row
                 add(row)
+                if let keptFocus, photos.indices.contains(keptFocus) {
+                    photoFocus = keptFocus
+                    row.focused = keptFocus
+                }
             }
         case .typing(let suggestions):
             var conversationsHeaded = false
@@ -157,8 +165,23 @@ package final class SearchSuggestionsView: NSView {
             }
         }
         isHidden = rows.isEmpty
-        select(selection)
+        select(photoFocus == nil ? selection : -1)
         needsLayout = true
+    }
+
+    /// Puts the keyboard on the shown photo at `index`, the rows losing their selection; nil puts it back on the rows.
+    package func focusPhoto(_ index: Int?) {
+        guard let index else {
+            photoFocus = nil
+            photosRow?.focused = nil
+            return
+        }
+        guard let photosRow, photosRow.photos.indices.contains(index) else {
+            return
+        }
+        photoFocus = index
+        photosRow.focused = index
+        select(-1)
     }
 
     /// Selects the selectable row at `index`.
@@ -423,6 +446,10 @@ package final class SuggestionPhotosView: NSView {
     private var tiles: [(NSView, AvatarView)] = []
     /// Called when a photo is clicked.
     var pressed: (SearchPhoto) -> Void = { _ in }
+    /// The photo the keyboard is on, which draws the focus ring; nil for none.
+    package internal(set) var focused: Int? {
+        didSet { needsLayout = true }
+    }
 
     /// A row of `photos`, drawing the decoded `pictures` it has.
     init(photos: [SearchPhoto], pictures: [EventId: CGImage]) {
@@ -492,7 +519,9 @@ package final class SuggestionPhotosView: NSView {
             avatar.frame = CGRect(x: tile.frame.maxX - 24, y: y + 4, width: 20, height: 20)
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 tile.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
+                tile.layer?.borderColor = FabricColor.color(.focusRing).cgColor
             }
+            tile.layer?.borderWidth = index == focused ? 3 : 0
         }
     }
 
