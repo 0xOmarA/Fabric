@@ -193,8 +193,8 @@ final class SectionCaretView: NSView {
     var pointsRight = false {
         didSet { needsDisplay = true }
     }
-    /// The caret's colour.
-    var colour = NSColor.white {
+    /// The caret's colour, the section name's; nothing is drawn before the header gives it.
+    var colour: NSColor? {
         didSet { needsDisplay = true }
     }
 
@@ -221,6 +221,9 @@ final class SectionCaretView: NSView {
 
     /// The triangle.
     override func draw(_ dirtyRect: NSRect) {
+        guard let colour else {
+            return
+        }
         let mid = NSPoint(x: bounds.midX, y: bounds.midY)
         let half: CGFloat = 3.5
         let depth: CGFloat = 4.5

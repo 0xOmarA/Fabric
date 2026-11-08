@@ -498,14 +498,16 @@ struct SidebarListTests {
     }
 
     /// The compact row's leading slot follows the conversation's kind (C34): a room its join rule's glyph; a one-to-one
-    /// direct conversation the person's avatar; an unnamed direct conversation with two or more others the count tile
-    /// with their number and no glyph or avatar; the server notices room its monogram with the seal badge; a space
-    /// invitation the space's avatar.
+    /// direct conversation the person's avatar; an unnamed direct conversation with two or more others Slack's group
+    /// mark (shell/020): its first other member's 14 pt default avatar at the slot's top leading corner and a 13 pt chip
+    /// with their number over the bottom trailing corner, and no glyph or row avatar; the server notices room its
+    /// monogram with the seal badge; a space invitation the space's avatar.
     @Test func compactLeadingSlotFollowsTheConversationsKind() throws {
         // Arrange
         let group = RoomListItem(
             id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ava Chen, Ben Ortiz, and Maya Lindqvist")), avatar: .none,
-            preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3)
+            preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3,
+            groupLead: try UserId("@ava:example.org"))
         let space = RoomListItem(
             id: try RoomId("!guild:example.org"), section: .invites, title: .plain(UserText("Guild")), avatar: .none, preview: .none, badge: .none,
             directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy, kind: .space)
@@ -527,6 +529,9 @@ struct SidebarListTests {
         #expect(rows.map { $0.partFrames.glyph != nil } == [true, false, false, false, false])
         #expect(rows.map { $0.partFrames.avatar != nil } == [false, true, false, true, true])
         #expect(rows.map(\.avatarMark) == [.none, .none, .none, .badge(.seal), .none])
+        #expect(rows[2].groupGlyph?.avatar.content == .defaultAvatar(userID: "@ava:example.org"))
+        #expect(rows[2].groupGlyph?.avatar.frame == CGRect(x: 0, y: 0, width: 14, height: 14))
+        #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 7, y: 7, width: 13, height: 13))
     }
 
     /// A space scope lists its own children in Rooms and each direct subspace in a section after it, in the space's

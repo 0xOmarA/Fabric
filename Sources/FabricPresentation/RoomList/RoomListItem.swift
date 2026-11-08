@@ -47,13 +47,16 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// The person of a one-to-one direct conversation (its one other joined or invited member), whose default avatar
     /// the row shows so it matches theirs everywhere else (C28); nil for any other room.
     package let directPeer: UserId?
+    /// The first of a group direct conversation's other members by user ID, whose avatar its compact row's group glyph
+    /// shows with the count, as Slack's group DMs do; nil for any other room.
+    package let groupLead: UserId?
 
     /// An item from its parts; the facts revision 3's rows add default to an ordinary joined room.
     package init(
         id: RoomId, section: ListSection, title: RoomTitle, avatar: RoomAvatar, preview: RoomPreview, badge: RoomBadge, directness: Directness,
         encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
         alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, standing: RoomListStanding = .member, otherMembers: Int? = nil,
-        directPeer: UserId? = nil
+        directPeer: UserId? = nil, groupLead: UserId? = nil
     ) {
         self.id = id
         self.section = section
@@ -73,6 +76,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.standing = standing
         self.otherMembers = otherMembers
         self.directPeer = directPeer
+        self.groupLead = groupLead
     }
 }
 

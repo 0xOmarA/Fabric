@@ -20,8 +20,9 @@ package final class RoomListRowView: NSTableRowView {
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
     private var avatar = AvatarView(side: 20, surface: .listPane)
-    /// The compact row's count tile, for a direct conversation with two or more others (C28, C34).
-    private var countTile: CountTileView?
+    /// The compact row's group glyph, for a direct conversation with two or more others: Slack's group DM mark, the
+    /// first other member's avatar with the count (C34).
+    private var countTile: GroupGlyphView?
     /// The name.
     private let name = RowLabel()
     /// The grey suffix after the name ("removed", "banned").
@@ -206,13 +207,15 @@ package final class RoomListRowView: NSTableRowView {
         }
         let leading = RowLeading(item)
         if case .countTile(let count) = leading, density == .compact {
-            if countTile?.listSize != listSize {
+            let side = FabricMetric.listRowAvatar(listSize)
+            if countTile?.side != side {
                 countTile?.removeFromSuperview()
-                let tile = CountTileView(count: count, listSize: listSize)
+                let tile = GroupGlyphView(count: count, side: side)
                 addSubview(tile)
                 countTile = tile
             }
             countTile?.update(count: count)
+            countTile?.avatar.show(.defaultAvatar(userID: item.groupLead?.rawValue ?? item.id.rawValue))
             countTile?.isHidden = false
         } else {
             countTile?.isHidden = true
@@ -273,6 +276,11 @@ package final class RoomListRowView: NSTableRowView {
     /// What the compact row's leading slot shows (tests read it back): the glyph, an avatar, or the count tile.
     package var leadingSlot: RowLeading? {
         item.map(RowLeading.init)
+    }
+
+    /// The compact row's group glyph while it shows (tests read it back).
+    package var groupGlyph: GroupGlyphView? {
+        countTile.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// Whether the compact row shows its count tile, and the number it holds (tests read it back).

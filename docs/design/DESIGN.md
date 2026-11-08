@@ -3537,7 +3537,9 @@ Metrics by the system's sidebar size (3.0):
     whose stripped state leaves it out) gives `number`. Encryption never uses the padlock. The glyph takes the name's
     colour, Regular when read and Semibold when unread or selected. Rooms with a photo keep the glyph [D5].
   - A one-to-one direct conversation: the person's avatar [C28] with presence [C29], centred on the column.
-  - A direct conversation with two or more others: the count tile [C28].
+  - A direct conversation with two or more others: Slack's group mark (shell/020), its first other member's 14 pt
+    default avatar at the slot's top leading corner and a 13 pt white chip with the number of other members in dark
+    digits over its bottom trailing corner.
   - The server notices room: its 20 pt monogram with the seal badge [C28].
   - A space invitation: the space's 20 pt avatar or monogram, radius 5 (3.15.1).
 - Name, its text from x 48 (Slack's, sidebar/039 at 1x): 15 pt. Read: Regular `listText`. Unread, marked unread or an invitation: Bold `listTextUnread`.
@@ -7785,8 +7787,8 @@ Compact row, 28 pt on the medium sidebar size (3.0):
   must be invited to or ask to join (`invite`, `knock`, `knock_restricted`).
   Encryption never uses the padlock (3.0). A direct conversation shows the
   person's 20 pt avatar [C28 Avatar and monogram] (radius 5) with a presence dot cut into its
-  bottom trailing corner. An unnamed group shows a count tile with the number
-  of other members. The server notices room shows the server's monogram with
+  bottom trailing corner. An unnamed group shows Slack's group mark: its first
+  other member's 14 pt avatar and a 13 pt chip with the number of other members. The server notices room shows the server's monogram with
   a `checkmark.seal.fill` badge. Compact room rows keep the glyph even when
   the room has a photo.
 - Trailing slot, in this order, 14 pt glyphs 4 pt apart: typing (three

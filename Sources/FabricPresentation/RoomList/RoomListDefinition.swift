@@ -75,25 +75,30 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
             let access = RoomAccessGlyph(joinRule: rule)
             let inviter = row.section == .invites ? try facts.inviterName(of: row.room, in: snapshot) : nil
-            var peer: UserId?
+            var people = DirectPeople.none
             if case .summarised(let record) = summary, record.directness == .direct {
-                peer = try Self.directPeer(of: row.room, facts: facts, in: snapshot)
+                people = try Self.directPeople(of: row.room, facts: facts, in: snapshot)
             }
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
-                    inviter: inviter.map { UserText($0) }, directPeer: peer))
+                    inviter: inviter.map { UserText($0) }, directPeer: people.peer, groupLead: people.lead))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
     }
 
-    /// The person of a direct conversation, whose default avatar its row shows (C28): its one member other than the
-    /// account, joined or invited; nil while it has none or more than one (a group's rows show the member stack).
-    private static func directPeer(of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserId? {
+    /// The people of a direct conversation (C28): its one member other than the account, joined or invited, whose
+    /// default avatar its row shows; or, with two or more, the first of them by user ID, whose avatar a group's
+    /// compact row shows with the count, as Slack's group DMs do.
+    private static func directPeople(of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> DirectPeople {
         let others = try facts.members(of: room, in: snapshot).members.filter { member in
             member.user != facts.account && (member.membership == .join || member.membership == .invite)
         }
-        return others.count == 1 ? others.first?.user : nil
+        switch others.count {
+        case 0: return .none
+        case 1: return others.first.map { DirectPeople(peer: $0.user, lead: nil) } ?? .none
+        default: return DirectPeople(peer: nil, lead: others.map(\.user).min { $0.rawValue < $1.rawValue })
+        }
     }
 
     /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
@@ -208,7 +213,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: row.standing,
-                otherMembers: otherMembers(named: summary.displayName), directPeer: entry.directPeer)
+                otherMembers: otherMembers(named: summary.displayName), directPeer: entry.directPeer, groupLead: entry.groupLead)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -395,6 +400,19 @@ nonisolated package struct RoomListEntry: Sendable {
     package let inviter: UserText?
     /// The person of a one-to-one direct conversation, nil for any other room.
     package let directPeer: UserId?
+    /// The first other member of a group direct conversation by user ID, nil for any other room.
+    package var groupLead: UserId? = nil
+}
+
+/// The people a direct conversation's row draws: its one other person, or a group's first other member.
+nonisolated struct DirectPeople: Sendable {
+    /// The one other person of a one-to-one conversation.
+    let peer: UserId?
+    /// The first other member of a group conversation by user ID.
+    let lead: UserId?
+
+    /// No one known.
+    static let none = DirectPeople(peer: nil, lead: nil)
 }
 
 /// What the room list's builder produces.
