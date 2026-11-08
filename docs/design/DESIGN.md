@@ -1388,7 +1388,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `jumpPillTop` | 8 | no | the header's hard edge to the jump pills and the sticky date pill; pills 8 apart | [C45], [C62] |
 | `composerSideInset` | 20 | no | the composer to both sides of its card, in line with the messages' avatars as Slack's box is (3.11.0) | [C55]; [SM45] |
 | `composerBottom` | 20 | no | the composer's bottom edge to the card's bottom edge, Slack's (3.11.0) | [C55] |
-| `typingStripBottom` | 0 | no | the typing strip's bottom edge on the card's bottom edge, the strip starting under the composer; the typing line from the composer's leading edge, the new-line hint ending at its trailing edge (3.11.0) | [C55] |
+| `typingStripBottom` | 0 | no | the typing strip's bottom edge on the card's bottom edge, the strip starting under the composer; the typing line from the composer's leading edge, the new-line hint ending at Send's trailing edge (3.11.0) | [C55] |
 | `composerInset` | 9 | no | the composer's edge to the + circle; Send ends 6 inside the trailing edge (3.11.0) | [C55] |
 | `composerFillInset` | 0 | no | the bands at the composer's top run edge to edge, stacked with no gap, as Slack's toolbar band does (3.11.0) | [C56] |
 | `historyEndGap` | 10 | no | the newest message's bottom to the composer's top at the newest position | [C55]; [Dir 5.5] |
@@ -9954,11 +9954,15 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   written as Slack writes it), the sidebar's lock against the name for one people must be invited to, the name alone
   for a person, "(not encrypted)" kept at the end.
 - Hint: Slack's "**Shift + Return** to add a new line" (or "**Shift + Return** to send" while Return breaks the line),
-  under the box at its trailing edge, only while there is text Return would send. The strip is 16 pt from 4 pt under
-  the box to the card's bottom.
-- The thread card's box is the same box with "Reply…"; it follows the last reply while the thread is shorter than the
+  only while there is text Return would send, as Slack draws it (`composer/022`, `composer/034`): 10.5 pt in one grey
+  (`composerGlyph`) with the key bold, its ink ending 1.5 pt inside Send's trailing edge, its baseline 16.5 pt under
+  the box (`newLineHintIsSlacksSizeGreyAndPlace`). The strip is 16 pt from 4 pt under the box to the card's bottom.
+- The thread card's box is the same box with "Reply…", and "(not encrypted)" exactly when the room's box says it
+  (`threadBoxSaysNotEncryptedAsTheConversationBoxDoes`); it follows the last reply while the thread is shorter than the
   card, as Slack's thread pane does, and rests at the card's foot once the replies fill it
-  (`threadBoxFollowsTheRepliesThenRestsAtTheFoot`).
+  (`threadBoxFollowsTheRepliesThenRestsAtTheFoot`). The card sizes its list to its rows again whenever they are
+  measured at a new width, so a short thread's root never hides under the header
+  (`shortThreadKeepsEveryRowInViewWhenItsRowsGrow`).
 
 #### 3.11.1 Placement
 
