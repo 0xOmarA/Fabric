@@ -98,6 +98,54 @@ struct TypingStopCompositionTests {
         #expect(session.composing.announcedRooms.isEmpty)
     }
 
+    /// Text typed in a conversation of the first account and left there: switching the window to the second account
+    /// records that room's typing as stopped at once (A94), not at the ledger's idle stop.
+    @Test func typingStopsAtOnceOnAnAccountSwitch() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let first = open.session
+        let room = open.rooms[0]
+        await open.openRoom(room)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("half a thought", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: first.surface.feed)
+
+        // Act
+        try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        await open.scene.settled { await first.composing.recorded() }
+        let stopped = try await open.scene.recordedTypingState(of: room, account: open.account.key)
+        let announced = first.composing.announcedRooms
+        await open.close()
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(stopped == .stopped)
+        #expect(announced.isEmpty)
+    }
+
+    /// Closing the window stops the typing of every open account, not only the shown one: a typing announced in the
+    /// first account while the window shows the second is recorded as stopped when the window closes.
+    @Test func typingStopsInEveryOpenAccountWhenTheWindowCloses() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let first = open.session
+        let room = open.rooms[0]
+        try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        first.composing.deliver(.typing(.typing), in: room)
+        let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: first.surface.feed)
+
+        // Act
+        open.window.window?.close()
+        await open.scene.settled { await first.composing.recorded() }
+        let stopped = try await open.scene.recordedTypingState(of: room, account: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(stopped == .stopped)
+        #expect(first.composing.announcedRooms.isEmpty)
+    }
+
     /// Text typed and left in the field: quitting records the room's stop in the account's inbox before the run ends, so
     /// whichever process owns the account next sends it.
     @Test func typingStopIsRecordedBeforeQuitEnds() async throws {

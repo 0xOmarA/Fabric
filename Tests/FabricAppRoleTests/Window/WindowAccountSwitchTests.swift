@@ -98,18 +98,23 @@ struct WindowAccountSwitchTests {
 
     /// The account tile's menu titles each account by its display name with its user ID as the subtitle, and an account
     /// whose display name is not known by its user ID alone, so no item names the user ID twice; the window's account
-    /// is checked, and Add Account… and Settings… follow a separator.
+    /// is checked, and Add Account… and Settings… follow a separator. The profile both accounts share names the user
+    /// "Noor Haddad"; the second account, not opened before the switch, has no name known until it is.
     @Test func accountMenuTitlesEachAccountByItsDisplayName() async throws {
         // Arrange
-        let open = try await Self.launch()
+        let open = try await Self.launch { scene, _ in
+            scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
+        }
         let window = open.window
         let user = AppScene.me.rawValue
+        let first = open.session
+        await open.scene.settle { first.ownName != nil }
 
         // Act
         let atLaunch = window.accountMenu()
         try await Self.choose(AppScene.secondAccount, in: open)
         let second = open.session
-        await open.scene.settle { second.ownName == UserText("Noor") }
+        await open.scene.settle { second.ownName == UserText("Noor Haddad") }
         let afterSwitch = window.accountMenu()
         await open.close()
 
@@ -117,11 +122,144 @@ struct WindowAccountSwitchTests {
         func describe(_ menu: NSMenu) -> [String] {
             menu.items.map { $0.isSeparatorItem ? "-" : "\($0.title)|\($0.subtitle ?? "")|\($0.state == .on ? "on" : "off")" }
         }
-        #expect(describe(atLaunch) == ["\(user)||on", "\(user)||off", "-", "Add Account…||off", "Settings…||off"])
-        #expect(describe(afterSwitch) == ["\(user)||off", "Noor|\(user)|on", "-", "Add Account…||off", "Settings…||off"])
+        #expect(describe(atLaunch) == ["Noor Haddad|\(user)|on", "\(user)||off", "-", "Add Account…||off", "Settings…||off"])
+        #expect(describe(afterSwitch) == ["Noor Haddad|\(user)|off", "Noor Haddad|\(user)|on", "-", "Add Account…||off", "Settings…||off"])
         #expect(MainWindowController.accountSubtitle(user: user, named: true, guest: true) == "\u{2068}\(user)\u{2069} · Guest")
         #expect(MainWindowController.accountSubtitle(user: user, named: false, guest: true) == "Guest")
     }
+
+    /// A destination in another account (a notification's click, a link) switches the window to that account and shows
+    /// the conversation it names, with no conversation of the first account left on screen (3.19).
+    @Test func destinationInAnotherAccountSwitchesTheWindow() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        try await open.showHeader(of: open.rooms[0])
+
+        // Act
+        window.navigate(to: .room(AppScene.secondAccount, .room(Self.others[1]), via: []))
+        await open.scene.settle { window.header.content?.conversation == Self.others[1].rawValue }
+        let shown = (window.session?.surface.key, window.session?.shownRoom)
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == AppScene.secondAccount)
+        #expect(shown.1 == Self.others[1])
+    }
+
+    /// When the shown account is signed out or removed, the window switches to the next account in the menu's order,
+    /// or to the sign-in when none is left (3.19): retiring the second account while the window shows it brings back
+    /// the first; retiring the first then shows the sign-in.
+    @Test func removingTheShownAccountSwitchesToTheNext() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let composition = open.composition
+        let registry = try #require(composition.process?.registry)
+        func retire(_ account: AccountKey) async throws {
+            let row = try #require(try await registry.accounts().first { $0.key == account })
+            _ = try await registry.transition(account, from: row.sequence, to: .retired(.sealingKeyLost))
+        }
+        try await Self.choose(AppScene.secondAccount, in: open)
+
+        // Act
+        try await retire(AppScene.secondAccount)
+        await open.scene.settle { window.session?.surface.key == open.account.key }
+        let afterSecond = (window.session?.surface.key, window.signedInAccounts.map(\.key))
+        try await retire(open.account.key)
+        await open.scene.settle { composition.signIn != nil }
+        let afterBoth = (window.session == nil, window.signedInAccounts.isEmpty)
+        await open.close()
+
+        // Assert
+        #expect(afterSecond.0 == open.account.key)
+        #expect(afterSecond.1 == [open.account.key])
+        #expect(afterBoth.0)
+        #expect(afterBoth.1)
+    }
+
+    /// The account tile's menu shows each account's Dock badge value as its item's badge (3.19): the second account's
+    /// pending invitation gives its item a badge of 1; the first account, with nothing to read, has none.
+    @Test func accountMenuListsAccountsWithSubtitlesAndBadges() async throws {
+        // Arrange
+        let open = try await Self.launch { scene, second in
+            try await scene.invite(to: try RoomId("!invite:fabric.test"), name: "Invite", in: second.key)
+        }
+        let dock = try #require(open.composition.dock)
+
+        // Act
+        await open.scene.settle { dock.accounts.count == 2 && dock.badge == .count(1) }
+        let items = open.window.accountMenu().items.filter { $0.representedObject is String }
+        await open.close()
+
+        // Assert
+        #expect(items.map { $0.representedObject as? String } == [open.account.key.rawValue, AppScene.secondAccount.rawValue])
+        #expect(items.first?.badge == nil)
+        #expect(items.last?.badge?.itemCount == 1)
+    }
+
+    /// The account's own name is the server profile's display name, never a room's nickname (3.19, 3.3.4): the second
+    /// account's member event in one room states "Noor", its profile "Noor Haddad", and the account menu, the profile
+    /// menu and the own avatar's tooltip say "Noor Haddad". A rename on another device (a commit renaming the user's own
+    /// member event) reads the profile again, and its new name replaces the old.
+    @Test func ownNameIsTheProfilesAndFollowsARename() async throws {
+        // Arrange
+        let open = try await Self.launch { scene, _ in
+            scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
+        }
+        let window = open.window
+        let first = open.session
+        await open.scene.settle { first.ownName == UserText("Noor Haddad") }
+
+        // Act
+        try await Self.choose(AppScene.secondAccount, in: open)
+        let second = open.session
+        await open.scene.settle { second.ownName != nil }
+        let named = (
+            second.ownName, window.accountMenu().items.first { $0.state == .on }?.title, window.profileMenu().items.first?.title,
+            window.shell.rail.profileTile.toolTip
+        )
+        try await Self.choose(open.account.key, in: open)
+        open.scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed elsewhere"}"#)
+        try await AccountPolicyCompositionTests.renameOwnMemberEvent(of: open, to: "Renamed elsewhere")
+        await open.scene.settle { first.ownName == UserText("Renamed elsewhere") }
+        let renamed = (first.ownName, window.shell.rail.profileTile.toolTip)
+        await open.close()
+
+        // Assert
+        #expect(named.0 == UserText("Noor Haddad"))
+        #expect(named.1 == "Noor Haddad")
+        #expect(named.2 == "Noor Haddad")
+        #expect(named.3 == "Noor Haddad")
+        #expect(renamed.0 == UserText("Renamed elsewhere"))
+        #expect(renamed.1 == "Renamed elsewhere")
+    }
+
+    /// Everything that names the account names it (3.19): with two signed-in accounts on one server the title adds the
+    /// user ID ("Room 0 – @me:fabric.test"), with a conversation shown and without, and the search placeholder names the
+    /// full user ID. With one account the title is the conversation's name (`windowTitleIsTheConversationName`)
+    /// and the placeholder the server's (`findScopeEndsWithItsConversation`).
+    @Test func windowTitleAndSearchPlaceholderNameTheAccount() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let user = AppScene.me.rawValue
+
+        // Act
+        try await open.showHeader(of: open.rooms[0])
+        let shown = (window.window?.title, window.toolbar.search.searchField.placeholderString)
+        open.session.showNoRoom()
+        let none = window.window?.title
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == "Room 0 – \(user)")
+        #expect(shown.1 == "Search \u{2068}\(user)\u{2069}")
+        #expect(none == "\(AppCopy.windowTitle) – \(user)")
+    }
+
+    /// The path of the user's own profile, which both scene accounts share.
+    static let profilePath = "/_matrix/client/v3/profile/@me:fabric.test"
 
     /// A locked account's window state swaps in and out with the account tile's switch ([S20], CR-W14-25): choosing the
     /// locked account shows its locked state at once, the search field, Back and Forward, the tabs and + disabled while
@@ -204,7 +342,8 @@ struct WindowAccountSwitchTests {
 
     /// A store that cannot open shows its full page ([S31], 3.3.5): no account session, the toolbar hidden, the list
     /// pane collapsed so the one card starts after the rail, the page's symbol, headline, sentence and Open Storage
-    /// Settings… in the card, and only the account tile on the rail.
+    /// Settings… in the card, and only the account tile on the rail, which names the account whose store it is: its
+    /// server's letter's tooltip and VoiceOver label are the user ID, so another account can be chosen from it.
     @Test func storeCannotOpenShowsTheFullPage() async throws {
         // Arrange
         let scene = try AppScene(time: nil, syncJitter: .none)
@@ -222,6 +361,7 @@ struct WindowAccountSwitchTests {
             window.session == nil, Self.isHidden(window.toolbar.state), window.split.listItem.isCollapsed, window.split.isRightCardShown,
             rail.accountTile.isHidden, (rail.tabTiles + [rail.createTile, rail.profileTile]).allSatisfy(\.isHidden)
         )
+        let tile = (rail.accountTile.toolTip, rail.accountTile.accessibilityLabel(), window.storePageAccount)
         _ = await scene.quit(composition, run: run)
 
         // Assert
@@ -235,6 +375,51 @@ struct WindowAccountSwitchTests {
         #expect(page?.headlineLabel.stringValue == "Fabric Can't Read This Account")
         #expect(page?.sentenceLabels.map(\.stringValue) == [AppCopy.storeUnavailable])
         #expect(page?.primary?.title == AppCopy.openStorageSettings)
+        #expect(tile.0 == AppScene.me.rawValue)
+        #expect(tile.1 == AppScene.me.rawValue)
+        #expect(tile.2 == account.key)
+    }
+
+    /// Choosing an account whose store cannot open, from the account tile's menu, shows its store page (3.19, [S31]): no
+    /// session, the page up, the menu checking that account and the tile naming it; the tile still switches, so choosing
+    /// the first account brings back its conversation and takes the page down. A link to that account's conversation
+    /// shows its store page too.
+    @Test func choosingAnAccountWhoseStoreCannotOpenShowsItsStorePage() async throws {
+        // Arrange
+        let open = try await Self.launch { scene, second in
+            try Data(repeating: 0x5A, count: 8_192).write(to: StoreLocation(root: scene.paths, account: second.key).paths.store)
+        }
+        let window = open.window
+        let first = open.account.key
+        let second = AppScene.secondAccount
+        try await open.showHeader(of: open.rooms[0])
+        func checked() -> [String] {
+            window.accountMenu().items.filter { $0.state == .on }.compactMap { $0.representedObject as? String }
+        }
+
+        // Act
+        try await Self.choose(second, in: open)
+        let onPage = (window.session == nil, window.storePage?.kind, window.storePageAccount, checked(), window.shell.rail.accountTile.toolTip)
+        try await Self.choose(first, in: open)
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        let back = (window.session?.surface.key, window.storePage == nil, window.storePageAccount, checked())
+        window.navigate(to: .room(second, .room(Self.others[0]), via: []))
+        await open.scene.settle { window.storePage != nil }
+        let linked = (window.session == nil, window.storePageAccount)
+        await open.close()
+
+        // Assert
+        #expect(onPage.0)
+        #expect(onPage.1 == .storeUnavailable)
+        #expect(onPage.2 == second)
+        #expect(onPage.3 == [second.rawValue])
+        #expect(onPage.4 == AppScene.me.rawValue)
+        #expect(back.0 == first)
+        #expect(back.1)
+        #expect(back.2 == nil)
+        #expect(back.3 == [first.rawValue])
+        #expect(linked.0)
+        #expect(linked.1 == second)
     }
 }
 

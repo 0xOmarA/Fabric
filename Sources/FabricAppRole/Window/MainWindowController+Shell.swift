@@ -154,7 +154,7 @@ extension MainWindowController: MenuBarFacts {
         toolbar.history(
             ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
         guard let session, let room = session.shownRoom else {
-            window.title = AppCopy.windowTitle
+            window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
             peerPresenceWatch = nil
             return
@@ -163,7 +163,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         let name = conversationName(of: room, facts: facts, in: session)
-        window.title = name
+        window.title = Self.windowTitle(name, of: session.surface.key, among: signedInAccounts)
         let me = session.surface.account.userId
         let direct = Self.directPeer(of: facts, me: me)
         followPeerPresence(direct?.user, of: session)
@@ -483,11 +483,12 @@ extension MainWindowController: MenuBarFacts {
     /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name as
     /// title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an
     /// account whose display name is not known (no stored member event names it, or its session is not open yet) is
-    /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice.
-    /// Choosing another switches the window. Then a separator, Add Account… and Settings….
+    /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice. An
+    /// account whose Dock badge value is above 0 shows it as the item's badge. Choosing another switches the window.
+    /// Then a separator, Add Account… and Settings….
     package func accountMenu() -> NSMenu {
         let menu = NSMenu()
-        let shown = session?.surface.key
+        let shown = session?.surface.key ?? storePageAccount
         let opened = openedSessions()
         for row in signedInAccounts {
             let user = row.userId.rawValue
@@ -498,6 +499,7 @@ extension MainWindowController: MenuBarFacts {
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
             item.image = menuAvatar(of: user, name: name)
+            item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
         if !signedInAccounts.isEmpty {
@@ -510,6 +512,15 @@ extension MainWindowController: MenuBarFacts {
         settings.target = self
         menu.addItem(settings)
         return menu
+    }
+
+    /// An account item's badge for its Dock badge value: the count, "99+" past 99, none at 0.
+    static func accountBadge(_ value: BadgeValue) -> NSMenuItemBadge? {
+        switch value {
+        case .hidden: nil
+        case .count(let count): NSMenuItemBadge(count: count)
+        case .overflow: NSMenuItemBadge(string: value.label)
+        }
     }
 
     /// An account item's subtitle: the user ID under a display name, " · Guest" after it for a guest; under the user ID
@@ -530,7 +541,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
-    /// them, with the right card closed (no history entry, 3.19).
+    /// them, with the right card closed (no history entry, 3.19); an account whose store cannot be opened shows its
+    /// store page [S31], from which the tile still switches.
     @objc func switchAccount(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
@@ -542,6 +554,8 @@ extension MainWindowController: MenuBarFacts {
         tasks.spawn { [weak self] in
             guard let opened = await opener(row.key) else {
                 Log.ui.notice("the account chosen in the account menu could not be opened")
+                self?.showStorePage(of: row.key)
+                self?.statistics.accountSwitches += 1
                 return
             }
             self?.split.showRightCard(false)
@@ -667,7 +681,35 @@ extension MainWindowController: MenuBarFacts {
         }
         followLock(session.health.presentation)
         followListScope()
-        toolbar.searchPlaceholder(server: user.server.rawValue)
+        toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
+    }
+
+    /// The signed-in accounts changed: the title and the search placeholder name the shown account by the new list.
+    func followSignedInAccounts() {
+        if let session {
+            let user = session.surface.account.userId
+            toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
+        }
+        refreshShell()
+    }
+
+    /// The window's title for `title` while it shows `account` (3.19): with two or more signed-in accounts it adds the
+    /// account's user ID ("design-review – @noor:example.org"), for the Window menu and Mission Control.
+    package static func windowTitle(_ title: String, of account: AccountKey, among accounts: [RegisteredAccount]) -> String {
+        guard accounts.count >= 2, let user = accounts.first(where: { $0.key == account })?.userId else {
+            return title
+        }
+        return "\(title) – \(user.rawValue)"
+    }
+
+    /// What the search placeholder names for `account` (3.19): its server name while it is the only signed-in account on
+    /// that server, its full user ID when another signed-in account shares the server; nil for an account not listed.
+    package static func searchSubject(of account: AccountKey, among accounts: [RegisteredAccount]) -> String? {
+        guard let user = accounts.first(where: { $0.key == account })?.userId else {
+            return nil
+        }
+        let shared = accounts.contains { $0.key != account && $0.userId.server == user.server }
+        return shared ? user.rawValue : user.server.rawValue
     }
 
     /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for

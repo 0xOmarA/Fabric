@@ -122,6 +122,24 @@ package final class AccountSettings {
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, opener: SettingsPageOpener(settings: self))
     }
 
+    /// The user's own display name as the server's profile holds it (`GET /profile/{userId}`), the account's name in the
+    /// account menu, the profile menu and the rail (3.19, 3.3.4): never a room's nickname, which a member event of one
+    /// room may state. Nil when the profile names no one or cannot be read.
+    package func readOwnDisplayName() async -> OwnDisplayNameRead {
+        do throws(NetworkFailure) {
+            let received = try await context.environment.network.sender.read(
+                GetUserProfile(userId: surface.account.userId), scope: .account(surface.key),
+                options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random())))
+            guard let name = received.value.displayname, !name.isEmpty else {
+                return .unnamed
+            }
+            return .named(UserText(name))
+        } catch {
+            Log.ui.notice("the own profile could not be read: \(String(describing: error), privacy: .public)")
+            return .unreadable
+        }
+    }
+
     /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the
     /// first time it is asked for, following the account's own member events and the Mac's time zone (the context's
     /// `timeZone`) from then on.
@@ -465,4 +483,14 @@ package enum NotificationsPane {
     case ready(NotificationSettingsModel)
     /// The account's store could not be read.
     case unreadable(StoreUnavailability)
+}
+
+/// How a read of the user's own display name ended.
+nonisolated package enum OwnDisplayNameRead: Sendable, Equatable {
+    /// The profile names the user so.
+    case named(UserText)
+    /// The profile holds no display name.
+    case unnamed
+    /// The profile could not be read; what was known stays.
+    case unreadable
 }

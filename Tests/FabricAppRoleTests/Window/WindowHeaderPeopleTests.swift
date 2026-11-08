@@ -6,10 +6,12 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -27,8 +29,8 @@ struct WindowHeaderPeopleTests {
 
     /// The header's ⋯ Conversation Details… opens and never closes, as the title does: over the details sheet a facepile
     /// click opened on its Members tab it leaves the sheet open on that tab; in a one-to-one conversation it opens the
-    /// person's profile panel; over an invitation it and Find in Conversation are hidden, and the title's action opens
-    /// nothing.
+    /// person's profile panel, as ⌥⌘I (View › Show Details) does; over an invitation it and Find in Conversation are
+    /// hidden, the title's action opens nothing and ⌥⌘I is not offered and opens nothing either (3.7.1 item 4).
     @Test func headerConversationDetailsOnlyOpens() async throws {
         // Arrange
         let invite = try RoomId("!invite:fabric.test")
@@ -58,7 +60,16 @@ struct WindowHeaderPeopleTests {
         try choose(try details())
         await open.commandsSettled()
         let direct = (form: window.details.form, inspector: window.inspector.content, shown: window.split.isRightCardShown)
+        window.perform(.toggleInspector)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let directByKey = (form: window.details.form, inspector: window.inspector.content)
+        window.perform(.toggleInspector)
         try await open.show(invite, expecting: .invited)
+        let keyOverInvite = window.canPerform(.toggleInspector)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let afterKey = (form: window.details.form, inspector: window.inspector.content)
         let inviteMenu = try #require(window.headerMenu())
         let shownOverInvite = inviteMenu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
         window.openConversationDetails(nil)
@@ -75,6 +86,11 @@ struct WindowHeaderPeopleTests {
         #expect(direct.form == .panel)
         #expect(direct.inspector == .profile(AppScene.alice))
         #expect(direct.shown)
+        #expect(directByKey.form == .panel)
+        #expect(directByKey.inspector == .profile(AppScene.alice))
+        #expect(!keyOverInvite)
+        #expect(afterKey.form == DetailsForm.none)
+        #expect(afterKey.inspector != .roomInfo(invite))
         #expect(!shownOverInvite.contains("Conversation Details…"))
         #expect(!shownOverInvite.contains("Find in Conversation"))
         #expect(shownOverInvite.contains("Copy Link to Conversation"))
@@ -82,8 +98,9 @@ struct WindowHeaderPeopleTests {
     }
 
     /// A one-to-one conversation's header shows Alice's status message in the topic's place, follows a presence report
-    /// that clears it, and never shows the room's own topic there; her presence dot follows her presence. The facepile is
-    /// absent and the kind is her avatar named by her member event.
+    /// that clears it, and never shows the room's own topic there; her presence dot follows her presence. A status too
+    /// long for the slot is cut off at its end on one line, with the full text as its tooltip (3.7.1 item 6). The
+    /// facepile is absent and the kind is her avatar named by her member event.
     @Test func dmHeaderShowsTheStatusMessage() async throws {
         // Arrange
         let topic = SceneState(type: "m.room.topic", content: #"{"topic":"The room's own topic"}"#)
@@ -100,6 +117,14 @@ struct WindowHeaderPeopleTests {
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
         await open.scene.settle { window.header.content?.topic == "In a meeting" }
         let set = window.header.content
+        let long = String(repeating: "Out of office until the end of the month, ", count: 8)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1b", #"{"presence":"online","status_msg":"\#(long)"}"#))
+        await open.scene.settle { window.header.content?.topic == long }
+        window.header.layoutSubtreeIfNeeded()
+        let slot = try #require(Self.labels(in: window.header).first { $0.stringValue == long })
+        let cut = (
+            slot.isHidden, slot.toolTip, slot.lineBreakMode, slot.maximumNumberOfLines, slot.frame.width < slot.attributedStringValue.size().width
+        )
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p2", #"{"presence":"unavailable"}"#))
         await open.scene.settle { window.header.content?.kindPresence == .away }
         let cleared = window.header.content
@@ -114,7 +139,51 @@ struct WindowHeaderPeopleTests {
         #expect(set?.kindPresence == .online)
         #expect(cleared?.topic == nil)
         #expect(cleared?.kindPresence == .away)
+        #expect(cut.0 == false)
+        #expect(cut.1 == long)
+        #expect(cut.2 == .byTruncatingTail)
+        #expect(cut.3 == 1)
+        #expect(cut.4)
     }
+
+    /// Every text field under `view`, depth first.
+    static func labels(in view: NSView) -> [NSTextField] {
+        view.subviews.flatMap { ([$0 as? NSTextField].compactMap(\.self)) + labels(in: $0) }
+    }
+
+    /// Showing a one-to-one conversation asks the server once for the person's presence (`presence.md`, C29), so an old
+    /// report does not stay: sync reported Alice online a second before her conversation was shown; the server now
+    /// holds her away with a status message, and the header shows that.
+    @Test func dmHeaderReadsThePersonsPresenceWhenShown() async throws {
+        // Arrange
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
+        }
+        await open.waitUntilOwned()
+        let window = open.window
+        let relay = open.session.surface.ephemeral
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online"}"#))
+        await open.scene.settle { relay.snapshot().presence[AppScene.alice]?.state == "online" }
+        await clock.advance(by: .seconds(1))
+        open.scene.transport.answer(
+            .get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"unavailable","status_msg":"Back at two"}"#)
+
+        // Act
+        try await open.showHeader(of: open.rooms[1])
+        await open.scene.settle { window.header.content?.kindPresence == .away }
+        let shown = window.header.content
+        let reads = open.scene.transport.paths(.get, prefix: Self.presenceReads)
+        await open.close()
+
+        // Assert
+        #expect(shown?.kindPresence == .away)
+        #expect(shown?.topic == "Back at two")
+        #expect(reads.count == 1)
+    }
+
+    /// The path every on-demand presence read starts with.
+    static let presenceReads = "/_matrix/client/v3/presence/"
 
     /// The path of every `/sync` request.
     static let syncPath = "/_matrix/client/v3/sync"
@@ -213,6 +282,7 @@ struct WindowHeaderPeopleTests {
         #expect(scoped == .conversation(open.rooms[0].rawValue, name: "Room 0"))
         #expect(afterNone.0 == .account)
         #expect(afterNone.1 == accountPlaceholder)
+        #expect(accountPlaceholder == "Search \u{2068}fabric.test\u{2069}")
         #expect(searched == .account)
     }
 
