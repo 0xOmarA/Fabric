@@ -14,7 +14,7 @@ struct SideHeaderTests {
         let header = ThreadCardHeader()
         header.frame = host.bounds
         host.addSubview(header)
-        header.show(ThreadCardContent(room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: name, kind: kind, repliesWords: "4 replies"))
+        header.show(ThreadCardContent(room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: name, kind: kind, notEncrypted: false, repliesWords: "4 replies"))
         header.layoutSubtreeIfNeeded()
         return (header, try PixelGrid(GalleryRenderer.bitmap(of: host)))
     }

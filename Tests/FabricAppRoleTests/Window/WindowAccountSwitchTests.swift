@@ -247,7 +247,7 @@ struct WindowAccountSwitchTests {
 
         // Act
         try await open.showHeader(of: open.rooms[0])
-        let shown = (window.window?.title, window.toolbar.search.searchField.placeholderString)
+        let shown = (window.window?.title, window.toolbar.searchField.placeholderString)
         open.session.showNoRoom()
         let none = window.window?.title
         await open.close()
@@ -271,7 +271,7 @@ struct WindowAccountSwitchTests {
         let registry = try #require(open.composition.process?.registry)
         try await open.showHeader(of: open.rooms[0])
         func named() -> (String?, String?) {
-            (window.window?.title, window.toolbar.search.searchField.placeholderString)
+            (window.window?.title, window.toolbar.searchField.placeholderString)
         }
         let alone = named()
 

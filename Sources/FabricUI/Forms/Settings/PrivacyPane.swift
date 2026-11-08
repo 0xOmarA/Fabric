@@ -356,11 +356,7 @@ private struct BlockedRow: View {
     /// The row.
     var body: some View {
         HStack(spacing: 10) {
-            Image(
-                nsImage: MonogramRenderer.image(
-                    MonogramInitials.person(name: person.name, userID: person.userId, side: 28, locale: .current), hue: MonogramPalette.hue(for: person.userId),
-                    side: 28)
-            )
+            Image(nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28))
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)

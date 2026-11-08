@@ -167,8 +167,8 @@ struct TranscriptSendingTests {
         #expect(custom == ["Try Again", "Delete Message", "Copy"])
     }
 
-    /// VoiceOver hears the failure line as one element, "Not delivered, <reason>", whose one child is the Options button;
-    /// the inline fix and the glyph are not elements of their own.
+    /// VoiceOver hears the failure line as one element, "Not delivered, <reason>", whose one child is the Options button,
+    /// the failure glyph; the inline Try Again and Delete are not elements of their own.
     @Test func failureLineIsOneElementWithOptions() throws {
         // Arrange
         let view = Self.rowView(showing: try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet))
@@ -185,6 +185,7 @@ struct TranscriptSendingTests {
         #expect(lineChildren.count == 1)
         #expect((lineChildren.first as AnyObject?) === view.fixOptionsButton)
         #expect(view.inlineFixButton?.isAccessibilityElement() == false)
+        #expect(view.inlineDeleteButton?.isAccessibilityElement() == false)
     }
 
     /// VoiceOver hears an echo's state at the end of its label: nothing in its first 2 s, "sending" after them, the
