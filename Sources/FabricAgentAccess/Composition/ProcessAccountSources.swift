@@ -84,7 +84,8 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
     }
 
     /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read); an
-    /// event the store does not hold and an event of a room the grant hides both answer `event_not_found`.
+    /// event the store does not hold, an event of a room the grant hides and one of a room the user is no longer in all
+    /// answer `event_not_found`.
     package func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         let readers = try await readers(of: grant.account)
         let room: RoomId?
@@ -103,7 +104,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
             throw .eventNotFound
         }
         do {
-            return try await visibleRoom(.room(room), in: Set(OwnMembership.allCases), under: grant)
+            return try await visibleRoom(.room(room), in: [.joined, .invited], under: grant)
         } catch {
             if case .conversationNotFound = error {
                 throw .eventNotFound
@@ -157,8 +158,8 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 /// read model that lists rooms (the fixtures' `FixtureRoomTally`) decide with the same rule, `shown(in:under:)`, so a
 /// model never lists a room the resolver would answer `conversation_not_found` for.
 package struct RoomVisibilityReading: Sendable {
-    /// The membership as a room gate names it; absent for a room the store does not hold or holds as knocked, left or
-    /// banned, which no tool may name.
+    /// The membership as the resolver names it: knocked, left and banned rooms are `left`; absent for a room the store
+    /// does not hold, which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
     let encrypted: Bool
@@ -185,7 +186,8 @@ package struct RoomVisibilityReading: Sendable {
         switch try facts.ownMembership(of: room, in: snapshot) {
         case .known(.joined): membership = .joined
         case .known(.invited): membership = .invited
-        case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: membership = nil
+        case .known(.knocked), .known(.left), .known(.banned): membership = .left
+        case .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {
         case .encrypted: return RoomVisibilityReading(membership: membership, encrypted: true)

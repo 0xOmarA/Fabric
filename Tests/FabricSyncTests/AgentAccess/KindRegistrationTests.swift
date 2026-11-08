@@ -94,7 +94,8 @@ struct KindRegistrationTests {
         #expect(powerLevels.stepLine != .none)
         #expect(topic.stepLine == .none)
         #expect(waits.allSatisfy { !$0.bound.isEmpty })
-        #expect(MembershipCommand.failureReasons.map(\.code) == ["not_permitted", "person_not_in_conversation", "first_message_not_sent", "invitation_gone"])
+        #expect(
+            MembershipCommand.failureReasons.map(\.code) == ["not_permitted", "person_not_in_conversation", "first_message_not_sent", "invitation_gone", "first_message_withheld"])
         #expect(SendRoomEventCommand.cancelRule == .command(CancelOutgoingCommand.kind))
         #expect(fill == CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Load older messages"))], stepLine: .none))
     }

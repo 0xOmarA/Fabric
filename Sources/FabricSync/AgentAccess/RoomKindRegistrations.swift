@@ -332,8 +332,9 @@ extension MembershipCommand: RegisteredCommandPayload {
     package static let submission = SubmissionRule.anyContext
     /// The agent submits it (after the user's step for a moderation value).
     package static let consent = ConsentRule.agentSubmits
-    /// The server's 403, a targeted person who is not in the conversation, and a join's first message that ended without
-    /// being sent.
+    /// The server's 403, a targeted person who is not in the conversation, a join's first message that ended without
+    /// being sent, an answered invitation that no longer held, and a join's first message withheld from a conversation
+    /// that turned out encrypted (`SendConfinement`).
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this change."),
         KindFailureReason(code: "person_not_in_conversation", retry: .final, sentence: "That person is not in the conversation."),
@@ -343,6 +344,9 @@ extension MembershipCommand: RegisteredCommandPayload {
         KindFailureReason(
             code: "invitation_gone", retry: .final,
             sentence: "The invitation no longer holds at the server, so Fabric removed it from the conversation list."),
+        KindFailureReason(
+            code: "first_message_withheld", retry: .final,
+            sentence: "The invitation was accepted, but the conversation is encrypted and this app isn't allowed encrypted conversations, so the message was not sent."),
     ]
     /// The room's waits.
     package static let waits = RoomKindDefaults.waits
@@ -351,9 +355,12 @@ extension MembershipCommand: RegisteredCommandPayload {
 
     /// Succeeded once the store shows the membership the change leads to (the target's member event, or the user's own
     /// room row for an own value), whatever the intent's state; otherwise the intent's state decides. A join that carries
-    /// a first message (version 2) is the message's operation from then on, as `sync.openDM`'s is: succeeded once the
-    /// message has its event, waiting, running or needing the user while its send is, and `first_message_not_sent`
-    /// once it failed or was cancelled or dismissed in Fabric.
+    /// a first message (version 2) is the message's operation once the join's own answer was recorded, the step that
+    /// queues the message: until then the store may show the user joined (the user's own Accept, another device's, or a
+    /// sync that came before the answer) while nothing names the message yet, and the intent's state decides. From then
+    /// on it reads as `sync.openDM`'s does: succeeded once the message has its event, waiting, running or needing the
+    /// user while its send is, `first_message_not_sent` once it failed or was cancelled or dismissed in Fabric, and
+    /// `first_message_withheld` once a confined message met an encrypted room.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<MembershipSuccess> {
         guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot),
             try payload.holds(in: snapshot)
@@ -364,12 +371,17 @@ extension MembershipCommand: RegisteredCommandPayload {
         guard let message = payload.firstMessage else {
             return .succeeded(success)
         }
+        switch intent.state {
+        case .awaitingObservation, .succeeded: break
+        case .pending, .parked, .failed, .cancelled: return .followIntent
+        }
         switch try FirstMessageSends.reading(of: message, in: snapshot) {
         case .sent(let event): return .succeeded(success.sent(event))
         case .running(let progress): return .running(progress)
         case .waiting(let reason): return .waiting(reason)
         case .needsUser(let reason): return .needsUser(reason)
         case .notSent: return .failed(failureReasons[2])
+        case .withheld: return .failed(failureReasons[4])
         }
     }
 
@@ -392,16 +404,19 @@ extension MembershipCommand: RegisteredCommandPayload {
         case .running, .waiting: return .notYetVisible
         case .needsUser(let reason): return .needsUser(reason)
         case .notSent: return .failed(failureReasons[2])
+        case .withheld: return .failed(failureReasons[4])
         }
     }
 
-    /// A refused answer to an invitation that dismissed it (`AgentCommandFailures`: a decline the server did not find, an
-    /// acceptance it refused) is `invitation_gone`; otherwise the server's 403 is `person_not_in_conversation` for a kick
-    /// of someone the store does not show joined, invited or knocking, and `not_permitted` otherwise.
+    /// A refused answer to an invitation whose code says the invitation no longer holds (`invitationGone(by:)`: a decline
+    /// the server did not find, an acceptance it refused; the refusals `AgentCommandFailures` dismisses the invitation
+    /// for) is `invitation_gone`, from the command and the reason alone, so the sync that later removes the invitation
+    /// changes nothing; otherwise the server's 403 is `person_not_in_conversation` for a kick of someone the store does
+    /// not show joined, invited or knocking, and `not_permitted` otherwise.
     package static func failure(of reason: TerminalReason, payload: MembershipCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureMeaning
     {
-        if case .rejected = reason, payload.answersInvitation, try InviteDismissals.isDismissed(payload.room, in: snapshot) {
+        if case .rejected(let code) = reason, payload.invitationGone(by: code) {
             return .registered(failureReasons[3])
         }
         guard RoomKindDefaults.refused(reason) else {
@@ -426,11 +441,16 @@ extension MembershipCommand: RegisteredCommandPayload {
 }
 
 extension MembershipCommand {
-    /// Whether the change answers an invitation: the user's own join or leave.
-    var answersInvitation: Bool {
-        switch action {
-        case .join, .leave: true
-        case .invite, .kick, .ban, .unban, .knock, .forget: false
+    /// Whether a refusal with `code` says the invitation this change answers no longer holds: a decline answered
+    /// `M_NOT_FOUND` or `M_UNKNOWN` (the server forgot the room), an acceptance answered `M_FORBIDDEN` (the invitation
+    /// was withdrawn, or the inviting server forgot it). A change that answers no invitation is never one.
+    func invitationGone(by code: ErrorCode) -> Bool {
+        guard answersInvitation else {
+            return false
+        }
+        switch (action, code.rawValue) {
+        case (.leave, "M_NOT_FOUND"), (.leave, "M_UNKNOWN"), (.join, "M_FORBIDDEN"): return true
+        case (.leave, _), (.join, _), (.invite, _), (.kick, _), (.ban, _), (.unban, _), (.knock, _), (.forget, _): return false
         }
     }
 
@@ -682,7 +702,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
         case .running(let progress): return .running(progress)
         case .waiting(let reason): return .waiting(reason)
         case .needsUser(let reason): return .needsUser(reason)
-        case .notSent: return .failed(failureReasons[1])
+        case .notSent, .withheld: return .failed(failureReasons[1])
         }
     }
 
@@ -702,7 +722,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
         case .sent(let event): return .succeeded(DirectChatSuccess(room: room, event: event))
         case .running, .waiting: return .notYetVisible
         case .needsUser(let reason): return .needsUser(reason)
-        case .notSent: return .failed(failureReasons[1])
+        case .notSent, .withheld: return .failed(failureReasons[1])
         }
     }
 

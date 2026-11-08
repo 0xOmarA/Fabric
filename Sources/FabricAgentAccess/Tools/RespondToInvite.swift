@@ -8,9 +8,11 @@ internal import FabricWork
 
 /// `respond_to_invite` (agent access 15.11): accepts or declines a pending invitation with the membership commands the
 /// standing bar's Accept and Decline and the notification response router send: accept is `MembershipCommand`
-/// `.join(via: [])`, decline `.leave`, both on the room's lane. A conversation the store holds with no pending invitation
-/// (joined, left, banned) is `no_pending_invite` from the gate before anything is planned, and one it does not hold, or
-/// one the grant hides, `conversation_not_found`, so a repeated call changes nothing (an idempotent `reachesState`). With
+/// `.join(via: [])`, decline `.leave`, both on the room's lane and each marked as answering the invitation. A
+/// conversation the store holds with no pending invitation (joined; or left, removed or banned, which the grant's
+/// resolver names too: an invitation the user declined in Fabric, or one its sender withdrew) is `no_pending_invite`
+/// from the gate before anything is planned, and one it does not hold, or one the grant hides, `conversation_not_found`,
+/// so a repeated call changes nothing (an idempotent `reachesState`). With
 /// the grant's "Ask before joining conversations" on, accept waits for the user's Allow in the `joining` step
 /// (`JoiningStep`); decline never asks. A refused answer leaves the room's lane, and a decline the server answers
 /// `M_NOT_FOUND` or `M_UNKNOWN`, or an acceptance it answers `M_FORBIDDEN`, dismisses the invitation locally
@@ -74,9 +76,9 @@ enum RespondToInvite: CommandTool {
         let room = try await account.visibleRoom(input.conversation, in: [.invited])
         switch input.response {
         case .decline:
-            return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave), in: room))
+            return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave, answersInvitation: true), in: room))
         case .accept:
-            let join = try context.drafts.prepare(MembershipCommand(room: room.id, action: .join(via: [])), in: room)
+            let join = try context.drafts.prepare(MembershipCommand(room: room.id, action: .join(via: []), answersInvitation: true), in: room)
             guard case .ask = account.grant.joining else {
                 return .submit(join)
             }

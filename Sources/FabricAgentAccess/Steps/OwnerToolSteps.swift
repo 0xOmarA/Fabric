@@ -24,6 +24,19 @@ enum JoiningStep {
         }
     }
 
+    /// Whether the grant's resolver shows a pending invitation of the account to `room`, which a join of it answers.
+    static func isInvited(to room: RoomId, account: AccountReads) async throws(ToolError) -> Bool {
+        do {
+            _ = try await account.visibleRoom(.room(room), in: [.invited])
+            return true
+        } catch {
+            guard case .conversationNotFound = error else {
+                throw error
+            }
+            return false
+        }
+    }
+
     /// Who invited the account to `room`, when the grant's resolver shows a pending invitation whose stripped state names
     /// its sender; `nil` for a room the account is not invited to, one the grant hides, or an unnamed sender.
     static func inviter(of room: RoomId, account: AccountReads) async throws(ToolError) -> UserId? {

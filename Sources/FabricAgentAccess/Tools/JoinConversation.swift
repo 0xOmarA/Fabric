@@ -13,7 +13,9 @@ internal import FabricWork
 /// repeated call changes nothing (an idempotent `reachesState`). With the grant's "Ask before joining conversations" on,
 /// the join waits for the user's Allow in the `joining` step (`JoiningStep`), and nothing reaches the server before it.
 /// The operation succeeds once the store shows the user joined; a ban ends `failed` with the kind's `not_permitted`,
-/// and the refused join leaves the room's lane (`AgentCommandFailures`). A joined room the grant hides (encrypted, with
+/// and the refused join leaves the room's lane (`AgentCommandFailures`). A join of a room the user holds an invitation to
+/// answers it (`MembershipCommand.answersInvitation`), so a refusal that says the invitation was withdrawn ends
+/// `invitation_gone` and dismisses it. A joined room the grant hides (encrypted, with
 /// encrypted conversations excluded, 4.10) is answered without its ID, `hidden_by_grant: true`.
 enum JoinConversation: CommandTool {
     /// The conversation and the servers to join through.
@@ -83,7 +85,8 @@ enum JoinConversation: CommandTool {
         if let joined = try await joinedRoom(room, account: account) {
             return .alreadyDone(Outcome(conversation: joined.id, membership: .joined, hiddenByGrant: nil))
         }
-        let join = try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via)), in: nil)
+        let invited = try await JoiningStep.isInvited(to: room, account: account)
+        let join = try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via), answersInvitation: invited), in: nil)
         guard case .ask = account.grant.joining else {
             return .submit(join)
         }
@@ -118,7 +121,10 @@ enum JoinedMembership: String, SchemaEnum, Hashable {
 
 /// The answer of a membership change that joined a room (agent access 4.10, 15.10, 15.11): its ID when the grant's
 /// resolver shows it, otherwise no ID and `hidden_by_grant`. The resolver is asked whatever the account's membership is
-/// now, so a room the user left after the operation is still named, and only the grant's filter withholds one.
+/// now (joined, invited, or left: a room the user left, was removed or banned from after the operation is still named),
+/// and only the grant's filter withholds one: a room the store no longer holds at all is named under a grant that shows
+/// every conversation, since nothing there is hidden, and withheld under one that leaves encrypted conversations out,
+/// which can no longer tell.
 enum MembershipAnswer {
     /// The answer for `room`, which the account joined.
     static func joined(_ room: RoomId, reads: AccountReads) async throws(ToolError) -> JoinConversation.Outcome {
@@ -128,6 +134,9 @@ enum MembershipAnswer {
         } catch {
             guard case .conversationNotFound = error else {
                 throw error
+            }
+            guard case .unencryptedOnly = reads.grant.rooms else {
+                return JoinConversation.Outcome(conversation: room, membership: .joined, hiddenByGrant: nil)
             }
             return JoinConversation.Outcome(conversation: nil, membership: .joined, hiddenByGrant: true)
         }

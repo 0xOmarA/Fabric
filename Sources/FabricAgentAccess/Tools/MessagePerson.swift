@@ -13,7 +13,9 @@ internal import FabricWork
 /// (`DirectChatChoices`): a joined direct chat with exactly that person gets the message as the composer would send it;
 /// a pending direct invitation shared with them alone is accepted (the user asked to message them) with the message as
 /// the join's first message (`MembershipCommand` version 2), a dependent send queued once the server accepted the join,
-/// so it is sent once and never when the join fails; otherwise the person's profile is looked up (`M_NOT_FOUND` is
+/// so it is sent once and never when the join fails, and, under a grant that leaves encrypted conversations out,
+/// confined to an unencrypted room (`SendConfinement`): a room that turns out encrypted once joined gets nothing, and
+/// the operation ends `first_message_withheld`; otherwise the person's profile is looked up (`M_NOT_FOUND` is
 /// `person_not_found` before anything is created; an unreachable server does not block) and `OpenDMCommand` version 2
 /// creates the chat with the message as its first message, a dependent send queued in the transaction that records the
 /// room, so it is sent once even when the process stops before the room exists, and never when the creation fails.
@@ -26,9 +28,10 @@ internal import FabricWork
 /// Refusals before anything is planned: the user's own ID is `invalid_argument`, a person the user ignores
 /// `person_blocked`, and a chat the grant hides, or one that would be created encrypted while the grant excludes
 /// encrypted conversations, `encrypted_conversations_excluded` (4.10). Without `markdown` an existing chat is
-/// `alreadyDone`, naming it. Every outcome names the chat through the grant's resolver: a chat that turned out hidden
-/// (an invitation whose stripped state showed no encryption, joined into an encrypted room) is answered without its ID
-/// or the message's event, `hidden_by_grant: true`.
+/// `alreadyDone`, naming it. Every outcome names the chat through the grant's resolver (`MembershipAnswer`, so a chat
+/// the user left after the operation is still named): a chat that turned out hidden (an invitation whose stripped state
+/// showed no encryption, joined into an encrypted room) is answered without its ID or the message's event,
+/// `hidden_by_grant: true`, and the message the call carried into it was withheld (`first_message_withheld`).
 enum MessagePerson: CommandTool {
     /// The person and the message.
     struct Input: ToolInput {
@@ -130,8 +133,9 @@ enum MessagePerson: CommandTool {
             return .submit(try context.drafts.prepare(send, in: visible))
         case .invited(let room):
             let visible = try await account.visibleRoom(.room(room), in: [.invited])
-            let first = try firstMessage(input, own: account.user)
-            let join = try context.drafts.prepare(MembershipCommand(room: visible.id, action: .join(via: []), firstMessage: first), in: visible)
+            let first = try firstMessage(input, own: account.user, confinement: Self.confinement(under: account.grant.rooms))
+            let join = try context.drafts.prepare(
+                MembershipCommand(room: visible.id, action: .join(via: []), firstMessage: first, answersInvitation: true), in: visible)
             guard case .ask = account.grant.joining else {
                 return .submit(join)
             }
@@ -147,7 +151,8 @@ enum MessagePerson: CommandTool {
             if case .notFound = try await account.profile(of: input.person) {
                 throw .personNotFound
             }
-            let creation = try context.drafts.prepare(OpenDMCommand(user: input.person, firstMessage: try firstMessage(input, own: account.user)), in: nil)
+            let creation = try context.drafts.prepare(
+                OpenDMCommand(user: input.person, firstMessage: try firstMessage(input, own: account.user, confinement: .anyRoom)), in: nil)
             guard case .ask = account.grant.newPeople else {
                 return .submit(creation, charges: [.newConversation])
             }
@@ -172,11 +177,23 @@ enum MessagePerson: CommandTool {
     }
 
     /// The call's message as a chat's first message (an `m.room.message` content built before the room is the user's),
-    /// or none without `markdown`.
-    private static func firstMessage(_ input: Input, own: UserId) throws(ToolError) -> FirstMessage? {
+    /// confined as given, or none without `markdown`.
+    private static func firstMessage(_ input: Input, own: UserId, confinement: SendConfinement) throws(ToolError) -> FirstMessage? {
         try input.markdown.map { markdown throws(ToolError) in
             FirstMessage(
-                content: ComposerContent.messageContent(of: try document(of: markdown, person: input.person), msgtype: .text, own: own, names: NoMentionNames()))
+                content: ComposerContent.messageContent(of: try document(of: markdown, person: input.person), msgtype: .text, own: own, names: NoMentionNames()),
+                confinement: confinement)
+        }
+    }
+
+    /// The rooms an accepted invitation's message may go into: any under a grant that shows every conversation, only an
+    /// unencrypted one under a grant that leaves encrypted conversations out. The resolver shows an invitation whose
+    /// stripped state says nothing of encryption, and the room's own state is known only once it is joined, so the send
+    /// itself withholds the message from a room that turns out encrypted (4.10: no write reaches a hidden room).
+    private static func confinement(under rooms: GrantRoomFilter) -> SendConfinement {
+        switch rooms {
+        case .everyRoom: .anyRoom
+        case .unencryptedOnly: .unencryptedRooms
         }
     }
 

@@ -36,7 +36,9 @@ package struct FirstMessageSends: Sendable {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.message is not a valid event type"))
         }
         let source = try Self.source(of: txn)
-        let payload = SendRoomEventPayload(room: room, lane: .room, transaction: message.transaction, eventType: type, target: .none, media: .none, stage: .fresh)
+        let payload = SendRoomEventPayload(
+            room: room, lane: .room, transaction: message.transaction, eventType: type, target: .none, media: .none, stage: .fresh,
+            confinement: message.confinement)
         let id = IntentID(message.send)
         let new = NewIntent<SendRoomEventKind>(
             id: id, payload: payload, key: IdempotencyKey(kind: SendRoomEventKind.id, natural: id.bytes), source: source, dependencies: [],
@@ -67,8 +69,10 @@ package struct FirstMessageSends: Sendable {
     /// Where `message`'s send is: its live intent's park or failure first; then its outgoing row's phase (its event once
     /// sent); then the event its transaction placed; and once neither is kept, how the send's intent ended
     /// (`AgentCommands`): a send deleted after it succeeded was sent (its event is no longer stored), one cancelled or
-    /// dismissed was not. A send nothing names any more (its kept end trimmed) counts as sent with no event: the room is
-    /// the user's and nothing says otherwise.
+    /// dismissed was not, and a confined one withheld from a room known encrypted (`SendConfinement`, ended
+    /// `preconditionFailed`) was withheld. A send nothing names any more (its kept end trimmed) counts as sent with no
+    /// event: the room is the user's and nothing says otherwise. Read only once the message was queued: before, nothing
+    /// names it either.
     package static func reading(of message: FirstMessage, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FirstMessageReading {
         if case .found(let header) = try IntentRecords.header(of: IntentID(message.send), in: snapshot) {
             switch header.state {
@@ -81,7 +85,12 @@ package struct FirstMessageSends: Sendable {
                 case .waiting(let wait): return .waiting(wait)
                 case .queued, .running, .succeeded, .failed, .cancelled: return .waiting(.forOwner)
                 }
-            case .failed, .cancelled:
+            case .failed:
+                if case .known(.preconditionFailed) = header.terminalReason, case .unencryptedRooms = message.confinement {
+                    return .withheld
+                }
+                return .notSent
+            case .cancelled:
                 return .notSent
             case .pending, .awaitingObservation, .succeeded:
                 break
@@ -105,6 +114,7 @@ package struct FirstMessageSends: Sendable {
             return .sent(nil)
         }
         switch kept.end {
+        case .failed(.preconditionFailed) where message.confinement == .unencryptedRooms: return .withheld
         case .cancelled, .failed: return .notSent
         case .succeeded, .noneRecorded: return .sent(nil)
         }
@@ -123,4 +133,6 @@ package enum FirstMessageReading: Sendable, Equatable {
     case needsUser(NeedsUserReason)
     /// Failed, cancelled or dismissed: it will not be sent.
     case notSent
+    /// Confined to unencrypted rooms, and the room is encrypted: it was not sent, and never will be.
+    case withheld
 }

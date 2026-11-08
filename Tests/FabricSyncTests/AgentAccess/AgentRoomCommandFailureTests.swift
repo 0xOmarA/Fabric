@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricProtocol
 import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting
@@ -12,9 +13,11 @@ import Testing
 /// An agent's refused state change or membership change leaves the room's serial lane in the failing transaction, so
 /// the room's later sends go out, and its operation reads the kind's failure; the same change made by the user stays
 /// failed at the head of the lane until the user retries or cancels it. An agent's decline the server answers
-/// `M_NOT_FOUND` dismisses the invitation locally and reads `invitation_gone`. A join that carries a first message
-/// (`MembershipCommand` version 2) queues the message behind the join once the server accepted it, and its operation
-/// succeeds with the message's event; a refused join sends nothing.
+/// `M_NOT_FOUND` dismisses the invitation locally and reads `invitation_gone`, as does an acceptance answered 403, also
+/// once the sync has removed the invitation. A join that carries a first message (`MembershipCommand` version 2) queues
+/// the message behind the join once the server accepted it, and its operation succeeds with the message's event, never
+/// before the message was queued; a refused join sends nothing, and a message confined to unencrypted rooms is withheld
+/// from a room the store shows encrypted.
 @Suite(.scratchDirectory)
 struct AgentRoomCommandFailureTests {
     /// The room of the harness.
@@ -102,7 +105,8 @@ struct AgentRoomCommandFailureTests {
         harness.server.script(
             "GET /_matrix/client/v3/rooms/\(Self.invited.rawValue)/state/m.room.member/\(SendHarness.me.rawValue)", first: [.json(#"{"membership":"invite"}"#)])
         let before = try await harness.read { snapshot throws(StoreFailure) in try InviteDismissals.isDismissed(Self.invited, in: snapshot) }
-        let id = try await agent.submit(MembershipCommand(room: Self.invited, action: .leave), lane: .serial(.room(Self.invited)), through: harness)
+        let id = try await agent.submit(
+            MembershipCommand(room: Self.invited, action: .leave, answersInvitation: true), lane: .serial(.room(Self.invited)), through: harness)
 
         // Act
         _ = try await harness.importer.importPending()
@@ -165,7 +169,8 @@ struct AgentRoomCommandFailureTests {
         harness.server.script("POST /_matrix/client/v3/join/\(Self.invited.rawValue)", first: [.refused(.forbidden, status: 403)])
         let first = FirstMessage(transaction: try TransactionId("never-sent"), send: .random(), content: SendHarness.content("hello bob"))
         let id = try await agent.submit(
-            MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first), lane: .serial(.room(Self.invited)), through: harness)
+            MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first, answersInvitation: true), lane: .serial(.room(Self.invited)),
+            through: harness)
 
         // Act
         _ = try await harness.importer.importPending()
@@ -180,26 +185,142 @@ struct AgentRoomCommandFailureTests {
         #expect(status == .found(.failed(.registered(MembershipCommand.failureReasons[3]))))
     }
 
-    /// A version 2 join with a first message decodes into the value it encodes; a version 1 change still reads, with no
-    /// message; and a message on any change other than a join is refused.
+    /// The store shows the account joined before the agent's join with a first message had its own answer (the user's
+    /// own Accept queued ahead of it, another device's, or a sync that came first): nothing names the message yet, so the
+    /// operation reads running, never `succeeded` with no event; once the join's answer queued the message and its send
+    /// went, it succeeds with the message's event.
+    @Test func joinShownBeforeItsAnswerReadsRunningUntilItsMessageIsSent() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let agent = try await AgentSide.open(harness)
+        try await harness.invite(Self.invited, stripped: [Self.ownInvite])
+        let first = FirstMessage(transaction: try TransactionId("joined-early"), send: .random(), content: SendHarness.content("hello bob"))
+        let id = try await agent.submit(
+            MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first, answersInvitation: true), lane: .serial(.room(Self.invited)),
+            through: harness)
+        _ = try await harness.importer.importPending()
+
+        // Act
+        try await harness.join(Self.invited)
+        let early = try await agent.status(of: id, MembershipCommand.kind)
+        _ = try await harness.settle(IntentID(id))
+        try await harness.settle()
+        let finished = try await agent.status(of: id, MembershipCommand.kind)
+
+        // Assert
+        #expect(early == .found(.running(.unmeasured)))
+        #expect(
+            finished
+                == .found(
+                    .succeeded(
+                        RegisteredSuccess(
+                            kind: MembershipCommand.kind,
+                            success: MembershipSuccess(room: Self.invited, person: SendHarness.me, membership: .join, event: try EventId("$joined-early"))))))
+    }
+
+    /// The agent accepts an invitation with a message confined to unencrypted rooms (its grant leaves encrypted
+    /// conversations out) and the room turns out encrypted once joined: the join goes ahead, but the message's send ends
+    /// before any request, its outgoing row and intent gone (nothing for the user to retry, nothing holding the lane), no
+    /// `PUT /send` is made, and the operation ends `first_message_withheld`.
+    @Test func confinedFirstMessageIsWithheldFromARoomThatTurnedOutEncrypted() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let agent = try await AgentSide.open(harness)
+        try await harness.invite(Self.invited, stripped: [Self.ownInvite])
+        let first = FirstMessage(
+            transaction: try TransactionId("withheld"), send: .random(), content: SendHarness.content("hello bob"), confinement: .unencryptedRooms)
+        let id = try await agent.submit(
+            MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first, answersInvitation: true), lane: .serial(.room(Self.invited)),
+            through: harness)
+        _ = try await harness.importer.importPending()
+        let encryption = try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$encryption", in: Self.invited)
+        try await harness.join(Self.invited, state: try UnreadFixture.baseState(of: Self.invited) + [encryption])
+
+        // Act
+        _ = try await harness.settle(IntentID(id))
+        try await harness.settle()
+        let queued = try await harness.outgoing(first.transaction)
+        let send = try await harness.intent(IntentID(first.send))
+        let status = try await agent.status(of: id, MembershipCommand.kind)
+
+        // Assert
+        #expect(queued == .noRow)
+        #expect(send == .noRow)
+        #expect(!harness.server.requests.contains { $0.contains("/send/") })
+        #expect(status == .found(.failed(.registered(MembershipCommand.failureReasons[4]))))
+    }
+
+    /// The agent's acceptance of an invitation its sender withdrew is answered 403: the operation reads `invitation_gone`,
+    /// and still does once the next sync delivered the leave and the store no longer holds the invitation, since the
+    /// reading follows the command and the refusal, not the invitation's row.
+    @Test func withdrawnInvitationStaysGoneOnceTheSyncRemovedIt() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let agent = try await AgentSide.open(harness)
+        try await harness.invite(Self.invited, stripped: [Self.ownInvite])
+        harness.server.script("POST /_matrix/client/v3/join/\(Self.invited.rawValue)", first: [.refused(.forbidden, status: 403)])
+        let id = try await agent.submit(
+            MembershipCommand(room: Self.invited, action: .join(via: []), answersInvitation: true), lane: .serial(.room(Self.invited)), through: harness)
+        _ = try await harness.importer.importPending()
+        _ = try await harness.settle(IntentID(id))
+        let refused = try await agent.status(of: id, MembershipCommand.kind)
+        let left = try RoomEvents.state("m.room.member", SendHarness.me.rawValue, #"{"membership":"leave"}"#, id: "$withdrawn", in: Self.invited)
+        let leave = try RoomEvents.delta(.leave, RoomEvents.after([left]), in: Self.invited)
+
+        // Act
+        try await harness.write { txn throws(StoreFailure) in
+            try txn.isolated(.room(Self.invited)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: SendHarness.me).apply(leave, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+        let held = try await harness.read { snapshot throws(StoreFailure) -> Bool in
+            guard case .interned(let nid) = try snapshot.lookup(Self.invited) else {
+                return false
+            }
+            return try snapshot.query(InviteDigestQuery.byRoom, Parameters(nid)).first != nil
+        }
+        let later = try await agent.status(of: id, MembershipCommand.kind)
+
+        // Assert
+        #expect(refused == .found(.failed(.registered(MembershipCommand.failureReasons[3]))))
+        #expect(!held)
+        #expect(later == .found(.failed(.registered(MembershipCommand.failureReasons[3]))))
+    }
+
+    /// A version 2 join with a first message decodes into the value it encodes, and so does an accepted invitation's join
+    /// whose message is confined to unencrypted rooms; a version 1 change still reads, with no message and answering no
+    /// invitation; and a message on any change other than a join, or an invitation answered by a change other than a
+    /// join or a leave, is refused.
     @Test func versionTwoJoinRoundTripsAndOnlyAJoinCarriesAMessage() throws {
         // Arrange
         let message = #""message":{"txn":"fabM","send":"0102030405060708090a0b0c0d0e0f10","content":{"msgtype":"m.text","body":"hi"}}"#
+        let confinedMessage = #""message":{"txn":"fabM","send":"0102030405060708090a0b0c0d0e0f10","content":{"msgtype":"m.text","body":"hi"},"only":"unencrypted"}"#
         let join = #"{"room":"!r:x.test","action":{"action":"join","via":[]},"reason":null,\#(message)}"#
+        let accept = #"{"room":"!r:x.test","action":{"action":"join","via":[]},"reason":null,\#(confinedMessage),"answers_invite":true}"#
         let released = #"{"room":"!r:x.test","action":{"action":"leave"},"reason":null}"#
         let leaveWithMessage = #"{"room":"!r:x.test","action":{"action":"leave"},"reason":null,\#(message)}"#
+        let kickAnswering = #"{"room":"!r:x.test","action":{"action":"kick","user":"@b:x.test"},"reason":null,"answers_invite":true}"#
 
         // Act
         let decoded = try MembershipCommand(json: try JSONDocument.parse(Array(join.utf8)).root)
+        let decodedAccept = try MembershipCommand(json: try JSONDocument.parse(Array(accept.utf8)).root)
         let decodedRelease = try MembershipCommand(json: try JSONDocument.parse(Array(released.utf8)).root)
         let refused = Result { try MembershipCommand(json: try JSONDocument.parse(Array(leaveWithMessage.utf8)).root) }
+        let refusedKick = Result { try MembershipCommand(json: try JSONDocument.parse(Array(kickAnswering.utf8)).root) }
 
         // Assert
         #expect(decoded.firstMessage?.transaction == (try TransactionId("fabM")))
+        #expect(decoded.firstMessage?.confinement == .anyRoom)
+        #expect(!decoded.answersInvitation)
         #expect(decoded.jsonValue() == (try JSONDocument.parse(Array(join.utf8)).root.value()))
+        #expect(decodedAccept.firstMessage?.confinement == .unencryptedRooms)
+        #expect(decodedAccept.answersInvitation)
+        #expect(decodedAccept.jsonValue() == (try JSONDocument.parse(Array(accept.utf8)).root.value()))
         #expect(decodedRelease.firstMessage == nil)
+        #expect(!decodedRelease.answersInvitation)
         #expect(decodedRelease.jsonValue() == (try JSONDocument.parse(Array(released.utf8)).root.value()))
         #expect((try? refused.get()) == nil)
+        #expect((try? refusedKick.get()) == nil)
     }
 
     /// bob's invitation of the account, as the stripped state's own member event.

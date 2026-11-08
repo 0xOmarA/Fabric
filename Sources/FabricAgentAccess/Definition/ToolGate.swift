@@ -165,12 +165,17 @@ package enum AccountGate: Sendable, Hashable {
     }
 }
 
-/// The account's own membership a room gate may require.
+/// The account's own membership a room gate may require, and the memberships the grant's resolver names a room in
+/// (agent access 4.10: joined, invited, left).
 package enum OwnMembership: String, Sendable, Hashable, CaseIterable {
     /// Joined.
     case joined
     /// Invited.
     case invited
+    /// No longer in the room: left, removed, banned, or asking to join again after any of these. No gate requires it;
+    /// the resolver names such a room so a gate can say how the account stands there (`not_in_conversation`,
+    /// `no_pending_invite`) and an operation's answer can still name the room it acted in.
+    case left
 }
 
 /// The actions on other people no event type expresses, governed by `m.room.power_levels`' own keys (5.6).

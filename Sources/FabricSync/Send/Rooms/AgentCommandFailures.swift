@@ -11,10 +11,11 @@ internal import FabricWork
 /// its failure themselves (`FailureHandling.handledByOwner`): the intent goes in the failing transaction, the operation
 /// reads `failed` with the server's reason, and the room's lane moves on. The user's own commands keep C54's rule.
 ///
-/// An agent's refused answer to an invitation also dismisses the invitation locally (DC 9.2, agent access 15.11): a
-/// decline answered `M_NOT_FOUND` or `M_UNKNOWN` (the server forgot the room), or an acceptance answered `M_FORBIDDEN`
-/// (the invitation was withdrawn, or the inviting server forgot it), while the store still holds the invitation. The
-/// dismissal is keyed by the invitation's digest, so a new invitation to the room shows again.
+/// An agent's refused answer to an invitation (`MembershipCommand.answersInvitation`) also dismisses the invitation
+/// locally (DC 9.2, agent access 15.11): a decline answered `M_NOT_FOUND` or `M_UNKNOWN` (the server forgot the room), or
+/// an acceptance answered `M_FORBIDDEN` (the invitation was withdrawn, or the inviting server forgot it), while the store
+/// still holds the invitation (`MembershipCommand.invitationGone(by:)`, the rule the operation's `invitation_gone`
+/// reads). The dismissal is keyed by the invitation's digest, so a new invitation to the room shows again.
 ///
 /// ```swift
 /// func failing(_ payload: MembershipCommand, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) -> FailureHandling {
@@ -35,15 +36,10 @@ enum AgentCommandFailures {
         -> FailureHandling
     {
         let handling = try handling(in: txn)
-        guard case .handledByOwner = handling, case .rejected(let code) = reason else {
+        guard case .handledByOwner = handling, case .rejected(let code) = reason, payload.invitationGone(by: code) else {
             return handling
         }
-        switch (payload.action, code.rawValue) {
-        case (.leave, "M_NOT_FOUND"), (.leave, "M_UNKNOWN"), (.join, "M_FORBIDDEN"):
-            try InviteDismissals.dismiss(payload.room, reason: .serverForgotRoom, in: &txn)
-        case (.leave, _), (.join, _), (.invite, _), (.kick, _), (.ban, _), (.unban, _), (.knock, _), (.forget, _):
-            break
-        }
+        try InviteDismissals.dismiss(payload.room, reason: .serverForgotRoom, in: &txn)
         return handling
     }
 }
