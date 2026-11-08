@@ -392,9 +392,11 @@ enum CallPipeline {
         let context = QueryContext(
             client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
             accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
-            progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter), raised: raisedCommands,
-            events: EventReads(hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants),
-            keys: invocation.services.gateway.keys)
+            progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter, assertion: invocation.assertion), raised: raisedCommands,
+            events: EventReads(
+                hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
+                reapproval: invocation.reapproval),
+            keys: invocation.services.gateway.keys, offers: invocation.services.offers)
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
@@ -424,13 +426,12 @@ enum CallPipeline {
     private static func asserted<Tool: AccessTool, Result: Sendable>(
         _ tool: Tool.Type, _ invocation: ToolInvocation, _ work: () async throws(ToolError) -> Result
     ) async throws(ToolError) -> Result {
-        let held: (any HeldActivity)? =
-            switch Tool.effect {
-            case .waits: nil
-            case .readsLocalState, .reads, .command: invocation.services.activity.begin(.agentAccessCall)
-            }
+        switch Tool.effect {
+        case .waits: break
+        case .readsLocalState, .reads, .command: invocation.assertion.begin(invocation.services.activity)
+        }
         defer {
-            held?.end()
+            invocation.assertion.end()
         }
         return try await work()
     }

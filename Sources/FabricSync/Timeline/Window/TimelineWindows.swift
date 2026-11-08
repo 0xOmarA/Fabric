@@ -24,7 +24,8 @@ package struct TimelineWindows: Sendable {
         self.reader = reader
     }
 
-    /// The window `request` names in `room`.
+    /// The window `request` names in `room`: only `room`'s rows, so an event placed in another room is `focusNotPlaced`
+    /// and a cursor of another room's sequence reads no rows (agent access 4.10: no room-scoped read reaches another room).
     package func window(room: RoomId, _ request: WindowRequest) async throws(StoreFailure) -> RepositoryRead<TimelineWindowRead> {
         try await reader.read { snapshot throws(StoreFailure) in
             try WindowBuilder(room: room).read(request, snapshot)
@@ -53,12 +54,18 @@ private struct WindowBuilder {
             }
             rows = try snapshot.query(LatestWindowQuery.rows, Parameters(main, Int64(count.count))).reversed()
         case .before(let cursor, let count):
+            guard try holds(cursor.sequence, roomNid, snapshot) else {
+                return .window(TimelineWindow(items: [], liveEdge: .notAtLiveEnd, version: snapshot.version))
+            }
             rows = try snapshot.query(CursorWindowQuery.before, Parameters(cursor.sequence, cursor.order, Int64(count.count))).reversed()
         case .after(let cursor, let count):
+            guard try holds(cursor.sequence, roomNid, snapshot) else {
+                return .window(TimelineWindow(items: [], liveEdge: .notAtLiveEnd, version: snapshot.version))
+            }
             rows = try snapshot.query(CursorWindowQuery.after, Parameters(cursor.sequence, cursor.order, Int64(count.count)))
         case .around(let event, let count):
             guard case .interned(let reference) = try snapshot.lookup(event),
-                let focus = try snapshot.query(ItemPositionQuery.ofEvent, reference.nid.value).first
+                let focus = try snapshot.query(ItemPositionQuery.ofEvent, reference.nid.value).first, try holds(focus.sequence, roomNid, snapshot)
             else {
                 return .focusNotPlaced
             }
@@ -69,6 +76,12 @@ private struct WindowBuilder {
         }
         return .window(
             TimelineWindow(items: rows, liveEdge: try liveEdge(of: rows, roomNid: roomNid, snapshot), version: snapshot.version))
+    }
+
+    /// Whether `sequence` is one of `roomNid`'s sequences: an event placed in another room is not placed in this one,
+    /// and a cursor of another room's sequence reads none of its rows, so no window of one room shows another's.
+    private func holds(_ sequence: SequenceID, _ roomNid: RoomNid, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try !snapshot.query(SequenceRoomQuery.ofRoom, Parameters(sequence, roomNid)).isEmpty
     }
 
     /// Whether the window's newest row is main's newest shown item (no row a window may show follows it: an
@@ -90,6 +103,24 @@ private struct WindowBuilder {
         case .sealed, .none: return .sealed
         }
     }
+}
+
+/// Whether a sequence belongs to a room (primary key lookup).
+private enum SequenceRoomQuery: StoreQuery {
+    /// The sequence, when it is the room's.
+    case ofRoom
+
+    /// Sequence, room.
+    typealias Bindings = Parameters<SequenceID, RoomNid>
+    /// The sequence.
+    typealias Row = SequenceRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per window read at a cursor or an event.
+    var heat: StatementHeat { .hot }
 }
 
 /// The newest rows of a sequence with their event, sender and gap columns (DC 7.8 "one query per window"), without
