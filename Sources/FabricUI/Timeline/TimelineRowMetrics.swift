@@ -63,10 +63,11 @@ nonisolated package enum TimelineRowMetrics {
     /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
     /// so the row is the rule's 1 pt and its label overhangs it.
     package static let readMarkerHeight: CGFloat = 1
-    /// The conversation intro at the top of history.
-    package static let introHeight: CGFloat = 164
-    /// The intro's avatar.
-    package static let introAvatarSide: CGFloat = 64
+    /// The conversation intro at the top of history: Slack's (`owner/02`, `messages/052`), 24 pt above the 100 pt avatar,
+    /// 20 pt on the sentence line, 6 pt on the encryption line and 20 pt below.
+    package static let introHeight: CGFloat = 210
+    /// The intro's avatar (Slack's 100 pt).
+    package static let introAvatarSide: CGFloat = 100
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 

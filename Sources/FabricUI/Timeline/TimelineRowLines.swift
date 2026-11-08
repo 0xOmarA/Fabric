@@ -567,19 +567,26 @@ nonisolated package enum TimelineRowLines {
         }
         let leading = TimelineRowMetrics.leadingInset
         let side = TimelineRowMetrics.introAvatarSide
-        let top: CGFloat = 24
+        let avatarTop: CGFloat = 24
         let title = introTitle(intro.title, locale: context.locale)
         drawing.introAvatar = IntroAvatar(
             content: intro.direct
                 ? .defaultAvatar(userID: intro.person?.rawValue ?? intro.room.rawValue) : .roomMonogram(roomID: intro.room.rawValue, name: title),
-            frame: NSRect(x: leading, y: top, width: side, height: side))
+            frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
+        let titleFont = RowLineStyle.introTitle.font
+        let titleHeight = ceil(titleFont.ascender - titleFont.descender) + 2
         drawing.lines.append(
-            RowLine(text: title, frame: NSRect(x: leading + side + 14, y: top + (side - 30) / 2, width: max(width - side - 14, 0), height: 30), style: .introTitle))
+            RowLine(
+                text: title, frame: NSRect(x: leading + side + 15, y: avatarTop + (side - titleHeight) / 2, width: max(width - side - 15, 0), height: titleHeight),
+                style: .introTitle))
         let sentence = intro.direct ? L10n.timelineIntroDirect(person: UserText(title)) : L10n.timelineIntroRoom(room: UserText(title))
-        let sentenceTop = top + side + 14
-        drawing.lines.append(RowLine(text: sentence, frame: NSRect(x: leading, y: sentenceTop, width: width, height: 20), style: .notice))
-        let lineTop = sentenceTop + 26
+        // The sentence's 22 pt line starts 20 pt under the avatar, its text on the body's baseline.
+        let sentenceLine = avatarTop + side + 20
+        let bodyHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
+        drawing.lines.append(
+            RowLine(text: sentence, frame: NSRect(x: leading, y: top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont)), width: width, height: bodyHeight), style: .notice))
+        let lineTop = sentenceLine + 22 + 6
         switch intro.encryption {
         case .encrypted, .notEncrypted:
             let encrypted = intro.encryption == .encrypted

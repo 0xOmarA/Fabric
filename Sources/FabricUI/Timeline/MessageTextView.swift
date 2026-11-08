@@ -222,10 +222,21 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         for rect in decoration.rects {
             switch decoration.kind {
             case .codeBlock:
-                // Fill only: the block's rectangle starts at its first glyph (the text layout gives code no inset), so
-                // an edge stroked on it would cut the glyphs at the leading side.
-                NSBezierPath(roundedRect: rect.cgRect, xRadius: 6, yRadius: 6).fill()
-            case .pill, .inlineCode, .highlight, .spoiler, .inlineImage:
+                // Slack's code box (`rich-content/009`): a 4 pt radius, its fill and a 1 pt edge; the text layout insets
+                // the code inside it.
+                let box = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+                box.fill()
+                FabricColor.color(.codeBlockEdge).setStroke()
+                box.lineWidth = 1
+                box.stroke()
+            case .inlineCode:
+                // Slack's inline code: its fill and a 1 pt edge, 3 pt corners.
+                let chip = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+                chip.fill()
+                FabricColor.color(.inlineCodeEdge).setStroke()
+                chip.lineWidth = 1
+                chip.stroke()
+            case .pill, .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
             case .quoteBar:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: rect.cgRect.width / 2, yRadius: rect.cgRect.width / 2).fill()

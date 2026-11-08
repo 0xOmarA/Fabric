@@ -89,7 +89,17 @@ enum SpanGeometry {
             let extent = HorizontalExtent.leading(indents.leading, width: width - indents.leading, direction: frame.paragraph.direction, in: width)
             switch frame.paragraph.format.role {
             case .code:
-                return TextDecoration(kind: .codeBlock, rects: [LayoutRect(x: extent.x, y: frame.top, width: extent.width, height: frame.bottom - frame.top)])
+                // Slack's box: from the paragraph's indent before its text's inset to the trailing edge, reaching a little
+                // above the first line and below the last.
+                let inset = metrics.codeInset
+                let x = frame.paragraph.direction == .rightToLeft ? extent.x : extent.x - inset
+                return TextDecoration(
+                    kind: .codeBlock,
+                    rects: [
+                        LayoutRect(
+                            x: x, y: frame.top - metrics.codePadding, width: extent.width + inset,
+                            height: frame.bottom - frame.top + 2 * metrics.codePadding)
+                    ])
             case .rule:
                 let y = frame.top + (frame.bottom - frame.top - metrics.ruleThickness) / 2
                 return TextDecoration(kind: .rule, rects: [LayoutRect(x: extent.x, y: y, width: extent.width, height: metrics.ruleThickness)])

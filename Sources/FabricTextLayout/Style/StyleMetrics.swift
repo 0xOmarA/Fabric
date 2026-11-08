@@ -48,6 +48,15 @@ struct StyleMetrics {
     /// How far subscript text drops below the baseline.
     var subscriptOffset: Double { -base * 0.2 }
 
+    /// A code block's text size: Slack's 12 pt beside its 15 pt body, in proportion at every text size.
+    var codeSize: Double { base * 12 / 15 }
+
+    /// How far a code block's text sits inside its box, on the leading side.
+    var codeInset: Double { (base * 8 / 15).rounded() }
+
+    /// How far a code block's box reaches above its first line and below its last.
+    var codePadding: Double { (base * 4 / 15).rounded() }
+
     /// The indent each quote level adds.
     var quoteStep: Double { base * 1.2 }
 

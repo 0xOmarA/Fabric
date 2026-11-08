@@ -311,7 +311,12 @@ package final class TimelineRowView: NSTableRowView {
             introAvatar.isHidden = true
         }
         let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
-        messageText.frame = NSRect(x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item), width: textWidth, height: textHeight)
+        // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
+        // starts or ends the message keeps its edge there.
+        let overhang = TimelineRowMetrics.runBottom
+        messageText.frame = NSRect(
+            x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item) - overhang, width: textWidth, height: textHeight + 2 * overhang)
+        messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box))
         }

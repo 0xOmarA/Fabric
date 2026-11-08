@@ -60,7 +60,8 @@ struct RowInteractionKindsTests {
     }
 
     /// A location and a poll, each a reply carrying a reaction and rooting a thread, draw the context, the quote, the pills
-    /// and the replies bar, and their rows are tall enough for them; a location with none of them stays one line.
+    /// and the replies bar, and their rows are tall enough for them; a location with none of them is a one-line message
+    /// row: its name row and its 22 pt line, Slack's 52 pt.
     @Test func locationAndPollRowsDrawTheirReplyReactionsAndReplies() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -92,15 +93,18 @@ struct RowInteractionKindsTests {
             #expect(row.repliesBar.frame.maxY <= row.bounds.height)
             #expect(row.openableQuote?.event == Self.original)
         }
+        let oneLine = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody + TimelineRowMetrics.noticeHeight
+            + TimelineRowMetrics.runBottom
         #expect(lines > 0)
-        #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == TimelineRowMetrics.compactHeight + lines)
-        #expect(TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth) == TimelineRowMetrics.compactHeight + lines)
-        #expect(plainRow.bounds.height == TimelineRowMetrics.compactHeight)
+        #expect(oneLine == 52)
+        #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == oneLine + lines)
+        #expect(TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth) == oneLine + lines)
+        #expect(plainRow.bounds.height == oneLine)
         #expect(plainRow.replyContext.isHidden && plainRow.pills.isHidden && plainRow.repliesBar.isHidden)
     }
 
-    /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies) and its
-    /// divider as the thread card's root.
+    /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies), under
+    /// its sentence on the name row's line as Slack's tombstone keeps it, and its divider as the thread card's root.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -120,7 +124,9 @@ struct RowInteractionKindsTests {
         #expect(row.accessibilityChildren()?.contains { $0 is RepliesBarView } == true)
         #expect(
             TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: textWidth)
-                == TimelineRowMetrics.compactHeight + RowInteractionsLayout.repliesAbove + RowInteractionsLayout.repliesHeight)
+                == TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + RowInteractionsLayout.repliesAbove + RowInteractionsLayout.repliesHeight
+                + TimelineRowMetrics.runBottom)
+        #expect(row.repliesBar.frame.minY == TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + RowInteractionsLayout.repliesAbove)
         #expect(!cardRow.repliesBar.isHidden)
         #expect(cardRow.repliesBar.style == .divider)
     }

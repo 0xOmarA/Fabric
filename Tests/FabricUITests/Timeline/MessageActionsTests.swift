@@ -120,7 +120,7 @@ struct MessageActionsTests {
         #expect(wide.count == 5)
         #expect(wide.allSatisfy { $0.minY == 0 })
         #expect(wide[1].minX == wide[0].maxX + 4)
-        #expect(wide[4].width == 32)
+        #expect(wide[4].width == 34)
         #expect(narrow.map(\.minY) == [0, 0, 28, 28, 56])
         #expect(RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: width * 2 + 4) == 80)
     }

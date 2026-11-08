@@ -22,15 +22,18 @@ struct TranscriptRowTests {
     /// The locale the words are checked in.
     static let locale = Locale(identifier: "en_US")
 
-    /// A run's first row puts the 36 pt avatar 20 pt from the leading edge, the name at the 68 pt text column and the
-    /// time 6 pt after the name; a continuation has no avatar and no name, is shorter, and shows its time in the gutter,
-    /// right-aligned to the avatar column's trailing edge, only when revealed.
+    /// A run's rows measure as Slack's (`messages/012`, `013`): the first puts the 36 pt avatar 20 pt from the leading
+    /// edge and 8 pt from the row's top, the name at the 64 pt text column with its baseline 20.8 pt down (the 22 pt name
+    /// row 4 pt down) and the time 6 pt after the name on the same baseline; a one-line first row is 52 pt and a one-line
+    /// continuation 30 pt. A continuation has no avatar and no name, and shows its short time ("4:43") in the gutter,
+    /// right-aligned to the avatar column's trailing edge on its text's baseline, only when revealed. The text column
+    /// runs to 20 pt before the trailing edge, with no measure of its own.
     @Test func messageRowMetricsMatchSpec() throws {
         // Arrange
         let rows = TranscriptRuns.placed([try Self.message("$1", from: Self.alice, at: 0), try Self.message("$2", from: Self.alice, at: 30)])
         let context = Self.context()
-        let first = TimelineRowMetrics.height(of: rows[0], textHeight: 18, textWidth: 600)
-        let continuation = TimelineRowMetrics.height(of: rows[1], textHeight: 18, textWidth: 600)
+        let first = TimelineRowMetrics.height(of: rows[0], textHeight: 22, textWidth: 600)
+        let continuation = TimelineRowMetrics.height(of: rows[1], textHeight: 22, textWidth: 600)
 
         // Act
         let head = TimelineRowLines.drawing(for: rows[0], width: 900, height: first, context: context, reveal: .resting)
@@ -38,17 +41,22 @@ struct TranscriptRowTests {
         let revealed = TimelineRowLines.drawing(for: rows[1], width: 900, height: continuation, context: context, reveal: .revealed)
 
         // Assert
-        #expect(head.avatar?.frame == NSRect(x: 20, y: TimelineRowMetrics.runTop, width: 36, height: 36))
+        #expect(first == 52)
+        #expect(continuation == 30)
+        #expect(head.avatar?.frame == NSRect(x: 20, y: 8, width: 36, height: 36))
         let name = try #require(head.lines.first { $0.style == .sender })
         let time = try #require(head.lines.first { $0.style == .secondary })
-        #expect(name.text == "Alice" && name.frame.minX == 68)
+        #expect(name.text == "Alice" && name.frame.minX == 64)
+        #expect(abs(name.frame.minY + RowLineStyle.sender.font.ascender - 20.8) < 0.2)
         #expect(time.text == "9:00 AM" && time.frame.minX == name.frame.maxX + 6)
+        #expect(abs((time.frame.minY + RowLineStyle.secondary.font.ascender) - (name.frame.minY + RowLineStyle.sender.font.ascender)) < 0.01)
         #expect(resting.avatar == nil && resting.lines.isEmpty)
-        #expect(continuation < first)
         let gutter = try #require(revealed.lines.first)
-        #expect(gutter.style == .gutterTime && gutter.text == "9:00 AM" && gutter.frame.maxX == 56 && gutter.alignment == .trailing)
-        #expect(TimelineRowMetrics.textWidth(inTableOf: 2000) == 820)
-        #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(512))
+        #expect(gutter.style == .gutterTime && gutter.frame.maxX == 56 && gutter.alignment == .trailing)
+        #expect(Self.withoutIsolates(gutter.text).wholeMatch(of: /\d{1,2}:\d{2}/) != nil, "the gutter time \(gutter.text) has no day period")
+        #expect(abs(gutter.frame.minY + RowLineStyle.gutterTime.font.ascender - (4 + 16.8)) < 0.2)
+        #expect(TimelineRowMetrics.textWidth(inTableOf: 2000) == 1916)
+        #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(516))
     }
 
     /// A message the push rules highlighted takes the mention tint across the row and its bar at the leading edge; a
@@ -76,7 +84,8 @@ struct TranscriptRowTests {
     }
 
     /// The day divider says "Today" and "Yesterday" from the current day, the weekday, month and day within its year,
-    /// and the month, day and year before it; without a known day it keeps the full date.
+    /// and the month, day and year before it, the day an ordinal as Slack writes it; without a known day it keeps the
+    /// full date.
     @Test func dayDividersFollowTheRules() throws {
         // Arrange
         let today = TranscriptToday.known(try DayStamp(year: 2026, month: 10, day: 28))
@@ -93,7 +102,7 @@ struct TranscriptRowTests {
             locale: Self.locale)
 
         // Assert
-        #expect(labels == ["Today", "Yesterday", "Monday, October 26", "October 26, 2025", "Thursday, January 1"])
+        #expect(labels == ["Today", "Yesterday", "Monday, October 26th", "October 26th, 2025", "Thursday, January 1st"])
         #expect(unknown == "Wednesday, October 28, 2026")
         #expect(newYear == "Yesterday")
     }
