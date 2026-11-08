@@ -7,11 +7,14 @@ import Testing
 /// `read_messages` (agent access 15.4) through the production composition and the shipped relay, called by the
 /// official MCP Python SDK: bob's messages in the plain room as alice's store holds them, oldest first, paged back with
 /// the cursor the first page gave, a cursor of one conversation refused in another, and `around` opening the context of
-/// one of the conversation's messages but never reading another conversation's.
+/// one of the conversation's messages but never reading another conversation's. Alice joined the plain room after bob
+/// made it, so her timeline holds a gap before her join; a page that reaches it would ask for a fill and wait for it on
+/// the agent's manual clock, which nothing moves during a call, so these pages all stop at a message first.
 @Suite(.scratchDirectory, .serialized)
 struct ReadMessagesToolTests {
-    /// Bob writes three messages: the latest two come back oldest first with their text and sender, `older: more` and
-    /// an older cursor; that cursor as `before` gives the first message and nothing in between is lost or repeated;
+    /// Bob writes four messages: the latest two come back oldest first with their text and sender, `older: more` and
+    /// an older cursor; that cursor as `before` with a limit of one gives the second message and nothing in between is
+    /// lost or repeated;
     /// the same cursor sent for another conversation is `cursor_invalid`. Around the second message, one message is
     /// that message; around a message bob wrote in the separated room, asked of the plain room, is `event_not_found`,
     /// never the separated room's message labelled as the plain room.
@@ -19,7 +22,7 @@ struct ReadMessagesToolTests {
         try await MCPScenario.with { kit in
             // Arrange
             let world = kit.world
-            let bodies = (1...3).map { kit.rig.tenant.name("Message \($0)") }
+            let bodies = (1...4).map { kit.rig.tenant.name("Message \($0)") }
             var sent: [EventId] = []
             for (number, body) in bodies.enumerated() {
                 try await kit.atServer {
@@ -56,7 +59,7 @@ struct ReadMessagesToolTests {
             #expect(try page.allSatisfy { try $0.decode(UserId.self, at: "sender") == world.bob.userID })
             #expect(try latest.decode(String.self, at: "older") == "more")
             #expect(try latest.decode(String.self, at: "newer") == "latest")
-            #expect(try older.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[0]])
+            #expect(try older.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[1]])
             #expect(elsewhere == ToolCallAnswer(isError: true, leadingCode: "cursor_invalid"))
             #expect(try around.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[1]])
             #expect(foreignAround == ToolCallAnswer(isError: true, leadingCode: "event_not_found"))
@@ -64,8 +67,20 @@ struct ReadMessagesToolTests {
     }
 }
 
-/// What the generic tests need to call `read_messages` (agent access 17.4): the plain room alice shares with bob.
+/// What the generic tests need to call `read_messages` (agent access 17.4): the plain room alice shares with bob, after
+/// bob writes two messages there, read one at a time, so the latest page stops at the second message beyond its limit.
+/// A page that reached the gap before alice's join would ask for a fill and wait up to 4 seconds of the agent's manual
+/// clock, which a generic case never moves.
 extension ReadMessagesToolTests: ToolCaseProvider {
-    /// The plain room's latest messages.
-    static let toolCase = ToolCase("read_messages", arguments: ["conversation": .room(.plain)])
+    /// The plain room's latest message.
+    static let toolCase = ToolCase(
+        "read_messages", arguments: ["conversation": .room(.plain), "limit": .literal(1)],
+        setup: { kit, rooms in
+            let room = try rooms.room(.plain)
+            for number in 1...2 {
+                try await kit.atServer {
+                    _ = try await kit.rig.post(kit.rig.tenant.name("Case \(number)"), to: room, as: kit.world.bob, transaction: "read-case-\(number)")
+                }
+            }
+        })
 }
