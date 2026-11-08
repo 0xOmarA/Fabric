@@ -230,17 +230,25 @@ package final class PrivacyPaneModel: Observable {
     package let securityActions: SecurityActionModel?
     /// What the account may do (ES 1.4.7), which every encryption control is gated by; it follows a guest's upgrade.
     package let capabilities: LiveCapabilities
+    /// A read of the overview the card shows in place of `security`'s (the gallery and the renders' states).
+    private let fixedRead: EncryptionRead?
 
-    /// A model over `facts`.
+    /// A model over `facts`; `encryptionRead` fixes the encryption card's read (renders only).
     package init(
         facts: PrivacyFacts, security: SecurityModel?, securityActions: SecurityActionModel?, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        perform: @escaping (PrivacyAction) -> Void
+        encryptionRead: EncryptionRead? = nil, perform: @escaping (PrivacyAction) -> Void
     ) {
         storedFacts = facts
+        fixedRead = encryptionRead
         self.security = security
         self.securityActions = securityActions
         self.capabilities = capabilities
         self.perform = perform
+    }
+
+    /// Where the encryption card's read stands.
+    package var encryptionRead: EncryptionRead {
+        fixedRead ?? EncryptionRead(security?.content)
     }
 
     /// The facts shown.
@@ -656,7 +664,7 @@ private struct EncryptionCard: View {
 
     /// The card's rows.
     private var card: some View {
-        let read = EncryptionRead(model.security?.content)
+        let read = model.encryptionRead
         let overview = read.overview
         return VStack(alignment: .leading, spacing: 0) {
             if !guest {
