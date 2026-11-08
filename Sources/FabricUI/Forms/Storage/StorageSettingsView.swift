@@ -164,9 +164,7 @@ private struct StorageAccountRow: View {
         let account = figures.account
         HStack(spacing: 10) {
             Image(
-                nsImage: MonogramRenderer.image(
-                    MonogramInitials.person(name: account.displayName?.revealForDisplay(), userID: account.userId.rawValue, side: 28, locale: .current),
-                    hue: MonogramPalette.hue(for: account.userId.rawValue), side: 28)
+                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
