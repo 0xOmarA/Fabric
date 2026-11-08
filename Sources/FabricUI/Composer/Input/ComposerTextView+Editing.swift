@@ -7,7 +7,7 @@ package import FabricRichText
 extension ComposerTextView {
     /// The text storage, reached through TextKit 2's content storage: `NSTextView.textStorage` is declared
     /// `unowned(unsafe)`, which strict memory safety refuses.
-    var storage: NSTextStorage? {
+    package var storage: NSTextStorage? {
         textContentStorage?.textStorage
     }
 

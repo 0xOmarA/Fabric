@@ -18,10 +18,8 @@ package import FabricUI
 /// pane.showRoom(composer: composer)
 /// ```
 package final class RoomPaneController: NSViewController {
-    /// The composer's height, notice line excluded.
-    package static let composerHeight: CGFloat = 64
-    /// The notice line's height while it shows.
-    package static let noticeHeight: CGFloat = 20
+    /// The height of a bar in the composer's place, before the composer's surface sizes it.
+    package static let composerHeight: CGFloat = 44
 
     /// The window's timeline controller.
     package let timeline: TimelineViewController
@@ -29,8 +27,8 @@ package final class RoomPaneController: NSViewController {
     package private(set) var content = PaneContent.status("")
     /// The banner shown above the timeline, if any.
     private var banner: NSView?
-    /// The composer's scroll view.
-    private let composerScroll = NSScrollView()
+    /// The composer's surface at the card's foot: the shown room's composer, or the bar in its place ([C55], [C60]).
+    package let composerSurface = ComposerSurfaceView()
     /// The status line shown instead of a room.
     private let status = NSTextField(wrappingLabelWithString: "")
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
@@ -68,6 +66,10 @@ package final class RoomPaneController: NSViewController {
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
     /// The Copy Link reads still running.
     private let linkReads = ModelTasks()
+    /// The re-reads of the shown timeline's echoes for the composer's upload row.
+    private let uploadReads = ModelTasks()
+    /// The timeline model whose echoes the upload row follows.
+    private weak var uploadsFollowed: TimelineModel?
     /// The call capsule over the bottom trailing corner of the card while the call window is hidden (DESIGN.md 3.25.2).
     package private(set) var callCapsule: CallCapsuleView?
     /// What the call capsule shows.
@@ -99,10 +101,22 @@ package final class RoomPaneController: NSViewController {
         timeline.table.doubleAction = #selector(openClickedRow(_:))
         addChild(timeline)
         container.addSubview(timeline.view)
-        composerScroll.hasVerticalScroller = true
-        composerScroll.autohidesScrollers = true
-        composerScroll.borderType = .noBorder
-        container.addSubview(composerScroll)
+        composerSurface.replyPreview = { [weak self] event in
+            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+        }
+        timeline.displayedChanged = { [weak self] in
+            guard let self else {
+                return
+            }
+            if self.uploadsFollowed !== self.timeline.model {
+                self.followUploads()
+            }
+            self.composerSurface.replyPreviewMayHaveChanged()
+        }
+        composerSurface.heightChanged = { [weak self] in
+            self?.viewIfLoaded?.needsLayout = true
+        }
+        container.addSubview(composerSurface)
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
@@ -112,11 +126,11 @@ package final class RoomPaneController: NSViewController {
         apply(content)
     }
 
-    /// Frames the banner, the timeline, the notice, the composer, the status line and the call capsule.
+    /// Frames the banner, the timeline, the composer's surface, the status line and the call capsule: the list ends
+    /// 10 pt above the composer's glass (DESIGN.md 3.11.1).
     package override func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        callCapsule?.frame = CallCapsuleView.frame(in: bounds, accessoryTop: accessoryTop)
         var top = bounds.height
         if let banner {
             let height = max(banner.fittingSize.height, 28)
@@ -124,25 +138,45 @@ package final class RoomPaneController: NSViewController {
             top -= height
         }
         switch content {
-        case .room(let composer):
-            if case .bar = standing, let standingBar {
-                standingBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.composerHeight)
-                composerScroll.frame = .zero
-                composer.noticeLabel.frame = .zero
-                timeline.view.frame = NSRect(x: 0, y: Self.composerHeight, width: bounds.width, height: max(top - Self.composerHeight, 0))
-                status.frame = .zero
-                return
-            }
-            let notice = composer.noticeLabel.isHidden ? 0 : Self.noticeHeight
-            composerScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.composerHeight)
-            composer.noticeLabel.frame = NSRect(x: 12, y: Self.composerHeight, width: max(bounds.width - 24, 0), height: notice)
-            timeline.view.frame = NSRect(x: 0, y: Self.composerHeight + notice, width: bounds.width, height: max(top - Self.composerHeight - notice, 0))
+        case .room:
+            composerSurface.frame.size.width = bounds.width
+            let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
+            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            let listBottom = accessory + ComposerLayout.listGap
+            timeline.view.frame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
             status.frame = .zero
         case .status:
             timeline.view.frame = .zero
-            composerScroll.frame = .zero
+            composerSurface.frame = .zero
             status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
         }
+        callCapsule?.frame = CallCapsuleView.frame(in: bounds, accessoryTop: accessoryTop)
+    }
+
+    /// Gives the composer's upload row the own uploads among all the shown timeline's echoes, and again at their next
+    /// change (DESIGN.md 3.11.8: the row stays while any upload from the card runs). It reads the echoes rather than the
+    /// rows the table shows, which leave them out while the window is away from the live end (scrolled far back, a
+    /// search result, a permalink).
+    private func followUploads() {
+        guard let model = timeline.model else {
+            uploadsFollowed = nil
+            composerSurface.uploads = nil
+            return
+        }
+        uploadsFollowed = model
+        let echoes = withObservationTracking {
+            model.echoes
+        } onChange: { [weak self, weak model] in
+            MainActor.assumeIsolated {
+                self?.uploadReads.onNextTurn { [weak self, weak model] in
+                    guard let self, let model, self.uploadsFollowed === model else {
+                        return
+                    }
+                    self.followUploads()
+                }
+            }
+        }
+        composerSurface.uploads = ComposerUploads(items: echoes)
     }
 
     /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),
@@ -155,6 +189,7 @@ package final class RoomPaneController: NSViewController {
         standingBar = bar
         standing = .composer
         bar.isHidden = true
+        composerSurface.showReplacement(nil)
         apply(.room(composer))
     }
 
@@ -170,9 +205,7 @@ package final class RoomPaneController: NSViewController {
             showsBar = true
         }
         standingBar?.isHidden = !showsBar
-        if case .room = content {
-            composerScroll.isHidden = showsBar
-        }
+        composerSurface.showReplacement(showsBar ? standingBar : nil)
         if isViewLoaded {
             view.needsLayout = true
         }
@@ -210,14 +243,12 @@ package final class RoomPaneController: NSViewController {
         view.needsLayout = true
     }
 
-    /// The top of the composer, or of the bar in its place, in the pane's coordinates; nil while the pane shows a status.
+    /// The top of the composer's surface (the composer, or the bar in its place) in the pane's coordinates, once laid
+    /// out; nil while the pane shows a status.
     private var accessoryTop: CGFloat? {
         switch content {
-        case .room(let composer):
-            if case .bar = standing {
-                return Self.composerHeight
-            }
-            return Self.composerHeight + (composer.noticeLabel.isHidden ? 0 : Self.noticeHeight)
+        case .room:
+            return composerSurface.frame.maxY
         case .status:
             return nil
         }
@@ -235,24 +266,16 @@ package final class RoomPaneController: NSViewController {
 
     /// Puts `content` on screen.
     private func apply(_ content: PaneContent) {
-        if case .room(let previous) = self.content {
-            previous.noticeLabel.removeFromSuperview()
-        }
         self.content = content
         guard isViewLoaded else {
             return
         }
         switch content {
         case .room(let composer):
-            composer.textView.isVerticallyResizable = true
-            composer.textView.autoresizingMask = [.width]
-            composerScroll.documentView = composer.textView
-            view.addSubview(composer.noticeLabel)
-            if let standingBar {
-                view.addSubview(standingBar)
-            }
+            composerSurface.bind(composer)
+            composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
             timeline.view.isHidden = false
-            composerScroll.isHidden = standingBar.map { !$0.isHidden } ?? false
+            composerSurface.isHidden = false
             status.isHidden = true
         case .status(let text):
             standingBar?.removeFromSuperview()
@@ -260,9 +283,10 @@ package final class RoomPaneController: NSViewController {
             standing = .composer
             status.stringValue = text
             status.setAccessibilityLabel(text)
-            composerScroll.documentView = nil
+            composerSurface.showReplacement(nil)
+            composerSurface.bind(nil)
             timeline.view.isHidden = true
-            composerScroll.isHidden = true
+            composerSurface.isHidden = true
             status.isHidden = false
         }
         view.needsLayout = true
@@ -435,7 +459,7 @@ extension RoomPaneController: ComposerHost {
             }, placement)
     }
 
-    /// The attachment chips changed: the composer area keeps its height.
+    /// The attachment chips changed: the composer grows or shrinks around them.
     package func composerAttachmentsChanged(_ composer: ComposerController) {
         view.needsLayout = true
     }
