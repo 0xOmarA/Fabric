@@ -51,10 +51,10 @@ package final class MainSplitViewController: NSSplitViewController {
         inspectorItem.minimumThickness = Self.inspectorWidth
         inspectorItem.maximumThickness = Self.inspectorWidth
         inspectorItem.titlebarSeparatorStyle = .none
-        inspectorItem.isCollapsed = true
         addSplitViewItem(sidebarItem)
         addSplitViewItem(contentItem)
         addSplitViewItem(inspectorItem)
+        inspectorItem.isCollapsed = true
         splitView.dividerStyle = .thin
         splitView.autosaveName = "FabricMainSplit"
     }

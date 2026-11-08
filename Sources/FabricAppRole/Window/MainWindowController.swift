@@ -134,7 +134,7 @@ package final class MainWindowController: NSWindowController {
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
         window.backgroundColor = LegacyStyle.windowBackground
-        window.minSize = NSSize(width: 760, height: 480)
+        window.contentMinSize = NSSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.setFrameAutosaveName(Self.frameAutosaveName)

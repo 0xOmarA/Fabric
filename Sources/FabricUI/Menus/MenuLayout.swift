@@ -172,7 +172,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuForward, .goForward, MenuKeyEquivalent("]", [.command]), trace: .windowAndNavigation)),
             .separator,
             .item(.fabric(.menuVerify, .verifyPerson, nil, trace: .feature("Encryption, verification, recovery, devices"))),
-            .item(.fabric(.menuLeaveConversation, .leaveConversation, nil, trace: .feature("Room creation, invites, knocks, previews, upgrades"))),
+            .item(.fabric(.menuLeaveConversation, .leaveConversation, nil, trace: .windowAndNavigation)),
             .item(.fabric(.menuForgetConversation, .forgetConversation, nil, trace: .feature("Forget a conversation the account left"))),
             .item(.fabric(.menuRemoveFromList, .removeFromList, nil, trace: .feature("Forget a conversation the account left"))),
         ])

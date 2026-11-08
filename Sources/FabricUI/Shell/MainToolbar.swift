@@ -1,4 +1,5 @@
 package import AppKit
+internal import Foundation
 internal import FabricStrings
 
 /// The main window's toolbar (DESIGN.md 3.3): Filter, the sidebar's tracking separator, Compose, the title chip in the
@@ -48,7 +49,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// A toolbar whose centred item is `chip`.
     package init(chip: TitleChipView) {
         self.chip = chip
-        toolbar = NSToolbar(identifier: "FabricMainToolbar")
+        // Each window's toolbar is its own: toolbars sharing an identifier form a family whose items AppKit keeps in step.
+        toolbar = NSToolbar(identifier: "FabricMainToolbar-\(UUID().uuidString)")
         super.init()
         toolbar.delegate = self
         toolbar.allowsUserCustomization = false
@@ -198,7 +200,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             joinItem.label = L10n.toolbarJoin()
             joinItem.isBordered = true
             joinItem.style = .prominent
-            joinItem.backgroundTintColor = .systemGreen
             joinItem.target = self
             joinItem.action = #selector(joinPressed(_:))
             joinItem.autovalidates = false

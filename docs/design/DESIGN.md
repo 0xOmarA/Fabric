@@ -326,6 +326,7 @@ menu test of W14.3 and rubric item G17 use this table.
 | Locked account's hidden interface, suspended account's card | client-server API, account locking (v1.12) and suspension (v1.13); ES 1.4.5 | [S3], [S20], [S31] |
 | Contact Server Support | `support.yaml` (v1.10), ES 3.1 | [S29], [S30] |
 | Consents and outcomes of signing out everywhere and deactivation | `logout.yaml` (`logout_all`), `account_deactivation.yaml` (`erase` v1.10), EI 1.34 | [S30] (the buttons and their gates: [S24], 3.24.1) |
+| Window and navigation (the sidebar, Details, moving between conversations, Back and Forward, the main and call windows, Settings, Help, leaving a conversation; CR-W14-33) | ES 1.8.2, 1.8.8, `leaving.yaml` | [S3], [S29] |
 | Display density | ES 1.8.4 | [C4] |
 | Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
 | Message times | ES 1.8.9 | [D19] |

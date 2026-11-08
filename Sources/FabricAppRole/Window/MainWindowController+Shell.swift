@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricAccount
 internal import FabricCore
 internal import FabricNotify
@@ -90,8 +90,8 @@ extension MainWindowController: MenuBarFacts {
         let monogram = MonogramInitials.content(of: name, subject: .room(paletteIndex: 0), locale: parts.locale)
         let subject = MonogramSubject.room(paletteIndex: MonogramInitials.paletteIndex(roomID: room.rawValue))
         chip.show(TitleChipContent(name: name, avatar: .face(.monogram(monogram, subject)), verification: .notVerified, threads: .noUnreadReplies))
-        toolbar.item(MainToolbar.titleChip)?.label = name
         toolbar.apply(.conversation(compose: lockedSlots.state == .locked ? .disabled : .enabled, call: menuRules.callItem))
+        toolbar.item(MainToolbar.titleChip)?.label = name
     }
 
     /// The name the list shows for `room`, or its ID until the list has it.
@@ -104,7 +104,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// The answers of keys whose item is hidden or disabled (3.29): ⌥⌘M for a guest with a joined conversation shown
     /// explains that guest accounts can't change alerts and sends nothing; every other such key beeps.
-    func answerHiddenKey(_ event: NSEvent) -> KeyEquivalentAnswer {
+    package func answerHiddenKey(_ event: NSEvent) -> KeyEquivalentAnswer {
         guard let action = Self.gatedAction(of: event) else {
             return .notHandled
         }
@@ -120,7 +120,8 @@ extension MainWindowController: MenuBarFacts {
         if action == .toggleAlerts, !shown, case .joined = rules.facts.conversation,
             rules.facts.capabilities.availability(of: .setRoomNotificationLevel) == .needsFullAccount
         {
-            explainNeedsFullAccount(.setRoomNotificationLevel)
+            statistics.fullAccountExplanations += 1
+            parts.prompts.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
         statistics.beeps += 1

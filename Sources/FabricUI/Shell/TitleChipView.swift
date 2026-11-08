@@ -38,6 +38,8 @@ package final class TitleChipView: NSView {
     package static let dotDiameter: CGFloat = 6
     /// The verified seal's point size.
     package static let sealSize: CGFloat = 11
+    /// The chevron's point size (C16: `chevron.right` at 10 pt semibold).
+    package static let chevronPointSize: CGFloat = 10
 
     /// The capsule's top below the window's top edge.
     package static var capsuleTop: CGFloat {
@@ -79,7 +81,7 @@ package final class TitleChipView: NSView {
         name.lineBreakMode = .byTruncatingTail
         name.maximumNumberOfLines = 1
         name.setAccessibilityElement(false)
-        chevron.image = FabricSymbol.image(.detailsChevron, pointSize: 10, weight: .semibold)
+        chevron.image = FabricSymbol.image(.detailsChevron, pointSize: Self.chevronPointSize, weight: .semibold)
         chevron.contentTintColor = FabricColor.color(.tertiaryLabel)
         chevron.setAccessibilityElement(false)
         seal.image = FabricSymbol.image(.verified, pointSize: Self.sealSize)
