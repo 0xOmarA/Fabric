@@ -274,7 +274,8 @@ struct CallShellCompositionTests {
     }
 
     /// While Fabric is active, a ring's mirror is placed over this window at the foot of the list pane: 8 pt after the
-    /// rail (x 80) and 8 pt above the list pane's bottom edge, as a panel the main window hosts.
+    /// rail (x 80) and 8 pt above the list pane's footer lines when they show (the scene's account shows its delivery
+    /// line), else above the list pane's bottom edge, as a panel the main window hosts.
     @Test func ringMirrorSitsAtTheFootOfTheListPane() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -288,13 +289,15 @@ struct CallShellCompositionTests {
         let panel = try #require(calls.coordinator.ringPanel(for: room))
         let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
         let list = open.window.shell.split.view.convert(open.window.shell.split.view.bounds, to: nil)
+        let footer = open.window.windowHealth.footer
+        let lines = footer.lines.isEmpty ? nil : footer.convert(footer.bounds, to: nil)
         await calls.registry.hangUp(in: room)
         await open.close()
 
         // Assert
         #expect(panel.host === window)
         #expect(origin.x == 80)
-        #expect(origin.y == list.minY + 8)
+        #expect(origin.y == (lines?.maxY ?? list.minY) + 8)
         #expect(panel.panel.frame.size == RingMirrorView.size)
     }
 
