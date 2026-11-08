@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "57c877f4bb04d1ce50c6d40f613f568aa67b3fff3ad7b89c4aa8baef1942fbd5"
+    package static let baseDigest = "0445e7e458e810be5ab61f57f06e04781f1370ae6d005c78080c711b36ff30c4"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -769,6 +769,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the conversation header.
     case headerLabel
+
+    /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
+    case sideCardThreads
+
+    /// Title of the right card while it shows a conversation's members.
+    case sideCardMembers
+
+    /// Title of the right card while it shows a conversation's details.
+    case sideCardDetails
+
+    /// Title of the right card while it shows the results of a search of every conversation.
+    case sideCardSearch
+
+    /// Title of the right card while it shows a person's profile.
+    case sideCardProfile
+
+    /// Tooltip and accessibility label of the right card's close button (Escape closes the card too).
+    case sideCardClose
 
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
     case headerDetailsTooltip
@@ -2406,6 +2424,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerLabel:
             L10nTemplate(segments: [
                 .literal("Conversation header"),
+            ])
+        case .sideCardThreads:
+            L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .sideCardMembers:
+            L10nTemplate(segments: [
+                .literal("Members"),
+            ])
+        case .sideCardDetails:
+            L10nTemplate(segments: [
+                .literal("Details"),
+            ])
+        case .sideCardSearch:
+            L10nTemplate(segments: [
+                .literal("Search Results"),
+            ])
+        case .sideCardProfile:
+            L10nTemplate(segments: [
+                .literal("Profile"),
+            ])
+        case .sideCardClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
             ])
         case .headerDetailsTooltip:
             L10nTemplate(segments: [
@@ -5365,6 +5407,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerLabel, arguments: [])
+    }
+
+    /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardThreads, arguments: [])
+    }
+
+    /// Title of the right card while it shows a conversation's members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardMembers, arguments: [])
+    }
+
+    /// Title of the right card while it shows a conversation's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardDetails, arguments: [])
+    }
+
+    /// Title of the right card while it shows the results of a search of every conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardSearch, arguments: [])
+    }
+
+    /// Title of the right card while it shows a person's profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardProfile, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the right card's close button (Escape closes the card too).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardClose, arguments: [])
     }
 
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
