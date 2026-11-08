@@ -20,9 +20,9 @@ struct DetailsSheetTests {
             settings: .plain, about: Array(repeating: DetailsCard(rows: rows), count: 4))
     }
 
-    /// The sheet's window is 560 pt wide and min(640 pt, the window's height minus 80 pt) tall, at least 400 pt; it has
-    /// no visible title or window buttons, since it is attached as a sheet.
-    @Test func detailsSheetIsWindowModalAndFiveHundredSixtyWide() {
+    /// The sheet's window is Slack's channel details modal's 580 pt wide and min(640 pt, the window's height minus
+    /// 80 pt) tall, at least 400 pt; it has no visible title or window buttons, since it is attached as a sheet.
+    @Test func detailsSheetIsWindowModalAndFiveHundredEightyWide() {
         // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
 
@@ -32,17 +32,17 @@ struct DetailsSheetTests {
         let short = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }.makeWindow(windowHeight: 300)
 
         // Assert
-        #expect(tall.frame.size == CGSize(width: 560, height: 640))
-        #expect(tall.contentView?.frame.size == CGSize(width: 560, height: 640))
-        #expect(middle.frame.size == CGSize(width: 560, height: 520))
-        #expect(short.frame.size == CGSize(width: 560, height: 400))
+        #expect(tall.frame.size == CGSize(width: 580, height: 640))
+        #expect(tall.contentView?.frame.size == CGSize(width: 580, height: 640))
+        #expect(middle.frame.size == CGSize(width: 580, height: 520))
+        #expect(short.frame.size == CGSize(width: 580, height: 400))
         #expect(tall.titleVisibility == .hidden)
         #expect(tall.standardWindowButton(.closeButton).map(\.isHidden) ?? true)
         #expect(tall.contentViewController === sheet)
     }
 
-    /// The header holds the 56 pt title row, the 36 pt pills row and the 34 pt tab row; the About body starts under it
-    /// and scrolls under the header, which does not move.
+    /// The header holds Slack's 61 pt title row, its 28 pt buttons and its 44 pt tab row; the About body starts under it,
+    /// its first card 16 pt down and 28 pt in, and scrolls under the header, which does not move.
     @Test func detailsHeaderStaysWhileTheBodyScrolls() {
         // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
@@ -57,18 +57,18 @@ struct DetailsSheetTests {
         sheet.view.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(before == CGRect(x: 0, y: 0, width: 560, height: 126))
+        #expect(before == CGRect(x: 0, y: 0, width: 580, height: 133))
         #expect(sheet.header.frame == before)
-        #expect(sheet.aboutScroll.frame.minY == 126)
+        #expect(sheet.aboutScroll.frame.minY == 133)
         #expect(sheet.aboutScroll.documentVisibleRect.minY == 200)
         #expect(sheet.aboutCards.first?.frame.minY == 16)
-        #expect(sheet.aboutCards.first?.frame.minX == 24)
+        #expect(sheet.aboutCards.first?.frame.minX == 28)
     }
 
-    /// Each row form takes 3.13.2's geometry: a label row with the 48 pt avatar is 72 pt and one without is at least
-    /// 56 pt, switch, disclosure, static and action rows are 44 pt, a subtitle row 58 pt; text starts 16 pt in (after the
-    /// avatar 76 pt in, after a symbol 41 pt in) and the link and the switch end 16 pt from the trailing edge, the link
-    /// on the label's line 12 pt from the row's top.
+    /// Each row form takes Slack's channel details geometry: a label row with the 48 pt avatar is 80 pt and one without
+    /// is 76 pt (its label's 22 pt line over its value's, 16 pt above and below), switch, disclosure, static and action
+    /// rows are 54 pt, a subtitle row 72 pt; text starts 20 pt in (after the avatar 80 pt in, after a symbol 45 pt in)
+    /// and the link and the switch end 20 pt from the trailing edge, the link centred on the label's line.
     @Test func detailsCardRowFormsFollowTheGeometry() throws {
         // Arrange
         let card = DetailsCard(rows: [
@@ -92,17 +92,16 @@ struct DetailsSheetTests {
         let rows = view.rowViews
 
         // Assert
-        #expect(rows.map(\.frame.height) == [72, max(56, rows[1].frame.height), 44, 44, 58, 44, 44])
-        #expect(rows[1].frame.height >= 56)
-        #expect(rows[0].title.frame.minX == 76)
-        #expect(rows[1].title.frame.minX == 16)
-        #expect(rows[3].title.frame.minX == 41)
+        #expect(rows.map(\.frame.height) == [80, 76, 54, 54, 72, 54, 54])
+        #expect(rows[0].title.frame.minX == 80)
+        #expect(rows[1].title.frame.minX == 20)
+        #expect(rows[3].title.frame.minX == 45)
         let link = try #require(rows[0].link)
-        #expect(abs(link.frame.maxX - (512 - 16)) < 0.5)
-        #expect(link.frame.minY == 12)
-        #expect(rows[0].title.frame.minY == 12)
+        #expect(abs(link.frame.maxX - (512 - 20)) < 0.5)
+        #expect(abs(link.frame.midY - rows[0].title.frame.midY) <= 1)
+        #expect(abs(rows[0].title.frame.midY - (16 + 11)) <= 1)
         let toggle = try #require(rows[2].toggle)
-        #expect(abs(toggle.frame.maxX - (512 - 16)) < 0.5)
+        #expect(abs(toggle.frame.maxX - (512 - 20)) < 0.5)
         #expect(toggle.controlSize == .small)
         #expect(view.frame.height == rows.reduce(0) { $0 + $1.frame.height })
     }
@@ -158,12 +157,14 @@ struct DetailsSheetTests {
 
         // Assert
         #expect(pills.map(\.symbol) == [.star, .bell])
-        #expect(pills.allSatisfy { $0.frame.minY == 60 && $0.frame.height == 28 })
+        #expect(pills.allSatisfy { $0.frame.minY == 61 && $0.frame.height == 28 })
+        #expect(pills.first?.frame.width == 40)
         #expect(!pills.contains { $0.symbol == .phone })
     }
 
-    /// The profile panel's header is 78 pt with the hard edge at its foot, its title row 44 pt; the photo is
-    /// min(240 pt, the width less 40 pt) square 16 pt under the header, the name 16 pt under the photo.
+    /// The profile panel follows Slack's profile pane: its header is the 44 pt title row with no edge; the photo is
+    /// min(256 pt, the width less 86 pt) square, centred, 10 pt under the header, the name 16 pt under the photo at the
+    /// pane's 14 pt inset.
     @Test func detailsGeometryMatchesSpec() {
         // Arrange
         let content = ProfileContent(
@@ -178,17 +179,18 @@ struct DetailsSheetTests {
         wide.body.layoutSubtreeIfNeeded()
         narrow.frame = CGRect(x: 0, y: 0, width: 260, height: 800)
         narrow.layoutSubtreeIfNeeded()
-        let photo = wide.body.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 200 }
-        let narrowPhoto = narrow.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 200 }
+        let photo = wide.body.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 150 }
+        let narrowPhoto = narrow.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 150 }
 
         // Assert
-        #expect(wide.scrollView.frame.minY == 78)
+        #expect(wide.scrollView.frame.minY == 44)
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
-        #expect(photo?.frame.size == CGSize(width: 240, height: 240))
-        #expect(photo?.frame.minY == 16)
-        #expect(abs(wide.body.name.frame.minY - (16 + 240 + 16)) < 0.5)
-        #expect(wide.body.name.frame.minX == 20)
-        #expect(narrowPhoto?.frame.width == 220)
+        #expect(photo?.frame.size == CGSize(width: 256, height: 256))
+        #expect(photo?.frame.minY == 10)
+        #expect(photo?.frame.midX == 200)
+        #expect(abs(wide.body.name.frame.minY - (10 + 256 + 16)) < 0.5)
+        #expect(wide.body.name.frame.minX == 14)
+        #expect(narrowPhoto?.frame.width == 174)
     }
 
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the

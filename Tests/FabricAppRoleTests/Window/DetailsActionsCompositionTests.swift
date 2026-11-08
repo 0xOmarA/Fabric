@@ -343,8 +343,8 @@ struct DetailsActionsCompositionTests {
 
     /// A conversation the user was removed from offers Forget Conversation… in its sheet; choosing it asks once, naming
     /// the conversation by its own name though the list, scoped to a space, does not show it, and sends
-    /// `POST /rooms/{roomId}/forget`, closing the sheet; once forgotten, its switches leave this Mac while another
-    /// conversation's stay.
+    /// `POST /rooms/{roomId}/forget`, closing the sheet; once the user confirmed, its switches leave this Mac while
+    /// another conversation's stay.
     @Test func forgetConversationForgetsAHeldConversation() async throws {
         // Arrange
         let forget = "/_matrix/client/v3/rooms/!room0:fabric.test/forget"
@@ -370,7 +370,6 @@ struct DetailsActionsCompositionTests {
         // Act
         sheet.handle(.forget)
         await open.scene.settle { open.scene.transport.count(.post, forget) == 1 }
-        await open.commandsSettled()
         let asked = open.scene.prompts.confirmations.map(\.message)
         let sent = open.scene.transport.count(.post, forget)
         let form = window.details.form

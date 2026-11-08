@@ -424,7 +424,6 @@ struct SearchNavigationTests {
         let first = try #require(field.suggestions.photosRow?.photos.first)
         let third = try #require(field.suggestions.photosRow?.photos.dropFirst(2).first)
         field.suggestions.photosRow?.press(third)
-        await open.scene.settle { open.window.statistics.mediaFilesOpened == 1 }
         let series = open.window.statistics.quickLookSeries
         await open.close()
 

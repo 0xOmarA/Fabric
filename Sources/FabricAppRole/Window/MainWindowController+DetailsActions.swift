@@ -196,13 +196,17 @@ extension MainWindowController {
 
     /// Forget Conversation… on a conversation the account is no longer in (3.13.17): asks once about `name`, the name the
     /// details showed it by (named before they close, whose facts go with them), then forgets it through
-    /// `RoomActions.forget`; once the server agreed the conversation leaves the window and its switches leave this Mac.
+    /// `RoomActions.forget`, its switches leaving this Mac once the user confirmed; once the server agreed the
+    /// conversation leaves the window.
     private func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
         let question = Confirmation(message: L10n.detailsForgetQuestion(name: name), detail: L10n.detailsForgetDetail(), confirmTitle: L10n.detailsForgetConfirm())
         parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
                 return
             }
+            // The user forgot the conversation: its switches leave this Mac now. A forget the server refuses leaves the
+            // conversation held with the account's settings, which is said with the refusal.
+            self?.parts.conversations.forget(room, account: session.surface.key)
             let actions = session.actions
             self?.tasks.spawn { [weak self, weak session] in
                 let end: CommandEnd
@@ -215,9 +219,6 @@ extension MainWindowController {
                 }
                 switch end {
                 case .accepted:
-                    if let session {
-                        self?.parts.conversations.forget(room, account: session.surface.key)
-                    }
                     if let session, session.shownRoom == room {
                         session.showNoRoom()
                     }

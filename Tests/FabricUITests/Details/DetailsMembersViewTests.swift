@@ -9,12 +9,36 @@ import Testing
 @Suite(.serialized)
 struct DetailsMembersViewTests {
     /// Members named "Member n", joined.
-    static func content(members count: Int, more: Bool = false) throws -> DetailsMembersContent {
+    static func content(members count: Int, invited: Int = 0, more: Bool = false) throws -> DetailsMembersContent {
         let members = try (0..<count).map { index in
             DetailsMember(
                 id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .defaultAvatar(userID: "@m\(index):example.org"))
         }
-        return DetailsMembersContent(addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: members)], more: more)
+        let invitedMembers = try (0..<invited).map { index in
+            DetailsMember(id: try UserId("@i\(index):example.org"), name: "Invitee \(index)", avatar: .defaultAvatar(userID: "@i\(index):example.org"))
+        }
+        return DetailsMembersContent(
+            addPeople: true, partial: false,
+            groups: [DetailsMemberGroup(kind: .joined, members: members), DetailsMemberGroup(kind: .invited, members: invitedMembers)], more: more)
+    }
+
+    /// Joined members alone are listed under no header, as Slack lists a channel's members; once invited people are
+    /// listed too, each group takes its header with its count.
+    @Test func joinedMembersAloneTakeNoHeader() throws {
+        // Arrange
+        let alone = try Self.content(members: 3)
+        let mixed = try Self.content(members: 3, invited: 1)
+
+        // Act
+        let aloneRows = alone.rows
+        let mixedRows = mixed.rows
+
+        // Assert
+        #expect(aloneRows.first == .addPeople)
+        #expect(!aloneRows.contains { if case .header = $0 { true } else { false } })
+        #expect(aloneRows.count == 4)
+        #expect(mixedRows[1] == .header(.joined, count: 3))
+        #expect(mixedRows[5] == .header(.invited, count: 1))
     }
 
     /// The tab in a window `height` tall, laid out.
@@ -43,7 +67,7 @@ struct DetailsMembersViewTests {
     @Test func memberRowHoverFollowsThePointer() throws {
         // Arrange
         let view = DetailsMembersView { _ in }
-        view.show(try Self.content(members: 5))
+        view.show(try Self.content(members: 5, invited: 1))
         let window = Self.shown(view, height: 500)
 
         // Act

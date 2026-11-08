@@ -1,0 +1,332 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricSync
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+
+/// The people screens (DESIGN.md 3.13, 3.6) replaying Slack captures with their own rooms, people and words, each written
+/// with a side-by-side PNG beside it, the capture (or its modal, cropped) on the left and Fabric on the right at the same
+/// height (the owner's bar: "identical with the exception of the liquid glass and the modern look").
+///
+/// 1. `channel-header/039`: a channel's details on their About tab (2x), against the details sheet of a room of the same
+///    name and topic, at the capture's 578 by 581.5 pt.
+/// 2. `channel-header/041`: a channel's details on their Members tab, against the details sheet's Members tab of a room
+///    of the same name and people.
+/// 3. The 2026 gallery's profile pane: the profile pane beside a conversation, against the profile panel of a one-to-one
+///    conversation with a person of the same name, in a window scaled as the replica scenes scale theirs.
+/// 4. The 2026 gallery's search: a query with nothing found, against Fabric's results for the same query.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct PeopleReplicaRenders {
+    /// The details sheet's About tab against `channel-header/039`.
+    @Test func detailsAboutAgainstSlacksChannelDetails() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "people-replica")
+        let capture = PeopleCapture.aboutTab
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let world = ReplicaWorld(scene: scene, ownName: "sieun")
+            try await world.signIn()
+            try await world.at(CorpusTime.monday(hour: 9, minute: 0))
+            let room = try await world.ownRoom("sglab-launch-1007")
+            try await PeopleReplica.topic("Launch Oct 14 \u{1F680} on track runbook https://example.com/runbook", of: room, in: scene)
+            try await world.at(CorpusTime.monday(hour: 9, minute: 5))
+            try await world.settle()
+            return try await PeopleReplica.renderSheet(capture, of: room, tab: .about, in: scene, into: folder)
+        }
+
+        // Assert
+        let tabs = run.value.tabs
+        #expect(tabs.first == .about)
+        #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+    }
+
+    /// The details sheet's Members tab against `channel-header/041`.
+    @Test func detailsMembersAgainstSlacksChannelMembers() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "people-replica")
+        let capture = PeopleCapture.membersTab
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let world = ReplicaWorld(scene: scene, ownName: "noah.tremblay11")
+            try await world.signIn()
+            try await world.at(CorpusTime.monday(hour: 9, minute: 0))
+            let info = try await world.person("infosolutions", "InfoSolutions")
+            let room = try await world.ownRoom("proj-01")
+            try await PeopleReplica.join(info, room, in: scene)
+            try await world.at(CorpusTime.monday(hour: 9, minute: 5))
+            try await world.settle()
+            return try await PeopleReplica.renderSheet(capture, of: room, tab: .members, members: 2, in: scene, into: folder)
+        }
+
+        // Assert
+        #expect(run.value.tabs.contains(.members))
+        #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+    }
+
+    /// The profile panel against the gallery's profile pane.
+    @Test func profilePanelAgainstSlacksProfilePane() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "people-replica")
+        let capture = PeopleCapture.profilePane
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let world = ReplicaWorld(scene: scene, ownName: "Research")
+            try await world.signIn()
+            try await world.at(CorpusTime.monday(hour: 20, minute: 29))
+            let person = try await world.person("research", "Research account")
+            let direct = try await world.directRoom(with: person)
+            try await world.at(CorpusTime.monday(hour: 20, minute: 38))
+            _ = try await world.says(person, "A quick social thread for the ScreenRove sample workspace.", in: direct)
+            try await world.at(CorpusTime.monday(hour: 20, minute: 59))
+            try await world.settle()
+            return try await PeopleReplica.renderPanel(capture, showing: direct, in: scene, into: folder)
+        }
+
+        // Assert
+        #expect(run.value.panelOpen)
+        #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+    }
+
+    /// The results of a query with nothing found against the gallery's search.
+    @Test func searchResultsAgainstSlacksSearch() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "people-replica")
+        let capture = PeopleCapture.search
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let world = ReplicaWorld(scene: scene, ownName: "Research")
+            try await world.signIn()
+            try await world.at(CorpusTime.monday(hour: 20, minute: 29))
+            let social = try await world.ownRoom("social")
+            try await world.at(CorpusTime.monday(hour: 20, minute: 38))
+            _ = try await world.ownSays("A quick social thread for the ScreenRove sample workspace.", in: social)
+            try await world.settle()
+            return try await PeopleReplica.renderSearch(capture, query: "field notes", showing: social, in: scene, into: folder)
+        }
+
+        // Assert
+        #expect(run.value.resultsOpen)
+        #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+    }
+}
+
+/// A Slack capture of the people screens: where it is, the part of it the comparison takes (the modal, cropped out of
+/// a window), and the size Fabric renders at to match.
+struct PeopleCapture {
+    /// The render's state name.
+    let state: String
+    /// The capture's path under `.build/design-refs/slack/` of the main checkout.
+    let reference: String
+    /// The part of the capture compared, in its pixels; nil for the whole capture.
+    let crop: CGRect?
+    /// The size Fabric renders at, in points.
+    let size: DesignSize
+
+    /// `channel-header/039`, a 2x crop of the modal's top 581.5 pt.
+    static let aboutTab = PeopleCapture(
+        state: "slack-039-about", reference: "channel-header/039-channel-details-about-tab-filled-light.png", crop: nil,
+        size: DesignSize(width: 580, height: 582))
+    /// `channel-header/041`, the modal at about 1.17x inside a window.
+    static let membersTab = PeopleCapture(
+        state: "slack-041-members", reference: "channel-header/041-channel-details-members-tab-light.png",
+        crop: CGRect(x: 84, y: 29, width: 696, height: 734), size: DesignSize(width: 580, height: 612))
+    /// The gallery's profile pane (1024 by 640 at 1x; sidebar edge at 287 pixels, scaled as the replica scenes are).
+    static let profilePane = PeopleCapture(
+        state: "gallery-profile", reference: "gallery-2026-11/01-desktop-app/slack-product-social-profile.jpg", crop: nil,
+        size: DesignSize(width: 1185, height: 740))
+    /// The gallery's search with nothing found.
+    static let search = PeopleCapture(
+        state: "gallery-search", reference: "gallery-2026-11/01-desktop-app/slack-product-search.jpg", crop: nil,
+        size: DesignSize(width: 1185, height: 740))
+
+    /// The capture's file in the main checkout.
+    var referenceURL: URL {
+        DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(reference)")
+    }
+}
+
+/// What a people replica rendered.
+struct PeopleReplicaRun {
+    /// The renders, light then dark.
+    let outputs: [RenderOutput]
+    /// The sheet's tabs, for a sheet.
+    var tabs: [DetailsTab] = []
+    /// Whether the profile panel was open.
+    var panelOpen = false
+    /// Whether the results card was open.
+    var resultsOpen = false
+}
+
+/// The people replicas' steps: the room state a capture needs, opening the surface, rendering light and dark and
+/// writing the side-by-side beside the light render.
+@MainActor
+enum PeopleReplica {
+    /// Sets `room`'s topic as Fabric's account.
+    static func topic(_ text: String, of room: RoomId, in scene: DesignScene) async throws {
+        let corpus = try corpus(of: scene)
+        _ = try await corpus.request(
+            scene.noorAccount, on: scene.worlds.org, .put, "rooms/\(DesignCorpus.segment(room.rawValue))/state/m.room.topic/", body: ["topic": .string(text)])
+    }
+
+    /// `person` joins `room`, which Fabric's account made public, under their name.
+    static func join(_ person: ReplicaPerson, _ room: RoomId, in scene: DesignScene) async throws {
+        _ = try await person.peer.sync()
+        try await person.peer.join(room)
+        let corpus = try corpus(of: scene)
+        _ = try await corpus.request(
+            person.account, on: scene.worlds.org, .put,
+            "rooms/\(DesignCorpus.segment(room.rawValue))/state/m.room.member/\(DesignCorpus.segment(person.account.userId.rawValue))",
+            body: ["membership": "join", "displayname": .string(person.name)])
+    }
+
+    /// The corpus of the scene's signed-in session, for its requests.
+    private static func corpus(of scene: DesignScene) throws -> DesignCorpus {
+        guard let session = scene.composition.window?.session else {
+            throw CorpusFailure.world("the people replica has not signed in")
+        }
+        return DesignCorpus(scene: scene, session: session)
+    }
+
+    /// The scene's main window.
+    private static func window(of scene: DesignScene) throws -> MainWindowController {
+        guard let window = scene.composition.window else {
+            throw DesignSceneFailure.noWindow
+        }
+        return window
+    }
+
+    /// Opens `room`'s details sheet on `tab` once it lists `members` members, in a window as tall as the capture's sheet
+    /// needs, renders it light and dark at the capture's size, and writes the side-by-side.
+    static func renderSheet(
+        _ capture: PeopleCapture, of room: RoomId, tab: DetailsTab, members: Int = 1, in scene: DesignScene, into folder: RenderRunFolder
+    ) async throws -> PeopleReplicaRun {
+        let window = try window(of: scene)
+        guard let session = window.session else {
+            throw CorpusFailure.world("no session")
+        }
+        let height = CGFloat(capture.size.height) + DetailsMetrics.sheetWindowMargin
+        await scene.operate("people.windowSize") {
+            window.window?.setFrame(NSRect(x: 0, y: 0, width: 1100, height: height), display: false)
+        }
+        await scene.show(room, in: session)
+        try await scene.settle("the room's facts") { window.headerFacts != nil && window.conversation != .none }
+        await scene.operate("people.openDetails") { window.perform(.toggleInspector) }
+        try await scene.settle("the room's sheet with its members") { window.details.sheet != nil && (window.details.feed?.shown?.count ?? 0) >= members }
+        let sheet = try #require(window.details.sheet)
+        let sheetWindow = try #require(window.details.sheetWindow)
+        if tab != .about {
+            await scene.operate("people.tab") { sheet.select(tab) }
+        }
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            let key = try RenderKey(surface: "people-replica", state: capture.state, appearance: appearance, size: capture.size)
+            outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+        }
+        try PeopleReplica.sideBySide(capture, render: outputs[0])
+        let tabs = sheet.content.tabs
+        await scene.operate("people.closeDetails") { window.perform(.toggleInspector) }
+        return PeopleReplicaRun(outputs: outputs, tabs: tabs)
+    }
+
+    /// Shows the one-to-one conversation `room` in a window of the capture's size with its profile panel open, renders it
+    /// light and dark, and writes the side-by-side.
+    static func renderPanel(_ capture: PeopleCapture, showing room: RoomId, in scene: DesignScene, into folder: RenderRunFolder) async throws
+        -> PeopleReplicaRun
+    {
+        let window = try window(of: scene)
+        guard let session = window.session else {
+            throw CorpusFailure.world("no session")
+        }
+        try await size(window, to: capture.size, in: scene)
+        await scene.show(room, in: session)
+        try await scene.settle("the conversation's facts") { window.headerFacts != nil && window.conversation != .none }
+        await scene.operate("people.openProfile") { window.perform(.toggleInspector) }
+        try await scene.settle("the profile panel") { window.details.panel != nil }
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            try await ShellRenders.appear(appearance, in: scene)
+            let key = try RenderKey(surface: "people-replica", state: capture.state, appearance: appearance, size: capture.size)
+            outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+        }
+        try PeopleReplica.sideBySide(capture, render: outputs[0])
+        return PeopleReplicaRun(outputs: outputs, panelOpen: window.details.panel != nil)
+    }
+
+    /// Searches `query` beside `room` in a window of the capture's size, renders the results light and dark, and writes
+    /// the side-by-side.
+    static func renderSearch(_ capture: PeopleCapture, query: String, showing room: RoomId, in scene: DesignScene, into folder: RenderRunFolder)
+        async throws -> PeopleReplicaRun
+    {
+        let window = try window(of: scene)
+        guard let session = window.session else {
+            throw CorpusFailure.world("no session")
+        }
+        try await size(window, to: capture.size, in: scene)
+        await scene.show(room, in: session)
+        let search = try #require(window.search)
+        await scene.operate("people.search") { search.search(for: query) }
+        try await scene.settle("the results' answer") { search.results.statusText != nil || search.results.content != nil }
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            try await ShellRenders.appear(appearance, in: scene)
+            let key = try RenderKey(surface: "people-replica", state: capture.state, appearance: appearance, size: capture.size)
+            outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+        }
+        try PeopleReplica.sideBySide(capture, render: outputs[0])
+        return PeopleReplicaRun(outputs: outputs, resultsOpen: search.isOpen)
+    }
+
+    /// Sizes the main window to `size`.
+    private static func size(_ window: MainWindowController, to size: DesignSize, in scene: DesignScene) async throws {
+        await scene.operate("people.windowSize") {
+            guard let shown = window.window else {
+                return
+            }
+            shown.setFrame(NSRect(origin: shown.frame.origin, size: NSSize(width: size.width, height: size.height)), display: false)
+            shown.layoutIfNeeded()
+        }
+        try await scene.waitForRenderable()
+    }
+
+    /// Writes the side-by-side of `capture` (cropped where it says) and `render` beside the render, when the capture is
+    /// on this Mac.
+    static func sideBySide(_ capture: PeopleCapture, render: RenderOutput) throws {
+        let reference = capture.referenceURL
+        guard FileManager.default.fileExists(atPath: reference.path(percentEncoded: false)) else {
+            return
+        }
+        let output = render.png.deletingLastPathComponent().appending(path: "\(capture.state).side-by-side.png")
+        guard let crop = capture.crop else {
+            try SideBySide.write(reference: reference, render: render.png, to: output)
+            return
+        }
+        guard let source = CGImageSourceCreateWithURL(reference as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+            let cropped = image.cropping(to: crop)
+        else {
+            throw RenderFailure.unreadable(reference.path(percentEncoded: false))
+        }
+        let croppedURL = render.png.deletingLastPathComponent().appending(path: "\(capture.state).reference.png")
+        guard let destination = CGImageDestinationCreateWithURL(croppedURL as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw RenderFailure.encoding
+        }
+        CGImageDestinationAddImage(destination, cropped, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw RenderFailure.write(croppedURL.path(percentEncoded: false), "the cropped capture")
+        }
+        try SideBySide.write(reference: croppedURL, render: render.png, to: output)
+    }
+}

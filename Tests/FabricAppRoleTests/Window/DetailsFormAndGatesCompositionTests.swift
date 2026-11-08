@@ -247,7 +247,7 @@ struct DetailsFormAndGatesCompositionTests {
 
         // Act
         try await WindowAccountSwitchTests.choose(second, in: open)
-        await open.scene.settle { window.header.content?.conversation == shared.rawValue }
+        await open.scene.settle { open.session.shownRoom == shared && window.headerFacts != nil && window.conversation != .none }
         let afterSwitch = (form: window.details.form, slot: window.sideCard.slots.controller(in: .header) == nil, inspector: window.inspector.content)
         window.header.onDetails()
         await open.commandsSettled()
