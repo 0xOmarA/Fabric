@@ -104,6 +104,7 @@ struct SettingsWindowCompositionTests {
         let controller = try #require(open.window.settings)
         _ = controller.panes.view(for: .privacyAndSecurity)
         let models = try #require(controller.panes.accountModels(key))
+        _ = await open.scene.rest()
         let guestBefore = models.privacy.facts.account.isGuest
         let rowBefore = controller.model.accounts.first?.isGuest
         let contactsBefore = models.form.facts.contacts
