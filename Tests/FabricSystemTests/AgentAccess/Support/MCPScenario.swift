@@ -103,9 +103,14 @@ final class MCPScenario: Sendable {
 
     /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
     /// call records its request and is refused, the rig settles so the request row is written, the app host's `approveAgentClient` line approves it as the approval
-    /// sheet does, with "Include encrypted conversations" as `encrypted` says (on by default, 4.2), the agent reads the
-    /// new grant on the change of access the app posts, and the client connects again. Each client gets its own identity.
-    func client(_ scope: GrantScope, era: MCPClientEra = .modern, encrypted: EncryptedConversations = .included) async throws -> MCPClientPeer {
+    /// sheet does, with "Include encrypted conversations" as `encrypted` says (on by default, 4.2) and "Ask before
+    /// messaging someone new" and "Ask before joining conversations" as `newPeople` and `joining` say (off by default),
+    /// the agent reads the new grant on the change of access the app posts, and the client connects again. Each client
+    /// gets its own identity.
+    func client(
+        _ scope: GrantScope, era: MCPClientEra = .modern, encrypted: EncryptedConversations = .included, newPeople: AskFirst = .dontAsk,
+        joining: AskFirst = .dontAsk
+    ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
             return Self.identity(number: count)
@@ -119,8 +124,10 @@ final class MCPScenario: Sendable {
         }
         try await rig.settle()
         try await withApp { app in
-            _ = try await app.command(
-                "approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue), "options": ["encrypted": .string(encrypted.rawValue)]])
+            let options: JSONObject = [
+                "encrypted": .string(encrypted.rawValue), "newPeople": .string(newPeople.rawValue), "joining": .string(joining.rawValue),
+            ]
+            _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)])
         }
         try await rig.settle()
         return try await connect(as: identity, era: era)

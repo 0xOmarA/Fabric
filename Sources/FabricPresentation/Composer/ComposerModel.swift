@@ -2,8 +2,6 @@ package import FabricCore
 package import FabricRichText
 package import FabricSync
 package import FabricWork
-internal import FabricJSON
-internal import FabricProtocol
 internal import FabricStore
 internal import Observation
 
@@ -301,78 +299,22 @@ extension SendSubmitter: MessageSending {
     }
 }
 
-/// Builds the event content of a composer send (ES 1.8.6, 1.7.6): FabricRichText's outgoing text without the sender in
-/// `m.mentions`, then the relation of the composer's mode from `MessageRelation`, the one builder text, media and
-/// stickers share.
+/// The composer's entry point to the send builder (ES 1.8.6, 1.7.6), which lives in FabricSync's `ComposerContent` so
+/// agent access builds its sends with the same code (agent access 6.5); this forwarder only maps the composer's mode.
 nonisolated package enum ComposerContent {
-    /// The send command of `document` as `msgtype` in `mode`, sent by `own`: no `m.mentions.user_ids` (the message's,
-    /// an edit's `m.new_content`'s or an edit's outer one) names `own`, since outgoing messages cannot self-notify
-    /// (`mentions.md` 34 to 36). A thread message falls back to `fallback`, the latest event of its thread.
+    /// The send command of `document` as `msgtype` in `mode`, sent by `own`, as FabricSync's `ComposerContent` builds it.
     package static func command(
         room: RoomId, own: UserId, document: RichDocument, msgtype: TextMsgtype, mode: ComposerMode, fallback: ThreadFallbackTarget,
         names: some MentionNameLookup
     ) throws(CommandSubmitFailure) -> SendRoomEventCommand {
-        let text = OutgoingText(draft: document, names: names).sent(by: own)
-        let message = text.messageContent(msgtype).jsonValue()
-        let transaction = TransactionId.generate()
-        let eventType: EventType
-        do throws(IdentifierError) {
-            eventType = try EventType("m.room.message")
-        } catch {
-            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.message is not a valid event type")))
-        }
-        let placement: MessagePlacement
-        switch mode {
-        case .edit(let target, let previous):
-            let outer = revisionMentions(text.mentions, beyond: previous)
-            return SendRoomEventCommand(
-                room: room, transaction: transaction, eventType: eventType, content: edit(of: target, replacing: message, mentioning: outer),
-                kind: .edit, target: .event(target))
-        case .new: placement = .main
-        case .thread(let root): placement = .thread(root: root)
-        case .reply(let target, let thread): placement = .reply(to: target, thread)
-        }
-        let relation = placement.relation(fallback: fallback)
-        return SendRoomEventCommand(
-            room: room, transaction: transaction, eventType: eventType, content: relation.applied(to: object(message)), target: relation.target,
-            thread: relation.sendThread)
-    }
-
-    /// The members of a JSON object value (an empty object for any other value, which `jsonValue()` never returns).
-    private static func object(_ value: JSONValue) -> JSONObject {
-        if case .object(let object) = value { object } else { JSONObject(members: []) }
-    }
-
-    /// The edit content of `target`: the fallback body with `* `, `m.new_content` the new message with the full
-    /// mentions of the new version, and the outer `m.mentions` set to `outer`, the mentions due to this revision
-    /// (DC 12.7, spec "Event replacements", "Edits of events with mentions"). The outer object is always present, so
-    /// receivers never fall back to matching the fallback body.
-    private static func edit(of target: EventId, replacing message: JSONValue, mentioning outer: MentionsContent) -> JSONObject {
-        let new = object(message)
-        var fallback = JSONObject(
-            members: new.members.map { member -> JSONObject.Member in
-                switch (member.key, member.value) {
-                case ("body", .string(let body)): JSONObject.Member(key: "body", value: .string("* " + body))
-                case ("formatted_body", .string(let body)): JSONObject.Member(key: "formatted_body", value: .string("* " + body))
-                default: member
-                }
-            })
-        fallback["m.mentions"] = outer.jsonValue()
-        fallback["m.new_content"] = .object(new)
-        fallback["m.relates_to"] = ["rel_type": "m.replace", "event_id": .string(target.rawValue)]
-        return fallback
-    }
-
-    /// The mentions due to an edit revision: the users `new` mentions that `previous` (the edited revision's
-    /// mentions) does not, in `new`'s order, and `room: true` only when `@room` is newly added; an unchanged set gives
-    /// an empty object, so the edit pings no one again.
-    private static func revisionMentions(_ new: MentionsContent, beyond previous: DocumentMentions) -> MentionsContent {
-        let added = (new.userIds ?? []).filter { !previous.users.contains($0) }
-        let room: Bool? =
-            switch (new.room, previous.room) {
-            case (true?, .absent): true
-            case (true?, .present), (false?, _), (nil, _): nil
+        let moved: FabricSync.ComposerContent.Mode =
+            switch mode {
+            case .new: .placed(.main)
+            case .thread(let root): .placed(.thread(root: root))
+            case .reply(let target, let thread): .placed(.reply(to: target, thread))
+            case .edit(let target, let mentions): .edit(target, mentions: mentions)
             }
-        return MentionsContent(userIds: added.isEmpty ? nil : added, room: room)
+        return try FabricSync.ComposerContent.command(
+            room: room, own: own, document: document, msgtype: msgtype, mode: moved, fallback: fallback, names: names)
     }
 }
