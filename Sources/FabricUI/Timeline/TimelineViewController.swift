@@ -129,7 +129,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
-        container.addSubview(newMessagesPill)
         view = container
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
@@ -352,11 +351,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         newMessagesPill.frame = NSRect(x: ((view.bounds.width - size.width) / 2).rounded(), y: top, width: size.width, height: size.height)
     }
 
-    /// Shows the jump pill with `count` more messages below.
+    /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
+    /// that walks the view tree finds a hidden glass view.
     func showJumpPill(adding count: Int) {
         unseenBelow += count
         newMessagesPill.update(count: unseenBelow)
         newMessagesPill.isHidden = false
+        if newMessagesPill.superview == nil {
+            view.addSubview(newMessagesPill)
+        }
         layoutJumpPill()
     }
 
@@ -364,6 +367,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     func hideJumpPill() {
         unseenBelow = 0
         newMessagesPill.isHidden = true
+        newMessagesPill.removeFromSuperview()
     }
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.
