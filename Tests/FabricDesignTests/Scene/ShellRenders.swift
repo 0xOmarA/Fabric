@@ -51,9 +51,10 @@ struct ShellRenders {
         }
     }
 
-    /// design-review shown at every set B window size, light and dark, then with the right card open at 1440 x 900 and
-    /// 1099 x 800, with the list pane collapsed, and in Increase Contrast; every render draws the shell's regions and
-    /// the conversation header, and the critic packet lists them.
+    /// design-review shown at every set B window size, light and dark, then with the right card opened on the room's
+    /// threads at 1440 x 900 and at 1099 x 800 (opened at that size, so it collapses the list pane), with the list pane
+    /// collapsed, and in Increase Contrast; every render draws the shell's regions and the conversation header, and the
+    /// critic packet lists them.
     @Test func shellRendersTheConversationAcrossTheMatrix() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "shell")
@@ -79,7 +80,6 @@ struct ShellRenders {
             }
             let window = try #require(scene.composition.window)
             for size in [DesignSize.standard, DesignSize(width: 1099, height: 800)] {
-                // The card opens at the size it is rendered at, so below 1100 pt its opening collapses the list pane.
                 await scene.operate("scene.openRightCard") {
                     window.split.showRightCard(false)
                     if let frame = window.window?.frame {

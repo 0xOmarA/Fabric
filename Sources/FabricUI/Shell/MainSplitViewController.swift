@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 
 /// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
 /// 8 pt gutter, so the field shows between the list pane and the cards and nothing of the divider is drawn.
@@ -10,6 +11,7 @@ package final class ShellSplitView: NSSplitView {
 
     /// Nothing is drawn for a divider.
     override package func drawDivider(in rect: NSRect) {}
+
 }
 
 /// Who collapsed the list pane, which decides whether closing the right card brings it back (3.3.3).
@@ -54,6 +56,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package var layoutChanged: () -> Void = {}
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
     package var windowWidth: CGFloat = 0
+    /// The observation of the split view's item resizes.
+    private var resizes: NotificationObservation?
 
     /// The list pane's default width.
     package static let listWidth = MetricToken.listWidth.numbers[0]
@@ -113,17 +117,32 @@ package final class MainSplitViewController: NSSplitViewController {
     /// controller's view out again.
     override package func viewDidLoad() {
         super.viewDidLoad()
-        NotificationCenter.default.addObserver(self, selector: #selector(itemsResized(_:)), name: NSSplitView.didResizeSubviewsNotification, object: splitView)
+        resizes = NotificationObservation(center: .default, names: [NSSplitView.didResizeSubviewsNotification], object: splitView, delivery: .duringPost) {
+            [weak self] in
+            self?.itemsResized()
+        }
     }
 
-    /// The cards follow every layout pass.
+    /// The cards follow every layout pass; the list pane's item clips to its bounds.
     override package func viewDidLayout() {
         super.viewDidLayout()
+        clipListPane()
         layoutChanged()
     }
 
+    /// The system wraps the sidebar item in its glass, which draws a 1 pt edge just outside the item: a seam between
+    /// the list pane and the gutter. The list pane's wash covers the glass whole (2.9.5), so the item's view clips to
+    /// its bounds and nothing of the glass shows.
+    private func clipListPane() {
+        guard let index = splitViewItems.firstIndex(where: { $0 === listItem }), splitView.arrangedSubviews.indices.contains(index) else {
+            return
+        }
+        splitView.arrangedSubviews[index].clipsToBounds = true
+    }
+
     /// The split view resized its items.
-    @objc private func itemsResized(_ notification: Notification) {
+    private func itemsResized() {
+        clipListPane()
         layoutChanged()
     }
 
