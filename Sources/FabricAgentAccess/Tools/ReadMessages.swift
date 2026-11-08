@@ -11,8 +11,9 @@ internal import os
 /// another conversation is `cursor_invalid`. Undecryptable messages, and messages from a device its owner has not
 /// cross-signed, never carry text, ciphertext or a placeholder sentence; text is Markdown cut at 8,000 characters; a
 /// page shrinks to the result budget from the end away from its anchor. A page that stops at a gap Fabric can fill
-/// asks for it to be filled (`sync.fillHistory` through `context.local`, 6.4) and answers what is stored at once, so the
-/// same call made again reads the history the fill placed.
+/// asks for it to be filled once (`sync.fillHistory` through `context.local`, 6.4), waits up to 4 seconds for the fill
+/// and reads the page again when it ended, else answers what is stored with `loading`, so the same call made again
+/// reads the history the fill placed.
 enum ReadMessages: QueryTool {
     /// The window.
     struct Input: ToolInput {
@@ -69,7 +70,7 @@ enum ReadMessages: QueryTool {
                 doc: "more, loading (Fabric has started fetching older history from the server; call again with the same cursor) or start_of_conversation."),
             Field(
                 "newer", \.newer,
-                doc: "more (when no message came back, Fabric has started fetching them; call again with the same cursor), or latest when the last message is the newest."))
+                doc: "more (when no message came back, Fabric has started fetching them; call again with the newer_cursor this result gives), or latest when the last message is the newest."))
     }
 
     /// The wire name.
@@ -116,16 +117,23 @@ enum ReadMessages: QueryTool {
         let summaries = try await account.room(RoomSummaryRepository.self, in: room)
         let read: ConversationMessageWindow?
         let summary: RoomSummaryLookup
+        let events = input.include == .messagesAndEvents
         do throws(StoreFailure) {
-            read = try await messages.window(anchor, limit: Int(input.limit), events: input.include == .messagesAndEvents)
+            read = try await messages.window(anchor, limit: Int(input.limit), events: events)
             summary = try await summaries.summary()
         } catch {
             throw ToolError(store: error)
         }
-        guard let window = read else {
+        guard var window = read else {
             throw .eventNotFound
         }
-        await fill(window.fillable, of: room, limit: Int(input.limit), context)
+        if await fill(window.fillable, of: room, limit: Int(input.limit), context) {
+            do throws(StoreFailure) {
+                window = try await messages.window(anchor, limit: Int(input.limit), events: events) ?? window
+            } catch {
+                throw ToolError(store: error)
+            }
+        }
         let name: UntrustedText =
             if case .summarised(let record) = summary { UntrustedText(roomName: record.displayName) } else { UntrustedText(UserText(room.id.rawValue)) }
         let label = ConversationLabel(id: room.id, name: name)
@@ -142,32 +150,42 @@ enum ReadMessages: QueryTool {
         return try Self.output(label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens)
     }
 
-    /// Asks for each of `gaps` to be filled (6.4), placing up to `limit` rendered rows: whichever process owns the account
-    /// fills it with its pagination controller, which joins a fill of the same gap already running. A fill that cannot
-    /// be submitted leaves the page as it is: the next call at the gap asks again.
-    static func fill(_ gaps: [GapID], of room: VisibleRoom, limit: Int, _ context: QueryContext) async {
-        guard let rows = try? HistoryFillLimit(min(max(limit, 1), HistoryFillLimit.maximum)) else {
-            return
+    /// How long a read at a gap waits for its fill before answering what is stored with `loading` (6.4).
+    static let fillWait: Duration = .seconds(4)
+
+    /// Asks once for each of `gaps` to be filled (6.4), placing up to `limit` rendered rows, and waits up to `fillWait`
+    /// of the injected clock for the fills to end, outside the call's activity assertion; answers whether they all
+    /// ended, so the page is read again with the history they placed. A gap whose fill is still running from an earlier
+    /// call is not asked again: the read waits for that fill. Whichever process owns the account fills it with its
+    /// pagination controller. A fill that cannot be submitted leaves the page as it is: the next call at the gap asks
+    /// again.
+    static func fill(_ gaps: [GapID], of room: VisibleRoom, limit: Int, _ context: QueryContext) async -> Bool {
+        guard !gaps.isEmpty, let rows = try? HistoryFillLimit(min(max(limit, 1), HistoryFillLimit.maximum)) else {
+            return false
         }
-        for gap in Set(gaps).sorted() {
-            do {
-                _ = try await context.local.submit(FillHistoryCommand(room: room.id, before: gap, limit: rows), in: room)
-            } catch {
-                Log.agentAccess.error("a history fill could not be submitted: \(error.code, privacy: .public)")
-            }
+        let fills = Set(gaps).sorted().map { gap in
+            (key: "history \(room.id.rawValue) \(gap.value)", payload: FillHistoryCommand(room: room.id, before: gap, limit: rows))
+        }
+        do {
+            return try await context.local.submitOnce(fills, in: room, following: fillWait, progress: context.progress)
+        } catch {
+            Log.agentAccess.error("a history fill could not be submitted: \(error.code, privacy: .public)")
+            return false
         }
     }
 
-    /// The page of `messages`, its cursors at its first and last message (the window's when it has none) and an end
-    /// the result budget trimmed reading `more`.
+    /// The page of `messages` with the window's cursors (its first and last message, or past a gap the server cannot
+    /// fill), an end the result budget trimmed having its cursor at the message kept there and reading `more`.
     private static func output(
         _ label: ConversationLabel, _ messages: ArraySlice<ConversationMessage>, window: ConversationMessageWindow, olderTrimmed: Bool, newerTrimmed: Bool,
         room: RoomId, tokens: AccessTokens
     ) throws(ToolError) -> Output {
-        Output(
+        let older = olderTrimmed ? messages.first?.cursor : window.olderCursor ?? messages.first?.cursor
+        let newer = newerTrimmed ? messages.last?.cursor : window.newerCursor ?? messages.last?.cursor
+        return Output(
             conversation: label, messages: messages.map(item),
-            olderCursor: try (messages.first?.cursor ?? window.olderCursor).map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
-            newerCursor: try (messages.last?.cursor ?? window.newerCursor).map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
+            olderCursor: try older.map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
+            newerCursor: try newer.map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
             older: olderTrimmed ? .more : OlderValue(window.older), newer: newerTrimmed ? .more : NewerValue(window.newer))
     }
 

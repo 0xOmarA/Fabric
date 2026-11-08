@@ -11,7 +11,8 @@ import Testing
 /// tests place events in. A window reads only its own room's rows, whatever event or cursor it is given; a page never
 /// crosses a gap and names the gap it stopped at for a fill; `after` pages forward from the oldest, `around` opens an
 /// event's context; membership changes read as the change they make; an encrypted reaction whose key is missing is no
-/// message; a message from a device its owner has not cross-signed carries no text; a message the push rules highlight
+/// message; a message from a device its owner has not cross-signed, or edited from one, carries no text while one from
+/// a cross-signed device keeps it; a gap the server cannot fill is read past; a message the push rules highlight
 /// mentions the user; the senders of the newest messages come newest first.
 @Suite(.scratchDirectory)
 struct ConversationMessagesTests {
@@ -197,6 +198,147 @@ struct ConversationMessagesTests {
         #expect(latest?.sender == UnreadFixture.alice)
     }
 
+    /// Alice's message from her device she cross-signed, she being pinned but not verified (`crossSignedUnverifiedUser`),
+    /// and Bob's from his cross-signed device, Bob being verified (`verified`), keep their text in the window, in their
+    /// arrivals' parts and in the latest-message facts: only a device its owner has not cross-signed hides a message
+    /// (the breach: reading anything short of `verified` as unverified hid the messages of every cross-signed device of
+    /// a user the account has not verified, the common case).
+    @Test func aMessageFromACrossSignedDeviceKeepsItsText() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let alice = try await SealedSender.crossSignedDevice(of: UnreadFixture.alice, in: SendHarness.room, verified: false, harness: harness)
+        let bob = try await SealedSender.crossSignedDevice(of: UnreadFixture.bob, in: SendHarness.room, verified: true, harness: harness)
+        let ids = [try EventId("$alice"), try EventId("$bob")]
+        try await Self.place(
+            SendHarness.room,
+            [try alice.message("$alice", body: "from alice", from: UnreadFixture.alice), try bob.message("$bob", body: "from bob", from: UnreadFixture.bob)],
+            edges: try UnreadEdges.first(), in: harness)
+        try await alice.decrypt([ids[0]], harness: harness)
+        try await bob.decrypt([ids[1]], harness: harness)
+        let account = harness.schema.store.account
+
+        // Act
+        let window = try #require(try await Self.messages(SendHarness.room, harness).window(.latest, limit: 10, events: false))
+        let parts = try await harness.read { snapshot throws(StoreFailure) in
+            try ids.map { id throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }
+        }
+        let latest = try await harness.read { snapshot throws(StoreFailure) in
+            let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
+            return try ids.map { id throws(StoreFailure) in try trust.latest(id, in: snapshot) }
+        }
+
+        // Assert
+        #expect(window.messages.map(\.id) == ids)
+        #expect(window.messages.map(\.text) == [UserText("from alice"), UserText("from bob")])
+        #expect(window.messages.map(\.decryption) == [nil, nil])
+        #expect(parts.map { $0?.decryption } == [.decrypted, .decrypted])
+        #expect(parts.map { $0?.text } == [UserText("from alice"), UserText("from bob")])
+        #expect(latest.map { $0?.unverifiedDevice } == [false, false])
+    }
+
+    /// Alice's latest message comes from her cross-signed device; she then edits it from a device she has not
+    /// cross-signed. The room's preview shows the edit's text, so the latest-message facts the listing reads say its text
+    /// came from an unverified device, and the window shows the message as `unverifiedDevice` with no text (the breach:
+    /// only the original's device was read, so `list_conversations` previewed the edit's text).
+    @Test func anEditFromAnUnverifiedDeviceHidesTheLatestPreview() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let trusted = try await SealedSender.crossSignedDevice(of: UnreadFixture.alice, in: SendHarness.room, verified: true, harness: harness)
+        let untrusted = try await SealedSender.pendingDevice(of: UnreadFixture.alice, in: SendHarness.room, harness: harness)
+        let original = try EventId("$original")
+        let edit = try EventId("$edit")
+        try await Self.place(
+            SendHarness.room,
+            [
+                try trusted.message("$original", body: "first words", from: UnreadFixture.alice),
+                try untrusted.edit("$edit", of: original, body: "changed words", from: UnreadFixture.alice),
+            ], edges: try UnreadEdges.first(), in: harness)
+        try await trusted.decrypt([original], harness: harness)
+        try await untrusted.decrypt([edit], harness: harness)
+        let account = harness.schema.store.account
+
+        // Act
+        let (preview, latestEvent, latest) = try await harness.read { snapshot throws(StoreFailure) -> (SummaryPreview?, EventId?, SentEventFacts?) in
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: SendHarness.room, in: snapshot), case .event(let event) = summary.latest
+            else {
+                return (nil, nil, nil)
+            }
+            return (summary.preview, event, try SenderDeviceTrust.read(account: account, in: snapshot).latest(event, in: snapshot))
+        }
+        let window = try #require(try await Self.messages(SendHarness.room, harness).window(.latest, limit: 10, events: false))
+
+        // Assert
+        #expect(preview == .text(UserText("changed words")))
+        #expect(latestEvent == original)
+        #expect(latest?.unverifiedDevice == true)
+        #expect(window.messages.map(\.id) == [original])
+        #expect(window.messages.first?.decryption == .unverifiedDevice)
+        #expect(window.messages.first?.text == nil)
+    }
+
+    /// m1, a gap the server cannot fill (its history purged), m2, m3: the latest page is m2 and m3 with `older: more`
+    /// and nothing to fill, and its older cursor reads past the gap to m1 and the start; a page after m1 is empty with
+    /// `newer: more`, its newer cursor past the gap, and the page after that holds m2 and m3 with `newer: latest` (the
+    /// breach: the page after m1 kept its cursor at m1 and said more for ever, and the latest page said
+    /// `start_of_conversation` with m1 stored beyond the gap).
+    @Test func aGapTheServerCannotFillIsReadPast() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        try await Self.place(SendHarness.room, [UnreadEvent.message("$m1")], edges: try UnreadEdges.first(), in: harness)
+        try await Self.place(
+            SendHarness.room, [UnreadEvent.message("$m2"), UnreadEvent.message("$m3")],
+            edges: try UnreadEdges.next(since: 1, limit: 2, limited: .limited, prevBatch: 1), in: harness)
+        let messages = Self.messages(SendHarness.room, harness)
+        let gap = try #require(try await messages.window(.latest, limit: 3, events: false)?.fillable.first)
+        try await Self.markUnavailable(gap, in: harness)
+
+        // Act
+        let latest = try #require(try await messages.window(.latest, limit: 3, events: false))
+        let pastTheGap = try #require(latest.olderCursor)
+        let older = try #require(try await messages.window(.before(pastTheGap), limit: 3, events: false))
+        let first = try #require(try await messages.window(.around(try EventId("$m1")), limit: 1, events: false))
+        let afterFirst = try #require(first.newerCursor)
+        let forward = try #require(try await messages.window(.after(afterFirst), limit: 3, events: false))
+        let afterTheGap = try #require(forward.newerCursor)
+        let beyond = try #require(try await messages.window(.after(afterTheGap), limit: 3, events: false))
+
+        // Assert
+        #expect(latest.messages.map(\.id) == [try EventId("$m2"), try EventId("$m3")])
+        #expect(latest.older == .more)
+        #expect(latest.fillable.isEmpty)
+        #expect(older.messages.map(\.id) == [try EventId("$m1")])
+        #expect(older.older == .start)
+        #expect(forward.messages.isEmpty)
+        #expect(forward.newer == .more)
+        #expect(forward.fillable.isEmpty)
+        #expect(beyond.messages.map(\.id) == [try EventId("$m2"), try EventId("$m3")])
+        #expect(beyond.newer == .latest)
+    }
+
+    /// m1, then a limited sync with no events leaves a gap at the live end, which the server cannot fill: the page after
+    /// m1 is empty with `newer: latest` and keeps its cursor, since nothing is stored beyond that gap (a cursor past it
+    /// would read an empty page saying more for ever).
+    @Test func anUnfillableGapAtTheLiveEndIsTheLatest() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        try await Self.place(SendHarness.room, [UnreadEvent.message("$m1")], edges: try UnreadEdges.first(), in: harness)
+        try await Self.place(SendHarness.room, [], edges: try UnreadEdges.next(since: 1, limit: 2, limited: .limited, prevBatch: 1), in: harness)
+        let messages = Self.messages(SendHarness.room, harness)
+        let first = try #require(try await messages.window(.around(try EventId("$m1")), limit: 1, events: false))
+        let cursor = try #require(first.newerCursor)
+        let gap = try #require(try await messages.window(.after(cursor), limit: 3, events: false)?.fillable.first)
+        try await Self.markUnavailable(gap, in: harness)
+
+        // Act
+        let forward = try #require(try await messages.window(.after(cursor), limit: 3, events: false))
+
+        // Assert
+        #expect(forward.messages.isEmpty)
+        #expect(forward.newer == .latest)
+        #expect(forward.newerCursor == cursor)
+        #expect(forward.fillable.isEmpty)
+    }
+
     /// With a keyword push rule for "lunch", Alice's message saying lunch is ready mentions the user though its
     /// `m.mentions` names no one, as the timeline's mention mark shows it; her other message does not.
     @Test func aMessageThePushRulesHighlightMentionsTheUser() async throws {
@@ -253,6 +395,15 @@ struct ConversationMessagesTests {
         UnreadEvent(
             id: try! EventId(id), sender: sender, type: "m.room.member", stateKey: target, content: content,
             unsigned: previous.map { #"{"prev_content":\#($0)}"# })
+    }
+
+    /// Marks `gap` of the test room as one the server cannot fill, as a fill that met purged history does.
+    static func markUnavailable(_ gap: GapID, in harness: SendHarness) async throws {
+        try await harness.write { txn throws(StoreFailure) in
+            try txn.isolated(.room(SendHarness.room)) { txn throws(StoreFailure) in
+                try GapTargets.markUnavailable(gap, room: SendHarness.room, in: &txn)
+            }
+        }
     }
 
     /// Merges `events` at `room`'s live end as one sync batch with `edges`.

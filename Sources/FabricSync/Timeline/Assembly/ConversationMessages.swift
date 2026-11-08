@@ -112,7 +112,11 @@ package struct ConversationMessages: AgentRoomReadable {
     /// for one after a cursor, and those nearest the event for one around it. The cursors are the rows of the first and
     /// last message returned; a page that a gap next to its anchor leaves empty keeps its position, so the same call
     /// reads the messages once Fabric fills the gap. The gaps a walk stopped at that the server can still fill are
-    /// named (`fillable`), for the reader to have them filled (6.4).
+    /// named (`fillable`), for the reader to have them filled (6.4). A gap the server cannot fill (`unavailable`: history
+    /// purged or not visible, or its attempts used up) is never filled, so a page stops at it as at any gap but its cursor
+    /// on that side is the gap itself, which the next page reads past, with `more` on that side: the stored messages
+    /// beyond it stay reachable and are never shown as contiguous with those before it. An unavailable gap at the live
+    /// end has nothing stored beyond it, so the page reaching it is the latest.
     static func cut(_ rows: [AssembledRow], anchor: MessageAnchor, limit: Int, liveEdge: LiveEdgeState) -> ConversationMessageWindow {
         let last = rows.count - 1
         switch anchor {
@@ -124,7 +128,7 @@ package struct ConversationMessages: AgentRoomReadable {
             let older = MessageWalk(rows, from: last, by: -1, limit: limit, passing: passable)
             let kept = older.messages.reversed().map { rows[$0] }
             let anchorCursor: WindowCursor? = if case .before(let cursor) = anchor { cursor } else { nil }
-            let olderCursor = kept.first?.cursor ?? older.resume(in: rows) ?? anchorCursor
+            let olderCursor = older.beyond(rows, liveEdge: liveEdge) ?? kept.first?.cursor ?? older.resume(in: rows) ?? anchorCursor
             let newerCursor = kept.last?.cursor ?? anchorCursor ?? rows.last?.cursor
             return ConversationMessageWindow(
                 messages: kept.compactMap(\.message), older: older.olderValue(rows), newer: Self.newer(after: nil, liveEdge: liveEdge),
@@ -134,7 +138,8 @@ package struct ConversationMessages: AgentRoomReadable {
             let kept = newer.messages.map { rows[$0] }
             return ConversationMessageWindow(
                 messages: kept.compactMap(\.message), older: .more, newer: Self.newer(after: newer, liveEdge: liveEdge),
-                olderCursor: kept.first?.cursor ?? rows.first?.cursor ?? cursor, newerCursor: kept.last?.cursor ?? newer.resume(in: rows) ?? cursor,
+                olderCursor: kept.first?.cursor ?? rows.first?.cursor ?? cursor,
+                newerCursor: newer.beyond(rows, liveEdge: liveEdge) ?? kept.last?.cursor ?? newer.resume(in: rows) ?? cursor,
                 fillable: [newer.fillableGap].compactMap { $0 })
         case .around(let event):
             guard let focus = rows.firstIndex(where: { $0.event == event }) else {
@@ -152,16 +157,20 @@ package struct ConversationMessages: AgentRoomReadable {
             let olderValue: OlderMessages = takeOlder < older.messages.count ? .more : older.olderValue(rows)
             let newerValue: NewerMessages = takeNewer < newer.messages.count ? .more : Self.newer(after: newer, liveEdge: liveEdge)
             let fillable = (takeOlder < older.messages.count ? [] : [older.fillableGap]) + (takeNewer < newer.messages.count ? [] : [newer.fillableGap])
+            let olderBeyond = takeOlder < older.messages.count ? nil : older.beyond(rows, liveEdge: liveEdge)
+            let newerBeyond = takeNewer < newer.messages.count ? nil : newer.beyond(rows, liveEdge: liveEdge)
             return ConversationMessageWindow(
-                messages: kept.compactMap(\.message), older: olderValue, newer: newerValue, olderCursor: kept.first?.cursor ?? rows[focus].cursor,
-                newerCursor: kept.last?.cursor ?? rows[focus].cursor, fillable: fillable.compactMap { $0 })
+                messages: kept.compactMap(\.message), older: olderValue, newer: newerValue, olderCursor: olderBeyond ?? kept.first?.cursor ?? rows[focus].cursor,
+                newerCursor: newerBeyond ?? kept.last?.cursor ?? rows[focus].cursor, fillable: fillable.compactMap { $0 })
         }
     }
 
     /// What lies after the last message of a window: more when a walk towards the newest stopped at a message beyond
-    /// the limit or at a gap, else the live end the window's newest row reached.
+    /// the limit or at a gap, except the live end's own gap when the server cannot fill it, which nothing stored lies
+    /// beyond; else the live end the window's newest row reached.
     private static func newer(after walk: MessageWalk?, liveEdge: LiveEdgeState) -> NewerMessages {
         switch walk?.stop {
+        case .gap(.unavailable)? where walk?.isAtLiveEnd(liveEdge) == true: return .latest
         case .more?, .gap?: return .more
         case .edge?, .boundary?, nil:
             switch liveEdge {
@@ -232,6 +241,24 @@ struct MessageWalk {
         return stoppedGap
     }
 
+    /// Where the next page on the walk's side starts when the walk stopped at a gap the server cannot fill: the gap's own
+    /// row, which a window before or after it does not include, so that page reads the stored messages beyond the gap;
+    /// `nil` for any other stop, and for the live end's own gap, beyond which nothing is stored.
+    func beyond(_ rows: [AssembledRow], liveEdge: LiveEdgeState) -> WindowCursor? {
+        guard case .gap(.unavailable) = stop, !isAtLiveEnd(liveEdge), let stoppedAt else {
+            return nil
+        }
+        return rows[stoppedAt].cursor
+    }
+
+    /// Whether the gap that stopped the walk is the live end's own gap.
+    func isAtLiveEnd(_ liveEdge: LiveEdgeState) -> Bool {
+        guard case .gapAtEnd(let gap) = liveEdge else {
+            return false
+        }
+        return stoppedGap == gap
+    }
+
     /// Where a page that kept no message resumes: the row next to the gap or boundary that stopped the walk, on the
     /// anchor's side, so the next read starts at that gap again; the far end of the rows when nothing stopped it, so
     /// rows that are no message are passed over; `nil` when no row of the window is on the anchor's side.
@@ -243,13 +270,13 @@ struct MessageWalk {
         return rows.indices.contains(next) ? rows[next].cursor : nil
     }
 
-    /// What lies before the oldest message of a walk towards the oldest row: more for a message beyond the limit or
-    /// rows the window did not reach, loading for a gap Fabric can still fill, and the start for the start of history,
-    /// a gap the server cannot fill or a room with no rows.
+    /// What lies before the oldest message of a walk towards the oldest row: more for a message beyond the limit, rows
+    /// the window did not reach or a gap the server cannot fill (the next page reads past it, `beyond`), loading for a
+    /// gap Fabric can still fill, and the start for the start of history or a room with no rows.
     func olderValue(_ rows: [AssembledRow]) -> OlderMessages {
         switch stop {
         case .more: .more
-        case .gap(let fill): fill == .unavailable ? .start : .loading
+        case .gap(let fill): fill == .unavailable ? .more : .loading
         case .boundary: .start
         case .edge: rows.isEmpty ? .start : .more
         }

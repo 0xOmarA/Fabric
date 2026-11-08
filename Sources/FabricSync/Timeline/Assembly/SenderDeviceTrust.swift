@@ -41,16 +41,36 @@ package struct SenderDeviceTrust: Sendable {
         return try unverifiedDevice(of: decrypted, sentBy: sender, in: snapshot)
     }
 
-    /// Who sent the stored event `event`, when, and whether it decrypted from a device its owner has not cross-signed;
-    /// `nil` when the store does not hold it.
+    /// Who sent the stored event `event`, when, and whether the text its preview shows came from a device its owner has
+    /// not cross-signed: the event itself decrypted from one, or its confirmed edit did, whose `m.new_content` the room's
+    /// preview shows (`LatestEventReading`), as `read_messages` hides the same message (`ConversationMessages`); `nil`
+    /// when the store does not hold it.
     package func latest(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SentEventFacts? {
         guard case .interned(let reference) = try snapshot.lookup(event), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first,
             case .interned(let sender) = try snapshot.identifier(of: stored.sender)
         else {
             return nil
         }
-        let unverified = stored.type == "m.room.encrypted" ? try unverifiedDevice(of: reference.nid, sentBy: sender, in: snapshot) : false
+        var unverified = false
+        if stored.type == "m.room.encrypted" {
+            unverified = try unverifiedDevice(of: reference.nid, sentBy: sender, in: snapshot)
+        }
+        if !unverified {
+            unverified = try unverifiedEdit(of: event, in: snapshot)
+        }
         return SentEventFacts(sender: sender, at: ServerInstant(milliseconds: stored.originTimestamp), unverifiedDevice: unverified)
+    }
+
+    /// Whether the confirmed edit of `event` decrypted from a device its owner has not cross-signed; an event with no
+    /// edit, or whose edit is not encrypted, is not.
+    private func unverifiedEdit(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot), case .edited(let edit) = effective.edit,
+            case .interned(let reference) = try snapshot.lookup(edit), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first,
+            stored.type == "m.room.encrypted", case .interned(let sender) = try snapshot.identifier(of: stored.sender)
+        else {
+            return false
+        }
+        return try unverifiedDevice(of: reference.nid, sentBy: sender, in: snapshot)
     }
 }
 
@@ -60,6 +80,7 @@ package struct SentEventFacts: Sendable, Hashable {
     package let sender: UserId
     /// When it was sent, on its server's clock.
     package let at: ServerInstant
-    /// Whether it decrypted from a device its owner has not cross-signed, so its text is never shown.
+    /// Whether it, or the confirmed edit whose text its preview shows, decrypted from a device its owner has not
+    /// cross-signed, so its text is never shown.
     package let unverifiedDevice: Bool
 }

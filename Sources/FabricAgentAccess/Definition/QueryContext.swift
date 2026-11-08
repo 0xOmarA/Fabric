@@ -262,10 +262,13 @@ package struct ResultBudget: Sendable, Hashable {
 package struct LocalCommands: Sendable {
     /// The gateway and the call's parts; absent for a call that resolved no account.
     private let submitter: QuerySubmitter?
+    /// The call's activity assertion, let go while a submission is followed.
+    private let assertion: CallAssertion
 
-    /// Local submissions through `submitter`.
-    init(submitter: QuerySubmitter?) {
+    /// Local submissions through `submitter`, followed outside `assertion`.
+    init(submitter: QuerySubmitter?, assertion: CallAssertion) {
         self.submitter = submitter
+        self.assertion = assertion
     }
 
     /// Submits `payload`, on `room`'s lane when given; a value of another kind or class is `internal_fault` with nothing
@@ -275,6 +278,25 @@ package struct LocalCommands: Sendable {
             throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
         }
         return try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .local, call: submitter.call)
+    }
+
+    /// Submits each of `payloads` by its key once (6.4: one history fill per gap): a key whose last submission on the
+    /// account is still running joins it instead of submitting again. Then follows them all on the account's change feed
+    /// for up to `wait` of the injected clock, outside the call's activity assertion, reporting their measured progress
+    /// to `progress`; answers whether every one ended within the wait. A value of another kind or class is
+    /// `internal_fault` with nothing more submitted.
+    package func submitOnce<Payload: RegisteredCommandPayload>(
+        _ payloads: [(key: String, payload: Payload)], in room: VisibleRoom?, following wait: Duration, progress: CallProgress
+    ) async throws(ToolError) -> Bool {
+        guard let submitter else {
+            throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
+        }
+        var submissions: [OnceSubmission] = []
+        for (key, payload) in payloads {
+            submissions.append(OnceSubmission(key: key, prepared: try CommandDrafts().prepare(payload, in: room)))
+        }
+        return try await submitter.gateway.submitOnceFromQuery(
+            submissions, rule: .local, call: submitter.call, wait: wait, progress: progress, outside: assertion)
     }
 }
 

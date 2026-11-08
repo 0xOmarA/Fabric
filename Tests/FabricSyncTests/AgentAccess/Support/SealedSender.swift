@@ -6,9 +6,9 @@ import FabricStore
 @testable import FabricSync
 import FabricWork
 
-/// A sender's Megolm session in a harness's store, delivered from a device whose list the store does not hold, so EI's
-/// trust graph reads every message it decrypts as `notCrossSigned` (owner decision 16, answer 5): the session a message
-/// from an unverified device decrypts with.
+/// A sender's Megolm session in a harness's store: delivered from a device whose list the store does not hold, so EI's
+/// trust graph reads every message it decrypts as `notCrossSigned` (owner decision 16, answer 5), the session a message
+/// from an unverified device decrypts with; or from a device the store lists cross-signed (`crossSignedDevice`).
 struct SealedSender {
     /// The sender's outbound session, at its first index.
     let session: MegolmOutboundState
@@ -19,16 +19,23 @@ struct SealedSender {
     /// delivers it.
     static func pendingDevice(of sender: UserId, in room: RoomId, harness: SendHarness) async throws -> SealedSender {
         let secrets = try OlmAccountSecrets.generate()
+        let curve = secrets.identityKey.publicKey
+        let signing = secrets.signingKey.publicKey
+        return try await deliver(
+            of: sender, in: room, from: .pendingDevice(curve25519: curve, claimedEd25519: signing), curve: curve, signing: signing, harness: harness)
+    }
+
+    /// Delivers a new session of `sender` in `room` to `harness`'s store, received directly from the device `evidence`
+    /// names, whose identity key is `curve` and signing key `signing`.
+    static func deliver(
+        of sender: UserId, in room: RoomId, from evidence: SenderEvidence, curve: Curve25519PublicKey, signing: Ed25519PublicKey, harness: SendHarness
+    ) async throws -> SealedSender {
         let session = try Megolm.newOutbound()
         let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: session), at: MessageIndex(0)))
         let decryption = decryption(of: harness)
-        let curve = secrets.identityKey.publicKey
-        let signing = secrets.signingKey.publicKey
         try await harness.write { txn throws(StoreFailure) in
             let inbound = InboundSender(curve: curve, user: try txn.intern(sender), claimedEd25519: signing)
-            let copy = InboundCopy(
-                state: state, room: try txn.intern(room), sender: inbound, provenance: .direct(.pendingDevice(curve25519: curve, claimedEd25519: signing)),
-                sharedHistory: .notShared)
+            let copy = InboundCopy(state: state, room: try txn.intern(room), sender: inbound, provenance: .direct(evidence), sharedHistory: .notShared)
             _ = try decryption.deliver([copy], in: &txn)
         }
         return SealedSender(session: session, room: room)

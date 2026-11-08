@@ -198,6 +198,8 @@ package struct ToolInvocation: Sendable {
     let audit: CallAudit
     /// Step 2 run again, for a wait whose client's access changed while it waited (4.6).
     let reapproval: CallReapproval
+    /// Step 12's activity assertion, which a query body's wait lets go (5.9 step 12, 12.2).
+    let assertion = CallAssertion()
 }
 
 /// The framework services a call's steps use.
