@@ -9,6 +9,7 @@ package import FabricAccount
 internal import FabricE2EE
 internal import FabricNet
 internal import FabricAPI
+internal import FabricProtocol
 package import FabricUI
 internal import os
 
@@ -145,7 +146,7 @@ package final class AccountSession {
                 listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
         let filtered = listModel
         rail = SpacesRailViewController(
-            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
+            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, avatars: avatars,
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
@@ -184,6 +185,7 @@ package final class AccountSession {
             self?.chooseScope(scope)
         }
         list.show(listModel)
+        followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
         }
@@ -248,6 +250,24 @@ package final class AccountSession {
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 await self?.readServerFacts(readers)
+            }
+        }
+    }
+
+    /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
+    /// a guest receives no presence, so its rows show none.
+    private func followPresence() {
+        let relay = surface.ephemeral
+        list.presence = { [weak self] user in
+            if case .guest = self?.capabilities.current.tokenAccess {
+                return .guestAccount
+            }
+            return .person(relay.snapshot().presence[user]?.state.map(PresenceState.init(wireValue:)))
+        }
+        let changes = relay.changes()
+        tasks.spawn { [weak self] in
+            for await _ in changes {
+                self?.list.presenceChanged()
             }
         }
     }

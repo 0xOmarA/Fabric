@@ -1,15 +1,14 @@
 package import AppKit
 internal import FabricStrings
 
-/// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3): 28 pt, with 6 pt of space above
-/// every section but the first; a 9.5 pt `chevron.down` (`chevron.right` when collapsed) centred 20 pt from the
-/// pane's leading edge, then the name in 13 pt Semibold `listMeta` from x 30 (Favourites leads with `star` at x 30
-/// and the name 8 pt after it). A click anywhere on it collapses or expands the section; it has no menu.
+/// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3), Slack's: 28 pt, with 10 pt of space
+/// above every section but the first; Slack's filled caret (pointing down, right when collapsed) centred on the rows'
+/// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names. A collapsed section that
+/// holds an unread row reads Bold in `listTextUnread`, as Slack's. A click anywhere on it collapses or expands the
+/// section; it has no menu.
 package final class SidebarSectionHeaderView: NSTableRowView {
-    /// The disclosure chevron.
-    private let chevron = DecorativeImageView()
-    /// The section's symbol, when it has one.
-    private let symbol = DecorativeImageView()
+    /// The disclosure caret.
+    private let chevron = SectionCaretView()
     /// The name.
     private let label = RowLabel()
     /// The header shown.
@@ -29,7 +28,6 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         super.init(frame: frameRect)
         wantsLayer = true
         addSubview(chevron)
-        addSubview(symbol)
         addSubview(label)
         identifier = Self.reuseIdentifier
         setAccessibilityElement(true)
@@ -46,7 +44,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         true
     }
 
-    /// The height of a header row: 28 pt, plus the 6 pt gap above every section but the first.
+    /// The height of a header row: 28 pt, plus the 10 pt gap above every section but the first.
     nonisolated package static func height(first: Bool, listSize: ListSize = .medium) -> CGFloat {
         FabricMetric.listRowPitch(listSize) + (first ? 0 : FabricMetric[.listSectionGap])
     }
@@ -56,7 +54,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         label.stringValue
     }
 
-    /// The chevron's frame as laid out (tests read it back).
+    /// The caret's frame as laid out (tests read it back).
     package var chevronFrame: NSRect {
         chevron.frame
     }
@@ -64,6 +62,21 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     /// The name's frame as laid out (tests read it back).
     package var titleFrame: NSRect {
         label.frame
+    }
+
+    /// Whether the caret points right, for a collapsed section (tests read it back).
+    package var caretPointsRight: Bool {
+        chevron.pointsRight
+    }
+
+    /// The name's font as drawn (tests read it back).
+    package var titleFont: NSFont? {
+        label.font
+    }
+
+    /// The name's colour as drawn (tests read it back).
+    package var titleColor: NSColor? {
+        label.textColor
     }
 
     /// Shows `header`.
@@ -80,14 +93,12 @@ package final class SidebarSectionHeaderView: NSTableRowView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let meta = FabricColor.resolved(.listMeta, in: appearance).color
-        chevron.image = FabricSymbol.image(SymbolUse(header.collapsed ? .chevronRight : .chevronDown, 9.5, .semibold))
-        chevron.contentTintColor = meta
-        symbol.image = header.section == .favourites ? FabricSymbol.image(SymbolUse(.star, 13, .regular)) : nil
-        symbol.contentTintColor = meta
-        symbol.isHidden = symbol.image == nil
-        label.font = FabricFont.font(.listSection, list: listSize)
-        label.textColor = meta
+        let bold = header.collapsed && header.unread
+        let colour = FabricColor.resolved(bold ? .listTextUnread : .listText, in: appearance).color
+        chevron.pointsRight = header.collapsed
+        chevron.colour = colour
+        label.font = FabricFont.font(bold ? .listSection : .listRow, list: listSize)
+        label.textColor = colour
         setAccessibilityLabel(
             header.collapsed
                 ? L10n.a11yListSectionCollapsed(section: header.section.title, count: header.count)
@@ -97,7 +108,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         needsDisplay = true
     }
 
-    /// Frames the chevron, the symbol and the name in the bottom 28 pt.
+    /// Frames the caret and the name in the bottom 28 pt.
     package override func layout() {
         super.layout()
         guard let header else {
@@ -106,16 +117,9 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
         let pitch = bounds.height - gap
         let centreY = gap + pitch / 2
-        if let image = chevron.image {
-            chevron.frame = NSRect(
-                x: (FabricMetric[.listChevronCentre] - image.size.width / 2).rounded(), y: (centreY - image.size.height / 2).rounded(), width: image.size.width,
-                height: image.size.height)
-        }
-        var x = FabricMetric[.listSectionLabel]
-        if !symbol.isHidden, let image = symbol.image {
-            symbol.frame = NSRect(x: x, y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
-            x = symbol.frame.maxX + 8
-        }
+        let side = SectionCaretView.side
+        chevron.frame = NSRect(x: FabricMetric[.listChevronCentre] - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
+        let x = FabricMetric[.listSectionLabel] - Self.labelPadding
         label.sizeToFit()
         label.frame = NSRect(
             x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(bounds.width - x - FabricMetric[.listTrailingInset], 0)),
@@ -129,7 +133,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         }
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
         let inset = FabricMetric[.listRowInset]
-        let rect = NSRect(x: inset, y: gap + 1, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap - 2, 0))
+        let rect = NSRect(x: inset, y: gap, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap, 0))
         FabricColor.resolved(.listHover, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
         NSBezierPath(roundedRect: rect, xRadius: RoomListRowView.pillRadius(.compact), yRadius: RoomListRowView.pillRadius(.compact)).fill()
     }
@@ -175,10 +179,69 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         header = nil
         hovered = false
     }
+
+    /// The padding a label's cell keeps before its text, so the text itself starts at `listSectionLabel`.
+    private static let labelPadding: CGFloat = 2
 }
 
-/// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Heavy `listTextUnread` 16 pt
-/// from the pane's leading edge, a space's topic under it (in the DMs view, the Unread switch with its label on that
+/// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing right for a
+/// collapsed section, centred in a 10 pt square, in the section name's colour.
+final class SectionCaretView: NSView {
+    /// The square the caret is centred in.
+    static let side: CGFloat = 10
+    /// Whether the caret points right (a collapsed section).
+    var pointsRight = false {
+        didSet { needsDisplay = true }
+    }
+    /// The caret's colour.
+    var colour = NSColor.white {
+        didSet { needsDisplay = true }
+    }
+
+    /// A caret pointing down.
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks reach the header.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The triangle.
+    override func draw(_ dirtyRect: NSRect) {
+        let mid = NSPoint(x: bounds.midX, y: bounds.midY)
+        let half: CGFloat = 3.5
+        let depth: CGFloat = 4.5
+        let path = NSBezierPath()
+        if pointsRight {
+            path.move(to: NSPoint(x: mid.x - depth / 2, y: mid.y - half))
+            path.line(to: NSPoint(x: mid.x + depth / 2, y: mid.y))
+            path.line(to: NSPoint(x: mid.x - depth / 2, y: mid.y + half))
+        } else {
+            path.move(to: NSPoint(x: mid.x - half, y: mid.y - depth / 2))
+            path.line(to: NSPoint(x: mid.x + half, y: mid.y - depth / 2))
+            path.line(to: NSPoint(x: mid.x, y: mid.y + depth / 2))
+        }
+        path.close()
+        colour.setFill()
+        path.fill()
+    }
+}
+
+/// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 20 pt
+/// from the pane's leading edge (Slack's workspace name), a space's thin chevron 9 pt after it, a space's topic under it (in the DMs view, the Unread switch with its label on that
 /// line, trailing), and Filter and New Message trailing, 26 x 24 pt plain symbols
 /// in `listText`, 4 pt apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
@@ -311,7 +374,7 @@ package final class ListHeaderView: NSView {
             attributes: FabricFont.attributes(.listScopeName).merging([.foregroundColor: FabricColor.resolved(.listTextUnread, in: appearance).color]) { _, new in new })
         topic.font = FabricFont.font(.listScopeTopic)
         topic.textColor = FabricColor.resolved(.listMeta, in: appearance).color
-        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 11, .semibold))
+        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10, .medium))
         chevron.contentTintColor = FabricColor.resolved(.listTextUnread, in: appearance).color
         switchLabel.font = FabricFont.font(.listSwitchLabel)
         switchLabel.textColor = FabricColor.resolved(.listText, in: appearance).color
@@ -324,6 +387,9 @@ package final class ListHeaderView: NSView {
         super.viewDidChangeEffectiveAppearance()
         restyle()
     }
+
+    /// The space menu's chevron after the name's label: 9 pt after its text, as Slack's workspace chevron.
+    private static let chevronGap: CGFloat = 7
 
     /// Frames the name, the topic and the buttons.
     package override func layout() {
@@ -342,7 +408,7 @@ package final class ListHeaderView: NSView {
             controls = view.frame.minX
             x = controls - 4
         }
-        let chevronSide: CGFloat = chevron.isHidden ? 0 : 6 + (chevron.image?.size.width ?? 0)
+        let chevronSide: CGFloat = chevron.isHidden ? 0 : Self.chevronGap + (chevron.image?.size.width ?? 0)
         let titleEnd = leading + name.frame.width + chevronSide + 8
         if !unreadSwitch.isHidden {
             // The DMs view's switch sits on the title's line before New Message; its label shows while the title still
@@ -357,10 +423,11 @@ package final class ListHeaderView: NSView {
         }
         titleTruncated = titleEnd > controls
         let nameWidth = min(name.frame.width, max(controls - 8 - leading - chevronSide, 0))
-        name.frame = NSRect(x: leading, y: nameTop, width: nameWidth, height: name.frame.height)
+        // The name's text starts at `listHeaderLeading` (Slack's 20), the label's 2 pt cell padding before it.
+        name.frame = NSRect(x: leading - 2, y: nameTop, width: nameWidth, height: name.frame.height)
         if !chevron.isHidden, let image = chevron.image {
             chevron.frame = NSRect(
-                x: name.frame.maxX + 6, y: (nameCentre - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
+                x: name.frame.maxX + Self.chevronGap, y: (nameCentre - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
             let padding: CGFloat = 4
             scopeButton.frame = NSRect(
                 x: leading - padding, y: (nameCentre - button[1] / 2).rounded(), width: chevron.frame.maxX + padding - (leading - padding),
@@ -369,7 +436,7 @@ package final class ListHeaderView: NSView {
         topic.sizeToFit()
         let topicFont = FabricFont.font(.listScopeTopic)
         topic.frame = NSRect(
-            x: leading, y: (baseline + 20 - topicFont.ascender).rounded(), width: min(topic.frame.width, max(bounds.width - leading - 12, 0)),
+            x: leading - 2, y: (baseline + 20 - topicFont.ascender).rounded(), width: min(topic.frame.width, max(bounds.width - leading - 12, 0)),
             height: topic.frame.height)
     }
 }

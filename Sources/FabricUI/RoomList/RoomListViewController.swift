@@ -582,7 +582,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .compact: time = ""
         }
         view.windowKey = windowKey
-        view.configure(item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars)
+        view.configure(
+            item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
+            presence: item.directPeer.flatMap(presence))
+    }
+
+    /// The presence the account holds for a person, which one-to-one direct conversation rows show on their avatar
+    /// (C29, C34); nil while the list is not told.
+    package var presence: (UserId) -> PresenceSource? = { _ in nil }
+
+    /// The presence the account holds changed: the shown one-to-one rows take their person's again.
+    package func presenceChanged() {
+        table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? RoomListRowView, let peer = row.item?.directPeer else {
+                return
+            }
+            row.showPresence(presence(peer))
+        }
     }
 
     /// The density conversation rows draw at: the DMs view's rows are standard at every density (3.5.5).

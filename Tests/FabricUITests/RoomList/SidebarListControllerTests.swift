@@ -421,7 +421,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(lookups >= list.rows.count * 2)
         #expect(computed == 2)
-        #expect(heights == (28, 64))
+        #expect(heights == (28, 92))
     }
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows; clicking it
@@ -459,7 +459,7 @@ struct SidebarListControllerTests {
     }
 
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
-    /// its new height: Rooms' header grows from 28 to 34 pt though its view was not loaded.
+    /// its new height: Rooms' header grows from 28 to 38 pt though its view was not loaded.
     @Test func scrolledOffHeaderTakesItsNewHeight() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -485,7 +485,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(unloaded)
         #expect(firstHeight == 28)
-        #expect(grown == 34)
+        #expect(grown == 38)
     }
 
     /// `color` as `0xRRGGBB` in `appearance`.

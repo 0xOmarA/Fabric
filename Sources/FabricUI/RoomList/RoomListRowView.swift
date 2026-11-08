@@ -8,11 +8,13 @@ internal import FabricSync
 /// accessibility element reading "name, counts, state, preview".
 ///
 /// The compact row (the default) is the 28 pt line of Slack's sidebar: the join-rule glyph (`number` or `lock`) or a
-/// direct conversation's 20 pt avatar in an 18 pt column from x 16, the name 8 pt after it, Regular when read, Bold
-/// when unread, Semibold when selected, and the trailing slot (degraded, not delivered, alerts hidden, then the count)
-/// ending 16 pt from the trailing edge. The standard row is 64 pt: a 36 pt avatar, the name with its time on one
-/// baseline and two lines of preview. The selection and hover pills are inset 8 pt from both sides, radius 6, in the
-/// list roles; nothing on the row is vibrant or glass (2.9.5).
+/// direct conversation's 20 pt avatar centred in the 20 pt column from x 20, the name from x 48, Regular when read,
+/// Black when unread, and the trailing slot (degraded, not delivered, then the count) ending 16 pt from the trailing
+/// edge. A row with alerts hidden is dimmed with `bell.slash` 10 pt after its name, as Slack's muted channels. The
+/// standard row is Slack's list with previews (its DMs list, sidebar/009): 92 pt, a 36 pt avatar at (16, 14), the name
+/// at x 60 with its time and count on its line at the trailing end, two lines of 15/20 preview under it, a hairline
+/// between rows, and full-width square selection and hover fills. The compact row's selection and hover pills fill the
+/// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
 package final class RoomListRowView: NSTableRowView {
     /// The join-rule glyph of a compact room row.
     private let glyph = DecorativeImageView()
@@ -34,6 +36,8 @@ package final class RoomListRowView: NSTableRowView {
     private var trailing: [TrailingMark] = []
     /// The trailing glyphs' views.
     private var trailingViews: [DecorativeImageView] = []
+    /// `bell.slash` after the name of a row with alerts hidden.
+    private let muteMark = DecorativeImageView()
     /// The count pill, rebuilt when the row's state changes its colours.
     private var pill: CountPillView?
     /// The trailing dot (an invitation's or a muted unread room's).
@@ -70,7 +74,7 @@ package final class RoomListRowView: NSTableRowView {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        for view in [glyph, avatar, name, suffix, time, preview, previewTail] as [NSView] {
+        for view in [glyph, avatar, name, suffix, time, preview, previewTail, muteMark] as [NSView] {
             addSubview(view)
         }
         // C34: the preview wraps by word onto a second line that runs to the trailing edge and truncates at its tail;
@@ -164,6 +168,16 @@ package final class RoomListRowView: NSTableRowView {
         Self.pillRadius(density)
     }
 
+    /// The standard row's time as laid out (tests read it back).
+    package var timeFrame: NSRect {
+        time.frame
+    }
+
+    /// The frame of the `bell.slash` after a muted row's name, nil on a row with alerts on (tests read it back).
+    package var muteMarkFrame: NSRect? {
+        muteMark.isHidden ? nil : muteMark.frame
+    }
+
     /// The frames of the parts as laid out, in the row's coordinates (tests read them back).
     package var partFrames: RowPartFrames {
         RowPartFrames(
@@ -172,9 +186,11 @@ package final class RoomListRowView: NSTableRowView {
     }
 
     /// Shows `item` at `density` and `listSize`, its avatar image from `avatars` (its monogram until the image is
-    /// decoded); `time` is the standard row's formatted time.
+    /// decoded) and, on a one-to-one direct conversation, its person's presence from `presence`; `time` is the standard
+    /// row's formatted time.
     package func configure(
-        _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages
+        _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages,
+        presence: PresenceSource? = nil
     ) {
         let previous = self.item
         self.item = item
@@ -202,6 +218,7 @@ package final class RoomListRowView: NSTableRowView {
             countTile?.isHidden = true
         }
         avatar.mark = leading == .serverNotices ? .badge(.seal) : .none
+        showPresence(presence)
         if sideChanged || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
             || previous?.directPeer != item.directPeer
         {
@@ -242,6 +259,15 @@ package final class RoomListRowView: NSTableRowView {
         case .person, .serverNotices, .space: true
         case .glyph, .countTile: density == .standard
         }
+    }
+
+    /// Shows the person's presence on a one-to-one direct conversation's avatar, as Slack's DM rows (C29: `online`
+    /// fills, `unavailable` rings, offline or never received draws nothing); any other row keeps its mark.
+    package func showPresence(_ presence: PresenceSource?) {
+        guard let item, RowLeading(item) == .person else {
+            return
+        }
+        avatar.mark = presence.flatMap(PresenceMark.init).map(AvatarMark.presence) ?? .none
     }
 
     /// What the compact row's leading slot shows (tests read it back): the glyph, an avatar, or the count tile.
@@ -297,18 +323,23 @@ package final class RoomListRowView: NSTableRowView {
         suffix.textColor = meta
         time.stringValue = density == .standard ? timeText : ""
         time.isHidden = time.stringValue.isEmpty
-        time.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        time.textColor = meta
+        // Slack's list bolds an unread conversation's time with its name.
+        let unreadTime = weight == .unread && row == .unselected
+        time.font = FabricFont.font(size: 12, weight: unreadTime ? .bold : .regular, design: .standard)
+        time.textColor = unreadTime ? FabricColor.resolved(.listTextUnread, in: appearance).color : meta
         previewText = density == .standard ? RoomListText.preview(item.preview) : ""
         preview.isHidden = previewText.isEmpty
         previewTail.isHidden = true
         for line in [preview, previewTail] {
-            line.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+            line.font = FabricFont.font(size: Self.previewSize, weight: .regular, design: .standard)
             line.textColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
         }
-        let glyphRole: ThemeColourRole = row == .unselected ? (weight == .unread ? .listTextUnread : .listMeta) : Self.selectedTextRole(row)
-        glyph.image = FabricSymbol.image(SymbolUse(item.access == .open ? .number : .lock, FabricMetric.listValue(.listRoomGlyph, listSize), weight == .read ? .regular : .semibold))
-        glyph.contentTintColor = FabricColor.resolved(glyphRole, in: appearance).color
+        // Slack draws the glyph in the name's colour at one light weight, read or unread.
+        glyph.image = FabricSymbol.image(SymbolUse(item.access == .open ? .number : .lock, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
+        glyph.contentTintColor = FabricColor.resolved(Self.nameRole(weight: weight, row: row), in: appearance).color
+        muteMark.isHidden = item.alerts != .hidden
+        muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - 1))
+        muteMark.contentTintColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
         let avatarShown = showsAvatar(of: item)
         let tileShown = countTile.map { !$0.isHidden } ?? false
         glyph.isHidden = avatarShown || tileShown
@@ -346,7 +377,7 @@ package final class RoomListRowView: NSTableRowView {
         // C34: a muted or held row dims everything but its count pill, and draws at full opacity while selected; the
         // row view itself stays opaque, so the selection and hover pills keep their colours.
         let dimmed = Self.muted(item) && row == .unselected ? CGFloat(FabricTheme.current.listMuted.value(in: appearance)) : 1
-        for view in [glyph, avatar, name, suffix, time, preview, previewTail] as [NSView] + trailingViews + [dot, countTile].compactMap({ $0 }) {
+        for view in [glyph, avatar, name, suffix, time, preview, previewTail, muteMark] as [NSView] + trailingViews + [dot, countTile].compactMap({ $0 }) {
             view.alphaValue = dimmed
         }
         pill?.alphaValue = 1
@@ -378,21 +409,13 @@ package final class RoomListRowView: NSTableRowView {
         return item.alerts == .hidden
     }
 
-    /// The trailing dot of a row without a count: an invitation's 8 pt dot, or a muted unread room's hollow dot.
+    /// The trailing dot of a row without a count: an invitation's 8 pt dot. A muted unread room shows no dot: Slack
+    /// marks a muted channel by its dimmed name and the `bell.slash` after it alone.
     static func dot(of item: RoomListItem) -> ListDot? {
         if case .held = item.standing {
             return nil
         }
-        if item.section == .invites {
-            return .invitation
-        }
-        guard item.alerts == .hidden else {
-            return nil
-        }
-        switch item.badge {
-        case .notify, .quiet, .markedUnread: return .hollow
-        case .highlight, .none, .notCounted: return nil
-        }
+        return item.section == .invites ? .invitation : nil
     }
 
     /// The name's colour role.
@@ -408,11 +431,31 @@ package final class RoomListRowView: NSTableRowView {
         row == .selectedInactive ? .listSelectedInactiveText : .listSelectedText
     }
 
-    /// The pill the selection and hover draw in: inset 8 pt from both sides of the pane and 1 pt from the row's top
-    /// and bottom (C34: 1 to 27 pt on a compact row, 1 to 63 pt on a standard one).
+    /// The pill the selection and hover draw in: on a compact row inset 8 pt from both sides of the pane over the row's
+    /// full height, as Slack's sidebar (C34, `listPill`: 0 to 28 pt); on a standard row the whole row, as Slack's list
+    /// with previews.
     var selectionRect: NSRect {
+        guard density == .compact else {
+            return bounds
+        }
         let inset = FabricMetric[.listRowInset]
-        return NSRect(x: inset, y: 1, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - 2, 0))
+        return NSRect(x: inset, y: 0, width: max(bounds.width - 2 * inset, 0), height: bounds.height)
+    }
+
+    /// The hairline at a standard row's foot, across the whole row, as between the rows of Slack's list with previews
+    /// (nil on a compact row; tests read it back).
+    package var separatorRect: NSRect? {
+        density == .standard ? NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1) : nil
+    }
+
+    /// Draws the row, then a standard row's hairline over its fills.
+    package override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let separatorRect else {
+            return
+        }
+        FabricColor.resolved(.listTile, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
+        separatorRect.fill()
     }
 
     /// The selected pill in `listSelected`, or `listSelectedInactive` while the window is not key.
@@ -435,11 +478,12 @@ package final class RoomListRowView: NSTableRowView {
     /// No separators between rows.
     package override func drawSeparator(in dirtyRect: NSRect) {}
 
-    /// The pills' radius: 2.4's `listPillRadius` (6) on compact rows, 8 on standard rows (C34).
+    /// The pills' radius: 2.4's `listPillRadius` (6) on compact rows; square on standard rows, whose fills span the row
+    /// as Slack's list with previews (C34).
     static func pillRadius(_ density: RoomListDensity) -> CGFloat {
         switch density {
         case .compact: MetricToken.listPillRadius.numbers[0]
-        case .standard: 8
+        case .standard: 0
         }
     }
 
@@ -500,59 +544,91 @@ package final class RoomListRowView: NSTableRowView {
             let size = image.size
             glyph.frame = NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
         }
-        let nameX = column[0] + columnWidth + 8
+        let nameX = Self.compactNameX
         let trailingEnd = layoutTrailing(centreY: height / 2)
         name.sizeToFit()
         suffix.sizeToFit()
         let lineHeight = name.frame.height
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
-        let available = max(trailingEnd - 8 - nameX - suffixWidth, 0)
+        let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
+        let available = max(trailingEnd - 8 - nameX - suffixWidth - muteWidth, 0)
         name.frame = NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: min(name.frame.width, available), height: lineHeight)
         suffix.frame = NSRect(
             x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.minY + (lineHeight - suffix.frame.height) / 2 + 0.5, width: suffix.frame.width,
             height: suffix.frame.height)
+        layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: height / 2)
     }
 
-    /// The standard row: the 36 pt avatar at x 16, top 10; the name and the time on one line, two lines of preview
-    /// under it.
+    /// The compact row's name label: its text 8 pt after the glyph column (x 48, Slack's), the label's cell padding
+    /// before it.
+    static var compactNameX: CGFloat {
+        MetricToken.listGlyphColumn.numbers[1] + 8 - labelPadding
+    }
+
+    /// The gap between a muted row's name and its `bell.slash` (Slack's, sidebar/041).
+    static let muteGap: CGFloat = 10
+
+    /// Places the `bell.slash` of a muted row `muteGap` after `x`, the name's or suffix's drawn end.
+    private func layoutMuteMark(after x: CGFloat, centreY: CGFloat) {
+        guard !muteMark.isHidden, let image = muteMark.image else {
+            return
+        }
+        muteMark.frame = NSRect(x: (x + Self.muteGap).rounded(), y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
+    }
+
+    /// The standard row, Slack's list with previews (sidebar/009): the 36 pt avatar at (16, 14); the name's text at x 60
+    /// on a line centred at y 24, with the trailing slot (the count last) ending 16 pt from the trailing edge and the
+    /// time before it, sharing the name's baseline; two 20 pt preview lines from y 36 across the row.
     private func layoutStandard() {
         let side = avatar.side
-        let leading: CGFloat = 16
-        avatar.frame = NSRect(x: leading, y: 10, width: side, height: side)
-        let textX = leading + side + 10
+        let leading = Self.standardLeading
+        avatar.frame = NSRect(x: leading, y: Self.standardAvatarTop, width: side, height: side)
+        let textX = leading + side + 8
+        let labelX = textX - Self.labelPadding
         let trailingInset = FabricMetric[.listTrailingInset]
-        time.sizeToFit()
-        time.frame.origin = NSPoint(x: bounds.width - trailingInset - time.frame.width, y: 11)
+        let edge = bounds.width - trailingInset
         name.sizeToFit()
         suffix.sizeToFit()
-        let nameEnd = (time.isHidden ? bounds.width - trailingInset : time.frame.minX - 8)
+        time.sizeToFit()
+        let lineHeight = name.frame.height
+        let nameTop = (Self.standardNameCentre - lineHeight / 2).rounded()
+        let slotStart = layoutTrailing(centreY: Self.standardNameCentre)
+        let timeEnd = slotStart < edge ? slotStart - 2 : edge + Self.labelPadding
+        time.frame.origin = NSPoint(x: timeEnd - time.frame.width, y: nameTop + lineHeight - time.frame.height - 1)
+        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
-        name.frame = NSRect(x: textX, y: 9, width: min(name.frame.width, max(nameEnd - textX - suffixWidth, 0)), height: name.frame.height)
-        time.frame.origin.y = name.frame.maxY - time.frame.height - 1
+        let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
+        name.frame = NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight)
         suffix.frame.origin = NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5)
-        let slotStart = layoutTrailing(centreY: 40)
-        let edge = bounds.width - trailingInset
-        let firstEnd = slotStart < edge ? slotStart - 8 : edge
-        let font = preview.font ?? FabricFont.font(size: 13, weight: .regular, design: .standard)
-        let inset = 2 * Self.labelPadding
-        let lines = PreviewLines.split(previewText, font: font, firstWidth: max(firstEnd - textX - inset, 0))
+        layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
+        let font = preview.font ?? FabricFont.font(size: Self.previewSize, weight: .regular, design: .standard)
+        let lines = PreviewLines.split(previewText, font: font, firstWidth: max(edge - textX, 0))
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty
         previewTail.isHidden = lines.second == nil
-        let top = name.frame.maxY + 1
-        preview.frame = NSRect(x: textX, y: top, width: max(firstEnd - textX, 0), height: Self.previewLineHeight)
-        previewTail.frame = NSRect(x: textX, y: top + Self.previewLineHeight, width: max(edge - textX, 0), height: Self.previewLineHeight)
+        let width = max(edge + Self.labelPadding - labelX, 0)
+        preview.frame = NSRect(x: labelX, y: Self.standardPreviewTop, width: width, height: Self.previewLineHeight)
+        previewTail.frame = NSRect(x: labelX, y: Self.standardPreviewTop + Self.previewLineHeight, width: width, height: Self.previewLineHeight)
     }
 
-    /// The preview's line height (C34: 13/17).
-    private static let previewLineHeight: CGFloat = 17
+    /// The standard row's avatar from the leading edge (Slack's list with previews).
+    static let standardLeading: CGFloat = 16
+    /// The standard row's avatar from the row's top.
+    static let standardAvatarTop: CGFloat = 14
+    /// The centre of the standard row's name line.
+    static let standardNameCentre: CGFloat = 24
+    /// The top of the standard row's first preview line.
+    static let standardPreviewTop: CGFloat = 36
+    /// The preview's size (Slack's list: the body's 15 pt).
+    private static let previewSize: CGFloat = 15
+    /// The preview's line height (Slack's list: 15/20).
+    private static let previewLineHeight: CGFloat = 20
     /// The padding a label's cell keeps on each side of its text.
     private static let labelPadding: CGFloat = 2
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
-    /// it in slot order, 4 pt apart), dropping droppable glyphs while the name would get less than 80 pt; returns the
-    /// slot's leading edge.
+    /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.
     private func layoutTrailing(centreY: CGFloat) -> CGFloat {
         var x = bounds.width - FabricMetric[.listTrailingInset]
         if let pill, !pill.isHidden {
@@ -564,10 +640,8 @@ package final class RoomListRowView: NSTableRowView {
             dot.frame = NSRect(x: x - side, y: (centreY - side / 2).rounded(), width: side, height: side)
             x = dot.frame.minX - FabricMetric[.listTrailingGap]
         }
-        let nameX = density == .compact ? MetricToken.listGlyphColumn.numbers[1] + 8 : 62
-        let kept = TrailingMark.kept(trailing, slotWidth: { marks in CGFloat(marks.count) * 18 }, available: x - nameX)
-        for (mark, view) in zip(trailing, trailingViews).reversed() {
-            guard kept.contains(mark), let image = view.image else {
+        for view in trailingViews.reversed() {
+            guard let image = view.image else {
                 view.isHidden = true
                 continue
             }
@@ -655,14 +729,13 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
     }
 }
 
-/// A glyph of the compact row's trailing slot (3.4.4), in slot order.
+/// A glyph of the compact row's trailing slot (3.4.4), in slot order. Alerts hidden is no slot glyph: its `bell.slash`
+/// follows the name, as on Slack's muted channels.
 nonisolated package enum TrailingMark: Sendable, Hashable {
     /// Degraded federation: `exclamationmark.triangle` in `listMeta`.
     case degraded
     /// Not delivered: `exclamationmark.circle.fill` in `listFailure`.
     case notDelivered
-    /// Alerts hidden: `bell.slash` in `listMeta`.
-    case alertsHidden
 
     /// The marks `item` carries, in slot order.
     static func marks(of item: RoomListItem) -> [TrailingMark] {
@@ -673,26 +746,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
         if item.sendQueue == .failed {
             marks.append(.notDelivered)
         }
-        if item.alerts == .hidden {
-            marks.append(.alertsHidden)
-        }
         return marks
-    }
-
-    /// Whether the mark drops when the name would get less than 80 pt (`bell.slash` drops; not delivered and degraded
-    /// never do).
-    var drops: Bool {
-        self == .alertsHidden
-    }
-
-    /// The marks kept when `available` points lie between the name's start and the count: droppable ones go while
-    /// the name would get less than 80 pt.
-    static func kept(_ marks: [TrailingMark], slotWidth: ([TrailingMark]) -> CGFloat, available: CGFloat) -> [TrailingMark] {
-        var kept = marks
-        while available - slotWidth(kept) < 80, let index = kept.lastIndex(where: \.drops) {
-            kept.remove(at: index)
-        }
-        return kept
     }
 
     /// The symbol.
@@ -700,14 +754,13 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
         switch self {
         case .degraded: .exclamationmarkTriangle
         case .notDelivered: .exclamationmarkCircleFill
-        case .alertsHidden: .bellSlash
         }
     }
 
     /// The role on an unselected row.
     var role: ThemeColourRole {
         switch self {
-        case .degraded, .alertsHidden: .listMeta
+        case .degraded: .listMeta
         case .notDelivered: .listFailure
         }
     }
@@ -834,7 +887,7 @@ struct AvatarSourceReference {
 
 /// How tall room rows are (ES 1.8.4; DESIGN.md 3.4.4).
 nonisolated package enum RoomListDensity: Sendable, Equatable {
-    /// 64 pt rows with the time and two preview lines (Settings: Use Compact Rows off).
+    /// 92 pt rows with the time and two preview lines, Slack's list with previews (Settings: Use Compact Rows off).
     case standard
     /// The default: 28 pt rows with the name alone (24 small, 32 large).
     case compact
@@ -842,7 +895,7 @@ nonisolated package enum RoomListDensity: Sendable, Equatable {
     /// The row height at `listSize`.
     package func rowHeight(_ listSize: ListSize = .medium) -> CGFloat {
         switch self {
-        case .standard: 64
+        case .standard: 92
         case .compact: FabricMetric.listRowPitch(listSize)
         }
     }

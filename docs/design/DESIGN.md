@@ -1227,7 +1227,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `listCount` | 11.5 bold, monospaced digits (10.5 small, 13 large) | list | `listCountText` | [C29], [C34] |
 | `listCountTile` | 11 semibold, monospaced digits | list | `listText` | [C28] |
 | `standardRowName` | 15 regular, one line; bold when unread, semibold when selected | list | `listText`; unread `listTextUnread` | [C34] |
-| `standardRowPreview` | 13 regular, two lines, line height 17 | list | `listText` | [C34] |
+| `standardRowPreview` | 15 regular, two lines, line height 20 (Slack's list with previews) | list | `listText` | [C34] |
 | `standardRowTime` | 12 regular, monospaced digits, one line | list | `listMeta` | [C34] |
 | `mentionsRowContext` | 12 regular, one line | list | `listMeta` | [C34] |
 | `mentionsRowName` | 15 bold, one line (14 small, 17 large) | list | `listTextUnread` | [C34] |
@@ -3540,7 +3540,7 @@ Metrics by the system's sidebar size (3.0):
   - A direct conversation with two or more others: the count tile [C28].
   - The server notices room: its 20 pt monogram with the seal badge [C28].
   - A space invitation: the space's 20 pt avatar or monogram, radius 5 (3.15.1).
-- Name, from x 42: 14 pt. Read: Regular `listText`. Unread, marked unread or an invitation: Bold `listTextUnread`.
+- Name, its text from x 48 (Slack's, sidebar/039 at 1x): 15 pt. Read: Regular `listText`. Unread, marked unread or an invitation: Bold `listTextUnread`.
   Selected: Semibold `listSelectedText`, Bold while also unread. One line, tail-truncated.
 - Suffix, 6 pt after the name, 13 pt `listMeta`, never truncated: "left", "removed", "banned", "Leaving…"; "request
   sent" for a room the account has asked to join (own membership `knock`, which DC lists, 20-data-core
@@ -3549,9 +3549,10 @@ Metrics by the system's sidebar size (3.0):
 - Trailing slot, leading to trailing, 4 pt apart, ending 16 pt from the pane's trailing edge (3.4.4): typing dots
   [C29]; degraded federation (`exclamationmark.triangle` in `listMeta`, its reason as tooltip, ES C88); not delivered
   (`exclamationmark.circle.fill` in `failure`); a saved draft (`pencil` in `listMeta`, not drawn on the selected row,
-  whose composer shows the draft); alerts hidden (`bell.slash` in `listMeta`); then the count slot [C29]. When the
-  name would get less than 80 pt, the draft, the typing dots and `bell.slash` drop, in that order. Not delivered,
-  degraded and the count slot never drop.
+  whose composer shows the draft); then the count slot [C29]. When the name would get less than 80 pt, the draft and
+  the typing dots drop, in that order. Not delivered, degraded and the count slot never drop. Alerts hidden is no slot
+  glyph: as on Slack's muted channels (sidebar/041), the dimmed row shows `bell.slash` 10 pt after its name's text,
+  and the name truncates to leave room for it.
 
 States of a compact row (3.4.4 gives when each applies):
 
@@ -7670,11 +7671,11 @@ specified here; the DMs and Mentions views and the scope are [S5].
 
 [C32 List header], 66 pt with a topic line, 50 pt without.
 
-- Name row: the scope's name in 18 pt Heavy (-0.35 tracking) in
-  `listTextUnread`, 16 pt from the pane's leading edge, one line, truncating.
+- Name row: the scope's name in 18 pt Black in `listTextUnread`, its text 20 pt
+  from the pane's leading edge (Slack's workspace name), one line, truncating.
   In the whole-account scope it reads "Home"; in a space scope, the space's
-  name followed 6 pt later by an 11 pt Semibold `chevron.down` that opens the
-  space menu [S5]. In the DMs and Mentions views it reads "Direct Messages"
+  name followed 9 pt after its text by a 10 pt Medium `chevron.down`, Slack's
+  workspace chevron, that opens the space menu [S5]. In the DMs and Mentions views it reads "Direct Messages"
   or "Mentions" [S5].
 - Topic row (space scope only): the first line of the space's topic in
   12.5 pt `listMeta`, its baseline 20 pt under the name's, truncating.
@@ -7730,10 +7731,14 @@ Sections in this order, each shown only when it holds a row:
   never re-sorts what W3.4's keys give a tag section.
 - In a space scope every section holds only rooms the space lists, directly
   or through its subspaces.
-- Section header [C33 Section header]: 28 pt, 6 pt of space above each section
-  but the first. A 9.5 pt `chevron.down` (`chevron.right` when collapsed)
-  centred 20 pt from the pane's leading edge, then the name in 13 pt Semibold
-  `listMeta` from x 30, or a 13 pt symbol at x 30 and the name 8 pt after it.
+- Section header [C33 Section header], Slack's (sidebar/039, sidebar/046 and
+  the owner's dark capture, all at 1x): 28 pt, 10 pt of space above each
+  section but the first. Slack's filled caret, 7 pt wide and 4.5 pt deep,
+  pointing down (right when collapsed), centred 30 pt from the pane's leading
+  edge on the rows' glyph column, then the name's text at x 48, on the rows'
+  names, in 15 pt Regular `listText`, the read rows' colour; a collapsed
+  section holding an unread row reads 15 pt Bold `listTextUnread`. No section
+  carries a symbol.
   A click anywhere on the header collapses or expands the section; Left and
   Right do the same when it has focus. A collapsed section still lists its
   selected row and its unread rows (Bold), as Slack's do (`sidebar/046`).
@@ -7768,11 +7773,13 @@ default changes from revision 2's 86 pt standard rows [D5] to compact.
 
 Compact row, 28 pt on the medium sidebar size (3.0):
 
-- Selection and hover pills inset 8 pt from both sides of the pane, radius 6.
-  Leading glyph column 18 pt wide from x 16, then 8 pt to the name. The name
-  in 14 pt: Regular in `listText` when read, Bold in `listTextUnread` when
-  unread, Semibold in `listSelectionText` when selected. The trailing slot ends
-  16 pt from the pane's trailing edge.
+- Selection and hover pills inset 8 pt from both sides of the pane, radius 6,
+  over the row's full 28 pt, as Slack's adjacent rows (sidebar/039: x 79 to
+  504 in the panel x 71 to 512, y 348 to 375). Leading glyph column 20 pt wide
+  from x 20, then 8 pt to the name's text at x 48. The name in 15 pt: Regular
+  in `listText` when read, Black in `listTextUnread` when unread, Regular in
+  `listSelectionText` when selected. The glyph takes the name's colour at one
+  weight. The trailing slot ends 16 pt from the pane's trailing edge.
 - Leading slot: `number` at 14.5 pt for a room anyone, or any member of an
   allowed space, can join (`public`, `restricted`); `lock` for a room people
   must be invited to or ask to join (`invite`, `knock`, `knock_restricted`).
@@ -7785,11 +7792,14 @@ Compact row, 28 pt on the medium sidebar size (3.0):
 - Trailing slot, in this order, 14 pt glyphs 4 pt apart: typing (three
   dots); degraded federation (`exclamationmark.triangle` in `listMeta`, its
   reason in a tooltip, ES C88); not delivered (`exclamationmark.circle.fill`
-  in `failure`); a saved draft (`pencil`); alerts hidden (`bell.slash` in
-  `listMeta`); then the count [C29 Marks: unread, counts and presence]. The name truncates before the
+  in `failure`); a saved draft (`pencil`); then the count [C29 Marks: unread, counts and presence]. The name truncates before the
   slot. When the pane leaves the name less than 80 pt, glyphs drop in this
-  order: draft, typing, `bell.slash`. Not delivered, degraded and the count
-  never drop.
+  order: draft, typing. Not delivered, degraded and the count never drop. A
+  row with alerts hidden shows `bell.slash` 10 pt after its name's text, as
+  Slack's muted channels (sidebar/041), never in the slot.
+- Presence: a one-to-one direct conversation's avatar shows its person's
+  presence as Slack's DM rows do (C29: online fills, unavailable rings,
+  offline or never received draws nothing; a guest receives none).
 - Count [C29 Marks: unread, counts and presence]: an 18 pt pill in `listCountPill` with 11.5 pt Bold
   `listCountText` digits ("99+" above 99). It shows the room's highlight
   count as "@ 2" when the room has highlights, otherwise its notification
@@ -7801,7 +7811,7 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 |-------|-----|
 | Read | Regular, `listText`, no mark |
 | Unread with alerts on (3.5.3: a notification or highlight count above 0, or marked unread) | Bold, `listTextUnread`, the count when there is one; Differentiate Without Color adds a 6 pt dot at the trailing end when there is no count |
-| Unread with alerts hidden (new messages past the read marker, or marked unread) | never Bold; the row at `listMuted` with `bell.slash` and a hollow 6 pt dot |
+| Unread with alerts hidden (new messages past the read marker, or marked unread) | never Bold; the row at `listMuted` with `bell.slash` after its name, no dot (Slack's muted channel) |
 | Alerts hidden, read | the row at `listMuted` with `bell.slash` |
 | Invitation | Bold, an 8 pt `listCountPill` dot at the trailing end |
 | Knocked (own membership `knock`) | Regular, `listText`, no unread mark; the suffix "Request sent" in `listMeta` after the name; in Invitations after the invitations |
@@ -7816,12 +7826,17 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 | New Message | selected, a generic `person.crop.circle` glyph, "New Message" or "New Message to Ava Chen", at the top of Direct Messages |
 | Keyboard focus | 2.4's focus ring, inset 2 pt, radius 6 |
 
-Standard row, 64 pt: a 36 pt avatar [C28 Avatar and monogram] (radius 8; rooms with no photo get
-a monogram from the room ID), the name in 14 pt (weights as compact), the
-time in 12 pt `listMeta` sharing the name's baseline and ending 16 pt from
-the trailing edge (`RelativeTimeStyle.listTime`: the time today,
-"Yesterday", the weekday within six days, then a short numeric date), and up
-to two preview lines in 13/17 pt `listText`, the second truncated. Group
+Standard row, Slack's list with previews (its DMs list, sidebar/009), 92 pt:
+a 36 pt avatar [C28 Avatar and monogram] at (16, 14) (radius 8; rooms with no
+photo get a monogram from the room ID), the name's text at x 60 in 15 pt
+(weights as compact) on a line centred at y 24, the trailing slot (the count
+last) ending 16 pt from the trailing edge on that line with the time in 12 pt
+`listMeta` before it sharing the name's baseline (Bold `listTextUnread` while
+unread) (`RelativeTimeStyle.listTime`: the time today, "Yesterday", the
+weekday within six days, then a short numeric date), and up to two preview
+lines in 15/20 pt `listText` from y 36 across the row, the second truncated.
+A 1 pt `listTile` hairline lies across each row's foot, and the selection and
+hover fill the whole row, square. Group
 previews start with the sender's first name and a colon. A room in exactly
 one top-level space, in the whole-account scope, shows that space's 14 pt
 avatar as a badge on its avatar's bottom trailing corner. Preview variants:
