@@ -1386,11 +1386,11 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `tabGap` / `tabSymbolGap` | 20 / 5 | no | between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label | [C35] |
 | `hoverBarRise` / `hoverBarInset` | 18 / 18 | no | the hover bar's top above the row's top (8 inside the row on the first row under the header); its trailing edge inside the card's trailing edge | [C51]; [SM37], [SM38] |
 | `jumpPillTop` | 8 | no | the header's hard edge to the jump pills and the sticky date pill; pills 8 apart | [C45], [C62] |
-| `composerSideInset` | 16 | no | the composer to both sides of its card | [C55]; [SM45] |
-| `composerBottom` | 28 | no | the composer's bottom edge to the card's bottom edge | [C55] |
-| `typingStripBottom` | 6 | no | the 18 pt typing strip's bottom edge to the card's bottom edge; the typing line 24 inside the card's leading edge, the Return hint ending 24 inside its trailing edge | [C55] |
-| `composerInset` | 8 | no | the composer's edge to the + and to Send in the one-row layout | [C55] |
-| `composerFillInset` | 6 | no | fill rows to the composer's top and sides, and between fill rows | [C56] |
+| `composerSideInset` | 20 | no | the composer to both sides of its card, in line with the messages' avatars as Slack's box is (3.11.0) | [C55]; [SM45] |
+| `composerBottom` | 20 | no | the composer's bottom edge to the card's bottom edge, Slack's (3.11.0) | [C55] |
+| `typingStripBottom` | 0 | no | the typing strip's bottom edge on the card's bottom edge, the strip starting under the composer; the typing line from the composer's leading edge, the new-line hint ending at its trailing edge (3.11.0) | [C55] |
+| `composerInset` | 9 | no | the composer's edge to the + circle; Send ends 6 inside the trailing edge (3.11.0) | [C55] |
+| `composerFillInset` | 0 | no | the bands at the composer's top run edge to edge, stacked with no gap, as Slack's toolbar band does (3.11.0) | [C56] |
 | `historyEndGap` | 10 | no | the newest message's bottom to the composer's top at the newest position | [C55]; [Dir 5.5] |
 | `bannerInset` | 8 | no | tier-3 banners to both card sides, below the header's hairline and above the message list | [C37] |
 | `searchContentInset` | 18 | no | the results card's group titles, rows and notes to its sides; result cards 6 apart, inset 14 | [C64]; [Dir 10] |
@@ -1427,8 +1427,8 @@ Density rules:
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
 | `headerButtonRadius` | 6 | the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle | [C35] |
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
-| `composerRadius` | 14 | the composer, the inline editor and the join and replacement bars, at every height | [C55], [C61] |
-| `composerFillRadius` | 8 | fill rows inside the composer (14 − 6) | [C56] |
+| `composerRadius` | 8 | the composer, the inline editor and the join and replacement bars, at every height: Slack's box (3.11.0) | [C55], [C61] |
+| `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
 | `hoverCellRadius` | 15.5 | hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5) | [C51]; 2.5 `hoverBar` |
 | `mediaRadius` | 8 | images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge | [C42], [C43], [C44] |
 | `codeRadius` | 6 | code blocks; poll option rows; the replies bar's hover fill; picker cell fills | [C41], [C44], [C53], [C50] |
@@ -1606,12 +1606,12 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `newLine` | 16 | the rule from the text column's start to 16 before the trailing edge | [C45] |
 | `hoverBar` | 36; cells 31 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
-| `composerOneRow` | 44 | | [C55]; [SM43] |
-| `composerTwoRow` | 84 with one line of text; plus 21 per further line and each fill row, up to 40 percent of the card's height, then the field scrolls | when the text wraps, a fill row is present or Aa is on; always in a card narrower than `composerNarrow` | [C55]; [SM44] |
+| `composerOneRow` | 80 | the composer with one line of text and the formatting bar hidden (Slack's `composer/039`) | [C55]; [SM43] |
+| `composerTwoRow` | 118 with one line of text and the formatting bar; plus 22 per further line and each band, up to 40 percent of the card's height, then the field scrolls | Slack's `composer/018`; the text always sits over the tool row (3.11.0) | [C55]; [SM44] |
 | `composerNarrow` | 480 | | [C55] |
-| `composerPlus` / `composerToolCell` / `composerSend` | 28 / 30 × 30 / 40 × 28 | the + in a fill circle; tool cells with no gap; Send | [C55]; [SM46], [SM47] |
-| `composerFillRows` | reply 44, notice 28, upload 28, formatting 32 | inside the glass | [C56] |
-| `typingStrip` | 18 | | [C55], [C59]; [SM48] |
+| `composerPlus` / `composerToolCell` / `composerSend` | 28 / 28 × 28 / 32 × 28 | the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half | [C55]; [SM46], [SM47] |
+| `composerFillRows` | reply 48, notice 36, upload 36, formatting 39 | Slack's attached bands and toolbar band, inside the glass | [C56] |
+| `typingStrip` | 16 | | [C55], [C59]; [SM48] |
 | `localNoticeTile` | 36 | in the band's avatar column | [C47] |
 | `banner` | the card's width minus 16; glyph 20 | tier-3 banners under the header | [C37] |
 | `inCallItem` | 28 | the toolbar's one prominent item, during a call | 3.3.2 |
