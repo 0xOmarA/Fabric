@@ -23,8 +23,9 @@ package import FabricStore
 /// ```swift
 /// let credentials = CredentialStore(registry: registry)
 /// await credentials.attach(account, readers: readers, route: .nonOwner(commandSubmitter))
-/// // in the account runtime's task group, until detach:
-/// group.addTask { await credentials.follow(account, feed: feed) }
+/// // in the account runtime's task group, until detach, subscribed before the lease's first request:
+/// let commits = feed.subscribeToEveryCommit()
+/// group.addTask { await credentials.follow(account, commits: commits) }
 /// group.addTask { await credentials.follow(account, sealingKey: custodian.sealingKey(for: account)) }
 /// let coordinator = RequestCoordinator(credentials: credentials, ...)
 /// ```
@@ -118,6 +119,11 @@ package actor CredentialStore: CredentialSource {
         generations.subscribe(account)
     }
 
+    /// The live streams of `generationChanges(account)` (tests and diagnostics).
+    package nonisolated func generationFollowerCount(of account: AccountKey) -> Int {
+        generations.followerCount(of: account)
+    }
+
     /// Re-reads the credentials of `account` and announces the generation when it changed or became readable
     /// again: called after a commit of the store (by this process's owner, or seen from another process by the
     /// commit watcher), on attach and when the sealing key is published again.
@@ -128,11 +134,12 @@ package actor CredentialStore: CredentialSource {
         _ = await readRecorded(account, in: readers)
     }
 
-    /// Re-reads the account's generation after every commit of `feed` until the calling task is cancelled.
-    package func follow(_ account: AccountKey, feed: ChangeFeed) async {
-        let subscription = feed.subscribeToEveryCommit()
-        for await _ in subscription.wakeups {
-            _ = subscription.drain()
+    /// Re-reads the account's generation after every commit `commits` brings until the calling task is cancelled.
+    /// `commits` is the feed's subscription to every commit, taken before the call (when the lease builds its helpers),
+    /// so no commit between then and this task's start is missed.
+    package func follow(_ account: AccountKey, commits: ChangeSubscription) async {
+        for await _ in commits.wakeups {
+            _ = commits.drain()
             await credentialsMayHaveChanged(account)
         }
     }

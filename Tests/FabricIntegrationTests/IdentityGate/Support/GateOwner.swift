@@ -97,7 +97,8 @@ final class GateOwner: Sendable {
                 context: OperationContext(
                     sender: device.sender, account: device.own.account, user: device.own.user, homeserver: device.homeserver,
                     facts: UnrecordedServerFacts())))
-        let following = device.time.activity.root("test.gateOwner.mirror") { await mirror.follow(feed) }
+        let commits = feed.subscribeToEveryCommit()
+        let following = device.time.activity.root("test.gateOwner.mirror") { await mirror.follow(commits) }
         return GateOwner(device: device, writer: writer, readers: readers, feed: feed, mirror: mirror, kinds: kinds, following: following)
     }
 

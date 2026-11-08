@@ -298,11 +298,13 @@ package actor AccountRuntime {
                 syncEnded = true
                 reconcilerEnded = true
             } else {
-            // The helpers first: building them subscribes the refresh timer to the lease's moments and the commit
-            // follower to the feed, so the commit of the first sync, which asks the server not to wait, reaches both
-            // whatever order the tasks run in.
+            // The helpers first: building them takes every subscription they follow, so the commit of the first sync,
+            // which asks the server not to wait, reaches each of them whatever order the tasks run in. The sync loop
+            // takes the proof that they were built.
             let teardown = teardown
-            for helper in owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current }) {
+            let helpers = owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current })
+            let built = helpers.built
+            for helper in helpers.tasks {
                 group.addTask("owner.helper") {
                     await Self.until(othersStop, in: activity) {
                         await helper()
@@ -312,7 +314,7 @@ package actor AccountRuntime {
             }
             group.addTask("owner.sync") {
                 do {
-                    try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness) }
+                    try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness, after: built) }
                 } catch {
                     fence.mark()
                 }
