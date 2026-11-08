@@ -92,9 +92,11 @@ extension MainWindowController {
             }
             switch await session.surface.links.state(of: link) {
             case .joined(let room):
-                let anchor: TimelineAnchor = link.event.map(TimelineAnchor.around) ?? .liveEnd
-                let record: NavigationRecord = link.event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
-                self.show(room, of: account, anchor: anchor, thread: .main, record: record)
+                if let event = link.event {
+                    await self.showStoredEvent(event, in: room, of: account)
+                } else {
+                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                }
             case .invited(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .notJoined(let room, let via):
@@ -162,7 +164,6 @@ extension MainWindowController {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
-        let anchor: TimelineAnchor = event.map(TimelineAnchor.around) ?? .liveEnd
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
         let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
         parts.prompts.confirm(question, on: window) { [weak self] answer in
@@ -174,7 +175,11 @@ extension MainWindowController {
                 let end = await links.join(room, via: via, access: access)
                 switch end {
                 case .joined:
-                    self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
+                    if let event {
+                        await self?.showStoredEvent(event, in: room, of: account)
+                    } else {
+                        self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: record)
+                    }
                 case .refused(let refusal):
                     self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
                 case .notRecorded:
@@ -188,7 +193,7 @@ extension MainWindowController {
     }
 
     /// The session of `account`: the shown one, or the one opened for it.
-    private func session(of account: AccountKey) async -> AccountSession? {
+    func session(of account: AccountKey) async -> AccountSession? {
         if let session, session.surface.key == account {
             return session
         }

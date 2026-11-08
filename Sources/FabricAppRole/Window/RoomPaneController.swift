@@ -62,6 +62,10 @@ package final class RoomPaneController: NSViewController {
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
     /// thread or as a reply as the composer's placement says.
     package var sendFiles: ([FileToSend], MessagePlacement) -> Void = { _, _ in }
+    /// Send as File on a message too long to send as text: the window sends the file where the message was going and
+    /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
+    /// 3.12.3).
+    package var sendAsFile: (FileToSend, MessagePlacement, TransactionId, TimelineKey) -> Void = { _, _, _, _ in }
     /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
     /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
@@ -357,13 +361,7 @@ extension RoomPaneController: TimelineActionHandling {
             guard let bytes = SendingFixes.fileBytes(of: echo) else {
                 return
             }
-            let placement: MessagePlacement =
-                switch timeline.thread {
-                case .main: .main
-                case .thread(let root): .thread(root: root)
-                }
-            sendFiles([.bytes(bytes, name: MediaSends.pastedTextName)], placement)
-            discardOutgoing(echo.transaction, timeline)
+            sendAsFile(.bytes(bytes, name: MediaSends.pastedTextName), echo.placement, echo.transaction, timeline)
         case .learnMore:
             if let url = SendingFixes.learnMoreURL(of: echo), let link = try? LinkURL(url.absoluteString) {
                 navigate(.external(link))

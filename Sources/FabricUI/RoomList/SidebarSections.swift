@@ -229,6 +229,9 @@ nonisolated package enum SidebarLayout {
                 let leading = rooms.filter { $0.section == .serverNotices && isUnread($0) }
                 rooms = leading + rooms.filter { room in !leading.contains { $0.id == room.id } }
             }
+            if section == .invitations {
+                rooms = rooms.filter { $0.standing != .knocked } + rooms.filter { $0.standing == .knocked }
+            }
             if case .userTag = section {
                 rooms = tagOrdered(rooms, orders: tagOrders[section] ?? [:])
             }
@@ -307,7 +310,7 @@ nonisolated package enum SidebarLayout {
             }
             let keepsSelected = selectedIn == nil || selectedIn == section
             let isSelected = { (item: RoomListItem) in keepsSelected && item.id == selected }
-            let listed = filter.unread ? rooms.filter { isSelected($0) || section == .invitations || isUnread($0) } : rooms
+            let listed = filter.unread ? rooms.filter { isSelected($0) || isUnread($0) } : rooms
             guard !listed.isEmpty else {
                 continue
             }
@@ -333,9 +336,9 @@ nonisolated package enum SidebarLayout {
     }
 
     /// Whether a row is unread in any of the marks table's states (3.4.4): a count, a quiet unread, a marked room, or
-    /// an invitation; a held row never is.
+    /// an invitation; a held row or a knocked one (a request, not an invitation) never is.
     package static func isUnread(_ item: RoomListItem) -> Bool {
-        if case .held = item.standing {
+        guard item.standing == .member else {
             return false
         }
         if item.section == .invites {

@@ -87,11 +87,15 @@ package struct RoomListRow: Sendable, Hashable {
     package let standing: RoomListStanding
 }
 
-/// Why a room is in the list (DC 10.5): the user belongs to it, or the list holds it after a removal or a ban until
-/// it is forgotten or removed from the list (`HeldRooms`; the kind, sender and reason are `RoomFacts.hold`'s).
+/// Why a room is in the list (DC 10.5): the user belongs to it, asked to join it, or the list holds it after a removal
+/// or a ban until it is forgotten or removed from the list (`HeldRooms`; the kind, sender and reason are
+/// `RoomFacts.hold`'s).
 package enum RoomListStanding: Sendable, Hashable {
-    /// Joined, invited or knocked.
+    /// Joined or invited. A page row reads it for a knocked room too; the room list's read, which looks up the own
+    /// membership of each Invitations row, gives a knocked room `knocked`.
     case member
+    /// Asked to join: own membership `knock` (DESIGN.md 3.4.3, `knocking.yaml`).
+    case knocked
     /// Held after a removal or a ban.
     case held(HeldKind)
 }

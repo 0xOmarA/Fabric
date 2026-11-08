@@ -21,7 +21,10 @@ internal import os
 /// what that decides silently, since no owner remembers the arrival (CR-W7-12). Open rings wait for
 /// the new owner's first committed final segment (spec: signal only after a completed sync), whose `Date` gives
 /// the homeserver's time: `resumeRings` continues each ring with at least 10 s left or ends it as `expired`
-/// (PN 1.9 "Owner change"). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after
+/// (PN 1.9 "Owner change"). The timer watches for that segment from when it is built, with the owner and before the
+/// lease starts its sync loop: the lease's first `/sync` asks the server not to wait, so its final segment can commit
+/// before `run()` starts, and a watch that began there would leave rings and alerts waiting for the next final
+/// segment, up to one long poll later (an incoming call would ring late at launch). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after
 /// reading the delivered list, so the reconciler stays the only component that ever adds (round 3:
 /// R3-NOTIFICATIONS-05). A verification alert's expiry is placed on the continuous clock anew at every pass from the
 /// homeserver's time then, so a `Date` that moved the homeserver's time ahead brings it nearer (CR-W13-158). Each
@@ -61,6 +64,9 @@ package actor LedgerDeadlines {
     private let schedule: CountedEntries<LedgerDeadline, DeadlineStanding>
     /// Whether the lease's first committed final segment was seen (rings and alerts wait for it).
     private var phase = LeasePhase.awaitingFirstSegment
+    /// Set by the lease's first committed final segment; registered when the timer is built, so it sees a segment that
+    /// commits before `run()` subscribes. `nil` once the segment was seen or the timer stopped.
+    private var firstSegment: CommitLatch?
     /// Woken by commits.
     private let committed = WakeSignal()
 
@@ -78,13 +84,25 @@ package actor LedgerDeadlines {
         continuous = OpenedClock.continuous(of: time).counted(in: census)
         self.time = time
         schedule = CountedEntries(counting: census.counter(CensusName("deadlines.ledger")))
+        firstSegment = feed.latch { record in Self.isFinalSegment(record) }
     }
 
-    /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included.
+    /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included. A run
+    /// that stopped leaves the feed; one that failed keeps watching for the first segment for the supervisor's next run.
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribeToEveryCommit()
         try await adoptInherited()
-        let end = await withTrackedTaskGroup(in: time.activity, of: DeadlineLoopEnd.self) { group in
+        let firstSegment = firstSegment
+        let end = await withTrackedTaskGroup(in: time.activity, of: DeadlineLoopEnd?.self) { group in
+            if let firstSegment {
+                group.addTask("ledgerDeadlines.firstSegment") {
+                    for await _ in firstSegment.wakeups where firstSegment.isSet {
+                        break
+                    }
+                    await self.firstSegmentLatched(firstSegment)
+                    return nil
+                }
+            }
             group.addTask("ledgerDeadlines.commits") {
                 for await _ in subscription.wakeups {
                     await self.commitsArrived(subscription.drain())
@@ -92,13 +110,20 @@ package actor LedgerDeadlines {
                 return .stopped
             }
             group.addTask("ledgerDeadlines.loop") { await self.loop() }
-            let first = await group.next() ?? .stopped
+            var first = DeadlineLoopEnd.stopped
+            while let next = await group.next() {
+                if let next {
+                    first = next
+                    break
+                }
+            }
             group.cancelAll()
             return first
         }
         if case .failed(let failure) = end {
             throw failure
         }
+        leaveFirstSegmentWatch()
     }
 
     /// The deadlines currently scheduled, by kind (diagnostics and tests).
@@ -130,12 +155,37 @@ package actor LedgerDeadlines {
     }
 
     /// Records arriving commits: the first committed final segment resumes rings and alerts, and every ledger
-    /// change may add or remove deadlines.
+    /// change may add or remove deadlines. A final segment among them counts as well as the latch does: after a failed
+    /// run, the latch's wakeups may have ended with that run's cancellation.
     private func commitsArrived(_ records: [CommitRecord]) {
-        if case .awaitingFirstSegment = phase, records.contains(where: Self.isFinalSegment) {
-            phase = .firstSegmentCommitted
+        if records.contains(where: Self.isFinalSegment) {
+            firstSegmentCommitted()
         }
         committed.notify()
+    }
+
+    /// The latch of the first segment was set (or its wakeups ended): when it is still the one watched and set, the
+    /// segment counts and the loop passes.
+    private func firstSegmentLatched(_ latch: CommitLatch) {
+        guard firstSegment === latch, latch.isSet else {
+            return
+        }
+        firstSegmentCommitted()
+        committed.notify()
+    }
+
+    /// The lease's first final segment committed: rings and alerts resume at the next pass.
+    private func firstSegmentCommitted() {
+        leaveFirstSegmentWatch()
+        if case .awaitingFirstSegment = phase {
+            phase = .firstSegmentCommitted
+        }
+    }
+
+    /// Stops watching for the first segment and leaves the feed.
+    private func leaveFirstSegmentWatch() {
+        firstSegment?.cancel()
+        firstSegment = nil
     }
 
     /// Passes and waits until cancelled or the store fails.

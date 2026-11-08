@@ -195,7 +195,8 @@ struct AccountPolicyCompositionTests {
 
     /// Settings' profile follows the account's own member events (R094): a commit that renames the user's member event
     /// (another device renamed the user) makes the composed profile read `GET /profile/{user}` again, once, and show
-    /// the server's new name.
+    /// the server's new name. The account's own name (`AccountSession.ownName`) reads the same profile at launch and
+    /// again at the rename, so the wire carries one read of each per occasion.
     @Test func settingsProfileIsReadAgainWhenACommitRenamesTheOwnMemberEvent() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -218,8 +219,8 @@ struct AccountPolicyCompositionTests {
 
         // Assert
         #expect(before == Self.named("Before"))
-        #expect(readsBefore == 1)
-        #expect(readsAfter == 2)
+        #expect(readsBefore == 2)
+        #expect(readsAfter == 4)
         #expect(shown == Self.named("Renamed elsewhere"))
     }
 

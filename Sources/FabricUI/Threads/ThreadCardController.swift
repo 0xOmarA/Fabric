@@ -137,6 +137,19 @@ package final class ThreadCardController: NSViewController {
         view.needsLayout = true
     }
 
+    /// Names the thread's room again in the header: its facts were read after the card opened, or they changed.
+    package func retitle(roomName: String, kind: ThreadRoomKind) {
+        guard let content else {
+            return
+        }
+        let renamed = ThreadCardContent(room: content.room, root: content.root, roomName: roomName, kind: kind, repliesWords: content.repliesWords)
+        guard renamed != content else {
+            return
+        }
+        self.content = renamed
+        header.show(renamed)
+    }
+
     /// Takes the thread away: the timeline lets go of its model and the composer of its view.
     package func clear() {
         timeline.threadRoot = nil

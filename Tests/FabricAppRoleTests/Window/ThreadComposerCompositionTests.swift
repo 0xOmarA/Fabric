@@ -71,7 +71,8 @@ struct ThreadComposerCompositionTests {
         #expect(Self.relation(of: sent)?["m.in_reply_to"] == ["event_id": .string(Self.reply.rawValue)])
     }
 
-    /// A thread notification's click opens the thread; its composer sends into the thread too.
+    /// A thread notification's click opens the thread card beside the conversation, which keeps its main timeline; the
+    /// card's composer sends into the thread (DESIGN.md 3.9).
     @Test func threadNotificationActivationComposerSendsIntoTheThread() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -80,13 +81,17 @@ struct ThreadComposerCompositionTests {
 
         // Act
         let queue = open.composition.queue
+        let window = open.window
         await open.scene.settled { await queue.open(urls: [url.text]) }
-        await open.scene.settle { open.session.shownThread == .thread(root: Self.root) }
-        await open.sendInComposer("on my way")
+        await open.scene.settle { window.inspector.content == .thread(room, root: Self.root) && window.threadCard.composer != nil }
+        let conversationThread = open.session.shownThread
+        let composer = try #require(window.threadCard.composer)
+        await ThreadCardCompositionTests.send("on my way", in: composer, open: open)
         let sent = await Self.outgoing(in: open, room: room) { $0.content["body"] == "on my way" }
         await open.close()
 
         // Assert
+        #expect(conversationThread == .main)
         #expect(sent?.thread == .thread(root: Self.root))
         #expect(Self.relation(of: sent)?["rel_type"] == "m.thread")
         #expect(Self.relation(of: sent)?["event_id"] == .string(Self.root.rawValue))

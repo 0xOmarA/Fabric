@@ -190,8 +190,15 @@ package actor AccountRuntime {
         owner.importWakeups.publish(())
     }
 
-    /// Hands a system event to the lease's components (PN 1.3.6): the watchdog's path, the reconciler's wake, the
-    /// custody mirror's retry and the proactive refresh timer's moments.
+    /// Hands a system event to the lease's components that must hear it before the network control does (PN 1.3.6):
+    /// a wake arms the proactive refresh timer's wait for the wake's first segment. The process calls it before it
+    /// sends the event to the network control and before `systemEvent(_:)`.
+    package nonisolated func systemEventArriving(_ event: SystemEvent) {
+        owner.systemEventArriving(event)
+    }
+
+    /// Hands a system event to the lease's components (PN 1.3.6), after `systemEventArriving(_:)`: the watchdog's path,
+    /// the reconciler's wake, the custody mirror's retry and the proactive refresh timer's path and sleep moments.
     package nonisolated func systemEvent(_ event: SystemEvent) async {
         await owner.systemEvent(event)
     }
@@ -298,11 +305,13 @@ package actor AccountRuntime {
                 syncEnded = true
                 reconcilerEnded = true
             } else {
-            // The helpers first: building them subscribes the refresh timer to the lease's moments and the commit
-            // follower to the feed, so the commit of the first sync, which asks the server not to wait, reaches both
-            // whatever order the tasks run in.
+            // The helpers first: building them takes every subscription they follow, so the commit of the first sync,
+            // which asks the server not to wait, reaches each of them whatever order the tasks run in. The sync loop
+            // takes the proof that they were built.
             let teardown = teardown
-            for helper in owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current }) {
+            let helpers = owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current })
+            let built = helpers.built
+            for helper in helpers.tasks {
                 group.addTask("owner.helper") {
                     await Self.until(othersStop, in: activity) {
                         await helper()
@@ -312,7 +321,7 @@ package actor AccountRuntime {
             }
             group.addTask("owner.sync") {
                 do {
-                    try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness) }
+                    try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness, after: built) }
                 } catch {
                     fence.mark()
                 }

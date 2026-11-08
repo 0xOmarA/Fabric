@@ -88,7 +88,13 @@ package final class MainWindowController: NSWindowController {
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
     package internal(set) var shownFacts: ShownConversationFacts?
     /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19).
-    package var signedInAccounts: [RegisteredAccount] = []
+    package var signedInAccounts: [RegisteredAccount] = [] {
+        didSet {
+            followSignedInAccounts()
+        }
+    }
+    /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
+    var accountBadges: [AccountKey: BadgeValue] = [:]
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
     /// Follows the shown conversation's facts.
@@ -99,6 +105,9 @@ package final class MainWindowController: NSWindowController {
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
     package private(set) var storePage: FullPageStateView?
+    /// The account the store page stands for, while it is up for a known account: the account tile shows it and the
+    /// account menu checks it (3.3.5, 3.19).
+    package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
     /// The timeline's text layout, restyled by the text size commands.
@@ -213,7 +222,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
+                today: ClockTranscriptDay(clock: parts.echoClock)))
         pane = RoomPaneController(timeline: timeline)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
@@ -251,7 +260,7 @@ package final class MainWindowController: NSWindowController {
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
         router.closing = { [weak self] in
-            self?.session?.composing.releaseAll()
+            self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)
         }
@@ -316,6 +325,9 @@ package final class MainWindowController: NSWindowController {
         pane.sendFiles = { [weak self] files, placement in
             self?.sendFiles(files, placement: placement)
         }
+        pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
+            self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
+        }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
         }
@@ -360,13 +372,15 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations,
+            echoClock: parts.echoClock)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
     /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
     /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
     package func show(session: AccountSession, restoring: Bool = true) {
+        leaveShownAccount(for: session)
         self.session = session
         dismissStorePage()
         toolbar.scopeSearch(.account)
@@ -394,6 +408,7 @@ package final class MainWindowController: NSWindowController {
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }
+        applyRowDensity()
         showRail(of: session)
         clearInspector()
         if let window {
@@ -411,8 +426,29 @@ package final class MainWindowController: NSWindowController {
         followShownConversation()
     }
 
+    /// The window is about to show `next` (another account, or none) in place of the account it shows: the composers of
+    /// the account it leaves go away, so a typing notification they announced is stopped at once (A94), not at the
+    /// ledger's idle stop.
+    private func leaveShownAccount(for next: AccountSession?) {
+        guard let leaving = session, leaving !== next else {
+            return
+        }
+        leaving.composing.releaseAll()
+    }
+
+    /// The window closed: every composer of every open account went away, so each account's announced typing is stopped,
+    /// not only the shown account's.
+    func releaseTyping() {
+        var accounts = openedSessions()
+        if let session, !accounts.contains(where: { $0 === session }) {
+            accounts.append(session)
+        }
+        accounts.forEach { $0.composing.releaseAll() }
+    }
+
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
     package func showStatus(_ text: String) {
+        leaveShownAccount(for: nil)
         session = nil
         shell.rail.showSpaces(nil)
         settings?.showAccounts()
@@ -426,9 +462,15 @@ package final class MainWindowController: NSWindowController {
     /// Shows the full-window state of a store that cannot open ([S31], DESIGN.md 3.3.5): one card from the rail to the
     /// trailing gutter holding the store page (its symbol, headline, `text` and Open Storage Settings…), the list pane
     /// collapsed and the right card closed, the toolbar hidden, and only the account tile on the rail, so another account
-    /// can be chosen. Showing an account takes it all down.
-    package func showStoreUnavailable(_ text: String) {
+    /// can be chosen; with `account`, the tile shows that account (its server's letter, its user ID as tooltip and
+    /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
+    package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
         showStatus(text)
+        storePageAccount = account?.key
+        if let account {
+            shell.rail.show(
+                account: RailAccount(user: account.userId.rawValue, server: account.userId.server.rawValue, displayName: nil, locale: parts.locale))
+        }
         toolbar.apply(.hidden)
         shell.rail.showsOnlyTheAccount = true
         split.showRightCard(false)
@@ -455,6 +497,7 @@ package final class MainWindowController: NSWindowController {
         }
         page.removeFromSuperview()
         storePage = nil
+        storePageAccount = nil
         shell.rail.showsOnlyTheAccount = false
         if storePageCollapsedTheList {
             split.listItem.isCollapsed = false
@@ -464,6 +507,7 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `controller` (the sign-in form) in place of an account.
     package func showForm(_ controller: NSViewController) {
+        leaveShownAccount(for: nil)
         session = nil
         settings?.showAccounts()
         sidebar.showStatus("")
@@ -536,7 +580,7 @@ extension MainWindowController: DestinationNavigating {
         case .room(let account, .room(let room), _):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
         case .event(let account, let room, let event, let thread):
-            show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event))
+            showEvent(event, in: room, of: account, thread: thread)
         case .call(let account, let room, let call, let action):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
@@ -553,6 +597,14 @@ extension MainWindowController: DestinationNavigating {
         case .chat(let account, let user):
             openChat(with: user, of: account)
         }
+    }
+
+    /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).
+    func showStorePage(of account: AccountKey) {
+        guard let row = signedInAccounts.first(where: { $0.key == account }) else {
+            return
+        }
+        showStoreUnavailable(AppCopy.storeUnavailable, of: row)
     }
 
     /// Brings the window forward as it was.
@@ -578,6 +630,7 @@ extension MainWindowController: DestinationNavigating {
         tasks.spawn { [weak self] in
             guard let opened = await opener(account) else {
                 Log.ui.notice("a destination named an account whose store cannot be read")
+                self?.showStorePage(of: account)
                 self?.showLastState()
                 return
             }

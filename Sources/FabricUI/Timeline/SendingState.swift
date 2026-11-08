@@ -9,8 +9,9 @@ internal import FabricWork
 /// blocked or failed. Waits are never red; only `blocked` and `failed` are. A send parked while the account is
 /// suspended waits, grey, and goes by itself when the suspension lifts.
 nonisolated package enum SendingState: Equatable {
-    /// Nothing yet: a message queued or sending for less than 2 s keeps its row as it is and its status line empty, so
-    /// an ordinary send never flashes "Sending…" before "Delivered".
+    /// Nothing yet: a message queued, sending or waiting (for keys, membership, its thread's root…) for less than 2 s
+    /// keeps its row as it is and its status line empty, so an ordinary send never flashes "Sending…" or a wait before
+    /// "Delivered".
     case quiet
     /// The status line's words, and the share of the upload done while it uploads.
     case status(String, progress: Double?)
@@ -27,7 +28,7 @@ nonisolated package enum SendingState: Equatable {
             self = Self(phase: echo.phase)
         case (_, .parked(.accountRestricted)):
             self = .status(L10n.timelineWaitingSuspended(), progress: nil)
-        case (.queued, _), (.sending, _), (.waiting(.targetSent), _):
+        case (.queued, _), (.sending, _), (.waiting, _):
             self = echo.pendingLook == .shown ? Self(phase: echo.phase) : .quiet
         default:
             self = Self(phase: echo.phase)

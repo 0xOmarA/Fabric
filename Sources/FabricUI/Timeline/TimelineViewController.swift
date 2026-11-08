@@ -29,7 +29,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package static let liveEdgeSlack: CGFloat = 2
 
     /// The window-wide services.
-    let environment: TimelineEnvironment
+    package let environment: TimelineEnvironment
     /// The scroll view.
     let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -115,6 +115,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
     package private(set) var pendingOriginal: EventId?
+    /// Called when Show Original's event cannot be brought into view: the timeline reached its oldest row it can show
+    /// without it.
+    package var onOriginalUnreachable: (EventId) -> Void = { _ in }
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for gaps inside the window, by gap.
@@ -303,6 +306,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if heightsWidth != .width(width) {
                 refreshHeights(width: width, model: model)
             }
+            /* A history request that ended without new rows (the thread's start reached) changes no row: Show Original
+               looks again here, or it would wait for an update that never comes. */
+            if let pendingOriginal {
+                showOriginal(pendingOriginal)
+            }
             return
         }
         apply(target, context: context, width: width, model: model)
@@ -419,11 +427,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Scrolls to `event` and selects it, as Show Original does (DESIGN.md 3.9); while the rows do not hold it yet, it is
     /// kept and the next updates look for it again, asking for older rows (a thread card opens at its newest replies)
-    /// until it shows or the timeline has none older.
+    /// until it shows. When neither the window holds it nor the timeline can bring an older row
+    /// (`TimelineModel.canLoadOlder`), the search ends and `onOriginalUnreachable` says so, rather than waiting for as
+    /// long as the timeline is shown.
     package func showOriginal(_ event: EventId) {
-        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+        let target = TimelineRowID.item(.event(event))
+        guard let index = displayed.firstIndex(where: { $0.id == target }) else {
+            let held = model?.rows.contains { $0.id == target } == true || threadRoot?.id == target
+            guard held || model?.canLoadOlder == true else {
+                pendingOriginal = nil
+                onOriginalUnreachable(event)
+                return
+            }
             pendingOriginal = event
-            model?.loadOlder()
+            if !held {
+                model?.loadOlder()
+            }
             return
         }
         pendingOriginal = nil

@@ -54,6 +54,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var displayed: [RoomListItem] = []
     /// The rows the table shows: section headers and conversations.
     package private(set) var rows: [SidebarRow] = []
+    /// The section header that holds the keyboard cursor (C33: a header takes focus from Up and Down), if one does;
+    /// the selected row keeps its selection meanwhile.
+    package private(set) var focusedHeader: SidebarSectionID?
     /// The collapsed sections.
     package private(set) var collapsed: Set<SidebarSectionID> = [.lowPriority]
     /// The filter on top of the scope.
@@ -133,6 +136,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self?.policy.keyboard = focus
             self?.focusChanged()
         }
+        table.onDisclosureKey = { [weak self] disclosure in
+            self?.disclose(disclosure) ?? false
+        }
+        table.onStepKey = { [weak self] step in
+            self?.step(step) ?? false
+        }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
         header.newMessage.target = self
@@ -197,6 +206,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.model = model
+        model.setUnreadRows(needsUnreadRows)
         displayed = []
         rows = []
         pending = .none
@@ -215,6 +225,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if scope != self.scope {
             let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
             self.scope = scope
+            model.setUnreadRows(needsUnreadRows)
             header.show(headerContent)
             view.needsLayout = true
             if viewChanged {
@@ -331,6 +342,86 @@ package final class RoomListViewController: NSViewController, FrameClient {
         reloadRows()
     }
 
+    /// Left or Right in the list: collapses or expands the focused section, which is the focused header's or else the
+    /// selected row's, keeping that row selected (a collapsed section still lists it); false when neither a header nor
+    /// a row has the cursor or the section already is that way.
+    package func disclose(_ disclosure: SectionDisclosure) -> Bool {
+        let index = cursorIndex
+        guard scope != .directMessages, rows.indices.contains(index) else {
+            return false
+        }
+        let section: SidebarSectionID
+        switch rows[index] {
+        case .header(let header): section = header.section
+        case .room(_, let owner): section = owner
+        }
+        guard collapsed.contains(section) == (disclosure == .expand) else {
+            return false
+        }
+        toggle(section)
+        return true
+    }
+
+    /// Up or Down in the list: moves the keyboard cursor to the row or section header above or below it (C33), so a
+    /// collapsed section's header stays reachable whatever rows it lists. A header takes the cursor and leaves the
+    /// selection; a row is selected, which opens it as a keyboard selection does. With no cursor, Down starts at the
+    /// top and Up at the bottom. False in a list with no headers (the DMs view), where the table steps itself.
+    package func step(_ step: RowStep) -> Bool {
+        guard rows.contains(where: { $0.item == nil }) else {
+            return false
+        }
+        let index = cursorIndex
+        let target: Int =
+            switch (rows.indices.contains(index), step) {
+            case (true, .up): index - 1
+            case (true, .down): index + 1
+            case (false, .up): rows.count - 1
+            case (false, .down): 0
+            }
+        guard rows.indices.contains(target) else {
+            return true
+        }
+        switch rows[target] {
+        case .header(let header):
+            focus(header.section)
+        case .room:
+            focus(nil)
+            if table.selectedRow != target {
+                table.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
+            }
+        }
+        table.scrollRowToVisible(target)
+        return true
+    }
+
+    /// The row the keyboard cursor is on: the focused header, otherwise the selected row (-1 for none).
+    private var cursorIndex: Int {
+        if let focusedHeader, let index = rows.firstIndex(where: { $0.id == .header(focusedHeader) }) {
+            return index
+        }
+        return table.selectedRow
+    }
+
+    /// Moves the keyboard cursor onto `section`'s header, or off every header, and redraws the headers it left and
+    /// reached.
+    private func focus(_ section: SidebarSectionID?) {
+        guard focusedHeader != section else {
+            return
+        }
+        focusedHeader = section
+        showHeaderFocus()
+    }
+
+    /// Tells each loaded header view whether it holds the keyboard cursor (only while the table has keyboard focus).
+    private func showHeaderFocus() {
+        let shown = table.keyboardFocus == .focused ? focusedHeader : nil
+        table.enumerateAvailableRowViews { view, _ in
+            if let view = view as? SidebarSectionHeaderView {
+                view.keyboardFocused = view.header.map { $0.section == shown } ?? false
+            }
+        }
+    }
+
     /// Collapses or expands `section`.
     package func toggle(_ section: SidebarSectionID) {
         if collapsed.contains(section) {
@@ -338,7 +429,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         } else {
             collapsed.insert(section)
         }
+        model?.setUnreadRows(needsUnreadRows)
         reloadRows()
+    }
+
+    /// Whether the rows need the unread rooms past the model's page: the Unread filter is on, or a collapsed section
+    /// still lists its unread rows (3.4.3); in the whole account Low Priority's own rows are read apart, so it alone
+    /// collapsed needs none, and the DMs view has no sections.
+    private var needsUnreadRows: Bool {
+        switch scope {
+        case .directMessages: filter.unread
+        case .account: filter.unread || collapsed.contains { $0 != .lowPriority }
+        case .space: filter.unread || !collapsed.isEmpty
+        }
     }
 
     /// Sets the filter on top of the scope.
@@ -347,7 +450,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.filter = filter
-        model?.setUnreadRows(filter.unread)
+        model?.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         reloadRows()
     }
@@ -381,8 +484,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return menu
     }
 
-    /// Keyboard or accessibility focus moved: frozen moves may apply.
+    /// Keyboard or accessibility focus moved: frozen moves may apply, and a focused header shows its ring only while the
+    /// list has keyboard focus.
     private func focusChanged() {
+        showHeaderFocus()
         requestFrame()
     }
 
@@ -417,6 +522,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         rows = next
+        if let focusedHeader, !rows.contains(where: { $0.id == .header(focusedHeader) }) {
+            self.focusedHeader = nil
+        }
         restoringSelection = .restoring
         table.beginUpdates()
         plan.apply(to: table)
@@ -446,6 +554,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         statistics.heightNotes += resized.count
         restoringSelection = .idle
         restoreSelection()
+        showHeaderFocus()
         updateMentionsCapsule()
         loadMoreIfNeeded()
     }
@@ -740,6 +849,10 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             let view =
                 tableView.makeView(withIdentifier: SidebarSectionHeaderView.reuseIdentifier, owner: nil) as? SidebarSectionHeaderView ?? SidebarSectionHeaderView()
             view.configure(header, listSize: environment.listSize)
+            view.keyboardFocused = table.keyboardFocus == .focused && focusedHeader == header.section
+            view.onToggle = { [weak self] section in
+                self?.toggle(section)
+            }
             return view
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
@@ -770,7 +883,8 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         return heights.height(of: kind, density: rowDensity, listSize: environment.listSize)
     }
 
-    /// Section headers are never selected: a click collapses them, and the keyboard moves past them.
+    /// Section headers are never selected: a click collapses them, and Up and Down put the keyboard cursor on them
+    /// without selecting them (`step(_:)`); any other selecting key moves past them.
     package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
         guard let index = proposed.first, rows.indices.contains(index), rows[index].item == nil else {
             return proposed
@@ -803,6 +917,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         selectedRoom = item.id
         selectedSection = section
+        focus(nil)
         let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
         environment.open(item.id, origin)
         reloadRows()

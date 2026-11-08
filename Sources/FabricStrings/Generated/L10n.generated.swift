@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "2aed61f4bd5828c4b2cc4d3a40a638d0660328df4593f56964488d7070426b3c"
+    package static let baseDigest = "b9475743049979d15b0f6a38d702ddcbc67a93bd0ffeeb927cc676c89ddbce9c"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1835,6 +1835,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Grey suffix after the name of a conversation the user was banned from.
     case listRowBanned
 
+    /// Grey suffix after the name of a conversation the user asked to join, and its preview line, until the request is answered.
+    case listRowRequestSent
+
     /// Tooltip and label of the list header's Filter button while no filter is on.
     case listFilter
 
@@ -1855,6 +1858,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
     case spaceMenuBrowse
+
+    /// The space menu's item that opens the space's details on their Settings tab.
+    case spaceMenuSettings
 
     /// VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu").
     case a11ySpaceMenu
@@ -4961,6 +4967,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("banned"),
             ])
+        case .listRowRequestSent:
+            L10nTemplate(segments: [
+                .literal("Request sent"),
+            ])
         case .listFilter:
             L10nTemplate(segments: [
                 .literal("Filter"),
@@ -4995,6 +5005,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .spaceMenuBrowse:
             L10nTemplate(segments: [
                 .literal("Browse Conversations"),
+            ])
+        case .spaceMenuSettings:
+            L10nTemplate(segments: [
+                .literal("Space Settings…"),
             ])
         case .a11ySpaceMenu:
             L10nTemplate(segments: [
@@ -10670,6 +10684,14 @@ package enum L10n {
         resolver.render(.listRowBanned, arguments: [])
     }
 
+    /// Grey suffix after the name of a conversation the user asked to join, and its preview line, until the request is answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listRowRequestSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listRowRequestSent, arguments: [])
+    }
+
     /// Tooltip and label of the list header's Filter button while no filter is on.
     ///
     /// - Parameters:
@@ -10729,6 +10751,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func spaceMenuBrowse(resolver: L10nResolver = .main) -> String {
         resolver.render(.spaceMenuBrowse, arguments: [])
+    }
+
+    /// The space menu's item that opens the space's details on their Settings tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceMenuSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceMenuSettings, arguments: [])
     }
 
     /// VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu").

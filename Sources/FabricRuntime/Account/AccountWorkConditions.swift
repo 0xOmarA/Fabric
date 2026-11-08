@@ -9,12 +9,14 @@ internal import Synchronization
 /// generation (from the credential store), as the intent engine's `WorkConditions`.
 ///
 /// Both sources publish into one broadcast of the account, so the engine reads one stream: the account runtime runs
-/// `follow(process:)` and `follow(_:)` as children of the lease.
+/// the two `follow` methods as children of the lease, over subscriptions it took when it built its helpers.
 ///
 /// ```swift
 /// let conditions = AccountWorkConditions(process: processConditions, generation: current)
-/// group.addTask { await conditions.follow(process: processConditions) }
-/// group.addTask { await conditions.follow(credentials.generationChanges(key)) }
+/// let events = processConditions.subscribe()
+/// let generations = credentials.generationChanges(key)
+/// group.addTask { await conditions.follow(events) }
+/// group.addTask { await conditions.follow(generations, of: key, in: credentials) }
 /// let engine = IntentEngine(..., conditions: conditions, ...)
 /// ```
 package final class AccountWorkConditions: WorkConditions {
@@ -41,28 +43,47 @@ package final class AccountWorkConditions: WorkConditions {
         changes.subscribe()
     }
 
-    /// Forwards the process's path changes and wakes until the calling task is cancelled.
-    package func follow(process: ProcessConditions) async {
-        for await event in process.subscribe() {
+    /// Forwards the process's path changes and wakes that `events` brings until the calling task is cancelled.
+    /// `events` is the process conditions' `subscribe()`, taken before the call (when the lease builds its helpers), so
+    /// no change between then and this task's start is missed.
+    package func follow(_ events: TrackedStream<WorkConditionEvent>) async {
+        for await event in events {
             changes.publish(event)
         }
     }
 
-    /// Follows the account's credential generations until `generations` ends (the lease ends); `CredentialSource`'s
-    /// tracked stream, so the loop parks as a tracked wait between announcements.
-    package func follow(_ generations: TrackedStream<CredentialGeneration>) async {
+    /// Follows the account's credential generations until `generations` ends (the lease ends): first the generation
+    /// `credentials` holds now, then each one `generations` announces. `generations` is `credentials`'s
+    /// `generationChanges(account)`, subscribed before the call; the source replays nothing, so reading after
+    /// subscribing is what keeps a generation announced before the subscription (the attach's, or a refresh before the
+    /// lease's first request) from leaving the epoch stale. An announcement queued between the subscription and the read
+    /// can be older than the generation read; generations only grow, so it is ignored (`adopt`). The stream is tracked,
+    /// so the loop parks as a tracked wait between announcements.
+    package func follow(
+        _ generations: TrackedStream<CredentialGeneration>, of account: AccountKey, in credentials: any CredentialSource
+    ) async {
+        if case .token(_, let generation, _) = await credentials.current(for: account) {
+            adopt(generation)
+        }
         for await generation in generations {
-            let next = CredentialEpoch(generation.value)
-            let changed = epoch.withLock { current -> Bool in
-                guard current != next else {
-                    return false
-                }
-                current = next
-                return true
+            adopt(generation)
+        }
+    }
+
+    /// Records `generation` as the epoch and publishes the change when it is newer than the epoch. An older or equal
+    /// one changes nothing: stepping the epoch back (7, 6, 7) would wake the steps waiting for new credentials for
+    /// nothing.
+    private func adopt(_ generation: CredentialGeneration) {
+        let next = CredentialEpoch(generation.value)
+        let changed = epoch.withLock { current -> Bool in
+            guard next.value > current.value else {
+                return false
             }
-            if changed {
-                changes.publish(.credentials(next))
-            }
+            current = next
+            return true
+        }
+        if changed {
+            changes.publish(.credentials(next))
         }
     }
 }
@@ -100,6 +121,11 @@ package final class ProcessConditions: Sendable {
     /// Every later change.
     package func subscribe() -> TrackedStream<WorkConditionEvent> {
         changes.subscribe()
+    }
+
+    /// The live subscriptions of `subscribe()` (tests and diagnostics).
+    package var subscriberCount: Int {
+        changes.subscriberCount
     }
 
     /// Sets the path and publishes a change.

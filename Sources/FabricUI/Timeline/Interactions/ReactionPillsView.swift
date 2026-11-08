@@ -212,6 +212,8 @@ final class AddReactionPill: NSButton {
         image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 14))
         toolTip = L10n.actionsAddReaction()
         setAccessibilityLabel(L10n.actionsAddReaction())
+        /* The cell is what VoiceOver reads, and the custom symbol gives it no description to fall back to. */
+        cell?.setAccessibilityLabel(L10n.actionsAddReaction())
         wantsLayer = true
     }
 

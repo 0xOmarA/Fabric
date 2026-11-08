@@ -155,6 +155,7 @@ package final class AppComposition {
             return .quit
         }
         phase = .running
+        sessions.values.forEach { $0.startFollowingOwnName() }
         parts.recording.record(.runtimeStarted(.now()))
         if case .heard = earlyActivation {
             earlyActivation = .none
@@ -239,7 +240,7 @@ package final class AppComposition {
             return
         }
         guard let session = await session(for: shown) else {
-            window.showStoreUnavailable(AppCopy.storeUnavailable)
+            window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == shown })
             return
         }
         window.show(session: session)
@@ -270,7 +271,7 @@ package final class AppComposition {
             window.signedInAccounts = await process.ownableAccounts()
         }
         guard let session = await session(for: account) else {
-            window.showStoreUnavailable(AppCopy.storeUnavailable)
+            window.showStoreUnavailable(AppCopy.storeUnavailable, of: window.signedInAccounts.first { $0.key == account })
             return
         }
         window.show(session: session)
@@ -406,6 +407,9 @@ package final class AppComposition {
         sessions[account] = session
         if firstFrameDrawn {
             session.startWatching()
+        }
+        if case .running = phase {
+            session.startFollowingOwnName()
         }
         helperStarts.yield(.relay(surface.relay))
         helperStarts.yield(.calls(calls.runner))
@@ -543,6 +547,7 @@ package final class AppComposition {
     /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     private func accountsChanged(_ process: AppProcess) async {
         let rows = await process.ownableAccounts()
+        let previous = window?.signedInAccounts ?? []
         window?.signedInAccounts = rows
         for row in rows {
             sessions[row.key]?.accountChanged(row)
@@ -550,7 +555,30 @@ package final class AppComposition {
         for session in sessions.values {
             session.calls.signedInAccounts = rows.count
         }
+        await followDeparture(from: previous, to: rows, process)
         window?.settings?.showAccounts()
+    }
+
+    /// The account the window shows is no longer signed in (signed out or removed, 3.19): the window switches to the next
+    /// account in the menu's order (the one after it, else the one before it), or to the sign-in when none is left.
+    private func followDeparture(from previous: [RegisteredAccount], to rows: [RegisteredAccount], _ process: AppProcess) async {
+        guard let window, let shown = window.session?.surface.key ?? window.storePageAccount, !rows.contains(where: { $0.key == shown }),
+            let index = previous.firstIndex(where: { $0.key == shown })
+        else {
+            return
+        }
+        let remaining = Set(rows.map(\.key))
+        let after = previous[(index + 1)...].first { remaining.contains($0.key) }
+        let before = previous[..<index].last { remaining.contains($0.key) }
+        guard let next = after ?? before ?? rows.first else {
+            presentSignIn(process, in: window)
+            return
+        }
+        guard let session = await session(for: next.key) else {
+            window.showStoreUnavailable(AppCopy.storeUnavailable, of: next)
+            return
+        }
+        window.show(session: session)
     }
 
     /// The agent registrar of `process`, unless registration is skipped.
