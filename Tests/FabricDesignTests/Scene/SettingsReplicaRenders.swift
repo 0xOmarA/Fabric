@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricAppRole
 import FabricPresentation
 import FabricTestHarness
@@ -114,19 +115,17 @@ enum CroppedSideBySide {
         let gap = 16
         let width = capture.width + gap + fabric.width
         let height = max(capture.height, fabric.height)
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+        let left = CIImage(cgImage: capture).transformed(by: CGAffineTransform(translationX: 0, y: CGFloat(height - capture.height)))
+        let right = CIImage(cgImage: fabric).transformed(
+            by: CGAffineTransform(translationX: CGFloat(capture.width + gap), y: CGFloat(height - fabric.height)))
+        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: canvas)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = unsafe CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            let composed = CIContext().createCGImage(right.composited(over: left.composited(over: white)), from: canvas, format: .RGBA8, colorSpace: space)
         else {
             throw RenderFailure.encoding
         }
-        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.draw(capture, in: CGRect(x: 0, y: height - capture.height, width: capture.width, height: capture.height))
-        context.draw(fabric, in: CGRect(x: capture.width + gap, y: height - fabric.height, width: fabric.width, height: fabric.height))
-        guard let composed = context.makeImage(),
-            let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil)
+        guard let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil)
         else {
             throw RenderFailure.encoding
         }

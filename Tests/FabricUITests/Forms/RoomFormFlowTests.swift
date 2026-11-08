@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -472,13 +473,8 @@ struct RoomFormFlowTests {
 
     /// A one-pixel picture.
     private static func picture() -> CGImage? {
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = unsafe CGContext(
-                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
-            return nil
-        }
-        return context.makeImage()
+        let pixel = CGRect(x: 0, y: 0, width: 1, height: 1)
+        return CIContext().createCGImage(CIImage(color: CIColor(red: 0.2, green: 0.6, blue: 0.4)).cropped(to: pixel), from: pixel)
     }
 
     /// A child of the space browser scenarios, not joined, with `rule` and `allowed` rooms.

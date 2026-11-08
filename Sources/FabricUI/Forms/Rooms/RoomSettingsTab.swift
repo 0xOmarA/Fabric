@@ -706,7 +706,10 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// The picture of the file at `url`, nil when it is not a picture AppKit can read.
     private static func picture(at url: URL) -> CGImage? {
-        unsafe NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        guard let data = try? Data(contentsOf: url) else {
+            return nil
+        }
+        return NSBitmapImageRep(data: data)?.cgImage
     }
 
     /// The picture of the chosen photo, nil while none is chosen.
