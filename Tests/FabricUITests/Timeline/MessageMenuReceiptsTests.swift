@@ -6,6 +6,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTextLayout
 import FabricWork
 import Foundation
 import Testing
@@ -93,6 +94,33 @@ struct MessageMenuReceiptsTests {
         #expect(Self.lastSection(of: theirs).map(\.title) == ["Seen by 1"])
         #expect(Self.lastSection(of: theirs).last?.submenu?.items.map(\.title) == ["Bob\t\(bob)"])
         #expect(Self.lastSection(of: card).map(\.title) == mineSection.map(\.title))
+        window.close()
+        await store.release()
+    }
+
+    /// Choosing a person of the Seen by list opens that person's profile through the app, as a click on their name in a
+    /// message does: choosing Bob, the second of the list, opens Bob's and nobody else's.
+    @Test func choosingAPersonOfSeenByOpensTheirProfile() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!chosen:example.org")
+        try await store.join(room, name: "Chosen", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync([ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000)])
+        try await store.receipt(room, from: ListsStore.bob, at: "$m1", readAt: 1_700_000_300_000)
+        try await store.receipt(room, from: ListsStore.alice, at: "$m1", readAt: 1_700_000_400_000)
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let menu = try #require(window.timeline.messageMenu(of: .item(.event(try EventId("$m1")))))
+        await window.timeline.tasks.untilRunning(atMost: 0)
+        let list = try #require(Self.lastSection(of: menu).last?.submenu)
+        let bob = try #require(list.items.firstIndex { $0.title.hasPrefix("Bob\t") })
+
+        // Act
+        list.performActionForItem(at: bob)
+
+        // Assert
+        #expect(bob == 1)
+        #expect(window.actions.opened == [.mention(.user(ListsStore.bob))])
         window.close()
         await store.release()
     }

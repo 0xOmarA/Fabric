@@ -72,8 +72,13 @@ final class RecordingTimelineActions: TimelineActionHandling {
         performed.append(PerformedAction(action: action, row: item.id))
     }
 
-    /// Links are not followed in tests.
-    func open(_ target: RegionTarget, in timeline: TimelineKey) {}
+    /// Each link, pill or profile the timeline asked the app to open, in order; none is followed.
+    private(set) var opened: [RegionTarget] = []
+
+    /// Records what was asked to open.
+    func open(_ target: RegionTarget, in timeline: TimelineKey) {
+        opened.append(target)
+    }
 }
 
 /// One recorded action.
