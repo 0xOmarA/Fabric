@@ -204,7 +204,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The name the list shows for `room`, or its ID until the list has it.
-    private func conversationName(of room: RoomId, in session: AccountSession) -> String {
+    func conversationName(of room: RoomId, in session: AccountSession) -> String {
         guard let item = session.list.displayed.first(where: { $0.id == room }) else {
             return room.rawValue
         }
@@ -340,14 +340,9 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// View › Show Details: opens or closes the right card over the shown conversation.
+    /// View › Show Details (⌥⌘I): opens the shown conversation's details in their form, or closes them (3.13.1).
     func toggleDetails() {
-        let shown = !split.isRightCardShown
-        if shown, session?.shownRoom != nil, inspector.content.room == nil {
-            showRoomInfo()
-            return
-        }
-        split.showRightCard(shown)
+        toggleConversationDetails()
     }
 }
 

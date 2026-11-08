@@ -48,6 +48,8 @@ package final class MainWindowController: NSWindowController {
     package let sidebar = SidebarController()
     /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
+    /// The details sheet or the profile panel while one is open (DESIGN.md 3.13).
+    package let details = WindowDetails()
     /// The window's content: the field with the rail and the split view of the list pane and the cards (DESIGN.md 3.3).
     package let shell: ShellRootController
     /// The list pane, the conversation card and the right card.
