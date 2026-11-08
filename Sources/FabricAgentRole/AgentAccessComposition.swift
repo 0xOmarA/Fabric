@@ -78,7 +78,7 @@ enum AgentAccessComposition {
             catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry, devicePreferences: preferences,
             agentStore: process.agentStore, grantAnchor: KeychainGrantAnchor(backend: keychain, item: process.options.namespace.grantAnchorItem),
             notices: notices, demand: LifecycleDemandSink(events: events), signals: process.signals, clock: process.options.time,
-            activity: ProcessActivityAssertions(), build: process.build, kinds: kinds, rates: .standard)
+            activity: ProcessActivityAssertions(), build: process.build, kinds: kinds, rates: .standard, listPageSize: .standard)
     }
 }
 

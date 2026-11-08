@@ -11,9 +11,6 @@ Sources/FabricPresentation/Frame/ModelTasks.swift
 Sources/FabricAgentRole/AgentRole.swift
 # FabricAppRole: the app role entry point, the one task root of the app role (W12.1).
 Sources/FabricAppRole/AppRole.swift
-# FabricTestHarness: bounded waits of the test suites; a body that ignores cancellation is left to an unowned task so
-# the wait fails at its deadline instead of hanging the run (W4.1, CR-W4-8).
-Sources/FabricTestHarness/Support/WithinDeadline.swift
 # FabricTestHarness: the shared servers of a test process; a configuration's start runs in a task of the farm, not of
 # the first caller, so a cancelled caller never fails the start the others await (ES 1.13.1, CR-W13-56).
 Sources/FabricTestHarness/Instance/ServerFarm.swift

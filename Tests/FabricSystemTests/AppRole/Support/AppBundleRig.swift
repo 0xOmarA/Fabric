@@ -12,6 +12,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -60,17 +61,6 @@ enum AppBundleRig {
         return try await NSWorkspace.shared.open(urls, withApplicationAt: bundle.app, configuration: configuration)
     }
 
-    /// Asks `application` to quit and waits until it has, then forces it.
-    @MainActor
-    static func quit(_ application: NSRunningApplication) async {
-        application.terminate()
-        do {
-            try await eventually("the app quits", timeout: .seconds(30), interval: .milliseconds(100)) { application.isTerminated }
-        } catch {
-            application.forceTerminate()
-        }
-    }
-
     /// Removes the scratch bundle from the LaunchServices database, so LaunchServices never launches a stale copy.
     static func unregister(_ bundle: GuiAgentBundle) {
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -96,13 +86,6 @@ struct AppReport: Sendable {
         return data.split(separator: UInt8(ascii: "\n")).compactMap { try? JSONDocument.parse(Array($0)).root }
     }
 
-    /// The first line whose `event` is `event` and that `matches`, waiting up to `timeout`.
-    func waitFor(_ event: String, timeout: Duration = .seconds(60), matching matches: @escaping (JSONView) -> Bool = { _ in true }) async throws -> JSONView {
-        try await eventuallyFinds("the app reports \(event)", timeout: timeout, interval: .milliseconds(100)) {
-            lines().first { (try? $0.decode(String.self, at: "event")) == event && matches($0) }
-        }
-    }
-
     /// The `event` members of every line, in order.
     var events: [String] {
         lines().compactMap { try? $0.decode(String.self, at: "event") }
@@ -111,7 +94,8 @@ struct AppReport: Sendable {
 
 /// A data root seeded directly through DC's production writers for the `app.*` scenarios: one account whose store is
 /// bound to this Mac and to a sealing item placed in the login keychain under a test-run namespace, with `rooms` rooms
-/// each holding one message.
+/// each holding one message. The writers take their time from one manual clock that nothing advances, so every commit
+/// is stamped with the same instant and no step waits on time.
 struct SeededAppRoot: Sendable {
     /// The data root.
     let root: URL
@@ -128,6 +112,7 @@ struct SeededAppRoot: Sendable {
     /// Seeds a root with one account as `plan` describes.
     static func make(_ plan: SeedPlan) async throws -> SeededAppRoot {
         let root = try TestScratch.newFolder(named: "seeded-root")
+        let time = ManualTimeSource()
         let paths = FabricPaths(root: root)
         let run = "w121-\(UUID().uuidString.prefix(8).lowercased())"
         let namespace = KeychainNamespace.testRun(run)
@@ -142,13 +127,13 @@ struct SeededAppRoot: Sendable {
         let item = KeychainCopy(
             service: namespace.sealingKeyItem(account).service, account: account.rawValue, hex: itemBytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined())
         try item.place()
-        let custodian = KeyCustodian(backend: SystemKeychain(), namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: SystemKeychain(), namespace: namespace, time: time.timeSource)
         let host = HostIdentity()
         let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
         let binding = NewIdentityBinding(
             storeID: storeID, userId: user, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
-        try await write(store, custodian: custodian, account: account, projections: false) { txn throws(StoreFailure) in
+        try await write(store, custodian: custodian, account: account, time: time, projections: false) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
         guard case .usable = await StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths).check(account, deadline: .background)
@@ -157,7 +142,7 @@ struct SeededAppRoot: Sendable {
             throw AgentRigError.tool("the seeded store's custody check failed")
         }
         let tokens = IssuedTokens(access: AccessToken("seeded-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
-        try await write(store, custodian: custodian, account: account, projections: false) { txn throws(StoreFailure) in
+        try await write(store, custodian: custodian, account: account, time: time, projections: false) { txn throws(StoreFailure) in
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
             try txn.setLifecycle(.initialized)
         }
@@ -167,7 +152,7 @@ struct SeededAppRoot: Sendable {
                 try delta(for: room, user: user, members: start + offset == 0 ? plan.membersInFirstRoom : 0)
             }
             let ingest = RoomStateIngest(account: user)
-            try await write(store, custodian: custodian, account: account, projections: true, user: user) { txn throws(StoreFailure) in
+            try await write(store, custodian: custodian, account: account, time: time, projections: true, user: user) { txn throws(StoreFailure) in
                 for delta in deltas {
                     _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
                         try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
@@ -178,12 +163,12 @@ struct SeededAppRoot: Sendable {
         for (index, room) in rooms.enumerated().reversed() {
             if index == 0, plan.photosAndVoicesInFirstRoom > 0 {
                 let count = plan.photosAndVoicesInFirstRoom * 2
-                try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, user: user, made: MediaMessage.event)
+                try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, time: time, user: user, made: MediaMessage.event)
                 try await MediaMessage.cacheThumbnails(of: count, in: paths.account(account).mediaCache)
                 continue
             }
             let count = index < plan.largeRooms ? plan.largeRoomMessages : plan.messagesPerRoom
-            try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, user: user)
+            try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, time: time, user: user)
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let row = try await registry.create(
@@ -200,7 +185,8 @@ struct SeededAppRoot: Sendable {
     /// Places `count` messages `made` builds (mixed messages unless given) at the live end of `room` in live sync commits
     /// of 1,000 events; the room of index 0 gets the newest timestamps, so the room list shows the rooms in index order.
     private static func seedMessages(
-        _ count: Int, in room: RoomId, roomIndex: Int, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, user: UserId,
+        _ count: Int, in room: RoomId, roomIndex: Int, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, time: ManualTimeSource,
+        user: UserId,
         made: (Int, RoomId, Int64) throws -> BatchEvent = MixedMessage.event
     ) async throws {
         guard count > 0 else {
@@ -218,7 +204,7 @@ struct SeededAppRoot: Sendable {
             let batch = try ServerOrderedBatch(room: room, events: events, arrival: .liveSync, edges: .sync(edges))
             let origin = CommitOrigin.syncBatch(
                 TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: UInt8(token % 251), count: 32)))
-            try await write(store, custodian: custodian, account: account, projections: true, user: user, origin: origin) { txn throws(StoreFailure) in
+            try await write(store, custodian: custodian, account: account, time: time, projections: true, user: user, origin: origin) { txn throws(StoreFailure) in
                 try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
                     switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
@@ -235,9 +221,10 @@ struct SeededAppRoot: Sendable {
         item.remove()
     }
 
-    /// One fenced write of the store with the room-list projections when `projections` says so.
+    /// One fenced write of the store with the room-list projections when `projections` says so, stamped with `time`'s
+    /// current instant.
     private static func write(
-        _ store: StoreLocation, custodian: KeyCustodian, account: AccountKey, projections: Bool, user: UserId? = nil,
+        _ store: StoreLocation, custodian: KeyCustodian, account: AccountKey, time: ManualTimeSource, projections: Bool, user: UserId? = nil,
         origin: CommitOrigin = .commandImport(TraceID.random()), _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
     ) async throws {
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate)
@@ -248,7 +235,7 @@ struct SeededAppRoot: Sendable {
                 .empty
             }
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
-        let now = ContinuousClock.now
+        let now = time.continuous.continuousInstant
         _ = try await writer.write(origin, context: CommitContext(attention: .none, now: now, receivedAt: now), body)
         await writer.release()
     }

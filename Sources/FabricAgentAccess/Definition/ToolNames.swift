@@ -34,7 +34,7 @@ package struct ToolName: Sendable, Hashable, Comparable, ExpressibleByStringLite
 }
 
 /// What the model reads about a tool (agent access 5.3): purpose, when to use it, what it returns, what to call next.
-/// A `StaticString`, so it can never carry user text; at most 1,200 characters (lint AA-L3, checked again by the
+/// A `StaticString`, so it can never carry user text; at most 1,200 characters (lint L33, AA-L3, checked again by the
 /// catalog).
 package struct ToolDescription: Sendable, Hashable, ExpressibleByStringLiteral {
     /// The longest description the catalog accepts.
