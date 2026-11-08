@@ -41,6 +41,10 @@ nonisolated package enum SecurityCopy {
     package static let passphraseField = "Passphrase"
     /// Label of the recovery key field.
     package static let recoveryKeyField = "Recovery key"
+    /// Label of the field for the older recovery key a repair may need.
+    package static let olderRecoveryKeyField = "Older recovery key or passphrase"
+    /// What the older key's field is for.
+    package static let olderRecoveryKeyHelp = "Needed only when this Mac doesn't hold the keys stored under the older recovery key."
     /// Label of the choice of a random recovery key.
     package static let randomKeyChoice = "Make a recovery key for me"
     /// Label of the choice of a passphrase.

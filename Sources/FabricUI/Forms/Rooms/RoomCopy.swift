@@ -57,7 +57,6 @@ nonisolated package enum RoomCopy {
     /// What is wrong with the create-room form.
     package static func problem(_ problem: CreateRoomProblem) -> String {
         switch problem {
-        case .nameEmpty: "Give the room a name."
         case .addressMissing: "A public room needs an address."
         case .addressInvalid: "The address cannot contain spaces, # or :."
         case .inviteeInvalid(let entry): "\"\(entry)\" is not a Matrix ID."

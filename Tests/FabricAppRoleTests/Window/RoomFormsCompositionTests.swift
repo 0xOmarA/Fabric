@@ -27,8 +27,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomFormsCompositionTests {
-    /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane and
-    /// reads "invited" once the server took it, and someone already joined is answered as a member at once. The kind
+    /// Room Info's Invite People opens the invite form, titled with the room's name and glyph and naming the account's
+    /// server (DESIGN.md 3.17.3); inviting someone queues their invitation on the room's lane and reads "invited" once
+    /// the server took it, and someone already joined is answered as a member at once. The kind
     /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent. The launch
     /// rests before the invitation, so the invitation runs alone from a defined state.
     @Test func inviteFormQueuesTheInvitationAndKnowsMembers() async throws {
@@ -45,6 +46,7 @@ struct RoomFormsCompositionTests {
             Issue.record("the invite form is not shown")
             return
         }
+        let sheet = open.window.form?.window.contentViewController as? InviteSheetController
 
         // Act
         model.invite("@bob:fabric.test, @alice:fabric.test")
@@ -55,6 +57,8 @@ struct RoomFormsCompositionTests {
 
         // Assert
         #expect(rested == .resting)
+        #expect(sheet?.roomTitle == InviteTitle(name: "Room 0", glyph: .lock))
+        #expect(sheet?.server == "fabric.test")
         guard case .finished(let results) = state else {
             Issue.record("the invitations did not finish")
             return
@@ -145,8 +149,9 @@ struct RoomFormsCompositionTests {
         #expect(users == [["reason": ""], ["reason": "Spam"]])
     }
 
-    /// Room Info of a space offers Explore Space, whose explorer, once the app owns the account, lists the space's
-    /// children from exactly one `/hierarchy` request and marks the ones the account joined.
+    /// Room Info of a space offers Explore Space, whose explorer, titled with the space's name (DESIGN.md 3.16.3), once
+    /// the app owns the account, lists the space's children from exactly one `/hierarchy` request and marks the ones the
+    /// account joined.
     @Test func spaceExplorerOfAnOwnedAccountListsTheChildrenFromOneHierarchyRequest() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
@@ -172,10 +177,12 @@ struct RoomFormsCompositionTests {
         let rest = await open.scene.rest()
         let state = model.state
         let requests = open.scene.transport.count(.get, path)
+        let spaceName = (open.window.form?.window.contentViewController as? SpaceBrowserPageController)?.spaceName
         await open.close()
 
         // Assert
         #expect(info.buttons.contains(.explore))
+        #expect(spaceName == "Work")
         #expect(rest == .resting)
         #expect(state.notice == nil)
         #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])

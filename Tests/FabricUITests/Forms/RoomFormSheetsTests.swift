@@ -1,0 +1,275 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricPresentation
+import FabricProtocol
+import FabricSync
+import FabricTestTime
+import Testing
+
+@testable import FabricUI
+
+/// Revision 3's room forms (DESIGN.md 3.15 to 3.18): what New Group or Room offers and sends, how Add People's chips
+/// gate Add and what they invite, which suggestions show a user ID, the directory page's guest header, the Settings
+/// tab's words, and the join sheet's room card.
+@MainActor
+struct RoomFormSheetsTests {
+    /// The space in scope of the space scenarios.
+    nonisolated private static let space = ScopeSpace(id: try! RoomId("!design:example.org"), name: "Design Team", mayAddRooms: true)
+    /// A room of the scenarios.
+    nonisolated private static let room = try! RoomId("!lobby:example.org")
+
+    /// The join rules follow the server's offer and the scope (3.17.2): with no space in scope only Only Invited People
+    /// and Anyone; with a space whose members the server can admit, People in Design Team between them and chosen at
+    /// once; without restricted joins, no space rule and Only Invited People chosen.
+    @Test func newGroupJoinRulesFollowTheOfferAndTheScope() {
+        // Arrange
+        let offered = RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered)
+        let inSpace = NewRoomContext(space: Self.space)
+
+        // Act
+        let alone = CreateRoomSheetController.rules(context: NewRoomContext(), offer: offered)
+        let scoped = CreateRoomSheetController.rules(context: inSpace, offer: offered)
+        let withoutRestricted = CreateRoomSheetController.rules(context: inSpace, offer: .plainRoomsOnly)
+
+        // Assert
+        #expect(alone == [.invite, .public])
+        #expect(scoped == [.invite, .restricted, .public])
+        #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: offered) == .restricted)
+        #expect(withoutRestricted == [.invite, .public])
+        #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: .plainRoomsOnly) == .invite)
+    }
+
+    /// What the sheet sends (3.17.2): Anyone makes a public room whose address is the name's letters and digits joined
+    /// by hyphens; People in Design Team restricts it to the space and the space switch places it there, but never in a
+    /// space whose `m.space.child` level the account is below; people chips are invited and a grey chip's text goes
+    /// along for the model to refuse; a space never asks for encryption.
+    @Test func newGroupFieldsCarryTheDraft() throws {
+        // Arrange
+        var draft = NewRoomDraft()
+        draft.name = "Design Review: Q3 & Q4"
+        draft.rule = .public
+        draft.people = [PersonToken(user: try UserId("@ava:example.org"), name: "Ava"), PersonToken(unknown: "bob")]
+        var restricted = draft
+        restricted.rule = .restricted
+        restricted.addToSpace = true
+
+        // Act
+        let open = CreateRoomSheetController.fields(of: draft, context: NewRoomContext())
+        let scoped = CreateRoomSheetController.fields(of: restricted, context: NewRoomContext(space: Self.space))
+        let space = CreateRoomSheetController.fields(of: draft, context: NewRoomContext(isSpace: true))
+        let belowChildLevel = CreateRoomSheetController.fields(
+            of: restricted, context: NewRoomContext(space: ScopeSpace(id: Self.space.id, name: Self.space.name, mayAddRooms: false)))
+
+        // Assert
+        #expect(open.visibility == .publicRoom)
+        #expect(open.address == "design-review-q3-q4")
+        #expect(open.invitees == "@ava:example.org, bob")
+        #expect(open.joining == .byVisibility)
+        #expect(open.place == .standalone)
+        #expect(open.encrypted)
+        #expect(scoped.visibility == .privateRoom)
+        #expect(scoped.address.isEmpty)
+        #expect(scoped.joining == .spaceMembers(Self.space.id))
+        #expect(scoped.place == .inSpace(Self.space.id))
+        #expect(belowChildLevel.joining == .spaceMembers(Self.space.id))
+        #expect(belowChildLevel.place == .standalone)
+        #expect(space.isSpace)
+        #expect(!space.encrypted)
+    }
+
+    /// `newGroupSheetStepsFieldsAndFooters`: the three steps read Step 1 to 3 with Next, Back and Next, Back and Create;
+    /// Back keeps what was typed; space mode's step 2 has no encryption row.
+    @Test func newGroupSheetStepsFieldsAndFooters() throws {
+        // Arrange
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model)
+        let space = CreateRoomSheetController(model: model, context: NewRoomContext(isSpace: true))
+        _ = NSWindow(contentViewController: sheet)
+        _ = NSWindow(contentViewController: space)
+        let name = try #require(Self.views(of: FormTextBox.self, in: sheet.view).first)
+
+        // Act
+        name.text = "Plans"
+        var steps: [[String]] = [Self.words(in: sheet.view)]
+        sheet.next()
+        steps.append(Self.words(in: sheet.view))
+        sheet.next()
+        steps.append(Self.words(in: sheet.view))
+        sheet.showStep(1)
+        let kept = Self.views(of: FormTextBox.self, in: sheet.view).first?.text
+        space.showStep(2)
+        let spaceWords = Self.words(in: space.view)
+
+        // Assert
+        #expect(steps[0].contains("Step 1 of 3") && steps[0].contains("Next") && !steps[0].contains("Back"))
+        #expect(steps[1].contains("Step 2 of 3") && steps[1].contains("Back") && steps[1].contains("Who can join") && steps[1].contains("End-to-end encryption"))
+        #expect(steps[2].contains("Step 3 of 3") && steps[2].contains("Create") && steps[2].contains("People"))
+        #expect(kept == "Plans")
+        #expect(sheet.draft.name == "Plans")
+        #expect(spaceWords.contains("Create Space") && !spaceWords.contains("End-to-end encryption"))
+    }
+
+    /// Add People (3.17.3): Add is disabled while no person is chosen and a grey chip alone does not enable it; Add
+    /// invites each chosen person by Matrix ID once the grey chip is removed.
+    @Test func addPeopleInvitesTheChosenPeople() async throws {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
+        _ = NSWindow(contentViewController: sheet)
+        let add = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add } }
+
+        // Act
+        let emptyEnabled = add()?.isEnabled
+        sheet.prefill([PersonToken(unknown: "bob")])
+        let greyEnabled = add()?.isEnabled
+        sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava"), PersonToken(unknown: "bob")])
+        let chosenEnabled = add()?.isEnabled
+        sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
+        sheet.add()
+        await model.settled()
+
+        // Assert
+        #expect(emptyEnabled == false)
+        #expect(greyEnabled == false)
+        #expect(chosenEnabled == true)
+        #expect(gateways.asked == ["invite @ava:example.org"])
+    }
+
+    /// Suggestions show the user ID only for people whose name another suggestion shares, and for people with no name
+    /// (3.17.1).
+    @Test func suggestionsShowTheUserIDOnlyWhereNamesCollide() throws {
+        // Arrange
+        let people: [(UserId, String?)] = [
+            (try UserId("@ava:example.org"), "Ava Stone"), (try UserId("@ava:matrix.org"), "ava stone"), (try UserId("@bo:example.org"), "Bo"),
+            (try UserId("@x:example.org"), nil),
+        ]
+
+        // Act
+        let list = PersonSuggestion.list(people)
+
+        // Assert
+        #expect(list.map(\.showsUserID) == [true, true, false, true])
+    }
+
+    /// A guest's directory page has no search field and a 44 pt header; a full account's has both rows (3.16.1).
+    @Test func guestDirectoryPageHasNoSearchField() {
+        // Arrange
+        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
+        let member = DirectoryPageController(model: DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource), server: "example.org")
+        let guestPage = DirectoryPageController(
+            model: DirectoryModel(directory: ScriptedRoomGateways(), capabilities: guest, time: ManualTimeSource().timeSource), server: "example.org",
+            placement: .window(CGSize(width: 820, height: 640)))
+
+        // Act
+        _ = member.view
+        _ = guestPage.view
+
+        // Assert
+        #expect(member.searchBox != nil)
+        #expect(guestPage.searchBox == nil)
+        #expect(Self.words(in: guestPage.view).contains("on example.org"))
+    }
+
+    /// The history footer per option (3.18.5): shared and world-readable histories warn in an encrypted room, joined and
+    /// invited say what new members miss, and an unencrypted room has a footer only for world-readable history.
+    @Test func historyFooterNamesSharedEncryptedHistory() {
+        // Arrange
+        let options: [RoomHistory] = [.invited, .joined, .shared, .worldReadable]
+
+        // Act
+        let encrypted = options.map { SettingsWords.historyFooter($0, encrypted: true) }
+        let plain = options.map { SettingsWords.historyFooter($0, encrypted: false) }
+
+        // Assert
+        let shared = "Encrypted messages sent with this setting may be shared with people invited later."
+        #expect(encrypted[2] == shared && encrypted[3] == shared)
+        #expect(encrypted[1] == "New members can't read messages sent before they joined.")
+        #expect(encrypted[0] == "New members can't read messages sent before they were invited.")
+        #expect(plain[2] == nil)
+        #expect(plain[3] == "Anyone can read this conversation without joining.")
+    }
+
+    /// The Settings tab of a member who can change nothing has no Edit and ends each editable card with the read-only
+    /// line; an admin's has Edit and no such line (3.18.1).
+    @Test func roomSettingsSectionsAndReadOnlyRows() {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
+        let admin = RoomSettingsTabController(
+            model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource))
+        let member = RoomSettingsTabController(
+            model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), capabilities: guest, time: ManualTimeSource().timeSource))
+
+        // Act
+        let adminWords = Self.words(in: admin.view)
+        let memberWords = Self.words(in: member.view)
+
+        // Assert
+        let groups = ["General", "Access", "History", "Encryption", "Advanced"]
+        #expect(adminWords.filter(groups.contains).reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } } == groups)
+        #expect(adminWords.contains("Edit") && adminWords.contains(FormsCopy.turnOnEncryption))
+        #expect(!adminWords.contains(FormsCopy.onlyAdmins))
+        #expect(!memberWords.contains("Edit") && !memberWords.contains(FormsCopy.turnOnEncryption))
+        #expect(memberWords.filter { $0 == FormsCopy.onlyAdmins }.count == 4)
+    }
+
+    /// The join sheet's room card reads the address and member count, and is absent with neither (3.15.5).
+    @Test func joinSheetCardNeedsAnAddressOrACount() {
+        // Arrange
+        let both = JoinSheetRoom(id: "!a:example.org", name: "Climbing Club", address: "#climbing:example.org", memberCount: 1204)
+        let count = JoinSheetRoom(id: "!a:example.org", name: "Climbing Club", address: nil, memberCount: 1)
+        let neither = JoinSheetRoom(id: "!a:example.org", name: nil, address: nil, memberCount: nil)
+
+        // Act
+        let details = [both.detail, count.detail, neither.detail]
+
+        // Assert
+        #expect(details == ["#climbing:example.org \u{00B7} 1,204 members", "1 member", nil])
+    }
+
+    /// The glyph follows the join rule (2.8): `number` for public and for a chunk without a rule, `lock` otherwise.
+    @Test func directoryGlyphFollowsTheJoinRule() {
+        // Arrange
+        let rules: [JoinRule?] = [nil, .public, .knock, .invite, .restricted, .knockRestricted]
+
+        // Act
+        let glyphs = rules.map(JoinRuleGlyph.of)
+
+        // Assert
+        #expect(glyphs == [.number, .number, .lock, .lock, .lock, .lock])
+    }
+
+    /// Every view of `type` under `root`, in order.
+    private static func views<T: NSView>(of type: T.Type, in root: NSView) -> [T] {
+        var found: [T] = []
+        func walk(_ view: NSView) {
+            if let match = view as? T {
+                found.append(match)
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found
+    }
+
+    /// The texts of the labels and buttons under `root`, after layout.
+    private static func words(in root: NSView) -> [String] {
+        root.layoutSubtreeIfNeeded()
+        var words: [String] = []
+        func walk(_ view: NSView) {
+            if !view.isHidden {
+                if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty {
+                    words.append(field.stringValue)
+                } else if let button = view as? NSButton, !button.title.isEmpty {
+                    words.append(button.title)
+                }
+                view.subviews.forEach(walk)
+            }
+        }
+        walk(root)
+        return words
+    }
+}

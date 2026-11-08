@@ -38,23 +38,23 @@ struct ExportLogsMenuTests {
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 
-    /// Report a Problem opens the same export sheet; an item no responder answers yet (Create Space…, W14.10's) is
+    /// Report a Problem opens the same export sheet; an item no responder answers yet (View › Use Compact Rows) is
     /// disabled and does nothing when performed.
     @Test func reportAProblemExportsAndUnansweredItemsAreDisabled() async throws {
         // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         let report = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.reportProblem.selector })
-        let createSpace = try #require(Self.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.createSpace.selector })
+        let compact = try #require(Self.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.toggleCompactRows.selector })
 
         // Act
-        let delivered = window.router.perform(.createSpace, sender: createSpace)
+        let delivered = window.router.perform(.toggleCompactRows, sender: compact)
         let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
 
         // Assert
-        #expect(window.router.validateMenuItem(createSpace) == false)
-        #expect(window.router.responds(to: createSpace.action) == false)
+        #expect(window.router.validateMenuItem(compact) == false)
+        #expect(window.router.responds(to: compact.action) == false)
         #expect(delivered == .noResponder)
         #expect(presentedByUnanswered == 0)
         #expect(window.exportSheet != nil)

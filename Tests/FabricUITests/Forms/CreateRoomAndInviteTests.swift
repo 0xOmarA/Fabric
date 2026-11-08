@@ -38,7 +38,8 @@ struct CreateRoomAndInviteTests {
                     invitees: [Self.user("bob"), Self.user("cy"), Self.user("bob")], isSpace: true))
     }
 
-    /// Every mistake of the form is named at once, in the order of the fields.
+    /// Every mistake of the form is named at once, in the order of the fields; a blank name is none (DESIGN.md 3.17.2:
+    /// the name may stay empty).
     @Test func everyMistakeIsNamedAtOnceInTheOrderOfTheFields() {
         // Arrange
         let invitees = "@bob:example.org nobody @cy"
@@ -54,7 +55,7 @@ struct CreateRoomAndInviteTests {
             Issue.record("both forms are wrong")
             return
         }
-        #expect(all.problems == [.nameEmpty, .addressMissing, .inviteeInvalid("nobody"), .inviteeInvalid("@cy")])
+        #expect(all.problems == [.addressMissing, .inviteeInvalid("nobody"), .inviteeInvalid("@cy")])
         #expect(address.problems == [.addressInvalid])
     }
 

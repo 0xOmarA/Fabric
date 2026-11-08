@@ -43,6 +43,10 @@ package enum DiscoveryProblem: Sendable, Equatable {
     /// `.well-known` declares an identity server whose `base_url` is not an absolute `https` URL (discovery step 6
     /// validates it "as in the step above": not a URL is `FAIL_ERROR`; identity-service-api.md:37-39 requires HTTPS).
     case identityServerInvalid
+    /// `.well-known` names a homeserver whose `base_url` is a URL, and declares `m.identity_server` without a
+    /// `base_url` (discovery step 6's `FAIL_PROMPT`). Carries that homeserver, which a user who confirms continues
+    /// with, and with no identity server.
+    case identityServerBaseURLMissing(homeserver: HomeserverURL)
     /// The declared identity server's status check (`GET /_matrix/identity/v2`) failed or did not answer an object
     /// (discovery step 6: a failed validation is `FAIL_ERROR`); carries the classified failure.
     case identityServerUnreachable(NetworkFailure)
