@@ -47,7 +47,7 @@ struct SideHeaderTests {
         // Assert
         // "Thread", "#", "design-review".
         try #require(runs.count >= 3, "\(runs)")
-        #expect(abs((runs[1].lowerBound - runs[0].upperBound) - ThreadCardHeader.titleToRoom) <= 0.75, "\(runs)")
+        #expect(abs((runs[1].lowerBound - runs[0].upperBound) - 11) <= 0.75, "\(runs)")
         #expect(channel.room.stringValue == "# design-review" && channel.room.font?.pointSize == 13)
         #expect(colour == 0x616061)
         #expect(abs(roomBaseline - titleBaseline) <= 0.5)

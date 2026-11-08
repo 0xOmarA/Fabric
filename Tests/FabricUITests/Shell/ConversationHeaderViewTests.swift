@@ -416,8 +416,8 @@ struct HeaderSlackTitleTests {
         // Assert
         #expect(runs.count == 2, "\(runs)")
         let name = try #require(runs.first), chevron = try #require(runs.last)
-        #expect(abs((name.lowerBound - avatar.frame.maxX) - ConversationHeaderView.avatarToName) <= 0.5, "\(runs) \(avatar.frame)")
-        #expect(abs((chevron.lowerBound - name.upperBound) - ConversationHeaderView.nameToChevron) <= 0.75, "\(runs)")
+        #expect(abs((name.lowerBound - avatar.frame.maxX) - 6) <= 0.5, "\(runs) \(avatar.frame)")
+        #expect(abs((chevron.lowerBound - name.upperBound) - 6) <= 0.75, "\(runs)")
         #expect(abs((chevron.upperBound - chevron.lowerBound) - 6.5) <= 0.75, "\(runs)")
     }
 
