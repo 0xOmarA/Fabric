@@ -92,7 +92,7 @@ package final class TimelineHoverBar: NSView {
     }
 
     /// The indices before which a separator sits: after the emoji, and before More when actions precede it.
-    static func separatorPositions(of cells: [Cell]) -> [Int] {
+    package static func separatorPositions(of cells: [Cell]) -> [Int] {
         var positions: Set<Int> = []
         if let firstAction = cells.firstIndex(where: { if case .emoji = $0 { false } else { true } }), firstAction > 0 {
             positions.insert(firstAction)

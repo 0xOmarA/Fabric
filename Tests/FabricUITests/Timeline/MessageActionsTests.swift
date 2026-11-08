@@ -1,0 +1,192 @@
+import AppKit
+import FabricCore
+import FabricRichText
+import FabricSync
+import FabricUI
+import Testing
+
+@testable import FabricPresentation
+
+/// The message actions of DESIGN.md C49 to C54 and C65: the hover bar's cells follow the row's offered actions and are
+/// absent, not disabled, where the row does not offer them; the pills wrap inside the text column and are buttons only
+/// where the room's reaction facts allow; the message menu keeps Slack's order with its symbols; the replies bar says
+/// "1 reply"; a quote follows its original's state; the thread card shows its root first.
+@MainActor
+struct MessageActionsTests {
+    /// The message.
+    static let message = try! EventId("$message:example.org")
+    /// A thread root.
+    static let root = try! EventId("$root:example.org")
+
+    /// A header of `event` with `reactions`.
+    static func header(_ event: EventId = message, reactions: [ReactionItem] = [], rooting: ThreadRooting = .mayRoot) throws -> EventHeader {
+        var header = EventHeader(
+            event: event, sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")), authorship: .others,
+            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: reactions, thread: .none,
+            authenticity: .notEncrypted)
+        header.rooting = rooting
+        return header
+    }
+
+    /// A message row of `header`.
+    static func row(_ header: EventHeader, reply: ReplyMark = .none) -> TimelineItem {
+        let item = MessageItem(
+            header: header, style: .text, document: RichContent.document(plainBody: "hello"), mentions: DocumentMentions(users: [], room: .absent),
+            reply: reply, mentionsOfYou: .unmentioned)
+        return TimelineItem(id: .item(.event(header.event)), content: .message(item))
+    }
+
+    /// A row context in `thread`, with the room's rules not read.
+    static func context(thread: ThreadSelection = .main) -> TimelineRowContext {
+        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), thread: thread)
+    }
+
+    /// In the conversation a message offers Add Reaction, Reply, Reply in Thread and More, the first three disabled while
+    /// the room's rules are not read; in the thread card Reply in Thread is absent; a removed message, a related event's
+    /// Reply in Thread and the New line have no such cells.
+    @Test func hoverBarOffersExactlyTheRowsActionsAndOmitsTheRest() throws {
+        // Arrange
+        let plain = Self.row(try Self.header())
+        let related = Self.row(try Self.header(rooting: .related))
+        let removed = TimelineItem(id: .item(.event(Self.message)), content: .redacted(try Self.header()))
+        let marker = TimelineItem(id: .readMarker, content: .readMarker)
+
+        // Act
+        let main = HoverBarCells.cells(for: plain, context: Self.context())
+        let inCard = HoverBarCells.cells(for: plain, context: Self.context(thread: .thread(root: Self.root)))
+        let relatedCells = HoverBarCells.cells(for: related, context: Self.context())
+        let removedCells = HoverBarCells.cells(for: removed, context: Self.context())
+        let markerCells = HoverBarCells.cells(for: marker, context: Self.context())
+
+        // Assert
+        #expect(main.cells == [.addReaction, .reply, .replyInThread, .more])
+        #expect(main.disabled == [.addReaction, .reply, .replyInThread])
+        #expect(!inCard.cells.contains(.replyInThread))
+        #expect(inCard.cells.contains(.reply))
+        #expect(!relatedCells.cells.contains(.replyInThread))
+        #expect(removedCells.cells.isEmpty)
+        #expect(markerCells.cells.isEmpty)
+    }
+
+    /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups and
+    /// before More.
+    @Test func hoverBarShowsThreeRecentEmojiThenTheActions() throws {
+        // Arrange
+        let plain = Self.row(try Self.header())
+
+        // Act
+        let shown = HoverBarCells.cells(for: plain, context: Self.context(), recents: ["🎉", "👀", "✅", "🔥"])
+        let separators = TimelineHoverBar.separatorPositions(of: shown.cells)
+
+        // Assert
+        #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .reply, .replyInThread, .more])
+        #expect(separators == [3, 6])
+        let expectedWidth: CGFloat = 5 + 217 + 18
+        #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
+    }
+
+    /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
+    /// end, so the row's height never changes when the pointer brings the pill.
+    @Test func reactionPillsWrapInsideTheTextColumnWithTheAddSlotReserved() {
+        // Arrange
+        let reactions = ["🔥", "👀", "🎉", "✅"].map { ReactionItem(key: $0, count: 3, own: .none) }
+        let width = RowInteractionsLayout.pillWidth(reactions[0])
+
+        // Act
+        let wide = RowInteractionsLayout.pillFrames(of: reactions, textWidth: 1000)
+        let narrow = RowInteractionsLayout.pillFrames(of: reactions, textWidth: width * 2 + 4)
+
+        // Assert
+        #expect(wide.count == 5)
+        #expect(wide.allSatisfy { $0.minY == 0 })
+        #expect(wide[1].minX == wide[0].maxX + 4)
+        #expect(wide[4].width == 32)
+        #expect(narrow.map(\.minY) == [0, 0, 28, 28, 56])
+        #expect(RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: width * 2 + 4) == 80)
+    }
+
+    /// Others' pills are buttons only while adding is allowed; the account's confirmed pill only while taking back is
+    /// allowed; a pill still sending can always be cancelled.
+    @Test func pillsAreButtonsOnlyWhereTheReactionFactsAllow() throws {
+        // Arrange
+        let others = ReactionItem(key: "🔥", count: 2, own: .none)
+        let own = ReactionItem(key: "👍", count: 1, own: .reacted(try EventId("$annotation:example.org")))
+        let sending = ReactionItem(key: "🎉", count: 1, own: .sending(try TransactionId("txn")))
+        let addingOnly = ReactionGating(adding: .allowed, takingBack: .denied)
+        let unknown = ReactionGating(adding: .unknown, takingBack: .unknown)
+
+        // Act
+        let addingOnlyButtons = [others, own, sending].map(addingOnly.pillIsButton)
+        let unknownButtons = [others, own, sending].map(unknown.pillIsButton)
+
+        // Assert
+        #expect(addingOnlyButtons == [true, false, true])
+        #expect(unknownButtons == [false, false, true])
+    }
+
+    /// The message menu's groups follow Slack's order (C65), destructive last, and every item has its symbol.
+    @Test func messageMenuOrderAndSymbols() throws {
+        // Arrange
+        let actions: [TimelineRowAction] = [.delete, .copyLink, .viewSource, .copy, .edit, .replyInThread, .reply, .react]
+
+        // Act
+        let groups = MessageMenu.groups(of: actions)
+        let menu = try #require(MessageMenu.menu(of: actions, target: NSObject(), selector: #selector(NSObject.copy)) { $0 })
+
+        // Assert
+        #expect(groups.map { $0.map(\.action) } == [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink], [.viewSource], [.delete]])
+        #expect(groups.last?.last?.destructive == true)
+        #expect(menu.items.filter(\.isSeparatorItem).count == 5)
+        #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.image != nil })
+        #expect(menu.items.first?.keyEquivalent == "t")
+    }
+
+    /// One reply reads "1 reply"; more read the count; a count the server knows more of reads "12+ replies".
+    @Test func repliesBarCountWords() {
+        // Act
+        let words = [ThreadReplyCount.exact(1), .exact(4), .approximate(atLeast: 12)].map(RowInteractionsLayout.repliesText)
+
+        // Assert
+        #expect(words == ["1 reply", "4 replies", "12+ replies"])
+    }
+
+    /// The quote of a removed original says so with the trash symbol; of an original not loaded, that it is not loaded;
+    /// of a message, its first line, and the context names its sender.
+    @Test func quoteFollowsTheOriginalsState() throws {
+        // Arrange
+        let removed = ReplyQuote(event: Self.root, target: .shown(.redacted(try Self.header(Self.root))))
+        let missing = ReplyQuote(event: Self.root, target: .missing(.fetching))
+        let original = Self.row(try Self.header(Self.root))
+        let shown = ReplyQuote(event: Self.root, target: .shown(original.content))
+
+        // Act
+        let removedWords = ReplyQuoteText.of(removed, context: Self.context())
+        let missingWords = ReplyQuoteText.of(missing, context: Self.context())
+        let shownWords = ReplyQuoteText.of(shown, context: Self.context())
+
+        // Assert
+        #expect(removedWords.line == "Message removed")
+        #expect(removedWords.symbol == .trash)
+        #expect(removedWords.style == .state)
+        #expect(missingWords.line == "Original message not loaded")
+        #expect(missingWords.context == "replied to a message")
+        #expect(shownWords.line == "hello")
+        #expect(shownWords.context.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } == "replied to Alice")
+        #expect(shownWords.style == .plain)
+    }
+
+    /// The thread card shows the root it was opened from first while the thread's rows do not hold it, and never twice.
+    @Test func threadCardShowsItsRootFirstAndOnce() throws {
+        // Arrange
+        let root = Self.row(try Self.header(Self.root))
+        let reply = Self.row(try Self.header())
+
+        // Act
+        let withoutRoot = ThreadCardRows.rows([reply], root: root)
+        let withRoot = ThreadCardRows.rows([root, reply], root: root)
+
+        // Assert
+        #expect(withoutRoot.map(\.id) == [root.id, reply.id])
+        #expect(withRoot.map(\.id) == [root.id, reply.id])
+    }
+}
