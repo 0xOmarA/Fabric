@@ -135,6 +135,7 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         let narrowLayout = controller.shell.layout
         let narrowSplit = controller.split.view.frame
+        let narrowField = controller.shell.field.bounds
         let narrowCorners = controller.shell.listPane.corners
         let narrowCard = controller.shell.conversationCard.card.frame
         window.setContentSize(NSSize(width: 980, height: 720))
@@ -143,7 +144,7 @@ struct WindowShellTests {
 
         // Assert
         #expect(narrowLayout == .edgeToEdge)
-        #expect(narrowSplit.height == 720 - 40)
+        #expect(narrowSplit.height == narrowField.height - 40, "\(narrowSplit) in \(narrowField)")
         #expect(narrowCorners == .edgeToEdge)
         #expect(narrowCard.minX == 0)
         #expect(wideLayout == .floating)
