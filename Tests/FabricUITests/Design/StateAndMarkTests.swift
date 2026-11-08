@@ -9,8 +9,8 @@ import Testing
 @MainActor
 @Suite
 struct StateAndMarkTests {
-    /// C29: a mention pill holds `at` (its ink), 1.5 pt, then the count, with 5.5 pt side padding, so "@ 3" is about
-    /// 30 pt wide; the icon-only mark is a 14 pt pill holding `at` alone, centred.
+    /// C29: a mention pill holds `at` (its ink), 1.5 pt, then the count, with Slack's 7 pt side padding, so "@ 3" is
+    /// about 33 pt wide; the icon-only mark is a 14 pt pill holding `at` alone, centred.
     @Test func mentionPillsHoldAtThenTheCount() throws {
         // Arrange
         let mention = CountPillView(style: .list(.unselected), count: 3, isMention: true)
@@ -25,8 +25,8 @@ struct StateAndMarkTests {
 
         // Assert
         #expect(abs(digits.minX - at.maxX - 1.5) < 0.01, "gap \(digits.minX - at.maxX)")
-        #expect(abs(at.minX - 5.5) <= 0.5 && abs(mention.frame.width - digits.maxX - 5.5) <= 0.5, "\(at) \(digits) in \(mention.frame.width)")
-        #expect(mention.frame.width < 34, "\(mention.frame.width)")
+        #expect(abs(at.minX - 7) <= 0.5 && abs(mention.frame.width - digits.maxX - 7) <= 0.5, "\(at) \(digits) in \(mention.frame.width)")
+        #expect(mention.frame.width < 37, "\(mention.frame.width)")
         #expect(iconOnly.frame.size == CGSize(width: 14, height: 14))
         #expect(abs(alone.midX - 7) < 0.01 && iconOnly.digitsFrame == nil, "\(alone)")
         #expect(mention.at.accessibilityLabel() == nil && !mention.at.isAccessibilityElement())
