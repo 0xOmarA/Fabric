@@ -83,9 +83,10 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         return VisibleRoom(resolvedByGrant: room)
     }
 
-    /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read); an
-    /// event the store does not hold, an event of a room the grant hides and one of a room the user is no longer in all
-    /// answer `event_not_found`.
+    /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read) in the
+    /// memberships a read shows events of: joined, invited, and left, whose messages `read_messages` reads (15.4). An
+    /// event the store does not hold, an event of a room the grant hides and one of a room the user was banned from or
+    /// only knocked on all answer `event_not_found`.
     package func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         let readers = try await readers(of: grant.account)
         let room: RoomId?
@@ -104,7 +105,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
             throw .eventNotFound
         }
         do {
-            return try await visibleRoom(.room(room), in: [.joined, .invited], under: grant)
+            return try await visibleRoom(.room(room), in: [.joined, .invited, .left], under: grant)
         } catch {
             if case .conversationNotFound = error {
                 throw .eventNotFound
@@ -219,8 +220,8 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 /// model never lists a room the resolver would answer `conversation_not_found` for. A room the user left is one a tool
 /// may name when it asks for left rooms (`read_messages`, `get_conversation`, 15.3, 15.4): its last known state.
 package struct RoomVisibilityReading: Sendable {
-    /// The membership as the resolver names it: knocked, left and banned rooms are `left`; absent for a room the store
-    /// does not hold, which no tool may name.
+    /// The membership as the resolver names it, the store's own one: a knocked or banned room is never `left`, so a
+    /// tool that reads left rooms never reads it; absent for a room the store does not hold, which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
     let encrypted: Bool
@@ -247,7 +248,9 @@ package struct RoomVisibilityReading: Sendable {
         switch try facts.ownMembership(of: room, in: snapshot) {
         case .known(.joined): membership = .joined
         case .known(.invited): membership = .invited
-        case .known(.knocked), .known(.left), .known(.banned): membership = .left
+        case .known(.knocked): membership = .knocked
+        case .known(.left): membership = .left
+        case .known(.banned): membership = .banned
         case .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {

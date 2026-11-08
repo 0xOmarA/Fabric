@@ -13,8 +13,8 @@ import Testing
 /// The read tools as they ship (agent access 15.2 to 15.4, 6.4), called over a connection of an approved client against
 /// a composed host whose runtime owns Alice's account, its store filled by scripted `/sync` answers:
 /// `list_conversations` pages every conversation without gaps or repeats, `read_messages` at a gap asks the owner once
-/// to fill it, waits up to 4 seconds and reads the history the fill placed, and a conversation Alice left is read and
-/// described as left.
+/// to fill it, waits up to 4 seconds and reads the history the fill placed, a conversation Alice left is read and
+/// described as left, and one she was banned from or only knocked on is neither (15.3, 15.4).
 @Suite(.scratchDirectory)
 struct ReadToolsCompositionTests {
     /// Forty-five joined conversations at the default page of thirty: the first page holds thirty and a cursor, the
@@ -181,6 +181,51 @@ struct ReadToolsCompositionTests {
         #expect(read[member: "isError"] != .bool(true))
         #expect(ReadToolsSyncs.ids(read[member: "structuredContent"][member: "messages"]).contains("$m2"))
     }
+
+    /// Bob bans Alice from a room after his last message there. A banned room is not a left one: `get_conversation`
+    /// answers `conversation_not_found`, as for any room the user is not in (15.3), and `read_messages`, which reads
+    /// joined and left rooms (15.4), `not_in_conversation` from its room gate (the breach: the resolver named the room
+    /// left, and `get_conversation` described it as joined).
+    @Test func bannedConversationIsNeitherDescribedNorRead() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-banned")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        try await world.syncs.answerNext(with: ReadToolsSyncs.room(joined: true, messages: [ReadToolsSyncs.message("$m1", at: 1)], next: "s2"))
+        try await world.settle()
+        try await world.syncs.answerNext(with: ReadToolsSyncs.banned(next: "s3"))
+        try await world.settle()
+
+        // Act
+        let described = await connection.call(5, "get_conversation", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
+        let read = await connection.call(6, "read_messages", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
+        await world.stop(serving)
+
+        // Assert
+        #expect(ReadToolsSyncs.errorCode(described) == "conversation_not_found")
+        #expect(ReadToolsSyncs.errorCode(read) == "not_in_conversation")
+    }
+
+    /// Alice knocks on Bob's knock-only room, which she never joined. A room she only asked to join is not a left one:
+    /// `get_conversation` answers `conversation_not_found` (15.3) and `read_messages` `not_in_conversation` from its room
+    /// gate (15.4).
+    @Test func knockedConversationIsNeitherDescribedNorRead() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-knocked")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        try await world.syncs.answerNext(with: ReadToolsSyncs.knocked(next: "s2"))
+        try await world.settle()
+
+        // Act
+        let described = await connection.call(5, "get_conversation", #"{"conversation":"!knock:fabric.test"}"#)[member: "result"]
+        let read = await connection.call(6, "read_messages", #"{"conversation":"!knock:fabric.test"}"#)[member: "result"]
+        await world.stop(serving)
+
+        // Assert
+        #expect(ReadToolsSyncs.errorCode(described) == "conversation_not_found")
+        #expect(ReadToolsSyncs.errorCode(read) == "not_in_conversation")
+    }
 }
 
 /// The scripted `/sync` answers of the read tools' tests: Bob's room `!room` (Alice joined) and its messages.
@@ -204,16 +249,46 @@ enum ReadToolsSyncs {
 
     /// A `/sync` in which Bob writes `$m2` in `!room` and Alice then leaves it.
     static func left(next: String) -> JSONValue {
-        let leave: JSONValue = [
-            "type": "m.room.member", "state_key": "@alice:fabric.test", "sender": "@alice:fabric.test", "event_id": "$alice-leaves",
-            "origin_server_ts": 1_793_005_400_000, "content": ["membership": "leave"], "unsigned": ["prev_content": ["membership": "join"]],
+        out(membership: "leave", by: "@alice:fabric.test", next: next)
+    }
+
+    /// A `/sync` in which Bob writes `$m2` in `!room` and then bans Alice from it.
+    static func banned(next: String) -> JSONValue {
+        out(membership: "ban", by: "@bob:fabric.test", next: next)
+    }
+
+    /// A `/sync` whose leave section holds `!room` with Bob's `$m2` and then Alice's member event `membership`, sent by
+    /// `sender`, over her join.
+    private static func out(membership: String, by sender: String, next: String) -> JSONValue {
+        let member: JSONValue = [
+            "type": "m.room.member", "state_key": "@alice:fabric.test", "sender": .string(sender), "event_id": "$alice-out",
+            "origin_server_ts": 1_793_005_400_000, "content": ["membership": .string(membership)], "unsigned": ["prev_content": ["membership": "join"]],
         ]
         return [
             "next_batch": .string(next),
             "rooms": [
-                "leave": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(room), value: ["timeline": ["events": [message("$m2", at: 2), leave], "limited": false]])]))
+                "leave": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(room), value: ["timeline": ["events": [message("$m2", at: 2), member], "limited": false]])]))
             ],
         ]
+    }
+
+    /// A `/sync` whose knock section holds Bob's knock-only `!knock`, which Alice never joined: its creation, its join
+    /// rule and her knock, as stripped state.
+    static func knocked(next: String) -> JSONValue {
+        let stripped: [JSONValue] = [
+            ["type": "m.room.create", "state_key": "", "sender": "@bob:fabric.test", "content": ["creator": "@bob:fabric.test", "room_version": "10"]],
+            ["type": "m.room.join_rules", "state_key": "", "sender": "@bob:fabric.test", "content": ["join_rule": "knock"]],
+            ["type": "m.room.member", "state_key": "@alice:fabric.test", "sender": "@alice:fabric.test", "content": ["membership": "knock"]],
+        ]
+        return ["next_batch": .string(next), "rooms": ["knock": ["!knock:fabric.test": ["knock_state": ["events": .array(stripped)]]]]]
+    }
+
+    /// The code an error result's text starts with; `nil` for a result that is not an error.
+    static func errorCode(_ result: JSONValue) -> String? {
+        guard result[member: "isError"] == .bool(true), case .string(let text) = first(result[member: "content"])[member: "text"] else {
+            return nil
+        }
+        return String(text.prefix { $0.isLetter || $0 == "_" })
     }
 
     /// A joined room's section: Bob's creation and Alice's join as state, then `timeline`.
