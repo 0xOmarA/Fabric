@@ -108,7 +108,8 @@ struct CallShellCompositionTests {
         await open.scene.settle { pane.callCapsule != nil }
         let capsule = pane.callCapsule
         pane.view.layoutSubtreeIfNeeded()
-        let placed = (frame: capsule?.frame ?? .zero, bounds: pane.view.bounds, inset: pane.timeline.bottomInset)
+        let placed = (
+            frame: capsule?.frame ?? .zero, bounds: pane.view.bounds, inset: pane.timeline.bottomInset, composerTop: pane.composerSurface.frame.maxY)
         let goesOn = calls.live[room] != nil
         capsule?.muteButton.performClick(nil)
         await open.scene.settle { calls.coordinator.capsule?.microphone == .muted }
@@ -125,7 +126,8 @@ struct CallShellCompositionTests {
         // Assert
         #expect(whileShown)
         #expect(placed.frame.maxX == placed.bounds.maxX - 16)
-        #expect(placed.frame.minY == RoomPaneController.composerHeight + 8)
+        #expect(placed.composerTop > 0)
+        #expect(placed.frame.minY == placed.composerTop + 8)
         #expect(placed.frame.height == 36)
         #expect(placed.inset == 44)
         #expect(goesOn)

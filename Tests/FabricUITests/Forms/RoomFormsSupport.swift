@@ -143,6 +143,14 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         return answer
     }
 
+    /// Asks to join a space child.
+    func knock(_ child: SpaceChild, reason: StatedReason) async -> JoinAnswer {
+        record("knock \(child.id.rawValue)\(Self.suffix(reason))")
+        let answer = await script.join(child.id)
+        answers.record()
+        return answer
+    }
+
     /// Sends a report.
     func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
         record("report \(reason)")

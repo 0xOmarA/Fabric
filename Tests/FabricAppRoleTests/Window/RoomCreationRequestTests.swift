@@ -58,6 +58,20 @@ struct RoomCreationRequestTests {
         #expect(request.roomVersion == nil)
     }
 
+    /// A room left unnamed (New Group or Room lets the name stay empty, DESIGN.md 3.17.2) sends no `name`, so the
+    /// server writes no empty `m.room.name` and the room is named from its members; a named one sends its name.
+    @Test func unnamedRoomSendsNoName() {
+        // Arrange
+        let unnamed = CreateRoomSpec(name: "", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: [], isSpace: false)
+        let named = CreateRoomSpec(name: "Plans", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: [], isSpace: false)
+
+        // Act
+        let requests = [unnamed, named].map { RoomCreationRequests.request(for: $0, version: .serverDefault, server: Self.server) }
+
+        // Assert
+        #expect(requests.map(\.name) == [nil, "Plans"])
+    }
+
     /// A room for a space's members, created inside that space with a co-creator in an explicit version, carries the
     /// `restricted` rule naming the space, a canonical `m.space.parent` with the own server, `additional_creators` and
     /// the version.

@@ -68,6 +68,18 @@ nonisolated package struct RoomFormBackends: Sendable {
         CommandRoomCreator(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed))
     }
 
+    /// Whether the account may add a new room to `space` (`m.space.child` at its level, `SpacePlacement`), so New Group
+    /// or Room offers its Add to the space switch; false when the space's rules cannot be read.
+    package func mayAddRooms(to space: RoomId) async -> Bool {
+        let placement = SpacePlacement(user: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try placement.refusalOfNewChild(in: space, in: snapshot) }.value == nil
+        } catch {
+            Log.ui.error("a space's rules could not be read before New Group or Room: \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
+
     /// The directory's bridged networks for an account of `capabilities` (W12.2, R048): a guest is not offered them
     /// (`thirdPartyLookup` is not on `guest_access.md`'s list, ES 1.4.7).
     package func bridgedNetworks(for capabilities: AccountCapabilities) -> BridgedNetworksAccess {
@@ -303,7 +315,7 @@ nonisolated package enum RoomCreationRequests {
             case .privateRoom: (.private, .privateChat)
             }
         return CreateRoomRequest(
-            visibility: visibility, roomAliasName: spec.addressLocalPart, name: spec.name, topic: spec.topic, invite: spec.invitees,
+            visibility: visibility, roomAliasName: spec.addressLocalPart, name: spec.name.isEmpty ? nil : spec.name, topic: spec.topic, invite: spec.invitees,
             roomVersion: roomVersion, creationContent: creation.isEmpty ? nil : JSONObject(members: creation), initialState: state, preset: preset,
             powerLevelContentOverride: override)
     }

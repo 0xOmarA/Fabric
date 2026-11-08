@@ -125,8 +125,8 @@ struct FormHostingTests {
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.createRoom(create)), Self.fittingSize(FormHosting.invite(invite, close: {})),
-            Self.fittingSize(FormHosting.roomSettings(settings)), Self.fittingSize(FormHosting.directory(directory)),
-            Self.fittingSize(FormHosting.spaceExplorer(space)), Self.fittingSize(FormHosting.report(report, close: {})),
+            Self.fittingSize(FormHosting.roomSettings(settings)), Self.fittingSize(FormHosting.directory(directory) {}),
+            Self.fittingSize(FormHosting.spaceExplorer(space) {}), Self.fittingSize(FormHosting.report(report, close: {})),
         ]
 
         // Assert

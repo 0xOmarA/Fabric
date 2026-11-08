@@ -49,6 +49,45 @@ struct TimelineTableTests {
         await store.release()
     }
 
+    /// A list pinned to the newest message stays pinned when its height changes, as when the composer under it grows
+    /// by a reply row (86 pt) and shrinks back: the last row stays at the viewport's bottom, and a message that arrives
+    /// while the composer is tall is followed into view.
+    @Test func pinnedListKeepsTheNewestMessageInViewWhenItsHeightChanges() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        try await store.sync(Self.messages(30))
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let table = window.timeline.table
+        let scroll = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first)
+
+        // Act
+        window.window.setContentSize(NSSize(width: TimelineWindow.size.width, height: TimelineWindow.size.height - 86))
+        window.layout()
+        let grown = (visible: scroll.contentView.documentVisibleRect, document: table.bounds.height)
+        let rows = table.numberOfRows
+        let arriving = TimelineRowID.item(.event(try EventId("$m30")))
+        try await store.sync(Self.messages(1, from: 30))
+        await window.run { window.timeline.displayed.contains { $0.id == arriving } }
+        let followed = (visible: scroll.contentView.documentVisibleRect, last: table.rect(ofRow: table.numberOfRows - 1))
+        window.window.setContentSize(TimelineWindow.size)
+        window.layout()
+        let shrunk = (visible: scroll.contentView.documentVisibleRect, document: table.bounds.height)
+
+        // Assert
+        #expect(grown.visible.height == TimelineWindow.size.height - 86)
+        #expect(grown.document > TimelineWindow.size.height)
+        #expect(abs(grown.visible.maxY - grown.document) <= 1)
+        #expect(table.numberOfRows == rows + 1)
+        #expect(window.timeline.displayed.last?.id == arriving)
+        #expect(followed.last.maxY <= followed.visible.maxY + 1)
+        #expect(followed.last.maxY >= followed.visible.maxY - 3)
+        #expect(abs(shrunk.visible.maxY - shrunk.document) <= 1)
+        window.close()
+        await store.release()
+    }
+
     /// The count part of ES-B11: once an open room is shown, traffic in another room costs its timeline no update,
     /// the window's display link stays paused, and no row layer carries a Core Animation animation.
     @Test func trafficElsewhereLeavesTheOpenTimelineIdle() async throws {

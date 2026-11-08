@@ -43,12 +43,18 @@ package final class ComposerTextView: NSTextView {
     /// Counts of the keystroke path, so tests check rule 5 (one reaction per committed change, no layout beyond the
     /// caret's) with numbers instead of a stopwatch.
     package internal(set) var statistics = ComposerTypingStatistics()
+    /// Hears the view gaining (`true`) or losing the keyboard focus (the formatting row dims without it).
+    package var focusChanged: @MainActor (Bool) -> Void = { _ in }
+    /// Hears every change of the storage, an input method's marked text included (the placeholder hides under it),
+    /// which the controller only hears of once committed.
+    package var contentChanged: @MainActor () -> Void = {}
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
         self.typography = typography
         let container = NSTextContainer(size: NSSize(width: 400, height: Double.greatestFiniteMagnitude))
         container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
         let layoutManager = NSTextLayoutManager()
         layoutManager.textContainer = container
         contentStorage = NSTextContentStorage()
@@ -88,6 +94,24 @@ package final class ComposerTextView: NSTextView {
         }
     }
 
+    /// Takes the keyboard focus and says so.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            focusChanged(true)
+        }
+        return became
+    }
+
+    /// Gives the keyboard focus up and says so.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            focusChanged(false)
+        }
+        return resigned
+    }
+
     /// Inserts text, then, once the text system has finished with the insertion and when nothing is marked, reacts
     /// to it: shortcuts for the inserted text, then the controller. Reacting after `super` returns keeps the text
     /// system's own undo bookkeeping for the insertion in the typing's undo group, so a shortcut is exactly one Undo.
@@ -101,10 +125,12 @@ package final class ComposerTextView: NSTextView {
         react(toInserted: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
     }
 
-    /// Reacts to a committed change that is not an insertion (a deletion, an autocorrection, a paste); nothing
-    /// happens while text is marked or while the composer applies its own edit.
+    /// Says the storage changed, an input method's marked text included; then reacts to a committed change that is
+    /// not an insertion (a deletion, an autocorrection, a paste): nothing happens while text is marked or while the
+    /// composer applies its own edit.
     override package func didChangeText() {
         super.didChangeText()
+        contentChanged()
         guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
             return
         }
