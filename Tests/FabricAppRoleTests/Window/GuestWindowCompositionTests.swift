@@ -369,7 +369,7 @@ struct GuestWindowCompositionTests {
         }
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer != .unknown }
+        await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
         guard open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) else {
             Issue.record("the room's call would go to \(open.session.callPeer)")
             await open.close()

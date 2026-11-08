@@ -141,6 +141,7 @@ struct MainMenuTests {
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
+        let slots = fabricItems.compactMap { item in item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)" } }
         let untraced = Self.traces(of: MenuLayout.menus).filter { trace in
             guard case .feature(let prefix) = trace else {
                 return false
@@ -160,7 +161,7 @@ struct MainMenuTests {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
         #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag]))
-        #expect(actions.count == Set(actions).count)
+        #expect(slots.count == Set(slots).count, "\(slots)")
         #expect(untraced == [])
         #expect(enabledStubs.map(\.title) == [])
         #expect(bar.menu(.conversation)?.delegate === bar)

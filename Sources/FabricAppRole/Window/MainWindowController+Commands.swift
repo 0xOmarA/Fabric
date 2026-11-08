@@ -41,8 +41,10 @@ extension MainWindowController: MenuCommandHandling {
             timeline.model != nil
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search:
+        case .searchAllRooms, .search, .home, .directMessages:
             session != nil && lockedSlots.state == .active
+        case .findInConversation:
+            session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
             session != nil
         case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
@@ -96,7 +98,12 @@ extension MainWindowController: MenuCommandHandling {
         case .createSpace: presentCreateRoom(isSpace: true)
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
-        case .search: focus.focus(.searchField)
+        case .search:
+            toolbar.scopeSearch(.account)
+            focus.focus(.searchField)
+        case .findInConversation: findInConversation()
+        case .home: session?.chooseFilter(.all)
+        case .directMessages: session?.chooseFilter(.people)
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -321,8 +328,8 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// View › Members: the shown room's members.
-    private func showMembers() {
+    /// View › Members, and the header's facepile: the shown room's members in the right card, which stays open.
+    func showMembers() {
         guard let session, let room = session.shownRoom else {
             return
         }
@@ -382,7 +389,45 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Edit › Search All Rooms: the search pane in the inspector, focus in its field.
+    /// Edit › Find › Find in Conversation and the header's Find: the toolbar's search field scoped to the shown
+    /// conversation, focused (3.6.1).
+    private func findInConversation() {
+        guard let room = session?.shownRoom else {
+            return
+        }
+        toolbar.scopeSearch(.conversation(room.rawValue, name: header.content?.name ?? room.rawValue))
+        focus.focus(.searchField)
+    }
+
+    /// Whether the shown conversation's messages can be searched: it is joined or held (an invite or a preview has none
+    /// stored).
+    private var conversationHasMessages: Bool {
+        switch conversation {
+        case .joined, .held: true
+        case .invited, .none: false
+        }
+    }
+
+    /// The toolbar's search field was submitted: the results of `text` in `scope` in the right card.
+    func runSearch(_ text: String, scope: ToolbarSearchScope) {
+        guard canPerform(.searchAllRooms) else {
+            return
+        }
+        let searched: SearchScope
+        switch scope {
+        case .account:
+            searched = .account
+        case .conversation(let id, _):
+            guard let room = try? RoomId(id) else {
+                return
+            }
+            searched = .rooms(SearchRooms(single: room))
+        }
+        showSearch()
+        (inspector.shown as? SearchPaneController)?.search(for: text, scope: searched)
+    }
+
+    /// The search pane in the right card, focus in its field (the results of the toolbar's search field).
     private func showSearch() {
         guard let session else {
             return

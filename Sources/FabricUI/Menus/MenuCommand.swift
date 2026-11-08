@@ -15,10 +15,17 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case createSpace
     /// File › Browse Public Rooms….
     case joinRoom
-    /// Edit › Find › Search: the sidebar's search field takes focus.
+    /// Edit › Find › Search: the toolbar's search field takes focus, searching the account.
     case search
-    /// The search pane over every room (the Details panel's search, until the sidebar's results replace it).
+    /// Edit › Find › Find in Conversation, and the header's Find: the toolbar's search field takes focus, scoped to the
+    /// shown conversation (3.6.1).
+    case findInConversation
+    /// The search pane over every room, the results of the toolbar's search field.
     case searchAllRooms
+    /// View › Home, and the rail's Home tab: the list shows every conversation of the scope.
+    case home
+    /// View › Direct Messages, and the rail's DMs tab: the list shows the direct messages.
+    case directMessages
     /// View › Show Sidebar.
     case toggleSidebar
     /// View › Show Details, and a click on the title chip.
