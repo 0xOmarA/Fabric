@@ -230,16 +230,18 @@ struct RoomCreationCompositionTests {
         #expect(model.offer == after)
     }
 
-    /// File › Create Space… opens New Group or Room's sheet in space mode, and with a space as the list's scope New
+    /// File › Create Space…, chosen in the menu bar, opens New Group or Room's sheet in space mode, and with a space as the list's scope New
     /// Group or Room opens in it, its Add to the space switch offered only where the account meets the space's
     /// `m.space.child` level: in the team (an admin) and not in the club (an ordinary member) (DESIGN.md 3.17.2).
     @Test func createSpaceAndTheScopedSpaceOpenTheSheetInTheirMode() async throws {
         // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         let sheet = { open.window.form?.window.contentViewController as? CreateRoomSheetController }
+        let item = try #require(Self.items(of: open.window.menuBar.menu).first { $0.action == FabricMenuAction.createSpace.selector })
 
         // Act
-        open.window.perform(.createSpace)
+        let enabled = open.window.router.validateMenuItem(item)
+        open.window.router.perform(.createSpace, sender: item)
         let spaceMode = sheet()?.context
         open.session.rail.click(Self.team)
         open.window.perform(.newRoom)
@@ -252,9 +254,15 @@ struct RoomCreationCompositionTests {
         await open.close()
 
         // Assert
+        #expect(enabled)
         #expect(spaceMode?.isSpace == true && spaceMode?.space == nil)
         #expect(team?.isSpace == false && team?.space?.mayAddRooms == true)
         #expect(club?.space?.mayAddRooms == false)
+    }
+
+    /// Every item of `menu` and its submenus.
+    static func items(of menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { item in [item] + (item.submenu.map { items(of: $0) } ?? []) }
     }
 
     /// Server facts whose server advertises `versions` and answered `/capabilities` with the JSON text `capabilities`.
