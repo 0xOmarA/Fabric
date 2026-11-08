@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "10857c3e4aa26d92a99db8da4ca97fd02f227dc2dbde13417882b587e5952c03"
+    package static let baseDigest = "a499fadd122070386885fa2d0cd85465585cb88e93a66d172ca20101d38e45ee"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1315,6 +1315,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81).
     case designStoreHeadline
+
+    /// Header of the Dock menu's section of conversations holding a message that was not delivered (DESIGN.md 3.28.2).
+    case dockNotDelivered
+
+    /// Header of the Dock menu's section of conversations with recent mentions (DESIGN.md 3.28.2).
+    case dockMentions
+
+    /// Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2).
+    case dockShowAllMentions
+
+    /// What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3).
+    case dockSubmenuAnnouncement
+
+    /// What VoiceOver adds after a Dock menu item that cannot be chosen now (DESIGN.md 3.28.3).
+    case dockDimmedAnnouncement
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -3198,6 +3213,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .designStoreHeadline:
             L10nTemplate(segments: [
                 .literal("Fabric Can't Read This Account"),
+            ])
+        case .dockNotDelivered:
+            L10nTemplate(segments: [
+                .literal("Not Delivered"),
+            ])
+        case .dockMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .dockShowAllMentions:
+            L10nTemplate(segments: [
+                .literal("Show All Mentions"),
+            ])
+        case .dockSubmenuAnnouncement:
+            L10nTemplate(segments: [
+                .literal("menu"),
+            ])
+        case .dockDimmedAnnouncement:
+            L10nTemplate(segments: [
+                .literal("dimmed"),
             ])
         }
     }
@@ -6800,5 +6835,45 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designStoreHeadline(resolver: L10nResolver = .main) -> String {
         resolver.render(.designStoreHeadline, arguments: [])
+    }
+
+    /// Header of the Dock menu's section of conversations holding a message that was not delivered (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockNotDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockNotDelivered, arguments: [])
+    }
+
+    /// Header of the Dock menu's section of conversations with recent mentions (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockMentions, arguments: [])
+    }
+
+    /// Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockShowAllMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockShowAllMentions, arguments: [])
+    }
+
+    /// What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockSubmenuAnnouncement(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockSubmenuAnnouncement, arguments: [])
+    }
+
+    /// What VoiceOver adds after a Dock menu item that cannot be chosen now (DESIGN.md 3.28.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockDimmedAnnouncement(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockDimmedAnnouncement, arguments: [])
     }
 }
