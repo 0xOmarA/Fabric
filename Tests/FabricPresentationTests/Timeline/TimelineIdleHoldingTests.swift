@@ -35,8 +35,8 @@ struct TimelineIdleHoldingTests {
         #expect(readings == [expected, expected])
     }
 
-    /// Seeds `account`, opens the room list and the busiest room until each has applied its first read, and reads what
-    /// they hold.
+    /// Seeds `account`, opens the room list and the busiest room until each has applied its first read and the view
+    /// said the timeline's rows are on screen (its readers and intro listeners start then), and reads what they hold.
     private static func idle(_ account: IdleAccount) async throws -> IdleReading {
         let store = try await PresentationStore.make()
         let rooms = try (0..<account.rooms).map { try RoomId("!idle\($0):example.org") }
@@ -57,6 +57,7 @@ struct TimelineIdleHoldingTests {
         await frames.run {
             list.statistics.applications == 1 && timeline.statistics.applications == 1 && timeline.roomCapabilities.statistics.applications == 1
         }
+        timeline.rowsShown()
         let snapshot = census.snapshot()
         let reading = IdleReading(
             listItems: list.content.items.count, timelineItems: timeline.rows.count { Self.isItem($0.id) }, modelTasks: snapshot[.live(CensusName("tasks.modelTasks"))],

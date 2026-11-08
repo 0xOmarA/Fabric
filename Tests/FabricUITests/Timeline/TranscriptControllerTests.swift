@@ -1,12 +1,16 @@
 import AppKit
 import FabricCore
+import FabricJSON
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Observation
 import Testing
+
+@testable import FabricSync
 
 /// The transcript controller's own states (DESIGN C45, C62): the jump pill counts messages that arrive below a list
 /// scrolled away from the live end, hides at the live end and with another room, and never counts a page of history
@@ -120,6 +124,32 @@ struct TranscriptControllerTests {
         await store.release()
     }
 
+    /// A message on its way, shown a day after the room's last message, draws on the table after that message under its
+    /// own day's divider, with "Sending…" under it.
+    @Test func echoOfALaterDayShowsUnderItsDivider() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!echo:example.org")
+        try await store.join(room, name: "Echo", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(3, in: room))
+        let echoes = ListsOneEcho(room: room)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: room, echoes: echoes, clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_100_000 + 86_400_000)))
+
+        // Act
+        window.timeline.show(model, history: window.pagination)
+        await window.run { window.timeline.displayed.contains { $0.id == .item(.outgoing(echoes.transaction)) } }
+        let tail = window.timeline.displayed.suffix(2).map(\.id)
+        let echoView = window.rowViews().first { $0.value.item?.id == .item(.outgoing(echoes.transaction)) }?.value
+
+        // Assert
+        #expect(window.timeline.table.numberOfRows == window.timeline.displayed.count)
+        #expect(tail == [.daySeparator(try DayStamp(year: 2023, month: 11, day: 15), before: .outgoing(echoes.transaction)), .item(.outgoing(echoes.transaction))])
+        #expect(echoView?.drawnLines.contains { $0.text == "Sending…" } == true)
+        window.close()
+        await store.release()
+    }
+
     /// Syncs a message from Alice for each of `ids` into `room` and runs frames until the last is on the table.
     static func arrive(_ ids: [String], in room: RoomId, store: ListsStore, window: TimelineWindow) async throws {
         try await store.sync(
@@ -154,5 +184,33 @@ final class SteppedDay: TranscriptDayReading, @unchecked Sendable {
     /// The day.
     func today() -> TranscriptToday {
         current
+    }
+}
+
+/// An outgoing repository stand-in holding one queued text message in its room.
+struct ListsOneEcho: EchoSource {
+    /// The room.
+    let room: RoomId
+    /// The message's transaction.
+    let transaction = try! TransactionId("lists-echo")
+
+    /// The message, in its room only.
+    func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        guard room == self.room else {
+            return []
+        }
+        let send = SendRoomEventCommand(room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "later"])
+        return [OutgoingItem(submitted: send, source: .submitted)]
+    }
+}
+
+/// An echo clock that always reads one instant.
+struct ListsFixedClock: EchoClock {
+    /// The instant.
+    let instant: ServerInstant
+
+    /// The instant.
+    func now() -> ServerInstant {
+        instant
     }
 }

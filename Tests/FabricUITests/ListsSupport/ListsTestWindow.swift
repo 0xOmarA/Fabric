@@ -85,14 +85,17 @@ final class TimelineWindow {
     }
 
     /// A timeline model of `room` over the store, reading at this window's frames, opened at `anchor`.
-    func model(of room: RoomId, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd) -> TimelineModel {
+    func model(
+        of room: RoomId, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd, echoes: any EchoSource = ListsNoEchoes(),
+        clock: any EchoClock = SystemEchoClock()
+    ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
             account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
             scheduler: scheduler,
-            pagination: pagination, events: ListsNoFetches(), echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
-            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
+            pagination: pagination, events: ListsNoFetches(), echoes: echoes, freshness: FreshnessBoard(), warm: warm,
+            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
         return TimelineModel(context: context, room: room, thread: .main, anchor: anchor)
     }
 
