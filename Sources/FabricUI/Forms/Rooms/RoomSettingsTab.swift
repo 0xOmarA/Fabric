@@ -576,15 +576,7 @@ package final class SettingsEditSheet: FormSheetController {
     /// Chooses the photo's image: the system's open panel for one file, nil when cancelled or when the file is not an
     /// image AppKit can read (FabricUI does not import UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by
     /// type); tests answer with a file.
-    package var choosePhotoFile: () -> URL? = {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url, NSImage(contentsOf: url) != nil else {
-            return nil
-        }
-        return url
-    }
+    package var choosePhotoFile: @MainActor () -> URL? = SettingsEditSheet.photoFromPanel
 
     /// A sheet editing `kind` of `model`'s settings.
     package init(model: RoomSettingsModel, kind: Kind) {
@@ -693,6 +685,17 @@ package final class SettingsEditSheet: FormSheetController {
     /// Whether the sheet holds something to save: a changed setting or a chosen photo.
     private var hasChanges: Bool {
         draft != model.settingsShown || photo != .unchanged
+    }
+
+    /// The file the system's open panel gives for one file, nil when cancelled or when it is not an image AppKit reads.
+    private static func photoFromPanel() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url, NSImage(contentsOf: url) != nil else {
+            return nil
+        }
+        return url
     }
 
     /// The image of the chosen photo, nil while none is chosen or it cannot be read.
