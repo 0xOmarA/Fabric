@@ -16,6 +16,11 @@ internal import os
 /// `set_presence=offline` from then on, and a full account also publishes it; turning it on submits `online`. The
 /// status message is left as it is.
 ///
+/// A saved status message rides on the same command, so it carries the presence the user chose last: the choice this
+/// setting made when the store does not hold it yet (the owner imports commands later), the stored one otherwise. The
+/// setting's commands reach the inbox one at a time, in the order the user made them, so the last command always
+/// carries the user's last choice and a status saved while the checkbox is turned off never turns presence back on.
+///
 /// ```swift
 /// let presence = settings.presence
 /// presence.startFollowing()
@@ -38,9 +43,17 @@ package final class PresenceSetting {
     package private(set) var statusMessage: String?
     /// The message the user set that the store does not hold yet.
     private var pendingStatus: String?
-    /// The user's choice the store does not hold yet: reads that still show the earlier choice are not shown, so the
-    /// checkbox does not flip back while the owner imports the command.
+    /// The user's choice the store does not hold yet, set when the user makes it, before its command is submitted: a
+    /// status saved meanwhile carries it, and reads that still show the earlier choice are not shown, so the checkbox
+    /// does not flip back while the owner imports the command.
     private var pending: OnlineVisibility?
+    /// How many choices the user made, so a choice whose command failed gives way to the one before it only when no
+    /// later choice was made.
+    private var choices = 0
+    /// Whether one of the setting's commands is being submitted.
+    private var submitting = false
+    /// The submissions waiting for the one being submitted, oldest first.
+    private var turns: [TrackedResumer<Void, Never>] = []
     /// Counts for tests and diagnostics.
     package private(set) var statistics = PresenceSettingStatistics()
 
@@ -65,22 +78,31 @@ package final class PresenceSetting {
         }
     }
 
-    /// Records the user's choice: shown online (`online`) or offline (`offline`).
+    /// Records the user's choice: shown online (`online`) or offline (`offline`). The choice holds from now on, for a
+    /// status saved before its command is recorded too; one that could not be recorded gives way to the choice before.
     package func setShowOnline(_ show: Bool) async -> PresenceChoiceOutcome {
-        let presence: OwnPresence = show ? .online : .offline
+        let choice: OnlineVisibility = show ? .shown : .hidden
+        let before = pending
+        choices += 1
+        let made = choices
+        pending = choice
+        await takeTurn()
+        defer { endTurn() }
         do throws(CommandSubmitFailure) {
-            _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: presence)))
+            _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: Self.presence(of: choice))))
         } catch {
             Log.ui.error("the presence choice could not be recorded: \(String(describing: error), privacy: .public)")
+            if choices == made {
+                pending = before
+            }
             return .notRecorded(error)
         }
-        pending = show ? .shown : .hidden
-        apply(show ? .shown : .hidden)
+        apply(choice)
         return .recorded
     }
 
-    /// Records the user's status message (`status_msg`, 3.24.2's Status field), keeping the presence the user chose;
-    /// an empty message clears it.
+    /// Records the user's status message (`status_msg`, 3.24.2's Status field), keeping the presence the user chose
+    /// (`chosenPresence()`), after the setting's earlier commands; an empty message clears it.
     package func setStatus(_ text: String) async -> PresenceChoiceOutcome {
         let status: PresenceStatusChoice
         if text.isEmpty {
@@ -92,13 +114,10 @@ package final class PresenceSetting {
                 return .invalidStatus
             }
         }
+        await takeTurn()
+        defer { endTurn() }
         do throws(CommandSubmitFailure) {
-            let presence: OwnPresence
-            do throws(StoreFailure) {
-                presence = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
-            } catch {
-                throw .storage(error)
-            }
+            let presence = try await chosenPresence()
             _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: presence, status: status)))
         } catch {
             Log.ui.error("the status message could not be recorded: \(String(describing: error), privacy: .public)")
@@ -107,6 +126,45 @@ package final class PresenceSetting {
         pendingStatus = text
         applyStatus(text)
         return .recorded
+    }
+
+    /// The presence the user chose last: the setting's choice while the store does not hold it, the stored one
+    /// otherwise. The store alone would answer the choice before one whose command the owner has not imported yet.
+    private func chosenPresence() async throws(CommandSubmitFailure) -> OwnPresence {
+        if let pending {
+            return Self.presence(of: pending)
+        }
+        let stored: OwnPresence
+        do throws(StoreFailure) {
+            stored = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
+        } catch {
+            throw .storage(error)
+        }
+        return pending.map(Self.presence(of:)) ?? stored
+    }
+
+    /// Waits until none of the setting's earlier commands is being submitted, then takes the turn: the commands reach
+    /// the inbox in the order the user made them.
+    private func takeTurn() async {
+        guard submitting else {
+            submitting = true
+            return
+        }
+        await TrackedContinuation.wait { (turn: TrackedResumer<Void, Never>) in turns.append(turn) }
+    }
+
+    /// Hands the turn to the oldest waiting submission, or frees it.
+    private func endTurn() {
+        guard !turns.isEmpty else {
+            submitting = false
+            return
+        }
+        _ = turns.removeFirst().resume(returning: ())
+    }
+
+    /// The presence a choice of the checkbox submits.
+    private static func presence(of choice: OnlineVisibility) -> OwnPresence {
+        choice == .hidden ? .offline : .online
     }
 
     /// Reads the stored choice.

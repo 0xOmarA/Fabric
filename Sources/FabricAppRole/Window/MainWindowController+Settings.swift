@@ -48,13 +48,29 @@ extension MainWindowController {
 
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
     /// signs the account out of this Mac (or removes the guest) through the process; a departure that could not start
-    /// says so on the Settings window (3.24.2, 3.22.11).
+    /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys
+    /// the sign-out loses, which the question names (EI 1.11): the wipe deletes every key this Mac holds.
     func askToLeave(_ account: AccountKey, guest: Bool) {
         guard let process = processParts else {
             return
         }
         let user = signedInAccounts.first { $0.key == account }?.userId.rawValue ?? account.rawValue
-        let question = guest ? AppCopy.removeGuestQuestion : AppCopy.signOutQuestion(user)
+        guard !guest else {
+            ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process)
+            return
+        }
+        let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
+        tasks.spawn { [weak self] in
+            var risk: SignOutRisk?
+            if let readers {
+                risk = await SignOutRisk.read(from: readers)
+            }
+            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, guest: false, user: user, process: process)
+        }
+    }
+
+    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac.
+    private func ask(_ question: Confirmation, toLeave account: AccountKey, guest: Bool, user: String, process: WindowProcessParts) {
         let shown = settings?.window
         parts.prompts.confirm(question, on: shown) { [weak self] answer in
             guard case .confirmed = answer, let self else {

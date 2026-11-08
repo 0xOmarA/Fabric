@@ -235,8 +235,9 @@ struct SettingsOpenersCompositionTests {
         #expect(after == 1)
     }
 
-    /// A full account's form on a legacy server draws Change Password… and Sign Out…; Sign Out… asks first and, once
-    /// confirmed, signs the account out through the process, and cancelling it signs nothing out.
+    /// A full account's form on a legacy server draws Change Password… and Sign Out…; Sign Out… asks first, naming the
+    /// message keys the account's store holds that no trusted backup holds (EI 1.11), and, once confirmed, signs the
+    /// account out through the process, and cancelling it signs nothing out.
     @Test func accountFormDrawsAndCarriesOutItsAccountActions() async throws {
         // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
@@ -253,14 +254,17 @@ struct SettingsOpenersCompositionTests {
         await open.scene.settle { form.facts.password != .unknown }
         let facts = form.facts
 
+        let risk = try #require(await SignOutRisk.read(from: open.session.surface.readers))
+
         // Act
         open.scene.prompts.confirmation = .cancelled
         form.perform(.signOut)
+        await open.commandsSettled()
         let afterCancel = calls.left
         open.scene.prompts.confirmation = .confirmed
         form.perform(.signOut)
         await open.commandsSettled()
-        let asked = open.scene.prompts.confirmations.map(\.message)
+        let asked = open.scene.prompts.confirmations
         await open.close()
 
         // Assert
@@ -269,7 +273,7 @@ struct SettingsOpenersCompositionTests {
         #expect(facts.createAccount == false)
         #expect(afterCancel.isEmpty)
         #expect(calls.left == [key.rawValue])
-        #expect(asked == [AppCopy.signOutQuestion(open.account.userId.rawValue).message, AppCopy.signOutQuestion(open.account.userId.rawValue).message])
+        #expect(asked == Array(repeating: AppCopy.signOutQuestion(open.account.userId.rawValue, risk: risk), count: 2))
     }
 
     /// A guest's form draws Remove Guest Account… (which asks the guest question) and, with W14.11's sheet registered,
