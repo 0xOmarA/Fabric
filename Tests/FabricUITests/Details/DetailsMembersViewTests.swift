@@ -144,7 +144,7 @@ struct DetailsMembersViewTests {
 
         // Act
         _ = Self.shown(view, height: 400)
-        let faces = (1...2).map { row in
+        let faces = (0...1).map { row in
             view.table.view(atColumn: 0, row: row, makeIfNecessary: false)?.subviews.compactMap { $0 as? AvatarView }.first?.content
         }
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: []))
