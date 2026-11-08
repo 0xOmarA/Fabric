@@ -26,5 +26,9 @@ enum ToolCaseIndex {
         SetDisplayNameToolTests.self,
     ]
     /// The types that declare a read model's leak probe.
-    static let leakProbes: [any LeakProbeProvider.Type] = []
+    static let leakProbes: [any LeakProbeProvider.Type] = [
+        DirectChatChoicesProbe.self,
+        IgnoredPeopleProbe.self,
+        OwnDisplayNamesProbe.self,
+    ]
 }

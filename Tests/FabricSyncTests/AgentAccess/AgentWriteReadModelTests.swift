@@ -95,6 +95,30 @@ struct AgentWriteReadModelTests {
         #expect(!afterSecondRoom)
     }
 
+    /// The user is "Myself" in the harness's room and "Elsewhere" in an encrypted room: a grant that shows every room
+    /// finds the name not shown everywhere, and one that leaves encrypted conversations out reads only the room it
+    /// shows, so the hidden room's name never decides its answer.
+    @Test func ownDisplayNamesLeaveOutTheRoomsTheGrantHides() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let hidden = try RoomId("!hidden:example.org")
+        try await harness.join(
+            hidden,
+            state: [
+                try RoomEvents.state("m.room.create", "", #"{"room_version":"11"}"#, id: "$create-hidden", in: hidden),
+                try RoomEvents.state("m.room.member", SendHarness.me.rawValue, #"{"membership":"join","displayname":"Elsewhere"}"#, id: "$me-hidden", in: hidden),
+                try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$encryption-hidden", in: hidden),
+            ])
+
+        // Act
+        let everyRoom = try await OwnDisplayNames(scope: Self.scope(harness, .everyRoom)).everyJoinedRoomShows(UserText("Myself"))
+        let shownRooms = try await OwnDisplayNames(scope: Self.scope(harness, .unencryptedOnly)).everyJoinedRoomShows(UserText("Myself"))
+
+        // Assert
+        #expect(!everyRoom)
+        #expect(shownRooms)
+    }
+
     /// Two rooms named "Design" and "Ops": each room's settings say its own name holds and the other room's does not.
     @Test func roomSettingsStatesReadTheNameOfTheirOwnRoomOnly() async throws {
         // Arrange

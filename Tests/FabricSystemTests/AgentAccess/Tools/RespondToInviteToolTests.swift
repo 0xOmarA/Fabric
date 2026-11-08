@@ -55,6 +55,43 @@ struct RespondToInviteToolTests {
             #expect(requests.isEmpty)
         }
     }
+
+    /// bob invites alice to an unencrypted room and turns encryption on before she answers, so her invitation's stripped
+    /// state still shows no encryption: with "Include encrypted conversations" off, accepting succeeds, `joined`, without
+    /// the room's ID and with `hidden_by_grant: true`, and bob reads alice joined.
+    @Test func acceptOfARoomThatTurnedEncryptedIsHiddenByAGrantThatExcludesThem() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+            let alice = kit.world.alice.user.userID
+            var created: RoomId?
+            try await kit.atServer {
+                created = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
+            }
+            let room = try #require(created)
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(
+                        method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/", body: ["algorithm": "m.megolm.v1.aes-sha2"]),
+                    as: kit.world.bob
+                ).requiring(status: 200..<300, path: "encryption")
+            }
+
+            // Act
+            let call = try await kit.callReadingItsNews("respond_to_invite", ["conversation": .string(room.rawValue), "response": "accept"], through: client)
+            let report = try await kit.report(of: call, through: client)
+            let bobSees = try await kit.membership(of: alice, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined")
+            #expect(try report.member("outcome").decode(Bool.self, at: "hidden_by_grant"))
+            #expect((try? report.member("outcome").decode(String.self, at: "conversation")) == nil)
+            #expect(bobSees == "join")
+        }
+    }
 }
 
 /// What the generic tests need to call `respond_to_invite` (agent access 17.4): the acceptance of bob's invitation back

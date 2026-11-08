@@ -1,7 +1,11 @@
 import FabricCore
 import FabricJSON
+import FabricNotify
+import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// `message_person` (agent access 15.8) through the production composition, the shipped relay and the official MCP SDK:
@@ -67,6 +71,158 @@ struct MessagePersonToolTests {
             #expect(requests.isEmpty)
         }
     }
+
+    /// One client's message to carol creates the chat and another client's message reuses it; each call posts its send
+    /// notice once its message reached the server, the creation's included ("Notify me when it sends" is on by
+    /// default): two clients, so the 10-minute coalescing of one client's notices in one conversation does not merge them.
+    @Test func messagePersonPostsASendNoticeForANewChatAndForAReusedOne() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let first = try await kit.client(.readAndSend)
+            let second = try await kit.client(.readAndSend)
+            let person: JSONValue = .string(kit.world.carol.userID.rawValue)
+
+            // Act
+            let creating = try await kit.callReadingItsNews("message_person", ["person": person, "markdown": "Hello carol"], through: first)
+            let created = try await kit.report(of: creating, through: first)
+            try await kit.settle()
+            let afterCreation = try kit.sentNotices()
+            let reusing = try await kit.callReadingItsNews("message_person", ["person": person, "markdown": "Hello again"], through: second)
+            let reused = try await kit.report(of: reusing, through: second)
+            try await kit.settle()
+            let afterReuse = try kit.sentNotices()
+            for client in [first, second] {
+                try await client.disconnect()
+                await client.stop()
+            }
+
+            // Assert
+            #expect(try created.member("outcome").decode(String.self, at: "chat") == "created")
+            #expect(try reused.member("outcome").decode(String.self, at: "chat") == "existing")
+            #expect(afterCreation.count == 1)
+            #expect(afterReuse.count == 2)
+        }
+    }
+
+    /// With "Include encrypted conversations" off, a message to bob, whose direct chat with alice is encrypted, and a
+    /// message to carol, whose chat Fabric would create encrypted, are both `encrypted_conversations_excluded`, and
+    /// alice's hosts send nothing: no message into the hidden chat, no chat created beside it, none created for carol.
+    @Test func messagePersonRefusesAnEncryptedChatWhenExcluded() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            _ = try await kit.directChat(from: kit.world.bob, encrypted: true, accepted: true)
+            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+            let mark = try await kit.requestMark()
+
+            // Act
+            let toBob = try await client.callTool(
+                "message_person", arguments: ["person": .string(kit.world.bob.userID.rawValue), "markdown": "Hello bob", "wait_seconds": 0])
+            let toCarol = try await client.callTool(
+                "message_person", arguments: ["person": .string(kit.world.carol.userID.rawValue), "markdown": "Hello carol", "wait_seconds": 0])
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(ToolCallAnswer(toBob) == ToolCallAnswer(isError: true, leadingCode: "encrypted_conversations_excluded"))
+            #expect(ToolCallAnswer(toCarol) == ToolCallAnswer(isError: true, leadingCode: "encrypted_conversations_excluded"))
+            #expect(requests.isEmpty)
+        }
+    }
+
+    /// A message to carol, whom alice ignores, is `person_blocked`, and one to an ID the server knows no profile of is
+    /// `person_not_found`; alice's hosts send nothing for either, so no chat is created.
+    @Test func messagePersonToAnIgnoredOrUnknownPersonCreatesNothing() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let carol = kit.world.carol.userID.rawValue
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(
+                        method: .put, path: "/_matrix/client/v3/user/\(kit.world.alice.user.userID.rawValue)/account_data/m.ignored_user_list",
+                        body: ["ignored_users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(carol), value: [:])]))]),
+                    as: kit.world.alice.user
+                ).requiring(status: 200..<300, path: "ignored_user_list")
+            }
+            let client = try await kit.client(.readAndSend)
+            let unknown = "@\(kit.rig.tenant.name("nobody")):\(kit.rig.tenant.serverName)"
+            let mark = try await kit.requestMark()
+
+            // Act
+            let ignored = try await client.callTool("message_person", arguments: ["person": .string(carol), "markdown": "Hello", "wait_seconds": 0])
+            let missing = try await client.callTool("message_person", arguments: ["person": .string(unknown), "markdown": "Hello", "wait_seconds": 0])
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(ToolCallAnswer(ignored) == ToolCallAnswer(isError: true, leadingCode: "person_blocked"))
+            #expect(ToolCallAnswer(missing) == ToolCallAnswer(isError: true, leadingCode: "person_not_found"))
+            #expect(requests.isEmpty)
+        }
+    }
+
+    /// bob's direct invitation is pending: a message to him accepts it (`accepted_invite`, the chat named, no event) and
+    /// bob reads alice joined; opening the chat again with no message is `already_done` with the chat, now `existing`,
+    /// and alice's hosts send nothing for it.
+    @Test func messagePersonAcceptsAPendingInvitationFromThePerson() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let room = try await kit.directChat(from: kit.world.bob, encrypted: false, accepted: false)
+            let client = try await kit.client(.readAndSend)
+            let bob: JSONValue = .string(kit.world.bob.userID.rawValue)
+
+            // Act
+            let call = try await kit.callReadingItsNews("message_person", ["person": bob, "markdown": "Hello bob"], through: client)
+            let accepted = try await kit.report(of: call, through: client)
+            let bobSees = try await kit.membership(of: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            let mark = try await kit.requestMark()
+            let again = try await client.callTool("message_person", arguments: ["person": bob, "wait_seconds": 0]).member("structured")
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try accepted.decode(String.self, at: "state") == "succeeded")
+            #expect(try accepted.member("outcome").decode(String.self, at: "chat") == "accepted_invite")
+            #expect(try accepted.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
+            #expect((try? accepted.member("outcome").decode(String.self, at: "event_id")) == nil)
+            #expect(bobSees == "join")
+            #expect(try again.decode(Bool.self, at: "already_done"))
+            #expect(try again.member("outcome").decode(String.self, at: "chat") == "existing")
+            #expect(try again.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
+            #expect(requests.isEmpty)
+        }
+    }
+
+    /// With no message, a call to carol only opens the chat: `created`, with no event, carol invited to it, and no
+    /// message of alice's there.
+    @Test func messagePersonWithoutAMessageOnlyOpensTheChat() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let carol = kit.world.carol
+
+            // Act
+            let call = try await kit.callReadingItsNews("message_person", ["person": .string(carol.userID.rawValue)], through: client)
+            let opened = try await kit.report(of: call, through: client)
+            let room = try RoomId(try opened.member("outcome").decode(String.self, at: "conversation"))
+            let invited = try await kit.membership(of: carol.userID, in: room, as: kit.world.alice.user)
+            let messages = try await kit.roomEvents(sentBy: kit.world.alice.user.userID, in: room, as: kit.world.alice.user)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try opened.decode(String.self, at: "state") == "succeeded")
+            #expect(try opened.member("outcome").decode(String.self, at: "chat") == "created")
+            #expect((try? opened.member("outcome").decode(String.self, at: "event_id")) == nil)
+            #expect(invited == "invite")
+            #expect(messages.isEmpty)
+        }
+    }
 }
 
 extension MCPScenario {
@@ -87,9 +243,92 @@ extension MCPScenario {
     }
 }
 
+extension MCPScenario {
+    /// A direct chat `person` starts with alice at the server (`is_direct`, trusted private, encrypted when `encrypted`
+    /// says so); when `accepted`, alice joins it and lists it in her `m.direct` as the chat with `person`. Returns once
+    /// the app read the news.
+    func directChat(from person: TestAccount, encrypted: Bool, accepted: Bool) async throws -> RoomId {
+        let alice = world.alice.user
+        var body: JSONObject = ["is_direct": true, "preset": "trusted_private_chat", "invite": [.string(alice.userID.rawValue)]]
+        if encrypted {
+            body["initial_state"] = [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]]
+        }
+        var room: RoomId?
+        try await atServer {
+            let created = try await createRoom(by: person, body)
+            room = created
+            guard accepted else {
+                return
+            }
+            _ = try await rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(created.rawValue)", body: [:]), as: alice)
+                .requiring(status: 200..<300, path: "join")
+            let direct: JSONValue = .object(JSONObject(members: [JSONObject.Member(key: JSONKey(person.userID.rawValue), value: [.string(created.rawValue)])]))
+            _ = try await rig.tenant.request(
+                RawAdminRequest(method: .put, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/m.direct", body: direct), as: alice
+            ).requiring(status: 200..<300, path: "m.direct")
+        }
+        guard let room else {
+            throw WriteToolRunFailure.nothingSubmitted("createRoom", "no room")
+        }
+        return room
+    }
+
+    /// The `fab1.a.sent` notices posted so far, oldest first, by their identifiers.
+    func sentNotices() throws -> [String] {
+        try SharedNotificationCenter(file: rig.center).state().adds.filter { $0.request.category == .agentSent }.map { String(describing: $0.request.identifier) }
+    }
+}
+
 /// What the generic tests need to call `message_person` (agent access 17.4): a message to carol, whom alice has never
 /// messaged, so the call creates a chat.
 extension MessagePersonToolTests: ToolCaseProvider {
     /// The message.
     static let toolCase = ToolCase("message_person", arguments: ["person": .person(.carol), "markdown": .literal("Hello from the generic case")])
+}
+
+/// `DirectChatChoices`' leak probe, half of its registration (agent access 4.10, 17.4): the chats it names when the
+/// leak world asks about each of its people, so a hidden chat it named would show as a hidden room.
+enum DirectChatChoicesProbe: LeakProbe, LeakProbeProvider {
+    /// The probe is its own provider.
+    typealias Probe = DirectChatChoicesProbe
+
+    /// With no person to ask, it names nothing.
+    static func observe(_ model: DirectChatChoices) async throws -> LeakObservation {
+        try await observe(model, asking: .none)
+    }
+
+    /// The joined or invited chat it picks for each person asked.
+    static func observe(_ model: DirectChatChoices, asking questions: LeakQuestions) async throws -> LeakObservation {
+        var rooms: Set<RoomId> = []
+        for person in questions.people {
+            switch try await model.choice(with: person) {
+            case .joined(let room), .invited(let room): rooms.insert(room)
+            case .hidden, .none: break
+            }
+        }
+        return LeakObservation(rooms: rooms, names: [], members: [], counts: [:])
+    }
+}
+
+/// `IgnoredPeople`'s leak probe, half of its registration (agent access 4.10, 17.4): it answers only whether a person is
+/// ignored, so it names no room and no member; its one count is how many of the people asked the user ignores.
+enum IgnoredPeopleProbe: LeakProbe, LeakProbeProvider {
+    /// The probe is its own provider.
+    typealias Probe = IgnoredPeopleProbe
+
+    /// With no person to ask, it counts none.
+    static func observe(_ model: IgnoredPeople) async throws -> LeakObservation {
+        try await observe(model, asking: .none)
+    }
+
+    /// How many of the people asked the user ignores.
+    static func observe(_ model: IgnoredPeople, asking questions: LeakQuestions) async throws -> LeakObservation {
+        var ignored: Int64 = 0
+        for person in questions.people {
+            if try await model.ignores(person) {
+                ignored += 1
+            }
+        }
+        return LeakObservation(rooms: [], names: [], members: [], counts: ["ignored": ignored])
+    }
 }

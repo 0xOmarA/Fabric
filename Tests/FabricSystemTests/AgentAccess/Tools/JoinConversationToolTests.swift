@@ -43,6 +43,81 @@ struct JoinConversationToolTests {
             #expect(requests.isEmpty)
         }
     }
+
+    /// A join by room ID with an explicit `via` list joins a public room through those servers (the join request
+    /// carries them), and a join by room ID of a room bob invited alice to accepts the invitation; bob reads alice joined
+    /// in both.
+    @Test func joinByRoomIdThroughViaAndOfAnInvitedRoom() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let alice = kit.world.alice.user.userID
+            var public_: RoomId?
+            var invited: RoomId?
+            try await kit.atServer {
+                public_ = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
+                invited = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
+            }
+            let open = try #require(public_)
+            let invitation = try #require(invited)
+            let server = kit.rig.tenant.serverName
+            let marks = try await kit.listenerMarks()
+
+            // Act
+            let viaCall = try await kit.callReadingItsNews(
+                "join_conversation", ["conversation": .string(open.rawValue), "via": [.string(server)]], through: client)
+            let viaReport = try await kit.report(of: viaCall, through: client)
+            let joins = try await kit.requests(since: marks) { $0.method == "POST" && $0.path.contains("/join/") }
+            let inviteCall = try await kit.callReadingItsNews("join_conversation", ["conversation": .string(invitation.rawValue)], through: client)
+            let inviteReport = try await kit.report(of: inviteCall, through: client)
+            let bobSeesOpen = try await kit.membership(of: alice, in: open, as: kit.world.bob)
+            let bobSeesInvited = try await kit.membership(of: alice, in: invitation, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try viaReport.decode(String.self, at: "state") == "succeeded")
+            #expect(try viaReport.member("outcome").decode(String.self, at: "conversation") == open.rawValue)
+            #expect(joins.map { $0.query["via"] ?? $0.query["server_name"] } == [server])
+            #expect(try inviteReport.decode(String.self, at: "state") == "succeeded")
+            #expect(try inviteReport.member("outcome").decode(String.self, at: "conversation") == invitation.rawValue)
+            #expect(bobSeesOpen == "join")
+            #expect(bobSeesInvited == "join")
+        }
+    }
+
+    /// With "Include encrypted conversations" off, a join of bob's public encrypted room succeeds, `joined`, without the
+    /// room's ID and with `hidden_by_grant: true`; bob reads alice joined.
+    @Test func joinOfAnEncryptedRoomIsHiddenByAGrantThatExcludesThem() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+            var created: RoomId?
+            try await kit.atServer {
+                created = try await kit.createRoom(
+                    by: kit.world.bob,
+                    [
+                        "preset": "public_chat",
+                        "initial_state": [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]],
+                    ])
+            }
+            let room = try #require(created)
+
+            // Act
+            let call = try await kit.callReadingItsNews("join_conversation", ["conversation": .string(room.rawValue)], through: client)
+            let report = try await kit.report(of: call, through: client)
+            let bobSees = try await kit.membership(of: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined")
+            #expect(try report.member("outcome").decode(Bool.self, at: "hidden_by_grant"))
+            #expect((try? report.member("outcome").decode(String.self, at: "conversation")) == nil)
+            #expect(bobSees == "join")
+        }
+    }
 }
 
 extension JSONObject {

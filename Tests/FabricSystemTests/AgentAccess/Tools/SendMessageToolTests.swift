@@ -78,6 +78,85 @@ struct SendMessageToolTests {
             #expect(requests.isEmpty)
         }
     }
+
+    /// bob starts a thread in the plain room: a message with `thread_root` and `style: notice` lands in the thread as
+    /// `m.notice`, and one with that `thread_root` and `reply_to` the first, `style: emote`, lands in the thread as a
+    /// reply to it, `m.emote`, as bob reads both at the server.
+    @Test func threadReplyLandsInTheThreadWithItsStyle() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = kit.world.plainRoom
+            var root: EventId?
+            try await kit.atServer {
+                root = try await kit.rig.post("Thread root", to: room, as: kit.world.bob, transaction: "bob-root")
+            }
+            let thread = try #require(root)
+
+            // Act
+            let noticeCall = try await kit.callReadingItsNews(
+                "send_message", ["conversation": .string(room.rawValue), "markdown": "In the thread", "thread_root": .string(thread.rawValue), "style": "notice"],
+                through: client)
+            let notice = try await kit.report(of: noticeCall, through: client).member("outcome").decode(String.self, at: "event_id")
+            let emoteCall = try await kit.callReadingItsNews(
+                "send_message",
+                [
+                    "conversation": .string(room.rawValue), "markdown": "waves", "thread_root": .string(thread.rawValue), "reply_to": .string(notice),
+                    "style": "emote",
+                ],
+                through: client)
+            let emote = try await kit.report(of: emoteCall, through: client).member("outcome").decode(String.self, at: "event_id")
+            let noticeContent = try await kit.eventContent(notice, in: room, as: kit.world.bob)
+            let emoteContent = try await kit.eventContent(emote, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try noticeContent.decode(String.self, at: "msgtype") == "m.notice")
+            #expect(try noticeContent.member("m.relates_to").decode(String.self, at: "rel_type") == "m.thread")
+            #expect(try noticeContent.member("m.relates_to").decode(String.self, at: "event_id") == thread.rawValue)
+            #expect(try emoteContent.decode(String.self, at: "msgtype") == "m.emote")
+            #expect(try emoteContent.member("m.relates_to").decode(String.self, at: "rel_type") == "m.thread")
+            #expect(try emoteContent.member("m.relates_to").decode(String.self, at: "event_id") == thread.rawValue)
+            #expect(try emoteContent.member("m.relates_to").member("m.in_reply_to").decode(String.self, at: "event_id") == notice)
+            #expect((try? emoteContent.member("m.relates_to").decode(Bool.self, at: "is_falling_back")) != true)
+        }
+    }
+
+    /// A conversation a tombstone replaced is `not_permitted_in_conversation` with the fact `room:replaced`, and text
+    /// that shows nothing once its Markdown is read is `invalid_argument`; alice's hosts send nothing for either.
+    @Test func sendToAReplacedRoomOrOfNothingIsRefused() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let replaced = try kit.scratchRoom()
+            let successor = try kit.scratchRoom()
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(
+                        method: .put, path: "/_matrix/client/v3/rooms/\(replaced.rawValue)/state/m.room.tombstone/",
+                        body: ["body": "This conversation moved.", "replacement_room": .string(successor.rawValue)]),
+                    as: kit.world.alice.user
+                ).requiring(status: 200..<300, path: "tombstone")
+            }
+            let mark = try await kit.requestMark()
+
+            // Act
+            let toReplaced = try await client.callTool(
+                "send_message", arguments: ["conversation": .string(replaced.rawValue), "markdown": "Hello", "wait_seconds": 0])
+            let ofNothing = try await client.callTool(
+                "send_message", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "markdown": "   ", "wait_seconds": 0])
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(ToolCallRefusal(toReplaced) == ToolCallRefusal(code: "not_permitted_in_conversation", fact: "room:replaced"))
+            #expect(ToolCallAnswer(ofNothing) == ToolCallAnswer(isError: true, leadingCode: "invalid_argument"))
+            #expect(requests.isEmpty)
+        }
+    }
 }
 
 /// What the generic tests need to call `send_message` (agent access 17.4): a short message into a scratch room, whose

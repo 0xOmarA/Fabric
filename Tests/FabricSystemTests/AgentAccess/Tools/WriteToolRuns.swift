@@ -67,6 +67,27 @@ extension MCPScenario {
     }
 }
 
+extension MCPScenario {
+    /// Where the listener log of each host still running stands now, by host name, for `requests(since:where:)`.
+    func listenerMarks() async throws -> [String: Int] {
+        var marks: [String: Int] = [:]
+        for host in rig.launched where !host.system.hasExited {
+            marks[host.name] = try await host.listener.logMark()
+        }
+        return marks
+    }
+
+    /// The finished requests that `selected` picks among those every host still running sent since `marks`, with their
+    /// query parameters, so a test reads what a request asked for (a join's servers).
+    func requests(since marks: [String: Int], where selected: @escaping (ProxyLogEntry) -> Bool) async throws -> [ProxyLogEntry] {
+        var entries: [ProxyLogEntry] = []
+        for host in rig.launched where !host.system.hasExited {
+            entries += try await host.listener.finishedLog(since: marks[host.name] ?? 0, where: selected)
+        }
+        return entries
+    }
+}
+
 /// Why a writing tool's run could not go on.
 enum WriteToolRunFailure: Error, Equatable {
     /// The call started no operation, so no news would come: the tool and the code its answer led with.

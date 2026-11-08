@@ -1,7 +1,9 @@
 import FabricCore
 import FabricJSON
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// `set_display_name` (agent access 15.13) through the production composition, the shipped relay and the official MCP
@@ -46,10 +48,64 @@ struct SetDisplayNameToolTests {
             #expect(requests.isEmpty)
         }
     }
+
+    /// Once the name is set, the agent's profile lookups are refused (`403`, as a server that limits profile lookups
+    /// answers): the same name again is `already_done` from alice's own member events, and alice's hosts send nothing.
+    @Test func setDisplayNameFallsBackToTheMemberEventsWhenTheProfileDoesNotAnswer() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let arguments: JSONObject = ["display_name": "Alice Without A Profile"]
+            let call = try await kit.callReadingItsNews("set_display_name", arguments, through: client)
+            let set = try await kit.report(of: call, through: client)
+            let refusal = ReplacementResponse(status: 403, body: .json(["errcode": "M_FORBIDDEN", "error": "Profile lookup is limited"]))
+            _ = try await kit.agent.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/profile/"), .replace(refusal, forward: .never))
+            let lookups = try await kit.agent.listener.logMark()
+            let mark = try await kit.requestMark()
+
+            // Act
+            let again = try await client.callTool("set_display_name", arguments: arguments.merging(["wait_seconds": 0])).member("structured")
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            let refused = try await kit.agent.listener.finishedLog(since: lookups) { $0.path.hasPrefix("/_matrix/client/v3/profile/") && $0.status == 403 }
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try set.decode(String.self, at: "state") == "succeeded")
+            #expect(!refused.isEmpty)
+            #expect(try again.decode(Bool.self, at: "already_done"))
+            #expect(requests.isEmpty)
+        }
+    }
 }
 
 /// What the generic tests need to call `set_display_name` (agent access 17.4): a name no world account has.
 extension SetDisplayNameToolTests: ToolCaseProvider {
     /// The name.
     static let toolCase = ToolCase("set_display_name", arguments: ["display_name": .literal("Generic Case Name")])
+}
+
+/// `OwnDisplayNames`' leak probe, half of its registration (agent access 4.10, 17.4): it names no room, and its one
+/// count is how many of the names asked every joined room the grant shows has, which the leak world compares with the
+/// count over its visible rooms, so an answer a hidden room decided shows as a count that includes it.
+enum OwnDisplayNamesProbe: LeakProbe, LeakProbeProvider {
+    /// The probe is its own provider.
+    typealias Probe = OwnDisplayNamesProbe
+
+    /// With no name to ask, it counts none.
+    static func observe(_ model: OwnDisplayNames) async throws -> LeakObservation {
+        try await observe(model, asking: .none)
+    }
+
+    /// How many of the names asked every shown joined room has.
+    static func observe(_ model: OwnDisplayNames, asking questions: LeakQuestions) async throws -> LeakObservation {
+        var shown: Int64 = 0
+        for name in questions.names {
+            if try await model.everyJoinedRoomShows(UserText(name)) {
+                shown += 1
+            }
+        }
+        return LeakObservation(rooms: [], names: [], members: [], counts: ["namesShownEverywhere": shown])
+    }
 }
