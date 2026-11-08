@@ -420,12 +420,15 @@ package final class SetupMethodButton: NSButton {
         image = showsImage ? methodImage(in: appearance).map(Self.spaced) : nil
     }
 
-    /// The title's attributes at `size`: Semibold, centred, wrapping at word boundaries.
-    static func titleAttributes(size: CGFloat, colour: NSColor = .labelColor) -> [NSAttributedString.Key: Any] {
+    /// The title's attributes at `size`: Semibold, centred, wrapping at word boundaries, in `colour` where given (the
+    /// measurements need none).
+    static func titleAttributes(size: CGFloat, colour: NSColor? = nil) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
-        return [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: colour, .paragraphStyle: paragraph]
+        var attributes: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .paragraphStyle: paragraph]
+        attributes[.foregroundColor] = colour
+        return attributes
     }
 
     /// The width `method`'s title takes on one line at `size`, with its image and the gap after it where `image` says.
