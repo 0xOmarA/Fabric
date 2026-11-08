@@ -17,7 +17,7 @@ internal import Synchronization
 /// ```swift
 /// let segments = FirstSegmentWatch(feed: feed, moments: refreshMoments)   // when the lease is built
 /// group.addTask { await segments.run() }                                   // a helper of the lease
-/// segments.woke()                                                          // at every `didWake`
+/// segments.woke()                                                          // at every `didWake`, before the network hears it
 /// ```
 final class FirstSegmentWatch: Sendable {
     /// The lease's change feed.

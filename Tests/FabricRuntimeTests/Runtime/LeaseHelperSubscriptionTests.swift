@@ -1,11 +1,14 @@
 import FabricAPI
 @testable import FabricAccount
 import FabricCore
+import FabricE2EE
 @testable import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// When a lease's helpers subscribe (EI 1.10; backbone 4.6, 9.1 "Agent idle wakeups"): the lease's first `/sync` asks
@@ -14,7 +17,8 @@ import Testing
 /// lease's first commit or event: the refresh timer its first segment (it would then not refresh the token at half its
 /// lifetime: in the idle system test the owner sent none of the window's four refreshes, in some runs and not others),
 /// the custody mirror and the credential store a commit, the custody the mirror's state, and the work conditions a
-/// path change, a wake or a new credential generation.
+/// path change, a wake or a new credential generation. A follower that subscribes and then reads its source's value can
+/// find older changes queued behind that read, so it never steps back to one of them.
 @Suite(.scratchDirectory)
 struct LeaseHelperSubscriptionTests {
     /// The agent owns an account with a refresh token on a homeserver that never answers. Building the lease's helpers
@@ -87,6 +91,81 @@ struct LeaseHelperSubscriptionTests {
         #expect(epoch == CredentialEpoch(7))
     }
 
+    /// Generations only grow (EI 1.10). The work conditions subscribe to the account's generations and then read the one
+    /// the store holds, so announcements queued between the two are no newer than that read. The store holds 7, the queue
+    /// holds 6 and 7 (a refresh announced both before the read), and then 8 is announced: the conditions publish 7 and 8
+    /// only, and end at 8. Adopting the queue would step the epoch back to 6 and up to 7 again, and that second 7 would
+    /// wake every step waiting for credentials newer than 6 to retry with the token it already used.
+    @Test
+    func theWorkConditionsNeverStepBackToAnOlderCredentialGeneration() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let account = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        let conditions = AccountWorkConditions(process: ProcessConditions(), generation: CredentialEpoch(0))
+        let heard = HeardConditions()
+        let events = conditions.events()
+        let hearing = time.activity.root("test.heard") { await heard.follow(events) }
+        let generations = TrackedStream<CredentialGeneration>.makeStream()
+        generations.continuation.yield(try CredentialGeneration(6))
+        generations.continuation.yield(try CredentialGeneration(7))
+        let stored = StoredGeneration(generation: try CredentialGeneration(7))
+        let next = try CredentialGeneration(8)
+
+        // Act
+        let following = time.activity.root("test.generations") { await conditions.follow(generations.stream, of: account, in: stored) }
+        await time.settle()
+        generations.continuation.yield(next)
+        generations.continuation.finish()
+        await following.value
+        await time.settle()
+        hearing.cancel()
+        await hearing.value
+
+        // Assert
+        #expect(heard.all == [.credentials(CredentialEpoch(7)), .credentials(CredentialEpoch(8))])
+        #expect(conditions.current().credentials == CredentialEpoch(8))
+    }
+
+    /// The custody reads the mirror's state at every change it hears and never takes the change for the state: a change
+    /// queued before its first read is older than that read. The lease's mirror is writable, and a change saying it
+    /// became unavailable was queued before the custody read it (the change back to writable is still on its way): the
+    /// custody finds the mirror writable and stays writable. Adopting the queued change would step the custody back to
+    /// unavailable while the mirror is writable, or, the other way round, let an encrypted send freeze while the mirror
+    /// cannot be written.
+    @Test
+    func theCustodyNeverStepsBackToAMirrorStateQueuedBeforeItsRead() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
+        let account = try await unit.signIn()
+        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
+        let runtime = try unit.processRuntime()
+        let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
+        let running = time.activity.root("test.runtime") { await runtime.run() }
+        await recorder.waitForOwning()
+        await time.settle()
+        let lease = try #require(await runtime.coordinator.runtime(of: account.key))
+        let owner = await lease.owner
+        let mirrorState = await owner.mirror.state
+        let custody = GateCustody(
+            gate: IdentityGateObserver(readers: owner.readers, feed: owner.feed), mirror: owner.mirror, initial: .unavailable(.interactionRequired))
+        let states = TrackedStream<MirrorState>.makeStream()
+        states.continuation.yield(.unavailable(.interactionRequired))
+
+        // Act
+        let following = time.activity.root("test.custody") { await custody.followMirror(states.stream) }
+        await time.settle()
+        let availability = custody.availability()
+        states.continuation.finish()
+        await following.value
+        await runtime.quit(.terminating)
+        await running.value
+
+        // Assert
+        #expect(mirrorState == .writable)
+        #expect(availability == .writable)
+    }
+
     /// The counts of `owner`'s subscriptions while a second set of its helpers is built and none of them has run; the
     /// set is released on return.
     private static func countsWithHelpersBuilt(by owner: OwnerParts) -> SubscriptionCounts {
@@ -117,5 +196,44 @@ private struct SubscriptionCounts {
         mirrorStates = owner.mirror.stateSubscriberCount
         processConditions = owner.processConditions.subscriberCount
         generations = owner.environment.credentials.generationFollowerCount(of: owner.context.key)
+    }
+}
+
+/// A credential source whose store holds one generation.
+private struct StoredGeneration: CredentialSource {
+    /// The stored generation.
+    let generation: CredentialGeneration
+
+    /// A member's token at the stored generation.
+    func current(for account: AccountKey) async -> CredentialRead {
+        .token(AccessToken("unit-token"), generation, .member)
+    }
+
+    /// Never asked: the test sends no request.
+    func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery {
+        .waitForOwner
+    }
+
+    /// A stream nothing announces on: the test hands the work conditions its own.
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
+        TrackedStream<CredentialGeneration>.makeStream().stream
+    }
+}
+
+/// The work condition changes a subscription heard, in order.
+private final class HeardConditions: Sendable {
+    /// The changes so far.
+    private let state = Mutex<[WorkConditionEvent]>([])
+
+    /// The changes so far.
+    var all: [WorkConditionEvent] {
+        state.withLock { $0 }
+    }
+
+    /// Records every change of `stream` until it ends or the task is cancelled.
+    func follow(_ stream: TrackedStream<WorkConditionEvent>) async {
+        for await event in stream {
+            state.withLock { $0.append(event) }
+        }
     }
 }
