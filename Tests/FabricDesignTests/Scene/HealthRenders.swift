@@ -160,7 +160,9 @@ struct HealthRenders {
 
     /// The quit alert [S30] with one reason (its sentence, its fix leading, Cancel, Quit Anyway and "Don't ask again")
     /// and with two (a row per reason), each the system alert's own window rendered light and dark at the size the
-    /// alert lays itself out at.
+    /// alert lays itself out at, on the appearance's window background (the alert's glass frame draws nothing
+    /// offscreen, which left the dark alert's white text on white): the margin under the buttons is opaque, dark in dark
+    /// and light in light.
     @Test func quitAlertRendersOneAndSeveralReasons() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "health")
@@ -191,12 +193,17 @@ struct HealthRenders {
         #expect(outputs.count == 4)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
+            let pixels = output.criticPixels
+            let margin = pixels.colour(x: pixels.width / 2, y: pixels.height - 8 * pixels.scale)
+            #expect(margin?.alpha == 1, "\(output.png.lastPathComponent): the margin under the buttons is not opaque")
+            let luminance = margin?.relativeLuminance ?? .nan
+            #expect(output.sidecar.render.appearance == .dark ? luminance < 0.15 : luminance > 0.6, "\(output.png.lastPathComponent): luminance \(luminance)")
         }
     }
 
     /// Which of the list pane's and the conversation pane's own views are hidden, in subview order.
     static func shown(in window: MainWindowController) -> [Bool] {
-        (window.sidebar.view.subviews + window.pane.view.subviews).map(\.isHidden)
+        (window.sidebar.body.subviews + window.pane.body.subviews).map(\.isHidden)
     }
 
     /// The window rendered light and dark as `state` of [S20].

@@ -218,24 +218,57 @@ struct HealthTierTests {
         #expect(softAgain == nil)
     }
 
-    /// A waiting line's glyph is a spinner that spins (C36's indicator, as the timeline's spinners do), in the footer and
-    /// in the popover of every line, for the catch-up and the migration as for a waiting fact; a weather line's glyph is
-    /// its symbol.
+    /// A waiting line's glyph is a spinner that spins under standard motion (C36's indicator, as the timeline's spinners
+    /// do), in the footer and in the popover of every line, for the catch-up and the migration as for a waiting fact; a
+    /// weather line's glyph is its symbol.
     @Test func waitingLinesSpin() {
         // Arrange
         let waiting = [HealthLine.of(.sealingKeyWaiting(.locked), wording: Self.wording), HealthLine.catchingUp(.slowLink), HealthLine.migration(fraction: 0.42)]
         let weather = HealthLine.of(.delivery(.syncStalled), wording: Self.wording)
+        let options = DisplayOptionsSource.fixed(.standard)
 
         // Act
-        let rows = waiting.map { HealthLineRowView(line: $0, palette: .listPane) { _ in } }
-        let popover = HealthLinesPopoverController(lines: waiting) { _ in }
+        let footer = HealthLinesView(actions: NoBannerActions(), options: options)
+        footer.show(Array(waiting.prefix(2)))
+        let popover = HealthLinesPopoverController(lines: waiting, options: options) { _ in }
         _ = popover.view
-        let weatherRow = HealthLineRowView(line: weather, palette: .listPane) { _ in }
+        let weatherRow = HealthLineRowView(line: weather, palette: .listPane, options: options) { _ in }
 
         // Assert
-        #expect(rows.map { ($0.glyph as? WaitingSpinner)?.isSpinning } == [true, true, true])
+        #expect(footer.rows.map { ($0.glyph as? WaitingSpinner)?.isSpinning } == [true, true])
         #expect(popover.rows.map { ($0.glyph as? WaitingSpinner)?.isSpinning } == [true, true, true])
         #expect(!(weatherRow.glyph is NSProgressIndicator))
+    }
+
+    /// Under Reduce Motion a waiting line's spinner rests on its static frame, in the footer and in the popover (DESIGN.md
+    /// 3.20.7: the health area's one looping animation stops); a row in a window starts spinning when Reduce Motion is
+    /// turned off and rests again when it is turned back on.
+    @Test func waitingSpinnerRestsUnderReduceMotion() throws {
+        // Arrange
+        let waiting = [HealthLine.catchingUp(.slowLink), HealthLine.migration(fraction: 0.42)]
+        let options = DisplayOptionsSource.fixed(DisplayOptions(motion: .reduced))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 260, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+
+        // Act
+        let footer = HealthLinesView(actions: NoBannerActions(), options: options)
+        footer.show(waiting)
+        let popover = HealthLinesPopoverController(lines: waiting, options: options) { _ in }
+        _ = popover.view
+        let spinners = footer.rows.compactMap { $0.glyph as? WaitingSpinner }
+        let reduced = (spinners + popover.rows.compactMap { $0.glyph as? WaitingSpinner }).map { [$0.isSpinning, $0.isDisplayedWhenStopped] }
+        window.contentView?.addSubview(footer)
+        options.set(.standard)
+        let standard = spinners.map(\.isSpinning)
+        options.set(DisplayOptions(motion: .reduced))
+        let reducedAgain = spinners.map(\.isSpinning)
+        footer.removeFromSuperview()
+
+        // Assert
+        #expect(spinners.count == 2)
+        #expect(reduced == Array(repeating: [false, true], count: 4))
+        #expect(standard == [true, true])
+        #expect(reducedAgain == [false, false])
     }
 
     /// One and two lines draw their rows; three or more draw the first and "N more…", whose popover lists every line in

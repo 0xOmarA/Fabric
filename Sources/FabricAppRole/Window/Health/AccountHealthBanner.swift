@@ -56,10 +56,6 @@ package final class AccountHealthBanner {
     private var started = false
     /// Called when the selected banner changed.
     package var changed: () -> Void = {}
-    /// The account's session as last read (`active` until read), which the window's locked state follows.
-    package private(set) var presentation = SessionPresentation.active
-    /// Called when `presentation` changed.
-    package var presentationChanged: (SessionPresentation) -> Void = { _ in }
     /// The selection last shown.
     package private(set) var selection = BannerSelection.none
     /// The card and the footer's lines last shown (DESIGN.md 3.20.1).
@@ -93,6 +89,7 @@ package final class AccountHealthBanner {
         let changes = board.detailChanges()
         let agents = inputs.agent.changes()
         let events = inputs.systemEvents.events()
+        let restrictions = inputs.restrictions.changes()
         tasks.spawn { [weak self] in
             await self?.readDelivery()
             for await changed in changes where changed == account {
@@ -102,6 +99,13 @@ package final class AccountHealthBanner {
         tasks.spawn { [weak self] in
             for await _ in agents {
                 await self?.readDelivery()
+            }
+        }
+        // The window's locked state follows the board itself: a lock reported while another state shows over it (the
+        // session's credentials need the user) changes neither the session's state nor the card.
+        tasks.spawn { [weak self] in
+            for await changed in restrictions where changed == account {
+                self?.changed()
             }
         }
         tasks.spawn { [weak self] in
@@ -213,10 +217,6 @@ package final class AccountHealthBanner {
             BannerFacts(
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
                 catchingUp: catchingUp))
-        if sessionFact != presentation {
-            presentation = sessionFact
-            presentationChanged(sessionFact)
-        }
         followSelection()
     }
 

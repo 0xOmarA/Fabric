@@ -16,6 +16,8 @@ package final class HealthLinesView: NSView {
     package private(set) var rows: [HealthLineRowView] = []
     /// Where the buttons lead.
     private let actions: any BannerActions
+    /// The display options the waiting spinners follow (Reduce Motion rests them, 3.20.7).
+    private let options: DisplayOptionsSource
     /// Called when the footer's height changed.
     package var heightChanged: () -> Void = {}
     /// The popover of every line, while it shows.
@@ -26,9 +28,10 @@ package final class HealthLinesView: NSView {
     /// The space under the lowest row.
     package static let bottomInset: CGFloat = 8
 
-    /// An empty footer whose buttons act through `actions`.
-    package init(actions: any BannerActions) {
+    /// An empty footer whose buttons act through `actions` and whose spinners follow `options`.
+    package init(actions: any BannerActions, options: DisplayOptionsSource = .shared) {
         self.actions = actions
+        self.options = options
         super.init(frame: CGRect(x: 0, y: 0, width: 260, height: 0))
         setAccessibilityElement(false)
     }
@@ -52,9 +55,9 @@ package final class HealthLinesView: NSView {
         rows.forEach { $0.removeFromSuperview() }
         let actions = actions
         if lines.count <= Self.maximumRows {
-            rows = lines.map { HealthLineRowView(line: $0, palette: .listPane) { action in Self.perform(action, actions: actions) } }
+            rows = lines.map { HealthLineRowView(line: $0, palette: .listPane, options: options) { action in Self.perform(action, actions: actions) } }
         } else {
-            let first = HealthLineRowView(line: lines[0], palette: .listPane) { action in Self.perform(action, actions: actions) }
+            let first = HealthLineRowView(line: lines[0], palette: .listPane, options: options) { action in Self.perform(action, actions: actions) }
             let more = HealthLineRowView(moreCount: lines.count - 1) { [weak self] row in self?.showAll(from: row) }
             rows = [first, more]
         }
@@ -114,7 +117,7 @@ package final class HealthLinesView: NSView {
     /// The popover of every line (C36's "N more…").
     private func showAll(from row: HealthLineRowView) {
         let actions = actions
-        let list = HealthLinesPopoverController(lines: lines) { action in Self.perform(action, actions: actions) }
+        let list = HealthLinesPopoverController(lines: lines, options: options) { action in Self.perform(action, actions: actions) }
         present(list, from: row)
     }
 
@@ -207,6 +210,10 @@ package final class HealthLineRowView: NSView {
     private let glyphTint: PaintRole?
     /// Keeps the button's target alive.
     private var target: ClosureButtonTarget?
+    /// The display options the waiting spinner follows.
+    private let options: DisplayOptionsSource
+    /// The spinner's following of `options` while the row is in a window.
+    private var motion: DisplayOptionsRegistration?
     /// Where Details… shows its sentence.
     var detailsAnchor: (HealthLineRowView, String) -> Void = { _, _ in }
     /// Whether the row is in a window, so a popover can show from it.
@@ -217,10 +224,13 @@ package final class HealthLineRowView: NSView {
     /// A row with a progress bar.
     package static let progressHeight: CGFloat = 36
 
-    /// The row of `line`; its button calls `perform`.
-    package init(line: HealthLine, palette: HealthLinePalette, perform: @escaping (HealthLine.Action) -> Void) {
+    /// The row of `line`, a waiting line's spinner following `options`; its button calls `perform`.
+    package init(
+        line: HealthLine, palette: HealthLinePalette, options: DisplayOptionsSource = .shared, perform: @escaping (HealthLine.Action) -> Void
+    ) {
         self.line = line
         self.palette = palette
+        self.options = options
         glyph = Self.glyphView(line.glyph, palette: palette)
         glyphTint = Self.tint(of: line.glyph, palette: palette)
         label = Self.label(line.text, palette: palette)
@@ -259,12 +269,14 @@ package final class HealthLineRowView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
         anchor.row = self
         configure(label: line.text)
+        (glyph as? WaitingSpinner)?.follow(options.options.motion)
     }
 
     /// The "N more…" row: `ellipsis.circle` and a plain button that opens the popover of every line.
     package init(moreCount: Int, open: @escaping (HealthLineRowView) -> Void) {
         line = nil
         palette = .listPane
+        options = .shared
         glyph = Self.symbolView(SymbolUse(.ellipsisCircle, 13), tint: palette.meta)
         glyphTint = palette.meta
         label = Self.label("\(moreCount) more…", palette: .listPane)
@@ -367,7 +379,8 @@ package final class HealthLineRowView: NSView {
         return label
     }
 
-    /// The glyph of `glyph`: a small spinner that spins for waiting (C36, as the timeline's spinners do), else its symbol.
+    /// The glyph of `glyph`: a small spinner for waiting (C36, as the timeline's spinners do), which the row starts as
+    /// Reduce Motion allows, else its symbol.
     private static func glyphView(_ glyph: HealthLine.Glyph, palette: HealthLinePalette) -> NSView {
         switch glyph {
         case .waiting:
@@ -377,7 +390,6 @@ package final class HealthLineRowView: NSView {
             spinner.isIndeterminate = true
             spinner.isDisplayedWhenStopped = true
             spinner.setAccessibilityElement(false)
-            spinner.startAnimation(nil)
             return spinner
         case .offline: return symbolView(SymbolUse(.wifiSlash, 13), tint: palette.meta)
         case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, 13), tint: palette.meta)
@@ -467,10 +479,20 @@ package final class HealthLineRowView: NSView {
         return image
     }
 
-    /// Notes whether the row goes into a window.
+    /// Notes whether the row goes into a window; while it is in one, a waiting line's spinner follows Reduce Motion as
+    /// it changes.
     override package func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         isInWindow = newWindow != nil
+        motion?.cancel()
+        motion = nil
+        guard newWindow != nil, let spinner = glyph as? WaitingSpinner else {
+            return
+        }
+        spinner.follow(options.options.motion)
+        motion = options.observe { [weak spinner] options in
+            spinner?.follow(options.motion)
+        }
     }
 
     /// Re-resolves the layer colours and the controls' tone.
@@ -517,10 +539,25 @@ private final class SolidGlyphView: NSImageView {
     }
 }
 
-/// A waiting line's spinner, which says whether it spins (AppKit does not).
+/// A waiting line's spinner, which says whether it spins (AppKit does not). It is the health area's one looping
+/// animation, so under Reduce Motion it rests on its static frame (DESIGN.md 3.20.7).
 package final class WaitingSpinner: NSProgressIndicator {
     /// Whether `startAnimation` ran last.
     package private(set) var isSpinning = false
+
+    /// Spins under standard motion; rests on its static frame (`isDisplayedWhenStopped`) under Reduce Motion.
+    package func follow(_ motion: MotionSetting) {
+        switch motion {
+        case .standard:
+            if !isSpinning {
+                startAnimation(nil)
+            }
+        case .reduced:
+            if isSpinning {
+                stopAnimation(nil)
+            }
+        }
+    }
 
     /// Starts spinning.
     override package func startAnimation(_ sender: Any?) {
@@ -550,10 +587,13 @@ package final class HealthLinesPopoverController: NSViewController {
     package private(set) var rows: [HealthLineRowView] = []
     /// What a row's button does.
     private let perform: (HealthLine.Action) -> Void
+    /// The display options the rows' spinners follow.
+    private let options: DisplayOptionsSource
 
-    /// The popover's content over `lines`.
-    package init(lines: [HealthLine], perform: @escaping (HealthLine.Action) -> Void) {
+    /// The popover's content over `lines`, its spinners following `options`.
+    package init(lines: [HealthLine], options: DisplayOptionsSource = .shared, perform: @escaping (HealthLine.Action) -> Void) {
         self.lines = lines
+        self.options = options
         self.perform = perform
         super.init(nibName: nil, bundle: nil)
     }
@@ -569,7 +609,8 @@ package final class HealthLinesPopoverController: NSViewController {
         let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: width, height: 10))
         var y: CGFloat = 6
         let perform = perform
-        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, perform: perform) }
+        let options = options
+        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, options: options, perform: perform) }
         for row in rows {
             let height = row.rowHeight(forWidth: width)
             row.frame = CGRect(x: 0, y: y, width: width, height: height)

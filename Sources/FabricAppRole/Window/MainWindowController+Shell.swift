@@ -402,13 +402,6 @@ extension MainWindowController: MenuBarFacts {
             }
             self.followListScope()
         }
-        session.health.presentationChanged = { [weak self, weak session] presentation in
-            guard let self, let session, self.session === session else {
-                return
-            }
-            self.followLock(presentation)
-        }
-        followLock(session.health.presentation)
         followListScope()
         toolbar.searchPlaceholder(server: user.server.rawValue)
     }
@@ -428,9 +421,10 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
-    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +).
-    func followLock(_ presentation: SessionPresentation) {
-        let locked: LockedAccountState = presentation == .restricted(.locked) ? .locked : .active
+    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +). `WindowHealth` calls it
+    /// from the restriction board's fact, the one source of the lock: the session's presentation can show another state
+    /// over the lock (credentials that need the user), and the lock still holds then.
+    func applyLock(_ locked: LockedAccountState) {
         lockedSlots.apply(locked)
         let isLocked = locked == .locked
         toolbar.isLocked = isLocked

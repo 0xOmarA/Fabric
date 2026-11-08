@@ -33,6 +33,10 @@ package final class RoomPaneController: NSViewController {
     private let composerScroll = NSScrollView()
     /// The status line shown instead of a room.
     private let status = NSTextField(wrappingLabelWithString: "")
+    /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
+    /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
+    /// the lock holds stays out of sight, and the pane never hides it itself.
+    package let body = NSView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
@@ -84,30 +88,33 @@ package final class RoomPaneController: NSViewController {
         return composer
     }
 
-    /// Builds the views: the timeline, the composer area and the status line.
+    /// Builds the views: the body, and in it the timeline, the composer area and the status line.
     package override func loadView() {
         let container = NSView()
+        body.autoresizingMask = [.width, .height]
+        container.addSubview(body)
         timeline.table.target = self
         timeline.table.doubleAction = #selector(openClickedRow(_:))
         addChild(timeline)
-        container.addSubview(timeline.view)
+        body.addSubview(timeline.view)
         composerScroll.hasVerticalScroller = true
         composerScroll.autohidesScrollers = true
         composerScroll.borderType = .noBorder
-        container.addSubview(composerScroll)
+        body.addSubview(composerScroll)
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
         status.setAccessibilityRole(.staticText)
-        container.addSubview(status)
+        body.addSubview(status)
         view = container
         apply(content)
     }
 
-    /// Frames the banner, the timeline, the notice, the composer and the status line.
+    /// Frames the body, and in it the banner, the timeline, the notice, the composer and the status line.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
+        body.frame = view.bounds
+        let bounds = body.bounds
         var top = bounds.height
         if let banner {
             let height = max(banner.fittingSize.height, 28)
@@ -180,7 +187,7 @@ package final class RoomPaneController: NSViewController {
         banner?.removeFromSuperview()
         banner = view
         if let view {
-            self.view.addSubview(view)
+            body.addSubview(view)
         }
         self.view.needsLayout = true
     }
@@ -199,9 +206,9 @@ package final class RoomPaneController: NSViewController {
             composer.textView.isVerticallyResizable = true
             composer.textView.autoresizingMask = [.width]
             composerScroll.documentView = composer.textView
-            view.addSubview(composer.noticeLabel)
+            body.addSubview(composer.noticeLabel)
             if let standingBar {
-                view.addSubview(standingBar)
+                body.addSubview(standingBar)
             }
             timeline.view.isHidden = false
             composerScroll.isHidden = standingBar.map { !$0.isHidden } ?? false

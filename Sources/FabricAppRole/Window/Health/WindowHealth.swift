@@ -40,14 +40,14 @@ package final class WindowHealth {
     private var installed = false
     /// The notices' re-reads, each on the main actor's next turn.
     private let tasks = ModelTasks()
-    /// The locked state last applied, with the reason its views show.
-    private var locked: LockedViewsState = .active
+    /// The locked state last applied to the shown session, with the reason its views show; none until applied.
+    private var locked: LockedViewsState?
 
     /// The window's health over `window`.
     package init(window: MainWindowController) {
         self.window = window
         card = HealthBannerView(actions: relay, poster: SystemAccessibilityPoster())
-        footer = HealthLinesView(actions: relay)
+        footer = HealthLinesView(actions: relay, options: window.shell.options)
         cardController = HealthCardController(host: card)
         footerController = HealthLinesViewController(footer: footer)
         card.dismissed = { [weak self] card in
@@ -60,6 +60,7 @@ package final class WindowHealth {
         install()
         if self.session !== session {
             self.session = session
+            locked = nil
             follow(session)
         }
         refresh()
@@ -131,7 +132,10 @@ package final class WindowHealth {
         }.first
         var ranked: [RankedCard] = cards.map { .health($0) }
         if case .restricted(.locked, _) = restriction {
-            return (nil, ranked.compactMap { if case .health(let banner) = $0 { HealthLine.of(banner, wording: wording, reason: reason) } else { nil } }
+            // The board's lock is the account's restriction now: a restriction card the session's facts have not caught
+            // up with yet (the suspension the lock replaced) draws no line.
+            let current = cards.filter { if case .session(.restricted) = $0 { false } else { true } }
+            return (nil, current.map { HealthLine.of($0, wording: wording, reason: reason) }
                 + Self.lines(others: others, tiers: tiers, migration: migration, wording: wording, reason: reason))
         }
         if let notice = HealthCard.notices(notices, wording: wording, limit: limit, dismissed: dismissedNotices) {
@@ -181,7 +185,8 @@ package final class WindowHealth {
         refresh()
     }
 
-    /// Shows or takes away the locked views (3.20.6).
+    /// Shows or takes away the locked views (3.20.6), and the shell's controls the lock disables, from the restriction
+    /// board's fact: once for each state of each shown session.
     private func apply(_ state: LockedViewsState) {
         guard state != locked, let window else {
             return
@@ -189,7 +194,7 @@ package final class WindowHealth {
         locked = state
         switch state {
         case .active:
-            window.lockedSlots.apply(.active)
+            window.applyLock(.active)
             window.refreshShell()
         case .locked(let reason, let wording):
             let appearance = DesignAppearance(window.window?.effectiveAppearance ?? NSAppearance.currentDrawing())
@@ -198,7 +203,7 @@ package final class WindowHealth {
                 appearance: appearance)
             let page = HealthCard.lockedPage(wording: wording, reason: reason, appearance: appearance)
             window.lockedSlots.register(LockedAccountViews(sidebar: list, pane: page))
-            window.lockedSlots.apply(.locked)
+            window.applyLock(.locked)
             window.closeRightCardForLock()
             window.refreshShell()
         }

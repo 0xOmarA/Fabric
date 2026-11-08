@@ -189,7 +189,7 @@ package final class MainWindowController: NSWindowController {
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
-        lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
+        lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -483,29 +483,35 @@ package final class SidebarController: NSViewController {
     package private(set) var shown: NSViewController?
     /// The status line.
     private let status = NSTextField(wrappingLabelWithString: "")
+    /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
+    /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
+    package let body = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
 
-    /// Builds the container and its status line.
+    /// Builds the container, its body and the status line.
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
+        body.autoresizingMask = [.width, .height]
+        container.addSubview(body)
         status.alignment = .center
         status.textColor = LegacyStyle.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
-        container.addSubview(status)
+        body.addSubview(status)
         view = container
     }
 
-    /// Frames the shown controller or the status line.
+    /// Frames the body, the shown controller and the status line.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        shown?.view.frame = view.bounds
-        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+        body.frame = view.bounds
+        shown?.view.frame = body.bounds
+        status.frame = NSRect(x: 12, y: body.bounds.height / 2 - 20, width: max(body.bounds.width - 24, 0), height: 40)
     }
 
     /// Shows `controller` in the sidebar.
     package func show(_ controller: NSViewController) {
         remove()
         addChild(controller)
-        view.addSubview(controller.view)
+        body.addSubview(controller.view)
         shown = controller
         status.isHidden = true
         view.needsLayout = true

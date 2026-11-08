@@ -141,31 +141,35 @@ nonisolated package enum ContentPaneSlot: Sendable, Hashable, CaseIterable {
     case overlay
 }
 
-/// The views W14.13 registers for a locked account (DESIGN.md 3.3, CR-W14-25): one in place of the sidebar's list, one in
-/// place of the transcript. The shell shows them while the window's account is `session(.restricted(.locked))` and
-/// takes them out when the session is active again.
+/// The views W14.13 registers for a locked account (DESIGN.md 3.3, 3.20.6, CR-W14-25): one in place of the sidebar's
+/// list, one in place of the transcript. The shell shows them while the window's account is
+/// `session(.restricted(.locked))` and takes them out when the session is active again.
+///
+/// Each side is a `LockedAccountHost`: the view the stand-in goes in and the one subview of it that holds everything its
+/// owner draws. The lock hides that body whole, so whatever the owner shows, hides or adds inside it while the lock
+/// holds (the conversation a relaunch restores, a room a link or Next Room shows, "No Conversation Selected") stays out
+/// of sight, out of VoiceOver and out of the key-view loop. When the lock lifts the body shows again exactly as its owner
+/// left it; the slots never touch the views inside it.
 ///
 /// ```swift
+/// let slots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: ...)
 /// window.lockedSlots.register(LockedAccountViews(sidebar: lockedList, pane: lockedPane))
 /// ```
 @MainActor
 package final class LockedAccountSlots {
     /// The registered views, once registered.
     package private(set) var views: LockedAccountViews?
-    /// Where the sidebar's stand-in goes.
-    private let sidebarHost: NSView
-    /// Where the pane's stand-in goes.
-    private let paneHost: NSView
+    /// The sidebar's host and body.
+    private let sidebar: LockedAccountHost
+    /// The pane's host and body.
+    private let pane: LockedAccountHost
     /// Whether the stand-ins show.
     package private(set) var state = LockedAccountState.active
-    /// The views the stand-ins hid, which were showing before: only these show again when the lock lifts, so a view
-    /// its owner had hidden (an idle status label, an empty notice) stays hidden.
-    private var covered: [NSView] = []
 
-    /// Slots over the sidebar's and the pane's views.
-    package init(sidebarHost: NSView, paneHost: NSView) {
-        self.sidebarHost = sidebarHost
-        self.paneHost = paneHost
+    /// Slots over the sidebar's and the pane's hosts.
+    package init(sidebar: LockedAccountHost, pane: LockedAccountHost) {
+        self.sidebar = sidebar
+        self.pane = pane
     }
 
     /// Registers the stand-ins; shown at once when the account is locked already.
@@ -191,36 +195,46 @@ package final class LockedAccountSlots {
         }
     }
 
-    /// Covers the list and the transcript with the stand-ins and hides what they cover.
+    /// Hides both bodies and puts the stand-ins, once registered, over their hosts.
     private func install() {
-        guard let views else {
-            return
-        }
-        cover(sidebarHost, with: views.sidebar)
-        cover(paneHost, with: views.pane)
+        cover(sidebar, with: views?.sidebar)
+        cover(pane, with: views?.pane)
     }
 
-    /// Takes the stand-ins out and shows what they covered.
+    /// Takes the stand-ins out and shows both bodies again.
     private func remove() {
-        guard let views else {
-            return
-        }
-        views.sidebar.removeFromSuperview()
-        views.pane.removeFromSuperview()
-        covered.forEach { $0.isHidden = false }
-        covered = []
+        views?.sidebar.removeFromSuperview()
+        views?.pane.removeFromSuperview()
+        sidebar.body.isHidden = false
+        pane.body.isHidden = false
     }
 
-    /// Puts `view` over `host`'s whole bounds and hides `host`'s other subviews, remembering the ones that showed.
-    private func cover(_ host: NSView, with view: NSView) {
-        for subview in host.subviews where subview !== view && !subview.isHidden {
-            subview.isHidden = true
-            covered.append(subview)
+    /// Hides `host`'s body and puts `view` over the host's whole bounds.
+    private func cover(_ host: LockedAccountHost, with view: NSView?) {
+        host.body.isHidden = true
+        guard let view else {
+            return
         }
-        view.frame = host.bounds
+        view.frame = host.view.bounds
         view.autoresizingMask = [.width, .height]
         view.isHidden = false
-        host.addSubview(view)
+        host.view.addSubview(view)
+    }
+}
+
+/// One side the lock covers: the view a stand-in goes in, and the subview of it that holds everything the side's owner
+/// draws, which the owner never hides itself.
+@MainActor
+package struct LockedAccountHost {
+    /// Where the stand-in goes.
+    package let view: NSView
+    /// What the lock hides whole.
+    package let body: NSView
+
+    /// The side `view` whose drawing is all inside `body`.
+    package init(view: NSView, body: NSView) {
+        self.view = view
+        self.body = body
     }
 }
 

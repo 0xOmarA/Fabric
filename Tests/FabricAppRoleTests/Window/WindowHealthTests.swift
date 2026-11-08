@@ -34,8 +34,8 @@ struct WindowHealthTests {
 
     /// One card per account: a usage-limit notice and a resource limit are one limit, so the notice's card stands for
     /// both and takes the error's contact; an announcement ranks below a resource limit and becomes the line "Message
-    /// from example.org" with Show Notice; a locked account draws no card and no notice; a running migration is the
-    /// footer's last line.
+    /// from example.org" with Show Notice; a locked account draws no card and no notice, and no line of a suspension its
+    /// session's facts still hold when the board already reads the lock; a running migration is the footer's last line.
     @Test func oneCardPerAccountWithTheNoticeMerge() throws {
         // Arrange
         let limit = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: nil)
@@ -43,6 +43,7 @@ struct WindowHealthTests {
         let usage = try Self.notice("$usage", type: .usageLimitReached)
         let news = try Self.notice("$news", type: .unknown("m.server_notice.announcement"))
         let locked = Self.tiers(session: .restricted(.locked), delivery: .degraded(.loginItemNeedsApproval))
+        let stillSuspended = Self.tiers(session: .restricted(.suspended), delivery: .degraded(.loginItemNeedsApproval))
 
         // Act
         let merged = WindowHealth.drawn(
@@ -52,6 +53,8 @@ struct WindowHealthTests {
             wording: Self.wording)
         let whileLocked = WindowHealth.drawn(
             tiers: locked, restriction: .restricted(.locked, reason: nil), notices: [usage], dismissedNotices: [], migration: .none, wording: Self.wording)
+        let lockedOverSuspension = WindowHealth.drawn(
+            tiers: stillSuspended, restriction: .restricted(.locked, reason: nil), notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
 
         // Assert
         #expect(merged.card?.fact == .notice(usage.event))
@@ -63,5 +66,7 @@ struct WindowHealthTests {
         #expect(ranked.lines.last?.progress == 0.5)
         #expect(whileLocked.card == nil)
         #expect(whileLocked.lines.map(\.text) == ["Fabric can't notify you while it's closed"])
+        #expect(lockedOverSuspension.card == nil)
+        #expect(lockedOverSuspension.lines.map(\.text) == ["Fabric can't notify you while it's closed"])
     }
 }
