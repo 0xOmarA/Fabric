@@ -51,7 +51,7 @@ struct CallWindowTests {
                 ControlReading(identifier: "camera", label: "Turn Off Camera", role: .button, enabled: true, tooltip: "Turn Off Camera"),
                 ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: true, tooltip: "Share My Screen"),
                 ControlReading(identifier: "more", label: "More", role: .button, enabled: true, tooltip: "More"),
-                ControlReading(identifier: "hangUp", label: "End Call", role: .button, enabled: true, tooltip: "End Call"),
+                ControlReading(identifier: "hangUp", label: "Leave Call", role: .button, enabled: true, tooltip: "Leave Call"),
             ])
         #expect(
             requests == [
@@ -98,8 +98,8 @@ struct CallWindowTests {
         #expect(stopRequests == [.setSharing(false, sharing.room)])
     }
 
-    /// A failure text takes the video window's name capsule, which shows while the controls are hidden, and the audio
-    /// window's status line (3.25.5).
+    /// A failure text takes the title of the large window, which shows while the controls are hidden, and of the small
+    /// window (3.25.5).
     @Test func failureTextTakesTheNameCapsuleOrTheStatusLine() async throws {
         // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
@@ -113,8 +113,8 @@ struct CallWindowTests {
         audio.controller.showFailure("Couldn't share your screen")
 
         // Assert
-        #expect(video.controller.nameCapsuleText == "Couldn't share your screen")
-        #expect(audio.controller.statusText == "Couldn't share your screen")
+        #expect(video.controller.nameCapsuleText == "Couldn't share your screen" && video.controller.titleShown)
+        #expect(audio.controller.nameCapsuleText == "Couldn't share your screen")
         #expect(audio.controller.content.layout == .audio && video.controller.content.layout == .video)
     }
 

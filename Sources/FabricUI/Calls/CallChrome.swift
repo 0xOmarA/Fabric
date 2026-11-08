@@ -128,6 +128,14 @@ package final class CallControlCircle: NSView {
     }
     /// What the chevron asks for.
     var onChevron: () -> Void = {}
+    /// Whether the chevron segment shows: the large window's split control; Slack's mini window draws plain circles.
+    var showsChevron = true {
+        didSet {
+            [divider, chevronGlyph].forEach { $0.isHidden = !showsChevron }
+            chevron?.isHidden = !showsChevron
+            needsLayout = true
+        }
+    }
 
     /// A control of `shape` showing `state`, with a chevron segment when `chevron` holds; presses go to `onPress`.
     init(state: CallControlState, shape: Shape, chevron hasChevron: Bool = false, onPress: @escaping (CallControl) -> Void) {
@@ -173,9 +181,9 @@ package final class CallControlCircle: NSView {
         nil
     }
 
-    /// The control's width: the shape, and the chevron segment when it has one.
+    /// The control's width: the shape, and the chevron segment when it shows one.
     package var width: CGFloat {
-        shape.side + (chevron == nil ? 0 : CallWindowLayout.chevronSegment)
+        shape.side + (chevron == nil || !showsChevron ? 0 : CallWindowLayout.chevronSegment)
     }
 
     /// Shows `state`: the fill and the glyph of the state in their colours, and the button's label and enablement.
@@ -183,8 +191,9 @@ package final class CallControlCircle: NSView {
         self.state = state
         button.apply(state)
         chevron?.isEnabled = state.isEnabled
-        glyph.image = FabricSymbol.image(SymbolUse(state.control.symbol(reading: state.reading), Self.glyphSize, .medium))
-        glyph.frameCenterRotation = state.control == .more ? 90 : 0
+        let image = FabricSymbol.image(SymbolUse(state.control.symbol(reading: state.reading), Self.glyphSize, .medium))
+        // Slack's more control is the ellipsis standing upright.
+        glyph.image = state.control == .more ? image.map(Self.upright) : image
         paint()
         needsLayout = true
     }
@@ -197,7 +206,6 @@ package final class CallControlCircle: NSView {
         disc.layer?.cornerRadius = shape.radius(side: side)
         let main = CGRect(x: 0, y: 0, width: side, height: bounds.height)
         glyph.frame = main
-        glyph.frameCenterRotation = state.control == .more ? 90 : 0
         button.frame = main
         guard let chevron else {
             return
@@ -230,6 +238,21 @@ package final class CallControlCircle: NSView {
         }
         glyph.contentTintColor = ink
         chevronGlyph.contentTintColor = ink
+    }
+
+    /// `image` turned a quarter turn, a template still.
+    static func upright(_ image: NSImage) -> NSImage {
+        let turned = NSImage(size: NSSize(width: image.size.height, height: image.size.width), flipped: false) { rect in
+            let transform = NSAffineTransform()
+            transform.translateX(by: rect.width / 2, yBy: rect.height / 2)
+            transform.rotate(byDegrees: 90)
+            transform.translateX(by: -image.size.width / 2, yBy: -image.size.height / 2)
+            transform.concat()
+            image.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        turned.isTemplate = true
+        return turned
     }
 
     /// The glyph's colour for the state.
@@ -594,7 +617,7 @@ package final class CallParticipantTile: NSView {
     /// The tile's, the pill's and the badge's colours.
     private func paint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.callBandDark).cgColor
+            layer?.backgroundColor = FabricColor.color(.callBandLight).cgColor
             pill.layer?.backgroundColor = FabricColor.color(.callPill).cgColor
             badge.layer?.backgroundColor = FabricColor.color(.callControlOn).cgColor
         }

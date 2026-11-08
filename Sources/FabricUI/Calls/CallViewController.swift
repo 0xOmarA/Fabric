@@ -62,6 +62,8 @@ package final class CallViewController: NSViewController {
     package let sizeButton = NSButton(title: "", target: nil, action: nil)
     /// The status pill.
     private let statusPill = CallStatusPill()
+    /// The small window's stage: Slack's mini window draws its stage as an inset panel between the title and the row.
+    private let stageFill = NSView()
     /// The holder of the peer's shared screen in the large window.
     private let remoteHolder = NSView()
     /// The `mediaDim` over the held screen.
@@ -321,7 +323,10 @@ package final class CallViewController: NSViewController {
             tile.isHidden = true
             tiles[kind] = tile
         }
-        [remoteHolder, heldDim].forEach(stage.addSubview)
+        stageFill.wantsLayer = true
+        stageFill.layer?.cornerRadius = CallWindowLayout.controlRadius
+        stageFill.layer?.cornerCurve = .continuous
+        [stageFill, remoteHolder, heldDim].forEach(stage.addSubview)
         participantTiles.values.forEach(stage.addSubview)
         tiles.values.forEach(stage.addSubview)
         [heldLabel, statusPill, endedAvatar, endedReason, titleBand, controlBand, titleView, sizeButton, row, endedRow].forEach(stage.addSubview)
@@ -551,7 +556,7 @@ package final class CallViewController: NSViewController {
                 circle.apply(state)
             }
             circle.shape = large ? .roundedSquare : .circle
-            circle.chevron?.isHidden = !large
+            circle.showsChevron = large
             circle.isHidden = state == nil
         }
         leaveButton.isHidden = content.state(of: .hangUp) == nil
@@ -578,6 +583,8 @@ package final class CallViewController: NSViewController {
         attachPictures(content)
         showStage(content, name: name)
         stage.layer?.backgroundColor = FabricColor.color(.callStage).cgColor
+        stageFill.layer?.backgroundColor = FabricColor.color(.callBandDark).cgColor
+        stageFill.isHidden = large
         stage.needsLayout = true
         sampleQuality()
     }
@@ -642,7 +649,8 @@ package final class CallViewController: NSViewController {
             share.setAccessibilityLabel(CallStrings.sharingScreen)
         }
         heldLabel.stringValue = held ?? ""
-        heldLabel.isHidden = ended || held == nil
+        // The small window says it in its status pill; its stage has no room for the large label.
+        heldLabel.isHidden = ended || held == nil || windowSize == .small
         let blurred = screen && held != nil
         heldDim.isHidden = !blurred
         remoteHolder.layer?.filters = blurred ? [Self.heldBlur].compactMap(\.self) : nil
@@ -693,6 +701,7 @@ package final class CallViewController: NSViewController {
         titleView.frame = CGRect(
             x: ((size.width - titleWidth) / 2).rounded(), y: (layout.titleCentreY - titleHeight / 2).rounded(), width: titleWidth, height: titleHeight)
         sizeButton.frame = CGRect(x: size.width - 12 - 24, y: (layout.titleCentreY - 12).rounded(), width: 24, height: 24)
+        stageFill.frame = layout.stage
         remoteHolder.frame = layout.stage
         heldDim.frame = layout.stage
         let statusWidth = statusPill.fittingWidth(limit: max(0, layout.stage.width - 2 * CallWindowLayout.statusInset))

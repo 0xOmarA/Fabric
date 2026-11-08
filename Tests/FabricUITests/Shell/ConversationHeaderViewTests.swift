@@ -127,6 +127,30 @@ struct ConversationHeaderViewTests {
         #expect(pressed == 1)
     }
 
+    /// While the conversation's call is under way the call button is Slack's green huddle button (`huddles/038`): the
+    /// `callActive` fill under a white glyph and the chevron, `video.fill` for a call with video and `phone.fill` for a
+    /// voice call; the ready button has no fill.
+    @Test func inCallButtonIsSlacksGreenButtonWithTheCallsGlyph() {
+        // Arrange
+        let video = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: true))))
+        let voice = Self.header(showing: Self.room("!p", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: false))))
+        let ready = Self.header(showing: Self.room("!r", call: .menu(.enabled)))
+        let glyph = { (name: SymbolName) in FabricSymbol.image(SymbolUse(name, 14.5))?.accessibilityDescription }
+
+        // Act
+        let videoGlyph = video.callButton.image?.accessibilityDescription
+        let voiceGlyph = voice.callButton.image?.accessibilityDescription
+        let fill = video.callFill.layer?.backgroundColor.map { FabricColor.components(of: NSColor(cgColor: $0) ?? .clear, in: .light) }
+
+        // Assert
+        #expect(videoGlyph == glyph(.videoFill) && voiceGlyph == glyph(.phoneFill) && videoGlyph != voiceGlyph)
+        #expect(!video.callFill.isHidden && [FabricColor.resolved(.callActive, in: .light), FabricColor.resolved(.callActive, in: .dark)].contains(fill))
+        #expect(video.callButton.contentTintColor == FabricColor.color(.onPrimary))
+        #expect(!video.callChevron.isHidden && video.callChevron.isEnabled)
+        #expect(video.callFill.frame.width == video.callCapsule.frame.width)
+        #expect(ready.callFill.isHidden)
+    }
+
     /// A joined conversation's kind, name and chevron are one button that opens the details, and its facepile opens the
     /// members; a preview's title is plain text with no chevron and no Find.
     @Test func titleAndFacepileOpenTheirSurfaces() {

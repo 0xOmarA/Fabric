@@ -17,32 +17,38 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CallReplicaRenders {
-    /// The video window in Slack's large huddle window's aspect (1558 x 897 pixels at 1.5 pixels a point), dark in both
-    /// appearances: the picture sits between a title band and a control band in Slack's huddle aubergine.
+    /// The large window at Slack's large huddle window's own size: `huddles/013` is a 1x capture (its traffic lights are
+    /// 12 px across), so the window is 1558 x 897 pt. Its title band is 36 pt and its control band 60 pt, the bands'
+    /// gradients run as Slack's (the control band dark at its leading end, the title band light), the controls are 44 pt
+    /// rounded squares, and the two tiles are equal squares side by side.
     @Test func callWindowBesideSlacksHuddleWindow() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls-replica")
         let video = CallMediaFacts(negotiated: CallWindowRenders.offered, cameraTrack: true, remoteCamera: true)
         let shown = CallWindowRenders.Shown(name: "replica-huddle-window", facts: CallWindowRenders.facts(.connected(.good), streams: video))
-        let window = try #require(CallWindowRenders.window(for: shown).window)
-        window.setContentSize(NSSize(width: 1039, height: 598))
+        let controller = CallWindowRenders.window(for: shown)
+        let window = try #require(controller.window)
+        window.setContentSize(NSSize(width: 1558, height: 897))
         window.contentView?.layoutSubtreeIfNeeded()
 
         // Act
         let output = try Self.render(window, state: shown.name, appearance: .light, into: folder)
-        let pair = try CallReplica.sideBySide(output, reference: "huddles/013-huddle-window-large-two-video-tiles-toolbar-light.png")
+        _ = try CallReplica.sideBySide(output, reference: "huddles/013-huddle-window-large-two-video-tiles-toolbar-light.png")
+        let bands = controller.callViewController.drawnBands
+        let row = controller.callViewController.drawnRow
+        let tiles = controller.callViewController.shownParticipants.compactMap { controller.callViewController.tile($0)?.frame }
         let scale = output.pixels.scale
-        let bands = [8 * scale, output.pixels.height - 8 * scale].map { output.pixels.colour(x: 120 * scale, y: $0) }
+        let controlEnds = [8, 1550].map { output.pixels.colour(x: $0 * scale, y: output.pixels.height - 4 * scale) }
 
         // Assert
         #expect(output.sidecar.views.contains { $0.region == .callControls })
-        for band in bands {
-            #expect(band.map { $0.red > 2 * $0.green && $0.blue > 2 * $0.green } == true, "a band reads \(String(describing: band)), not Slack's aubergine")
-        }
-        _ = pair
+        #expect(bands.title.height == 36 && bands.controls.height == 60)
+        #expect(row.dropLast().allSatisfy { $0.frame.height == 44 && $0.frame.minY == 8 })
+        #expect(tiles.count == 2 && tiles.allSatisfy { $0.width == $0.height && $0.width == tiles.first?.width })
+        #expect((controlEnds.first??.red ?? 1) < (controlEnds.last??.red ?? 0), "the control band runs dark to light: \(String(describing: controlEnds))")
     }
 
-    /// The audio window beside Slack's mini huddle window (`huddles/037`).
+    /// The small window beside Slack's mini huddle window (`huddles/037`, a 2x capture of a 388 x 270 pt window).
     @Test func audioWindowBesideSlacksMiniWindow() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls-replica")
@@ -56,6 +62,7 @@ struct CallReplicaRenders {
 
         // Assert
         #expect(output.sidecar.views.contains { $0.region == .callAudioControls })
+        #expect(window.contentView?.frame.size == CGSize(width: 388, height: 270))
     }
 
     /// The ring mirror at the list pane's foot beside Slack's incoming huddle invitation (`huddles/049`, dark).

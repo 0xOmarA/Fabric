@@ -93,7 +93,7 @@ extension MainWindowController: MenuBarFacts {
     /// Shows the docked call bar for `content` along the window's foot, its presses going to `onPress`, or takes it
     /// away with `nil` (3.25.2): it fades in and out over `quick`, and the rail, the list pane and the cards make room
     /// for it over `standard`, at once under Reduce Motion.
-    func showCallBar(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
+    package func showCallBar(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
         let shown = shell.dockBar as? CallCapsuleView
         guard let content else {
             if let shown {

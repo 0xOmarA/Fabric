@@ -38,7 +38,7 @@ import Testing
         let beforeFacts = coordinator.ringRooms
         coordinator.update(refusing, for: room)
         let panel = coordinator.ringPanel(for: room)
-        let refused = (name: panel?.row.nameLabel.stringValue, kind: panel?.row.kindLabel.stringValue, accept: panel?.row.button(for: .answer))
+        let refused = (sentence: panel?.row.sentence.stringValue, accept: panel?.row.button(for: .answer))
         coordinator.update(answering, for: room)
         let samePanel = coordinator.ringPanel(for: room) === panel
         let allowed = panel?.row.button(for: .answer)
@@ -52,8 +52,7 @@ import Testing
 
         // Assert
         #expect(beforeFacts.isEmpty)
-        #expect(refused.name == "Ava Chen")
-        #expect(refused.kind == "Voice Call \u{00B7} Noor Haddad")
+        #expect(refused.sentence == "\u{2068}Ava Chen\u{2069} is inviting you to a voice call \u{00B7} Noor Haddad")
         #expect(refused.accept == nil)
         #expect(samePanel)
         #expect(allowed != nil)
@@ -63,8 +62,8 @@ import Testing
         #expect(ended?.button(for: .callBack)?.isHidden == true)
     }
 
-    /// An invite placed by sharing the peer's screen rings as "Screen Sharing" with `phone.fill` on Accept, read from
-    /// the registry's own snapshot of the invite.
+    /// An invite placed by sharing the peer's screen rings as an invitation to see their screen, read from the
+    /// registry's own snapshot of the invite.
     @Test func inviteAPeerPlacedBySharingRingsAsScreenSharing() async throws {
         // Arrange
         let registry = CallSessionRegistry(
@@ -84,8 +83,8 @@ import Testing
 
         // Assert
         #expect(snapshot.map { CallMediaFacts($0.phase).ringsBySharing } == true)
-        #expect(row?.kindLabel.stringValue == "Screen Sharing")
-        #expect(row?.content.kind.acceptSymbol == .phoneFill)
+        #expect(row?.sentence.stringValue == "\u{2068}@alice:example.org\u{2069} is inviting you to see their screen")
+        #expect(row?.content.kind == .screenSharing)
         #expect(row?.text == "Screen sharing from \u{2068}@alice:example.org\u{2069}")
     }
 
@@ -311,7 +310,7 @@ import Testing
 
         // Assert
         #expect(firstVideo == CGRect(x: 240, y: 178, width: 960, height: 600))
-        #expect(firstAudio == CGRect(x: 1064, y: 559, width: 360, height: 300))
+        #expect(firstAudio == CGRect(x: 1036, y: 589, width: 388, height: 270))
         #expect(firstVideo.map(visible.contains) == true && firstAudio.map(visible.contains) == true)
         #expect(reopenedVideo == moved)
         #expect(reopenedAudio == firstAudio)

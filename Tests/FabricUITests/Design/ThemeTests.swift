@@ -47,7 +47,7 @@ struct ThemeTests {
     /// colour itself in each (`accent` through `controlAccentColor`, `focusRing` through `accent`).
     @Test func customRolesHaveFourValues() {
         // Arrange
-        let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .callActive, .prefsNavSelected, .prefsNavSelectedText, .accent, .focusRing]
+        let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .prefsNavSelected, .prefsNavSelectedText, .accent, .focusRing]
         let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge]
 
         // Act
@@ -161,19 +161,19 @@ struct ThemeTests {
         #expect(MarkBound.passes(SRGBValue(hex: 0xFCD3FF), reference: SRGBValue(hex: 0xFCD3FF)))
     }
 
-    /// `callStage` is Slack's huddle window aubergine (#3C073C, its control band) in all four values; the call roles give
+    /// `callStage` is Slack's huddle window aubergine (#4A154B, the mini window's) in all four values; the call roles give
     /// their dark value in light, since call windows are always dark, as Slack's huddle window is; no call role is a theme
     /// role, so the stage keeps Slack's huddle colour whatever theme the main window wears.
     @Test func callRolesKeepSlacksHuddleColoursInBothModes() {
         // Arrange
-        let calls: [ColourRole] = [.callStage, .callControlOn, .callControlOnGlyph, .callTileEdge]
+        let calls: [ColourRole] = [.callStage, .callBandLight, .callBandDark, .callControlOn, .callControlOff, .callControlOnGlyph, .callTileEdge, .callLeave]
 
         // Act
         let stage = DesignAppearance.allCases.map { FabricColor.resolved(.callStage, in: $0) }
         let lightIsDark = calls.map { FabricColor.resolved($0, in: .light) == FabricColor.resolved($0, in: .dark) }
 
         // Assert
-        #expect(stage.allSatisfy { $0 == SRGBValue(hex: 0x3C073C) }, "\(stage)")
+        #expect(stage.allSatisfy { $0 == SRGBValue(hex: 0x4A154B) }, "\(stage)")
         #expect(lightIsDark.allSatisfy { $0 }, "\(lightIsDark)")
         #expect(calls.allSatisfy { ThemeColourRole(rawValue: $0.rawValue) == nil })
     }

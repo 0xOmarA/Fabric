@@ -266,35 +266,47 @@ struct LockedWindowTests {
         #expect(drawn == [])
     }
 
-    /// The locked window draws the shell's disabled parts disabled (3.3.4, 3.20.6): no rail tab is chosen, the tabs, their
-    /// labels' tiles and + and the search field are drawn at the system's disabled opacity, and the account tile is not;
-    /// when the lock lifts, Home is chosen again and everything is drawn at full strength.
+    /// The locked window draws the shell's disabled parts disabled (3.3.4, 3.20.6): no rail tab and no space is chosen,
+    /// the tabs, + and the space tiles are drawn at the system's disabled opacity and take no click, the search item
+    /// (its glass capsule with it) and its field are disabled, and the account tile is not; when the lock lifts, Home and
+    /// the chosen space are chosen again and everything is drawn at full strength.
     @Test func lockedShellIsDrawnDisabled() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: "Design", spaceChildren: [0])
         let window = open.window
         let rail = window.shell.rail
-        let field = window.toolbar.search.searchField
+        let search = window.toolbar.search
+        let spaces = open.session.rail
         let process = try #require(open.composition.process)
-        await open.scene.settle { rail.chosenTab == .home }
+        await open.scene.settle { !spaces.displayed.isEmpty }
+        let space = try #require(spaces.displayed.first?.id)
+        spaces.click(space)
+        await open.scene.settle { spaces.chosen == space }
+        let tile = { spaces.tiles.first { $0.kind == .space(space) } }
 
         // Act
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
-        let locked = (tab: rail.chosenTab, tabs: rail.tabTiles.map(\.alphaValue), create: rail.createTile.alphaValue, field: field.alphaValue,
-            account: rail.accountTile.alphaValue)
+        let locked = (
+            tab: rail.chosenTab, tabs: rail.tabTiles.map(\.alphaValue), create: rail.createTile.alphaValue, field: search.searchField.alphaValue,
+            item: search.isEnabled, account: rail.accountTile.alphaValue, space: tile().map { ($0.isChosen, $0.alphaValue, $0.isEnabled) }
+        )
         process.restrictions.apply(.lifted(open.account.key))
         await open.scene.settle { window.lockedSlots.state == .active }
-        let lifted = (tab: rail.chosenTab, tabs: rail.tabTiles.map(\.alphaValue), field: field.alphaValue)
+        let lifted = (
+            tabs: rail.tabTiles.map(\.alphaValue), field: search.searchField.alphaValue, item: search.isEnabled,
+            space: tile().map { ($0.isChosen, $0.alphaValue, $0.isEnabled) }
+        )
         await open.close()
 
         // Assert
         #expect(locked.tab == nil)
         #expect(locked.tabs == [RailView.lockedAlpha, RailView.lockedAlpha, RailView.lockedAlpha])
-        #expect(locked.create == RailView.lockedAlpha && locked.field == RailView.lockedAlpha)
+        #expect(locked.create == RailView.lockedAlpha && locked.field == RailView.lockedAlpha && !locked.item)
         #expect(locked.account == 1)
-        #expect(lifted.tab == .home)
-        #expect(lifted.tabs == [1, 1, 1] && lifted.field == 1)
+        #expect(locked.space.map { !$0.0 && $0.1 == RailView.lockedAlpha && !$0.2 } == true)
+        #expect(lifted.tabs == [1, 1, 1] && lifted.field == 1 && lifted.item)
+        #expect(lifted.space.map { $0.0 && $0.1 == 1 && $0.2 } == true)
     }
 
     /// While the account is locked no Room or Go command acts on the conversation or the list the locked views hide
@@ -308,7 +320,7 @@ struct LockedWindowTests {
         let process = try #require(open.composition.process)
         try await open.showRoomWithRows(open.rooms[0])
         try await open.showRoomWithRows(open.rooms[1])
-        await open.scene.settle { !open.session.rail.displayed.isEmpty }
+        await open.scene.settle { !open.session.rail.displayed.isEmpty && window.canPerform(.togglePin) && window.canPerform(.toggleAlerts) }
         let commands: [MenuCommand] = [
             .markAsRead, .leaveRoom, .jumpToFirstUnread, .jumpToLatest, .togglePin, .toggleLowPriority, .toggleAlerts, .back, .forward,
             .previousRoom, .nextRoom, .previousUnread, .nextUnread, .space(.one), .startVoiceCall, .startVideoCall, .shareMyScreen,

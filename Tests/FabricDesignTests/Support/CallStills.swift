@@ -125,6 +125,11 @@ struct StillCallLabels: CallLabels {
     func name(of counterpart: CallCounterpart, in room: RoomId) -> UserText {
         UserText("Ava Chen")
     }
+
+    /// The user's own default avatar on their tile.
+    func ownAvatar() -> AvatarContent? {
+        .defaultAvatar(userID: "@noor:example.org")
+    }
 }
 
 /// Call actions a render never presses.

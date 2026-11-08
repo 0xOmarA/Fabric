@@ -1,7 +1,9 @@
 import AppKit
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricProtocol
+import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
@@ -10,8 +12,8 @@ import Testing
 
 /// What the main window draws for the account's calls, through the production composition and window (DESIGN.md 3.25.1
 /// to 3.25.3, 3.25.6): the call window's Share My Screen opening the system's picker, the in-call item following the
-/// call on the scene's clock, the call capsule while the call window is hidden, the ring mirror at the foot of the list
-/// pane, and the header's Join under the answering fact. The scene's scripted engine and picker stand in for WebRTC and
+/// call on the scene's clock, the docked call bar while the call window is hidden, the ring mirror at the foot of the
+/// list pane, and the header's Join under the answering fact. The scene's scripted engine and picker stand in for WebRTC and
 /// `SCContentSharingPicker`; no device is opened and nothing asks for access.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -48,8 +50,9 @@ struct CallShellCompositionTests {
     }
 
     /// A share in the call window that fails says so (3.25.5, 3.25.6): with the picker unable to show, and with the
-    /// chosen window's capture failing, the audio window's status line reads "Couldn't share your screen" for 3 s on the
-    /// scene's clock, then the call's duration again; no alert is asked for, and the control is enabled again.
+    /// chosen window's capture failing, the window's title reads "Couldn't share your screen" for 3 s on the scene's
+    /// clock, then "Call with …" again; VoiceOver hears each failure once through the window's poster; no alert is asked
+    /// for, and the control is enabled again.
     @Test func failedShareSaysCouldntShareYourScreen() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -66,20 +69,23 @@ struct CallShellCompositionTests {
         // Act
         control.performClick(nil)
         await open.scene.settle { controller.failureText != nil }
-        let unavailable = controller.statusText
+        let unavailable = controller.nameCapsuleText
+        let firstSpoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         picker.unavailable = false
         await open.scene.time.advance(by: .seconds(3))
         await open.scene.settle { controller.failureText == nil }
-        let afterThree = controller.statusText
+        let afterThree = controller.nameCapsuleText
         control.performClick(nil)
         await open.scene.settle { controller.failureText != nil }
-        let captureFailed = (text: controller.statusText, enabled: controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled)
+        let captureFailed = (text: controller.nameCapsuleText, enabled: controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled)
+        let spoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         await calls.registry.hangUp(in: room)
         await open.close()
 
         // Assert
         #expect(unavailable == "Couldn't share your screen")
-        #expect(afterThree != "Couldn't share your screen" && !afterThree.isEmpty)
+        #expect(firstSpoken == 1 && spoken == 2)
+        #expect(afterThree.hasPrefix("Call with"))
         #expect(captureFailed.text == "Couldn't share your screen")
         #expect(captureFailed.enabled)
         #expect(alerts.screenAccessRefusals == 0)
@@ -157,61 +163,76 @@ struct CallShellCompositionTests {
         #expect(plan == CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "window-3"))))
     }
 
-    /// The capsule's presses follow the account the window shows (3.25.2): when the window draws the capsule again for
-    /// another account's call (an account switch with each account's call window hidden), its End and mute go to the
+    /// The docked bar's presses follow the account the window shows (3.25.2): when the window draws the bar again for
+    /// another account's call (an account switch with each account's call window hidden), its Leave and mute go to the
     /// presses handed with the new content, never to the account that first showed it.
     @Test func callCapsulePressesFollowTheShownAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        let pane = open.window.pane
+        let window = open.window
         let room = open.rooms[0]
         var first: [CallControl] = []
         var second: [CallControl] = []
         let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:fabric.test"), microphone: .unmuted, held: false, duration: "1:02")
         let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .defaultAvatar(userID: "@ben:fabric.test"), microphone: .unmuted, held: false, duration: "0:12")
-        pane.showCallCapsule(ava) { first.append($0) }
+        window.showCallBar(ava) { first.append($0) }
 
         // Act
-        pane.showCallCapsule(ben) { second.append($0) }
-        pane.callCapsule?.endButton.performClick(nil)
-        pane.callCapsule?.muteButton.performClick(nil)
-        pane.showCallCapsule(ben) { first.append($0) }
-        pane.callCapsule?.endButton.performClick(nil)
-        pane.showCallCapsule(nil) { _ in }
+        window.showCallBar(ben) { second.append($0) }
+        let bar = window.shell.dockBar as? CallCapsuleView
+        bar?.endButton.performClick(nil)
+        bar?.muteButton.performClick(nil)
+        window.showCallBar(ben) { first.append($0) }
+        bar?.endButton.performClick(nil)
+        let title = bar?.title.stringValue
+        window.showCallBar(nil) { _ in }
+        let after = window.shell.dockBar
         await open.close()
 
         // Assert
         #expect(second == [.hangUp, .microphone])
         #expect(first == [.hangUp])
+        #expect(title == "Call with \u{2068}Ben Ortiz\u{2069}")
+        #expect(after == nil)
     }
 
-    /// The toolbar's in-call item follows the call: "Join" with `phone.fill` while Alice's call rings for the user, and
-    /// pressing it answers through the production registry; "Connecting…" until ICE connects; then the duration on the
-    /// scene's clock, ticking each second with no new snapshot; and gone the moment the call ends while the ended window
-    /// stays.
+    /// The toolbar's in-call item follows the call as the system's prominent item in Slack's huddle green: "Join" with
+    /// `phone.fill` while Alice's call rings for the user, and pressing it through the toolbar answers through the
+    /// production registry; "Connecting…" until ICE connects; then the duration on the scene's clock, ticking each second
+    /// with no new snapshot; a press then, with the call window closed, brings the window back and takes the docked bar
+    /// away; and the item is gone the moment the call ends while the ended window stays.
     @Test func inCallItemFollowsTheCall() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
         let toolbar = open.window.toolbar
-        let button = toolbar.inCallButton
+        open.session.open(room, origin: .keyboard)
 
         // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
-        await open.scene.settle { button.content?.label == .join && toolbar.currentIdentifiers.contains(MainToolbar.inCall) }
-        let join = (title: button.content?.title, symbol: button.content?.symbol, tip: button.toolTip)
-        button.performClick(nil)
-        await open.scene.settle { button.content?.label == .connecting }
-        let connecting = button.content?.title
+        await open.scene.settle { toolbar.inCallContent?.label == .join && toolbar.currentIdentifiers.contains(MainToolbar.inCall) }
+        let item = try #require(toolbar.item(MainToolbar.inCall))
+        let join = (title: item.title, symbol: toolbar.inCallContent?.symbol, tip: item.toolTip, label: item.label)
+        let look = (style: item.style, tint: item.backgroundTintColor, bordered: item.isBordered)
+        let prepared = open.scene.callMedia.engine.prepared.count
+        Self.press(item)
+        await open.scene.settle { toolbar.inCallContent?.label == .connecting }
+        let answers = open.scene.callMedia.engine.prepared.count - prepared
+        let connecting = toolbar.item(MainToolbar.inCall)?.title
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
         await calls.registry.deliver(.connection(.connected), from: session)
-        await open.scene.settle { button.content?.label == .duration(.zero) }
+        await open.scene.settle { toolbar.inCallContent?.label == .duration(.zero) }
         await open.scene.time.advance(by: .seconds(1))
-        let second = button.content?.title
+        let second = toolbar.item(MainToolbar.inCall)?.title
         await open.scene.time.advance(by: .seconds(4))
-        let fiveSeconds = (title: button.content?.title, shown: toolbar.currentIdentifiers.contains(MainToolbar.inCall))
+        let fiveSeconds = (title: toolbar.item(MainToolbar.inCall)?.title, shown: toolbar.currentIdentifiers.contains(MainToolbar.inCall))
+        calls.coordinator.window(for: room)?.close()
+        await open.scene.settle { open.window.shell.dockBar is CallCapsuleView }
+        Self.press(try #require(toolbar.item(MainToolbar.inCall)))
+        await open.scene.settle { open.window.shell.dockBar == nil }
+        let broughtBack = calls.coordinator.window(for: room) != nil
         await calls.registry.hangUp(in: room)
         await open.scene.settle { !toolbar.currentIdentifiers.contains(MainToolbar.inCall) }
         let endedWindow = calls.coordinator.window(for: room)?.callViewController.content.layout
@@ -220,114 +241,222 @@ struct CallShellCompositionTests {
         // Assert
         #expect(join.title == "Join" && join.symbol == .phoneFill)
         #expect(join.tip == "Answer the Call from \u{2068}\(AppScene.alice.rawValue)\u{2069}")
+        #expect(join.label == "Call with \u{2068}\(AppScene.alice.rawValue)\u{2069}")
+        #expect(look.style == .prominent && look.bordered)
+        #expect(look.tint.map { FabricColor.components(of: $0, in: .light) } == FabricColor.resolved(.callActive, in: .light))
+        #expect(answers == 1)
         #expect(connecting == "Connecting\u{2026}")
         #expect(second == "0:01")
         #expect(fiveSeconds.title == "0:05" && fiveSeconds.shown)
+        #expect(broughtBack)
         #expect(endedWindow == .ended)
     }
 
-    /// Closing the call window shows the call capsule over the card, 16 pt from its trailing edge and 8 pt above the
-    /// composer, with 44 pt kept free under the newest message; the call goes on. Its mute sets the microphone the
-    /// window shows, its avatar brings the window back and takes the capsule away; minimising the window shows it again,
-    /// and its End ends the call.
+    /// Closing the call window shows Slack's docked call bar along the window's foot: the window's full width, 56 pt
+    /// high, under the rail, the list pane and the cards, which stop above it; it fades in over `quick` while the split
+    /// view makes room over `standard`, and the call goes on. Its mute sets the microphone the window shows; Show Call
+    /// Window brings the window back and takes the bar away; minimising the window shows it again; Window › Call Window
+    /// brings the window back; and Leave ends the call. It is absent while the call rings for the user and after the call
+    /// ends.
     @Test func callCapsuleShowsWhileTheCallWindowIsHidden() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
-        let pane = open.window.pane
+        let window = open.window
         open.session.open(room, origin: .keyboard)
-        try await Self.connect(in: open)
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let whileRinging = window.shell.dockBar == nil && calls.coordinator.capsule == nil
+        try await Self.answerAndConnect(in: open)
         await open.scene.settle { calls.coordinator.window(for: room) != nil }
-        let whileShown = pane.callCapsule == nil
+        let whileShown = window.shell.dockBar == nil
 
         // Act
         calls.coordinator.window(for: room)?.close()
-        await open.scene.settle { pane.callCapsule != nil }
-        let capsule = pane.callCapsule
-        pane.view.layoutSubtreeIfNeeded()
-        let placed = (
-            frame: capsule?.frame ?? .zero, bounds: pane.view.bounds, inset: pane.timeline.bottomInset, composerTop: pane.composerSurface.frame.maxY)
+        await open.scene.settle { window.shell.dockBar is CallCapsuleView }
+        let bar = try #require(window.shell.dockBar as? CallCapsuleView)
+        window.shell.view.layoutSubtreeIfNeeded()
+        let field = window.shell.field.bounds
+        let placed = (frame: bar.frame, split: window.shell.split.view.frame, rail: window.shell.rail.frame)
+        let motion = (fade: bar.layer?.animation(forKey: "opacity")?.duration, move: window.shell.split.view.layer?.animation(forKey: "bounds")?.duration)
+        let reduced = window.shell.options.options.motion == .reduced
         let goesOn = calls.live[room] != nil
-        capsule?.muteButton.performClick(nil)
+        bar.muteButton.performClick(nil)
         await open.scene.settle { calls.coordinator.capsule?.microphone == .muted }
-        capsule?.avatarButton.performClick(nil)
-        await open.scene.settle { pane.callCapsule == nil }
-        let back = (window: calls.coordinator.window(for: room) != nil, inset: pane.timeline.bottomInset)
+        bar.showWindowButton.performClick(nil)
+        await open.scene.settle { window.shell.dockBar == nil }
+        let back = calls.coordinator.window(for: room) != nil
         let microphone = calls.coordinator.window(for: room)?.callViewController.content.facts.microphone
         calls.coordinator.window(for: room)?.windowDidMiniaturize(Notification(name: NSWindow.didMiniaturizeNotification))
-        await open.scene.settle { pane.callCapsule != nil }
-        pane.callCapsule?.endButton.performClick(nil)
-        await open.scene.settle { calls.live[room] == nil && pane.callCapsule == nil }
+        await open.scene.settle { window.shell.dockBar is CallCapsuleView }
+        window.perform(.showCallWindow)
+        await open.scene.settle { window.shell.dockBar == nil }
+        calls.coordinator.window(for: room)?.close()
+        await open.scene.settle { window.shell.dockBar is CallCapsuleView }
+        (window.shell.dockBar as? CallCapsuleView)?.endButton.performClick(nil)
+        await open.scene.settle { calls.live[room] == nil && window.shell.dockBar == nil }
+        let afterEnd = calls.coordinator.capsule
         await open.close()
 
         // Assert
-        #expect(whileShown)
-        #expect(placed.frame.maxX == placed.bounds.maxX - 16)
-        #expect(placed.composerTop > 0)
-        #expect(placed.frame.minY == placed.composerTop + 8)
-        #expect(placed.frame.height == 36)
-        #expect(placed.inset == 44)
+        #expect(whileRinging && whileShown)
+        #expect(placed.frame == CGRect(x: 0, y: field.height - 56, width: field.width, height: 56))
+        #expect(placed.split.maxY <= placed.frame.minY && placed.rail.maxY <= placed.frame.minY)
+        #expect(motion.fade == MotionToken.quick.seconds)
+        #expect(motion.move == (reduced ? nil : MotionToken.standard.seconds))
         #expect(goesOn)
-        #expect(back.window && back.inset == 0)
+        #expect(back)
         #expect(microphone == .muted)
+        #expect(afterEnd == nil)
     }
 
     /// While Fabric is active, a ring's mirror is placed over this window at the foot of the list pane: 8 pt after the
-    /// rail (x 80) and 8 pt above the list pane's footer lines when they show (the scene's account shows its delivery
-    /// line), else above the list pane's bottom edge, as a panel the main window hosts.
+    /// rail (x 80) and 8 pt above the footer's lines, or above the list pane's bottom edge while the footer shows none, as
+    /// a panel the main window hosts; when the footer gains a line (the offline line, 3 s after the network goes) the
+    /// mirror is placed again, 8 pt above the footer's lines.
     @Test func ringMirrorSitsAtTheFootOfTheListPane() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let events = ScriptedSystemEvents()
+        let open = try await OpenWindow.launch(rooms: 1, systemEvents: events)
         let calls = open.session.calls
         let room = open.rooms[0]
         let window = try #require(open.window.window)
+        let footer = open.window.windowHealth.footer
 
         // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
         let panel = try #require(calls.coordinator.ringPanel(for: room))
         let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
+        let lines = footer.lines.count
         let list = open.window.shell.split.view.convert(open.window.shell.split.view.bounds, to: nil)
-        let footer = open.window.windowHealth.footer
-        let lines = footer.lines.isEmpty ? nil : footer.convert(footer.bounds, to: nil)
+        let top = lines > 0 ? footer.convert(footer.bounds, to: nil).maxY : list.minY
+        events.goOffline()
+        await open.scene.settle { open.session.health.isOffline }
+        await open.scene.time.advance(by: MotionToken.offlineDelay.duration)
+        await open.scene.settle { footer.lines.count > lines }
+        open.window.shell.view.layoutSubtreeIfNeeded()
+        let moved = window.convertPoint(fromScreen: panel.panel.frame.origin)
+        let movedTop = footer.convert(footer.bounds, to: nil).maxY
+        let movedLines = footer.lines.count
         await calls.registry.hangUp(in: room)
         await open.close()
 
         // Assert
         #expect(panel.host === window)
         #expect(origin.x == 80)
-        #expect(origin.y == (lines?.maxY ?? list.minY) + 8)
+        #expect(origin.y == top + 8)
+        #expect(movedLines > lines && movedTop > top)
+        #expect(moved.y == movedTop + 8)
         #expect(panel.panel.frame.size == RingMirrorView.size)
     }
 
-    /// The ring mirror follows the main window while the call rings (3.25.3): when the window closes it leaves the window
-    /// for the screen's corner instead of going with it, and when the window comes back it returns to the foot of the
-    /// list pane.
+    /// The ring mirror follows the main window while the call rings (3.25.3): when the window is minimised, leaves the
+    /// active Space or closes, it leaves the window for the screen's corner instead of going with it; when the window
+    /// comes back it returns to the foot of the list pane, also with the list pane collapsed. Each move comes from the
+    /// window's own delegate callbacks.
     @Test func ringMirrorFollowsTheMainWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
-        let window = try #require(open.window.window)
+        let controller = open.window
+        let window = try #require(controller.window)
+        let router = controller.router
+        let note = { (name: Notification.Name) in Notification(name: name, object: window) }
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
         let panel = try #require(calls.coordinator.ringPanel(for: room))
         let atFirst = panel.host === window
 
         // Act
-        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+        controller.presence = { MainWindowPresence(minimised: true, shownOnActiveSpace: true) }
+        router.windowDidMiniaturize(note(NSWindow.didMiniaturizeNotification))
+        let minimised = panel.host
+        controller.presence = { MainWindowPresence(minimised: false, shownOnActiveSpace: true) }
+        router.windowDidDeminiaturize(note(NSWindow.didDeminiaturizeNotification))
+        let deminiaturised = panel.host === window
+        controller.presence = { MainWindowPresence(minimised: false, shownOnActiveSpace: false) }
+        router.windowDidChangeOcclusionState(note(NSWindow.didChangeOcclusionStateNotification))
+        let otherSpace = panel.host
+        controller.presence = { MainWindowPresence(minimised: false, shownOnActiveSpace: true) }
+        router.windowDidChangeOcclusionState(note(NSWindow.didChangeOcclusionStateNotification))
+        let activeSpace = panel.host === window
+        router.windowWillClose(note(NSWindow.willCloseNotification))
         let whileClosed = panel.host
-        NotificationCenter.default.post(name: NSWindow.didDeminiaturizeNotification, object: window)
-        let back = panel.host === window
-        let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
+        controller.split.listItem.isCollapsed = true
+        router.windowDidDeminiaturize(note(NSWindow.didDeminiaturizeNotification))
+        let collapsed = (host: panel.host === window, origin: window.convertPoint(fromScreen: panel.panel.frame.origin))
+        controller.split.listItem.isCollapsed = false
         await calls.registry.hangUp(in: room)
         await open.close()
 
         // Assert
         #expect(atFirst)
+        #expect(minimised == nil)
+        #expect(deminiaturised)
+        #expect(otherSpace == nil)
+        #expect(activeSpace)
         #expect(whileClosed == nil)
-        #expect(back)
+        #expect(collapsed.host && collapsed.origin.x == 80)
+    }
+
+    /// The ring mirror shows only while Fabric is active (3.25.3): it leaves when another application becomes active and
+    /// returns while the call still rings when Fabric is active again; an invite Fabric does not ring for (one in a
+    /// public room) never shows it.
+    @Test func ringMirrorShowsOnlyWhileFabricIsActive() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let ignored = open.rooms[1]
+        let activity = open.scene.activity
+
+        // Act
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        activity.set(.inactive)
+        let inactive = calls.coordinator.ringPanel(for: room)
+        activity.set(.active)
+        let returned = calls.coordinator.ringPanel(for: room) != nil
+        await calls.registry.receive(
+            try Self.aliceInvite(call: "public-call"), in: ignored, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .public)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let ignoredPanel = calls.coordinator.ringPanel(for: ignored)
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(inactive == nil)
+        #expect(returned)
+        #expect(ignoredPanel == nil)
+    }
+
+    /// A ring of an account the window does not show sits at the foot of this window's list pane too (3.25.3), its
+    /// sentence naming the called account: the second account's session is opened by a switch and then left, and its
+    /// call rings while the window shows the first account.
+    @Test func ringMirrorOfAnotherAccountSitsAtTheListPanesFoot() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = try #require(open.window.window)
+        try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        try await WindowAccountSwitchTests.choose(open.account.key, in: open)
+        let second = try #require(open.window.openedSessions().first { $0.surface.key == AppScene.secondAccount })
+        let room = WindowAccountSwitchTests.others[0]
+
+        // Act
+        await second.calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { second.calls.coordinator.ringPanel(for: room) != nil }
+        let panel = try #require(second.calls.coordinator.ringPanel(for: room))
+        let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
+        let shown = open.window.session?.surface.key
+        await second.calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(shown == open.account.key)
+        #expect(panel.host === window)
         #expect(origin.x == 80)
     }
 
@@ -360,26 +489,43 @@ struct CallShellCompositionTests {
 
     /// Alice's version 1 voice call in the first room reaches the account's registry, the account answers it without a
     /// microphone, the answer goes out once gathering completes and ICE connects.
-    private static func connect(in open: OpenWindow) async throws {
+    static func connect(in open: OpenWindow) async throws {
         let calls = open.session.calls
         let room = open.rooms[0]
         await calls.registry.receive(try aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        try await answerAndConnect(in: open)
+    }
+
+    /// The account answers the call ringing in the first room without a microphone; the answer goes out once gathering
+    /// completes and ICE connects.
+    static func answerAndConnect(in open: OpenWindow) async throws {
+        let calls = open.session.calls
+        let room = open.rooms[0]
         await calls.registry.answer(in: room, capture: CapturePlan(audio: .receiveOnly, video: .none))
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
         await calls.registry.deliver(.connection(.connected), from: session)
     }
 
-    /// Alice's version 1 voice invite for the account, describing her one `m.usermedia` stream, so every negotiated
-    /// control is offered once the call connects.
-    private static func aliceInvite() throws -> CallSignal {
+    /// Presses `item` as a click on it does: its action to its target.
+    static func press(_ item: NSToolbarItem) {
+        guard let action = item.action else {
+            Issue.record("the toolbar item has no action")
+            return
+        }
+        NSApplication.shared.sendAction(action, to: item.target, from: item)
+    }
+
+    /// Alice's version 1 voice invite of call `call` for the account, describing her one `m.usermedia` stream, so every
+    /// negotiated control is offered once the call connects.
+    static func aliceInvite(call: String = "shell-call") throws -> CallSignal {
         let sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=sendrecv\r\n"
         let offer = SignallingPayload(SessionDescription(type: .offer, sdp: sdp))
         let streams = RemoteStreamDescription.described([
             DescribedStream(id: MediaStreamID("alice-usermedia"), purpose: .userMedia, audio: .unmuted, video: .unmuted)
         ])
         return CallSignal(
-            call: try CallID("shell-call"), sender: CallParty(user: AppScene.alice, party: try CallPartyID("alicedev")),
+            call: try CallID(call), sender: CallParty(user: AppScene.alice, party: try CallPartyID("alicedev")),
             level: .current,
             kind: .invite(InviteSignal(offer: offer, lifetime: .seconds(60), target: .user(AppScene.me), media: offer.offeredMedia, streams: streams)))
     }
