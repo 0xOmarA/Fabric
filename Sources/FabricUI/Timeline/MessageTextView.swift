@@ -174,6 +174,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         context.saveGState()
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        // Runs without a colour of their own take the context's fill (`kCTForegroundColorFromContextAttributeName`): the
+        // body text role, resolved now in the view's appearance, so the text follows light and dark.
+        context.setFillColor(FabricColor.color(.bodyText).cgColor)
         for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
             context.textPosition = CGPoint(x: line.origin.x, y: line.origin.y)
             CTLineDraw(line.line, context)
