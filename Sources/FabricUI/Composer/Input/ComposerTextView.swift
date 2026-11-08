@@ -49,6 +49,7 @@ package final class ComposerTextView: NSTextView {
         self.typography = typography
         let container = NSTextContainer(size: NSSize(width: 400, height: Double.greatestFiniteMagnitude))
         container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
         let layoutManager = NSTextLayoutManager()
         layoutManager.textContainer = container
         contentStorage = NSTextContentStorage()

@@ -1,0 +1,233 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricSync
+import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The composer and the bar in its place (DESIGN.md 3.11, C55, C56, C60) rendered over the design corpus through
+/// `DesignScene`, light and dark: the empty composer of an encrypted conversation and of one without encryption, one
+/// line typed, text that wraps into two rows, the formatting row, the reply row, the notice row, attachment chips, the
+/// narrow card's two rows, and the invite bar in the composer's place; each render with the composer's audits and the
+/// surface's critic packet.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ComposerRenders {
+    /// Design-review's composer through its states, light and dark, each reading the picture: the composer's glass is
+    /// shown at the card's foot with the height its layout gives; the empty placeholder names the conversation; typed
+    /// text tints Send and shows the Return hint; wrapped text, the formatting row, the reply row, the notice row and
+    /// the chips take two rows.
+    @Test func composerRendersDesignReviewsStates() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
+        let files = try Self.attachmentFiles()
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.designReview(.files)])
+            let window = try #require(scene.composition.window)
+            var outputs: [ComposerRender] = []
+            await scene.show(try #require(manifest.rooms[.designReview]), in: session)
+            try await scene.settle("design-review's composer") { window.pane.composer != nil }
+            outputs += try await Self.renderBoth("empty", in: scene, window: window, into: folder)
+            await Self.type("I'll post the dark captures after lunch", in: scene, window: window)
+            outputs += try await Self.renderBoth("one-line", in: scene, window: window, into: folder)
+            await Self.type(" and ask Ava to review the spacing of the header capsules, the rail's tiles and the list rows before Friday.\nThen we ship.", in: scene, window: window)
+            outputs += try await Self.renderBoth("two-rows", in: scene, window: window, into: folder)
+            await scene.operate("scene.formatting") { window.pane.composerSurface.setFormattingShown(true) }
+            outputs += try await Self.renderBoth("formatting", in: scene, window: window, into: folder)
+            await scene.operate("scene.formattingOff") { window.pane.composerSurface.setFormattingShown(false) }
+            await Self.clear(in: scene, window: window)
+            let replied = try #require(window.pane.timeline.displayed.last { item in
+                if case .message = item.content { return true }
+                return false
+            })
+            await scene.operate("scene.reply") {
+                guard case .item(let identity) = replied.id, case .event(let event) = identity else {
+                    return
+                }
+                window.pane.composer?.beginReply(to: event, thread: .main)
+            }
+            outputs += try await Self.renderBoth("reply", in: scene, window: window, into: folder)
+            await scene.operate("scene.cancelReply") { window.pane.composer?.cancelReply() }
+            await Self.type("/invite", in: scene, window: window)
+            await scene.operate("scene.send") { window.pane.composer?.send() }
+            try await scene.settle("the notice row") { window.pane.composer?.notice != nil }
+            outputs += try await Self.renderBoth("notice", in: scene, window: window, into: folder)
+            await Self.clear(in: scene, window: window)
+            await scene.operate("scene.attach") { window.pane.composer?.attach(files.map { .file($0) }) }
+            outputs += try await Self.renderBoth("chips", in: scene, window: window, into: folder)
+            await scene.operate("scene.detach") {
+                while let composer = window.pane.composer, !composer.attachments.isEmpty {
+                    composer.removeAttachment(at: 0)
+                }
+            }
+            outputs += try await Self.renderBoth("narrow", size: .small, in: scene, window: window, into: folder)
+            let findings = try DesignAudits.write(outputs.map(\.output), surface: "s11-composer", context: .other, into: folder)
+            let packet = try CriticPacketBuilder.build(
+                CriticPacketRequest(
+                    surface: "s11", subjects: ["s11"], specSections: ["DESIGN.md 3.11", "DESIGN.md C55", "DESIGN.md C56", "DESIGN.md C60"], run: folder,
+                    references: references, repository: DesignRepository.root, findings: findings))
+            return ComposerRun(renders: outputs, packet: packet)
+        }
+
+        // Assert
+        let renders = run.value.renders
+        #expect(renders.count == 16)
+        for render in renders {
+            let problems = Self.problems(of: render)
+            #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
+        }
+        let packed = Set(run.value.packet.renders.map { $0.png.lastPathComponent })
+        #expect(packed.isSuperset(of: renders.map { $0.output.png.lastPathComponent }))
+    }
+
+    /// Glass-experiments' empty composer, whose placeholder ends "(not encrypted)", and the invite bar of Book Club in
+    /// the composer's place, light and dark.
+    @Test func composerRendersOtherConversations() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let cases: [(CorpusRow, CorpusRoom, String)] = [(.glassExperiments, .glassExperiments, "not-encrypted"), (.invites, .bookClub, "invite-bar")]
+
+        // Act
+        var renders: [ComposerRender] = []
+        for (row, room, state) in cases {
+            let run = try await DesignScene.run { scene in
+                let session = try await scene.signIn()
+                let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.row(row)])
+                let window = try #require(scene.composition.window)
+                await scene.show(try #require(manifest.rooms[room]), in: session)
+                if state == "invite-bar" {
+                    try await scene.settle("the invite bar") { window.pane.composerSurface.replacement != nil }
+                } else {
+                    try await scene.settle("the placeholder's encryption") { window.pane.composerSurface.subject.notEncrypted }
+                }
+                let outputs = try await Self.renderBoth(state, hasRows: state != "invite-bar", in: scene, window: window, into: folder)
+                _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-\(state)", context: .other, into: folder)
+                return outputs
+            }
+            renders += run.value
+        }
+
+        // Assert
+        #expect(renders.count == 4)
+        for render in renders {
+            let problems = Self.problems(of: render)
+            #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
+        }
+    }
+
+    /// Renders `state` light and dark at `size`; a conversation without rows (an invite's) is rendered once the scene
+    /// rests, without waiting for rows it will never have.
+    static func renderBoth(
+        _ state: String, size: DesignSize = .standard, hasRows: Bool = true, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
+    ) async throws -> [ComposerRender] {
+        var outputs: [ComposerRender] = []
+        for appearance in RenderSet.a.appearances {
+            try await ShellRenders.appear(appearance, in: scene)
+            let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
+            let output =
+                if hasRows {
+                    try await scene.render(RenderRequest(key: key), into: folder)
+                } else {
+                    try await scene.render(RenderRequest(key: key), of: try #require(window.window), into: folder)
+                }
+            outputs.append(ComposerRender(state: state, output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
+        }
+        return outputs
+    }
+
+    /// Types `text` at the end of the composer's text, as the keyboard would.
+    static func type(_ text: String, in scene: DesignScene, window: MainWindowController) async {
+        await scene.operate("scene.type") {
+            guard let composer = window.pane.composer else {
+                return
+            }
+            composer.textView.insertText(text, replacementRange: NSRange(location: composer.textView.string.utf16.count, length: 0))
+        }
+    }
+
+    /// Selects the composer's text and deletes it, as Select All and Delete would.
+    static func clear(in scene: DesignScene, window: MainWindowController) async {
+        await scene.operate("scene.clear") {
+            window.pane.composer?.textView.selectAll(nil)
+            window.pane.composer?.textView.deleteBackward(nil)
+        }
+    }
+
+    /// What `render` fails to draw of its state.
+    static func problems(of render: ComposerRender) -> [String] {
+        let sidecar = render.output.sidecar
+        let glass: [SidecarView] = sidecar.views.filter { view in view.part == .composer && view.visibility == .shown }
+        guard glass.count == 1, let shape = glass.first else {
+            return ["\(glass.count) composer glass views"]
+        }
+        let height: Double = shape.frame.height
+        let drawn: [String] = RenderedTranscript.drawn(in: sidecar)
+        var problems: [String] = []
+        switch render.state {
+        case "empty":
+            if height != 44 { problems.append("height \(height)") }
+            if !drawn.contains(where: { text in text.hasPrefix("Message") && text.contains("Design Review") && !text.contains("not encrypted") }) {
+                problems.append("no placeholder naming Design Review in \(drawn)")
+            }
+            if render.tinted { problems.append("Send tinted while empty") }
+        case "one-line":
+            if height != 44 { problems.append("height \(height)") }
+            if !render.tinted { problems.append("Send untinted with text") }
+            if !drawn.contains(where: { text in text.contains("to send") }) { problems.append("no Return hint in \(drawn)") }
+        case "two-rows", "formatting", "reply", "notice", "chips":
+            if height < 84 { problems.append("height \(height) is not two rows") }
+        case "not-encrypted":
+            if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }
+        case "invite-bar":
+            if !drawn.contains(where: { text in text.localizedCaseInsensitiveContains("invite") }) { problems.append("no invite line in \(drawn)") }
+        default:
+            break
+        }
+        return problems
+    }
+
+    /// A 2.4 MB PDF and a photo for the chips, in the test's scratch folder.
+    static func attachmentFiles() throws -> [URL] {
+        let folder = try TestScratch.newFolder(named: "composer-chips")
+        let pdf = folder.appendingPathComponent("spec-review.pdf")
+        try Data(count: 2_400_000).write(to: pdf)
+        let photo = folder.appendingPathComponent("dark-capture.png")
+        let image = NSImage(size: CGSize(width: 120, height: 120), flipped: false) { rect in
+            NSGradient(starting: NSColor(srgbRed: 0.29, green: 0.08, blue: 0.29, alpha: 1), ending: NSColor(srgbRed: 0.07, green: 0.39, blue: 0.64, alpha: 1))?
+                .draw(in: rect, angle: 45)
+            return true
+        }
+        guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try png.write(to: photo)
+        return [pdf, photo]
+    }
+}
+
+/// One render of the composer's run.
+struct ComposerRender {
+    /// The state rendered.
+    let state: String
+    /// The render.
+    let output: RenderOutput
+    /// Whether Send was tinted.
+    let tinted: Bool
+}
+
+/// What the composer's run produced.
+struct ComposerRun {
+    /// The renders.
+    let renders: [ComposerRender]
+    /// The critic packet.
+    let packet: CriticPacket
+}

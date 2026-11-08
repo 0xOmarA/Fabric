@@ -1,44 +1,50 @@
 package import AppKit
 package import FabricPresentation
-internal import FabricUI
+package import FabricUI
 
-/// The bar that takes the composer's place when the account cannot send in the shown room (DESIGN C14, ES 1.4.7): an
-/// invite with Accept and Decline, an Accept the server refused (its sentence, the invite kept with Decline), or the
-/// line of a room the account left. Wave 14 gives it its final look (W14.7); this is its behaviour: the sentence the
-/// typed reason words, and buttons that act.
+/// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
+/// with Decline and Accept, an Accept the server refused (its sentence, the invite kept with Decline), or the line of a
+/// room the account left. It sits in the composer's slot, container and glass: a 44 pt shape for a one-line caption and
+/// 64 pt when the caption wraps; the caption is 14 pt in the label colour, 12 pt in from the leading edge, or centred
+/// when the bar has no button; the buttons are 28 pt capsules on the trailing side, 8 pt apart, and the one action that
+/// moves forward is the bar's only tinted control.
 ///
 /// ```swift
 /// let bar = RoomStandingBar(actions: RoomStandingActions(accept: { ... }, decline: { ... }))
 /// bar.show(RoomStandingBar.content(of: .invited(.open)))
 /// ```
-package final class RoomStandingBar: NSView {
+package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// The line.
     package let line = NSTextField(wrappingLabelWithString: "")
-    /// Accept (join the room the invite names).
-    package let acceptButton = NSButton(title: AppCopy.acceptInvite, target: nil, action: nil)
+    /// Accept (join the room the invite names): the bar's forward action.
+    package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
     /// Decline (reject the invite, which also settles a refused Accept).
-    package let declineButton = NSButton(title: AppCopy.declineInvite, target: nil, action: nil)
+    package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
     /// What the buttons do.
     private let actions: RoomStandingActions
     /// What the bar shows.
     package private(set) var shown = StandingBarContent(line: "", buttons: [])
+    /// The caption's inset from the leading edge, and the last button's from the trailing edge.
+    private static let inset: CGFloat = 12
+    /// The caption's gap to the first button, and the gap between buttons.
+    private static let gap: CGFloat = 8
 
     /// A bar whose buttons do `actions`.
     package init(actions: RoomStandingActions) {
         self.actions = actions
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: RoomPaneController.composerHeight))
-        line.alignment = .center
-        line.textColor = LegacyStyle.color(.secondaryLabel)
+        line.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
+        line.textColor = FabricColor.color(.glassLabel)
+        line.maximumNumberOfLines = 2
+        line.lineBreakMode = .byTruncatingTail
         line.setAccessibilityRole(.staticText)
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
-        acceptButton.setAccessibilityLabel(AppCopy.acceptInvite)
         declineButton.target = self
         declineButton.action = #selector(decline(_:))
-        declineButton.setAccessibilityLabel(AppCopy.declineInvite)
         addSubview(line)
-        addSubview(acceptButton)
         addSubview(declineButton)
+        addSubview(acceptButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -46,6 +52,11 @@ package final class RoomStandingBar: NSView {
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Top-left coordinates, as the composer's geometry is stated.
+    override package var isFlipped: Bool {
+        true
     }
 
     /// What the pane shows below the timeline for `standing`: the composer while joined, not read yet, or for a
@@ -71,20 +82,45 @@ package final class RoomStandingBar: NSView {
         setAccessibilityLabel(content.line)
         acceptButton.isHidden = !content.buttons.contains(.accept)
         declineButton.isHidden = !content.buttons.contains(.decline)
+        line.alignment = content.buttons.isEmpty ? .center : .natural
         needsLayout = true
     }
 
-    /// The line on top, the buttons centred below it.
+    /// The bar's height at `width`: 44 pt while the caption takes one line, 64 pt when it wraps to its second.
+    package func barHeight(forWidth width: CGFloat) -> CGFloat {
+        captionHeight(width: captionWidth(barWidth: width)) > 20 ? 64 : 44
+    }
+
+    /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
+    private var shownButtons: [ComposerBarButton] {
+        [declineButton, acceptButton].filter { !$0.isHidden }
+    }
+
+    /// The caption's width in a bar `barWidth` wide, beside the buttons.
+    private func captionWidth(barWidth: CGFloat) -> CGFloat {
+        let buttons = shownButtons
+        let buttonsWidth = buttons.reduce(0) { $0 + $1.capsuleWidth } + CGFloat(max(buttons.count - 1, 0)) * Self.gap
+        let trailing = buttons.isEmpty ? Self.inset : Self.inset + buttonsWidth + Self.gap
+        return max(barWidth - Self.inset - trailing, 1)
+    }
+
+    /// The caption's height at `width`.
+    private func captionHeight(width: CGFloat) -> CGFloat {
+        line.attributedStringValue.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin]).height.rounded(.up)
+    }
+
+    /// The caption 12 pt in, vertically centred; the buttons on the trailing side, 8 pt apart, 12 pt from the edge.
     package override func layout() {
         super.layout()
-        let buttons = [acceptButton, declineButton].filter { !$0.isHidden }
-        let lineHeight: CGFloat = buttons.isEmpty ? bounds.height : 24
-        line.frame = NSRect(x: 12, y: bounds.height - lineHeight, width: max(bounds.width - 24, 0), height: lineHeight)
-        let widths = buttons.map { max($0.fittingSize.width, 80) }
-        var x = (bounds.width - widths.reduce(0, +) - CGFloat(max(buttons.count - 1, 0)) * 8) / 2
-        for (button, width) in zip(buttons, widths) {
-            button.frame = NSRect(x: x, y: 6, width: width, height: 28)
-            x += width + 8
+        let width = captionWidth(barWidth: bounds.width)
+        let height = min(captionHeight(width: width), 40)
+        line.frame = NSRect(x: Self.inset, y: (bounds.height - height) / 2, width: width, height: height)
+        var x = bounds.width - Self.inset
+        for button in shownButtons.reversed() {
+            let buttonWidth = button.capsuleWidth
+            x -= buttonWidth
+            button.frame = NSRect(x: x, y: (bounds.height - ComposerBarButton.height) / 2, width: buttonWidth, height: ComposerBarButton.height)
+            x -= Self.gap
         }
     }
 

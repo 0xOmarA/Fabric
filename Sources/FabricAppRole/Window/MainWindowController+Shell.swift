@@ -96,7 +96,9 @@ extension MainWindowController: MenuBarFacts {
         }
         let name = conversationName(of: room, in: session)
         window.title = name
-        header.show(headerContent(name: name, room: room, in: session))
+        let content = headerContent(name: name, room: room, in: session)
+        header.show(content)
+        pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
     }
 

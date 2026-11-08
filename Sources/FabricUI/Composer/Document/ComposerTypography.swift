@@ -16,8 +16,8 @@ package struct ComposerTypography {
         self.pointSize = pointSize
     }
 
-    /// The system's body size.
-    package static let standard = ComposerTypography(pointSize: NSFont.systemFontSize)
+    /// The composer's text, 14 pt on 21 pt lines (DESIGN.md 3.11.3, `composerText`).
+    package static let standard = ComposerTypography(pointSize: 14)
 
     /// The typing attributes of an empty composer: plain text in a plain paragraph.
     var plainAttributes: [NSAttributedString.Key: Any] {
@@ -26,10 +26,12 @@ package struct ComposerTypography {
 
     /// The attributes of text in `format` inside a paragraph of `block` (`nil` for a plain paragraph).
     func attributes(for format: InlineFormat, in block: ComposerBlock?) -> [NSAttributedString.Key: Any] {
+        let font = font(for: format, in: block)
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: font(for: format, in: block),
+            .font: font,
             .foregroundColor: NSColor.textColor,
             .paragraphStyle: paragraphStyle(for: block),
+            .baselineOffset: Self.centring(font, inLine: lineHeight(of: block)),
         ]
         if let block {
             attributes[.composerBlock] = ComposerBlockMarker(block)
@@ -74,7 +76,21 @@ package struct ComposerTypography {
             }
         style.firstLineHeadIndent = indent
         style.headIndent = indent
+        let line = lineHeight(of: block)
+        style.minimumLineHeight = line
+        style.maximumLineHeight = line
         return style
+    }
+
+    /// A line's height in `block`: one and a half times its text, 21 pt for 14 pt body text (DESIGN.md 3.11.3).
+    func lineHeight(of block: ComposerBlock?) -> Double {
+        (pointSize * Self.scale(of: block) * 1.5).rounded()
+    }
+
+    /// The baseline offset that centres `font`'s glyphs in a line `line` tall: a fixed line height puts its extra
+    /// space above the glyphs, so they rise by half of it.
+    static func centring(_ font: NSFont, inLine line: Double) -> Double {
+        max((line - (font.ascender - font.descender)) / 2, 0)
     }
 
     /// How much larger than body text a block's text is.
