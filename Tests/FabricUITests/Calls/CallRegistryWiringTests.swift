@@ -10,9 +10,9 @@ import Testing
 @MainActor
 @Suite
 struct CallRegistryWiringTests {
-    /// A started call shows in the window as "Starting the call"; pressing Hang up ends the session with
-    /// `localHangup`, the engine releases the call's media, the registry holds nothing, and the window then reads
-    /// "Call ended" with every control that needs a call disabled. The press's request is awaited until the registry
+    /// A started call shows in the window as "Calling…"; pressing End ends the session with `localHangup`, the
+    /// engine releases the call's media, the registry holds nothing, and the window then reads "Call ended" with its
+    /// control row gone and Close in its place. The press's request is awaited until the registry
     /// returns from it, so the registry is read once, after the hang-up carried out its last effect, and the session's
     /// updates are read only once the registry reports the call finished, so a hang-up that ends nothing fails at once.
     @Test func hangUpButtonEndsTheRegistrySessionAndReleasesItsMedia() async throws {
@@ -57,7 +57,7 @@ struct CallRegistryWiringTests {
         let activity = await registry.activity()
 
         // Assert
-        #expect(before == "Starting the call")
+        #expect(before == "Calling\u{2026}")
         #expect(liveBefore == 1)
         guard case .ended(let reason)? = ending?.phase else {
             Issue.record("the session did not end: \(String(describing: ending))")
@@ -70,6 +70,7 @@ struct CallRegistryWiringTests {
         #expect(engine.ended.count == 1)
         #expect(activity == .quiescent)
         #expect(coordinator.window(for: room)?.callViewController.statusText == "Call ended")
-        #expect(coordinator.window(for: room)?.callViewController.button(for: .hangUp)?.isEnabled == false)
+        #expect(coordinator.window(for: room)?.callViewController.drawnRow.isEmpty == true)
+        #expect(coordinator.window(for: room)?.callViewController.button(for: .close)?.isHidden == false)
     }
 }

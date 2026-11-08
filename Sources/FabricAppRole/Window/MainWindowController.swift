@@ -225,7 +225,7 @@ package final class MainWindowController: NSWindowController {
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
         toolbar.onCall = { [weak self] in
-            self?.perform(.showCallWindow)
+            self?.session?.calls.coordinator.inCallItemPressed()
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -335,6 +335,12 @@ package final class MainWindowController: NSWindowController {
         }
         session.calls.changed = { [weak self] in
             self?.refreshShell()
+        }
+        session.calls.surfacesChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshCallSurfaces()
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)

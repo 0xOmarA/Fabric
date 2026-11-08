@@ -45,13 +45,16 @@ package struct InterfaceParts {
     package let systemSettings: any SystemSettingsOpening
     /// The Mac's time zone and its changes, which Settings' own profile keeps a shared `m.tz` current from.
     package let timeZone: SystemTimeZone
+    /// Whether Fabric is the active application, which the ring mirror follows (DESIGN.md 3.25.3).
+    package let appActivity: any AppActivitySource
 
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
-        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone
+        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
+        appActivity: any AppActivitySource = ApplicationActivity()
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -68,6 +71,7 @@ package struct InterfaceParts {
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone
+        self.appActivity = appActivity
     }
 
     /// Whether call windows and ring panels go on screen.

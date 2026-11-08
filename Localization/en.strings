@@ -161,25 +161,25 @@
 "roomTitleInvitation" = "Invitation from %1$@";
 
 /* The microphone button while the microphone sends. */
-"callMuteMicrophone" = "Mute microphone";
+"callMuteMicrophone" = "Mute";
 
 /* The microphone button while the microphone is muted. */
-"callUnmuteMicrophone" = "Unmute microphone";
+"callUnmuteMicrophone" = "Unmute";
 
 /* The camera button while the camera sends. */
-"callCameraOff" = "Turn camera off";
+"callCameraOff" = "Turn Off Camera";
 
 /* The camera button while the camera is off. */
-"callCameraOn" = "Turn camera on";
+"callCameraOn" = "Turn On Camera";
 
-/* The screen share button. */
-"callShareScreen" = "Share screen";
+/* The screen share control while no share runs; the wording of the Conversation menu's item. */
+"callShareScreen" = "Share My Screen";
 
-/* The button that ends the call. */
-"callHangUp" = "Hang up";
+/* Tooltip and accessibility label of the control that ends the call. */
+"callHangUp" = "End Call";
 
-/* The button that opens the device menu. */
-"callDevices" = "Call devices";
+/* The call window's more control, which opens the hold item and the device menu. */
+"callDevices" = "More";
 
 /* The button that answers an incoming call. */
 "callAnswer" = "Answer";
@@ -200,19 +200,19 @@
 "callWindowTitle" = "Call";
 
 /* The status while local media and the offer are prepared. */
-"callStatusPreparing" = "Starting the call";
+"callStatusPreparing" = "Calling…";
 
 /* The status of an outgoing call that has not been answered. */
-"callStatusCalling" = "Calling";
+"callStatusCalling" = "Calling…";
 
 /* The status of an incoming call that has not been answered. */
 "callStatusIncoming" = "Incoming call";
 
 /* The status while the answer is prepared. */
-"callStatusAnswering" = "Answering";
+"callStatusAnswering" = "Connecting…";
 
 /* The status while the connection is being established. */
-"callStatusConnecting" = "Connecting";
+"callStatusConnecting" = "Connecting…";
 
 /* The status of a call with media flowing. */
 "callStatusConnected" = "Connected";
@@ -224,7 +224,7 @@
 "callStatusPoor" = "Connected, media is barely flowing";
 
 /* The status while the call restarts its connection. */
-"callStatusReconnecting" = "Reconnecting";
+"callStatusReconnecting" = "Reconnecting…";
 
 /* The status after the user ended the call. */
 "callEndedLocal" = "Call ended";
@@ -255,6 +255,116 @@
 
 /* The status of a call that ended because its messages could not be sent. */
 "callEndedSignalling" = "Fabric could not reach the server";
+
+/* The word on the call window's red End capsule. */
+"callEnd" = "End";
+
+/* The screen share control while a share runs. */
+"callStopSharing" = "Stop Sharing";
+
+/* The more menu's item that puts the call on hold. */
+"callHoldCall" = "Hold Call";
+
+/* The more menu's item that takes the call off hold. */
+"callResumeCall" = "Resume Call";
+
+/* The call's status while this side holds it, in the call window's status line and held label. */
+"callOnHold" = "On hold";
+
+/* The call's status while the other side holds it. */
+/* @args person:user */
+"callPeerHeld" = "%1$@ put the call on hold";
+
+/* The call window's name capsule while the other side shares its screen. */
+/* @args person:user */
+"callPeerSharing" = "%1$@ is sharing their screen";
+
+/* Accessibility label of the remote picture while the other side's camera is off. */
+/* @args person:user */
+"callPeerCameraOff" = "%1$@'s camera is off";
+
+/* Accessibility label of the remote picture while the other side shares its screen. */
+/* @args person:user */
+"callPeerScreen" = "%1$@'s screen";
+
+/* Accessibility label of the remote picture while the other side's camera is on. */
+/* @args person:user */
+"callPeerCamera" = "%1$@'s camera";
+
+/* The capsule on the self view while this side shares its screen. */
+"callSharingScreen" = "Sharing Screen";
+
+/* Accessibility label of the self view showing this side's camera. */
+"callYourCamera" = "Your camera";
+
+/* Help text of a call control that is disabled while the call is on hold. */
+"callHeldReason" = "The call is on hold";
+
+/* Help text of a call control that is disabled until the call connects. */
+"callAvailableOnConnect" = "Available when the call connects";
+
+/* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
+"callAnotherCallReason" = "You're in another call";
+
+/* Tooltip of the call window's name capsule, which opens the call's conversation. */
+"callShowConversation" = "Show Conversation";
+
+/* Tooltip of the controls that bring the call window back. */
+"callShowCallWindow" = "Show Call Window";
+
+/* The ended call window's button that closes it. */
+"callClose" = "Close";
+
+/* The ended call window's button that calls the person again. */
+"callCallBack" = "Call Back";
+
+/* Title of a call window, for the Window menu, Mission Control and VoiceOver. */
+/* @args person:user */
+"callWindowTitleWith" = "Call with %1$@";
+
+/* The ring mirror's kind line for a video call. */
+"ringVideoCall" = "Video Call";
+
+/* The ring mirror's kind line for a voice call. */
+"ringVoiceCall" = "Voice Call";
+
+/* The ring mirror's kind line for a call placed by sharing a screen. */
+"ringScreenSharing" = "Screen Sharing";
+
+/* The ring mirror's button that answers the call. */
+"ringAccept" = "Accept";
+
+/* VoiceOver's announcement and the group label of the ring mirror for a video call. */
+/* @args person:user */
+"ringVideoCallFrom" = "Video call from %1$@";
+
+/* VoiceOver's announcement and the group label of the ring mirror for a voice call. */
+/* @args person:user */
+"ringVoiceCallFrom" = "Voice call from %1$@";
+
+/* VoiceOver's announcement and the group label of the ring mirror for a call placed by sharing. */
+/* @args person:user */
+"ringScreenSharingFrom" = "Screen sharing from %1$@";
+
+/* The in-call item's label while the call rings for the user; it answers. */
+"inCallJoin" = "Join";
+
+/* The in-call item's label while the call rings for the other person. */
+"inCallCalling" = "Calling…";
+
+/* The in-call item's label from the answer until the call connects. */
+"inCallConnecting" = "Connecting…";
+
+/* The in-call item's label while either side holds the call. */
+"inCallOnHold" = "On Hold";
+
+/* Accessibility label of the in-call item and the call capsule's avatar. */
+/* @args person:user */
+"inCallLabel" = "Call with %1$@";
+
+/* Tooltip of the in-call item while it answers the call. */
+/* @args person:user */
+"inCallAnswerFrom" = "Answer the Call from %1$@";
 
 /* The title of a room's media gallery window. */
 "galleryTitle" = "Media and files";
