@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricStrings
 
 /// The texts of the call surfaces (ES 1.6.7), read through the generated `L10n` functions.
@@ -10,14 +11,18 @@ nonisolated enum CallStrings {
     static var turnCameraOff: String { L10n.callCameraOff() }
     /// The camera button while the camera is off.
     static var turnCameraOn: String { L10n.callCameraOn() }
-    /// The screen share button.
+    /// The screen share control while no share runs.
     static var shareScreen: String { L10n.callShareScreen() }
-    /// The button that ends the call.
+    /// The screen share control while a share runs.
+    static var stopSharing: String { L10n.callStopSharing() }
+    /// The tooltip and label of the control that ends the call.
     static var hangUp: String { L10n.callHangUp() }
-    /// The button that opens the device menu.
-    static var devices: String { L10n.callDevices() }
-    /// The button that answers an incoming call.
-    static var answer: String { L10n.callAnswer() }
+    /// The word on the End capsule.
+    static var end: String { L10n.callEnd() }
+    /// The more control.
+    static var more: String { L10n.callDevices() }
+    /// The ring mirror's Accept.
+    static var accept: String { L10n.ringAccept() }
     /// The button that declines an incoming call.
     static var decline: String { L10n.callDecline() }
     /// The device menu entry that follows the system camera.
@@ -66,4 +71,62 @@ nonisolated enum CallStrings {
     static var endedMediaFailed: String { L10n.callEndedMedia() }
     /// The status of a call that ended because its messages could not be sent.
     static var endedSignalling: String { L10n.callEndedSignalling() }
+    /// The more menu's hold item.
+    static var holdCall: String { L10n.callHoldCall() }
+    /// The more menu's resume item.
+    static var resumeCall: String { L10n.callResumeCall() }
+    /// This side holds the call.
+    static var onHold: String { L10n.callOnHold() }
+    /// The capsule on the share preview.
+    static var sharingScreen: String { L10n.callSharingScreen() }
+    /// The self view showing the camera.
+    static var yourCamera: String { L10n.callYourCamera() }
+    /// The help text of a control disabled by hold.
+    static var heldReason: String { L10n.callHeldReason() }
+    /// The help text of a control disabled until the call connects.
+    static var availableOnConnect: String { L10n.callAvailableOnConnect() }
+    /// The name capsule's tooltip.
+    static var showConversation: String { L10n.callShowConversation() }
+    /// The tooltip of what brings the call window back.
+    static var showCallWindow: String { L10n.callShowCallWindow() }
+    /// The ended window's Close.
+    static var close: String { L10n.callClose() }
+    /// The ended window's Call Back.
+    static var callBack: String { L10n.callCallBack() }
+    /// The window's title.
+    static func windowTitle(with person: UserText) -> String { L10n.callWindowTitleWith(person: person) }
+    /// The other side holds the call.
+    static func peerHeld(_ person: UserText) -> String { L10n.callPeerHeld(person: person) }
+    /// The other side shares its screen.
+    static func peerSharing(_ person: UserText) -> String { L10n.callPeerSharing(person: person) }
+    /// The remote picture while the other side's camera is off.
+    static func peerCameraOff(_ person: UserText) -> String { L10n.callPeerCameraOff(person: person) }
+    /// The remote picture while the other side shares its screen.
+    static func peerScreen(_ person: UserText) -> String { L10n.callPeerScreen(person: person) }
+    /// The remote picture while the other side's camera is on.
+    static func peerCamera(_ person: UserText) -> String { L10n.callPeerCamera(person: person) }
+    /// The ring mirror's kind line for a video call.
+    static var ringVideoCall: String { L10n.ringVideoCall() }
+    /// The ring mirror's kind line for a voice call.
+    static var ringVoiceCall: String { L10n.ringVoiceCall() }
+    /// The ring mirror's kind line for a call placed by sharing.
+    static var ringScreenSharing: String { L10n.ringScreenSharing() }
+    /// The ring mirror's announcement for a video call.
+    static func ringVideoCallFrom(_ person: UserText) -> String { L10n.ringVideoCallFrom(person: person) }
+    /// The ring mirror's announcement for a voice call.
+    static func ringVoiceCallFrom(_ person: UserText) -> String { L10n.ringVoiceCallFrom(person: person) }
+    /// The ring mirror's announcement for a call placed by sharing.
+    static func ringScreenSharingFrom(_ person: UserText) -> String { L10n.ringScreenSharingFrom(person: person) }
+    /// The in-call item while the call rings for the user.
+    static var inCallJoin: String { L10n.inCallJoin() }
+    /// The in-call item while the call rings for the peer.
+    static var inCallCalling: String { L10n.inCallCalling() }
+    /// The in-call item from the answer until the call connects.
+    static var inCallConnecting: String { L10n.inCallConnecting() }
+    /// The in-call item while either side holds the call.
+    static var inCallOnHold: String { L10n.inCallOnHold() }
+    /// The in-call item's and the call capsule's accessibility label.
+    static func inCallLabel(_ person: UserText) -> String { L10n.inCallLabel(person: person) }
+    /// The in-call item's tooltip while it answers.
+    static func inCallAnswer(_ person: UserText) -> String { L10n.inCallAnswerFrom(person: person) }
 }

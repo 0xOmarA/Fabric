@@ -15,6 +15,14 @@ package protocol CallActions: Sendable {
     func hangUp(in room: RoomId) async
     /// Mutes or unmutes a local track of the call of `room`.
     func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async
+    /// Holds (`true`) or resumes the call of `room` through `m.call.negotiate` (DESIGN.md 3.25.8).
+    func setHold(_ held: Bool, in room: RoomId) async
+    /// Turn On Camera: adds the camera to the voice call, or the call placed by sharing, of `room` (3.25.9).
+    func turnOnCamera(in room: RoomId) async
+    /// Starts (`true`, through the system's picker) or stops sharing the screen in the call of `room` (3.25.6).
+    func setSharing(_ sharing: Bool, in room: RoomId) async
+    /// Call Back in an ended call window: places a call to the person of `room` again.
+    func callBack(in room: RoomId) async
 }
 
 /// The actions over the account's `CallSessionRegistry`.
@@ -29,11 +37,21 @@ package struct RegistryCallActions: CallActions {
     private let registry: CallSessionRegistry
     /// The devices the user chose.
     private let devices: CallDeviceChoice
+    /// What starting a share asks of the app: the system's picker, then the share (`CallMediaChange.startSharing`).
+    private let startSharing: @Sendable (RoomId) async -> Void
+    /// What Call Back asks of the app: a call to the room's other user, placed under the placing fact.
+    private let placeCall: @Sendable (RoomId) async -> Void
 
-    /// Actions over `registry`; `devices` says which camera a video answer uses.
-    package init(registry: CallSessionRegistry, devices: CallDeviceChoice) {
+    /// Actions over `registry`; `devices` says which camera a video answer and Turn On Camera use; `startSharing`
+    /// presents the picker for Share My Screen and `placeCall` places Call Back's call.
+    package init(
+        registry: CallSessionRegistry, devices: CallDeviceChoice, startSharing: @escaping @Sendable (RoomId) async -> Void = { _ in },
+        placeCall: @escaping @Sendable (RoomId) async -> Void = { _ in }
+    ) {
         self.registry = registry
         self.devices = devices
+        self.startSharing = startSharing
+        self.placeCall = placeCall
     }
 
     /// Answers with the plan of the invite's media and placement.
@@ -74,6 +92,36 @@ package struct RegistryCallActions: CallActions {
     /// Mutes or unmutes through the registry.
     package func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
         await registry.setMute(track, state, in: room)
+    }
+
+    /// Holds or resumes through `m.call.negotiate`; the outcome comes back as the next snapshot.
+    package func setHold(_ held: Bool, in room: RoomId) async {
+        _ = await registry.change(held ? .hold : .resume, in: room)
+    }
+
+    /// Adds the chosen camera through `m.call.negotiate`.
+    package func turnOnCamera(in room: RoomId) async {
+        _ = await registry.change(.turnOnCamera(.camera(devices.camera)), in: room)
+    }
+
+    /// Starts a share through the app's picker, or stops it: a call placed by sharing mutes its screen (its stream
+    /// carries the microphone), any other call stops the screen at once and then removes its stream.
+    package func setSharing(_ sharing: Bool, in room: RoomId) async {
+        guard !sharing else {
+            await startSharing(room)
+            return
+        }
+        let session = await registry.sessions().first { $0.call.room == room }
+        if session?.phase.screenStream != nil {
+            await registry.setMute(.screen, .muted, in: room)
+        } else {
+            _ = await registry.change(.stopSharing, in: room)
+        }
+    }
+
+    /// Places Call Back's call through the app.
+    package func callBack(in room: RoomId) async {
+        await placeCall(room)
     }
 }
 

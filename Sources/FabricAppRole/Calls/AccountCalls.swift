@@ -92,13 +92,16 @@ package final class AccountCalls {
         intake = CallIntake(
             readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
             admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
-        actions = RegistryCallActions(registry: registry, devices: devices)
+        let placer = CallBackPlacer()
+        actions = RegistryCallActions(registry: registry, devices: devices, placeCall: { room in await placer.place(room) })
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
                 actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: SystemCameras(), choice: devices),
-                menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: ApplicationActivity(), display: display))
+                menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: ApplicationActivity(), display: display,
+                clock: OpenedClock.continuous(of: time)))
         coordinator.follow(registry)
         follow()
+        placer.calls = self
     }
 
     /// What runs after the first frame: the registry's own work, the intake and the signalling follower.
@@ -507,5 +510,17 @@ package final class WebRTCMedia: CallMediaMaking {
         let engine = made ?? WebRTCCallEngine(configuration: .app, time: time)
         made = engine
         return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine), screens: EngineScreenContent(engine: engine))
+    }
+}
+
+/// Places the call of an ended call window's Call Back through the account's calls, which check the placing fact
+/// (ES 1.6.1, 1.4.7) before anything is sent.
+private final class CallBackPlacer {
+    /// The account's calls, once built.
+    weak var calls: AccountCalls?
+
+    /// Places a voice call to the other user of `room`, as the header's call segment does (DESIGN.md 3.25.1).
+    func place(_ room: RoomId) async {
+        _ = await calls?.start(.voice, in: room)
     }
 }

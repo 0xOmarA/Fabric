@@ -1,62 +1,240 @@
-internal import FabricVoIP
+package import FabricCore
+package import FabricVoIP
 
-/// Everything the call window draws for one call, computed from `CallFacts` as a pure function.
+/// Everything the call window draws for one call, computed from `CallFacts` as a pure function (DESIGN.md 3.25.4 to
+/// 3.25.10).
 ///
-/// The window never decides what to show: it applies the content it is given, so the table of "which control
-/// works in which stage" lives here and is tested without a window. The order of `controls` is the order of
-/// the control bar from left to right.
+/// The window never decides what to show: it applies the content it is given, so the table of "which control is drawn
+/// and works in which state" lives here and is tested without a window. The order of `controls` is the control row's
+/// order from leading to trailing: microphone, camera, screen share, more, End (3.25.5's fixed order), each drawn only
+/// where its facts hold.
 ///
 /// ```swift
-/// let content = CallWindowContent(facts)
-/// for state in content.controls { bar.apply(state) }
+/// let content = CallWindowContent(facts, connectedFor: .seconds(724))
+/// for state in content.controls { row.apply(state) }
 /// ```
 nonisolated package struct CallWindowContent: Sendable, Equatable {
     /// The facts the content was computed from.
     package let facts: CallFacts
-    /// The status line under the title.
-    package let status: String
-    /// The controls of the bar, in order.
+    /// Which of the window's layouts shows: the video window, the audio window, or the ended window.
+    package let layout: CallLayout
+    /// The status line: under the name in the audio and ended windows, under the avatar while no video has arrived.
+    package let statusLine: CallStatusLine
+    /// What fills the video window's stage.
+    package let stage: CallStageArea
+    /// The held label over the stage, while either side holds the call.
+    package let held: CallHeld?
+    /// What the name capsule reads.
+    package let nameCapsule: NameCapsuleText
+    /// The tiles: the share preview and the camera stacked upward from the bottom leading corner, the peer's camera
+    /// at the top trailing corner during a remote share.
+    package let tiles: [CallTile]
+    /// The control row, in order; empty once the call has ended.
     package let controls: [CallControlState]
-    /// Whether the call carries video, which decides whether the window shows picture areas.
-    package let picture: CallPicture
+    /// The more menu's hold item, where the call can renegotiate.
+    package let holdItem: HoldItem?
+    /// The ended window's actions: Close, then Call Back where a call can be placed.
+    package let endedActions: [CallControlState]
 
-    /// The content of a call with these facts.
-    package init(_ facts: CallFacts) {
+    /// The content of a call with these facts, `connectedFor` since it connected, offering Call Back once ended when
+    /// `callBack` holds (the placing fact, 3.25.5's first row).
+    package init(_ facts: CallFacts, connectedFor: Duration? = nil, callBack: Bool = false) {
         self.facts = facts
-        status = Self.status(of: facts.stage)
-        controls = Self.controls(of: facts)
-        picture =
-            switch facts.media {
-            case .voice: .audioOnly
-            case .video: .video
+        let streams = facts.streams
+        layout = Self.layout(of: facts)
+        held =
+            switch streams.hold {
+            case .none: nil
+            case .local: .local
+            case .remote, .both: .remote
             }
-    }
-
-    /// The state of `control`, when the window has it.
-    package func state(of control: CallControl) -> CallControlState? {
-        controls.first { $0.control == control }
-    }
-
-    /// The status line of a stage.
-    static func status(of stage: CallStage) -> String {
-        switch stage {
-        case .preparing: CallStrings.statusPreparing
-        case .calling: CallStrings.statusCalling
-        case .incoming: CallStrings.statusIncoming
-        case .answering: CallStrings.statusAnswering
-        case .connecting: CallStrings.statusConnecting
-        case .connected(let quality): connected(quality)
-        case .reconnecting: CallStrings.statusReconnecting
-        case .ended(let reason): ended(reason)
+        statusLine = Self.statusLine(of: facts.stage, held: held, connectedFor: connectedFor)
+        stage = Self.stage(of: facts)
+        nameCapsule = streams.remoteScreen ? .peerSharing : .name
+        tiles = Self.tiles(of: facts)
+        controls = Self.controls(of: facts)
+        holdItem = Self.holdItem(of: facts)
+        switch facts.stage {
+        case .ended:
+            endedActions =
+                [CallControlState(control: .close, availability: .available, reading: .notAToggle)]
+                + (callBack ? [CallControlState(control: .callBack, availability: .available, reading: .notAToggle)] : [])
+        case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting:
+            endedActions = []
         }
     }
 
-    /// The status of a connected call: the quality indicator of ES 1.6.6 in words.
-    private static func connected(_ quality: CallQuality?) -> String {
-        switch quality {
-        case .good, .none: CallStrings.statusConnected
-        case .degraded: CallStrings.statusDegraded
-        case .poor: CallStrings.statusPoor
+    /// The state of `control`, when the row has it.
+    package func state(of control: CallControl) -> CallControlState? {
+        (controls + endedActions).first { $0.control == control }
+    }
+
+    /// Whether the call carries video, which decides the window's layout.
+    package var picture: CallPicture {
+        switch layout {
+        case .video: .video
+        case .audio, .ended: .audioOnly
+        }
+    }
+
+    /// The window's layout: ended once the call is over; the video window while the call negotiated video in either
+    /// direction, a camera's or a screen's (3.25.9); the audio window otherwise.
+    static func layout(of facts: CallFacts) -> CallLayout {
+        if case .ended = facts.stage {
+            return .ended
+        }
+        let streams = facts.streams
+        return facts.media == .video || streams.sharing || streams.remoteScreen ? .video : .audio
+    }
+
+    /// The status line of a stage.
+    static func statusLine(of stage: CallStage, held: CallHeld?, connectedFor: Duration?) -> CallStatusLine {
+        switch stage {
+        case .preparing, .calling: .calling
+        case .incoming, .answering, .connecting: .connecting
+        case .reconnecting: .reconnecting
+        case .connected:
+            switch held {
+            case .local: .onHold
+            case .remote: .peerHeld
+            case nil: .duration(connectedFor ?? .zero)
+            }
+        case .ended(let reason): .ended(reason)
+        }
+    }
+
+    /// What fills the stage of the video window: the peer's avatar with the status until the call connects, then the
+    /// shared screen, the peer's camera, or the avatar alone while its camera is off (3.25.10).
+    static func stage(of facts: CallFacts) -> CallStageArea {
+        switch facts.stage {
+        case .connected, .reconnecting:
+            if facts.streams.remoteScreen {
+                return .screen
+            }
+            return facts.streams.remoteCamera ? .camera : .cameraOff
+        case .preparing, .calling, .incoming, .answering, .connecting:
+            return facts.streams.remoteCamera ? .camera : .waiting
+        case .ended:
+            return .waiting
+        }
+    }
+
+    /// The tiles: the share preview at the bottom leading corner while this side shares, the camera above it (or in
+    /// its place) while the camera sends, and the peer's camera at the top trailing corner while the peer shares.
+    static func tiles(of facts: CallFacts) -> [CallTile] {
+        if case .ended = facts.stage {
+            return []
+        }
+        let streams = facts.streams
+        var tiles: [CallTile] = []
+        if streams.sharing {
+            tiles.append(.sharePreview)
+        }
+        if streams.cameraTrack && facts.camera == .unmuted {
+            tiles.append(.selfCamera)
+        }
+        if streams.remoteScreen && streams.remoteCamera {
+            tiles.append(.peerCamera)
+        }
+        return tiles
+    }
+
+    /// The control row (3.25.4, 3.25.5): the microphone; the camera's mute while a camera track exists, or Turn On
+    /// Camera where the call can renegotiate; the screen share control for a call placed by sharing, or where the call
+    /// can renegotiate; more; End. A control whose fact is unknown or false is not drawn; a drawn control is disabled
+    /// only while the call connects or renegotiates, or while either side holds it.
+    static func controls(of facts: CallFacts) -> [CallControlState] {
+        if case .ended = facts.stage {
+            return []
+        }
+        let streams = facts.streams
+        let held = streams.hold != .none
+        let free: ControlAvailability = held ? .unavailable(.held) : .available
+        var row = [CallControlState(control: .microphone, availability: free, reading: ToggleReading(facts.microphone))]
+        if streams.cameraTrack {
+            row.append(CallControlState(control: .camera, availability: free, reading: ToggleReading(facts.camera)))
+        } else if let availability = negotiated(streams.negotiated.camera, held: held) {
+            row.append(CallControlState(control: .camera, availability: availability, reading: .off))
+        }
+        let sharing: ToggleReading = streams.sharing ? .on : .off
+        if streams.placedBySharing {
+            row.append(CallControlState(control: .screenShare, availability: free, reading: sharing))
+        } else if let availability = negotiated(streams.negotiated.sharing, held: held) {
+            row.append(CallControlState(control: .screenShare, availability: availability, reading: sharing))
+        }
+        row.append(CallControlState(control: .more, availability: .available, reading: .notAToggle))
+        row.append(CallControlState(control: .hangUp, availability: .available, reading: .notAToggle))
+        return row
+    }
+
+    /// The availability of a negotiated control, or nil where it is not drawn.
+    private static func negotiated(_ offer: FabricVoIP.ControlAvailability, held: Bool) -> ControlAvailability? {
+        switch offer {
+        case .absent: nil
+        case .disabled: .unavailable(held ? .held : .notConnected)
+        case .enabled: held ? .unavailable(.held) : .available
+        }
+    }
+
+    /// The more menu's hold item: Resume Call while this side holds, Hold Call otherwise, where the call can
+    /// renegotiate (3.25.8).
+    static func holdItem(of facts: CallFacts) -> HoldItem? {
+        let streams = facts.streams
+        let enabled: Bool
+        switch streams.negotiated.hold {
+        case .absent: return nil
+        case .disabled: enabled = false
+        case .enabled: enabled = true
+        }
+        return HoldItem(resumes: streams.hold.isLocal, enabled: enabled)
+    }
+}
+
+/// The call window's layouts (3.25.4).
+nonisolated package enum CallLayout: Sendable, Equatable {
+    /// The video window: 960 x 600 pt the first time, resizable, video full bleed.
+    case video
+    /// The audio window: 360 x 300 pt, the avatar, the name and the status above the row.
+    case audio
+    /// The ended window: the avatar, the name, the end reason, Close and Call Back.
+    case ended
+}
+
+/// What a call's picture areas show; the video layout shows them.
+nonisolated package enum CallPicture: Sendable, Equatable {
+    /// A voice call or an ended one: no picture areas.
+    case audioOnly
+    /// A video call: the remote picture and the tiles.
+    case video
+}
+
+/// The status line's words (3.25.4).
+nonisolated package enum CallStatusLine: Sendable, Equatable {
+    /// "Calling…".
+    case calling
+    /// "Connecting…".
+    case connecting
+    /// "Reconnecting…".
+    case reconnecting
+    /// The time since the call connected, "12:04".
+    case duration(Duration)
+    /// "On hold": this side holds the call.
+    case onHold
+    /// "Ava Chen put the call on hold".
+    case peerHeld
+    /// How the call ended.
+    case ended(CallEndReason)
+
+    /// The line, naming the peer `name` where it does.
+    package func text(name: UserText) -> String {
+        switch self {
+        case .calling: CallStrings.statusCalling
+        case .connecting: CallStrings.statusConnecting
+        case .reconnecting: CallStrings.statusReconnecting
+        case .duration(let duration): CallDurationText.text(duration)
+        case .onHold: CallStrings.onHold
+        case .peerHeld: CallStrings.peerHeld(name)
+        case .ended(let reason): Self.ended(reason)
         }
     }
 
@@ -75,84 +253,150 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         case .signallingFailed: CallStrings.endedSignalling
         }
     }
+}
 
-    /// The control bar of a call: mute, camera, screen share, devices and hang up, each available only when its
-    /// press does something in the stage.
-    private static func controls(of facts: CallFacts) -> [CallControlState] {
-        let track = trackAvailability(of: facts.stage)
-        let camera: ControlAvailability =
-            switch (track, facts.media) {
-            case (.available, .video): .available
-            case (.available, .voice): .unavailable(.voiceCall)
-            case (.unavailable(let reason), _): .unavailable(reason)
-            }
-        return [
-            CallControlState(control: .microphone, availability: track, reading: ToggleReading(facts.microphone)),
-            CallControlState(control: .camera, availability: camera, reading: ToggleReading(facts.camera)),
-            CallControlState(control: .screenShare, availability: screenShare(of: facts.stage), reading: .notAToggle),
-            CallControlState(control: .devices, availability: .available, reading: .notAToggle),
-            CallControlState(control: .hangUp, availability: hangUp(of: facts.stage), reading: .notAToggle),
-        ]
-    }
+/// What fills the video window's stage (3.25.4, 3.25.10).
+nonisolated package enum CallStageArea: Sendable, Equatable {
+    /// Before the call connects and while no video has arrived: the peer's 96 pt avatar with the status line.
+    case waiting
+    /// The peer's camera, full bleed, aspect fill.
+    case camera
+    /// The peer's camera is off: its avatar alone on `callStage`.
+    case cameraOff
+    /// The peer's shared screen, aspect fit.
+    case screen
+}
 
-    /// Whether the call has tracks to mute: from the moment the connection is made until the end.
-    private static func trackAvailability(of stage: CallStage) -> ControlAvailability {
-        switch stage {
-        case .connecting, .connected, .reconnecting: .available
-        case .preparing, .calling, .incoming, .answering: .unavailable(.notConnected)
-        case .ended: .unavailable(.callEnded)
-        }
-    }
+/// Who holds the call, as the held label states it (3.25.8): the peer's hold wins the label.
+nonisolated package enum CallHeld: Sendable, Equatable {
+    /// This side alone holds: "On hold".
+    case local
+    /// The peer holds: "Ava Chen put the call on hold".
+    case remote
 
-    /// Screen sharing is chosen when the call starts (ES 1.6.6), so no stage offers it as a press.
-    private static func screenShare(of stage: CallStage) -> ControlAvailability {
-        switch stage {
-        case .ended: .unavailable(.callEnded)
-        case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting: .unavailable(.chosenBeforeTheCall)
-        }
-    }
-
-    /// Hanging up works in every stage that holds a session.
-    private static func hangUp(of stage: CallStage) -> ControlAvailability {
-        switch stage {
-        case .ended: .unavailable(.callEnded)
-        case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting: .available
+    /// The label, naming the peer `name` where it does.
+    package func text(name: UserText) -> String {
+        switch self {
+        case .local: CallStrings.onHold
+        case .remote: CallStrings.peerHeld(name)
         }
     }
 }
 
-/// What a call's picture areas show.
-nonisolated package enum CallPicture: Sendable, Equatable {
-    /// A voice call: no picture areas.
-    case audioOnly
-    /// A video call: the remote picture and the local preview.
-    case video
+/// What the name capsule reads (3.25.4, 3.25.10).
+nonisolated package enum NameCapsuleText: Sendable, Equatable {
+    /// The peer's name.
+    case name
+    /// "Ava Chen is sharing their screen".
+    case peerSharing
+
+    /// The words, naming the peer `name`.
+    package func text(name: UserText) -> String {
+        switch self {
+        case .name: name.revealForDisplay()
+        case .peerSharing: CallStrings.peerSharing(name)
+        }
+    }
 }
 
-/// What the ring mirror shows for an incoming call.
+/// A [Call tile] (3.25.4, 3.25.6, 3.25.10).
+nonisolated package enum CallTile: Sendable, Equatable {
+    /// This side's shared content, with the "Sharing Screen" capsule.
+    case sharePreview
+    /// This side's camera.
+    case selfCamera
+    /// The peer's camera beside its shared screen.
+    case peerCamera
+}
+
+/// The more menu's hold item (3.25.8).
+nonisolated package struct HoldItem: Sendable, Equatable {
+    /// Whether the item resumes the call (this side holds it) rather than holding it.
+    package let resumes: Bool
+    /// Whether the item can be chosen now.
+    package let enabled: Bool
+
+    /// The item's title.
+    package var title: String {
+        resumes ? CallStrings.resumeCall : CallStrings.holdCall
+    }
+}
+
+/// The call's duration as the status line and the in-call item read it (3.25.2): minutes and seconds under an hour,
+/// "0:42" and "12:04", then hours, minutes and seconds, "1:02:09".
+nonisolated package enum CallDurationText {
+    /// The text of `duration`, rounded down to the second.
+    package static func text(_ duration: Duration) -> String {
+        let total = max(0, Int(duration.components.seconds))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        guard hours > 0 else {
+            return "\(minutes):\(twoDigits(seconds))"
+        }
+        return "\(hours):\(twoDigits(minutes)):\(twoDigits(seconds))"
+    }
+
+    /// `value` with a leading zero under ten.
+    private static func twoDigits(_ value: Int) -> String {
+        value < 10 ? "0\(value)" : "\(value)"
+    }
+}
+
+/// What the ring mirror shows for an incoming call (3.25.3).
 nonisolated package struct RingMirrorContent: Sendable, Equatable {
     /// The facts of the ringing session.
     package let facts: CallFacts
-    /// Whether the user is on another call, which makes the ring a call waiting.
-    package let setting: RingSetting
-    /// The two buttons, decline first.
+    /// What kind of call rings, which the kind line names.
+    package let kind: RingKind
+    /// The display name of the called account, with two or more signed-in accounts.
+    package let account: UserText?
+    /// The buttons, Decline then Accept; Accept is absent where the room refuses the user `m.call.answer`.
     package let controls: [CallControlState]
 
-    /// The content of a ringing call.
-    package init(_ facts: CallFacts, setting: RingSetting) {
+    /// The content of a ringing call of `kind`; `answerable` says whether the answering fact holds.
+    package init(_ facts: CallFacts, kind: RingKind? = nil, account: UserText? = nil, answerable: Bool = true) {
         self.facts = facts
-        self.setting = setting
-        controls = [
-            CallControlState(control: .decline, availability: .available, reading: .notAToggle),
-            CallControlState(control: .answer, availability: .available, reading: .notAToggle),
-        ]
+        self.kind = kind ?? (facts.media == .video ? .video : .voice)
+        self.account = account
+        controls =
+            [CallControlState(control: .decline, availability: .available, reading: .notAToggle)]
+            + (answerable ? [CallControlState(control: .answer, availability: .available, reading: .notAToggle)] : [])
     }
 }
 
-/// What else the user is doing when a call rings.
-nonisolated package enum RingSetting: Sendable, Equatable {
-    /// Nothing: an ordinary incoming call.
-    case alone
-    /// Another call is active: this one waits (ES 1.6.4, V6).
-    case whileInCall
+/// The kind of a ringing call (3.25.3, 3.25.7).
+nonisolated package enum RingKind: Sendable, Equatable {
+    /// "Video Call", Accept with `video.fill`.
+    case video
+    /// "Voice Call", Accept with `phone.fill`.
+    case voice
+    /// "Screen Sharing", a call placed by sharing; Accept with `phone.fill`, since accepting sends no camera.
+    case screenSharing
+
+    /// The kind line.
+    package var line: String {
+        switch self {
+        case .video: CallStrings.ringVideoCall
+        case .voice: CallStrings.ringVoiceCall
+        case .screenSharing: CallStrings.ringScreenSharing
+        }
+    }
+
+    /// Accept's glyph.
+    package var acceptSymbol: SymbolName {
+        switch self {
+        case .video: .videoFill
+        case .voice, .screenSharing: .phoneFill
+        }
+    }
+
+    /// The announcement and group label, "Video call from Ava Chen".
+    package func announcement(_ name: UserText) -> String {
+        switch self {
+        case .video: CallStrings.ringVideoCallFrom(name)
+        case .voice: CallStrings.ringVoiceCallFrom(name)
+        case .screenSharing: CallStrings.ringScreenSharingFrom(name)
+        }
+    }
 }
