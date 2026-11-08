@@ -26,7 +26,7 @@ nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
         id = session.id.rawValue
         let typed = session.name?.revealForDisplay()
         name = typed.flatMap { $0.isEmpty ? nil : $0 } ?? session.id.rawValue
-        glyph = session.isCurrent ? .laptop : DeviceGlyph(name: typed)
+        glyph = DeviceGlyph(name: typed)
         isVerified = verified
         isCurrent = session.isCurrent
         if session.isCurrent {
