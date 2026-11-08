@@ -233,6 +233,12 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         searches.runningTasks + joins.runningTasks
     }
 
+    /// Whether the account may search the directory with terms (a guest lists it only, ES 1.4.7), so the page shows its
+    /// search field.
+    package var offersSearch: Bool {
+        capabilities.offers(.searchDirectory)
+    }
+
     /// How many late results were thrown away as stale (tests and diagnostics).
     package var discardedResults: Int {
         searches.discarded + joins.discarded
@@ -244,6 +250,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         let query = DirectoryQuery(text: text.trimmingCharacters(in: .whitespacesAndNewlines), server: server)
         nextBatch = nil
         guard query.text.isEmpty || capabilities.offers(.searchDirectory) else {
+            searches.cancel()
             move(
                 to: DirectoryState(
                     query: query, rooms: [], hasMore: false, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .needsFullAccount(.searchDirectory)))

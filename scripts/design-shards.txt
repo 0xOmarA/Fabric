@@ -16,3 +16,4 @@ security SecuritySettingsRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
 setup SetupWindowRenders
+forms FormsRenders

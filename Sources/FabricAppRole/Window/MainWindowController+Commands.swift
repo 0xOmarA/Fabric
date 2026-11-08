@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
@@ -38,7 +39,7 @@ extension MainWindowController: MenuCommandHandling {
             true
         case .jumpToLatest:
             timeline.model != nil
-        case .newMessage, .newRoom, .joinRoom:
+        case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages:
             session != nil && lockedSlots.state == .active
@@ -95,7 +96,8 @@ extension MainWindowController: MenuCommandHandling {
         case .toggleSidebar: split.toggleSidebar(nil)
         case .jumpToLatest: timeline.jumpToLatest(nil)
         case .newMessage: askForNewMessage()
-        case .newRoom: presentCreateRoom()
+        case .newRoom: presentCreateRoom(isSpace: false)
+        case .createSpace: presentCreateRoom(isSpace: true)
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
         case .search:
@@ -478,24 +480,60 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Forms
 
-    /// File › New Room: the create-room form in its own window, offering what the server's room versions allow (owner
-    /// decision 3); a created room closes it and is shown.
-    private func presentCreateRoom() {
+    /// File › New Group or Room (and Create Space… when `isSpace`): the stepped sheet in its own window, offering what
+    /// the server's room versions allow (owner decision 3); a created room closes it and is shown. With a space as the
+    /// list's scope the sheet opens in it, its Add to the space switch offered only once the store says the account may
+    /// send `m.space.child` there (DESIGN.md 3.17.2), so that read comes first.
+    private func presentCreateRoom(isSpace: Bool) {
         guard let session, offered(.createRoom, in: session) else {
             return
         }
+        let isGuest = if case .guest = session.capabilities.current.tokenAccess { true } else { false }
+        let server = session.surface.account.userId.server.rawValue
+        guard let space = session.rail.chosen else {
+            openCreateRoom(NewRoomContext(isGuest: isGuest, isSpace: isSpace, server: server), in: session)
+            return
+        }
+        let name = session.rail.displayed.firstIndex { $0.id == space }.flatMap(session.rail.title(at:)) ?? ""
+        tasks.spawn { [weak self, weak session] in
+            guard let session else {
+                return
+            }
+            let mayAddRooms = await session.surface.forms.mayAddRooms(to: space)
+            guard let self, self.session === session else {
+                return
+            }
+            self.openCreateRoom(
+                NewRoomContext(space: ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms), isGuest: isGuest, isSpace: isSpace, server: server), in: session)
+        }
+    }
+
+    /// Shows New Group or Room's sheet opened in `context` for `session`'s account, its People step suggesting the
+    /// people the account's people search finds (DC 14.6).
+    private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
-        present(.createRoom(model), controller: FormHosting.createRoom(model))
+        let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
+        present(.createRoom(model), controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
 
-    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them.
+    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them. The
+    /// address band's Open closes it and opens the room it names through the window's one link path: the conversation
+    /// when the account is in it, else its preview (DESIGN.md 3.16.1).
     private func presentDirectory() {
         guard let session else {
             return
         }
         let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
-        present(.directory(model), controller: FormHosting.directory(model))
+        let account = session.surface.key
+        let controller = FormHosting.directory(
+            model, server: session.surface.account.userId.server.rawValue,
+            open: { [weak self] link in
+                self?.closeForm()
+                self?.navigate(to: .link(account, link))
+            },
+            close: { [weak self] in self?.closeForm() })
+        present(.directory(model), controller: controller)
     }
 
     /// Shows `controller` as the window of the form `kind`, replacing the form shown before.
