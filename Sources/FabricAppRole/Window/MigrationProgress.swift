@@ -19,7 +19,7 @@ package final class MigrationProgressModel {
     /// Receives every change of the progress.
     private let changed: (MigrationProgress) -> Void
     /// The commit listener and its reads.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The progress as last read.
     package private(set) var progress = MigrationProgress.none
     /// Reads made (tests and diagnostics).
@@ -27,6 +27,7 @@ package final class MigrationProgressModel {
 
     /// A model reading `readers` after every commit `feed` reports, telling `changed` of each new progress.
     package init(readers: ReaderPool, feed: ChangeFeed, changed: @escaping (MigrationProgress) -> Void) {
+        tasks = ModelTasks(census: feed.census)
         self.readers = readers
         self.changed = changed
         let subscription = feed.subscribeToEveryCommit()
@@ -99,7 +100,7 @@ package final class MigrationBannerView: NSView {
         bar.minValue = 0
         bar.maxValue = 1
         bar.style = .bar
-        label.textColor = FabricColor.color(.secondaryLabel)
+        label.textColor = LegacyStyle.color(.secondaryLabel)
         addSubview(label)
         addSubview(bar)
         setAccessibilityElement(true)

@@ -19,7 +19,7 @@ struct TodaysWindowRenders {
     /// Each corpus conversation of today's window renders in dark and light at 1100 × 720 (set A) and at the three
     /// window sizes of set B, each PNG with its sidecar, the audits of every render are written, and the critic packet
     /// of the window surface lists every render and the window's mapped captures (09 first) by their own paths.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
+    @Test
     func todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "todays-window-run")

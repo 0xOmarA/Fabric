@@ -1,0 +1,38 @@
+# Allowlist of lint L25 (process-wide crash arming, `terminate` and process kills in tests; docs/TESTING.md rule 5 and
+# section 3). One entry per line, `path[:symbol]  # tag: reason`. The tag is `store:<kind>` for a store kind's one real
+# kill (a `StoreFileKind` case; at most one entry per kind, which the rule counts), `harness:` for the harness's own
+# process verbs and the self-tests of the lifeline, the process controller and the crash-point machinery, `tooling:`
+# for the runner's and the scratch facility's stand-in tests, `opt-in:` for the opt-in platform suite, or
+# `real-process:` for a test whose subject is a real process ending. Every other crash test halts a crash world in
+# process.
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:inboxRealKillMatchesTheInProcessHalt  # store:inbox: the inbox's one SIGKILL, the parity check of its in-process halts and BB-A11 (CR-W13-46)
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:registryRealKillMatchesTheInProcessHalt  # store:registry: the registry's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:agentStatusRealKillMatchesTheInProcessHalt  # store:agentStatus: agent.sqlite's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
+Sources/FabricTestDoubles/Base/Crash/CrashPointDriver.swift:terminating  # harness: the crash-point driver's constructors of terminating rules, for the hosts it spawns
+Tests/FabricCoreTests/CoreValueTests.swift:armedFailRuleMakesOnlyItsOccurrenceFail  # harness: the crash points' own self-test of process-wide arming and rule parsing
+Tests/FabricCoreTests/CoreValueTests.swift:malformedEnvironmentRulesRefuseEveryPointInsteadOfArmingNothing  # harness: the crash points' own self-test of a malformed environment value
+Tests/FabricCoreTests/CrashScopeTests.swift:environmentFormatRefusesTheInProcessActions  # harness: the environment format refuses halt and pause, the crash scope's self-test
+Tests/FabricIntegrationTests/Doubles/CrashPointDriverTests.swift:environmentValueRoundTripsThroughTheRuleParser  # harness: the crash-point driver's self-test of its environment value
+Tests/FabricIntegrationTests/Doubles/CrashPointDriverTests.swift:childKilledBySigkillIsClassifiedAsKilledAtCrashPoint  # harness: the crash-point driver's self-test of its kill classification
+Tests/FabricIntegrationTests/Doubles/CrashPointDriverTests.swift:childExitsAreClassifiedByStatus  # harness: the crash-point driver's self-test of its exit classification
+Tests/FabricIntegrationTests/Harness/LifelineSupport.swift:killItselfNow  # harness: the SIGKILL the lifeline's real-kill child sends itself
+Tests/FabricIntegrationTests/Harness/JSONLinePeerTests.swift:end  # harness: a peer killed before a command, the end JSONLinePeer.send must report as the peer's exit
+Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:stoppedProcessKeepsItsInputUntilResumedAndKillEndsItWithSigkill  # harness: ProcessController.kill's own self-test
+Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:repeatedFreezesAreEachAwaitedUntilTheKernelReportsThem  # harness: ends the frozen child of ProcessController's self-test
+Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:armedCrashPointsReachTheChildEnvironmentAndParseBackToTheSameRules  # harness: the process controller's self-test of the crash points it hands a child
+Tests/FabricPlatformTests/AgentAccess/AccessConnectionMeasurementTests.swift:measuredParentsExitClosesTheConnection  # real-process: the measured client's exit is what closes the connection
+Tests/FabricStoreTests/Support/LockSharing.swift:stop  # harness: ends the lock-sharing child (/bin/sleep), whose only work is to hold the open file description
+Tests/FabricTestScratchTests/ScratchSweepTests.swift:childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally  # tooling: the scratch facility's kill stand-in dies of its signal
+Tests/FabricTestScratchTests/ScratchTestSupport.swift:killItselfNow  # tooling: the SIGKILL the scratch facility's stand-in child sends itself
+Tests/FabricTestScratchTests/ScratchTestSupport.swift:start  # tooling: ends the scratch facility's lock-holder stand-in when it did not report its lock
+Tests/FabricToolingTests/RunnerTemporaryFolderTests.swift:start  # tooling: ends the runner's lock-holder stand-in when it did not report its lock
+Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:stop  # opt-in: the platform suite's access probes end their programs
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:machServiceStartsTheAgentOnDemand  # opt-in: launchd restarts the agent the platform check killed
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:bridgeRefusesAListenerOfAnotherIdentity  # opt-in: the platform check ends the foreign listener
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:exchange  # opt-in: the platform check ends the bridge after its exchange
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:anotherProcessCannotClaimTheNameWhileTheAgentIsDown  # opt-in: the platform check stops the agent so the name is unclaimed while launchd holds it
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:idleListenerCostsNothing  # opt-in: the platform check stops the agent so launchd starts it again with the listener
+Tests/Platform/AgentJobChecks.swift:registeredHeadlessRoleLaunchesRestartsAndUnregisters  # opt-in: launchd restarts the headless role the platform check killed
+Tests/Platform/AgentJobChecks.swift:rebuiltExecutableIsStartedOrRefusedAndReRegistrationRecovers  # opt-in: the platform check kills the job before re-registering a rebuilt executable
+Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's process runner ends a tool that outlived its run
+Tests/FabricSystemTests/Backbone/RealKillPerStoreSystemTests.swift:accountStoreKilledBetweenSegmentsHandsOverWithTheNextGeneration  # store:accountStore: the account store's one SIGKILL, a host killed between two segments of a catch-up during a handover (BB-A2, CR-W13-120)

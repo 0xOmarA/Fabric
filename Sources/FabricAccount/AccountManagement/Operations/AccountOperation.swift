@@ -23,8 +23,15 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
     static var authentication: OperationAuthentication { get }
     /// How the effect is confirmed after the server accepted the request.
     static var confirmation: OperationConfirmation { get }
+    /// What the account's server must allow before the request leaves (owner decision 15, EI 1.34 "Account management
+    /// policy"): `AccountOperationKind`'s `send` step asks `ServerAccountPermissions` with this before every attempt and
+    /// ends the intent `notPermittedByServer`, sending nothing, when the server withholds it.
+    func permission(under policy: AccountManagementPolicy) -> OperationPermission
     /// Sends the request once, carrying `auth` when the exchange produced one.
     func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure)
+    /// Makes the operation's attempt: `send`, for every operation but those that need the identity session first,
+    /// whose refusal before any request ends the attempt with its own code (EI 1.37).
+    func attempt(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(OperationAttemptFailure)
     /// Reads whether the effect exists (operations confirmed by a read only).
     func readBack(in context: OperationContext, trace: TraceID) async -> OperationReadBack
     /// What `M_NOT_FOUND` means for the request: for a deletion, that the thing is already gone; every other
@@ -33,6 +40,15 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
 }
 
 extension AccountOperation {
+    /// The attempt is the request.
+    package func attempt(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(OperationAttemptFailure) {
+        do {
+            try await send(auth: auth, in: context, trace: trace)
+        } catch {
+            throw .network(error)
+        }
+    }
+
     /// Confirmed by the response alone.
     package static var confirmation: OperationConfirmation { .response }
 
@@ -88,7 +104,9 @@ package enum InteractiveAuthSubmission: Sendable, Equatable {
 }
 
 /// What every operation of one account sends with: the coordinator, the account's scope, its user and
-/// homeserver (which pre-fill the password stage and name the fallback pages).
+/// homeserver (which pre-fill the password stage and name the fallback pages), the account's stored server facts, which
+/// decide whether the server allows the request at all, the account's identity session where the owner composed one, and
+/// the holder of the receipts its answers leave for the run that waits.
 package struct OperationContext: Sendable {
     /// The request coordinator.
     package let sender: any RequestSender
@@ -98,13 +116,31 @@ package struct OperationContext: Sendable {
     package let user: UserId
     /// The account's homeserver.
     package let homeserver: HomeserverURL
+    /// The account's stored server facts.
+    private let facts: any StoredServerFactsSource
+    /// The account's identity session, which 3PID binding takes its identity server and token from.
+    package let identity: IdentityReach
+    /// Where a request's answer leaves what the run shows beyond its success (`OperationReceipts`).
+    package let receipts: OperationReceipts
 
-    /// A context of the given parts.
-    package init(sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL) {
+    /// A context of the given parts; `identity` is `.notComposed` where no owner composes an identity session (account
+    /// creation's guest name edit), and `receipts` a holder of the context's own where no run takes them.
+    package init(
+        sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL, facts: any StoredServerFactsSource,
+        identity: IdentityReach = .notComposed, receipts: OperationReceipts = OperationReceipts()
+    ) {
         self.sender = sender
         self.account = account
         self.user = user
         self.homeserver = homeserver
+        self.facts = facts
+        self.identity = identity
+        self.receipts = receipts
+    }
+
+    /// What the account's server allows, over its stored facts and through the account's coordinator.
+    package var permissions: ServerAccountPermissions {
+        ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account))
     }
 
     /// The account's request scope.
@@ -121,16 +157,29 @@ package struct OperationContext: Sendable {
     }
 }
 
+/// Why an operation's attempt ended without the server's success.
+package enum OperationAttemptFailure: Error, Sendable, Equatable {
+    /// The request failed (a UIA challenge included).
+    case network(NetworkFailure)
+    /// Nothing was sent: a precondition of the operation failed with this code (an identity server that cannot be used).
+    case refused(ErrorCode)
+    /// The account's store could not be read now.
+    case storage
+}
+
 /// The remote failures of account operations, from the coordinator's typed failure (backbone 5.1, 4.6).
 extension RemoteFailure {
     /// The failure of an operation's request that failed with `failure` (a UIA challenge never gets here: the
-    /// kind records it).
+    /// kind records it); a locked or suspended account parks the operation `accountRestricted`, so it ends for the
+    /// settings sheet instead of waiting for a prompt that never comes (CR-W0-17).
     init(operation failure: NetworkFailure) {
         switch failure {
         case .rejected(let kind, _):
             self = kind.recordedCode.map(RemoteFailure.rejected) ?? .classified(.permanent)
         case .interactiveAuthRequired:
             self = .needsUser(.interactiveAuthRequired)
+        case .authentication(.accountRestricted):
+            self = .needsUser(.accountRestricted)
         case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .protocolViolation, .cancelled,
             .localFault:
             self = .classified(failure.failureClass ?? .outcomeUnknown)

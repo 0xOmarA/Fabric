@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -34,9 +35,9 @@ struct AutocompleteTests {
         TriggerCase(line: "@alice done", position: .first, query: nil),
     ]
 
-    /// Each line gives its query.
+    /// Each line gives its query. The trigger is a pure function, so the cases run off the main actor.
     @Test(arguments: triggers)
-    func triggerGivesItsQuery(_ trigger: TriggerCase) {
+    nonisolated func triggerGivesItsQuery(_ trigger: TriggerCase) {
         // Arrange
         let line = trigger.line
 
@@ -106,5 +107,36 @@ struct AutocompleteTests {
         // Assert
         #expect(source.requestCount == 0)
         #expect(fixture.controller.popupVisibility == .hidden)
+    }
+
+    /// A wait for the completions to settle ends when its task is cancelled while a request is still unanswered, so a
+    /// caller that stops waiting is never held by an answer that never comes; the request is answered and shown later
+    /// (CR-W13-152).
+    @Test func cancelledWaitForTheCompletionsEndsWhileARequestIsUnanswered() async {
+        // Arrange
+        let gate = ClockFreeLatch()
+        let source = ListSuggestions(names: ["Alice"], answeringAt: gate)
+        let fixture = ComposerControllerFixture(suggestions: source)
+        let controller = fixture.controller
+        let waiters = Activity.tracked()
+        fixture.type("@al")
+        await gate.untilHeld(atLeast: 1)
+        let waiting: @MainActor () async -> Void = { await controller.autocompleteSettled() }
+        let waiter = waiters.root("test.autocompleteSettled", operation: waiting)
+        await waiters.quiescent()
+        let parked = waiters.snapshot?.parked
+
+        // Act
+        waiter.cancel()
+        await waiters.quiescent()
+        let afterCancel = waiters.snapshot?.live
+        gate.open()
+        await waiter.value
+        await controller.autocompleteSettled()
+
+        // Assert
+        #expect(parked == ["test.autocompleteSettled"])
+        #expect(afterCancel == 0)
+        #expect(controller.suggestions.map(\.title) == ["Alice"])
     }
 }

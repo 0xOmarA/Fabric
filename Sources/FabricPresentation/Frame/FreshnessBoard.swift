@@ -1,20 +1,30 @@
 package import FabricCore
+package import FabricRuntime
 package import FabricSync
 internal import Synchronization
 
-/// The stream freshness of each account as every list and timeline renders it (ES 1.8.3; DC 6.3, STARTUP-06):
-/// `live`, `catchingUp`, `offline` or `neverLoaded`.
+/// The stream standing of each account (ES 1.8.3; DC 6.3, STARTUP-06; CR-W13-169): the freshness every list and
+/// timeline renders (`live`, `catchingUp`, `offline` or `neverLoaded`), and beside it why a stream may not be current,
+/// which the footer's lines and W14.4's server-trouble mark read (`standing(of:)`: the homeserver answering, in
+/// trouble, unreachable, or no path).
 ///
-/// The sync engine reports freshness to its `SyncObserver`; the app's composition root forwards those reports
-/// here, and models read the board when they apply, so a page and its freshness label are shown together. An
-/// account nothing was reported for reads `neverLoaded`, never a made-up `live`.
+/// The app's composition gives the board to the runtime as its `FreshnessReporting` (`AppProcess`): each owner's
+/// `AccountFreshness` reports the sync engine's freshness with the path, the engine's server trouble and the
+/// coordinator's reach of the homeserver folded in (CR-W13-164, CR-W13-169). Before the first frame the composition
+/// seeds each opened account with what its store alone shows (`seed(_:for:)`, `StoredStream`), so a loaded account
+/// reads `catchingUp` until its runtime reports. Models read the board when they apply, so a page and its freshness
+/// label are shown together. An account nothing was reported or seeded for reads `neverLoaded`, never a made-up
+/// `live`. The wakeups are tracked streams (backbone 3.7, CR-W13-41), so a model's listener parked on one is idle to a
+/// manual clock.
 ///
 /// ```swift
-/// board.report(.catchingUp(since: seq), for: account)    // from the engine's observer
+/// board.seed(stream, for: account)                       // the composition, from the store, before the first frame
+/// board.report(.answering(.live), for: account)           // the account's owner, through RuntimeEnvironment.freshness
 /// model.freshness                                          // read by the view
+/// board.standing(of: account)                              // read by the footer: which offline line, server trouble
 /// ```
-nonisolated package final class FreshnessBoard: Sendable {
-    /// The reported freshness and its watchers.
+nonisolated package final class FreshnessBoard: FreshnessReporting {
+    /// The reported standings and their watchers.
     private let state = Mutex(BoardState())
 
     /// A board that knows nothing yet.
@@ -22,16 +32,22 @@ nonisolated package final class FreshnessBoard: Sendable {
 
     /// The freshness of `account`; an account nothing was reported for is `neverLoaded` until its owner reports.
     package func freshness(of account: AccountKey) -> StreamFreshness {
-        state.withLock { $0.reported[account] ?? .neverLoaded }
+        standing(of: account).freshness
     }
 
-    /// Records `freshness` for `account` and wakes its watchers.
-    package func report(_ freshness: StreamFreshness, for account: AccountKey) {
-        let watchers = state.withLock { state -> [AsyncStream<Void>.Continuation] in
-            guard state.reported[account] != freshness else {
+    /// The standing of `account`; an account nothing was reported for is answering and `neverLoaded` until its owner
+    /// reports.
+    package func standing(of account: AccountKey) -> StreamStanding {
+        state.withLock { $0.reported[account] ?? .answering(.neverLoaded) }
+    }
+
+    /// Records `standing` for `account` and wakes its watchers.
+    package func report(_ standing: StreamStanding, for account: AccountKey) {
+        let watchers = state.withLock { state -> [TrackedStream<Void>.Continuation] in
+            guard state.reported[account] != standing else {
                 return []
             }
-            state.reported[account] = freshness
+            state.reported[account] = standing
             return Array(state.watchers[account, default: [:]].values)
         }
         for watcher in watchers {
@@ -39,9 +55,28 @@ nonisolated package final class FreshnessBoard: Sendable {
         }
     }
 
-    /// Wakeups after each change of `account`'s freshness, buffering at most one.
-    package func changes(of account: AccountKey) -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    /// Records what `stored`, `account`'s store, alone shows (`neverLoaded`, or `catchingUp` since the commit it was read
+    /// at), only while nothing was recorded for the account: the composition's seed when it opens the account's
+    /// session, so a session opened after the account's runtime reported (a second account, a sign-in while the runtime
+    /// runs) never puts the store's older view over the runtime's. A store says nothing of the network, so the seed is
+    /// an answering standing.
+    package func seed(_ stored: StoredStream, for account: AccountKey) {
+        let watchers = state.withLock { state -> [TrackedStream<Void>.Continuation] in
+            guard case .none = state.reported[account] else {
+                return []
+            }
+            state.reported[account] = .answering(ReachableFreshness(stored))
+            return Array(state.watchers[account, default: [:]].values)
+        }
+        for watcher in watchers {
+            watcher.yield(())
+        }
+    }
+
+    /// Wakeups after each change of `account`'s standing, buffering at most one.
+    package func changes(of account: AccountKey) -> TrackedStream<Void> {
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let continuation = pair.continuation
         let number = state.withLock { state in
             state.lastWatcher &+= 1
             state.watchers[account, default: [:]][state.lastWatcher] = continuation
@@ -50,7 +85,7 @@ nonisolated package final class FreshnessBoard: Sendable {
         continuation.onTermination = { [weak self] _ in
             self?.forget(number, of: account)
         }
-        return stream
+        return pair.stream
     }
 
     /// Removes a watcher whose stream ended.
@@ -61,10 +96,10 @@ nonisolated package final class FreshnessBoard: Sendable {
 
 /// The board's mutable state.
 nonisolated private struct BoardState: Sendable {
-    /// The reported freshness per account.
-    var reported: [AccountKey: StreamFreshness] = [:]
+    /// The reported standing per account.
+    var reported: [AccountKey: StreamStanding] = [:]
     /// Watchers per account by number.
-    var watchers: [AccountKey: [UInt64: AsyncStream<Void>.Continuation]] = [:]
+    var watchers: [AccountKey: [UInt64: TrackedStream<Void>.Continuation]] = [:]
     /// The number of the last watcher.
     var lastWatcher: UInt64 = 0
 }

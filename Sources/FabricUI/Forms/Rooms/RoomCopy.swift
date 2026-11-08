@@ -1,6 +1,8 @@
 internal import FabricPresentation
 internal import FabricCore
+internal import FabricMedia
 package import FabricSearch
+package import FabricSync
 internal import Foundation
 
 /// The sentences of the room forms: create room, invite, room settings, directory, space explorer and report
@@ -59,6 +61,24 @@ nonisolated package enum RoomCopy {
         case .addressMissing: "A public room needs an address."
         case .addressInvalid: "The address cannot contain spaces, # or :."
         case .inviteeInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."
+        case .restrictionNotOffered: "This server cannot create a room limited to a space's members."
+        case .coCreatorsNotOffered: "This server cannot create rooms with co-creators."
+        case .coCreatorInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        case .refused(.versionNotOffered): "This server offers no room version for these choices."
+        case .refused(.topicTooLong(let maximum)): "A topic can have at most \(maximum) characters."
+        case .refused(.placement(let refusal)): placement(refusal)
+        }
+    }
+
+    /// Why a room cannot be added to a space, as New Room and the space's room list say it.
+    package static func placement(_ refusal: SpacePlacementRefusal) -> String {
+        switch refusal {
+        case .spaceInItself: "A space cannot contain itself."
+        case .wouldLoop: "That space is already inside this one."
+        case .notASpace: "That is not a space."
+        case .belowChildLevel: "You don't have permission to add rooms to this space."
+        case .noServer: "Fabric could not name a server for this room."
         }
     }
 
@@ -140,6 +160,10 @@ nonisolated package enum RoomCopy {
     package static let encryptionConfirmBody = "Once encryption is on, it cannot be turned off for this room. Messages sent before stay readable as they were."
     /// The confirm button.
     package static let encryptionConfirmButton = "Turn On Encryption"
+    /// A read-only switch that is on (the settings of an account not offered changes, ES 1.4.7).
+    package static let settingOn = "On"
+    /// A read-only switch that is off.
+    package static let settingOff = "Off"
 
     /// The label of a join rule.
     package static func joinRule(_ rule: RoomJoinRule) -> String {
@@ -147,6 +171,9 @@ nonisolated package enum RoomCopy {
         case .invite: "Invited people only"
         case .publicRoom: "Anyone"
         case .knock: "Anyone who asks and is let in"
+        case .restricted: "Members of chosen spaces or rooms"
+        case .knockRestricted: "Members of chosen spaces or rooms, or anyone who asks"
+        case .unrecognised(let name): "Other (\(name))"
         }
     }
 
@@ -166,6 +193,7 @@ nonisolated package enum RoomCopy {
         switch result.outcome {
         case .applied?: return "\(what): saved."
         case .failed(let failure)?: return "\(what): " + RoomAdminCopy.failure(failure)
+        case .refused(let refusal)?: return "\(what): " + Self.refusal(refusal)
         case nil: return "\(what): did not finish in time."
         }
     }
@@ -179,7 +207,27 @@ nonisolated package enum RoomCopy {
         case .history: "History"
         case .enableEncryption: "Encryption"
         case .guests: "Guest access"
+        case .photo, .removePhoto: "Photo"
         }
+    }
+
+    /// What a refused change says; `/topic` says it in a sheet too.
+    package static func refusal(_ refusal: RoomSettingRefusal) -> String {
+        switch refusal {
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
+        case .notPermitted: "You don't have permission to change this in this room."
+        case .photoNotPrepared(.notAnImage): "Choose a photo or another image."
+        case .photoNotPrepared(.preparation(.tooLarge(limit: let limit))): "This photo is larger than the server allows (\(Self.bytes(limit)))."
+        case .photoNotPrepared(.preparation(.unreadable)): "Fabric could not read this photo."
+        case .photoNotPrepared(.preparation(.storage)), .photoNotPrepared(.preparation(.cipher)): "Fabric could not save this on your Mac."
+        case .joinRuleNotSupported: "This room's version does not support that choice."
+        case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."
+        }
+    }
+
+    /// A byte count as the user reads it.
+    private static func bytes(_ count: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
     }
 
     // MARK: Directory and spaces
@@ -196,6 +244,14 @@ nonisolated package enum RoomCopy {
     package static let joinButton = "Join"
     /// Shown for a room joined from the list.
     package static let joined = "Joined"
+    /// The knock button of a room whose join rule lets anyone ask (DESIGN [C14]).
+    package static let askToJoinButton = "Ask to Join"
+    /// Shown for a room the user asked to join from the list (DESIGN [C14]).
+    package static let requestSent = "Request sent"
+    /// Shown for a room only an invitation lets the user into (DESIGN [C14]).
+    package static let needsInvitation = "You need an invitation to join this conversation"
+    /// Shown when a `knock_restricted` room refused the restricted join and the user can still ask to join.
+    package static let knockOffered = "You can't join this conversation directly, but you can ask to join."
     /// The more button.
     package static let moreButton = "Show More"
     /// Shown when nothing matches.
@@ -219,6 +275,8 @@ nonisolated package enum RoomCopy {
         case .timedOut: timedOut
         case .hiddenFromGuests(let server): GuestCopy.directoryHidden(server)
         case .joinRefused(let refusal): GuestCopy.joinRefusal(refusal)
+        case .knockOffered: knockOffered
+        case .needsInvitation: needsInvitation
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }

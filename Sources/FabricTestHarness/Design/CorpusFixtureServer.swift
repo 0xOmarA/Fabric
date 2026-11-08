@@ -10,11 +10,13 @@ package struct CorpusFixtureServer: Sendable {
     /// Its port.
     package let port: Int
 
-    /// Serves `folder` until `stop()`.
+    /// Serves `folder` until `stop()`, once the server printed its port: the first line of its output, awaited as an
+    /// event (it ends early only when the process exits).
     static func serve(_ folder: URL) async throws(CorpusFailure) -> CorpusFixtureServer {
         let environment = HarnessEnvironment.current
+        let process: ManagedProcess
         do {
-            let process = try ManagedProcess.launch(
+            process = try ManagedProcess.launch(
                 ProcessSpec(
                     name: "fixture-http", executable: environment.python,
                     arguments: [
@@ -22,12 +24,25 @@ package struct CorpusFixtureServer: Sendable {
                     ],
                     environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": folder.path(percentEncoded: false)],
                     logFile: folder.appending(path: "fixture-http.log"), input: .commands, output: .lines))
-            let port = try await eventuallyFinds("fixture-http to print its port") { () async throws -> Int? in
-                try process.output.lines.first.map { try JSONDocument.parse(Array($0.utf8)).root.decode(Int.self, at: "port") }
-            }
-            return CorpusFixtureServer(process: process, port: port)
         } catch {
             throw .harness(error)
+        }
+        switch await process.output.firstLine(where: { _ in true }) {
+        case .found(let line):
+            do {
+                return CorpusFixtureServer(process: process, port: try JSONDocument.parse(Array(line.utf8)).root.decode(Int.self, at: "port"))
+            } catch {
+                process.closeInput()
+                _ = await process.exited()
+                throw .harness(.notReady(name: process.name, reason: "no port in \(line): \(error)", logTail: process.logTail(lines: 40)))
+            }
+        case .ended:
+            let exit = await process.exited()
+            throw .harness(.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40)))
+        case .cancelled:
+            process.closeInput()
+            _ = await process.exited()
+            throw .harness(.cancelled(what: "fixture-http to print its port"))
         }
     }
 
@@ -39,9 +54,6 @@ package struct CorpusFixtureServer: Sendable {
     /// Stops the server.
     package func stop() async {
         process.closeInput()
-        if await process.waitForExit(timeout: .seconds(3)) == nil {
-            process.send(.kill)
-            _ = await process.waitForExit(timeout: .seconds(5))
-        }
+        _ = await process.exited()
     }
 }

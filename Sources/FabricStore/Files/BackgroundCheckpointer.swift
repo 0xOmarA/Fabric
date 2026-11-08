@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricSQLite
 package import Foundation
 internal import os
@@ -38,10 +38,12 @@ package final class BackgroundCheckpointer: Sendable {
     /// The checkpoint connection and the passes run so far; used only on `queue`.
     private let link = Mutex(CheckpointLink())
 
-    /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes.
-    package init(file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy) {
+    /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
+    package init(
+        file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy, census: ResourceCensus = .standalone()
+    ) {
         self.file = file
-        opener = ConnectionOpener(kind: kind, profile: profile)
+        opener = ConnectionOpener(kind: kind, profile: profile, census: census)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
     }
@@ -49,9 +51,10 @@ package final class BackgroundCheckpointer: Sendable {
     /// A checkpointer of `file` attached to `writer`'s WAL hook; the writer must already hold its pragmas,
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
-        to writer: SQLiteConnection, file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy
+        to writer: SQLiteConnection, file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy,
+        census: ResourceCensus
     ) throws(StoreFailure) -> BackgroundCheckpointer {
-        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, profile: profile, policy: policy)
+        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, profile: profile, policy: policy, census: census)
         do {
             try writer.observeWALCommits { frames in checkpointer.committed(frames) }
         } catch {
@@ -70,10 +73,11 @@ package final class BackgroundCheckpointer: Sendable {
     }
 
     /// Waits until every pass queued so far has ended, and returns what the checkpointer has done; a pass is
-    /// queued inside the commit that schedules it, so after a write returns its pass is already ahead.
+    /// queued inside the commit that schedules it, so after a write returns its pass is already ahead. The passes run
+    /// on the checkpointer's dispatch queue, outside every tracked task, so the wait is an external one (backbone 3.7).
     package func settled() async -> CheckpointHistory {
-        await withCheckedContinuation { continuation in
-            queue.async { continuation.resume() }
+        await ExternalWait.wait(on: "store.checkpoint") { (resumer: TrackedResumer<Void, Never>) in
+            queue.async { resumer.resume(returning: ()) }
         }
         let largest = demand.withLock { $0.largest.frames }
         return link.withLock { CheckpointHistory(passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest) }

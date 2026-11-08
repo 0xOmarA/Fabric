@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricSQLite
+package import FabricSQLite
 internal import Foundation
 
 /// Per-process connection sizes (DC 2.1): the agent's footprint stays under 40 MB (backbone 9.1).
@@ -65,12 +65,26 @@ struct ConnectionOpener: Sendable {
     let kind: StoreFileKind
     /// The process's sizes.
     let profile: ConnectionProfile
+    /// Where the connections it opens and their statements are counted (`sqlite.connections`, `sqlite.statements`;
+    /// backbone 6.4).
+    let census: ResourceCensus
+    /// What the statement caches of the connections it opens hold between them (`sqlite.statements.cached`,
+    /// `sqlite.statementTexts`; CR-W13-133): one count per opener, so a pool's readers count a text once.
+    let texts: CensusStatementTexts
+
+    /// An opener of files of `kind` with `profile`'s sizes, counting in `census`.
+    init(kind: StoreFileKind, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
+        self.kind = kind
+        self.profile = profile
+        self.census = census
+        texts = CensusStatementTexts(census: census)
+    }
 
     /// Opens `url` for `purpose`.
     func open(_ url: URL, as purpose: ConnectionPurpose, mode: SQLiteOpenMode) throws(StoreFailure) -> SQLiteConnection {
         let connection: SQLiteConnection
         do {
-            connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: mode)
+            connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: mode, counting: census.sqliteCounting(texts: texts))
             _ = try connection.configure(.doubleQuotedStringsInDML, .off)
             _ = try connection.configure(.doubleQuotedStringsInDDL, .off)
             _ = try connection.configure(.defensive, .on)
@@ -80,6 +94,14 @@ struct ConnectionOpener: Sendable {
         } catch {
             throw StoreFailure(error)
         }
+        #if DEBUG
+            do {
+                try TestProcessFileSystem.verify(connection, processRunsTests: SQLiteTestVFS.processRunsTests)
+            } catch {
+                connection.close()
+                throw error
+            }
+        #endif
         try StatementRunner.script(
             """
             PRAGMA foreign_keys = OFF;
@@ -140,6 +162,30 @@ extension ConnectionPurpose {
         case .writer: 5000
         case .reader, .inspection: 1000
         case .checkpoint: 0
+        }
+    }
+}
+
+/// The debug check that a test process's store connections run on the test VFS (docs/TESTING.md "Stores"): its
+/// durability is asserted through the VFS's sync ledger, and a connection on the plain unix VFS would flush to the
+/// disk on every commit, making the test slow and its time depend on the machine's load.
+package enum TestProcessFileSystem {
+    /// Refuses `connection` when the process runs tests and the connection is not on the test VFS.
+    package static func verify(_ connection: SQLiteConnection, processRunsTests: Bool) throws(StoreFailure) {
+        guard processRunsTests else {
+            return
+        }
+        let name: String
+        do {
+            name = try connection.fileSystemName()
+        } catch {
+            throw StoreFailure(error)
+        }
+        guard name == SQLiteTestVFS.name else {
+            throw .constraint(
+                ConstraintName(
+                    kind: .storeInvariant,
+                    detail: "a test process opened a store connection on the \(name) VFS instead of \(SQLiteTestVFS.name)"))
         }
     }
 }

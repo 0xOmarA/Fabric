@@ -19,11 +19,44 @@ final class ResponseCollector: Sendable {
     private let destination: BodyDestination
     /// The collected state.
     private let state = Mutex(CollectorState())
+    /// The body bytes held in memory now and at most (`net.responseBody`, backbone 6.4): a spilled or downloaded body
+    /// stays at most one threshold, whatever its size.
+    private let heldBytes: HeldBytes
+    /// The body files open now (`files.open`, backbone 6.4): a spill or download file this collector opened and has not
+    /// closed.
+    private let openFiles: LiveCounter
 
-    /// A collector reporting to `observer`.
-    init(observer: any TransportObserver, destination: BodyDestination) {
+    /// A collector reporting to `observer`, counting in `meters` (its transport's, taken from the census once).
+    init(observer: any TransportObserver, destination: BodyDestination, meters: CollectorMeters = CollectorMeters(in: .standalone())) {
         self.observer = observer
         self.destination = destination
+        heldBytes = meters.heldBytes
+        openFiles = meters.openFiles
+    }
+
+    /// Runs `change` on the state and moves the census with what it did to the held bytes and the open file. A
+    /// delivery of `arriving` bytes is held for the length of the change on top of what the state held, since the body
+    /// held so far and the delivery are both in memory while the delivery is appended or written (a spill writes the
+    /// held body and the delivery that passed the threshold together).
+    private func changeState<Value>(arriving: Int = 0, _ change: (inout CollectorState) -> Value) -> Value {
+        state.withLock { state in
+            let before = CollectorHolding(state)
+            heldBytes.hold(arriving)
+            let value = change(&state)
+            let after = CollectorHolding(state)
+            let start = before.bytes &+ arriving
+            if after.bytes > start {
+                heldBytes.hold(after.bytes &- start)
+            } else if after.bytes < start {
+                heldBytes.release(start &- after.bytes)
+            }
+            switch (before.file, after.file) {
+            case (false, true): openFiles.opened()
+            case (true, false): openFiles.closed()
+            case (false, false), (true, true): break
+            }
+            return value
+        }
     }
 
     /// The response head arrived: it decides where the body goes, and how memory holds it when it goes there.
@@ -39,11 +72,11 @@ final class ResponseCollector: Sendable {
         let sink: BodySink =
             switch destination {
             case .memory: .memory
-            case .spill(let plan): declared.exceeds(plan.threshold) ? Self.openFile(plan.partial) : .memory
+            case .spill(let plan): declared.exceeds(plan.threshold) ? Self.openSpillFile(plan) : .memory
             case .file(let plan): Self.fileSink(for: head, plan: plan)
             }
-        let held = HeldBody(declared: declared, limit: SpillLocation.threshold)
-        state.withLock { state in
+        let held = HeldBody(declared: declared, limit: SpillThreshold.standard.bytes)
+        changeState { state in
             state.head = head
             state.sink = sink
             state.held = held
@@ -55,7 +88,7 @@ final class ResponseCollector: Sendable {
     /// is, so a discontiguous delivery (URLSession's `NSData` over its network buffers) is never joined into one
     /// block first; a `Data` is one region.
     func received<Delivery: DataProtocol>(data delivery: Delivery) where Delivery.Regions.Element == Data {
-        state.withLock { state in
+        changeState(arriving: delivery.count) { state in
             for region in delivery.regions {
                 Self.append(region, to: &state, destination: destination)
             }
@@ -63,9 +96,28 @@ final class ResponseCollector: Sendable {
         observer.transportReceived(byteCount: delivery.count)
     }
 
+    /// The size of each separate buffer the body is held in now, in body order (empty once it spilled, went to its file
+    /// or finished): the census meters how many bytes are held, this tells how. A delivery's regions held as one buffer
+    /// each, never joined into a block of the delivery's size, is what keeps a large unlengthed body from leaving large
+    /// blocks to the allocator (backbone 2.1, BB-A22); `ResponseCollectorHoldingTests` reads it.
+    var heldBufferSizes: [Int] {
+        state.withLock { $0.held.bufferSizes }
+    }
+
     /// Request body bytes went out.
     func sent(totalBytes: Int64) {
         observer.transportSent(totalBytes: totalBytes)
+    }
+
+    /// A redirect left the request's origin and its `Authorization` was removed (ES 1.3.3): the answer reports it,
+    /// and every later hop goes without the token too.
+    func withheldCredentials() {
+        state.withLock { $0.credentials = .withheldOnRedirect }
+    }
+
+    /// Whether a redirect of this exchange has withheld `Authorization` so far.
+    var credentials: CredentialDelivery {
+        state.withLock { $0.credentials }
     }
 
     /// The metrics showed whether the request started (E10).
@@ -75,7 +127,7 @@ final class ResponseCollector: Sendable {
 
     /// The task ended with `error`, or successfully when it is `nil`.
     func finished(error: (any Error)?) {
-        let completion = state.withLock { state in Self.completion(of: &state, error: error, destination: destination) }
+        let completion = changeState { state in Self.completion(of: &state, error: error, destination: destination) }
         observer.transportFinished(completion)
     }
 
@@ -104,9 +156,11 @@ final class ResponseCollector: Sendable {
         }
         let held = state.held
         state.held = .empty
-        switch finishBody(state.sink, held: held, destination: destination) {
+        let sink = state.sink
+        state.sink = .memory
+        switch finishBody(sink, held: held, destination: destination) {
         case .some(let body):
-            return .response(TransportResponse(status: head.status, headers: head.headers, body: body))
+            return .response(TransportResponse(status: head.status, headers: head.headers, body: body, credentials: state.credentials))
         case .none:
             return .failed(.destinationUnwritable, .started)
         }
@@ -123,7 +177,7 @@ final class ResponseCollector: Sendable {
             }
             let held = state.held
             state.held = .empty
-            state.sink = spill(held, to: openFile(plan.partial))
+            state.sink = spill(held, to: openSpillFile(plan))
         case .file, .unwritable:
             state.sink = write(data, to: state.sink)
         case .discarding:
@@ -230,10 +284,22 @@ final class ResponseCollector: Sendable {
         }
     }
 
-    /// Opens (truncating) a body file.
+    /// Opens (truncating) a spill plan's partial file, creating its folder through `AccountFolder` when missing: a body
+    /// that arrives after the logout journal's wipe retired the account directory is unwritable and never brings the
+    /// directory back (backbone 3.1, EI 1.11).
+    private static func openSpillFile(_ plan: SpillPlan) -> BodySink {
+        do throws(AccountFolderFailure) {
+            try plan.folder.create(.standard)
+        } catch {
+            return .unwritable
+        }
+        return openFile(plan.partial)
+    }
+
+    /// Opens (truncating) a body file in a folder that exists: a download's caller made its folder (the media cache's,
+    /// a temporary file's, an `AccountFolder`), and the collector creates none.
     private static func openFile(_ url: URL) -> BodySink {
         do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
                 return .unwritable
             }
@@ -269,6 +335,42 @@ private struct CollectorState {
     var held = HeldBody.empty
     /// Whether the request started, from the metrics.
     var start: RequestStart = .notStarted
+    /// Whether a redirect removed `Authorization`.
+    var credentials: CredentialDelivery = .asSent
+}
+
+/// The census meters every response collector of one transport moves (backbone 6.4): the body bytes held in memory
+/// (`net.responseBody`) and the body files open (`files.open`). A transport takes them from its census once, when it is
+/// built, so a composition root's census lists both at zero before its first request runs, and every collector it
+/// makes counts in the same two meters.
+struct CollectorMeters: Sendable {
+    /// The body bytes held in memory now and at most.
+    let heldBytes: HeldBytes
+    /// The spill and download files open now.
+    let openFiles: LiveCounter
+
+    /// The two meters of `census`, made there now when no site made them yet.
+    init(in census: ResourceCensus) {
+        heldBytes = census.heldBytes(CensusName("net.responseBody"))
+        openFiles = census.counter(CensusName("files.open"))
+    }
+}
+
+/// What a collector's state holds, as the census counts it.
+private struct CollectorHolding {
+    /// The body bytes held in memory.
+    let bytes: Int
+    /// Whether a body file is open.
+    let file: Bool
+
+    /// What `state` holds.
+    init(_ state: CollectorState) {
+        bytes = state.held.byteCount
+        switch state.sink {
+        case .file: file = true
+        case .memory, .unwritable, .discarding: file = false
+        }
+    }
 }
 
 /// Where body bytes are written.

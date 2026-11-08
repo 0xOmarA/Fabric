@@ -103,7 +103,7 @@ struct VerificationMachineTests {
         let transition = party.apply(.message(reciprocate))
 
         // Assert
-        #expect(transition.phase == .done(.cancelled(by: .local, code: .unexpectedMessage)))
+        #expect(transition.phase == .done(.cancelled(by: .local(.protocolViolation), code: .unexpectedMessage)))
         #expect(transition.cancelCodes == [.unexpectedMessage])
     }
 
@@ -171,7 +171,7 @@ struct VerificationMachineTests {
         let accepted = honest.apply(.message(MachineFixtures.message(.mac(honestMac), from: bob.user, flow: honest.identity.id)))
 
         // Assert
-        #expect(refused.phase == .done(.cancelled(by: .local, code: .keyMismatch)))
+        #expect(refused.phase == .done(.cancelled(by: .local(.sasMacMismatch), code: .keyMismatch)))
         #expect(refused.cancelCodes == [.keyMismatch])
         #expect(accepted.phase == .done(.verified(VerifiedSubjects(user: bob.user, device: bob.device, masterKey: nil))))
         #expect(accepted.cancelCodes.isEmpty)
@@ -205,7 +205,7 @@ struct VerificationMachineTests {
         let verified = VerificationPhase.done(.verified(VerifiedSubjects(user: bob.user, device: bob.device, masterKey: nil)))
         #expect(fromLibolm.phase == verified)
         #expect(fromNio.phase == verified)
-        #expect(fromForger.phase == .done(.cancelled(by: .local, code: .keyMismatch)))
+        #expect(fromForger.phase == .done(.cancelled(by: .local(.sasMacMismatch), code: .keyMismatch)))
     }
 
     /// QR between two users (mode 0x00): bob shows, alice scans and reciprocates, bob confirms the scan; each

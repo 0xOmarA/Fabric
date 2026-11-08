@@ -37,7 +37,8 @@ struct RecentEmojiUseTests {
         #expect(queued == [.recentEmoji(.used(try RecentEmoji("👍"))), .recentEmoji(.used(try RecentEmoji("🎉"))), .recentEmoji(.used(try RecentEmoji("👍🏽")))])
     }
 
-    /// A reaction to `target` with `key`, as the reaction action builds it.
+    /// A reaction to `target` keyed exactly `key`, as a command that bypasses `RoomActions` carries it (the reaction
+    /// actions qualify the key first, which `SendQueueCompositionTests` checks).
     static func reaction(_ key: String, to target: EventId) throws -> SendRoomEventCommand {
         let relation: JSONValue = ["rel_type": "m.annotation", "event_id": .string(target.rawValue), "key": .string(key)]
         return SendRoomEventCommand(

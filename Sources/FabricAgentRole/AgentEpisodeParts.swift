@@ -12,7 +12,8 @@ package import FabricStore
 /// let runtimes = try AgentRuntimes(parts: process.episodeParts, safetyPasses: events)
 /// ```
 package struct AgentEpisodeParts: Sendable {
-    /// The test-suite settings (production for every production bundle): timing, keychain namespace, data job.
+    /// The launch settings: the clocks, and the test-suite settings (production for every production bundle): data root,
+    /// keychain namespace, data job.
     let options: AgentLaunchOptions
     /// The data root.
     let paths: FabricPaths
@@ -32,6 +33,9 @@ package struct AgentEpisodeParts: Sendable {
     let build: BuildStamp
     /// The version the transport reports in its user agent.
     let appVersion: String
+    /// The process's homeserver clocks, which every episode's account contexts register into, so agent access reads the
+    /// newest estimate whichever episode made it.
+    let serverClocks = HomeserverClockBook()
 
     /// Parts from their values.
     package init(

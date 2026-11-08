@@ -8,6 +8,10 @@ package import Foundation
 /// different people, with its own vodozemac-backed crypto. The peer logs in with a `TestAccount` the harness
 /// registered, so a test never depends on nio's registration, which fails on tuwunel.
 ///
+/// Every nio peer of a test process runs on the one process-wide `PeerHost` (its own client and store folder in
+/// one shared Python interpreter); a test that must end the peer's process opens it on a host of its own
+/// (`start(account:homeserver:extensions:on:)` with `PeerHost.launch()`).
+///
 /// ```swift
 /// let bob = try await NioPeer.start(account: bobAccount, homeserver: instance.baseURL)
 /// let room = try await bob.createRoom(name: "Test", encryption: .encrypted, invite: [alice.userID])
@@ -18,15 +22,24 @@ package struct NioPeer: Sendable {
     package let peer: JSONLinePeer
     /// The account the peer acts as.
     package let account: TestAccount
+    /// Where the peer runs: its name on its host, the host's process, its store folder.
+    package let placement: PeerPlacement
 
-    /// Starts a nio process and logs it in as `account` on `homeserver`. Folders in `extensions` are searched
-    /// for `ext_<owner>_*.py` modules that add commands to the peer (ES 1.13.2).
+    /// Opens a nio peer on the process-wide `PeerHost` and logs it in as `account` on `homeserver`. Folders in
+    /// `extensions` are searched for `ext_<owner>_*.py` modules that add commands to the peer (ES 1.13.2).
     package static func start(
         account: TestAccount, homeserver: URL, extensions: [URL] = []
     ) async throws(HarnessFailure) -> NioPeer {
-        let peer = try await PythonPeer.launch(
-            name: "nio-peer", script: "nio/peer.py",
-            arguments: extensions.isEmpty ? [] : ["--extensions"] + extensions.map { $0.path() })
+        try await start(account: account, homeserver: homeserver, extensions: extensions, on: try await PeerHost.shared())
+    }
+
+    /// Opens a nio peer on `host` and logs it in as `account` on `homeserver`, as `start(account:homeserver:extensions:)`
+    /// does on the shared host.
+    package static func start(
+        account: TestAccount, homeserver: URL, extensions: [URL] = [], on host: PeerHost
+    ) async throws(HarnessFailure) -> NioPeer {
+        let opened = try await host.open(label: account.userID.rawValue, extensions: extensions)
+        let peer = opened.peer
         do {
             _ = try await peer.send(
                 "login",
@@ -40,7 +53,7 @@ package struct NioPeer: Sendable {
             await peer.stop()
             throw error
         }
-        return NioPeer(peer: peer, account: account)
+        return NioPeer(peer: peer, account: account, placement: opened.placement)
     }
 
     /// Runs one `/sync` and the key upload, query and claim steps nio's plain sync leaves out, so encrypted
@@ -81,6 +94,36 @@ package struct NioPeer: Sendable {
         _ = try await peer.send("invite", ["room": .string(room.rawValue), "user_id": .string(user.rawValue)])
     }
 
+    /// Leaves `room`.
+    package func leave(_ room: RoomId) async throws(HarnessFailure) {
+        _ = try await peer.send("leave", ["room": .string(room.rawValue)])
+    }
+
+    /// Removes (kicks) `user` from `room`, stating `reason` when given.
+    package func kick(_ user: UserId, from room: RoomId, reason: String? = nil) async throws(HarnessFailure) {
+        _ = try await peer.send("kick", Self.membershipArguments(user, room: room, reason: reason))
+    }
+
+    /// Bans `user` from `room`, stating `reason` when given.
+    package func ban(_ user: UserId, from room: RoomId, reason: String? = nil) async throws(HarnessFailure) {
+        _ = try await peer.send("ban", Self.membershipArguments(user, room: room, reason: reason))
+    }
+
+    /// Lifts `user`'s ban in `room`.
+    package func unban(_ user: UserId, in room: RoomId) async throws(HarnessFailure) {
+        _ = try await peer.send("unban", ["room": .string(room.rawValue), "user_id": .string(user.rawValue)])
+    }
+
+    /// The arguments of a kick or a ban.
+    private static func membershipArguments(_ user: UserId, room: RoomId, reason: String?) -> JSONValue {
+        let members =
+            [
+                JSONObject.Member(key: "room", value: .string(room.rawValue)),
+                JSONObject.Member(key: "user_id", value: .string(user.rawValue)),
+            ] + (reason.map { [JSONObject.Member(key: "reason", value: .string($0))] } ?? [])
+        return .object(JSONObject(members: members))
+    }
+
     /// Sends a plain text message, encrypted when the room is, and returns its event ID.
     @discardableResult
     package func sendText(_ body: String, to room: RoomId) async throws(HarnessFailure) -> EventId {
@@ -90,16 +133,15 @@ package struct NioPeer: Sendable {
         }
     }
 
-    /// Waits for a `room_message` event whose body is `body`, decrypted by nio if the room is encrypted.
-    package func waitForMessage(
-        body: String, timeout: Duration = .seconds(30)
-    ) async throws(HarnessFailure) -> PeerEvent {
-        try await peer.waitForEvent(named: "room_message", timeout: timeout) { data in
+    /// Waits for a `room_message` event whose body is `body`, decrypted by nio if the room is encrypted; there is
+    /// no deadline (`JSONLinePeer.waitForEvent(named:where:)`).
+    package func waitForMessage(body: String) async throws(HarnessFailure) -> PeerEvent {
+        try await peer.waitForEvent(named: "room_message") { data in
             (try? data.decode(String.self, at: "body")) == body
         }
     }
 
-    /// Stops the nio process.
+    /// Closes the peer on its host: its client stops and its store folder goes; the host runs on.
     package func stop() async {
         await peer.stop()
     }

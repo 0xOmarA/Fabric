@@ -44,6 +44,10 @@ enum PhaseCoding {
             return ["phase": "startSent", "offer": encode(sent.offer), "canonical": bytes(sent.canonicalContent)]
         case .sasNegotiating(.acceptSent(let agreement)):
             return ["phase": "acceptSent", "agreement": encode(agreement)]
+        case .sasNegotiating(.acceptHeld(let start)):
+            return ["phase": "acceptHeld", "start": encode(start)]
+        case .sasNegotiating(.startHeld):
+            return ["phase": "startHeld"]
         case .sasNegotiating(.keySent(let agreement)):
             return ["phase": "keySent", "agreement": encode(agreement)]
         case .sasComparing(let display):
@@ -56,6 +60,10 @@ enum PhaseCoding {
             return ["phase": "confirmed", "agreement": encode(confirmation.agreement), "theirKey": .string(confirmation.theirKey.base64)]
         case .qrExchanging(let exchange):
             return ["phase": "qrExchanging", "qr": .string(Base64.encode(exchange.shownCode.encoded))]
+        case .qrHeld(.scan(let code)):
+            return ["phase": "scanHeld", "qr": .string(Base64.encode(code.encoded))]
+        case .qrHeld(.reciprocate(let exchange)):
+            return ["phase": "reciprocateHeld", "qr": .string(Base64.encode(exchange.shownCode.encoded))]
         case .confirmingSignatures(let pending):
             return [
                 "phase": "confirmingSignatures", "subjects": encode(pending.subjects),
@@ -95,6 +103,10 @@ enum PhaseCoding {
                 .startSent(SentStart(offer: try decodeOffer(try json.member("offer")), canonicalContent: try decodeBytes(json, "canonical"))))
         case "acceptSent":
             return .sasNegotiating(.acceptSent(try decodeAgreement(try json.member("agreement"))))
+        case "acceptHeld":
+            return .sasNegotiating(.acceptHeld(try decodeStart(try json.member("start"))))
+        case "startHeld":
+            return .sasNegotiating(.startHeld)
         case "keySent":
             return .sasNegotiating(.keySent(try decodeAgreement(try json.member("agreement"))))
         case "comparing":
@@ -117,6 +129,10 @@ enum PhaseCoding {
                     theirKey: try curveKey(try json.decode(String.self, at: "theirKey"))))
         case "qrExchanging":
             return .qrExchanging(QRExchange(shownCode: try qrCode(try json.decode(String.self, at: "qr"))))
+        case "scanHeld":
+            return .qrHeld(.scan(try qrCode(try json.decode(String.self, at: "qr"))))
+        case "reciprocateHeld":
+            return .qrHeld(.reciprocate(QRExchange(shownCode: try qrCode(try json.decode(String.self, at: "qr")))))
         case "confirmingSignatures":
             let next: AfterSignatures =
                 switch try json.decode(String.self, at: "next") {
@@ -159,8 +175,10 @@ enum PhaseCoding {
             return ["result": "verified", "subjects": encode(subjects)]
         case .verifiedWithoutSecrets(let missing):
             return ["result": "verifiedWithoutSecrets", "missing": secretNames(missing.sorted { $0.wireValue < $1.wireValue })]
-        case .cancelled(let party, let code):
-            return ["result": "cancelled", "by": .string(party == .local ? "local" : "peer"), "code": code.jsonValue()]
+        case .cancelled(.local(let cause), let code):
+            return ["result": "cancelled", "by": "local", "cause": .string(cause.name), "code": code.jsonValue()]
+        case .cancelled(.peer, let code):
+            return ["result": "cancelled", "by": "peer", "code": code.jsonValue()]
         case .timedOut:
             return ["result": "timedOut"]
         case .failed(let failure):
@@ -176,12 +194,22 @@ enum PhaseCoding {
         case "verifiedWithoutSecrets":
             return .verifiedWithoutSecrets(missing: Set(try json.decode([SecretName].self, at: "missing")))
         case "cancelled":
-            let party: CancelParty =
-                switch try json.decode(String.self, at: "by") {
-                case "local": .local
-                case "peer": .peer
-                default: throw violation("by")
+            let party: CancelParty
+            switch try json.decode(String.self, at: "by") {
+            case "local":
+                guard let name = try json.decodeIfPresent(String.self, at: "cause") else {
+                    party = .local(.user)
+                    break
                 }
+                guard let cause = LocalCancelCause(name: name) else {
+                    throw violation("cause")
+                }
+                party = .local(cause)
+            case "peer":
+                party = .peer
+            default:
+                throw violation("by")
+            }
             return .cancelled(by: party, code: try json.decode(VerificationCancelCode.self, at: "code"))
         case "timedOut":
             return .timedOut
@@ -268,6 +296,18 @@ enum PhaseCoding {
         }
     }
 
+    /// The JSON form of a received start: its device, offer and canonical content.
+    private static func encode(_ start: ReceivedStart) -> JSONValue {
+        ["device": start.fromDevice.jsonValue(), "offer": encode(start.offer), "canonical": bytes(start.canonicalContent)]
+    }
+
+    /// Decodes a received start (also the members of a `legacyStart` origin).
+    private static func decodeStart(_ json: JSONView) throws(JSONDecodingError) -> ReceivedStart {
+        ReceivedStart(
+            fromDevice: try json.decode(DeviceId.self, at: "device"), offer: try decodeOffer(try json.member("offer")),
+            canonicalContent: try decodeBytes(json, "canonical"))
+    }
+
     /// Decodes a request origin.
     private static func decodeOrigin(_ json: JSONView) throws(JSONDecodingError) -> RequestOrigin {
         switch try json.decode(String.self, at: "origin") {
@@ -276,10 +316,7 @@ enum PhaseCoding {
         case "received":
             return .received(requestedAt: try json.decode(Int64.self, at: "at"))
         case "legacyStart":
-            return .legacyStart(
-                ReceivedStart(
-                    fromDevice: try json.decode(DeviceId.self, at: "device"), offer: try decodeOffer(try json.member("offer")),
-                    canonicalContent: try decodeBytes(json, "canonical")))
+            return .legacyStart(try decodeStart(json))
         case "awaitingOwnRequest":
             return .awaitingOwnRequest
         default:
@@ -445,5 +482,31 @@ enum PhaseCoding {
     /// A decoding failure naming the member.
     private static func violation(_ member: String) -> JSONDecodingError {
         JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.verification.\(member)")))
+    }
+}
+
+/// The persisted names of the local cancel causes.
+extension LocalCancelCause {
+    /// The name stored in `outcome_detail` and the sealed phase; a cancellation written before causes existed has
+    /// none and reads as `.user`, the only cause a local cancel had a sentence for then.
+    var name: String {
+        switch self {
+        case .user: "user"
+        case .codesDiffer: "codesDiffer"
+        case .scannedCodeIncorrect: "scannedCodeIncorrect"
+        case .reciprocateSecretMismatch: "reciprocateSecretMismatch"
+        case .sasMacMismatch: "sasMacMismatch"
+        case .commitmentMismatch: "commitmentMismatch"
+        case .repeatedAttempt: "repeatedAttempt"
+        case .protocolViolation: "protocolViolation"
+        }
+    }
+
+    /// The cause stored under `name`.
+    init?(name: String) {
+        guard let match = Self.allCases.first(where: { $0.name == name }) else {
+            return nil
+        }
+        self = match
     }
 }

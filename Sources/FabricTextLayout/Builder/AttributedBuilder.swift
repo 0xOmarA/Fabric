@@ -30,12 +30,18 @@ struct DocumentWriter {
     var spoilerCount = 0
     /// `details` blocks met so far, which numbers the next one.
     var detailsCount = 0
+    /// The column width.
+    let width: Double
+    /// The width the paragraph being written has for its text, which an inline formula wider than it shrinks to fit.
+    var textWidth: Double
 
     /// A writer for `request`.
     init(request: LayoutRequest) {
         metrics = StyleMetrics(sheet: request.style)
         names = request.names
         details = request.details
+        width = Double(request.width.points)
+        textWidth = width
     }
 
     /// Writes the whole document: an emoji-only message as one large paragraph in the emoji font, anything else
@@ -71,6 +77,7 @@ struct DocumentWriter {
 
     /// Writes one block.
     mutating func block(_ block: RichBlock, in context: BlockContext) {
+        textWidth = context.textWidth(within: width)
         switch block {
         case .paragraph(let content):
             inlines(content, bodyAttributes)
@@ -83,8 +90,8 @@ struct DocumentWriter {
             blocks(inner, in: context.quoted(metrics))
         case .codeBlock(_, let code):
             codeParagraph(code.revealForDisplay(), in: context)
-        case .maths(let source, _):
-            codeParagraph(source.revealForDisplay(), in: context)
+        case .maths(let source, let fallback):
+            mathsBlock(source: source, fallback: fallback, in: context)
         case .list(let style, let items):
             list(style, items: items, in: context)
         case .table(let table):
@@ -101,7 +108,36 @@ struct DocumentWriter {
         output.closeParagraph(format, separatorAttributes: bodyAttributes)
     }
 
-    /// Writes a code or maths block as one monospace paragraph whose line breaks are hard line breaks, so the
+    /// Writes a block formula (`div data-mx-maths`, W12.6): typeset in display style as its own paragraph on the code
+    /// block background, or, when the typesetter cannot set its source, the sender's fallback blocks, or the source as a
+    /// code paragraph when the fallback shows nothing (`MathsDisplay`). Either way a span keeps the source.
+    private mutating func mathsBlock(source: UserText, fallback: [RichBlock], in context: BlockContext) {
+        let formula: TypesetFormula
+        do {
+            formula = try MathsFormula.typeset(
+                source.revealForDisplay(), mode: .display, size: metrics.base, color: .context, metrics: metrics,
+                availableWidth: textWidth)
+        } catch {
+            let start = output.markStart()
+            let presentation: MathsSpanPresentation
+            switch MathsDisplay.of(source: source, fallback: fallback) {
+            case .fallback(let shown):
+                presentation = .fallback
+                blocks(shown, in: context)
+            case .source(let shown):
+                presentation = .source
+                codeParagraph(shown.revealForDisplay(), in: context)
+            }
+            output.addSpan(.maths(MathsSpan(source: source, presentation: presentation)), from: start)
+            return
+        }
+        let start = output.markStart()
+        output.append(Self.objectReplacement, bodyAttributes.reservingFormula(formula.extent))
+        output.addSpan(.maths(MathsSpan(source: source, presentation: .typeset(formula))), from: start)
+        close(context.format(.code))
+    }
+
+    /// Writes a code block, or a maths block whose fallback shows nothing, as one monospace paragraph whose line breaks are hard line breaks, so the
     /// block keeps one background and the typesetter treats it as one unit.
     private mutating func codeParagraph(_ code: String, in context: BlockContext) {
         let normalized = code.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
@@ -116,6 +152,7 @@ struct DocumentWriter {
     private mutating func list(_ style: ListStyle, items: [[RichBlock]], in context: BlockContext) {
         let nested = context.listed(metrics)
         for (offset, item) in items.enumerated() {
+            textWidth = nested.textWidth(within: width)
             let itemContext = offset == 0 ? context : context.spaced(metrics.itemSpacing)
             let marker: String =
                 switch style {
@@ -146,6 +183,7 @@ struct DocumentWriter {
         }
         let rows = table.header + table.body
         let columns = max(rows.map(\.cells.count).max() ?? 1, 1)
+        textWidth = max(context.textWidth(within: width) / Double(columns), 1)
         for (offset, row) in rows.enumerated() {
             let rowContext = offset == 0 ? context : context.spaced(metrics.itemSpacing)
             for (position, cell) in row.cells.enumerated() {
@@ -185,13 +223,20 @@ struct DocumentWriter {
         }
     }
 
-    /// Block content as one line of inlines, blocks separated by spaces: what a table cell shows.
+    /// Block content as one line of inlines, blocks separated by spaces: what a table cell shows. A block formula
+    /// becomes an inline one, typeset in text style or showing its fallback flattened, or its source as inline code when
+    /// the fallback shows nothing.
     private static func flattened(_ blocks: [RichBlock]) -> [RichInline] {
         let parts = blocks.map { block -> [RichInline] in
             switch block {
             case .paragraph(let content), .heading(_, let content): content
             case .quote(let inner): flattened(inner)
-            case .codeBlock(_, let code), .maths(let code, _): [.styled(.code, [.text(code)])]
+            case .codeBlock(_, let code): [.styled(.code, [.text(code)])]
+            case .maths(let source, let fallback):
+                switch MathsDisplay.of(source: source, fallback: fallback) {
+                case .fallback(let shown): [.maths(source: source, fallback: flattened(shown))]
+                case .source(let shown): [.maths(source: source, fallback: [.styled(.code, [.text(shown)])])]
+                }
             case .list(_, let items): flattened(items.flatMap { $0 })
             case .table(let table): flattened((table.header + table.body).flatMap(\.cells).flatMap(\.content))
             case .details(let summary, let body): summary + [.text(" ")] + flattened(body)
@@ -227,7 +272,8 @@ private struct SkippedCounts {
     }
 
     /// Adds the counts of blocks. Table cells are flattened by the writer, so a `details` inside one is not a
-    /// block there and is not counted here either.
+    /// block there and is not counted here either. A maths block counts its fallback exactly when the writer writes
+    /// it: when the typesetter cannot set its source (`MathsFormula.typesets`) and the fallback shows (`MathsDisplay`).
     private mutating func add(_ blocks: [RichBlock]) {
         for block in blocks {
             switch block {
@@ -243,7 +289,13 @@ private struct SkippedCounts {
                 details += 1
                 add(summary)
                 add(body)
-            case .codeBlock, .maths, .rule: break
+            case .maths(let source, let fallback):
+                if !MathsFormula.typesets(source.revealForDisplay()),
+                    case .fallback(let shown) = MathsDisplay.of(source: source, fallback: fallback)
+                {
+                    add(shown)
+                }
+            case .codeBlock, .rule: break
             }
         }
     }
@@ -259,12 +311,19 @@ private struct SkippedCounts {
             case .details(let summary, let body):
                 add(summary)
                 addFlattened(body)
-            case .codeBlock, .maths, .rule: break
+            case .maths(let source, let fallback):
+                if !MathsFormula.typesets(source.revealForDisplay()),
+                    case .fallback(let shown) = MathsDisplay.of(source: source, fallback: fallback)
+                {
+                    addFlattened(shown)
+                }
+            case .codeBlock, .rule: break
             }
         }
     }
 
-    /// Adds the spoilers of inlines; the writer writes a maths span's source, never its fallback.
+    /// Adds the spoilers of inlines; a maths span counts its fallback exactly when the writer writes it: when the
+    /// typesetter cannot set its source and the fallback shows (`MathsDisplay`).
     private mutating func add(_ inlines: [RichInline]) {
         for inline in inlines {
             switch inline {
@@ -272,7 +331,13 @@ private struct SkippedCounts {
                 spoilers += 1
                 add(children)
             case .styled(_, let children), .link(_, let children), .colored(_, let children): add(children)
-            case .mention, .text, .inlineImage, .maths, .lineBreak: break
+            case .maths(let source, let fallback):
+                if !MathsFormula.typesets(source.revealForDisplay()),
+                    case .fallback(let shown) = MathsDisplay.of(source: source, fallback: fallback)
+                {
+                    add(shown)
+                }
+            case .mention, .text, .inlineImage, .lineBreak: break
             }
         }
     }

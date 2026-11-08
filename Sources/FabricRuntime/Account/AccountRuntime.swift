@@ -49,6 +49,9 @@ package actor AccountRuntime {
     /// The profile this lease's owner was composed for (PN 1.3.7), compared with the registry's access on every
     /// `accountsChanged`.
     package nonisolated let composedAccess: AccessProfile
+    /// How the owner was composed to post (agent access 2.4); a plan that changes it yields the account with
+    /// `planChanged`.
+    package nonisolated let composedPosting: PostingProfile
     /// The process's environment.
     let environment: RuntimeEnvironment
     /// The composition.
@@ -69,17 +72,17 @@ package actor AccountRuntime {
     ) async throws(AccountStartFailure) -> AccountRuntime {
         let composition: AccountComposition
         do {
-            composition = try AccountComposition(context: context)
+            composition = try AccountComposition(context: context, census: environment.resources)
         } catch {
             throw .composition(error)
         }
         let generation = lease.generation
-        let feed = ChangeFeed()
+        let feed = ChangeFeed(census: environment.resources)
         let writer: FencedWriter
         do {
             writer = try FencedWriter(
                 store: context.store, lease: lease, profile: context.role.connectionProfile, registry: composition.registry, sealing: context.sealing,
-                feed: feed)
+                feed: feed, census: environment.resources)
         } catch {
             throw .store(error)
         }
@@ -102,6 +105,7 @@ package actor AccountRuntime {
         account = context.key
         self.context = context
         composedAccess = context.access
+        composedPosting = context.posting
         self.environment = environment
         self.composition = composition
         self.owner = owner
@@ -133,9 +137,26 @@ package actor AccountRuntime {
         owner.submitter
     }
 
+    /// The account's identity server session (EI 1.37): the identity question, the server check, lookups' consent and
+    /// every request to the identity server.
+    package nonisolated var identity: IdentitySession {
+        owner.assembly.identity
+    }
+
+    /// Whether the server restricts the account, as its requests show it, with the restricted and lifted signals
+    /// (CR-W0-17); it outlives the lease.
+    package nonisolated var restrictions: AccountRestrictionWatch {
+        context.restrictions
+    }
+
     /// The registered intent kinds.
     package nonisolated var kinds: IntentKindRegistry {
         owner.assembly.kinds
+    }
+
+    /// The receipts the account operations' answers leave, which `OwnerOperations` hands to the run that waits.
+    package nonisolated var receipts: OperationReceipts {
+        context.receipts
     }
 
     /// The lease's one decryption service (EI 1.20), over the lease's own kinds and sources: what the deferred jobs
@@ -145,9 +166,22 @@ package actor AccountRuntime {
         owner.assembly.services.decryption
     }
 
+    /// The on-demand presence reads of this lease (`GET /presence/{userId}/status` merged into the lease's maps), or
+    /// `notOffered` for a guest (owner decision 13).
+    package nonisolated var presenceReads: PresenceReadStanding {
+        owner.presenceReads
+    }
+
     /// Asks the importer to run (another process submitted a command).
     package nonisolated func commandsSubmitted() {
         owner.importWakeups.publish(())
+    }
+
+    /// Notified as each pass of the lease's importer ends (`CommandImporter.passEnds`): the lease's own two passes (the
+    /// one `ImportLoop` runs at once and the run loop's first) bring its generation to 2, and each later pass adds one
+    /// (tests; CR-W13-82).
+    package nonisolated var importPassEnds: WakeSignal {
+        owner.importer.passEnds
     }
 
     /// Wakes the drain and the importer (the 5-minute safety pass, backbone 2.5).
@@ -248,14 +282,23 @@ package actor AccountRuntime {
         let workStop = WakeSignal()
         let othersStop = WakeSignal()
         let teardownSignal = teardownRequested
-        let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time)
+        let jitter = environment.syncJitter
+        let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time, jitter: SupervisorJitter { jitter.next() })
         let fence = FenceFlag()
-        return await withTaskGroup(of: LoopEnd.self) { group in
-            group.addTask {
+        let activity = environment.time.activity
+        let preparation = await prepareRequests(until: teardownSignal)
+        return await withTrackedTaskGroup(in: activity, of: LoopEnd.self) { group in
+            group.addTask("owner.teardownRequest") {
                 await teardownSignal.wait(since: 0)
                 return .teardownRequested
             }
-            group.addTask {
+            var syncEnded = false
+            var reconcilerEnded = false
+            if case .teardownRequested = preparation {
+                syncEnded = true
+                reconcilerEnded = true
+            } else {
+            group.addTask("owner.sync") {
                 do {
                     try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness) }
                 } catch {
@@ -263,8 +306,8 @@ package actor AccountRuntime {
                 }
                 return .syncEnded
             }
-            group.addTask {
-                let end = await Self.until(reconcilerStop) {
+            group.addTask("owner.reconciler") {
+                let end = await Self.until(reconcilerStop, in: activity) {
                     do {
                         try await supervisor.supervise { _ in ReconcilerLoop(reconciler: owner.reconciler) }
                         return .stopped
@@ -278,22 +321,21 @@ package actor AccountRuntime {
                 return .reconcilerEnded
             }
             for loop in owner.workLoops(supervisor: supervisor) {
-                group.addTask { await Self.until(workStop, loop) }
+                group.addTask("owner.work") { await Self.until(workStop, in: activity, loop) }
             }
             for loop in owner.otherLoops(supervisor: supervisor) {
-                group.addTask { await Self.until(othersStop, loop) }
+                group.addTask("owner.loop") { await Self.until(othersStop, in: activity, loop) }
             }
             let teardown = teardown
             for helper in owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current }) {
-                group.addTask {
-                    await Self.until(othersStop) {
+                group.addTask("owner.helper") {
+                    await Self.until(othersStop, in: activity) {
                         await helper()
                         return .stopped
                     }
                 }
             }
-            var syncEnded = false
-            var reconcilerEnded = false
+            }
             while let end = await group.next() {
                 switch end {
                 case .teardownRequested:
@@ -318,10 +360,11 @@ package actor AccountRuntime {
             }
             let request = teardown.current ?? TeardownRequest(reason: .terminating, lock: .release)
             attachments.end()
+            environment.ephemeral.relay(for: account).endLease(owner.ephemeral)
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
             switch request.reason {
-            case .requested, .retired, .accessChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
+            case .requested, .retired, .accessChanged, .planChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
             case .terminating, .fenced, .loggingOut: break
             }
             while !syncEnded, let end = await group.next() {

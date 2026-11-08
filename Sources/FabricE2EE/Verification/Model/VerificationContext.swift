@@ -177,18 +177,35 @@ package struct PeerSnapshot: Sendable, Equatable {
     /// Every cross-signing public key the peer publishes (valid or not), as unpadded Base64, for the device-ID
     /// collision check.
     package let crossSigningKeys: Set<String>
+    /// Whether `devices` is the server's last answer for the peer or a query that may list more is due.
+    package let listing: PeerListing
+
+    /// A snapshot from its parts, its list the server's last answer.
+    package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>) {
+        self.init(devices: devices, masterKey: masterKey, crossSigningKeys: crossSigningKeys, listing: .answered)
+    }
 
     /// A snapshot from its parts.
-    package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>) {
+    package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>, listing: PeerListing) {
         self.devices = devices
         self.masterKey = masterKey
         self.crossSigningKeys = crossSigningKeys
+        self.listing = listing
     }
 
     /// Whether one of the peer's device IDs equals one of its cross-signing keys.
     var hasKeyCollision: Bool {
         devices.keys.contains { crossSigningKeys.contains($0.rawValue) }
     }
+}
+
+/// How current the stored device list of the peer user is (EI 1.14).
+package enum PeerListing: Sendable, Equatable {
+    /// The list is followed and a `/keys/query` for it is due (`neverQueried` or `dirty`): its answer may list devices
+    /// the store does not hold yet.
+    case queryDue
+    /// The list is the server's last answer (`fresh`), or no query of it is due (`failing`, not followed).
+    case answered
 }
 
 /// One peer device as the flow needs it.
@@ -257,11 +274,16 @@ package enum KeyHolding: Sendable, Equatable {
     case notHeld
 }
 
-/// Whether a key backup version is known.
+/// What this device knows of the server's key backup version, which decides whether self-verification asks for the backup
+/// key and whether it waits for it (EI 1.24 step 2, 1.27).
 package enum BackupKnowledge: Sendable, Equatable {
-    /// The server has a backup version this device read.
+    /// The server has a backup version this device read: the backup key is asked for and waited for.
     case versionKnown
-    /// No version is known (never read, or confirmed absent).
+    /// This device has not read the server's version yet (a new device verified before its acquisition read answered): the
+    /// backup key is asked for, since the verified device will not offer it again, but not waited for, since there may be
+    /// no backup at all.
+    case notYetRead
+    /// The server has no backup version: the backup key is not asked for.
     case noVersion
 }
 

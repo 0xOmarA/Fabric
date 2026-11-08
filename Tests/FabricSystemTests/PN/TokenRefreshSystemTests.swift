@@ -1,180 +1,183 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
-import FabricTestHarness
-import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestServer
+import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
-/// The proactive refresh across owners (EI 1.10, PN 1.3.5; C57, R2-PERFORMANCE-06): the schedule a first owner commits
-/// is honoured by the next one, on a server with short-lived access tokens.
-@Suite(.serialized, .scratchDirectory)
+/// The proactive refresh across owners (EI 1.10, PN 1.3.5; C57, R2-PERFORMANCE-06) on the in-process `HostRig`: the
+/// schedule a first owner commits is honoured by the next one. The rig's server issues 60 s access tokens with refresh
+/// tokens (`RigRefreshTokens`): a refresh rotates the device's access token at the model, which revokes the old one,
+/// so a request still carrying it is answered 401.
+@Suite(.scratchDirectory)
 struct TokenRefreshSystemTests {
-    /// C57: tuwunel issues 60 s access tokens with refresh tokens; the user signs in with a refresh token through an app
-    /// host (the host's `provision` line with `refreshToken`, `expiresInMilliseconds` and the login answer's `Date` as
-    /// `issuedAt`); the app quits before the half-life and the agent owns: at about the half-life the agent refreshes
-    /// (one `/refresh` from it), and no request was answered 401 before that refresh.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func proactiveRefreshFiresInAgentAfterHandoverAtHalfLife() async throws {
-        try await TokenScenario.with { scenario in
+    /// C57: the user signs in with a refresh token through an app (the `provision` line with `refreshToken`,
+    /// `expiresInMilliseconds` 60 000 and the server's `Date` as `issuedAt`) while an agent stands by; the app quits
+    /// before the half-life and the agent owns. Until 30 s after the issue no refresh is made; once the clocks pass it,
+    /// the agent makes exactly one `/refresh`, at the half-life, no request was answered 401 before it, the
+    /// server rotated the device's token, and the new token is not refreshed in the next 25 s, before its own half-life.
+    @Test func proactiveRefreshFiresInTheAgentMemberAfterTheHandoverAtHalfLife() async throws {
+        try await HostRig.with(named: "c57-refresh") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let app = try await scenario.launch(.app)
-            let login = try await scenario.loginWithRefresh()
-            let account = try await scenario.provision(login, through: app)
-            try await app.waitForOwning(account)
-            try await app.quit()
-            try await agent.waitForOwning(account)
-            let mark = try await scenario.proxy.logMark()
+            IdleServer.answer(rig.server)
+            let tokens = RigRefreshTokens(model: rig.model, lifetime: .seconds(60))
+            tokens.serve(on: rig.server)
+            let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let app = try await rig.launch(.app)
+            let user = try rig.model.registerUser("refresh")
+            let issued = rig.server.now
+            let key = try await tokens.provision(user, issuedAt: issued, through: app)
+            _ = try await app.waitForOwning(key)
+            try await rig.time.settle()
+            _ = try await app.quit()
+            _ = try await agent.waitForOwning(key)
+            try await rig.time.settle()
+            let mark = rig.server.exchanges.count
 
             // Act
-            try await eventually("the agent refreshes", timeout: .seconds(90), interval: .milliseconds(500)) {
-                try await scenario.proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/refresh" && $0.status == 200 }
-            }
-            let entries = try await scenario.proxy.log(since: mark)
-            let refreshIndex = entries.firstIndex { $0.path == "/_matrix/client/v3/refresh" } ?? entries.endIndex
-            let unauthorized = entries[..<refreshIndex].filter { $0.status == 401 }.map(\.path)
+            try await rig.time.advance(by: .seconds(29))
+            let refreshesBeforeHalfLife = tokens.refreshes
+            try await rig.time.advance(by: .seconds(2))
+            let refreshesAtHalfLife = tokens.refreshes
+            let onlyTheAgentRan = app.hasRunEnded && !agent.hasRunEnded
+            let entries = Array(rig.server.exchanges.dropFirst(mark))
+            let refreshIndex = entries.firstIndex { $0.request.path == RigRefreshTokens.path } ?? entries.endIndex
+            let unauthorized = entries[..<refreshIndex].filter { $0.status == 401 }.map(\.request.path)
+            let refreshedAt = entries.first { $0.request.path == RigRefreshTokens.path }.map { rig.server.epoch.advanced(by: $0.arrivedAt.offset) }
+            let renewed = try #require(rig.model.current(user))
+            try await rig.time.advance(by: .seconds(25))
+            let refreshesBeforeTheNextHalfLife = tokens.refreshes
 
             // Assert
-            #expect(unauthorized.isEmpty, "answered 401 before the refresh: \(unauthorized)")
-            #expect(entries.filter { $0.path == "/_matrix/client/v3/refresh" }.count == 1)
+            #expect(refreshesBeforeHalfLife == 0)
+            #expect(unauthorized.isEmpty)
+            #expect(refreshesAtHalfLife == 1)
+            #expect(onlyTheAgentRan)
+            #expect(refreshesBeforeTheNextHalfLife == 1)
+            #expect(entries.filter { $0.request.path == RigRefreshTokens.path }.count == 1)
+            #expect(refreshedAt.map { issued.duration(to: $0) } == .seconds(30))
+            #expect(renewed.accessToken != user.accessToken)
         }
     }
 }
 
-/// A test root over a tuwunel with short-lived access tokens and refresh tokens, behind the fault proxy: the parts of
-/// `SystemScenario` this test needs, with the server variant `SystemScenario` does not offer.
-final class TokenScenario: Sendable {
-    /// The server.
-    let instance: TuwunelInstance
-    /// The proxy every host request goes through.
-    let proxy: FaultProxy
-    /// The data root.
-    let root: URL
-    /// Where host logs go.
-    let folder: URL
-    /// The hosts started.
-    private let hosts = HostList()
+/// Refresh tokens at the rig's server (`POST /refresh`, spec `client-server-api` "Refreshing access tokens"): the
+/// first token pair is the test's, handed to a member through `provision`; each refresh with the current refresh token
+/// rotates the device's access token at the model (`ServerModel.signInAgain`) and answers the new pair with the same
+/// lifetime. The model serves no `/login`, so the first pair is never asked for.
+final class RigRefreshTokens: Sendable {
+    /// The refresh endpoint.
+    static let path = "/_matrix/client/v3/refresh"
 
-    /// Runs `body` against a fresh server with 60 s access tokens, and tears everything down.
-    static func with<Result: Sendable>(_ body: @Sendable (TokenScenario) async throws -> Result) async throws -> Result {
-        let variant = InstanceVariant(suite: "system", tokens: .shortLived(access: .seconds(60), refresh: .seconds(600), grace: .zero, expiredRefresh: .softLogout))
-        let instance = try await TuwunelInstance.start(variant)
-        let proxy: FaultProxy
-        do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
-        } catch {
-            await instance.stop(retaining: .keep)
-            throw error
-        }
-        let outcome: Swift.Result<Result, any Error>
-        do {
-            let scenario = TokenScenario(
-                instance: instance, proxy: proxy, root: try TestScratch.newFolder(named: "token-root"),
-                folder: try await HarnessPool.shared.allocateDirectory(suite: "fabric-host"))
-            do {
-                outcome = .success(try await body(scenario))
-            } catch {
-                outcome = .failure(error)
-            }
-            await scenario.hosts.stopAll()
-        } catch {
-            outcome = .failure(error)
-        }
-        await proxy.stop()
-        switch outcome {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try outcome.get()
+    /// The model whose devices the tokens act as.
+    private let model: ServerModel
+    /// The lifetime every issued access token states.
+    private let lifetime: Duration
+    /// The device of the current refresh token, the token's number and the refreshes answered.
+    private let state = Mutex(RefreshLedger())
+
+    /// Tokens of `model`'s devices that live for `lifetime`.
+    init(model: ServerModel, lifetime: Duration) {
+        self.model = model
+        self.lifetime = lifetime
     }
 
-    /// A scenario over started parts.
-    private init(instance: TuwunelInstance, proxy: FaultProxy, root: URL, folder: URL) {
-        self.instance = instance
-        self.proxy = proxy
-        self.root = root
-        self.folder = folder
+    /// How many refreshes the server answered.
+    var refreshes: Int {
+        state.withLock { $0.refreshes }
     }
 
-    /// Starts a host of `role` on the root.
-    func launch(_ role: HostRoleArgument) async throws -> SystemHost {
-        let host = try await SystemHost.launch(
-            role: role, root: root, center: root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory), folder: folder,
-            name: "token-host-\(await hosts.count)-\(role.rawValue)", crashPoints: [], arguments: [])
-        await hosts.append(host)
-        return host
+    /// Adds the refresh route to `server`.
+    func serve(on server: MemoryHomeserver) {
+        server.addRoute(
+            MemoryRoute("rig.refresh", serving: RequestPattern(.post, Self.path)) { [self] request, _ in
+                guard case .parsed(let document) = request.body.json, let presented = try? document.root.decode(String.self, at: "refresh_token"),
+                    let device = state.withLock({ $0.device(refreshedBy: presented) }), let renewed = try? model.signInAgain(device)
+                else {
+                    return .answer(.response(.matrixError(status: 401, errcode: "M_UNKNOWN_TOKEN", message: "Unknown refresh token")))
+                }
+                let refresh = state.withLock { $0.refreshed(renewed) }
+                return .answer(.response(.ok(answer(of: renewed, refresh: refresh))))
+            })
     }
 
-    /// Registers a user and logs a device in with `refresh_token: true`.
-    func loginWithRefresh() async throws -> RefreshLogin {
-        let user = try await instance.registerUser(prefix: "refresh")
-        let response = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.userID.rawValue)], "password": .string(user.password),
-                    "refresh_token": true,
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login")
-        let root = try response.document().root
-        guard let date = response.headers["date"] else {
-            throw HarnessFailure.malformed(what: "login answer", reason: "no Date header")
-        }
-        return RefreshLogin(
-            user: user.userID, device: try root.decode(DeviceId.self, at: "device_id"), accessToken: try root.decode(String.self, at: "access_token"),
-            refreshToken: try root.decode(String.self, at: "refresh_token"), expiresIn: try root.decode(Int64.self, at: "expires_in_ms"), issuedAt: date)
-    }
-
-    /// Signs `login` in through `host` with the proxy as homeserver; returns the account key.
-    func provision(_ login: RefreshLogin, through host: SystemHost) async throws -> AccountKey {
+    /// Signs `user` in through `host` with the first refresh token, issued at `issuedAt`; returns the account.
+    func provision(_ user: ModelAccount, issuedAt: ServerInstant, through host: RigHost) async throws -> AccountKey {
+        let refresh = state.withLock { $0.signedIn(user) }
         let result = try await host.command(
             "provision",
             [
-                "user": .string(login.user.rawValue), "device": .string(login.device.rawValue), "accessToken": .string(login.accessToken),
-                "refreshToken": .string(login.refreshToken), "expiresInMilliseconds": .number(JSONNumber(login.expiresIn)), "issuedAt": .string(login.issuedAt),
-                "homeserver": .string(proxy.url.absoluteString),
+                "user": .string(user.userId.rawValue), "device": .string(user.deviceId.rawValue),
+                "accessToken": .string(user.accessToken.revealForAuthorizationHeader()), "homeserver": .string(HostRig.homeserver),
+                "refreshToken": .string(refresh), "expiresInMilliseconds": .number(JSONNumber(lifetimeMilliseconds)),
+                "issuedAt": .string(HTTPDateText.format(issuedAt)),
             ])
         return try result.decode(AccountKey.self, at: "account")
     }
-}
 
-/// A login with a refresh token.
-struct RefreshLogin: Sendable {
-    /// The user.
-    let user: UserId
-    /// The device.
-    let device: DeviceId
-    /// The access token.
-    let accessToken: String
-    /// The refresh token.
-    let refreshToken: String
-    /// The access token's lifetime in milliseconds.
-    let expiresIn: Int64
-    /// The login answer's `Date` header: when the server issued the tokens, on its clock.
-    let issuedAt: String
-}
-
-/// The hosts a `TokenScenario` started, stopped at teardown.
-actor HostList {
-    /// The hosts.
-    private var hosts: [SystemHost] = []
-
-    /// How many were started.
-    var count: Int {
-        hosts.count
+    /// The lifetime in whole milliseconds.
+    private var lifetimeMilliseconds: Int64 {
+        Int64(clamping: lifetime.components.seconds * 1_000 + lifetime.components.attoseconds / 1_000_000_000_000_000)
     }
 
-    /// Records a host.
-    func append(_ host: SystemHost) {
-        hosts.append(host)
+    /// The answer of a refresh.
+    private func answer(of device: ModelAccount, refresh: String) -> JSONValue {
+        [
+            "access_token": .string(device.accessToken.revealForAuthorizationHeader()), "refresh_token": .string(refresh),
+            "expires_in_ms": .number(JSONNumber(lifetimeMilliseconds)),
+        ]
+    }
+}
+
+/// What `RigRefreshTokens` handed out.
+private struct RefreshLedger: Sendable {
+    /// The device the current refresh token renews.
+    var device: ModelAccount?
+    /// The current refresh token.
+    var current: String?
+    /// The number of the last refresh token issued.
+    var issued = 0
+    /// The refreshes answered.
+    var refreshes = 0
+
+    /// The first refresh token of `device`.
+    mutating func signedIn(_ device: ModelAccount) -> String {
+        self.device = device
+        return next()
     }
 
-    /// Stops every host.
-    func stopAll() async {
-        for host in hosts {
-            await host.stop()
+    /// The device `presented` renews, when it is the current refresh token.
+    func device(refreshedBy presented: String) -> ModelAccount? {
+        presented == current ? device : nil
+    }
+
+    /// The next refresh token of `renewed`, counting the refresh.
+    mutating func refreshed(_ renewed: ModelAccount) -> String {
+        device = renewed
+        refreshes += 1
+        return next()
+    }
+
+    /// A new refresh token, which replaces the current one.
+    private mutating func next() -> String {
+        issued += 1
+        let token = "rig-refresh-\(issued)"
+        current = token
+        return token
+    }
+}
+
+extension ServerExchange {
+    /// The answer's status, absent while the exchange has none.
+    var status: Int? {
+        if case .answered(let status, _) = disposition {
+            return status
         }
+        return nil
     }
 }

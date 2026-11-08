@@ -6,6 +6,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -17,6 +18,9 @@ import Synchronization
 /// The decryption sources are detached except for the key backup's status, so waiting events stay marked and
 /// backup reasons come from `KeyBackupStatus`; history bundles reach `RoomKeyBundleConsumer`, and a test reports
 /// the joins DC would report through `HistoryBundles.joined`.
+///
+/// The homeserver clock, the intent engine and the job drain run on the device's manual clocks (`time`), so no
+/// backoff or bound passes unless the test moves them.
 final class BackupDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -38,6 +42,8 @@ final class BackupDevice: Sendable {
     let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// The user's key import requests.
     let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
+    /// The clocks of the device's engine, drain and homeserver clock.
+    let time: ManualTimeSource
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
@@ -53,17 +59,20 @@ final class BackupDevice: Sendable {
         clock = parts.clock
         exports = parts.exports
         imports = parts.imports
+        time = parts.time
     }
 
-    /// A device of `account` sending through `sender`, reading history visibility from `facts`, with its Olm
-    /// account created and its first key upload queued.
+    /// A device of `account` sending through `sender` on `time`, reading history visibility from `facts` and uploading
+    /// `uploadLimits.sessionsPerChunk` sessions per backup chunk, with its Olm account created and its first key upload
+    /// queued.
     static func create(
-        user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, facts: any RoomFactsSource = SharedHistoryFacts()
+        user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: ManualTimeSource,
+        facts: any RoomFactsSource = SharedHistoryFacts(), uploadLimits: BackupUploadLimits = .standard
     ) async throws -> BackupDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
         let custody = ImmediateCustody()
-        let clock = ObservedHomeserverClock(continuous: ContinuousClock())
+        let clock = ObservedHomeserverClock(continuous: time.continuous)
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
@@ -78,15 +87,19 @@ final class BackupDevice: Sendable {
             relevance: DecryptionSources.detached.relevance, backup: KeyBackupStatus())
         let ingest = CryptoIngest(device: own, creator: base, sources: sources, consumers: [RoomKeyBundleConsumer(clock: clock)])
         try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: ingest.decryption))
+        let staging = AccountFolder(["staging"], in: try TestScratch.newFolder(named: "account"))
+        var sharing = kinds
+        try sharing.register(
+            ShareHistoryKind(device: own, sender: sender, facts: facts, staging: staging, readers: store.readers, decryption: ingest.decryption, creator: base))
         try kinds.register(
             ShareHistoryKind(
-                device: own, sender: sender, facts: facts, staging: try TestScratch.newFolder(named: "staging"), readers: store.readers,
-                decryption: ingest.decryption, creator: base))
+                device: own, sender: sender, facts: facts, staging: staging, readers: store.readers, decryption: ingest.decryption,
+                creator: IntentCreator(kinds: sharing)))
         let creator = IntentCreator(kinds: kinds)
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
         let imports = KeyTransfers<KeyImportRequest, KeyImportOutcome>()
         var jobs = DeferredJobRegistry()
-        try jobs.register(BackupUploadJob(device: own, sender: sender, creator: creator))
+        try jobs.register(BackupUploadJob(device: own, sender: sender, creator: creator, limits: uploadLimits))
         try jobs.register(BackupRestoreJob(device: own, sender: sender, decryption: ingest.decryption, creator: creator))
         try jobs.register(
             ImportBundleJob(
@@ -97,31 +110,38 @@ final class BackupDevice: Sendable {
         let created = BackupDevice(
             parts: BackupDeviceParts(
                 own: own, store: store, kinds: kinds, creator: creator, ingest: ingest, jobs: jobs, sender: sender, clock: clock,
-                exports: exports, imports: imports))
+                exports: exports, imports: imports, time: time))
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         return created
     }
 
-    /// Runs the intent engine until no E2EE intent is live, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
+    /// Runs the intent engine on the device's clocks until no E2EE intent is live, then stops it. No intent of these
+    /// tests retries, so no clock has to move.
+    func settle() async throws {
         let engine = IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-            let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
-            if case .engineStopped = outcome {
-                throw E2EEDeviceError.engineStopped(next.kind)
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        _ = try await engine.runUntilQuiescent()
+        let result: Swift.Result<Void, any Error>
+        do {
+            while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+                let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+                if case .engineStopped = outcome {
+                    throw E2EEDeviceError.engineStopped(next.kind)
+                }
             }
+            result = .success(())
+        } catch {
+            result = .failure(error)
         }
-        task.cancel()
-        _ = await task.result
+        await engine.stop()
+        try result.get()
     }
 
-    /// A drain of this device's jobs in the app role, as one process would run it.
+    /// A drain of this device's jobs in the app role on the device's clocks, as one process would run it.
     func drain() -> JobDrain {
-        JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .app, jitter: .none)
+        JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .app, time: time.timeSource, jitter: .none)
     }
 
     /// Runs one drain until every job is drained or waiting.
@@ -214,6 +234,8 @@ private struct BackupDeviceParts {
     let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// The import requests.
     let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
+    /// The device's clocks.
+    let time: ManualTimeSource
 }
 
 /// Room facts of rooms whose history visibility is `shared`, the only fact a history share reads, and whose

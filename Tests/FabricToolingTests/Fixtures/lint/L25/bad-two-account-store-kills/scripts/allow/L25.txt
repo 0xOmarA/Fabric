@@ -1,0 +1,3 @@
+# Allowlist of the fixture.
+Tests/FabricSystemTests/Backbone/StoreKillTests.swift:accountStoreSurvivesAKill  # store:accountStore: the account store's one real kill
+Tests/FabricSystemTests/Backbone/StoreKillTests.swift:accountStoreSurvivesAnotherKill  # store:accountStore: a second real kill of the account store

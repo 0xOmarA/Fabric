@@ -11,7 +11,7 @@ import Testing
     /// A pool over budget evicts least recently used files down to 80% of its budget, keeps the file just
     /// committed and the file read most recently (its batched access is written before eviction), and
     /// leaves other pools alone.
-    @Test func poolOverBudgetEvictsLeastRecentlyUsedToEightyPercent() async throws {
+    @Test func poolOverItsCapEvictsLeastRecentlyUsedToEightyPercent() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let cache = DiskMediaCache(directory: scratch.appending(path: "media"), budgets: CacheBudgets([.thumbnails: 1_000]))
@@ -83,6 +83,53 @@ import Testing
         // Assert
         #expect(try await cache.lookup(key.digest) == nil)
         #expect(!FileManager.default.fileExists(atPath: cache.directory.path(percentEncoded: false)))
+    }
+
+    /// A cache whose account cache directory is missing (the owner has not made it, or the logout wipe moved it away)
+    /// fails every write as `io` and makes nothing: preparing a download, indexing, looking up and importing, whose source
+    /// is consumed. Once the directory exists again the cache makes its folder inside it and works.
+    @Test func aCacheWithoutItsAccountCacheDirectoryFailsAsIOAndMakesNothing() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let accountCaches = scratch.appending(path: "account", directoryHint: .isDirectory)
+        let cache = DiskMediaCache(directory: accountCaches.appending(path: "media", directoryHint: .isDirectory))
+        let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("gone")), variant: .original)
+        let source = scratch.appending(path: "upload.bin", directoryHint: .notDirectory)
+        try Data("bytes".utf8).write(to: source)
+
+        // Act
+        let failures: [MediaStorageFailure?] = [
+            await Self.failure { () async throws(MediaStorageFailure) in try await cache.prepareDirectory() },
+            await Self.failure { () async throws(MediaStorageFailure) in _ = try await cache.lookup(key.digest) },
+            await Self.failure { () async throws(MediaStorageFailure) in
+                _ = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+            },
+            await Self.failure { () async throws(MediaStorageFailure) in
+                _ = try await cache.importFile(source, as: key.digest, pool: .originals, content: .plainBytes)
+            },
+        ]
+        let leftAfterFailures = FileManager.default.fileExists(atPath: accountCaches.path(percentEncoded: false))
+        let sourceLeft = FileManager.default.fileExists(atPath: source.path(percentEncoded: false))
+        try FileManager.default.createDirectory(at: accountCaches, withIntermediateDirectories: false)
+        try await cache.prepareDirectory()
+        try Data("bytes".utf8).write(to: cache.file(for: key.digest))
+        let committed = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+
+        // Assert
+        #expect(failures == [.io, .io, .io, .io])
+        #expect(!leftAfterFailures)
+        #expect(!sourceLeft)
+        #expect(committed.bytes == 5)
+    }
+
+    /// The storage failure `body` threw, or `nil` when it succeeded.
+    private static func failure(_ body: () async throws(MediaStorageFailure) -> Void) async -> MediaStorageFailure? {
+        do {
+            try await body()
+            return nil
+        } catch {
+            return error
+        }
     }
 
     /// Decoded images are costed by their pixel bytes: an insert over the cap evicts the least recently used,

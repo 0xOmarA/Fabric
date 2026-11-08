@@ -1,6 +1,8 @@
 package import FabricAccount
+internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricNet
 package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
@@ -39,6 +41,9 @@ nonisolated package struct AccountSurface: Sendable {
     package let threads: LeaseThreads
     /// The outgoing items timelines render after their live end.
     package let echoes: any EchoSource
+    /// The live byte counts of the echoes' uploads: the process's transfer board, which every account's uploads report
+    /// to (ES 1.3.8, DESIGN 3.12.1).
+    package let uploads: any UploadProgressSource
     /// The send path of composers: echo first, then the inbox.
     package let sends: SendSubmitter
     /// Every other command of the window, through the owner or this process's inbox writer.
@@ -47,6 +52,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let forms: RoomFormBackends
     /// Links to rooms by alias and to rooms not joined.
     package let links: RoomLinks
+    /// Following a room upgrade to its successor and back to its predecessor, with Go to New Room's gate (DC 9.8).
+    package let upgrades: RoomUpgradeNavigation
     /// The account's media: its repository, cache and the preparer of files it sends.
     package let media: AccountMedia
     /// The backends of Invite, Report and the space explorer.
@@ -59,10 +66,59 @@ nonisolated package struct AccountSurface: Sendable {
     package let searchDamage: AccountSearchDamage
     /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
     package let serverFacts: StoredServerFacts
+    /// The account's typing and presence, over whichever lease this process holds (`AccountEphemeral`): what the room's
+    /// typing line (`TypingModel`), the sidebar and the Details header read.
+    package let ephemeral: AccountEphemeral
+    /// The account's on-demand presence reads through its lease (none for a guest).
+    package let presence: AccountPresenceReads
+    /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
+    /// marks (PN 1.12, DESIGN 3.4, 3.13).
+    package let notifications: RoomNotificationBackend
+    /// Requests for a room's whole member list, which the member list and the composer's mention completion make on a
+    /// lazily loaded room (DC 9.3 "fetch on open").
+    package let memberLoading: AccountMemberLoading
+    /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
+    package let pins: AccountPins
+    /// The image packs the account uses in every room (`m.image_pack.rooms`; W14.7, W14.10).
+    package let imagePacks: ImagePackPreferences
+    /// Block and Unblock, and the account's ignored users (`m.ignored_user_list`).
+    package let ignoredUsers: IgnoredUsersBackend
+    /// The image-pack editor of the account's rooms (W14.10).
+    package let packEditor: ImagePackEditorBackend
+    /// The account's identity features through its owner: the identity question, lookups, invitations by address and
+    /// the validation before a bind (EI 1.37; W14.9, W14.10).
+    package let identity: AccountIdentity
+    /// Settings › Notifications' list of other clients' pushers and the removal of one (PN pusher removal, DC 12.1).
+    package let pushers: PusherSettings
+    /// The process's clocks (backbone 3.7): what the window's composers measure keystrokes with and the account's
+    /// typing ledger times pauses on, so a test's manual clock moves them.
+    package let time: TimeSource
+    /// Where a one-off location message reads this Mac's position (`AppSystem.location`).
+    package let location: any LocationSource
 
     /// The account's key.
     package var key: AccountKey {
         account.key
+    }
+
+    /// A preview of rooms the account has not joined (ES 1.8.1, `room_previews.md`): summaries and peeks through the
+    /// account's directory reader, whose summary request follows the server's versions, held in memory only.
+    @MainActor
+    package func makeRoomPreview() -> RoomPreviewModel {
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time)
+    }
+
+    /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
+    /// list at once and the server's pages through the account's directory reader, which asks only a server advertising
+    /// v1.19 and only for an account `capabilities` let ask (a guest sends nothing, ES 1.4.7).
+    package func mutualRooms(capabilities: AccountCapabilities) -> DirectoryReaderMutualRooms {
+        DirectoryReaderMutualRooms(reader: links.directory, readers: readers, account: account.userId, capabilities: capabilities)
+    }
+
+    /// A Shared Conversations model of the rooms the account shares with `user`, over `mutualRooms(capabilities:)`.
+    @MainActor
+    package func makeMutualRooms(with user: UserId, capabilities: AccountCapabilities) -> MutualRoomsModel {
+        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities), census: feed.census)
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.
@@ -80,11 +136,11 @@ nonisolated package struct AccountSurface: Sendable {
         guard case .readers(let readers) = await accounts.readers(for: account.key) else {
             return .unavailable
         }
-        let feed = ChangeFeed()
+        let feed = ChangeFeed(census: environment.resources)
         let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
             account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
-            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
+            sealing: environment.custodian.sealingKey(for: account.key), time: environment.time, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
@@ -92,8 +148,12 @@ nonisolated package struct AccountSurface: Sendable {
             account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
-        let directory = DirectoryReader(device: device, sender: environment.network.sender)
-        let forms = RoomFormBackends(user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory)
+        let directory = DirectoryReader(device: device, sender: environment.network.sender, versions: .recorded(StoredServerVersions(readers: readers)))
+        let facts = await Self.serverFacts(of: readers)
+        let media = AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media)
+        let forms = RoomFormBackends(
+            user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, media: media,
+            outcomeClock: environment.time.continuous)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
         let owner = OwnerAccess(
             account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time,
@@ -102,19 +162,29 @@ nonisolated package struct AccountSurface: Sendable {
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
         let admin = RoomAdminBackends(
-            account: account.key, user: account.userId, commands: commands, readers: readers, sender: environment.network.sender, owner: owner,
-            time: environment.time, searches: searches)
-        let facts = await Self.serverFacts(of: readers)
+            account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
+            owner: owner, time: environment.time, searches: searches, directory: directory)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
-                threads: threads, echoes: echoes,
+                threads: threads, echoes: echoes, uploads: process.uploads,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
-                links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
+                links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
+                media: media,
                 admin: admin,
-                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts))
+                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
+                ephemeral: environment.ephemeral.relay(for: account.key),
+                presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
+                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
+                memberLoading: AccountMemberLoading(commands: commands),
+                pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events),
+                imagePacks: ImagePackPreferences(readers: readers, commands: commands),
+                ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
+                packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator),
+                identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands),
+                time: environment.time, location: process.system.location))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

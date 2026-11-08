@@ -2,6 +2,7 @@ package import FabricAPI
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
+package import FabricNotify
 package import FabricRichText
 package import FabricStore
 package import FabricSync
@@ -27,9 +28,15 @@ package struct AccountContext: Sendable {
     package let store: StoreLocation
     /// The account's sealing key as the store codec reads it.
     package let sealing: any SealingKeyProvider
-    /// The coordinator, feeding the account's homeserver clocks.
+    /// The coordinator, feeding the account's homeserver clocks and restriction watch.
     package let sender: AccountSender
-    /// Uploads and downloads.
+    /// Whether the server restricts the account, learned from its requests (CR-W0-17); one per context, so it
+    /// outlives each lease.
+    package let restrictions: AccountRestrictionWatch
+    /// Whether the server holds the account to a resource limit, learned from its requests (CR-W6-16); one per context,
+    /// so it outlives each lease.
+    package let limits: ResourceLimitWatch
+    /// Uploads and downloads, reporting to the restriction watch as `sender` does.
     package let transfers: any TransferSender
     /// The coordinator's received byte counts, for the watchdog and the sync engine.
     package let bytes: any ResponseByteSource
@@ -41,19 +48,29 @@ package struct AccountContext: Sendable {
     package let vocabulary: ProjectionVocabulary
     /// Where decrypt-for-upload writes temporary plaintext.
     package let temporary: TemporaryPlaintextRoot
-    /// The homeserver's upload limit.
+    /// The homeserver's upload limit: the account's stored server facts, read inside each send's transaction (R031).
     package let uploadLimit: any UploadLimitSource
     /// Key exports the UI asked for.
     package let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// Key imports the UI asked for.
     package let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
+    /// What the account operations' answers leave for the settings' runs (an identity server's unbind result).
+    package let receipts: OperationReceipts
     /// Which release's kinds and handlers the owner registers (`current` outside `FabricHost`).
     package let registrations: RegistrationRelease
     /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
     package let migrations: DataMigrationSet
+    /// Sessions per `e2ee.salvageRetired` transaction (EI 1.11): the environment's, production's unless a test chose.
+    package let salvageChunk: SalvageChunkSize
+    /// How the owner posts the ledger's notices (agent access 2.4): the coordinator's plan at the acquisition.
+    package private(set) var posting = PostingProfile.standard
+    /// Agent access's arrival journal of the account (agent access 8.2): written by the ledger's pass, EI's to-device
+    /// ingest and its own projection while its switch says the account has a grant, which the owner reads through
+    /// `AgentGrantPresence` (no grant store before agent access's grants exist, so it starts off).
+    package let arrivals: ArrivalJournal
 
-    /// The context of `account` in a process of `role`.
-    package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment) {
+    /// The context of `account` in a process of `role`, whose restriction watch starts from the registry's `lock`.
+    package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment, lock: StoredLock = .unlocked) {
         self.account = account
         own = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         self.role = role
@@ -61,18 +78,26 @@ package struct AccountContext: Sendable {
         sealing = environment.custodian.sealingKey(for: account.key)
         let clock = ObservedHomeserverClock(continuous: environment.time.continuous)
         let estimate = ServerClockEstimate(time: environment.time)
+        environment.serverClocks.register(estimate, for: account.key)
         homeserverClock = clock
+        arrivals = ArrivalJournal(recording: ArrivalRecording(.off), clock: clock)
         self.estimate = estimate
-        sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate)
-        transfers = environment.network.transfers
+        let restrictions = AccountRestrictionWatch(account: account.key, reports: environment.restrictions, stored: lock)
+        self.restrictions = restrictions
+        let limits = ResourceLimitWatch(account: account.key)
+        self.limits = limits
+        sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate, restrictions: restrictions, limits: limits)
+        transfers = AccountTransfers(base: environment.network.transfers, restrictions: restrictions, limits: limits)
         bytes = environment.network.bytes
         vocabulary = environment.vocabulary
         temporary = environment.temporary
-        uploadLimit = environment.uploadLimit
+        uploadLimit = StoredUploadLimit()
         exports = KeyTransfers()
         imports = KeyTransfers()
+        receipts = OperationReceipts()
         registrations = environment.registrations
         migrations = environment.migrations
+        salvageChunk = environment.salvageChunk
     }
 
     /// The account's key.
@@ -90,6 +115,14 @@ package struct AccountContext: Sendable {
     package func reading(_ row: RegisteredAccount) -> AccountContext {
         var copy = self
         copy.account = row
+        return copy
+    }
+
+    /// The same context for `row` read under the lock, composed to post with `posting` (agent access 2.4): the
+    /// coordinator's plan at the acquisition decides it.
+    package func reading(_ row: RegisteredAccount, posting: PostingProfile) -> AccountContext {
+        var copy = reading(row)
+        copy.posting = posting
         return copy
     }
 

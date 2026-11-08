@@ -17,7 +17,7 @@ extension VerificationMachine {
     static func confirmSas(_ display: SasDisplay, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.sasComparing(display)
         guard let ours = ourMac(agreement: display.agreement, theirKey: display.theirKey, context: context) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .protocolViolation, in: phase, context: context)
         }
         let sending: [VerificationEffect] = [.send(.mac(ours), to: .peer)]
         if let early = display.earlyMac {
@@ -59,7 +59,9 @@ extension VerificationMachine {
     }
 
     /// The user scanned the peer's code: its keys must equal the stored ones for its mode; on a match the
-    /// reciprocate start goes out and the keys count as verified (spec "QR codes" step 6).
+    /// reciprocate start goes out and the keys count as verified (spec "QR codes" step 6). While `awaitsKeys` (the
+    /// request asked for the peer's list and the user can scan before its answer) the scan is held as
+    /// `qrHeld(.scan)` until the query is answered (`deviceListAnswered`).
     static func scanned(_ bytes: [UInt8], ready: ReadyInfo, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.ready(ready)
         guard ready.common(.reciprocateV1), ready.ourMethods.contains(.qrCodeScanV1), ready.theirMethods.contains(.qrCodeShowV1),
@@ -68,8 +70,19 @@ extension VerificationMachine {
             return .ignoring(phase, .notApplicable)
         }
         guard let code = try? VerificationQRCode(decoding: bytes), code.flowId == context.flow.id.rawValue else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .scannedCodeIncorrect, in: phase, context: context)
         }
+        guard !awaitsKeys(of: device, context: context) else {
+            return .moving(to: .qrHeld(.scan(code)))
+        }
+        return checkingScan(code, device: device, in: phase, context: context)
+    }
+
+    /// A scanned code of this flow whose device's keys are stored or will not be: the keys are fixed and must equal the
+    /// code's for its mode.
+    static func checkingScan(_ code: VerificationQRCode, device: DeviceId, in phase: VerificationPhase, context: VerificationContext)
+        -> VerificationTransition
+    {
         let pinned: PinnedKeys
         switch fixKeys(device: device, context: context) {
         case .failure(let refusal):
@@ -78,7 +91,7 @@ extension VerificationMachine {
             pinned = keys
         }
         guard let subjects = scannedSubjects(code, pinned: pinned, context: context) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .scannedCodeIncorrect, in: phase, context: context)
         }
         let reciprocate = VerificationBody.start(
             VerificationStart(fromDevice: context.own.device, method: .reciprocateV1(secret: code.sharedSecret.base64)))
@@ -89,19 +102,33 @@ extension VerificationMachine {
     }
 
     /// The peer scanned our code and sent `m.reciprocate.v1`: a matching secret asks the user to confirm the
-    /// scan; another secret is an attack attempt and cancels.
+    /// scan; another secret is an attack attempt and cancels. While `awaitsKeys` (the request asked for the peer's list
+    /// and the peer can scan before its answer) the reciprocate is held as `qrHeld(.reciprocate)` until the query is
+    /// answered (`deviceListAnswered`).
     static func reciprocated(secret: String, in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
         guard case .ready(let ready) = phase, let code = ready.shownCode, let device = context.flow.peerDevice else {
-            return cancelling(.unknownMethod, in: phase, context: context)
+            return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
         }
         guard case .equal = code.sharedSecret.matches(base64: secret) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .reciprocateSecretMismatch, in: phase, context: context)
         }
+        let exchange = QRExchange(shownCode: code)
+        guard !awaitsKeys(of: device, context: context) else {
+            return .moving(to: .qrHeld(.reciprocate(exchange)))
+        }
+        return exchanging(exchange, device: device, in: phase, context: context)
+    }
+
+    /// A reciprocated code whose peer device's keys are stored or will not be: the keys are fixed and the user is asked to
+    /// confirm the scan.
+    static func exchanging(_ exchange: QRExchange, device: DeviceId, in phase: VerificationPhase, context: VerificationContext)
+        -> VerificationTransition
+    {
         switch fixKeys(device: device, context: context) {
         case .failure(let refusal):
             return refusal.transition(in: phase, context: context)
         case .success(let keys):
-            return .moving(to: .qrExchanging(QRExchange(shownCode: code)), fixing: FixedPeer(device: device, keys: keys))
+            return .moving(to: .qrExchanging(exchange), fixing: FixedPeer(device: device, keys: keys))
         }
     }
 
@@ -109,7 +136,7 @@ extension VerificationMachine {
     static func confirmScan(_ exchange: QRExchange, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.qrExchanging(exchange)
         guard let pinned = context.flow.pinned, let claimed = try? Ed25519PublicKey(validating: exchange.shownCode.secondKey.bytes) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .protocolViolation, in: phase, context: context)
         }
         let subjects: VerifiedSubjects =
             switch exchange.shownCode.mode {
@@ -182,7 +209,7 @@ extension VerificationMachine {
                 return .moving(to: .awaitingSecrets(signed), refresh)
             }
             return .moving(to: .done(.verified(pending.subjects)), refresh)
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .awaitingSecrets, .done:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld, .awaitingSecrets, .done:
             return .ignoring(phase, .notApplicable)
         }
     }
@@ -222,20 +249,34 @@ extension VerificationMachine {
         return .moving(to: .awaitingSecrets(pending), effects)
     }
 
-    /// Self-verification of this new device: the cross-signing keys, and the backup key when a backup version
-    /// is known, are requested from the verified device.
+    /// Self-verification of this new device: the cross-signing keys are requested from the verified device and waited
+    /// for. The backup key is requested and waited for when a backup version is known; while this device has not read the
+    /// version yet it is requested too but not waited for (EI 1.24 step 2, 1.27): the verified device answers this flow
+    /// only, so a key not asked for now would be lost, yet the server may have no backup, so the flow must not end
+    /// `verifiedWithoutSecrets` for a key that may not exist. An answer is held until the version read judges it
+    /// (`SecretReceipt`). With no version on the server the backup key is not asked for.
     private static func requestingSecrets(_ subjects: VerifiedSubjects, effects: [VerificationEffect], context: VerificationContext)
         -> VerificationTransition
     {
         guard let device = subjects.device ?? context.flow.peerDevice else {
             return .moving(to: .done(.verified(subjects)), effects)
         }
-        var requested: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
-        if case .versionKnown = context.standing.backup {
-            requested.append(.megolmBackupV1)
+        let crossSigning: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
+        let awaited: [SecretName]
+        let asked: [SecretName]
+        switch context.standing.backup {
+        case .versionKnown:
+            awaited = crossSigning + [.megolmBackupV1]
+            asked = awaited
+        case .notYetRead:
+            awaited = crossSigning
+            asked = crossSigning + [.megolmBackupV1]
+        case .noVersion:
+            awaited = crossSigning
+            asked = crossSigning
         }
-        let pending = PendingSecrets(subjects: subjects, requested: requested, received: [], selfSignature: .waitingForKey)
-        return .moving(to: .awaitingSecrets(pending), effects + [.requestSecrets(requested, from: device)])
+        let pending = PendingSecrets(subjects: subjects, requested: awaited, received: [], selfSignature: .waitingForKey)
+        return .moving(to: .awaitingSecrets(pending), effects + [.requestSecrets(asked, from: device)])
     }
 
     /// The subjects a scanned code verifies, or `nil` when its keys do not match the stored ones.
@@ -328,7 +369,7 @@ extension VerificationMachine {
     private static func keyMismatch(sending: [VerificationEffect], in phase: VerificationPhase, context: VerificationContext)
         -> VerificationTransition
     {
-        let cancel = cancelling(.keyMismatch, in: phase, context: context)
+        let cancel = cancelling(.keyMismatch, cause: .sasMacMismatch, in: phase, context: context)
         return .moving(to: cancel.phase, sending + cancel.effects)
     }
 

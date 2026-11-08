@@ -6,6 +6,7 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -13,6 +14,10 @@ import Synchronization
 /// row, its sealing-key item in an in-memory keychain, the custody check, a `CredentialStore` attached to the
 /// store's readers and following the account's sealing key, and a `RequestCoordinator` that reads its tokens
 /// from that store over a recording transport.
+///
+/// The custodian and the coordinator run on one manual time source (`time`): a custody check's deadline never passes
+/// unless the test moves the clock, so the keychain's own answer decides every verdict, and the read and the follower
+/// run as tracked tasks, so `time.settle()` returns only once both wait.
 ///
 /// The item bytes and the store's key check are built with CryptoKit from EI 1.6's layout, independently of
 /// FabricAccount's codec. Reads through the store are counted, so a request spinning through `unavailable`
@@ -36,10 +41,13 @@ struct CredentialWakeFixture: Sendable {
     let coordinator: RequestCoordinator
     /// The store's writer, released by `release()`.
     let writer: FencedWriter
+    /// The clocks of the custodian, the coordinator and the fixture's tasks.
+    let time: ManualTimeSource
 
     /// A store whose `credentials` row holds `token` at `generation`, checked, attached and wired.
     static func make(token: String, generation: Int64) async throws -> CredentialWakeFixture {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "credential-wake"))
+        let time = ManualTimeSource()
         let account = try AccountKey("fedcba9876543210fedcba9876543210")
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
@@ -48,7 +56,7 @@ struct CredentialWakeFixture: Sendable {
         let host = FixedHost()
         let keychain = LockableKeychain()
         let namespace = KeychainNamespace.testRun("credential-wake")
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.timeSource)
         let custody = StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths)
         let sealing = custodian.sealingKey(for: account)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
@@ -57,14 +65,14 @@ struct CredentialWakeFixture: Sendable {
             storeID: storeID, userId: try UserId("@carol:example.org"), deviceId: try DeviceId("CAROLDEVICE"),
             hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: Self.keyCheck(key: keyBytes, storeID: storeID)),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context(time)) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
         keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + keyBytes + Array(repeating: 0, count: 8))
         guard case .usable = await custody.check(account, deadline: .launch) else {
             throw CredentialWakeSetupError.custodyNotUsable
         }
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context(time)) { txn throws(StoreFailure) in
             let sealed = try txn.seal(
                 Array(token.utf8), column: AccountSealedColumns.accessToken, rowKey: AccountSealedColumns.credentialsRowKey)
             try txn.execute(CredentialsUpsert.upsert, Parameters(generation, sealed), effect: .bookkeeping)
@@ -77,32 +85,24 @@ struct CredentialWakeFixture: Sendable {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: OneAccount(account: account, homeserver: try HomeserverURL(validating: "https://example.org")),
-                credentials: counted, transport: transport, time: .system, spill: .memoryOnly))
+                credentials: counted, transport: transport, time: time.timeSource, spill: .memoryOnly))
         return CredentialWakeFixture(
             account: account, keychain: keychain, custody: custody, custodian: custodian, credentials: credentials,
-            counted: counted, transport: transport, coordinator: coordinator, writer: writer)
+            counted: counted, transport: transport, coordinator: coordinator, writer: writer, time: time)
     }
 
-    /// Starts a capabilities read, waits until it has read the token as `unavailable`, then runs `whileWaiting`
-    /// while the credential store follows the account's sealing key (as the account runtime does from attach to
-    /// detach), and returns what `whileWaiting` observed with the read's outcome once the read ends.
-    ///
-    /// The follower starts only after the read first waits, so the read subscribes while the store still
-    /// remembers the generation it read readable on attach: a source that replayed it would wake the read at once.
-    func readFollowingSealingKey<Observed: Sendable>(
-        _ whileWaiting: () async throws -> Observed
-    ) async throws -> WokenRead<Observed> {
-        try await withThrowingTaskGroup(of: CapabilitiesRead?.self) { group in
-            group.addTask { await readCapabilities() }
-            await counted.firstUnavailableRead()
-            group.addTask {
-                await credentials.follow(account, sealingKey: custodian.sealingKey(for: account))
-                return nil
-            }
-            let observed = try await whileWaiting()
-            let outcome = try await group.first { $0 != nil }
-            group.cancelAll()
-            return WokenRead(observed: observed, outcome: outcome.flatMap { $0 })
+    /// Starts a capabilities read with the account's required token as a tracked task of `time`.
+    func startRead() -> Task<CapabilitiesRead, Never> {
+        time.activity.root("test.capabilitiesRead") { [self] in
+            await readCapabilities()
+        }
+    }
+
+    /// Starts the credential store following the account's sealing key as a tracked task of `time`, as the account
+    /// runtime does from attach to detach; cancel the task to stop it.
+    func startFollowing() -> Task<Void, Never> {
+        time.activity.root("test.sealingKeyFollower") { [self] in
+            await credentials.follow(account, sealingKey: custodian.sealingKey(for: account))
         }
     }
 
@@ -145,19 +145,11 @@ struct CredentialWakeFixture: Sendable {
                 for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
     }
 
-    /// A commit context for the fixture's writes.
-    private static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// A commit context for the fixture's writes, at `time`'s instant.
+    private static func context(_ time: ManualTimeSource) -> CommitContext {
+        let now = time.timeSource.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
-}
-
-/// What a test observed while a read waited, and how the read ended.
-struct WokenRead<Observed: Sendable>: Sendable {
-    /// What the test observed while the read waited.
-    let observed: Observed
-    /// How the read ended; `nil` only if the read never ended before the group did.
-    let outcome: CapabilitiesRead?
 }
 
 /// How a capabilities read through the coordinator ended.
@@ -166,67 +158,6 @@ enum CapabilitiesRead: Sendable, Equatable {
     case received
     /// The coordinator returned this failure.
     case failed(NetworkFailure)
-}
-
-/// A keychain in memory that can be locked: while locked every call answers `errSecInteractionNotAllowed`, the
-/// status a locked login keychain gives a process that may not show a dialog (EI 1.6, K3).
-final class LockableKeychain: KeychainBackend {
-    /// The items and the lock.
-    private let state = Mutex(LockableKeychainState())
-
-    /// An empty, unlocked keychain.
-    init() {}
-
-    /// Writes an item as login left it, without going through the custodian.
-    func place(_ item: KeychainItemName, bytes: [UInt8]) {
-        state.withLock { $0.items[item] = bytes }
-    }
-
-    /// Locks or unlocks the keychain.
-    func set(_ lock: KeychainLock) {
-        state.withLock { $0.lock = lock }
-    }
-
-    /// Reads the item.
-    func read(_ item: KeychainItemName) -> KeychainRead {
-        state.withLock { state in
-            switch state.lock {
-            case .locked: return .failed(.interactionNotAllowed)
-            case .unlocked: return state.items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound)
-            }
-        }
-    }
-
-    /// Refuses: the fixture's flows never add an item.
-    func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        .interactionNotAllowed
-    }
-
-    /// Refuses: the fixture's flows never mirror a watermark.
-    func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        .interactionNotAllowed
-    }
-
-    /// Refuses: the fixture's flows never delete an item.
-    func delete(_ item: KeychainItemName) -> KeychainStatus {
-        .interactionNotAllowed
-    }
-}
-
-/// Whether a `LockableKeychain` answers.
-enum KeychainLock: Sendable {
-    /// Every call answers `errSecInteractionNotAllowed`.
-    case locked
-    /// Calls answer from the items.
-    case unlocked
-}
-
-/// The state of a `LockableKeychain`.
-private struct LockableKeychainState {
-    /// Item values.
-    var items: [KeychainItemName: [UInt8]] = [:]
-    /// The lock.
-    var lock = KeychainLock.unlocked
 }
 
 /// The coordinator's credential source: forwards to the credential store and counts its token reads, and lets
@@ -285,7 +216,7 @@ final class CountingCredentialSource: CredentialSource {
     }
 
     /// Forwards the subscription.
-    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
         wrapped.generationChanges(account)
     }
 }
@@ -373,8 +304,8 @@ private struct SilentSignals: ProcessSignals {
     func post(_ signal: ProcessSignal) {}
 
     /// No incoming signals.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
 

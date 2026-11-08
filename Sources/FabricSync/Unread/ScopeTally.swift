@@ -5,7 +5,7 @@ internal import FabricStore
 ///
 /// Counts saturate instead of trapping: a tally never comes near `Int.max` in practice (a scope stops counting
 /// at the cap), and saturation keeps the arithmetic total.
-struct ScopeTally: Sendable, Equatable {
+struct ScopeTally: Sendable, Hashable {
     /// Counted events.
     private(set) var unread: Int
     /// Counted events whose decision notifies.

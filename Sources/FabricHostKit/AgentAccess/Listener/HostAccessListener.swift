@@ -1,0 +1,252 @@
+internal import FabricAccount
+internal import FabricCore
+internal import FabricMCP
+internal import FabricMCPRelay
+internal import FabricPlatform
+internal import Foundation
+internal import Network
+internal import os
+
+/// The test host's listener (agent access 3.10): loopback TCP on a reserved port in place of the Mach service, since
+/// unattended suites register no launchd job. Each connection starts with the relay's `HostRelayPreamble`, from which
+/// the listener produces the same `PeerMeasurement` type the production listener does: the test identity
+/// `.signed(team: "TESTTEAM01", identifier: <name>)`, with the relay's real parent as the measured process. From there
+/// every check is production code, so one Python interpreter can play several clients.
+struct HostAccessListener: MCPListener {
+    /// The listener, created at init so its readiness can be awaited before clients start.
+    private let listener: NWListener
+    /// Accepted connections.
+    private let accepted: AsyncStream<NWConnection>
+    /// Producer of `accepted`.
+    private let acceptor: AsyncStream<NWConnection>.Continuation
+    /// Listener state changes.
+    private let states: AsyncStream<NWListener.State>
+    /// Producer of `states`.
+    private let stateQueue: AsyncStream<NWListener.State>.Continuation
+
+    /// The team every test identity carries.
+    static let testTeam = TeamIdentifier("TESTTEAM01")
+
+    /// A listener on `127.0.0.1:port`, or on a free loopback port the system picks; it accepts nothing until `start()`.
+    init(port: HostAccessPort) throws(HostAccessFault) {
+        let endpointPort: NWEndpoint.Port
+        switch port {
+        case .fixed(let number):
+            guard let given = NWEndpoint.Port(rawValue: number) else {
+                throw .badPort
+            }
+            endpointPort = given
+        case .anyFree:
+            endpointPort = .any
+        }
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: endpointPort)
+        parameters.allowLocalEndpointReuse = true
+        do {
+            listener = try NWListener(using: parameters)
+        } catch {
+            throw .cannotListen
+        }
+        (accepted, acceptor) = AsyncStream.makeStream(of: NWConnection.self)
+        (states, stateQueue) = AsyncStream.makeStream(of: NWListener.State.self)
+    }
+
+    /// Starts listening, waits until the port is bound and answers it (the system's pick for `.anyFree`).
+    func start() async throws(HostAccessFault) -> UInt16 {
+        let acceptor = acceptor
+        let stateQueue = stateQueue
+        listener.newConnectionHandler = { connection in
+            acceptor.yield(connection)
+        }
+        listener.stateUpdateHandler = { state in
+            stateQueue.yield(state)
+        }
+        listener.start(queue: DispatchQueue(label: "fabric-host.access-listener"))
+        for await state in states {
+            switch state {
+            case .ready:
+                guard let bound = listener.port?.rawValue else {
+                    throw .cannotListen
+                }
+                return bound
+            case .failed, .cancelled:
+                throw .cannotListen
+            case .setup, .waiting:
+                continue
+            @unknown default:
+                continue
+            }
+        }
+        throw .cannotListen
+    }
+
+    /// Stops listening and frees the port.
+    func stop() {
+        listener.cancel()
+    }
+
+    /// Accepted connections as protocol connections.
+    func connections() -> AsyncStream<any MCPConnection> {
+        let accepted = accepted
+        let iterator = AcceptedConnections(accepted.makeAsyncIterator())
+        return AsyncStream(unfolding: { await iterator.next() })
+    }
+}
+
+/// Why the host's listener could not start.
+enum HostAccessFault: Error, Sendable, Equatable {
+    /// The port is not a TCP port.
+    case badPort
+    /// The port could not be bound.
+    case cannotListen
+}
+
+/// Turns accepted `NWConnection`s into started `HostConnection`s.
+private actor AcceptedConnections {
+    /// The accepted connections.
+    private var iterator: AsyncStream<NWConnection>.Iterator
+
+    /// Wraps the accepted stream.
+    init(_ iterator: AsyncStream<NWConnection>.Iterator) {
+        self.iterator = iterator
+    }
+
+    /// The next connection that started; ones that fail to start are skipped.
+    func next() async -> (any MCPConnection)? {
+        while true {
+            var current = iterator
+            let next = await current.next(isolation: self)
+            iterator = current
+            guard let connection = next else {
+                return nil
+            }
+            let link = LoopbackLink(connection: connection)
+            if await link.start() {
+                return HostConnection(link: link)
+            }
+        }
+        return nil
+    }
+}
+
+/// One accepted loopback connection: the preamble, then bridge frames.
+private struct HostConnection: MCPConnection {
+    /// The link.
+    let link: LoopbackLink
+    /// Reads the preamble, then frames.
+    private let reader: PreambleReader
+
+    /// A connection over a started link.
+    init(link: LoopbackLink) {
+        self.link = link
+        reader = PreambleReader(link: link)
+    }
+
+    /// The relay's frames after the preamble.
+    var frames: AsyncStream<BridgeFrame> {
+        let reader = reader
+        return AsyncStream(unfolding: { await reader.nextFrame() })
+    }
+
+    /// The test identity from the preamble; the relay's real parent is the measured process, so the parent watch and
+    /// the exit of the client behave as in production.
+    func peer(for hello: BridgeHello) async -> PeerMeasurement {
+        guard let preamble = await reader.preamble() else {
+            return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.unreadable))
+        }
+        guard let parent = try? SystemProcessTable().process(hello.parent) else {
+            return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.unreadable))
+        }
+        let code = ClientCode.signed(team: HostAccessListener.testTeam, identifier: SigningIdentifier(preamble.clientName))
+        let classification = ClientHostKinds.classify(code, bundle: nil)
+        let client = MeasuredClient(
+            code: code, kind: classification.kind, displayName: .signingIdentifier(preamble.clientName),
+            executable: ExecutablePath("/test/\(preamble.clientName)"), bundlePath: nil,
+            process: ProcessID(pid: parent.pid, started: parent.started), warnings: [], steps: 0, steppedOverShell: false)
+        return PeerMeasurement(principal: ClientMeasurement.measured(client))
+    }
+
+    /// Sends one frame.
+    func send(_ frame: AgentFrame) async throws(ConnectionClosed) {
+        guard let bytes = try? FrameCodec.encode(frame) else {
+            throw ConnectionClosed()
+        }
+        link.write(bytes)
+    }
+
+    /// Sends the close frame and ends the connection.
+    func close(_ reason: CloseReason) async {
+        if let bytes = try? FrameCodec.encode(AgentFrame.close(reason)) {
+            link.write(bytes)
+        }
+        link.close()
+    }
+}
+
+/// Reads one connection's preamble, then its bridge frames.
+private actor PreambleReader {
+    /// The link's bytes.
+    private var bytes: AsyncStream<Data>.Iterator
+    /// The body cutter.
+    private var bodies = FrameBodies()
+    /// Bodies cut and not yet decoded.
+    private var pending: [Data] = []
+    /// The preamble, once read.
+    private var read: PreambleState = .unread
+
+    /// Whether the preamble was read.
+    private enum PreambleState {
+        /// Not yet.
+        case unread
+        /// Read.
+        case read(HostRelayPreamble)
+        /// The first frame was not a preamble.
+        case malformed
+    }
+
+    /// A reader over a link.
+    init(link: LoopbackLink) {
+        bytes = link.received.makeAsyncIterator()
+    }
+
+    /// The preamble, reading it first if needed.
+    func preamble() async -> HostRelayPreamble? {
+        if case .unread = read {
+            guard let body = await nextBody() else {
+                read = .malformed
+                return nil
+            }
+            if let preamble = try? FrameCodec.decode(HostRelayPreamble.self, from: body) {
+                read = .read(preamble)
+            } else {
+                read = .malformed
+            }
+        }
+        if case .read(let preamble) = read {
+            return preamble
+        }
+        return nil
+    }
+
+    /// The next bridge frame after the preamble.
+    func nextFrame() async -> BridgeFrame? {
+        guard await preamble() != nil, let body = await nextBody() else {
+            return nil
+        }
+        return try? FrameCodec.decode(BridgeFrame.self, from: body)
+    }
+
+    /// The next frame body.
+    private func nextBody() async -> Data? {
+        while pending.isEmpty {
+            var current = bytes
+            let next = await current.next(isolation: self)
+            bytes = current
+            guard let chunk = next, let cut = try? bodies.consume(chunk) else {
+                return nil
+            }
+            pending = cut
+        }
+        return pending.removeFirst()
+    }
+}

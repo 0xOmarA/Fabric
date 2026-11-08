@@ -4,16 +4,17 @@ internal import FabricCore
 /// OAuth 2.0 sign-in with the device authorisation grant, "Sign in with another device" (EI 1.9, ES 1.4.3,
 /// RFC 8628): used when no browser session can be presented.
 extension SignInFlows {
-    /// Requests a device code for a fresh device, shows the user code and verification address through
-    /// `presenter`, and polls the token endpoint every `interval` seconds (5 when the server names none) on the
-    /// continuous clock, 5 s slower after each `slow_down`, until the user approves, denies, or the code expires.
+    /// Registers a new client (each device grant is its own authorisation flow), requests a device code for a
+    /// fresh device, shows the user code and verification address through `presenter`, and polls the token
+    /// endpoint every `interval` seconds (5 when the server names none) on the continuous clock, 5 s slower after
+    /// each `slow_down`, until the user approves, denies, or the code expires.
     package func signInWithDeviceGrant(
         metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter
     ) async throws(OAuthFailure) -> SignedInSession {
         guard let endpoint = metadata.deviceAuthorizationEndpoint else {
             throw .deviceGrantNotOffered
         }
-        let clientId = try await clientId(at: metadata, on: homeserver)
+        let clientId = try await registerClient(at: metadata, on: homeserver)
         let device = try Self.freshDeviceId()
         let authorization: DeviceAuthorizationResponse
         do throws(NetworkFailure) {
@@ -41,7 +42,7 @@ extension SignInFlows {
 
     /// Waits `interval`, then asks the token endpoint once; pending answers poll again.
     private func poll(
-        _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ElapsedInstant
+        _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ClockReading
     ) async throws(OAuthFailure) -> Received<OAuthTokenResponse> {
         let wake = clock.now.advanced(by: interval)
         guard wake < deadline else {

@@ -7,10 +7,11 @@ internal import os
 /// The Conversation menu's call items, the toolbar's Call menu [D26] and Window › Call Window (DESIGN.md 3.29, ES 1.6.1,
 /// 1.6.7).
 ///
-/// Start Video Call, Start Voice Call and Share My Screen… are drawn where 3.29's placing fact holds and enabled while
-/// no call of the account rings, connects or is live (`ConversationMenuRules`); Call Window while the account has a
-/// live call. Share My Screen… needs the A105 repair's `AccountCalls` screen-share entry point (R064), which has not
-/// landed: until it does the item is a disabled stub.
+/// Start Video Call, Start Voice Call and Share My Screen… are drawn where 3.29's placing fact holds (`ConversationMenuRules`);
+/// the two call items are enabled in a shown room with exactly the account's user and one other joined, while no call is
+/// placed, answered or held on the account and the account is offered calls (ES 1.4.7: a guest from v1.2); Call Window
+/// while the account has a live call. Share My Screen… is not wired to `AccountCalls.share(_:with:in:)` yet: until the
+/// window's screen picker is, the item is a disabled stub.
 extension MainWindowController {
     /// Whether the call command `command` applies now.
     func canPerformCall(_ command: MenuCommand) -> Bool {
@@ -19,7 +20,10 @@ extension MainWindowController {
         }
         switch command {
         case .startVoiceCall, .startVideoCall:
-            return menuRules.isEnabled(command) && !session.calls.hasActiveCall
+            guard menuRules.isEnabled(command), let room = session.shownRoom, case .known(room, .user) = session.callPeer else {
+                return false
+            }
+            return session.calls.offersCalls && session.calls.live[room] == nil && !session.calls.hasActiveCall
         case .shareMyScreen:
             return false
         case .showCallWindow:
@@ -52,7 +56,9 @@ extension MainWindowController {
             switch await calls.start(media, in: room) {
             case .placed: break
             case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
+            case .needsFullAccount: Log.voip.notice("a call was asked for by an account not offered calls")
             case .refused(let refusal): Log.voip.notice("a call was refused: \(String(describing: refusal), privacy: .public)")
+            case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(String(describing: failure), privacy: .public)")
             }
         }
     }

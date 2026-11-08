@@ -37,7 +37,7 @@ enum IntentWrites {
             try succeed(header, retention: kind.behaviour.succeededRetention, in: &txn)
             return .settled(.succeeded)
         case .park(let reason):
-            if reason.waitsForUser, case .never = kind.behaviour.userParking {
+            if case .undeclaredUserPark = kind.behaviour.userParking.permission(for: reason) {
                 Log.intents.fault(
                     "intent \(header.id.description, privacy: .public) of a kind that never parks on the user parked for the user")
             }
@@ -89,6 +89,7 @@ enum IntentWrites {
     {
         switch retention {
         case .delete:
+            try AgentCommands.recordEnd(of: header, .afterSuccess, in: &txn)
             try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
             try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
         case .keepForDisplay:
@@ -117,10 +118,12 @@ enum IntentWrites {
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
-    /// Deletes a cancelled intent and parks its `mustSucceedFirst` dependents (DC 5.1, 12.5).
+    /// Deletes a cancelled or dismissed intent and parks its `mustSucceedFirst` dependents (DC 5.1, 12.5); an agent
+    /// command's kept row records how the intent ended, so its status survives the deletion (agent access 6.3).
     static func delete(_ header: IntentHeader, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        try AgentCommands.recordEnd(of: header, .removal, in: &txn)
         try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
         try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)

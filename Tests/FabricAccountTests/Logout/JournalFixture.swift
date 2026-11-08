@@ -3,10 +3,11 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
+import FabricTestTime
 import Foundation
 import Synchronization
 
-/// A bound account store with legacy credentials, its sealing-key item in a `KeychainDouble`, an `active` registry
+/// A bound account store with legacy (or OAuth) credentials, its sealing-key item in a `KeychainDouble`, an `active` registry
 /// row, and recording doubles for everything FabricRuntime wires into the logout journal: the wipe lease, the
 /// notification removal and the request coordinator.
 struct JournalFixture {
@@ -25,28 +26,52 @@ struct JournalFixture {
     /// The signals the journal posted.
     let signals: RecordingSignals
     /// The clocks of the server logout's backoff.
-    let clock: ManualClock
+    let time: ManualTimeSource
 
     /// The token the store's credentials hold.
     static let token = "token-of-the-device-to-sign-out"
 
-    /// A fixture whose server answers every logout with 2xx.
-    static func make() async throws -> JournalFixture {
-        let custody = try await CustodyFixture.make()
-        guard case .usable = await custody.custody.check(custody.account, deadline: .background) else {
-            throw FixtureError.storeSetup
+    /// The OAuth session of `make(credentials: .oauth)`: client `client-1` and a declared revocation endpoint.
+    static let oauthSession = OAuthSession(
+        issuer: "https://auth.example.org/", clientId: "client-1", tokenEndpoint: try! EndpointURL("https://auth.example.org/oauth2/token"),
+        revocationEndpoint: try! EndpointURL("https://auth.example.org/oauth2/revoke"))
+
+    /// The refresh token of `make(credentials: .oauth)`.
+    static let oauthRefresh = "refresh-of-the-device-to-sign-out"
+
+    /// A fixture whose store holds `credentials` (legacy by default) and whose server answers every logout with 2xx.
+    static func make(credentials: JournalCredentials = .legacy) async throws -> JournalFixture {
+        let open = try await writing(credentials: credentials)
+        await open.writer.release()
+        return open.fixture
+    }
+
+    /// `make`'s fixture with the store's setup writer still holding the store, as an owner that has not yet yielded
+    /// holds it (`CustodyFixture.writing`); the test releases it.
+    static func writing(credentials: JournalCredentials = .legacy) async throws -> WritingJournalFixture {
+        let open: WritingCustodyFixture
+        switch credentials {
+        case .legacy:
+            open = try await CustodyFixture.writing(credentials: StoredToken(token: token, generation: 0))
+        case .oauth:
+            open = try await CustodyFixture.writing()
+            let tokens = IssuedTokens(
+                access: AccessToken(token), refresh: .issued(RefreshToken(oauthRefresh)), lifetime: .unstated,
+                issuedAt: .unknown(.notReportedByServer))
+            _ = try await open.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+                try CredentialsRecord.create(NewCredentials(api: .oauth(oauthSession), tokens: tokens), in: &txn)
+            }
         }
-        let writer = try await custody.writer()
-        try await CustodyFixture.storeCredentials(writer, token: token, generation: 0)
-        await writer.release()
+        let custody = open.fixture
         let signals = RecordingSignals()
         let registry = try await custody.activeRegistry(as: .app, signals: signals)
         let events = JournalEvents()
         let sender = ScriptedSender()
         sender.script(.logout, .value(JSONObject()), times: 10)
-        return JournalFixture(
+        let fixture = JournalFixture(
             custody: custody, registry: registry, logouts: try await PendingServerLogouts.open(custody.paths, profile: .host),
-            sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, clock: ManualClock())
+            sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, time: ManualTimeSource())
+        return WritingJournalFixture(fixture: fixture, writer: open.writer)
     }
 
     /// The account.
@@ -68,23 +93,40 @@ struct JournalFixture {
         DestructiveConsent(confirming: .account(account))
     }
 
-    /// A journal of this fixture's parts, as a process of `writer`'s role builds it.
+    /// A journal of this fixture's parts, as a process of `writer`'s role builds it, whose notification removal ends
+    /// as `wipeEnd` says.
     func journal(
         registry other: AccountRegistry? = nil, logouts otherLogouts: PendingServerLogouts? = nil, sender otherSender: ScriptedSender? = nil,
-        signals otherSignals: (any ProcessSignals)? = nil
+        signals otherSignals: (any ProcessSignals)? = nil, wipeEnd: NotificationWipeEnd = .completed
     ) -> RegistryJournalRunner {
         let planner = StoreServerLogoutPlanner(custody: custody.custody, custodian: custody.custodian, paths: custody.paths, profile: .host)
         return RegistryJournalRunner(
             parts: JournalParts(
                 registry: other ?? registry, logouts: otherLogouts ?? logouts, custodian: custody.custodian, planner: planner,
-                leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory),
-                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: clock.timeSource, jitter: .none))
+                leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory, end: wipeEnd),
+                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: time.timeSource, jitter: .none))
     }
 
     /// The account's registry stage.
     func stage() async throws -> AccountStage {
         try await custody.registryRow(registry).stage
     }
+}
+
+/// Which API issued the credentials a journal fixture's store holds.
+enum JournalCredentials: Sendable {
+    /// Legacy: an access token only.
+    case legacy
+    /// OAuth 2.0: `JournalFixture.oauthSession` with an access and a refresh token.
+    case oauth
+}
+
+/// A journal fixture whose store's setup writer still holds the store (`JournalFixture.writing`).
+struct WritingJournalFixture {
+    /// The fixture.
+    let fixture: JournalFixture
+    /// The writer holding the store; the test releases it.
+    let writer: FencedWriter
 }
 
 /// What the journal's collaborators saw, in order.
@@ -152,9 +194,19 @@ final class RecordingLeases: WipeLeaseProvider {
         state.withLock { $0.refusal = failure }
     }
 
+    /// Every later acquisition finds the account already wiped until `grant()`: `retire` runs first, as another
+    /// process's journal moving the directory to its tombstone after this journal found it present, then the
+    /// acquisition fails `alreadyWiped`, as PN's coordinator does when the directory is gone.
+    func findWiped(after retire: @escaping @Sendable () throws -> Void) {
+        state.withLock { $0.retire = retire }
+    }
+
     /// Acquisitions succeed again.
     func grant() {
-        state.withLock { $0.refusal = nil }
+        state.withLock { state in
+            state.refusal = nil
+            state.retire = nil
+        }
     }
 
     /// Whether a lease is out now.
@@ -164,6 +216,15 @@ final class RecordingLeases: WipeLeaseProvider {
 
     /// Hands out a lease or refuses.
     func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
+        if let retire = state.withLock({ $0.retire }) {
+            do {
+                try retire()
+            } catch {
+                throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the test's retirement failed: \(error)")))
+            }
+            events.record(.leaseRefused)
+            throw .alreadyWiped
+        }
         if let refusal = state.withLock({ $0.refusal }) {
             events.record(.leaseRefused)
             throw refusal
@@ -181,6 +242,8 @@ final class RecordingLeases: WipeLeaseProvider {
 private struct LeaseState {
     /// The armed refusal.
     var refusal: WipeLeaseFailure?
+    /// The armed retirement that comes before an `alreadyWiped`.
+    var retire: (@Sendable () throws -> Void)?
     /// Whether a lease is out.
     var out = false
 }
@@ -206,11 +269,14 @@ struct RecordingNotifications: NotificationWiping {
     let leases: RecordingLeases
     /// The account directory.
     let directory: URL
+    /// How every removal ends.
+    let end: NotificationWipeEnd
 
     /// Records the removal with the lease and directory state at that moment.
-    func removeDelivered(account: AccountKey) async {
+    func removeDelivered(account: AccountKey) async -> NotificationWipeEnd {
         let present = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
         events.record(.notificationsRemoved(leases.holding, present ? .present : .gone))
+        return end
     }
 }
 
@@ -218,9 +284,9 @@ struct RecordingNotifications: NotificationWiping {
 /// happen.
 final class RelaySignals: ProcessSignals {
     /// The other process's signals.
-    private let delivered: AsyncStream<FabricStore.ProcessSignal>
+    private let delivered: TrackedStream<FabricStore.ProcessSignal>
     /// Feeds `delivered`.
-    private let deliver: AsyncStream<FabricStore.ProcessSignal>.Continuation
+    private let deliver: TrackedStream<FabricStore.ProcessSignal>.Continuation
     /// This process's posts.
     let posts: AsyncStream<FabricStore.ProcessSignal>
     /// Feeds `posts`.
@@ -228,7 +294,9 @@ final class RelaySignals: ProcessSignals {
 
     /// No signals yet.
     init() {
-        (delivered, deliver) = AsyncStream.makeStream(of: FabricStore.ProcessSignal.self)
+        let deliveries = TrackedStream<FabricStore.ProcessSignal>.makeStream()
+        delivered = deliveries.stream
+        deliver = deliveries.continuation
         (posts, post) = AsyncStream.makeStream(of: FabricStore.ProcessSignal.self)
     }
 
@@ -243,7 +311,7 @@ final class RelaySignals: ProcessSignals {
     }
 
     /// The other process's signals (one subscriber).
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
         delivered
     }
 }

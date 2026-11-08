@@ -89,6 +89,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
+    /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
+    package let inlineImages = WindowInlineImages()
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -122,14 +124,21 @@ package final class MainWindowController: NSWindowController {
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
     private let input: InputActivityMonitor
-    /// Navigations waiting for another account's session, and the work the window's commands start.
-    let tasks = ModelTasks()
+    /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
+    /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
+    /// clock's rest waits for, wherever the command was given.
+    let tasks: ModelTasks
+    /// The composer's moderation commands, recorded in the order they were typed; tests read whether any is still
+    /// running.
+    package let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
 
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
         self.parts = parts
+        let census = ResourceCensus(activity: parts.time.activity)
+        tasks = ModelTasks(census: census)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
@@ -155,8 +164,9 @@ package final class MainWindowController: NSWindowController {
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
-                actions: actions, media: TimelineMediaInterest(source: media), locale: parts.locale,
-                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
+                actions: actions, media: TimelineMediaInterest(source: media),
+                inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
+                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
         split = MainSplitViewController(sidebar: sidebar, content: pane, inspector: inspector)
         toolbar = MainToolbar(chip: chip)
@@ -177,6 +187,9 @@ package final class MainWindowController: NSWindowController {
         commands = responder
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
+        router.closing = { [weak self] in
+            self?.session?.composing.releaseAll()
+        }
         menuBar.facts = self
         focus.register(search.field, as: .searchField, in: window)
         chip.onActivate = { [weak self] in
@@ -212,14 +225,20 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files in
-            self?.sendFiles(files)
+        pane.sendFiles = { [weak self] files, placement in
+            self?.sendFiles(files, placement: placement)
         }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
         }
         pane.needsFullAccount = { [weak self] action in
             self?.explainNeedsFullAccount(action)
+        }
+        pane.permalinkServers = { [weak self] room in
+            guard let links = self?.session?.surface.links else {
+                return []
+            }
+            return await links.permalinkServers(of: room)
         }
     }
 
@@ -250,7 +269,8 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, visited: { [weak self] entry in self?.history.visit(entry) })
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.history.visit(entry) },
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) })
     }
 
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
@@ -266,6 +286,7 @@ package final class MainWindowController: NSWindowController {
             self?.refreshShell()
         }
         mediaInterest.use(session.mediaInterest)
+        inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
         inspector.clear()
         if let window {
@@ -315,7 +336,7 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
@@ -346,8 +367,6 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             NSWorkspace.shared.open(target)
-        case .aliasedEvent(let account, let alias, let event, let via):
-            openAlias(alias, of: account, via: via, event: event)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
         }
@@ -356,9 +375,15 @@ package final class MainWindowController: NSWindowController {
 
 /// The activation queue's navigator.
 extension MainWindowController: DestinationNavigating {
+    /// The account a `matrix:` URL opened from outside Fabric is for: the one the window shows.
+    package var shownAccount: AccountKey? {
+        session?.surface.key
+    }
+
     /// Shows `destination`: a room or event of the shown account at once from the store, another account's after its
-    /// session is opened; a room named by alias after the server resolved it; a user's profile in the inspector; Settings
-    /// panes in the Settings window.
+    /// session is opened; a room or event a link named through the membership-aware path (an alias after the server
+    /// resolved it, a room the account is not in after the user agreed to join it); a user's profile in the inspector,
+    /// or the direct chat a `matrix:` URI asked for; Settings panes in the Settings window.
     package func navigate(to destination: Destination) {
         statistics.navigations += 1
         switch destination {
@@ -374,9 +399,13 @@ extension MainWindowController: DestinationNavigating {
             openSettings(pane)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
         case .room(let account, .alias(let alias), let via):
-            openAlias(alias, of: account, via: via, event: nil)
+            openLink(RoomLink(room: .alias(alias), event: nil, via: via, intent: .open), of: account)
+        case .link(let account, let link):
+            openLink(link, of: account)
         case .user(let account, let user):
             showProfile(user, of: account)
+        case .chat(let account, let user):
+            openChat(with: user, of: account)
         }
     }
 
@@ -425,7 +454,7 @@ package final class SidebarController: NSViewController {
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         status.alignment = .center
-        status.textColor = FabricColor.color(.secondaryLabel)
+        status.textColor = LegacyStyle.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container
@@ -558,4 +587,15 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
     package var beeps = 0
+    /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
+    /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
+    package var linkJoinAnswers: [LinkJoinAnswer] = []
+}
+
+/// How one question to join a room a link named ended (ES 1.8.2).
+nonisolated package enum LinkJoinAnswer: Sendable, Equatable {
+    /// The user declined: nothing was queued.
+    case declined
+    /// The user agreed, and the join ended so: shown, refused and said, not recorded and said, or no longer waited for.
+    case agreed(LinkJoin)
 }

@@ -293,6 +293,13 @@ struct ScratchBundle {
         removeFromLaunchServices()
     }
 
+    /// Unregisters the bundle from LaunchServices and deletes it, keeping its results folder, for a check whose probe
+    /// touched nothing else (the glass shell), so none of `tearDown()`'s steps for notifications, jobs and the Keychain
+    /// is needed.
+    func discard() {
+        removeFromLaunchServices()
+    }
+
     /// Unregisters the bundle from LaunchServices (`lsregister -u`) and deletes it, keeping its results folder. The
     /// tool's status is not checked: it is non-zero for a bundle LaunchServices never registered, and a deleted bundle
     /// has nothing left to launch.
@@ -302,7 +309,7 @@ struct ScratchBundle {
     }
 
     /// LaunchServices' registration tool.
-    private static let launchServicesRegister = URL(
+    static let launchServicesRegister = URL(
         filePath: "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework"
             + "/Versions/A/Support/lsregister")
 }
@@ -311,7 +318,8 @@ struct ScratchBundle {
 enum AuthorizationSetup {
     /// Authorise them (through the driver if needed), as every check but PN-M8 needs.
     case ensureAuthorized
-    /// Leave the permission as it is, so PN-M8 can observe `.notDetermined`.
+    /// Leave the permission as it is, so PN-M8 can observe `.notDetermined`, and so the agent-access legs, which post
+    /// no notification, never depend on System Settings (AA 0.4).
     case leaveUndecided
 }
 

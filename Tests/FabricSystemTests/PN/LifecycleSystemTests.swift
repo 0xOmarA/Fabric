@@ -1,222 +1,255 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricNotify
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
-/// Processes, sessions and responses across the account's life (PN 1.2, 1.3, 1.8.5, 1.8.7; PN-S33, PN-S34, PN-S41,
-/// PN-S56, PN-S57; C12, C55, C66).
+/// Processes, sessions and responses across the account's life (PN 1.2, 1.3, 1.8.5, 1.8.7; PN-S33, PN-S41, PN-S56,
+/// PN-S57; C12, C55, C66).
 @Suite(.serialized, .scratchDirectory)
 struct LifecycleSystemTests {
-    /// PN-S33: with an agent and an app on one root, a second app copy is refused (`app.lock` is held: it exits without
-    /// owning anything), the account keeps one long poll per device at the proxy, and 100 encrypted messages, each in a
-    /// Megolm session of its own (100 room keys over to-device), are all decrypted once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
-    func twoAppCopiesAndTheAgentKeepOneSyncPerDevice() async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S33 at the process boundary: with an agent and an app on one root, a second app copy is refused at its
+    /// start (`app.lock` is held: it writes `failed` with `roleLockHeld` and exits with `EX_SOFTWARE`, owning nothing),
+    /// and while bob sends three messages, each answering the app's parked long poll, the account keeps one long poll at
+    /// a time: the app's listener never had two of its `/sync` requests in flight, the agent standing by sent none, and
+    /// the app stores each message once and keeps running. The 100 room keys of PN-S33, each opening one message once,
+    /// are owed in process (scripts/test-verdicts.txt).
+    @Test func secondAppCopyIsRefusedAndTheAccountKeepsOneLongPollAtATime() async throws {
+        try await ProcessRig.with { rig in
             // Arrange
-            _ = try await scenario.launch(.agent)
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("copies", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            try await scenario.proxy.resetCounters()
+            let bob = try await rig.tenant.registerUser(prefix: "bob")
+            let alice = try await rig.tenant.registerUser(prefix: "alice")
+            let room = try await rig.room(createdBy: bob, joining: [alice])
+            let agent = try await rig.launch(.agent)
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn(alice, through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.settle()
 
             // Act
-            let secondCopy = await SecondAppCopy.launch(in: scenario)
-            var events: [EventId] = []
-            for index in 0..<100 {
-                _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
-                events.append(try await bob.sendText(BurstText.text("copies-s33", index), to: room))
+            let secondCopy = try await rig.start(expectingRefusal: .app)
+            var sent: [EventId] = []
+            for index in 0..<3 {
+                let poll = try await app.parkedPoll()
+                sent.append(try await rig.post("one long poll \(index)", to: room, as: bob, transaction: "one-poll-\(index)"))
+                try await app.waitForAnswer(to: poll)
+                try await rig.settle()
             }
-            try await scenario.waitForDecrypted(events, account: account, through: app, timeout: .seconds(180))
-            let decrypted = try await app.eventStates(events, account: account.key).filter { $0.body != nil }.count
-            let sessions = try await app.probe("megolmSessions", account: account.key).member("sessions").elements().count
-            let syncs = try await scenario.proxy.counters().sync(token: account.user.accessToken, since: .present)
+            let appSyncs = try await app.listener.counters().sync(token: alice.accessToken, since: .present)
+            let agentSyncs = try await agent.listener.counters().syncs.filter { $0.token == alice.accessToken }
+            let placed = try await app.eventStates(sent, account: account.key)
 
             // Assert
-            #expect(secondCopy.refused)
-            #expect(syncs?.maxInFlight == 1)
-            #expect(decrypted == 100)
-            #expect(sessions >= 100)
-            #expect(!app.hasExited)
+            #expect(secondCopy == .refused(reasons: ["roleLockHeld"], exit: .exited(EX_SOFTWARE)))
+            #expect(appSyncs?.maxInFlight == 1)
+            #expect((appSyncs?.total ?? 0) > 3)
+            #expect(agentSyncs.isEmpty)
+            #expect(placed.map(\.placements) == [1, 1, 1])
+            #expect(!app.system.hasExited)
         }
     }
 
-    /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`) at a moment it holds no write lock of the root's or the
-    /// account's databases and no `app.lock` probe (`QuietStop`), since the app's startup would end `busy` on a write
-    /// lock the frozen agent kept; an app launches and waits through two minutes of its
-    /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent: the sync point is
-    /// the app's escalation probing the stopped holder once more after the jump (its `holderProbe` event, PN 4.4), so
-    /// the app has acted on the jump; on `SIGCONT` the agent yields as asked (its `yielding(requested)` state, then
-    /// `observing`, while it keeps running: it never received `SIGTERM`) and the app owns. `ignoresYields`: an agent that
-    /// ignores yield requests (the host's `--ignore-yields`) and has nothing to commit still owns after 8 s of the app's
-    /// awake time since it asked, and gets `SIGTERM` after 10 s.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: StoppedOwner.allCases)
-    func stoppedOwnerKeepsOwnershipAndEscalationOnlySignals(owner: StoppedOwner) async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S33's keys, on the in-process rig with an agent standing by and the app owning: bob sends 100 messages in the
+    /// account's encrypted DM, each in a Megolm session of its own, so 100 room keys reach the app over to-device in
+    /// one response; the app decrypts every message once (each placed once, with its text), stores bob's 100
+    /// sessions, and kept one long poll of the account at a time, the agent none.
+    @Test func hundredRoomKeysOverToDeviceOpenEachMegolmSessionsMessageOnceOnTheRig() async throws {
+        try await HostRig.with(named: "s33-keys", timelineLimit: 250) { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent, arguments: owner.agentArguments)
-            let account = try await scenario.signedIn("stopped", through: agent)
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let app = try await rig.launch(.app)
+            let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: app)
+            let keys = try await RigKeys.encryptedRoom(of: catchUp)
+            let texts = RigTexts.burst("copies-s33", count: 100)
+            let syncs = RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(catchUp.account.user.accessToken)))
+            let sessionsBefore = try await app.probe("megolmSessions", account: catchUp.account.key).member("sessions").elements().count
 
             // Act
-            let outcome = try await owner.run(agent: agent, account: account, scenario: scenario)
+            rig.model.holdSyncs(of: catchUp.account.user)
+            var events: [EventId] = []
+            for text in texts {
+                await catchUp.bob.rotate(keys.room)
+                events.append(try await catchUp.bob.send(text: text, in: keys.room))
+            }
+            rig.model.releaseSyncs(of: catchUp.account.user)
+            try await catchUp.settlePresented()
+            let states = try await app.eventStates(events, account: catchUp.account.key)
+            let sessions = try await app.probe("megolmSessions", account: catchUp.account.key).member("sessions").elements().count
+            let sent = await catchUp.bob.counts
 
             // Assert
-            #expect(outcome.appAcquiredWhileBlocked == false)
-            #expect(outcome.appOwnsAtEnd)
-            #expect(outcome.agentEnding == owner.expectedAgentEnding)
+            #expect(sent.megolmSessionsCreated == 100)
+            #expect(sent.roomKeysSent == 100)
+            #expect(states.map(\.body) == texts)
+            #expect(states.allSatisfy { $0.placements == 1 })
+            #expect(sessions - sessionsBefore == 100)
+            #expect(rig.server.peakInFlight(matching: syncs) == 1)
+            #expect(!agent.everOwned(catchUp.account.key))
+            #expect(!app.hasRunEnded)
         }
     }
 
-    /// PN-S41. `wipe`: notifications posted by both roles; logout (the host's `logout` line) with the agent owning, nio
-    /// sending throughout and the network blocked: after the wipe none of the account's identifiers is delivered and none
-    /// appears afterwards. `wipeKilledBeforeDeletion`: the same logout, the agent killed at the crash point
-    /// `notify.afterNotificationWipeBeforeDelete` (the account directory still in place); one of the account's notifications
-    /// is shown again meanwhile (a platform removal the kill lost), and the next agent repeats the removal at resume:
-    /// the directory goes and nothing of the account is delivered. `softLoggedOut`: every request answered
-    /// `M_UNKNOWN_TOKEN` with `soft_logout`; the account's three delivered notifications survive ten agent restarts and
-    /// an app launch, still delivered, never removed, and none recorded dismissed: each of those owners runs a
-    /// reconciler pass to its end (its `activity` events, PN 4.4) before the next step, so every one had the chance to
-    /// remove or dismiss them.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: LogoutCase.allCases)
+    /// PN-S41, on the in-process rig with the agent owning and bob's three messages posted. `wipe`: a notification
+    /// posted by the app too; logout (the `logout` line) while the account has no network: the wipe completes offline,
+    /// and once the network is back and the journal ends (the registry lists the account no more) none of the
+    /// account's identifiers is delivered and none was added after the logout began, bob's later message included.
+    /// `wipeKilledBeforeDeletion`: the same logout, the agent killed at `notify.afterNotificationWipeBeforeDelete` (the
+    /// account directory still in place); one of the account's notifications is shown again meanwhile (a platform
+    /// removal the kill lost), and the next agent repeats the removal at resume: the directory goes and nothing of the
+    /// account is delivered. `softLoggedOut`: every request answered `M_UNKNOWN_TOKEN` with `soft_logout`, reported as
+    /// `sessionEnded`; the account's three delivered notifications survive ten agent restarts and an app launch,
+    /// still delivered, never alerting again and none recorded dismissed, each owner's reconciler pass run to its end
+    /// before the next step, and the registry keeps the account.
+    @Test(arguments: LogoutCase.allCases)
     func logoutRemovesEveryNotificationOfTheAccount(logout: LogoutCase) async throws {
-        try await SystemScenario.with { scenario in
+        try await HostRig.with(named: "s41-\(logout.rawValue)") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("logout", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
             let texts = ["one-s41", "two-s41", "three-s41"]
             for text in texts {
-                try await bob.sendText(text, to: room)
+                try await catchUp.bob.send(text: text, in: room)
             }
-            let posted = try await center.waitForEvents(texts)
+            try await catchUp.settlePresented()
+            let posted = try rig.center.eventAdds(byText: texts)
 
             // Act
-            let outcome = try await logout.run(scenario: scenario, account: account, agent: agent, bob: bob, room: room, posted: posted)
+            let outcome = try await logout.run(catchUp, room: room, posted: posted)
 
             // Assert
+            #expect(posted.count == 3)
+            #expect(outcome.reachedWithoutNetwork)
             #expect(outcome.deliveredAfter == logout.expectedDelivered)
             #expect(outcome.addsAfter == 0)
             #expect(outcome.dismissedRows == 0)
             #expect(outcome.killedBeforeDeletion == logout.killsBeforeDeletion)
+            #expect(outcome.listed == logout.keepsTheRegistryRow)
+            #expect(outcome.restartEnds == logout.expectedRestartEnds)
         }
     }
 
-    /// PN-S41, the prefix sweep: two accounts with delivered notifications, every host stopped. One account's store is
-    /// deleted as a crash would leave it (its directory gone; the next agent's custody check retires it); the other's
+    /// PN-S41, the prefix sweep: two accounts with delivered notifications, every member stopped. One account's store
+    /// is deleted as a crash would leave it (its directory gone; the next agent's custody check retires it); the other's
     /// registry stage is rewritten to a code a newer build would write, which this build reads as `unknown`. At the
     /// next start (the app's) the sweep removes every notification of the deleted store, and neither that start nor the
-    /// agent's sweeps the account in the unknown stage: its notifications stay delivered, none recorded dismissed, and
-    /// no process owns it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
-    func prefixSweepCleansADeletedStoreAndNeverAnUnknownStage() async throws {
-        try await SystemScenario.with { scenario in
+    /// agent's sweeps the account in the unknown stage: its notification stays delivered, none recorded dismissed, and
+    /// no member owns it.
+    @Test func prefixSweepCleansADeletedStoreAndNeverAnUnknownStage() async throws {
+        try await HostRig.with(named: "s41-sweep") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let deleted = try await scenario.signedIn("deletedstore", through: agent)
-            let newer = try await scenario.signedIn("newerstage", through: agent)
-            let bob = try await scenario.peer("bob")
-            let deletedRoom = try await scenario.sharedRoom(deleted, with: bob, encryption: .plain)
-            let newerRoom = try await scenario.sharedRoom(newer, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            try await bob.sendText("deleted-store-s41", to: deletedRoom)
-            try await bob.sendText("newer-stage-s41", to: newerRoom)
-            let posted = try await center.waitForEvents(["deleted-store-s41", "newer-stage-s41"])
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            let deleted = try await RigPairedAccount.make("deletedstore", through: agent, in: rig)
+            let newer = try await RigPairedAccount.make("newerstage", through: agent, in: rig)
+            try await deleted.bob.send(text: "deleted-store-s41", in: deleted.room)
+            try await newer.bob.send(text: "newer-stage-s41", in: newer.room)
+            try await rig.time.settle()
+            try await rig.time.advance(by: PresentationReconciler.coalescing)
+            let posted = try rig.center.eventAdds(byText: ["deleted-store-s41", "newer-stage-s41"])
             try await agent.quit()
-            try FileManager.default.removeItem(at: scenario.root.appending(path: "accounts/\(deleted.key.rawValue)", directoryHint: .isDirectory))
-            try RegistryRows.setStage(RegistryRows.newerBuildStage, of: newer.key, in: scenario)
+            try FileManager.default.removeItem(at: RigFiles.directory(of: deleted.account.key, in: rig))
+            try RegistryRows.setStage(RegistryRows.newerBuildStage, of: newer.account.key, registry: RigFiles.registry(of: rig))
 
             // Act
-            let retiring = try await scenario.launch(.agent)
-            _ = try await eventuallyFinds("the account without a store is retired", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try await retiring.stage(of: deleted.key).flatMap { $0.hasPrefix("retired") ? $0 : nil }
-            }
-            let agentOwnedNewer = retiring.ownership(of: newer.key).contains { $0.state == "owning" }
-            let app = try await scenario.launch(.app)
-            try await center.waitUntilGone(containing: "deleted-store-s41")
-            let state = try center.state()
+            let retiring = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let deletedStage = try await retiring.registryStage(of: deleted.account.key)
+            let app = try await rig.launch(.app)
+            try await rig.time.settle()
+            try await rig.time.advance(by: PresentationReconciler.coalescing)
+            let state = try rig.center.state()
             let newerIdentifiers = try #require(posted["newer-stage-s41"]).identifiers
-            let appOwnedNewer = app.ownership(of: newer.key).contains { $0.state == "owning" }
+            let deletedDelivered = state.delivered.withIdentifierPrefix(NotificationIdentifier.accountPrefix(deleted.account.key))
+            let newerDelivered = state.delivered.withIdentifierPrefix(NotificationIdentifier.accountPrefix(newer.account.key))
 
             // Assert
-            #expect(!newerIdentifiers.isEmpty)
-            #expect(newerIdentifiers.allSatisfy { state.isDelivered($0) })
-            #expect(try newerIdentifiers.allSatisfy { try !center.wasDismissed($0) })
-            #expect(!state.delivered.contains { $0.request.identifier.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(deleted.key)) })
-            #expect(!agentOwnedNewer)
-            #expect(!appOwnedNewer)
+            #expect(posted.count == 2)
+            #expect(deletedStage?.hasPrefix("retired") == true)
+            #expect(newerIdentifiers.count == 1)
+            #expect(Set(newerDelivered.identifiers) == newerIdentifiers)
+            #expect(try !rig.center.wasDismissed(try #require(newerIdentifiers.first)))
+            #expect(deletedDelivered.isEmpty)
+            #expect(!retiring.everOwned(newer.account.key))
+            #expect(!app.everOwned(newer.account.key))
         }
     }
 
-    /// PN-S56: background delivery switched off (the host's `notificationSettings` line) while agent-posted notifications
-    /// are visible: the app's reconciler withdraws them when they are read elsewhere, the agent stops once the app
-    /// quits, an agent started by hand while the preference is off owns nothing (dormant), and once the preference is
-    /// switched on again that agent owns. The agent's `dormant` event is the sync point: it reports the standing it
-    /// read at launch, and a dormant agent starts no runtime until a re-read finds the preference on.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    /// PN-S56, with agent access off (agent access 2.3; the shipped default `on` makes the agent serve on demand instead):
+    /// background delivery switched off (the host's `notificationSettings` line) while an agent-posted notification
+    /// is visible: the app's reconciler withdraws it when it is read elsewhere, the agent's run ends once the app
+    /// quits, an agent started by hand while the preference is off is dormant (its `dormant` event) and owns nothing,
+    /// and once the preference is switched on again that agent owns.
+    @Test
     func backgroundDeliveryOffLeavesNoSyncingAgent() async throws {
-        try await SystemScenario.with { scenario in
+        try await HostRig.with(named: "s56-background") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("background", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            let event = try await bob.sendText("agent-posted-s56", to: room)
-            try await center.waitForEvents(["agent-posted-s56"])
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: agent)
+            let key = catchUp.account.key
+            let room = try await catchUp.pairRooms(1)[0]
+            let event = try await catchUp.bob.send(text: "agent-posted-s56", in: room)
+            try await catchUp.settlePresented()
+            let posted = try rig.center.identifier(containing: "agent-posted-s56")
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(key)
+            try await catchUp.settlePresented()
 
             // Act
-            try await app.command("notificationSettings", ["account": .string(account.key.rawValue), "backgroundDelivery": "off"])
-            try await SecondSession.login(account.user, in: scenario).receipt(event, in: room)
-            try await center.waitUntilGone(containing: "agent-posted-s56")
+            try await app.command("notificationSettings", ["agentAccess": "off"])
+            try await app.command("notificationSettings", ["account": .string(key.rawValue), "backgroundDelivery": "off"])
+            try await catchUp.elsewhere.receipt(event, in: room)
+            try await catchUp.settlePresented()
+            let deliveredAfterRead = try rig.center.isDelivered(containing: "agent-posted-s56")
             try await app.quit()
-            let stopped = await agent.controller.process.waitForExit(timeout: .seconds(30)) != nil
-            let byHand = try await scenario.launch(.agent)
-            _ = try await byHand.channel.waitForEvent(named: "dormant", timeout: .seconds(30))
-            let ownedWhileOff = byHand.ownership(of: account.key).contains { $0.state == "owning" }
-            let again = try await scenario.launch(.app)
-            try await again.command("notificationSettings", ["account": .string(account.key.rawValue), "backgroundDelivery": "on"])
+            let stopped = await agent.runEnd()
+            let byHand = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let dormant = byHand.events(named: "dormant").count
+            let ownedWhileOff = byHand.everOwned(key)
+            let again = try await rig.launch(.app)
+            try await again.command("notificationSettings", ["account": .string(key.rawValue), "backgroundDelivery": "on"])
             try await again.quit()
-            try await byHand.waitForOwning(account.key)
+            _ = try await byHand.waitForOwning(key)
 
             // Assert
-            #expect(try center.removers(of: try center.identifier(containing: "agent-posted-s56")) == ["app"])
+            #expect(try rig.center.removers(of: posted) == ["app"])
+            #expect(!deliveredAfterRead)
+            #expect(dormant == 1)
             #expect(!ownedWhileOff)
-            #expect(stopped)
+            #expect(stopped == .quit)
         }
     }
 
     /// PN-S57, for each place a response can be delivered (the UI role; the headless role while the UI runs; the
     /// headless role alone): reply, Mark as Read and Decline each submit exactly one command (the reply, the receipt and
-    /// the call reject reach the server once each), and
-    /// the click asks for exactly one activation (navigation in process in the UI role, one relayed launch in the
-    /// headless role), the other responses for none. The router's outcome of each response is kept: the three commands
-    /// must have been submitted to the inbox before anything waits on the server, so a reply that never arrives is told
-    /// apart from one the router opened the window for instead. Every effect is read from the server (the reply among
-    /// the room's messages, not from the event stream of bob's client).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: ResponsePlace.allCases)
+    /// the call reject reach the server once each), and the click asks for exactly one activation (navigation in
+    /// process in the UI role, one relayed launch in the headless role), the other responses for none. The router's
+    /// outcome of each response is kept: the three commands must have been submitted to the inbox before the rig
+    /// settles, so a reply that never arrives is told apart from one the router opened the window for instead. Every
+    /// effect is read from the server once the rig settled.
+    @Test(arguments: ResponsePlace.allCases)
     func notificationResponseIsHandledWhicheverRoleReceivesIt(place: ResponsePlace) async throws {
-        try await SystemScenario.with { scenario in
+        try await HostRig.with(named: "s57-\(place.rawValue)") { rig in
             // Arrange
-            let hosts = try await place.start(scenario)
-            let account = try await scenario.signedIn("responses", through: hosts.owner)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            try await bob.sendText("click-s57", to: room)
-            try await bob.sendText("reply-s57", to: room)
-            let readEvent = try await bob.sendText("read-s57", to: room)
-            try await bob.send("m.call.invite", CallEvents.invite(callID: "s57", lifetime: 60_000), to: room)
-            let posted = try await center.waitForEvents(["click-s57", "reply-s57", "read-s57"])
-            let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
+            let hosts = try await place.start(rig)
+            let catchUp = hosts.catchUp
+            let room = try await catchUp.pairRooms(1)[0]
+            try await catchUp.bob.send(text: "click-s57", in: room)
+            try await catchUp.bob.send(text: "reply-s57", in: room)
+            let readEvent = try await catchUp.bob.send(text: "read-s57", in: room)
+            try await catchUp.bob.send(CallEvents.invite(callID: "s57", lifetime: 60_000), type: "m.call.invite", in: room)
+            try await catchUp.settlePresented()
+            let posted = try rig.center.eventAdds(byText: ["click-s57", "reply-s57", "read-s57"])
+            let ring = try #require(try rig.center.adds(of: .ring).first)
 
             // Act
             let outcomes = ResponseOutcomes(
@@ -225,81 +258,131 @@ struct LifecycleSystemTests {
                 markRead: try await hosts.receiver.respond(to: try #require(posted["read-s57"]?.first), action: "markRead"),
                 decline: try await hosts.receiver.respond(to: ring, action: "decline"))
             try #require(outcomes.submittedEveryCommand, "the router's outcomes: \(outcomes)")
-            try await eventually("the reply reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
-                try await scenario.sentBodies(in: room, by: account, viewer: bob.account).contains("answer-s57")
-            }
-            _ = try await scenario.waitForCallEvent("m.call.reject", callID: "s57", in: room, as: bob.account)
-            let receipt = try await eventuallyFinds("the receipt reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
-                try await scenario.ownReceipt(of: account.user.userID, in: room, observer: try await SecondSession.login(account.user, in: scenario).account)
-            }
-            let replies = try await scenario.sentBodies(in: room, by: account, viewer: bob.account).filter { $0 == "answer-s57" }
-            let rejects = try await scenario.serverMessages(in: room, as: bob.account).filter { (try? $0.decode(String.self, at: "type")) == "m.call.reject" }
-            let activations = hosts.receiver.channel.events(named: place.activationEvent).count
+            try await catchUp.settlePresented()
+            let replies = RigTimeline.bodies(of: rig.serverMessages(in: room), equalTo: "answer-s57")
+            let rejects = RigTimeline.events(of: rig.model.timeline(of: room), type: "m.call.reject")
+            let receipt = try await catchUp.elsewhere.ownReceipt(in: room)
+            let activations = hosts.receiver.events(named: place.activationEvent).count
 
             // Assert
             #expect(outcomes.click.hasPrefix("activated("))
             #expect(rejects.count == 1)
+            #expect(rejects.first?.sender == catchUp.account.user.userId.rawValue)
             #expect(replies.count == 1)
             #expect(receipt == readEvent)
             #expect(activations == 1)
         }
     }
 
-    /// C66: the user signs out in the app (the host's `logout` line) while the agent stands by blocked on the account's
-    /// lock, and the app quits at once: the agent never owns the logging-out account, the wipe completes (the account's
-    /// directory is gone) and no notification of the account is delivered.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes() async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S34 on manual time, for each holder the app's escalation meets. `stopped`: the agent owner is stopped with
+    /// `SIGSTOP`; an app launched on the root waits through 2 minutes and 2 hours of its awake time and 2 hours of
+    /// machine sleep, each settled: its escalation probes the holder (its `holderProbe` events, PN 4.4), finds it
+    /// stopped every time and never signals it, so the agent is still alive and the app owns nothing; once resumed the
+    /// agent yields as asked and keeps running. `ignoresYields`: the agent owns but does not yield when asked
+    /// (`--ignore-yields`); 8 s of the app's awake time after its launch the app has probed nothing and owns nothing,
+    /// and at 10 s it probes the holder once, finds the headless role and sends it `SIGTERM`, the agent's stop path
+    /// quits it cleanly, and the app owns with the next generation.
+    @Test(arguments: EscalationHolder.allCases)
+    func escalationSignalsOnlyARunningHolderOnManualTime(holder: EscalationHolder) async throws {
+        try await ProcessRig.with { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("standby", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            try await bob.sendText("before-logout-c66", to: room)
-            try await center.waitForEvents(["before-logout-c66"])
-            let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+            let agent = try await rig.launch(.agent, arguments: holder.agentArguments)
+            let account = try await rig.signIn("escalation", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await rig.settle()
+
+            // Act
+            let outcome = try await holder.run(rig: rig, agent: agent, account: account.key, first: first)
+
+            // Assert
+            #expect(outcome.probesWhileHeld == holder.expectedProbesWhileHeld)
+            #expect(!outcome.ownedWhileHeld)
+            #expect(outcome.next == first + 1)
+            #expect(outcome.agentYields == holder.expectedYields)
+            #expect(outcome.agentExit == holder.expectedExit)
+        }
+    }
+
+    /// Cross-process visibility of the inbox (backbone 3.5; C3): the app owns the account and the agent stands by on
+    /// `app.lock`; a send the agent writes into the account's inbox reaches the app through the relayed signal, the app
+    /// imports it and sends it, and once the rig settled the server holds it exactly once with the transaction ID the
+    /// agent gave it, the app's store holds it once, and the agent never owned.
+    @Test func inboxCommandOfTheStandbyAgentIsSentOnceByTheOwningApp() async throws {
+        try await ProcessRig.with { rig in
+            // Arrange
+            let bob = try await rig.tenant.registerUser(prefix: "bob")
+            let alice = try await rig.tenant.registerUser(prefix: "alice")
+            let room = try await rig.room(createdBy: bob, joining: [alice])
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn(alice, through: app)
+            _ = try await app.waitForOwning(account.key)
+            let agent = try await rig.launch(.agent)
+            try await rig.settle()
+            let poll = try await app.parkedPoll()
+
+            // Act
+            let sent = try await agent.submitSend("from the standby agent", to: room, account: account.key)
+            try await rig.settle()
+            let atServer = try await rig.messages(in: room, as: alice).filter { $0.body == "from the standby agent" }
+            try await app.waitForAnswer(to: poll)
+            try await rig.settle()
+            let stored = try await app.timeline(of: room, account: account.key).filter { entry in atServer.contains { $0.event == entry.event } }
+
+            // Assert
+            #expect(atServer.map(\.transaction) == [sent.transaction])
+            #expect(stored.map(\.event) == atServer.map(\.event))
+            #expect(agent.ownership(of: account.key).allSatisfy { $0.state != "owning" })
+        }
+    }
+
+    /// C66 at the process boundary: the agent stands by on `app.lock` while the app owns the account and has posted a
+    /// notification of bob's message (its reconciler's pass runs once the coalescing window passed); the user signs out
+    /// in the app (the host's `logout` line) and the app quits at once. Once the rig settled, the agent never owned the
+    /// logging-out account, the wipe completed (the account's directory is gone) and none of the account's
+    /// notifications is delivered.
+    @Test func agentStandingByNeverOwnsTheAccountTheQuittingAppSignedOutAndTheWipeCompletes() async throws {
+        try await ProcessRig.with { rig in
+            // Arrange
+            let bob = try await rig.tenant.registerUser(prefix: "bob")
+            let alice = try await rig.tenant.registerUser(prefix: "alice")
+            let room = try await rig.room(createdBy: bob, joining: [alice])
+            let agent = try await rig.launch(.agent)
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn(alice, through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.settle()
+            let poll = try await app.parkedPoll()
+            try await rig.post("before-logout-c66", to: room, as: bob, transaction: "before-logout-c66")
+            try await app.waitForAnswer(to: poll)
+            try await rig.settle()
+            try await rig.advance(by: PresentationReconciler.coalescing)
+            try await rig.settle()
+            let center = CenterRecords(file: rig.center)
+            let postedBefore = try center.isDelivered(containing: "before-logout-c66")
+            let directory = rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
 
             // Act
             try await app.command("logout", ["account": .string(account.key.rawValue)])
             try await app.quit()
-            try await eventually("the wipe completes", timeout: .seconds(120), interval: .milliseconds(200)) {
-                !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
-            }
+            try await rig.settle()
             let agentOwned = agent.ownership(of: account.key).contains { $0.state == "owning" }
+            let directoryLeft = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
             let delivered = try center.state().delivered.filter { $0.request.identifier.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(account.key)) }
 
             // Assert
+            #expect(postedBefore)
             #expect(!agentOwned)
+            #expect(!directoryLeft)
             #expect(delivered.isEmpty)
         }
     }
 }
 
-/// A second app host on a root whose `app.lock` is held: the host's start refuses it.
-struct SecondAppCopy: Sendable {
-    /// The launch was refused (the process ended before it was ready).
-    let refused: Bool
-
-    /// Tries to launch a second app host.
-    static func launch(in scenario: SystemScenario) async -> SecondAppCopy {
-        do {
-            let copy = try await scenario.launch(.app)
-            try await copy.quit()
-            return SecondAppCopy(refused: false)
-        } catch {
-            return SecondAppCopy(refused: true)
-        }
-    }
-}
-
-/// The owners of PN-S34.
-enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// The agent is stopped with `SIGSTOP`.
+/// The holders PN-S34's escalation meets.
+enum EscalationHolder: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The agent owner is stopped with `SIGSTOP`.
     case stopped
-    /// The agent ignores yield requests.
+    /// The agent owner runs but ignores yield requests (`--ignore-yields`).
     case ignoresYields
 
     /// The name in test results.
@@ -315,297 +398,118 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
         }
     }
 
-    /// How the agent's ownership ends.
-    var expectedAgentEnding: AgentEnding {
+    /// The app's probes of the agent while it held the account. A stopped holder is probed once per 10 s of the app's
+    /// awake time (YieldEscalation's idle threshold, polled each second), so 12 times in 2 minutes and 720 times in 2
+    /// hours, never in machine sleep, which moves no awake clock, and found stopped each time; a running holder is not
+    /// probed before the threshold.
+    var expectedProbesWhileHeld: ProbeTally {
         switch self {
-        case .stopped: .yielded
-        case .ignoresYields: .terminated
+        case .stopped: ProbeTally(perStep: [12, 720, 0], answers: ["unconfirmed"])
+        case .ignoresYields: ProbeTally(perStep: [0], answers: [])
         }
     }
 
-    /// Runs the case.
-    func run(agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> StoppedOutcome {
+    /// The reasons of the agent's yields.
+    var expectedYields: [String] {
+        switch self {
+        case .stopped: ["requested"]
+        case .ignoresYields: ["terminating"]
+        }
+    }
+
+    /// How the agent process ended: still running when stopped and resumed; a clean exit after `SIGTERM`.
+    var expectedExit: ProcessExit? {
+        switch self {
+        case .stopped: nil
+        case .ignoresYields: .exited(EXIT_SUCCESS)
+        }
+    }
+
+    /// Runs the case from an agent that owns `account` with `first`, settled.
+    func run(rig: ProcessRig, agent: ProcessRigHost, account: AccountKey, first: Int64) async throws -> EscalationOutcome {
         switch self {
         case .stopped:
-            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
-            let app = try await scenario.launch(.app)
-            try await app.advanceAwake(by: .seconds(120), step: .seconds(10))
-            try await app.command("advanceClock", ["milliseconds": 7_200_000])
-            let probesBeforeJump = app.holderProbes().count
-            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
-            try await eventually("the app's escalation probes the stopped agent after the clock jump", timeout: .seconds(60), interval: .milliseconds(20)) {
-                app.holderProbes().dropFirst(probesBeforeJump).contains { $0.pid == agent.pid }
+            try await rig.stop(agent, holdingNone: QuietStop.locks(of: account, root: rig.root))
+            let app = try await rig.launch(.app)
+            try await rig.settle()
+            var perStep: [Int] = []
+            for step in [EscalationStep.awake(.seconds(120)), .awake(.seconds(7_200)), .asleep(.seconds(7_200))] {
+                let before = app.probes(of: agent.pid).count
+                try await step.take(on: rig)
+                perStep.append(app.probes(of: agent.pid).count - before)
             }
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await agent.controller.resume()
-            try await app.waitForOwning(account.key, timeout: .seconds(60))
-            let ending = try await agent.waitForLeaseEnding(of: account.key)
-            return StoppedOutcome(
-                appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: ending == .yielded(reason: "requested") ? .yielded : .terminated)
+            let answers = Set(app.probes(of: agent.pid))
+            let owned = app.ownership(of: account).contains { $0.state == "owning" }
+            try await rig.resume(agent)
+            try await rig.settle()
+            let next = try await app.waitForOwning(account, after: first)
+            try await agent.waitForLeaseEnd(account, generation: first)
+            return EscalationOutcome(
+                probesWhileHeld: ProbeTally(perStep: perStep, answers: answers), ownedWhileHeld: owned, next: next,
+                agentYields: agent.yieldReasons(of: account), agentExit: agent.system.controller.process.exit)
         case .ignoresYields:
-            let quiet = try await Self.quietOwner(agent, account: account, scenario: scenario)
-            let app = try await scenario.launch(.app)
-            try await eventually("the app asks for the account", timeout: .seconds(60), interval: .milliseconds(20)) {
-                app.ownership(of: account.key).contains { $0.state == "acquiring" }
+            let app = try await rig.launch(.app)
+            try await rig.settle()
+            try await rig.advance(by: .seconds(8))
+            let answers = app.probes(of: agent.pid)
+            let tally = ProbeTally(perStep: [answers.count], answers: Set(answers))
+            let owned = app.ownership(of: account).contains { $0.state == "owning" }
+            try await rig.advance(by: .seconds(2))
+            let next = try await app.waitForOwning(account, after: first)
+            let exit = await agent.system.controller.process.exited()
+            let probes = app.probes(of: agent.pid)
+            guard probes == ["headlessRole"] else {
+                throw HarnessFailure.malformed(what: "the app's probes of the agent at the escalation", reason: "\(probes)")
             }
-            try await app.advanceAwake(by: .seconds(8), step: .seconds(2))
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await app.advanceAwake(by: .seconds(4), step: .seconds(2))
-            try await app.waitForOwning(account.key, timeout: .seconds(60))
-            _ = await agent.controller.process.waitForExit(timeout: .seconds(30))
-            try await quiet.end(waking: [app])
-            return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
+            return EscalationOutcome(
+                probesWhileHeld: tally, ownedWhileHeld: owned, next: next, agentYields: agent.yieldReasons(of: account), agentExit: exit)
         }
     }
 }
 
-extension StoppedOwner {
-    /// Leaves the owner `agent` nothing to receive: the silent cross-signing bootstrap of the fresh account (EI 1.12)
-    /// has published the identity and signed the device, its long poll is flushed by a message and every later request
-    /// swallowed (`Offline`), so no sync response or bootstrap step arrives in the escalation window. The app's
-    /// escalation counts each commit it observes in the account store as the agent's liveness (PN 1.3.3), which such
-    /// arrivals would keep moving. An agent that ignores yields (`--ignore-yields`) does not yield at its commit
-    /// boundaries either (`BoundaryYield.never`), so the work it still finishes locally (the flush's notification, a
-    /// key query it starts) cannot end its ownership before the escalation.
-    static func quietOwner(_ agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> Offline {
-        try await scenario.waitForCrossSigning(of: account, through: agent)
-        let carol = try await scenario.registerUser("carol")
-        let room = try await scenario.groupRoom(named: "Quiet", by: carol, members: [account.user])
-        try await scenario.waitForJoined([room], account: account, through: agent)
-        return try await Offline.begin(scenario, account: account, through: agent) {
-            try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "flush-s34"], to: room, as: carol)
-        }
-    }
-}
+/// One move of the rig's clocks in PN-S34's `stopped` case, settled.
+private enum EscalationStep {
+    /// Awake time of every host.
+    case awake(Duration)
+    /// Machine sleep: only the continuous clocks.
+    case asleep(Duration)
 
-/// How a PN-S34 agent's ownership ended.
-enum AgentEnding: Sendable, Equatable {
-    /// It yielded and kept running.
-    case yielded
-    /// It was ended by a signal.
-    case terminated
+    /// Moves the clocks and settles.
+    func take(on rig: ProcessRig) async throws {
+        switch self {
+        case .awake(let duration): try await rig.advance(by: duration)
+        case .asleep(let duration): try await rig.sleepMachine(for: duration)
+        }
+        try await rig.settle()
+    }
 }
 
 /// What a PN-S34 case observed.
-struct StoppedOutcome: Sendable {
-    /// The app owned while the agent still held the account.
-    let appAcquiredWhileBlocked: Bool
-    /// The app owns at the end.
-    let appOwnsAtEnd: Bool
-    /// How the agent's ownership ended.
-    let agentEnding: AgentEnding
+struct EscalationOutcome: Sendable {
+    /// The app's probes of the agent while the agent held the account.
+    let probesWhileHeld: ProbeTally
+    /// The app owned while the agent held the account.
+    let ownedWhileHeld: Bool
+    /// The app's generation once it owned.
+    let next: Int64
+    /// The reasons of the agent's yields.
+    let agentYields: [String]
+    /// How the agent process ended, `nil` while it runs.
+    let agentExit: ProcessExit?
 }
 
-/// The logouts of PN-S41.
-enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// A logout and its wipe.
-    case wipe
-    /// A logout whose journal is killed between the notifications' removal and the directory's deletion.
-    case wipeKilledBeforeDeletion
-    /// A soft logout that keeps everything.
-    case softLoggedOut
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
-
-    /// The account's notifications delivered at the end.
-    var expectedDelivered: Int {
-        switch self {
-        case .wipe, .wipeKilledBeforeDeletion: 0
-        case .softLoggedOut: 3
-        }
-    }
-
-    /// Whether the case kills the journal after the removal, with the account directory still in place.
-    var killsBeforeDeletion: Bool {
-        switch self {
-        case .wipe, .softLoggedOut: false
-        case .wipeKilledBeforeDeletion: true
-        }
-    }
-
-    /// Runs the case; `posted` are the three notifications' adds by text.
-    func run(scenario: SystemScenario, account: SystemAccount, agent: SystemHost, bob: NioPeer, room: RoomId, posted: [String: [CenterAdd]])
-        async throws -> LogoutOutcome
-    {
-        let center = CenterRecords(file: scenario.center)
-        let identifiers = posted.values.flatMap { $0 }.identifiers
-        let prefix = NotificationIdentifier.accountPrefix(account.key)
-        switch self {
-        case .wipe:
-            try await Self.postFromTheApp(scenario: scenario, account: account, agent: agent, bob: bob, room: room)
-            let blocked = try await scenario.proxy.addRule(.any, .blackHole)
-            let addsBefore = try center.adds().count
-            try await agent.command("logout", ["account": .string(account.key.rawValue)])
-            let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
-            try await eventually("the wipe completes", timeout: .seconds(120), interval: .milliseconds(200)) {
-                !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
-            }
-            try await bob.sendText("after-wipe-s41", to: room)
-            try await Self.finishJournal(of: account, through: agent, unblocking: blocked, in: scenario)
-            let state = try center.state()
-            return LogoutOutcome(
-                deliveredAfter: state.delivered.filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count,
-                addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count, dismissedRows: 0,
-                killedBeforeDeletion: false)
-        case .wipeKilledBeforeDeletion:
-            try await Self.postFromTheApp(scenario: scenario, account: account, agent: agent, bob: bob, room: room)
-            let blocked = try await scenario.proxy.addRule(.any, .blackHole)
-            let addsBefore = try center.adds().count
-            try await agent.command("crashAt", ["rule": "notify.afterNotificationWipeBeforeDelete=terminate"])
-            _ = try? await agent.command("logout", ["account": .string(account.key.rawValue)])
-            let killed = try await agent.waitForCrashPoint()
-            let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
-            let directoryKept = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
-            let lost = try #require(posted.values.flatMap { $0 }.first)
-            try SharedNotificationCenter(file: scenario.center).append(.add(lost.request, build: lost.build, presenter: Self.platform))
-            let resumed = try await scenario.launch(.agent)
-            try await eventually("the resumed wipe completes", timeout: .seconds(120), interval: .milliseconds(200)) {
-                !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
-            }
-            try await bob.sendText("after-wipe-s41", to: room)
-            try await Self.finishJournal(of: account, through: resumed, unblocking: blocked, in: scenario)
-            let state = try center.state()
-            return LogoutOutcome(
-                deliveredAfter: state.delivered.filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count,
-                addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) && $0.presenter != Self.platform }
-                    .count, dismissedRows: 0, killedBeforeDeletion: killed && directoryKept)
-        case .softLoggedOut:
-            try await scenario.proxy.addRule(
-                .any,
-                .replace(
-                    ReplacementResponse(status: 401, body: .json(["errcode": "M_UNKNOWN_TOKEN", "error": "soft logout", "soft_logout": true])), forward: .never))
-            try await agent.command("wake")
-            try await agent.waitForHealth("sessionEnded", of: account.key)
-            let addsBefore = try center.adds().count
-            var current = agent
-            for _ in 0..<10 {
-                try await current.quit()
-                current = try await scenario.launch(.agent)
-                try await current.waitForReconcilerPass(after: 0)
-            }
-            try await current.quit()
-            let app = try await scenario.launch(.app)
-            try await app.waitForReconcilerPass(after: 0)
-            let state = try center.state()
-            let dismissed = try StoreRows(account, in: scenario).presentedStates().filter { identifiers.map(\.rawValue).contains($0.key) && $0.value == .dismissed }
-            return LogoutOutcome(
-                deliveredAfter: identifiers.filter { state.isDelivered($0) }.count,
-                addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) && $0.alerts }.count,
-                dismissedRows: dismissed.count, killedBeforeDeletion: false)
-        }
-    }
-
-    /// Brings the network back (the rule `blocked` removed, `host` woken so a request the black hole swallowed is
-    /// cancelled at once) and waits until `host`'s registry lists `account` no more: the journal's last step, after its
-    /// server logout, removes the row, and from then on no process can own the account or post for it, so the
-    /// notifications the test reads next are final (a sync point, never a fixed wait).
-    private static func finishJournal(of account: SystemAccount, through host: SystemHost, unblocking blocked: ProxyRuleID, in scenario: SystemScenario)
-        async throws
-    {
-        try await scenario.proxy.removeRule(blocked)
-        try await host.command("wake")
-        try await eventually("the journal removes the account", timeout: .seconds(180), interval: .milliseconds(200)) {
-            try await host.stage(of: account.key) == nil
-        }
-    }
-
-    /// The label of adds the test journals itself, standing for what the platform still shows.
-    private static let platform = "platform"
-
-    /// The app posts one notification while it owns, then quits, and the agent owns again: notifications of both roles.
-    /// "Again" is a lease newer than the app's: the agent's ownership events still hold its first lease, so waiting for
-    /// any generation would return at once and the logout could find the agent still acquiring.
-    private static func postFromTheApp(scenario: SystemScenario, account: SystemAccount, agent: SystemHost, bob: NioPeer, room: RoomId) async throws {
-        let before = agent.ownership(of: account.key).compactMap(\.generation).last
-        let app = try await scenario.launch(.app)
-        let appGeneration = try await app.waitForOwning(account.key)
-        try await bob.sendText("app-posted-s41", to: room)
-        try await CenterRecords(file: scenario.center).waitForEvents(["app-posted-s41"])
-        try await app.quit()
-        try await agent.waitForOwning(account.key, after: max(appGeneration, before ?? appGeneration))
-    }
+/// The app's `holderProbe` events about the agent over the steps of a PN-S34 case.
+struct ProbeTally: Sendable, Equatable {
+    /// How many probes each step of the clocks brought.
+    let perStep: [Int]
+    /// The answers they gave.
+    let answers: Set<String>
 }
 
-/// What a PN-S41 case observed.
-struct LogoutOutcome: Sendable {
-    /// The account's notifications delivered at the end.
-    let deliveredAfter: Int
-    /// The account's alerting adds after the logout began.
-    let addsAfter: Int
-    /// Presented rows of the three notifications recorded dismissed.
-    let dismissedRows: Int
-    /// The journal was killed after the removal with the account directory still in place.
-    let killedBeforeDeletion: Bool
-}
-
-/// Where PN-S57's responses are delivered.
-enum ResponsePlace: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// The UI role.
-    case uiRole
-    /// The headless role while the UI runs.
-    case headlessWithUI
-    /// The headless role alone.
-    case headlessAlone
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
+extension HostEndpoint {
+    /// The answers of the host's `holderProbe` events about process `pid`, oldest first.
+    func probes(of pid: Int32) -> [String] {
+        events(named: "holderProbe").filter { (try? $0.data.decode(Int64.self, at: "pid")) == Int64(pid) }
+            .compactMap { try? $0.data.decode(String.self, at: "answer") }
     }
-
-    /// The event an activation produces at the receiver: in-process navigation or a relayed launch.
-    var activationEvent: String {
-        switch self {
-        case .uiRole: "activation"
-        case .headlessWithUI, .headlessAlone: "launch"
-        }
-    }
-
-    /// Starts the hosts.
-    func start(_ scenario: SystemScenario) async throws -> ResponseHosts {
-        switch self {
-        case .uiRole:
-            let app = try await scenario.launch(.app)
-            return ResponseHosts(owner: app, receiver: app)
-        case .headlessWithUI:
-            let agent = try await scenario.launch(.agent)
-            let app = try await scenario.launch(.app)
-            return ResponseHosts(owner: app, receiver: agent)
-        case .headlessAlone:
-            let agent = try await scenario.launch(.agent)
-            return ResponseHosts(owner: agent, receiver: agent)
-        }
-    }
-}
-
-/// The router's outcome of each PN-S57 response, as the `respond` line answers it (`ResponseOutcome`'s description).
-struct ResponseOutcomes: Sendable, CustomStringConvertible {
-    /// The click.
-    let click: String
-    /// The reply.
-    let reply: String
-    /// Mark as Read.
-    let markRead: String
-    /// Decline on the ring.
-    let decline: String
-
-    /// Whether the reply, Mark as Read and Decline each recorded their command in the inbox without opening the UI.
-    var submittedEveryCommand: Bool {
-        [reply, markRead, decline].allSatisfy { $0.hasPrefix("submitted(") }
-    }
-
-    /// The four outcomes, named.
-    var description: String {
-        "click: \(click), reply: \(reply), markRead: \(markRead), decline: \(decline)"
-    }
-}
-
-/// The hosts of a PN-S57 case.
-struct ResponseHosts: Sendable {
-    /// The account's owner (it signs the user in and imports the commands).
-    let owner: SystemHost
-    /// The host the platform hands the responses to.
-    let receiver: SystemHost
 }

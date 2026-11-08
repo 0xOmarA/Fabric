@@ -21,6 +21,11 @@ package import UserNotifications
 /// | `quarantinedActivity` | Open (foreground) | "New activity" |
 /// | `health` | Open (foreground) | none |
 /// | `unsupportedCall` | none | "Call" |
+/// | `fab1.a.request`, `fab1.a.step`, `fab1.a.attention` | none | none (they carry no message content) |
+/// | `fab1.a.sent` | none | "New activity" |
+///
+/// The four `fab1.a.` categories are agent access's notices (agent access 2.7, PN 1.7.10; CR-W14-29): none has an
+/// action, so nothing an agent asked for can be allowed from a banner.
 ///
 /// ```swift
 /// center.setNotificationCategories(NotificationCategoryTable.categories(vocabulary: .base))
@@ -37,7 +42,7 @@ package enum NotificationCategoryTable {
         case .missedCall: [.button(.callBack, .foreground)]
         case .verificationRequest: [.button(.verify, .foreground), .button(.ignore, .plain)]
         case .responseNotSent, .quarantinedActivity, .health: [.button(.open, .foreground)]
-        case .unsupportedCall: []
+        case .unsupportedCall, .agentRequest, .agentStep, .agentAttention, .agentSent: []
         }
     }
 
@@ -53,7 +58,8 @@ package enum NotificationCategoryTable {
         case .verificationRequest: .shown(.verificationRequest)
         case .responseNotSent: .shown(.messageNotSent)
         case .quarantinedActivity: .shown(.newActivity)
-        case .health: .none
+        case .health, .agentRequest, .agentStep, .agentAttention: .none
+        case .agentSent: .shown(.newActivity)
         }
     }
 

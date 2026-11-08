@@ -16,15 +16,19 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
     package let isSpace: Bool
     /// Whether the user is in it already.
     package let joined: Bool
+    /// The servers its parent's `m.space.child` event names to join through (`m.space.child.yaml` `via`), which a
+    /// join passes on (`appendices.md` routing); empty when the edge names none Fabric could read.
+    package let via: [ServerName]
 
     /// A child of its parts.
-    package init(id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool) {
+    package init(id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool, via: [ServerName] = []) {
         self.id = id
         self.name = name
         self.topic = topic
         self.memberCount = memberCount
         self.isSpace = isSpace
         self.joined = joined
+        self.via = via
     }
 }
 
@@ -110,6 +114,9 @@ nonisolated package struct SpaceExplorerState: Sendable, Equatable {
 /// space", which joins one child at a time so one slow or refused join never holds the others, and ends with one
 /// report that counts what joined, what is queued and what failed.
 ///
+/// A room appears once however many pages list it (`spaces.md`: "a given child room might appear multiple times in the
+/// response as a grandchild"): a later page's copy of a room already listed is dropped, so "Join all" joins it once.
+///
 /// ```swift
 /// model.load()
 /// model.joinAll()
@@ -134,12 +141,14 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     private var report = JoinAllTally()
 
     /// An explorer of `space`.
-    package init(space: RoomId, browser: any SpaceBrowsing, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(space: RoomId, browser: any SpaceBrowsing, time: TimeSource) {
         self.space = space
         self.browser = browser
-        loads = AttemptRunner(clock: clock)
-        joins = AttemptRunner(clock: clock)
+        loads = AttemptRunner(time: time)
+        joins = AttemptRunner(time: time)
         super.init(SpaceExplorerState(children: [], hasMore: false, joined: [], activity: .idle, notice: nil))
+        settles(on: loads)
+        settles(on: joins)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -235,13 +244,26 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             switch end {
             case .finished(.page(let page)):
                 nextBatch = page.nextBatch
-                move(to: SpaceExplorerState(children: earlier + page.children, hasMore: page.nextBatch != nil, joined: state.joined, activity: .idle, notice: nil))
+                move(
+                    to: SpaceExplorerState(
+                        children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, activity: .idle,
+                        notice: nil))
             case .finished(.failed(let failure)):
                 move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .idle, notice: .failed(failure)))
             case .timedOut:
                 move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .idle, notice: .timedOut))
             }
         }
+    }
+
+    /// `earlier` followed by the rooms of `page` not listed yet, each once.
+    private static func merging(_ page: [SpaceChild], after earlier: [SpaceChild]) -> [SpaceChild] {
+        var seen = Set(earlier.map(\.id))
+        var merged = earlier
+        for child in page where seen.insert(child.id).inserted {
+            merged.append(child)
+        }
+        return merged
     }
 
     /// The state with some parts replaced.

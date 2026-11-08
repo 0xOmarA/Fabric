@@ -1,5 +1,7 @@
+import FabricCore
 import FabricRuntime
 import FabricStore
+import FabricTestTime
 import Synchronization
 
 /// How one injected step behaves.
@@ -8,14 +10,15 @@ enum StepBehaviour<Outcome: Sendable>: Sendable {
     case answer(Outcome)
     /// Answers after this much time on the manual clock.
     case after(Duration, Outcome)
-    /// Never answers; ends only when cancelled.
+    /// Never answers; ends only when cancelled (a tracked wait).
     case hang
     /// Ignores cancellation and answers only when the test releases it, as a step blocked on a thread or on a SQLite
-    /// lock does.
+    /// lock does: an external wait, which a manual clock's `advance` does not wait for.
     case stuck
 }
 
-/// App startup steps with injected faults, timed on a manual clock.
+/// App startup steps with injected faults, timed on a manual clock; every wait of a step is a tracked or an external
+/// wait, so the clock's `settle` and `advance` see the machine parked behind it.
 final class FaultyAppSteps: AppStartupSteps {
     /// The clock slow steps wait on.
     private let clock: ManualClock
@@ -25,10 +28,6 @@ final class FaultyAppSteps: AppStartupSteps {
     private let readers: StepBehaviour<ReadersOutcome>
     /// The bounds the background phases were started with.
     private let started = Mutex<[Duration]>([])
-    /// The number of steps hanging now.
-    private let hanging = Mutex(0)
-    /// Woken when a step starts to hang.
-    private let hung = WakeSignal()
     /// The steps that ignore cancellation, parked until `releaseStuck()`.
     private let stuck = Mutex(StuckSteps.holding([]))
 
@@ -59,30 +58,16 @@ final class FaultyAppSteps: AppStartupSteps {
         started.withLock { $0 = [registration, ownership] }
     }
 
-    /// Returns once a step hangs.
-    func waitForHang() async {
-        while hanging.withLock({ $0 }) == 0 {
-            let generation = hung.generation
-            if hanging.withLock({ $0 }) > 0 {
-                return
-            }
-            await hung.wait(since: generation)
-            if Task.isCancelled {
-                return
-            }
-        }
-    }
-
     /// Lets every stuck step return, and every later one return at once, so no step outlives its test.
     func releaseStuck() {
-        let parked = stuck.withLock { stuck -> [CheckedContinuation<Void, Never>] in
+        let parked = stuck.withLock { stuck -> [TrackedResumer<Void, Never>] in
             guard case .holding(let parked) = stuck else {
                 return []
             }
             stuck = .released
             return parked
         }
-        parked.forEach { $0.resume() }
+        parked.forEach { $0.resume(returning: ()) }
     }
 
     /// Plays `behaviour`; a cancelled wait answers `cancelled`, which the machine discards.
@@ -98,30 +83,23 @@ final class FaultyAppSteps: AppStartupSteps {
                 return cancelled
             }
         case .hang:
-            hanging.withLock { $0 += 1 }
-            hung.notify()
-            let (stream, continuation) = AsyncStream<Never>.makeStream()
-            for await _ in stream {}
-            continuation.finish()
-            hanging.withLock { $0 -= 1 }
+            let never = TrackedStream<Never>.makeStream()
+            for await _ in never.stream {}
+            never.continuation.finish()
             return cancelled
         case .stuck:
-            hanging.withLock { $0 += 1 }
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            await ExternalWait.wait(on: "test.stuckStep") { (resumer: TrackedResumer<Void, Never>) in
                 let parked = stuck.withLock { stuck -> Bool in
                     guard case .holding(let parked) = stuck else {
                         return false
                     }
-                    stuck = .holding(parked + [continuation])
+                    stuck = .holding(parked + [resumer])
                     return true
                 }
-                if parked {
-                    hung.notify()
-                } else {
-                    continuation.resume()
+                if !parked {
+                    resumer.resume(returning: ())
                 }
             }
-            hanging.withLock { $0 -= 1 }
             return cancelled
         }
     }
@@ -130,7 +108,7 @@ final class FaultyAppSteps: AppStartupSteps {
 /// The stuck steps of a `FaultyAppSteps`.
 private enum StuckSteps {
     /// These steps wait for the release.
-    case holding([CheckedContinuation<Void, Never>])
+    case holding([TrackedResumer<Void, Never>])
     /// Released: every stuck step returns at once.
     case released
 }

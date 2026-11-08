@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -11,6 +12,8 @@ final class GatedSender: RequestSender {
     private let upstream: any RequestSender
     /// The recordings and the armed stop.
     private let state = Mutex(GateState())
+    /// The forwarded requests of each operation as counts a test waits on.
+    private let counts = Mutex<[OperationID: CountWaiters]>([:])
     /// Fires once when the stopped request arrived.
     let stopped: AsyncStream<Void>
     /// The continuation of `stopped`.
@@ -32,6 +35,24 @@ final class GatedSender: RequestSender {
         state.withLock { $0.recorded.filter { $0.operation == operation } }
     }
 
+    /// Returns once at least `count` requests of `operation` were forwarded (at once when they already were): the
+    /// event a test waits for before it settles the scenario around them.
+    func untilRequests(_ operation: OperationID, atLeast count: Int) async {
+        await counter(of: operation).wait(atLeast: count)
+    }
+
+    /// The count of `operation`'s forwarded requests.
+    private func counter(of operation: OperationID) -> CountWaiters {
+        counts.withLock { counts in
+            if let counter = counts[operation] {
+                return counter
+            }
+            let counter = CountWaiters()
+            counts[operation] = counter
+            return counter
+        }
+    }
+
     /// Records and forwards one request, or holds it when it is the armed stop.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let stop = state.withLock { state in
@@ -43,6 +64,7 @@ final class GatedSender: RequestSender {
             return true
         }
         guard stop else {
+            counter(of: E.operation).increment()
             return try await upstream.send(endpoint, scope: scope, options: options)
         }
         stoppedContinuation.yield()

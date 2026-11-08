@@ -18,7 +18,7 @@ import Testing
 /// window serves an event placed in any sequence and asks `/context` only for one the store lacks). A pane built without a server side, or a lease search that never
 /// reaches the runtime, fails this test.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct ServerSearchCompositionTests {
     /// The room.
     static let room = try! RoomId("!room0:fabric.test")
@@ -29,10 +29,11 @@ struct ServerSearchCompositionTests {
     /// The older message only the server holds.
     static let older = try! EventId("$old:fabric.test")
 
-    /// The store holds only the newest "budget" message of a room, below a gap: searching all rooms offers the server,
-    /// pressing the button sends one `POST /search`, the older message the server returned is listed after the local
-    /// one labelled as the server's, and opening it shows its row with no `/context` request.
-    @Test func serverButtonInSearchAllRoomsListsTheOlderMessageAndOpensItWithoutContextRequest() async throws {
+    /// The store holds only the newest "budget" message of a room, below a gap, and the app owns the account:
+    /// searching all rooms offers the server, pressing the button sends exactly one `POST /search`, the older message
+    /// the server returned is listed after the local one labelled as the server's, and opening it shows its row with no
+    /// `/context` request.
+    @Test func serverButtonOfAnOwnedAccountListsTheOlderMessageAndOpensItWithoutAContextRequest() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.sync(
@@ -40,7 +41,8 @@ struct ServerSearchCompositionTests {
                 history: .gapAbove("t-older"))
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.searchAnswer)
         }
-        open.window.perform(.searchAllRooms)
+        await open.waitUntilOwned()
+        await open.scene.settled { open.window.perform(.searchAllRooms) }
         let pane = try #require(open.window.inspector.shown as? SearchPaneController)
         pane.search(for: "budget")
         await open.scene.settle { pane.results.displayed.count == 1 && pane.results.statusText == nil }
@@ -53,25 +55,24 @@ struct ServerSearchCompositionTests {
         let listed = pane.results.displayed.map(\.hit.event)
         let sources = pane.results.displayed.map(\.source)
         let detail = pane.results.displayed.last?.detail
-        if let row = pane.results.displayed.firstIndex(where: { $0.hit.event == Self.older }) {
-            pane.results.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-            await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: Self.room, event: Self.older)) }
-        }
+        let row = try #require(pane.results.displayed.firstIndex { $0.hit.event == Self.older })
+        pane.results.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: Self.room, event: Self.older)) }
+        let rest = await open.scene.rest()
         let searches = open.scene.transport.count(.post, Self.searchPath)
         let contextRequests = open.scene.transport.paths.filter { $0.contains("/context/") }.count
         let shownRoom = open.session.shownRoom
-        let opened = open.scene.milestones.milestones.contains(.eventShown(room: Self.room, event: Self.older))
         await open.close()
 
         // Assert
         #expect(offer == .enabled)
         #expect(localOnly == [Self.newer])
+        #expect(rest == .resting)
         #expect(searches == 1)
         #expect(listed == [Self.newer, Self.older])
         #expect(sources == [.local, .server])
         #expect(detail?.hasPrefix("From the server") == true)
         #expect(shownRoom == Self.room)
-        #expect(opened)
         #expect(contextRequests == 0)
     }
 

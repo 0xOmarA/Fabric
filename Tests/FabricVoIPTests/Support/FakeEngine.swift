@@ -1,11 +1,12 @@
+import FabricCore
 import FabricProtocol
 import FabricVoIP
 import Synchronization
 
 /// A media engine that records every operation and answers at once, with streams the test feeds.
 ///
-/// It never suspends, so a registry call returns only after every effect it caused has run; `failNext` makes
-/// the next throwing operation fail.
+/// It never suspends unless a test holds an operation (`holdNext(_:)`), so a registry call returns only after every
+/// effect it caused has run; `failNext` makes the next throwing operation fail.
 final class FakeEngine: CallMediaEngine {
     /// The recorded state.
     private let state = Mutex(EngineState())
@@ -30,17 +31,23 @@ final class FakeEngine: CallMediaEngine {
         state.withLock { $0.finished }
     }
 
-    /// Makes the next `prepare`, `makeOffer`, `answer` or `accept` throw `failure`.
+    /// Makes the next `prepare`, `makeOffer`, `answer`, `accept`, `shareScreen` or `addVideo` throw `failure`.
     func failNext(_ failure: CallMediaFailure) {
         state.withLock { $0.failure = failure }
     }
 
     /// Makes the next `prepare` park until `releaseParked()`, so a test can act while it is in flight.
     func holdNextPrepare() {
-        state.withLock { $0.hold = .holdNext }
+        holdNext(.prepare)
     }
 
-    /// Returns once a held `prepare` has parked.
+    /// Makes the next `operation` park until `releaseParked()`, so a test can deliver a collision, an expiry or a
+    /// media event while it is in flight; the operation records itself and returns its result only once released.
+    func holdNext(_ operation: ParkableOperation) {
+        state.withLock { $0.hold = .holdNext(operation) }
+    }
+
+    /// Returns once a held operation has parked.
     func parked() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let parkedAlready = state.withLock { state -> Bool in
@@ -75,23 +82,14 @@ final class FakeEngine: CallMediaEngine {
 
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
-        if state.withLock({ $0.hold == .holdNext }) {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
-                    state.hold = .parked(continuation)
-                    defer { state.parkedWaiter = nil }
-                    return state.parkedWaiter
-                }
-                waiter?.resume()
-            }
-        }
+        await parkIfHeld(.prepare)
         return try state.withLock { state throws(CallMediaFailure) in
             try state.consumeFailure()
             state.next += 1
             let session = MediaSessionID(state.next)
             state.requests[session] = request
-            let (stream, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
-            state.streams[session] = EventStream(stream: stream, continuation: continuation)
+            let events = TrackedStream<CallMediaEvent>.makeStream()
+            state.streams[session] = EventStream(stream: events.stream, continuation: events.continuation)
             state.operations.append(.prepare(session))
             return session
         }
@@ -101,7 +99,8 @@ final class FakeEngine: CallMediaEngine {
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
-        try state.withLock { state throws(CallMediaFailure) in
+        await parkIfHeld(.makeOffer)
+        return try state.withLock { state throws(CallMediaFailure) in
             try state.consumeFailure(for: session)
             state.operations.append(.makeOffer(session, restart))
             let marker = restart == .restart ? "a=ice-options:restart\r\n" : ""
@@ -138,9 +137,66 @@ final class FakeEngine: CallMediaEngine {
         self.state.withLock { $0.operations.append(.setMute(session, track, state)) }
     }
 
+    /// Records a screen shared again, or throws the pending failure.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        try state.withLock { state throws(CallMediaFailure) in
+            try state.consumeFailure(for: session)
+            state.operations.append(.shareScreen(session, selection))
+        }
+    }
+
+    /// Records a hold or resume.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        state.withLock { $0.operations.append(.setHold(session, change)) }
+    }
+
+    /// Records an added track, or throws the pending failure.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        await parkIfHeld(.addVideo)
+        try state.withLock { state throws(CallMediaFailure) in
+            try state.consumeFailure(for: session)
+            state.operations.append(.addVideo(session, video))
+        }
+    }
+
+    /// Records a removed track.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
+        state.withLock { $0.operations.append(.removeVideo(session, stream)) }
+    }
+
+    /// Records a rollback.
+    func rollback(_ session: MediaSessionID) async {
+        state.withLock { $0.operations.append(.rollback(session)) }
+    }
+
+    /// Records a stream description.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
+        state.withLock { $0.operations.append(.describeRemote(session, description)) }
+    }
+
     /// The session's stream; a finished one for an unknown session.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        state.withLock { $0.streams[session]?.stream } ?? AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        if let stream = state.withLock({ $0.streams[session]?.stream }) {
+            return stream
+        }
+        let finished = TrackedStream<CallMediaEvent>.makeStream()
+        finished.continuation.finish()
+        return finished.stream
+    }
+
+    /// Parks until `releaseParked()` when the test held the next `operation`, waking a test waiting in `parked()`.
+    private func parkIfHeld(_ operation: ParkableOperation) async {
+        guard state.withLock({ $0.hold == .holdNext(operation) }) else {
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
+                state.hold = .parked(continuation)
+                defer { state.parkedWaiter = nil }
+                return state.parkedWaiter
+            }
+            waiter?.resume()
+        }
     }
 
     /// Ends a session and finishes its stream.
@@ -169,6 +225,18 @@ enum EngineOperation: Sendable, Equatable {
     case addRemote(MediaSessionID, Int)
     /// `setMute`.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
+    /// `describeRemoteStreams`.
+    case describeRemote(MediaSessionID, RemoteStreamDescription)
+    /// `shareScreen`.
+    case shareScreen(MediaSessionID, ScreenShareSelection)
+    /// `setHold`.
+    case setHold(MediaSessionID, HoldChange)
+    /// `addVideo`.
+    case addVideo(MediaSessionID, AddedVideo)
+    /// `removeVideo`.
+    case removeVideo(MediaSessionID, MediaStreamID)
+    /// `rollback`.
+    case rollback(MediaSessionID)
     /// `end`.
     case end(MediaSessionID)
 }
@@ -189,8 +257,8 @@ private struct EngineState: Sendable {
     var operations: [EngineOperation] = []
     /// The failure the next throwing operation reports.
     var failure: CallMediaFailure?
-    /// Whether the next `prepare` parks.
-    var hold: PrepareHold = .none
+    /// Whether the next held operation parks.
+    var hold: OperationHold = .none
     /// A test waiting for a `prepare` to park.
     var parkedWaiter: CheckedContinuation<Void, Never>?
 
@@ -211,19 +279,30 @@ private struct EngineState: Sendable {
     }
 }
 
-/// Whether `prepare` parks.
-private enum PrepareHold: Sendable, Equatable {
-    /// It runs at once.
+/// An engine operation a test can hold in flight.
+enum ParkableOperation: Sendable, Equatable {
+    /// `prepare`.
+    case prepare
+    /// `makeOffer`.
+    case makeOffer
+    /// `addVideo`.
+    case addVideo
+}
+
+/// Whether an operation parks.
+private enum OperationHold: Sendable, Equatable {
+    /// Every operation runs at once.
     case none
-    /// The next one parks.
-    case holdNext
+    /// The next call of this operation parks.
+    case holdNext(ParkableOperation)
     /// One is parked on this continuation.
     case parked(CheckedContinuation<Void, Never>)
 
-    /// Compares the cases only.
-    static func == (lhs: PrepareHold, rhs: PrepareHold) -> Bool {
+    /// Compares the cases and the held operation, not the continuation.
+    static func == (lhs: OperationHold, rhs: OperationHold) -> Bool {
         switch (lhs, rhs) {
-        case (.none, .none), (.holdNext, .holdNext), (.parked, .parked): true
+        case (.none, .none), (.parked, .parked): true
+        case (.holdNext(let left), .holdNext(let right)): left == right
         case (.none, _), (.holdNext, _), (.parked, _): false
         }
     }
@@ -232,7 +311,7 @@ private enum PrepareHold: Sendable, Equatable {
 /// One session's event stream.
 private struct EventStream: Sendable {
     /// The stream handed to the registry.
-    let stream: AsyncStream<CallMediaEvent>
+    let stream: TrackedStream<CallMediaEvent>
     /// Its feeding side.
-    let continuation: AsyncStream<CallMediaEvent>.Continuation
+    let continuation: TrackedStream<CallMediaEvent>.Continuation
 }

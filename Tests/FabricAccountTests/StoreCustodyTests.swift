@@ -4,6 +4,7 @@ import FabricCore
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -12,15 +13,20 @@ import Testing
 /// the rule that unavailability and absence never write or delete anything (C6, C13, C29, C56, C99).
 @Suite(.serialized, .scratchDirectory)
 struct StoreCustodyTests {
-    /// For every class of unavailable keychain, and for a dialog nobody answers, the check reports
-    /// `waitingForKey` with that reason, the account's key slot and its credential read report the same
-    /// unavailability instead of "no session", and nothing is written or deleted: no Keychain write, the
-    /// item's bytes, the store's bytes and the registry row stay as they were (C6, C56, C99).
+    /// For every class of unavailable keychain, and for a dialog nobody answers, another process's launch check
+    /// reports `waitingForKey` with that reason, the account's key slot and its credential read report the same
+    /// unavailability instead of "no session", and nothing is written or deleted: no Keychain write, the item's bytes,
+    /// the store's bytes and the registry row stay as they were (C6, C56, C99). A status answers by itself before the
+    /// Keychain clock moves (the check has returned once the custodian is idle); an unanswered dialog answers exactly at
+    /// the 50 ms launch deadline, not a nanosecond before.
     @Test(arguments: KeychainFault.all)
-    func keychainUnavailableNeverWritesOrDeletes(_ fault: KeychainFault) async throws {
+    func anUnavailableSecretStoreWritesAndDeletesNothingAndEveryReadReportsItsReason(_ fault: KeychainFault) async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
-        _ = await fixture.custody.check(fixture.account, deadline: .launch)
+        guard case .usable = await fixture.custody.check(fixture.account, deadline: .launch) else {
+            Issue.record("the fixture store is not usable")
+            return
+        }
         let writer = try await fixture.writer()
         try await CustodyFixture.storeCredentials(writer, token: "syt_alice_token", generation: 2)
         await writer.release()
@@ -28,13 +34,27 @@ struct StoreCustodyTests {
         let rowBefore = try await fixture.registryRow(registry)
         let digestBefore = try fixture.storeDigest()
         let itemBefore = fixture.keychain.value(of: fixture.item)
+        let writesBefore = fixture.keychain.counts.writes
+        let readsBefore = fixture.keychain.counts.reads
         let release = DispatchSemaphore(value: 0)
         fault.apply(to: fixture.keychain, release: release)
         let process = fixture.anotherProcess()
         let credentials = CredentialStore(registry: registry)
+        let clock = fixture.keychainClock
+        let returned = ReturnFlag()
+        let checking = clock.activity.root("test.custody.check") {
+            let verdict = await process.custody.check(fixture.account, deadline: .launch)
+            returned.mark()
+            return verdict
+        }
+        await fault.waitUntilTheCheckGotAsFarAsItCan(on: clock, keychain: fixture.keychain, readsBefore: readsBefore)
 
         // Act
-        let verdict = await process.custody.check(fixture.account, deadline: .launch)
+        let answeredAtOnce = returned.isMarked
+        await clock.advance(by: .milliseconds(50) - .nanoseconds(1))
+        let answeredBeforeTheDeadline = returned.isMarked
+        await clock.advance(by: .nanoseconds(1))
+        let verdict = await checking.value
         let slot = process.custodian.sealingKey(for: fixture.account).currentSealingKey()
         await credentials.attach(
             fixture.account,
@@ -47,6 +67,8 @@ struct StoreCustodyTests {
         release.signal()
 
         // Assert
+        #expect(answeredAtOnce == fault.answersAtOnce)
+        #expect(answeredBeforeTheDeadline == fault.answersAtOnce)
         #expect(verdict == .waitingForKey(fault.reason))
         guard case .unavailable(let slotReason) = slot, case .unavailable(let readReason) = read else {
             Issue.record("expected unavailable, got slot \(slot) and read \(read)")
@@ -54,6 +76,7 @@ struct StoreCustodyTests {
         }
         #expect(slotReason == fault.reason)
         #expect(readReason == fault.reason)
+        #expect(writesBefore == 0)
         #expect(fixture.keychain.counts.writes == 0)
         #expect(fixture.keychain.value(of: fixture.item) == itemBefore)
         try #expect(fixture.storeDigest() == digestBefore)
@@ -309,6 +332,28 @@ enum KeychainFault: Sendable, CustomTestStringConvertible {
         .status(KeychainStatus(-25244), .transient(code: -25244)),
         .dialogNeverAnswered,
     ]
+
+    /// Whether the keychain answers the check by itself (a status), rather than the launch deadline answering for a
+    /// dialog nobody answers.
+    var answersAtOnce: Bool {
+        switch self {
+        case .status: true
+        case .dialogNeverAnswered: false
+        }
+    }
+
+    /// Returns once a check started on `clock` got as far as this fault lets it go without the clock moving: for a
+    /// status, until the custodian is idle (no task busy and no Keychain call outstanding), so the check has its answer;
+    /// for a dialog, until the read reached the keychain and the check's deadline is parked on the clock.
+    func waitUntilTheCheckGotAsFarAsItCan(on clock: ManualTimeSource, keychain: KeychainDouble, readsBefore: Int) async {
+        switch self {
+        case .status:
+            _ = await clock.activity.idle()
+        case .dialogNeverAnswered:
+            await keychain.waitForReads(atLeast: readsBefore + 1)
+            await clock.continuous.sleepers(atLeast: 1)
+        }
+    }
 
     /// The reason the check must report.
     var reason: Unavailability {

@@ -74,7 +74,7 @@ final class SceneFabric: CorpusFabric {
     /// Removes through the window's room actions.
     func redact(_ event: EventId, in room: RoomId) async throws(CorpusFailure) {
         try await perform("redact \(event.rawValue)") { session in
-            try await session.actions.redact(event, in: room)
+            try await session.actions.redact(event, in: room, reason: .none)
         }
     }
 
@@ -102,6 +102,24 @@ final class SceneFabric: CorpusFabric {
     /// Enables a room's image pack for every room through `sync.editSharedDocument`.
     func enableImagePack(in room: RoomId, stateKey: String) async throws(CorpusFailure) {
         try await edit(.imagePackRooms(.enable(room, StateKey(stateKey))), "image pack \(room.rawValue)")
+    }
+
+    /// Chooses the key-sharing policy that also shares with every device of a person who publishes no cross-signing
+    /// identity (`crossSignedOrIdentityless`, EI 1.18) through `e2ee.sharingPolicy` on the account's inbox, the
+    /// setting's own command, and waits until the store holds the choice.
+    ///
+    /// The corpus's people are nio peers, which never cross-sign their devices. Under the account default
+    /// (`crossSignedOnly`, owner decision 15) Fabric withholds every room key from them with `m.unverified`, so no peer
+    /// could read Fabric's messages. The system suites' provisioned accounts and the runtime scenario's accounts make
+    /// the same choice for their nio peers.
+    func shareKeysWithPeopleWithoutCrossSigning() async throws(CorpusFailure) {
+        try await perform("the key-sharing policy") { session in
+            let change = SharingPolicyCommand(.account(.crossSignedOrIdentityless))
+            _ = try await session.surface.commands.submit(try Command(change, lane: .independent, origin: .ui))
+            try await self.scene.waitForStore("the key-sharing policy for people without cross-signing") { snapshot throws(StoreFailure) in
+                try SharingPolicyStore.account(in: snapshot) == .chosen(.crossSignedOrIdentityless)
+            }
+        }
     }
 
     /// Signs in the second account through a production sign-in surface over the scene's process, with the account's
@@ -141,6 +159,16 @@ extension SceneFabric {
             let reader = TrustReader(device: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.account.key))
             try await self.scene.waitForStore("the identity of \(user.rawValue)") { snapshot throws(StoreFailure) in
                 try reader.userIdentity(of: user, in: snapshot) != .noIdentity
+            }
+        }
+    }
+
+    /// Waits until the account's store holds `user`'s identity as verified and since changed.
+    func waitForChangedIdentity(of user: UserId) async throws(CorpusFailure) {
+        try await perform("the changed identity of \(user.rawValue)") { session in
+            let reader = TrustReader(device: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.account.key))
+            try await self.scene.waitForStore("the changed identity of \(user.rawValue)") { snapshot throws(StoreFailure) in
+                try reader.userIdentity(of: user, in: snapshot) == .verifiedThenChanged
             }
         }
     }

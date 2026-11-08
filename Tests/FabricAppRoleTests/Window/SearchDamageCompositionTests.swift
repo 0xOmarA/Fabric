@@ -23,26 +23,29 @@ import Testing
 /// A surface whose searches report to a sink that only logs (the original gap) or to any sink but the owner's commits
 /// no request while the query runs and leaves the table damaged, so these tests fail.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct SearchDamageCompositionTests {
     /// The path of the server's user directory search.
     static let userDirectoryPath = "/_matrix/client/v3/user_directory/search"
 
-    /// The invite form's people suggestions over a damaged `people_tri` (Room Info › Invite People, DC 14.6): the
-    /// suggestions are unavailable, the owner commits the directories rebuild request while the query runs, and after
-    /// the app's drain rebuilt the directories the same text suggests Alice from the local people again.
-    @Test func inviteSuggestionsOverDamagedPeopleTableRebuildTheDirectoriesThroughTheOwner() async throws {
+    /// The invite form's people suggestions over a damaged `people_tri` (Room Info › Invite People, DC 14.6), with the
+    /// app owning the account: the suggestions are unavailable, the owner commits the directories rebuild request while
+    /// the query runs, and once the app's drain rebuilt the directories (no rebuild waits and the probe finds Alice) the
+    /// same text suggests Alice from the local people again.
+    @Test func damagedPeopleTableMakesSuggestionsUnavailableAndTheOwnersRebuildRestoresAlice() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.transport.answer(.post, Self.userDirectoryPath, status: 200, body: #"{"limited":false,"results":[]}"#)
             try await Self.nameAlice(in: try RoomId("!room0:fabric.test"), of: account.key, scene: scene)
             try await SearchTableSurgery.corruptFirstLeaf(of: .peopleTrigram, account: account.key, in: scene)
         }
+        await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
         await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
+        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+        await open.scene.settled { info.invite(nil) }
         guard case .invite(let model) = open.window.form?.kind else {
             Issue.record("the invite form is not shown")
             await open.close()
@@ -57,7 +60,7 @@ struct SearchDamageCompositionTests {
         await open.scene.settle { Self.finished(model.suggestions.state) }
         let damaged = model.suggestions.state
         let requests = commits.drain().filter(Self.requestsRebuild).count
-        let repaired = requests > 0 ? try await probe.waitForRepair(following: owner.feed) : try await probe.health()
+        let repaired = await probe.repair(following: owner.feed, in: open.scene)
         model.suggestions.search("alice")
         await open.scene.settle { Self.finished(model.suggestions.state) }
         let again = model.suggestions.state
@@ -71,16 +74,17 @@ struct SearchDamageCompositionTests {
         #expect(again == .found(people: [PersonResult(user: AppScene.alice, displayName: UserText("Alice Liddell"), source: .local)], serverFailure: nil))
     }
 
-    /// Edit › Search All Rooms over a damaged `search_fts`: the pane shows the index as damaged, the owner commits the
-    /// message index rebuild request while the query runs, and after the app's drain rebuilt and re-indexed the index
-    /// the same query lists the room's three messages.
-    @Test func searchPaneOverDamagedMessageIndexRebuildsTheIndexThroughTheOwner() async throws {
+    /// Edit › Search All Rooms over a damaged `search_fts`, with the app owning the account: the pane shows the index as
+    /// damaged, the owner commits the message index rebuild request while the query runs, and once the app's drain
+    /// rebuilt and re-indexed the index the same query lists the room's three messages.
+    @Test func damagedMessageIndexFailsThePaneQueryAndTheOwnersRebuildListsTheThreeMessages() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
             try await SearchTableSurgery.corruptFirstLeaf(of: .messages, account: account.key, in: scene)
         }
+        await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
-        open.window.perform(.searchAllRooms)
+        await open.scene.settled { open.window.perform(.searchAllRooms) }
         let pane = try #require(open.window.inspector.shown as? SearchPaneController)
         let probe = SearchProbe.messages(open.scene, open.account.key, open.rooms[0])
         let before = try await probe.health()
@@ -91,7 +95,7 @@ struct SearchDamageCompositionTests {
         await open.scene.settle { Self.finished(pane.model.state) }
         let damaged = Self.isIndexDamaged(pane.model.state)
         let requests = commits.drain().filter(Self.requestsRebuild).count
-        let repaired = requests > 0 ? try await probe.waitForRepair(following: owner.feed) : try await probe.health()
+        let repaired = await probe.repair(following: owner.feed, in: open.scene)
         pane.search(for: "message")
         await open.scene.settle { Self.finished(pane.model.state) }
         let hits = Self.hits(in: pane.model.state)
@@ -227,21 +231,16 @@ enum SearchProbe {
         }
     }
 
-    /// Reads the health again at every commit `feed` carries (the owner's writer feed) until no rebuild waits and the
-    /// probe finds results; the suite's time limit bounds the wait.
+    /// The health once no rebuild waits and the probe finds results, read now, at every commit `feed` carries (the
+    /// owner's writer feed) and at rest; `nil`, with the issue recorded, when the scene comes to rest unrepaired.
     @MainActor
-    func waitForRepair(following feed: ChangeFeed) async throws -> SearchHealth {
-        let subscription = feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        var health = try await health()
-        while !Self.repaired(health) {
-            guard await wakeups.next() != nil else {
-                return health
+    func repair(following feed: ChangeFeed, in scene: AppScene) async -> SearchHealth? {
+        await scene.committed(feed: feed) { () async -> SearchHealth? in
+            guard let health = try? await self.health(), Self.repaired(health) else {
+                return nil
             }
-            _ = subscription.drain()
-            health = try await self.health()
+            return health
         }
-        return health
     }
 
     /// Whether no rebuild waits and the probe found something.

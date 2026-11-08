@@ -11,11 +11,14 @@ order they were set.
   items spliced into timelines.
 * ``skewed-age``: ``unsigned.age`` and ``origin_server_ts`` shifted, and optionally the ``Date`` header, the
   way clock skew between federated servers shows up on tuwunel.
+
+A listener that answers server time from its virtual clock (``set_server_time``) rewrites ``unsigned.age`` with
+``virtual_ages`` and takes the ``Date`` from its clock before any profile applies, so ``skewed-age`` shifts and
+``spec-minimum`` omits on top of the virtual values.
 """
 
 import copy
 import email.utils
-import time
 
 import spec_minimum
 
@@ -79,15 +82,51 @@ def rewrite_document(profiles, context, document):
     return document
 
 
-def rewrite_date_header(profiles, upstream_date):
-    """The ``Date`` header value after ``skewed-age`` profiles with a date shift; ``None`` when unchanged."""
+def rewrite_date_header(profiles, date):
+    """The ``Date`` header value ``date`` (the server's, or the listener clock's when the server sent none or the
+    listener answers server time from its clock) after ``skewed-age`` profiles with a date shift; ``None`` when they
+    leave it unchanged."""
     shift = sum(
         profile.get("date_shift_seconds") or 0 for profile in profiles if profile["name"] == "skewed-age"
     )
     if not shift:
         return None
-    parsed = email.utils.parsedate_to_datetime(upstream_date).timestamp() if upstream_date else time.time()
-    return email.utils.formatdate(parsed + shift, usegmt=True)
+    return email.utils.formatdate(email.utils.parsedate_to_datetime(date).timestamp() + shift, usegmt=True)
+
+
+def rewrite_answer_date(headers, profiles, date_source, clock):
+    """Sets the ``Date`` of a forwarded answer in ``headers``, a plain dictionary, after the listener's server time
+    (``date_source``: ``server`` or ``virtual_clock``) and ``profiles``. The server's own ``Date`` is found whatever
+    the case of its name: aiohttp's C parser names it ``Date``, its pure-Python parser keeps the server's spelling
+    (tuwunel sends ``date``), and a missed one would be replaced by ``clock``'s. A ``skewed-age`` date shift starts
+    from the server's ``Date`` (``clock``'s when the server sent none or the listener answers server time from it),
+    and the result replaces the server's header rather than standing beside it. An answer the profiles and the
+    server time leave unchanged keeps its header as it came."""
+    names = [name for name in headers if name.lower() == "date"]
+    served = headers[names[0]] if names else None
+    date = clock.http_date() if date_source == "virtual_clock" or served is None else served
+    shifted = rewrite_date_header(profiles, date)
+    if shifted is None and date == served:
+        return
+    for name in names:
+        del headers[name]
+    headers["Date"] = shifted or date
+
+
+def virtual_ages(document, clock):
+    """``document`` with every ``unsigned.age`` of an event that carries ``origin_server_ts`` replaced by the virtual
+    time since the event was sent (``VirtualClock.age_milliseconds``); an event without an age keeps having none."""
+    if isinstance(document, dict):
+        unsigned = document.get("unsigned")
+        timestamp = document.get("origin_server_ts")
+        if isinstance(unsigned, dict) and _is_number(unsigned.get("age")) and _is_number(timestamp):
+            unsigned["age"] = clock.age_milliseconds(timestamp)
+        for value in document.values():
+            virtual_ages(value, clock)
+    elif isinstance(document, list):
+        for item in document:
+            virtual_ages(item, clock)
+    return document
 
 
 def _sections(document):

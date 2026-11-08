@@ -3,17 +3,33 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
 
 /// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
-/// in-room verification request becomes a flow) with the relations index,
-/// the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
+/// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
+/// room creates one, EI 1.30), the send kinds and their handlers, `sync.fillHistory` over a pagination controller of the
+/// scripted server (the agent-access status tests read it), the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
+///
+/// The store is cloned from the process's template (`StoreTemplates`), and the pipeline, the importer and every engine
+/// `settle(_:)` and `launch(watching:)` start run on the one manual time source `time`, which only the test moves: a
+/// retry's backoff or an observation deadline passes when the test advances it by exactly that much, and
+/// `settle(_:)` returns when the engine has nothing left to do (`IntentEngine.runUntilQuiescent()`), so what a test
+/// reads afterwards is the engine's final word until its next stimulus, with no polling and no wall-clock deadline.
+///
+/// ```swift
+/// let harness = try await SendHarness.make()
+/// let send = try await harness.submit(try SendHarness.text("hello"))
+/// #expect(try await harness.settle(send) == .succeeded)
+/// ```
 struct SendHarness {
     /// The account.
     static let me = UnreadFixture.me
@@ -42,11 +58,40 @@ struct SendHarness {
     let submissions: OutgoingSubmissions
     /// The account's staging folder.
     let staging: URL
+    /// The clocks of the pipeline, the importer and the engines the harness starts, moved only by the test.
+    let time: ManualTimeSource
+    /// EI's history share as the registry holds it, for a test that runs one of its steps directly.
+    let history: ShareHistoryKind
+    /// The pipeline's dependencies, for a test that evaluates one of its steps' rules directly.
+    let context: SendContext
+    /// The test-VFS world the harness's files belong to, when the test asked to observe their I/O.
+    let storage: HarnessWorld
 
-    /// A harness whose room is joined, its writer maintaining `projections`.
-    static func make(projections: SendProjections = .relations) async throws -> SendHarness {
-        let schema = try SchemaFixture(
-            rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
+    /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
+    /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
+    /// versions from `versions`, its store bound to `me` when `binding` says so, its send context counting in `census`,
+    /// and its files (store and inbox) in a test-VFS world of their own when `storage` is `.observed`.
+    static func make(
+        projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
+        uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
+        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone(), storage: HarnessStorage = .unobserved
+    ) async throws -> SendHarness {
+        let bindingModules: [any SchemaModule.Type] =
+            switch binding {
+            case .unbound: []
+            case .bound: [BindingFixtureModule.self]
+            case .gatePending: [GatedBindingFixtureModule.self]
+            }
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self] + bindingModules)
+        let root = try TestScratch.newFolder(named: "send")
+        let world: HarnessWorld =
+            switch storage {
+            case .unobserved: .unobserved
+            case .observed: .observed(try TestStorage.world(at: root))
+            }
+        let schema = try SchemaFixture(rootURL: root, modules: modules, creation: .useExisting)
+        _ = try await StoreTemplates.createAccountStore(schema.store, modules: modules, creator: .app)
+        let time = ManualTimeSource()
         let plaintexts = TestPlaintexts()
         let registry =
             switch projections {
@@ -69,24 +114,58 @@ struct SendHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let encryptionContext = EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock())
+        let encryptionContext = EncryptionContext(
+            device: own, facts: facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock(), time: time.timeSource)
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
         let verification = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
+        let decryption = DecryptionService(device: own, creator: IntentCreator(kinds: kinds), sources: .detached)
+        var sharing = kinds
+        try sharing.register(
+            ShareHistoryKind(
+                device: own, sender: server, facts: facts, staging: schema.store.paths.stagingFolder, readers: readers, decryption: decryption,
+                creator: IntentCreator(kinds: kinds)))
+        let history = ShareHistoryKind(
+            device: own, sender: server, facts: facts, staging: schema.store.paths.stagingFolder, readers: readers, decryption: decryption,
+            creator: IntentCreator(kinds: sharing))
+        try kinds.register(history)
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
-            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit())
-        let pipeline = SendPipeline(context: context)
+            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
+            versions: versions, homeserverClock: homeserverClock, time: time.timeSource, census: census)
+        let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
+        let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
+        let exchange = PageExchange(
+            sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: RoomAnomalies(kinds: kinds), time: time.timeSource)
+        let pagination = PaginationController(
+            exchange: exchange, readers: readers,
+            focus: ContextLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time.timeSource),
+            threads: ThreadLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time.timeSource))
+        try HistoryFills(controller: pagination, readers: readers).register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
+        try HistoryFills.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
+            staging: staging, time: time, history: history, context: context, storage: world)
+        switch binding {
+        case .unbound:
+            break
+        case .bound:
+            try await harness.write { txn throws(StoreFailure) in
+                try txn.execute(BindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+            }
+        case .gatePending:
+            try await harness.write { txn throws(StoreFailure) in
+                try txn.execute(GatedBindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+            }
+        }
         try await harness.join(room)
         return harness
     }
@@ -139,12 +218,12 @@ struct SendHarness {
         }
     }
 
-    /// Submits a send as the UI does and imports it.
+    /// Submits a send as the UI does and imports it; returns its intent, which `settle(_:)` waits for.
     @discardableResult
-    func submit(_ send: SendRoomEventCommand, origin: CommandOrigin = .ui) async throws -> TransactionId {
-        _ = try await SendSubmitter(submitter: submitter, submissions: submissions).submit(send, origin: origin)
+    func submit(_ send: SendRoomEventCommand, origin: CommandOrigin = .ui) async throws -> IntentID {
+        let receipt = try await SendSubmitter(submitter: submitter, submissions: submissions).submit(send, origin: origin)
         _ = try await importer.importPending()
-        return send.transaction
+        return IntentID(receipt.id)
     }
 
     /// Submits a command of another kind on the room's lane and imports it; returns its intent.
@@ -156,47 +235,106 @@ struct SendHarness {
         return IntentID(command.id)
     }
 
-    /// Runs the intent engine until `condition` holds, then stops it.
-    func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw SendHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(5))
+    /// Starts an intent engine on `time` (its loop a tracked task of `time`'s activity), after registering a wait for each
+    /// of `intents`, and returns once it has nothing left to do (`runUntilQuiescent()`): the test then reads, adds a
+    /// stimulus (a commit, a released `PUT`, a clock advance) followed by `SendRun.settle()`, and stops the engine with
+    /// `SendRun.stop()`. The loop is started by `runUntilQuiescent()` alone, so `stop()` ends the only loop there is.
+    func launch(watching intents: [IntentID] = []) async throws -> SendRun {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
+        var watches: [IntentWatch] = []
+        for intent in intents {
+            watches.append(await engine.watch(intent))
         }
-        task.cancel()
-        _ = await task.result
+        _ = try await engine.runUntilQuiescent()
+        return SendRun(engine: engine, watches: watches, server: server)
     }
 
-    /// Runs `body` while the intent engine runs, then stops the engine.
+    /// Runs an intent engine on `time` until it has nothing left to do (`runUntilQuiescent()`), stops it, and returns how
+    /// each of `intents` ended, in order: `nil` for one that had not settled by then (it waits on the clock, the server
+    /// or another intent).
+    func settle(_ intents: [IntentID]) async throws -> [IntentOutcome?] {
+        let run = try await launch(watching: intents)
+        let outcomes = run.outcomes
+        await run.stop()
+        return outcomes
+    }
+
+    /// Runs an intent engine on `time` until it has nothing left to do, stops it, and returns how `intent` ended: `nil`
+    /// when it had not settled by then.
+    func settle(_ intent: IntentID) async throws -> IntentOutcome? {
+        try await settle([intent]).first ?? nil
+    }
+
+    /// Runs an intent engine on `time` until it has nothing left to do and stops it, for a test that reads the final
+    /// state of intents it holds no ID of (those EI's transport or a recording queued).
+    func settle() async throws {
+        _ = try await settle([])
+    }
+
+    /// Runs `body` while an intent engine runs on `time`, then releases the server's held requests and stops the engine.
     func withEngine<Value: Sendable>(_ body: () async throws -> Value) async throws -> Value {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
+        let run = try await launch()
         let result: Result<Value, any Error>
         do {
             result = .success(try await body())
         } catch {
             result = .failure(error)
         }
-        server.release()
-        task.cancel()
-        _ = await task.result
+        await run.stop()
         return try result.get()
     }
 
-    /// Waits until `condition` holds.
-    func until(_ description: String, _ condition: () async throws -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw SendHarnessError.timedOut(description)
+    /// Runs the intent engine on the clocks of `time` under `conditions` (online unless a test says otherwise) until `condition` holds
+    /// on a snapshot, then stops it.
+    func runEngine(
+        on time: TimeSource, conditions: any WorkConditions = AlwaysOnline(),
+        until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    ) async throws {
+        _ = try await runEngine(on: time, conditions: conditions) { snapshot throws(StoreFailure) -> Bool? in try condition(snapshot) ? true : nil }
+    }
+
+    /// Runs the intent engine on the clocks of `time` under `conditions` until `read` finds a value on a snapshot, then releases the
+    /// server's held requests, stops the engine and returns the value.
+    ///
+    /// The read runs as the engine starts and again after every commit of the writer's feed, so the run stops at the
+    /// commit that made it find something, and what it found was read in that commit's snapshot; no timer and no
+    /// wall-clock deadline is involved. A test words its read so it finds a value whichever way the behaviour under test
+    /// goes (the item sent, or failed), so a wrong outcome fails the test's assertions instead of leaving the run waiting.
+    func runEngine<Value: Sendable>(
+        on time: TimeSource, conditions: any WorkConditions = AlwaysOnline(),
+        until read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+    ) async throws -> Value {
+        let subscription = feed.subscribeToEveryCommit()
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, jitter: .none)
+        let task = Task { try await engine.run() }
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        var found = try await self.read(read)
+        while found == nil {
+            guard await wakeups.next() != nil else {
+                server.release()
+                task.cancel()
+                throw SendHarnessError.timedOut("the feed ended before the read found its value")
             }
-            try await Task.sleep(for: .milliseconds(5))
+            _ = subscription.drain()
+            found = try await self.read(read)
         }
+        server.release()
+        task.cancel()
+        _ = await task.result
+        guard let found else {
+            throw SendHarnessError.timedOut("no value")
+        }
+        return found
+    }
+
+    /// Runs the intent engine on the clocks of `time` until it stops by itself (a remote step reported the ownership
+    /// lost, as an injected crash point does), and returns how its run ended; no condition, timer or deadline is
+    /// involved, so a test calls it only where the engine is certain to stop.
+    func runEngineUntilItStops(on time: TimeSource) async -> Result<Void, any Error> {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
+        let ended = await Task { try await engine.run() }.result
+        server.release()
+        return ended.map { _ in () }
     }
 
     /// Merges `events` at the live end and reconciles outgoing rows in the same transaction, as the batch pipeline's
@@ -244,6 +382,14 @@ struct SendHarness {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(SendIntentsProbe.all, NoBindings()) }
     }
 
+    /// The world of the harness's files: a test that made the harness with `storage: .observed` reads its sync ledger.
+    func observedWorld() throws -> SQLiteTestWorld {
+        guard case .observed(let world) = storage else {
+            throw SendHarnessError.unobserved
+        }
+        return world
+    }
+
     /// The repository over this harness.
     var repository: OutgoingRepository {
         OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox))
@@ -279,12 +425,58 @@ enum SendProjections {
     case relationsAndSummaries
 }
 
+/// An intent engine a harness started on its manual clocks (`runUntilQuiescent()`), with the waits registered for the
+/// intents the test watches.
+struct SendRun {
+    /// The engine.
+    let engine: IntentEngine
+    /// The watched intents' waits, in the order the test named them.
+    let watches: [IntentWatch]
+    /// The server whose held requests `stop()` releases.
+    let server: ScriptedSendServer
+
+    /// Returns once the engine and everything it set in motion wait for a stimulus: a commit, a clock advance or an
+    /// answer of the server.
+    func settle() async throws {
+        _ = try await engine.runUntilQuiescent()
+    }
+
+    /// How each watched intent ended so far, in order: `nil` for one that has not settled.
+    var outcomes: [IntentOutcome?] {
+        watches.map(\.settled)
+    }
+
+    /// Releases the server's held requests and stops the engine; returns once its loop has ended.
+    func stop() async {
+        server.release()
+        await engine.stop()
+    }
+}
+
 /// Why the harness gave up.
 enum SendHarnessError: Error {
-    /// A condition never held.
+    /// The engine's run ended before a read found its value.
     case timedOut(String)
     /// A test event did not decode.
     case malformed(String)
+    /// A test asked for the world of a harness made without one (`storage: .unobserved`).
+    case unobserved
+}
+
+/// Whether a harness's files join a test-VFS world of their own (docs/TESTING.md "Stores").
+enum HarnessStorage: Sendable {
+    /// They share the process's default VFS bookkeeping; nothing reads their I/O.
+    case unobserved
+    /// They join a world over the harness's folder, whose sync ledger the test reads.
+    case observed
+}
+
+/// The world a harness's files joined, if any.
+enum HarnessWorld: Sendable {
+    /// None: the harness was made with `storage: .unobserved`.
+    case unobserved
+    /// This world, over the harness's folder.
+    case observed(SQLiteTestWorld)
 }
 
 /// Every intent's kind and state code as `kind:state`, oldest first.

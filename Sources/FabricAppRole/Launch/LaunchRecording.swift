@@ -29,6 +29,9 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case signedIn(AccountKey, DeviceId)
     /// The call of a room moved to this phase.
     case callPhase(room: RoomId, phase: CallPhaseName)
+    /// A call invite for the account arrived in this room and was not presented, because the account is not offered
+    /// calls (ES 1.4.7: a guest on a server not known to advertise v1.2), so nothing could answer or decline it.
+    case callNotOffered(room: RoomId)
 }
 
 /// What a navigation opened, as the suite report names it.
@@ -54,15 +57,11 @@ nonisolated package enum SelfTestOutcome: Sendable, Equatable {
 }
 
 /// `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`: the clock ES 1.10 measures cold launch on, read by the launcher before it
-/// starts the app and by the app at its first frame, so the difference covers process start.
+/// starts the app and by the app at its first frame, so the difference covers process start. `now()` reads it in
+/// `SystemPerfReadings.swift`, the one clock adapter of the bench's readings.
 nonisolated package struct UptimeInstant: Sendable, Hashable, Comparable {
     /// Nanoseconds of uptime, excluding sleep.
     package let nanoseconds: UInt64
-
-    /// The instant now.
-    package static func now() -> UptimeInstant {
-        UptimeInstant(nanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
-    }
 
     /// An instant from its nanoseconds.
     package init(nanoseconds: UInt64) {
@@ -141,6 +140,7 @@ nonisolated extension LaunchMilestone {
         case .selfTest: "selfTest"
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
+        case .callNotOffered: "callNotOffered"
         }
     }
 
@@ -177,6 +177,8 @@ nonisolated extension LaunchMilestone {
         case .callPhase(let room, let phase):
             object["room"] = .string(room.rawValue)
             object["phase"] = .string(phase.rawValue)
+        case .callNotOffered(let room):
+            object["room"] = .string(room.rawValue)
         }
         return .object(object)
     }

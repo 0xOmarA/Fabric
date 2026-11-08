@@ -11,6 +11,10 @@ import Foundation
 ///
 /// Teardown removes the job (the agent receives `SIGTERM`), deletes the login-keychain copies, unregisters the scratch
 /// bundle from LaunchServices and lets `SystemScenario` stop the hosts, the peers, the proxy and the server.
+///
+/// The bundled agent runs on the system clocks (no test-suite setting changes its timing), so the scenario serves the
+/// launch and registration tests of the opt-in `gui` suite and its report suite only; its waits are on the real process
+/// launchd started and on tuwunel, which no manual clock reaches.
 struct BundledAgentScenario: Sendable {
     /// The system scenario.
     let scenario: SystemScenario
@@ -23,12 +27,15 @@ struct BundledAgentScenario: Sendable {
     /// The agent's job.
     let job: AgentJob
 
-    /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (such as
-    /// `FABRIC_TIMING=accelerated`), and `keepAlive` sets the job's `KeepAlive` as the real job has it.
+    /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (the test-suite
+    /// settings of `AgentLaunchOptions`, such as `FABRIC_DATA_JOB=footprint`), `keepAlive` sets the job's `KeepAlive`
+    /// as the real job has it, and `signing` says how the bundle is signed (`.debuggable` where a tool must read the
+    /// agent's memory).
     static func with<Result: Sendable>(
-        environment: [String: String] = [:], keepAlive: Bool = false, _ body: @Sendable (BundledAgentScenario) async throws -> Result
+        environment: [String: String] = [:], keepAlive: Bool = false, signing: GuiBundleSigning = .production,
+        _ body: @Sendable (BundledAgentScenario) async throws -> Result
     ) async throws -> Result {
-        let bundle = try GuiAgentBundle.assemble()
+        let bundle = try GuiAgentBundle.assemble(signing)
         defer { unregisterFromLaunchServices(bundle.app) }
         return try await SystemScenario.with { scenario in
             let app = try await scenario.launch(.app)
@@ -70,9 +77,50 @@ struct BundledAgentScenario: Sendable {
         }
     }
 
+    /// How many `m.room.encrypted` events the account's store holds, read with `sqlite3` beside the agent.
+    func encryptedEventCount() throws -> Int {
+        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", storePath, "SELECT count(*) FROM event WHERE type = 'm.room.encrypted'"])
+        guard let count = Int(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw AgentRigError.tool("the account store has no event count: \(outcome.standardOutput)")
+        }
+        return count
+    }
+
+    /// Waits until the account's store holds `count` `m.room.encrypted` events: the agent placed every message sent so
+    /// far.
+    func waitUntilStored(encryptedEvents count: Int, timeout: Duration = .seconds(120)) async throws {
+        try await eventually("the bundled agent stores \(count) encrypted events", timeout: timeout, interval: .milliseconds(100)) {
+            try encryptedEventCount() >= count
+        }
+    }
+
+    /// Waits until the suite fixture job's `migration_job` row is gone: the chunk that finishes the job deletes it.
+    func waitUntilDataJobEnds(timeout: Duration = .seconds(600)) async throws {
+        try await eventually("the bundled agent finishes the fixture job", timeout: timeout, interval: .milliseconds(500)) {
+            try !DataJobProbe.isRunning(storePath)
+        }
+    }
+
+    /// The account store's path.
+    var storePath: String {
+        StoreLocation(root: FabricPaths(root: root.root), account: account.key).paths.store.path(percentEncoded: false)
+    }
+
     /// Removes the scratch bundle from the LaunchServices database, so LaunchServices never launches a stale copy.
     private static func unregisterFromLaunchServices(_ app: URL) {
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
         _ = try? ToolRun.run(lsregister, ["-u", app.path(percentEncoded: false)])
+    }
+}
+
+extension AgentRoot {
+    /// Waits until the agent reports `phase` with `build` in `agent.sqlite`; returns its pid.
+    func waitForPhase(_ phase: AgentPhaseCode, build: BuildStamp, timeout: Duration = .seconds(60)) async throws -> Int32 {
+        try await eventuallyFinds("the agent reports phase \(phase)", timeout: timeout, interval: .milliseconds(200)) { () async throws -> Int32? in
+            guard case .reported(let row) = try await status(), row.phase == .known(phase), row.build == build else {
+                return nil
+            }
+            return row.pid
+        }
     }
 }

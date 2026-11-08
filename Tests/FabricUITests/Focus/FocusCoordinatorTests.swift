@@ -6,13 +6,13 @@ import Testing
 /// Keyboard focus (ES 1.8.7, DESKTOP-05): synchronous first responder changes, transient surfaces, typing forwarded
 /// from the timeline, the sidebar's search field taking every key from the one after ⌘F, and the overlay composer.
 @MainActor
-@Suite(.serialized)
+@Suite
 struct FocusCoordinatorTests {
     /// A window with a room list, a timeline and a composer, registered with a coordinator.
     @MainActor
     final class FocusWindow {
         /// The window.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         /// The room list.
         let list = FocusableView()
         /// The timeline.

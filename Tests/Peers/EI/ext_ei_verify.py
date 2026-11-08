@@ -15,8 +15,8 @@ ext_ei_verify_identity    {"password": pw?, "sign_self": bool?}  generate master
 ext_ei_verify_sign_device {"device_id": id}   sign one of this user's devices with the self-signing key.
 ext_ei_verify_device_key  {}                  this device's Ed25519 key.
 ext_ei_verify_send        {"type", "user", "device", "content"}  one plaintext to-device event.
-ext_ei_verify_await       {"type", "txn"?, "timeout_s"?}  the next captured to-device event of that type (and
-                                              transaction), syncing until it arrives; {"content", "sender"}.
+ext_ei_verify_await       {"type", "txn"?}     the next captured to-device event of that type (and transaction),
+                                              long-polling /sync until it arrives, with no deadline; {"content", "sender"}.
 ext_ei_verify_drain       {"timeout_s"?}       sync once and return every captured event not consumed yet.
 ext_ei_sas_create         {"txn"}              a new SAS for the flow; {"key": our ephemeral public key}.
 ext_ei_sas_commitment     {"txn", "start"}     the accept commitment over our key and the start content.
@@ -31,7 +31,9 @@ ext_ei_sas_check_mac      {"txn", "sender", "receiver", "mac", "expected": {id: 
                                               of each listed key against our copy and of KEY_IDS; {"accepted": bool}.
 ext_ei_secret_request     {"name", "user", "device"}  a plaintext m.secret.request; {"request_id"}.
 ext_ei_secret_send        {"request_id", "name", "user", "device"}  an Olm-encrypted m.secret.send with the held seed.
-ext_ei_secret_received    {"request_id", "timeout_s"?}  {"received": bool, "secret": b64?}
+ext_ei_secret_received    {"request_id"}       sync once (no long poll) and say whether the secret answering the request
+                                              arrived: {"received": bool, "secret": b64?}. The caller settles its own
+                                              side first, so an absence is read after the answer would have been sent.
 
 nio's own legacy to-device SAS (N1), each outgoing message optionally sent twice (`"duplicate": true`) so the peer
 sees every event duplicated:
@@ -45,7 +47,6 @@ ext_ei_nio_sas_confirm    {"txn", "duplicate"?}  nio confirms the codes and send
 ext_ei_nio_sas_state      {"txn"}               {"known", "verified", "canceled", "device_verified"}.
 """
 
-import asyncio
 import json
 import uuid
 
@@ -54,6 +55,12 @@ import unpaddedbase64
 import vodozemac
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+
+# The server-side timeout of each /sync while ext_ei_verify_await waits: the server answers as soon as an event arrives,
+# and an empty answer only starts the next poll, so the wait ends on the event and never on a deadline here; a test whose
+# event never comes hangs, and the runner's watchdog reports it (docs/TESTING.md 2, "Waiting").
+AWAIT_LONG_POLL_MS = 30000
 
 
 def public_b64(key):
@@ -112,7 +119,9 @@ def capture(peer, event):
 
 
 async def sync(peer, timeout_ms=0):
-    response = await peer.client.sync(timeout=timeout_ms)
+    # nio sends no `timeout` for 0 (`timeout or None`) and the server would long-poll for its default (30 s on tuwunel)
+    # when nothing is new: a sync meant to return at once asks for 1 ms.
+    response = await peer.client.sync(timeout=max(timeout_ms, 1))
     if isinstance(response, nio.ErrorResponse):
         raise RuntimeError(f"sync failed: {response}")
 
@@ -192,14 +201,11 @@ def take(peer, kind, txn):
 
 async def ext_ei_verify_await(peer, args):
     state(peer)
-    deadline = asyncio.get_running_loop().time() + float(args.get("timeout_s", 30))
     while True:
         found = take(peer, args["type"], args.get("txn"))
         if found is not None:
             return {"content": found["content"], "sender": found["sender"]}
-        if asyncio.get_running_loop().time() > deadline:
-            raise RuntimeError(f"no {args['type']} arrived")
-        await sync(peer, 1000)
+        await sync(peer, AWAIT_LONG_POLL_MS)
 
 
 async def ext_ei_verify_drain(peer, args):
@@ -314,14 +320,11 @@ async def ext_ei_secret_send(peer, args):
 
 async def ext_ei_secret_received(peer, args):
     driver = state(peer)
-    deadline = asyncio.get_running_loop().time() + float(args.get("timeout_s", 10))
-    while True:
-        for secret in driver["secrets"]:
-            if secret["content"].get("request_id") == args["request_id"]:
-                return {"received": True, "secret": secret["content"].get("secret")}
-        if asyncio.get_running_loop().time() > deadline:
-            return {"received": False}
-        await sync(peer, 1000)
+    await sync(peer, 0)
+    for secret in driver["secrets"]:
+        if secret["content"].get("request_id") == args["request_id"]:
+            return {"received": True, "secret": secret["content"].get("secret")}
+    return {"received": False}
 
 
 async def send_twice_or_once(peer, message, duplicate):

@@ -10,37 +10,45 @@ internal import os
 /// or in a power-safe inbox row: the composer clears only when the model holds the document, and a failed commit
 /// puts it back.
 extension ComposerController {
-    /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file, and the text is
-    /// cleared at once and handed to the model; a send still being recorded keeps the text and the chips where they are.
+    /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file in the composer's
+    /// placement (the thread, or the reply being written), and the text is cleared at once and handed to the model; a
+    /// send still being recorded keeps the text and the chips where they are. An attachment-only send ends a reply or a
+    /// thread started for one send, as a text send does.
     package func send() {
         guard case .editing = model.phase, !textView.hasMarkedText() else {
             return
         }
-        sendAttachments()
+        let attached = sendAttachments()
         let document = textView.document
         guard !document.blocks.isEmpty else {
+            if attached {
+                model.finishAttachmentSend()
+            }
             return
         }
         clearForSend()
         submit(document) { model in await model.send(document) }
     }
 
-    /// Hands the attachment chips to the host and removes them from the composer.
-    private func sendAttachments() {
+    /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether
+    /// there were any.
+    private func sendAttachments() -> Bool {
         let sent = takeAttachments()
         guard !sent.isEmpty else {
-            return
+            return false
         }
-        host?.composer(self, sendAttachments: sent)
+        host?.composer(self, sendAttachments: sent, placement: model.placement)
+        return true
     }
 
-    /// Waits until every send has its outcome (tests and the quit path wait on this real signal).
+    /// Waits until every send has its outcome (tests and the quit path wait on this real signal), or until the waiting
+    /// task is cancelled: a send whose outcome never comes then leaves a cancelled waiter free to go on (CR-W13-152).
     package func sendsSettled() async {
         guard sendsInFlight > 0 else {
             return
         }
-        await withCheckedContinuation { continuation in
-            settleWaiters.append(continuation)
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
+            settleWaiters.append(resumer)
         }
     }
 
@@ -95,7 +103,7 @@ extension ComposerController {
         autocomplete.dismiss()
         setNotice(nil)
         textView.clear()
-        deliver(signals.ended(at: now()))
+        deliver(signals.ended(at: time.continuousNow))
     }
 
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
@@ -133,7 +141,7 @@ extension ComposerController {
         }
         let waiters = settleWaiters
         settleWaiters.removeAll()
-        waiters.forEach { $0.resume() }
+        waiters.forEach { $0.resume(returning: ()) }
     }
 
     /// What becomes of the saved draft after `outcome`: a recorded send and a room command the host carries out used up
@@ -144,7 +152,7 @@ extension ComposerController {
         case .sent: .usedUp
         case .action(.invalidArgument): .kept
         case .action: .usedUp
-        case .restored, .confirmSendAsText, .busy: .kept
+        case .restored, .refused, .needsFullAccount, .confirmSendAsText, .busy: .kept
         }
     }
 
@@ -161,6 +169,12 @@ extension ComposerController {
             setNotice(.invalidCommand(name))
         case .action(let action):
             host?.composer(self, perform: action)
+        case .refused(let refusal):
+            restore(written)
+            setNotice(.commandRefused(refusal))
+        case .needsFullAccount(let action):
+            restore(written)
+            host?.composer(self, needsFullAccountFor: action)
         case .confirmSendAsText(let name):
             restore(written)
             prompts?.composerAsksToSendUnknownCommand(name) { [weak self] answer in

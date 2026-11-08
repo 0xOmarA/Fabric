@@ -5,11 +5,12 @@ import FabricRichText
 import FabricRuntime
 import FabricSync
 import FabricTextLayout
+import FabricTestTime
 import FabricUI
 import Foundation
 
 /// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
-/// a hand-driven frame scheduler, a stepped clock, the attention publisher, the announcer, and recorders for posts
+/// a hand-driven frame scheduler, a manual clock, the attention publisher, the announcer, and recorders for posts
 /// and actions.
 ///
 /// The window is never ordered on screen: AppKit lays out its tables and builds their accessibility tree in process
@@ -21,12 +22,16 @@ final class TimelineWindow {
 
     /// The store read.
     let store: ListsStore
+    /// What the window's models read through: the store's readers, or a wrapper a test holds reads in.
+    let reader: any SnapshotReading
     /// The frame source the test drives.
     let frames = HandFrameSource()
     /// The scheduler over it.
     let scheduler: FrameScheduler
-    /// The stepped clock.
-    let clock: SteppedClock
+    /// The manual time the test moves.
+    let time: ManualTimeSource
+    /// Its continuous clock as the window's instant clock.
+    let clock: TimeSourceInstantClock
     /// Where the publisher's facts go.
     let sink: any AttentionSink
     /// The attention publisher.
@@ -43,24 +48,35 @@ final class TimelineWindow {
     let window: NSWindow
     /// The timeline controller.
     let timeline: TimelineViewController
+    /// The measured heights the timeline's text layout caches.
+    let heights = HeightCache()
+    /// The typeset lines it caches.
+    let prepared = PreparedTextCache()
 
-    /// A window over `store` whose publisher publishes into `sink`, timed by `clock`, with media interest registered
-    /// through `media` when given.
-    init(store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil) {
+    /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
+    /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
+    /// `reader` when given and the store's readers otherwise, and whose text layout counts its work on `meter`.
+    init(
+        store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
+        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout()
+    ) {
         _ = NSApplication.shared
         self.store = store
+        self.reader = reader ?? store.readers
+        self.time = time
+        let clock = TimeSourceInstantClock(time.timeSource)
         self.clock = clock
         let recorder = sink ?? RecordingAttentionSink()
         self.sink = recorder
         scheduler = FrameScheduler(source: frames)
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
-        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: media, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
         timeline = TimelineViewController(environment: environment)
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = timeline
         window.setContentSize(Self.size)
@@ -72,7 +88,8 @@ final class TimelineWindow {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: ListsStore.account, ownUser: ListsStore.me, reader: store.readers, feed: store.feed, scheduler: scheduler,
+            account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
+            scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: .main)

@@ -19,6 +19,7 @@ internal import os
 /// let ingest = CryptoIngest(device: own, creator: IntentCreator(kinds: registry), sources: sources)
 /// let summary = try ingest.applyToDevice(head.toDevice, context: context, in: &txn)   // step 2
 /// try ingest.applyKeyMetadata(head.keyMetadata, context: context, in: &txn)          // step 3
+/// try ingest.applyAccountData(head.accountData, in: &txn)                             // step 4, m.key_backup
 /// try ingest.applyMembershipChanges(changes, room: room, in: &txn)                   // step 5, per room
 /// let decrypted = try ingest.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn)
 /// ```
@@ -40,17 +41,38 @@ package struct CryptoIngest: Sendable {
     /// and eviction chunk call it directly (`preDecrypt`, `eventRedacted`, `eventsEvicted`).
     package let decryption: DecryptionService
 
+    /// Whether `m.key_backup` sets the backup preference (`applyAccountData`).
+    let keyBackup: KeyBackupPreferenceIngest
+    /// Where every to-device event outside the key-material list is recorded (agent access 8.2's journal).
+    let arrivals: any ToDeviceArrivalSink
+
     /// Ingest for `device`, creating intents through `creator` (whose registry also holds `RequestKeyKind`),
     /// reading other subsystems through `sources`, and handing the event types of `consumers` to them (the first
-    /// consumer of a type wins).
+    /// consumer of a type wins). `m.key_backup` is only stored: a composition without the backup jobs (a guest's, or a
+    /// harness of one subsystem) passes nothing to apply it to.
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer] = []
     ) {
+        self.init(device: device, creator: creator, sources: sources, consumers: consumers, keyBackup: .ignored)
+    }
+
+    /// Ingest as above that applies `m.key_backup` as `keyBackup` says (a member owner's composition), whose decryption
+    /// decrypts at most `inlineBudget` waiting events inline per transaction: `standard` in every composition, lowered
+    /// by a test so that a handful of events crosses the budget (CR-W13-111). Its decryption asks for keys as `requests`
+    /// says: an owner passes its access's policy, so the events a guest's sync brings open no key request (EI 1.22,
+    /// 1.36), exactly as its own decryption service's do.
+    package init(
+        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer],
+        keyBackup: KeyBackupPreferenceIngest, arrivals: any ToDeviceArrivalSink = NoToDeviceArrivals(),
+        inlineBudget: DecryptionBudget = .standard, requests: KeyRequestPolicy = .ownDevices
+    ) {
+        self.keyBackup = keyBackup
+        self.arrivals = arrivals
         self.device = device
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
         repair = ChannelRepair(creator: creator)
-        decryption = DecryptionService(device: device, creator: creator, sources: sources)
+        decryption = DecryptionService(device: device, creator: creator, sources: sources, requests: requests, inlineBudget: inlineBudget)
         self.consumers = consumers.reduce(into: [:]) { table, consumer in
             consumer.eventTypes.forEach { type in table[type] = table[type] ?? consumer }
         }

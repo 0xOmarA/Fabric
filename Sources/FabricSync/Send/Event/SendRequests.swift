@@ -15,6 +15,10 @@ internal import Foundation
 /// ID; a retry, a restart or another owner resends the same bytes and ID (backbone 4.5, C34). The crash points
 /// around the `PUT` stand for a process killed after the freezing commit and after the server accepted it
 /// (DC 20.3), each ending this owner's run as a lost lease would.
+///
+/// A media ID, a file upload or the `PUT` the server refuses with a limit whose payload the user must see
+/// (`M_USER_LIMIT_EXCEEDED`, `M_RESOURCE_LIMIT_EXCEEDED`) answers `refused` with that payload instead of throwing, so its
+/// recording keeps it on the row as the item's failure (DC 12.3; CR-W6-16): a thrown failure carries only the code.
 struct SendRequests {
     /// The dependencies.
     let context: SendContext
@@ -32,7 +36,11 @@ struct SendRequests {
         }
     }
 
-    /// `GET /rooms/{roomId}/state/m.room.encryption/?format=event`: 404 confirms the room unencrypted (C86).
+    /// `GET /rooms/{roomId}/state/m.room.encryption/?format=event`: 404 confirms the room unencrypted (C86). An answer
+    /// that is not the room's `m.room.encryption` state event (a server that ignores `format=event` and sends the content
+    /// alone, or any other event) proves nothing about the room's encryption, so it is the server's protocol violation and
+    /// is retried under the kind's policy: recorded, it would leave the encryption unknown and the send would ask again at
+    /// once, without end.
     private func encryptionState(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         let type: EventType
         do {
@@ -52,7 +60,11 @@ struct SendRequests {
         guard let document = try? JSONDocument.parse(received.value.encoded()) else {
             throw .classified(.protocolViolation)
         }
-        return .encryptionState(.event(TimelineEvent.decode(document.root, room: .container(payload.room))))
+        let decoded = TimelineEvent.decode(document.root, room: .container(payload.room))
+        guard case .valid(let event, _) = decoded, event.type.rawValue == "m.room.encryption", event.category == .state(StateKey("")) else {
+            throw .classified(.protocolViolation)
+        }
+        return .encryptionState(.event(decoded))
     }
 
     /// `GET /rooms/{roomId}/members?at=<stored token>` (DC 9.3).
@@ -69,76 +81,55 @@ struct SendRequests {
         }
     }
 
-    /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5). A server that does
-    /// not recognise `create` (`M_UNRECOGNIZED`, or 404/405 without a Matrix body) gets `POST /upload` instead
-    /// (ES 1.3.8), so its answer switches the files to direct uploads rather than failing the send.
+    /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5), kept with its
+    /// `unused_expires_at`. A server that does not recognise `create` switches the files to direct uploads (ES 1.3.8)
+    /// rather than failing the send.
     private func createMedia(trace: TraceID) async throws(RemoteFailure) -> SendResponse {
-        do {
-            let received = try await context.sender.send(CreateContent(), scope: context.device.scope, options: SendOptions(trace: trace))
-            return .created(received.value.contentUri)
-        } catch .rejected(.unrecognized, status: _) {
-            return .createUnrecognized
-        } catch {
-            throw RemoteFailure(error)
+        switch try await MediaTransfer(context: context).create(trace: trace) {
+        case .created(let reserved): .created(reserved)
+        case .unrecognized: .createUnrecognized
+        case .refused(let failure): .refused(failure)
         }
     }
 
-    /// Uploads the thumbnail; a definitive refusal sends the message without it (C91).
+    /// Uploads the thumbnail; a definitive refusal sends the message without it (C91), and an expired media ID is
+    /// answered `mediaExpired` before that, so the recording reserves a new one instead of dropping the thumbnail (R181).
     private func uploadThumbnail(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .files(let uploads) = payload.media, case .file(let thumbnail) = uploads.thumbnail else {
             throw .classified(.localFault)
         }
         do {
-            return .uploaded(try await upload(thumbnail, mode: uploads.mode, part: .thumbnail, payload: payload, trace: trace))
+            switch try await MediaTransfer(context: context).upload(thumbnail, mode: uploads.mode, progress: progress(payload, .thumbnail), trace: trace) {
+            case .uploaded(let uri): return .uploaded(uri)
+            case .expired: return .mediaExpired
+            case .refused: return .thumbnailSkipped
+            }
         } catch .rejected, .classified(.permanent) {
             return .thumbnailSkipped
         }
     }
 
-    /// Uploads the file.
+    /// Uploads the file; an expired media ID is answered `mediaExpired` (R181).
     private func uploadFile(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .files(let uploads) = payload.media else {
             throw .classified(.localFault)
         }
-        return .uploaded(try await upload(uploads.file, mode: uploads.mode, part: .original, payload: payload, trace: trace))
-    }
-
-    /// One staged file with a known `Content-Length`: `PUT /_matrix/media/v3/upload/{server}/{mediaId}` to its
-    /// created media ID, or `POST /_matrix/media/v3/upload` when the server does not recognise `create`; the
-    /// ciphertext as-is, or its decryption in a 0600 temporary file deleted when this step ends (DC 12.5).
-    private func upload(
-        _ upload: FileUpload, mode: UploadMode, part: TransferPart, payload: SendRoomEventPayload, trace: TraceID
-    ) async throws(RemoteFailure) -> MxcUri {
-        let staged = upload.staged
-        let plaintext: PlaintextUpload?
-        let file: StagedFile
-        switch mode {
-        case .ciphertext:
-            plaintext = nil
-            file = staged.stagedFile(in: context.staging)
-        case .plaintext:
-            let decrypted = try PlaintextUpload.decrypt(staged, from: context.staging, into: context.temporary)
-            plaintext = decrypted
-            file = decrypted.file
-        case .undecided:
-            throw .classified(.localFault)
-        }
-        defer { plaintext?.remove() }
-        let operation: UploadOperation
-        switch upload.state {
-        case .created(let uri): operation = .toCreated(UploadContentToMXC(serverName: uri.server, mediaId: uri.mediaId, file: file))
-        case .direct: operation = .direct(UploadContent(file: file))
-        case .pending, .uploaded: throw .classified(.localFault)
-        }
-        let request = UploadRequest(scope: context.device.scope, operation: operation, options: SendOptions(trace: trace))
-        do {
-            return try await context.transfers.upload(request, progress: TransferID(owner: payload.transaction.rawValue, part: part)).uri
-        } catch {
-            throw RemoteFailure(error)
+        switch try await MediaTransfer(context: context).upload(uploads.file, mode: uploads.mode, progress: progress(payload, .original), trace: trace) {
+        case .uploaded(let uri): return .uploaded(uri)
+        case .expired: return .mediaExpired
+        case .refused(let failure): return .refused(failure)
         }
     }
 
-    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait.
+    /// The transfer board's ID of one part of the item's upload, the one its echo follows.
+    private func progress(_ payload: SendRoomEventPayload, _ part: TransferPart) -> TransferID {
+        .outgoing(payload.transaction, part: part)
+    }
+
+    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait. A server that refuses an
+    /// annotation with `400 M_DUPLICATE_ANNOTATION` says the user's annotation with that key already exists
+    /// (`event_annotations.md`, "Avoiding duplicate annotations"), which is what the reaction wanted, so it settles as done
+    /// rather than failing at the head of the room's lane; the same code on any other event is a rejection like any other.
     private func transmit(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
@@ -157,13 +148,28 @@ struct SendRequests {
                 SendMessage(roomId: payload.room, eventType: frozen.wireType, txnId: payload.transaction, content: frozen.content),
                 scope: context.device.scope, options: SendOptions(priority: .userInitiated, trace: trace))
             event = received.value.eventId
+        } catch .rejected(.duplicateAnnotation, status: 400) where Self.isAnnotation(payload) {
+            return .duplicateAnnotation
         } catch {
-            throw RemoteFailure(error)
+            return try Self.refusal(error)
         }
         if case .fail = SendCrashPoints.afterPutBeforeRecord.reach() {
             throw .classified(.ownershipLost)
         }
         return .sent(event)
+    }
+
+    /// Whether the item is an annotation (`m.reaction`, whose relation is always `m.annotation`, DC 8.4).
+    private static func isAnnotation(_ payload: SendRoomEventPayload) -> Bool {
+        payload.eventType.rawValue == "m.reaction"
+    }
+
+    /// The answer of a refusal: `refused` with the limit the error carries, else the failure thrown for the engine.
+    private static func refusal(_ failure: NetworkFailure) throws(RemoteFailure) -> SendResponse {
+        guard let limited = SendFailure(limitOf: failure) else {
+            throw RemoteFailure(failure)
+        }
+        return .refused(limited)
     }
 
     /// The options of the step's reads: the caller (the engine) owns retries.

@@ -1,5 +1,6 @@
 import CryptoKit
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricRichText
@@ -8,6 +9,9 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
+import FabricWork
 import Foundation
 
 /// One owned account store with every module of the production composition and DC's room-list projections
@@ -17,6 +21,10 @@ import Foundation
 /// Views under test read it through its reader pool and listen to its writer's change feed, exactly as they read
 /// an owner's store in the app. Weaker oracle for what DC computes: the projections are DC's own, checked against
 /// tuwunel by DC's suites; these tests check what presentation makes of them.
+///
+/// The store is cloned from the process's template of the account modules (`StoreTemplates`), and `make` and
+/// `composed` are `@concurrent`: opening the lease, the writer and the readers blocks on SQLite, which must never hold
+/// the main actor every `@MainActor` test of the process queues on (docs/TESTING.md 2, Stores).
 struct PresentationStore: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -26,6 +34,10 @@ struct PresentationStore: Sendable {
     static let bob = try! UserId("@bob:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
+    /// This device of the account.
+    static let device = try! DeviceId("PRESENTATION")
+    /// This device as EI names it.
+    static let own = OwnDevice(user: me, device: device, account: account)
 
     /// The store's location.
     let store: StoreLocation
@@ -36,20 +48,45 @@ struct PresentationStore: Sendable {
     /// Reader connections.
     let readers: ReaderPool
 
-    /// A new store under a scratch folder.
-    static func make() async throws -> PresentationStore {
+    /// A new store under a scratch folder, made off the main actor.
+    @concurrent static func make() async throws -> PresentationStore {
+        let plaintext = DecryptedRelationPlaintext()
+        return try await make(
+            projections: [
+                RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
+                UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
+                SearchIndex(
+                    ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+            ])
+    }
+
+    /// A new store whose writer runs every projection a running account registers (`AccountComposition`), the
+    /// notification ledger included: for capability tests of what the ledger records and presentation reads. Made off
+    /// the main actor.
+    @concurrent static func composed() async throws -> PresentationStore {
+        let composition = try AccountComposition(
+            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
+        return try await make(projections: composition.projections)
+    }
+
+    /// A new store whose writer runs only DC's relations index, made off the main actor: for timeline-window tests that
+    /// seed hundreds of events and read no other projection, so the seeding commit does not also index summaries,
+    /// counts, list order, the space graph and search for every event.
+    @concurrent static func relationsOnly() async throws -> PresentationStore {
+        try await make(projections: [RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext())])
+    }
+
+    /// The words previews insert.
+    static let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
+
+    /// A new store under a scratch folder whose writer runs `projections`, cloned from the process's template.
+    @concurrent private static func make(projections: [any Projection]) async throws -> PresentationStore {
         let root = try TestScratch.newFolder(named: "presentation")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = PresentationKeys()
-        let plaintext = NoPlaintext()
-        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
-        let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
-            UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
-            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
-        ])
+        let registry = try ProjectionRegistry(projections)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed)
@@ -58,13 +95,41 @@ struct PresentationStore: Sendable {
     }
 
     /// Joins `room` named `name` with the account and `members` joined; with `lazyMembers` the snapshot carries
-    /// lazily loaded members, so the member list stays partial.
-    func join(_ room: RoomId, name: String, members: [UserId] = [], lazyMembers: MemberLoading = .complete) async throws {
+    /// lazily loaded members, so the member list stays partial; `extra` adds state events (JSON) to the snapshot.
+    func join(_ room: RoomId, name: String, members: [UserId] = [], lazyMembers: MemberLoading = .complete, state extra: [String] = []) async throws {
+        let delta = try Self.joinDelta(room, name: name, members: members, lazyMembers: lazyMembers, state: extra)
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
+    /// Joins every room of `rooms`, the one at index `n` named "Room n", with the account and `members` joined, in one
+    /// commit: a test that needs many rooms pays one transaction, not one per room.
+    func joinAll(_ rooms: [RoomId], members: [UserId] = []) async throws {
+        let deltas = try rooms.enumerated().map { try Self.joinDelta($0.element, name: "Room \($0.offset)", members: members, lazyMembers: .complete, state: []) }
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
+        }
+    }
+
+    /// The `join` section delta of `room` that `join` and `joinAll` apply.
+    private static func joinDelta(_ room: RoomId, name: String, members: [UserId], lazyMembers: MemberLoading, state extra: [String]) throws -> RoomDelta {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
         var state = [
             try Self.event(#"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#, in: room),
             try Self.event(#"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"name":"\#(name)"}}"#, in: room),
         ]
+        for json in extra {
+            state.append(try Self.event(json, in: room))
+        }
         for (index, user) in ([Self.me] + members).enumerated() {
             let display = String(user.rawValue.dropFirst().prefix { $0 != ":" }).capitalized
             state.append(
@@ -77,12 +142,7 @@ struct PresentationStore: Sendable {
             state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: lazyMembers))),
             timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
             accountData: [], hints: .none)
-        let ingest = RoomStateIngest(account: Self.me)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
-            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
-                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
-            }
-        }
+        return delta
     }
 
     /// Places `messages` at the live ends of their rooms in one live sync commit (one segment of a catch-up).
@@ -131,6 +191,32 @@ struct PresentationStore: Sendable {
         }.record
     }
 
+    /// Stores one room account-data event of `type` with `content` (a JSON object) in a live sync commit, through the
+    /// room ingest's own writer (`RoomAccountDataIngest`, DC 6.4 step 5e), as a `/sync` response's `account_data`
+    /// section delivers it.
+    func syncRoomAccountData(_ room: RoomId, type: String, content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try RoomAccountDataIngest.apply([event], room: room, account: Self.me, in: &txn)
+            }
+        }
+    }
+
+    /// Stores the global `m.push_rules` document `content` (a JSON object) in a live sync commit through the sync
+    /// pipeline's own writer (`GlobalAccountData`), which marks `pushRules` at the account. Rules the document leaves out
+    /// are the spec's defaults (`PushRuleset`).
+    func syncPushRules(_ content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"m.push_rules","content":\#(content)}"#.utf8)).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+        }
+    }
+
     /// Places `messages` (oldest first) of `room` as the island a `/context` answer focused on `focus` leaves (DC 7.5),
     /// bounded by the answer's `start` and `end` tokens, in one focus pagination commit.
     func island(_ messages: [TestMessage], in room: RoomId, focus: String, start: String, end: String) async throws {
@@ -162,9 +248,13 @@ struct PresentationStore: Sendable {
         SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try! TimelineLimit(1_000), since: try! SyncToken("s0"), epoch: 1)
     }
 
-    /// A commit context.
+    /// The clock commit contexts read: nothing advances it, so every fixture commit carries the same instant and no
+    /// outcome can depend on when a test runs.
+    static let clock = ManualClock()
+
+    /// A commit context at the fixture clock's instant.
     static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = clock.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
@@ -253,22 +343,6 @@ struct TestMessage: Sendable {
 enum PresentationStoreError: Error {
     /// A test event did not decode.
     case undecodable(String)
-}
-
-/// Decrypted payloads: none, every test event is clear.
-final class NoPlaintext: RelationPlaintextSource {
-    /// No payloads.
-    init() {}
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
 }
 
 /// A sealing key source holding one fixed key.

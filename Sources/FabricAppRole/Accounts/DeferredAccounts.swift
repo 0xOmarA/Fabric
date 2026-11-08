@@ -53,8 +53,8 @@ package actor DeferredAccounts: ResponseSubmitters, AccountReaders {
         case .known(let outcome):
             return outcome
         case .waiting(let waiters):
-            return await withCheckedContinuation { continuation in
-                state = .waiting(waiters + [continuation])
+            return await TrackedContinuation.wait { (resumer: TrackedResumer<DeferredOutcome, Never>) in
+                state = .waiting(waiters + [resumer])
             }
         }
     }
@@ -66,15 +66,15 @@ package actor DeferredAccounts: ResponseSubmitters, AccountReaders {
         }
         state = .known(outcome)
         for waiter in waiters {
-            waiter.resume(returning: outcome)
+            _ = waiter.resume(returning: outcome)
         }
     }
 }
 
 /// Whether the process's accounts are known.
 private enum DeferredState {
-    /// Not yet; these calls wait.
-    case waiting([CheckedContinuation<DeferredOutcome, Never>])
+    /// Not yet; these calls wait, each a tracked wait the composition's `resolve` or `fail` ends (backbone 3.7).
+    case waiting([TrackedResumer<DeferredOutcome, Never>])
     /// Known.
     case known(DeferredOutcome)
 }

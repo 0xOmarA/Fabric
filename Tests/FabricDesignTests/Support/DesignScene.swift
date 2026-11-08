@@ -40,8 +40,6 @@ final class DesignScene {
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
-    /// The custodian over the Keychain, as the composition builds it.
-    let custodian: KeyCustodian
     /// The launch milestones.
     let milestones = RecordedMilestones()
     /// The window's frames.
@@ -76,7 +74,7 @@ final class DesignScene {
         self.me = me
         processes = [
             StartedProcess(name: "tuwunel", processIdentifier: instance.process.processIdentifier),
-            StartedProcess(name: "fault proxy", processIdentifier: proxy.peer.process.processIdentifier),
+            StartedProcess(name: "fault proxy", processIdentifier: proxy.host.processIdentifier),
         ]
         let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
         let root: URL
@@ -97,20 +95,22 @@ final class DesignScene {
         }
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w142-\(UUID().uuidString.prefix(8))")
-        custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let notifications: any NotificationPresenter =
             switch presenter {
             case .quiet: QuietPresenter()
             case .denied: DeniedPresenter()
             }
+        let time = TimeSource.system
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: systemTransport(appVersion: "design"), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
-            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system)
+            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time,
+            syncJitter: .random)
         parts = InterfaceParts(
-            frames: frames, presentation: .offscreen, exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
-            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
-            preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes())
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
+            recording: milestones, time: time, clock: TimeSourceInstantClock(time), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
+            preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(),
+            timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
     }
 
@@ -151,7 +151,7 @@ final class DesignScene {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, hosting: .own)
         } catch {
             await instance.stop(retaining: .keep)
             throw error
@@ -235,12 +235,21 @@ final class DesignScene {
     }
 
     /// Seeds `rows` of the design corpus (DESIGN.md 5.2) with Fabric acting through the shown account, and returns
-    /// the manifest; the corpus's peers are stopped with the scene.
+    /// the manifest; the corpus's peers are stopped with the scene. Before the first row the account chooses to share
+    /// room keys with people who do not cross-sign, as the corpus's nio peers never do
+    /// (`SceneFabric.shareKeysWithPeopleWithoutCrossSigning`).
     func seedCorpus(_ rows: [CorpusRow]) async throws -> CorpusManifest {
         guard let session = shownSession() else {
             throw DesignSceneFailure.notSignedIn
         }
-        let corpus = corpus ?? DesignCorpus(instance: instance, proxy: proxy, me: me, fabric: SceneFabric(scene: self, device: session.surface.account.deviceId))
+        let corpus: DesignCorpus
+        if let existing = self.corpus {
+            corpus = existing
+        } else {
+            let fabric = SceneFabric(scene: self, device: session.surface.account.deviceId)
+            try await fabric.shareKeysWithPeopleWithoutCrossSigning()
+            corpus = DesignCorpus(instance: instance, proxy: proxy, me: me, fabric: fabric)
+        }
         self.corpus = corpus
         let manifest: CorpusManifest
         do {
@@ -276,17 +285,24 @@ final class DesignScene {
         }
     }
 
-    /// Waits, reading the shown account's store at each poll, until `condition` holds in a snapshot.
-    func waitForStore(_ what: String, timeout: Duration = .seconds(120), _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool)
-        async throws
-    {
-        guard let account else {
+    /// Waits until `condition` holds in a snapshot of the shown account's store, reading it now and again after each
+    /// of its commits (`CommitWait`): an event, never a time. Fails when a read fails or the account's feed ends first.
+    func waitForStore(_ what: String, _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool) async throws {
+        guard let session = shownSession() else {
             throw DesignSceneFailure.notSignedIn
         }
-        try await eventually(what, timeout: timeout, interval: .milliseconds(50)) { [self] in
-            try await runFrames()
-            return try await read(account, condition)
+        let readers = session.surface.readers
+        let outcome = await CommitWait.until(feed: session.surface.feed) { () async -> Result<Void, StoreFailure>? in
+            do throws(StoreFailure) {
+                return try await readers.read(condition).value ? .success(()) : nil
+            } catch {
+                return .failure(error)
+            }
         }
+        guard let outcome else {
+            throw DesignSceneFailure.feedEnded(what)
+        }
+        try outcome.get()
     }
 
     /// Signs `account` in as a further account of this Mac through a production sign-in surface over the scene's
@@ -296,7 +312,7 @@ final class DesignScene {
             throw .fabric("the app has no process or window to sign in another account")
         }
         let created = CreatedAccountsBox()
-        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler) { key in
+        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: parts.locale) { key in
             created.keys.append(key)
         }
         extraSignIns.append(surface)
@@ -391,13 +407,6 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
-    /// A read of `account`'s store, as any process may read it.
-    func read<Value: Sendable>(_ account: AccountKey, _ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let pool = try ReaderPool(
-            store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
-        return try await pool.read(body).value
-    }
-
     /// Stops the corpus's peers, quits the app and stops the proxy and the server; the server's folder is kept when the
     /// run failed, for its log. The disk image is left to `run`, which releases it once the scene is gone.
     private func stop(keepingServer: Bool) async {
@@ -458,6 +467,8 @@ enum DesignSceneFailure: Error, Equatable {
     case noWindow
     /// The scene was composed on the Mac's own disk, so it cannot fill its disk.
     case noDiskImage
+    /// The shown account's change feed ended before the named wait was met: the account's store closed.
+    case feedEnded(String)
 }
 
 /// What a scene's run left for `DesignScene.run` once the scene was stopped: the body's outcome, the processes the

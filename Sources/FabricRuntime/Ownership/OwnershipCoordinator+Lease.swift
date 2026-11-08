@@ -10,7 +10,7 @@ internal import os
 extension OwnershipCoordinator {
     /// Takes the account's lock: at once, or after asking the holder to yield (app) or by blocking (agent).
     func lease(context: AccountContext, slot: AccountSlot) async -> LeaseOutcome {
-        let acquirer = FileLeaseAcquirer(modules: modules)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
         let role = environment.role.processRole
         switch environment.role.behaviour {
         case .app:
@@ -31,11 +31,13 @@ extension OwnershipCoordinator {
 
     /// Hands the logout journal's wipe the account's lease (EI 1.11, PN 1.3.2): the own runtime's held lock when this
     /// process owns the account, otherwise a lock taken after any other holder yielded. Cancelling the caller ends a
-    /// wait for that holder at once (`cancelled`); a lock the abandoned wait obtains later is released.
+    /// wait for that holder at once (`cancelled`); a lock the abandoned wait obtains later is released. An account
+    /// directory another process's journal already retired, before the lock was opened or while this one waited for
+    /// it, ends with `alreadyWiped`, and the directory is not created again.
     package func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
         if let slot = slots[account], let runtime = slot.runtime {
-            let handed = await withCheckedContinuation { (continuation: CheckedContinuation<HandOver, Never>) in
-                slot.wipeWaiters.append(continuation)
+            let handed = await TrackedContinuation.wait { (resumer: TrackedResumer<HandOver, Never>) in
+                slot.wipeWaiters.append(resumer)
                 runtime.requestTeardown(TeardownRequest(reason: .loggingOut, lock: .handOverForWipe))
             }
             if case .lock(let retained) = handed {
@@ -45,12 +47,15 @@ extension OwnershipCoordinator {
         }
         environment.signals.post(.yieldRequested(account))
         let store = StoreLocation(root: environment.paths, account: account)
-        let acquirer = FileLeaseAcquirer(modules: modules)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
         let role = environment.role.processRole
         let holder: LeaseHolder
-        switch await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) {
+        switch await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: environment.resources) {
         case .acquired(let acquired):
             holder = acquired
+        case .failed(.accountDirectoryMissing):
+            Log.ownership.notice("the account directory was already wiped; no wipe lease is taken")
+            throw .alreadyWiped
         case .failed(.heldBy), .failed(.schemaTooNew), .failed(.storeNotInitialized):
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "wipe lease refused")))
         case .failed(.store(let failure)):
@@ -68,12 +73,15 @@ extension OwnershipCoordinator {
     /// Blocks for the lock on a dedicated thread until it is obtained or the process quits (`quit`); a quit returns at
     /// once, and the abandoned wait releases whatever the thread obtains later (`acquireUntilReleased`).
     func blockingAcquire(context: AccountContext, quit: WakeSignal) async -> LeaseOutcome {
-        let acquirer = FileLeaseAcquirer(modules: modules)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
         let role = environment.role.processRole
         let store = context.store
-        let result = await withTaskGroup(of: BlockingAcquisition.self) { group in
-            group.addTask { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
-            group.addTask {
+        let census = environment.resources
+        let result = await withTrackedTaskGroup(in: environment.time.activity, of: BlockingAcquisition.self) { group in
+            group.addTask("ownership.lease.blocking") {
+                await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: census)
+            }
+            group.addTask("ownership.lease.quit") {
                 await quit.wait(since: 0)
                 return .cancelled
             }
@@ -98,21 +106,22 @@ extension OwnershipCoordinator {
     /// The app's wait for a yield: the lock on a dedicated thread, raced with the escalation by liveness and with the
     /// process quitting (`quit`); a quit returns at once even while the holder keeps the lock (`acquireUntilReleased`).
     func waitForYield(context: AccountContext, holder: HolderRecord, quit: WakeSignal) async -> LeaseOutcome {
-        let awake = MeasuredClock(environment.time.suspending)
+        let awake = OpenedClock.suspending(of: environment.time)
         let liveness = liveness
         let probe = environment.probe
         let readers = try? openReaders(context)
         let account = context.key
-        let acquirer = FileLeaseAcquirer(modules: modules)
+        let acquirer = FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
         let role = environment.role.processRole
         let store = context.store
-        let result = await withTaskGroup(of: BlockingAcquisition.self) { group in
-            group.addTask { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
-            group.addTask {
+        let census = environment.resources
+        let result = await withTrackedTaskGroup(in: environment.time.activity, of: BlockingAcquisition.self) { group in
+            group.addTask("ownership.yield.lock") { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: census) }
+            group.addTask("ownership.yield.escalation") {
                 await Self.escalate(account: account, holder: holder, awake: awake, liveness: liveness, readers: readers, probe: probe)
                 return .cancelled
             }
-            group.addTask {
+            group.addTask("ownership.yield.quit") {
                 await quit.wait(since: 0)
                 return .cancelled
             }
@@ -129,9 +138,13 @@ extension OwnershipCoordinator {
 
     /// Waits for the lock as a child of a race: the blocking acquisition runs as abandonable work, so cancelling the
     /// child (the race was won by a quit) returns at once instead of waiting for the holder to let go, and a lease
-    /// the thread obtains after that is released at once.
-    static func acquireUntilReleased(acquirer: FileLeaseAcquirer, store: StoreLocation, role: ProcessRole) async -> BlockingAcquisition {
+    /// the thread obtains after that is released at once. The abandonable thread counts in `census`'s `tasks.abandoned`
+    /// until it returns.
+    static func acquireUntilReleased(
+        acquirer: FileLeaseAcquirer, store: StoreLocation, role: ProcessRole, census: ResourceCensus
+    ) async -> BlockingAcquisition {
         let outcome = await AbandonableWork.run(
+            "ownership.lease.untilReleased",
             { () async -> BlockingAcquisition in
                 do throws(OwnershipFailure) {
                     return .acquired(LeaseHolder(try await acquirer.acquire(store, as: role, wait: .untilReleased)))
@@ -143,7 +156,7 @@ extension OwnershipCoordinator {
                 if case .acquired(let holder) = late {
                     holder.release()
                 }
-            })
+            }, census: census)
         switch outcome {
         case .finished(let acquisition): return acquisition
         case .abandoned: return .cancelled
@@ -153,7 +166,7 @@ extension OwnershipCoordinator {
     /// Escalates by liveness until cancelled (the lock was obtained): polls the agent's yield liveness and the store's
     /// commit counter, and past the threshold confirms the holder and sends `SIGTERM` (backbone 3.3).
     static func escalate(
-        account: AccountKey, holder: HolderRecord, awake: MeasuredClock, liveness: any YieldLivenessSource, readers: ReaderPool?, probe: any HolderProbe
+        account: AccountKey, holder: HolderRecord, awake: OpenedClock, liveness: any YieldLivenessSource, readers: ReaderPool?, probe: any HolderProbe
     ) async {
         var escalation = YieldEscalation(requestedAt: awake.elapsed())
         var lastLiveness = await liveness.yieldLiveness(of: account)
@@ -207,21 +220,24 @@ extension OwnershipCoordinator {
         return (try? await readers.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().commitSeq.value }.value) ?? 0
     }
 
-    /// What an acquisition failure means.
+    /// What an acquisition failure means. A missing account directory is retried: the next attempt's stage check finds
+    /// the logout that wiped it, or its custody check the missing store (EI 1.7), and each blocks with its own reason.
+    /// A newer schema waits for another build and an uninitialised store for `accountsChanged` (PN 1.3.2); a store that
+    /// could not be opened (`busy`, `io`, a full disk) is shown and tried again after the backoff (CR-W13-163).
     func refusal(_ failure: OwnershipFailure, account: AccountKey) async -> LeaseOutcome {
         switch failure {
-        case .heldBy:
+        case .heldBy, .accountDirectoryMissing:
             return .retry
         case .schemaTooNew(let version):
             await environment.board.report(.problem(.storageUnavailable(.readOnly(version))), from: .ownership, account: account)
-            return .refused(.blocked(.acquisition(failure)))
+            return .refused(.until(.blocked(.acquisition(failure))))
         case .storeNotInitialized:
-            return .refused(.blocked(.acquisition(failure)))
+            return .refused(.until(.blocked(.acquisition(failure))))
         case .store(let store):
             if let problem = StorageProblem(store) {
                 await environment.board.report(.problem(.storageUnavailable(problem)), from: .ownership, account: account)
             }
-            return .refused(.blocked(.acquisition(failure)))
+            return .refused(AttemptWait(reason: .blocked(.acquisition(failure)), cause: WaitCause(store: store)))
         }
     }
 }

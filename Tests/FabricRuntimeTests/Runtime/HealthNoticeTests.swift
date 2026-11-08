@@ -4,6 +4,7 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The agent's health notices while the app is closed (PN 1.10.2, 1.10.3; PN-S14, PN-S38, PN-S39, PN-S42, PN-S59):
@@ -13,8 +14,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct HealthNoticeTests {
     /// A stalled account gets one alerting notice under `fab1.h.<AccountKey>` carrying its problem, recorded shown.
-    @Test(.timeLimit(.minutes(1)))
-    func degradedAccountGetsOneAlertingNoticeRecordedShown() async throws {
+    @Test
+    func aDegradedAccountIsAlertedOnceAndRecordedShown() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -33,8 +34,8 @@ struct HealthNoticeTests {
     }
 
     /// The same problem seen by later passes is neither added nor alerted again.
-    @Test(.timeLimit(.minutes(1)))
-    func unchangedProblemIsNotPostedTwice() async throws {
+    @Test
+    func laterPassesOverTheSameProblemAddNothing() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -51,8 +52,8 @@ struct HealthNoticeTests {
     }
 
     /// A pass that confirms the notice already shown writes no `health_notice` row.
-    @Test(.timeLimit(.minutes(1)))
-    func confirmingPassWritesNoRecord() async throws {
+    @Test
+    func aPassThatConfirmsTheShownNoticeWritesNoRecord() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -70,8 +71,8 @@ struct HealthNoticeTests {
     /// Once a pass settled the wanted notice, later passes with the same wanted notice read neither the delivered list
     /// nor `agent.sqlite` (an idle agent's own commit signals each trigger one, PN 1.15, BB CR-W11-24); a different
     /// problem is reconciled again.
-    @Test(.timeLimit(.minutes(1)))
-    func settledNoticeIsNotListedAgainUntilItsProblemChanges() async throws {
+    @Test
+    func aSettledNoticeIsListedAgainOnlyWhenItsProblemChanges() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -93,8 +94,8 @@ struct HealthNoticeTests {
 
     /// A healthy account's passes, as an idle agent's commit signals trigger them, list the delivered notifications
     /// once: the first settles, and the others read nothing.
-    @Test(.timeLimit(.minutes(1)))
-    func healthyAccountIsListedOnceAcrossRepeatedPasses() async throws {
+    @Test
+    func aHealthyAccountsTwentyPassesListTheDeliveredNotificationsOnce() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.clear(.sync)
@@ -112,8 +113,8 @@ struct HealthNoticeTests {
     }
 
     /// A pass with nothing to add never reads the permission; one with an add reads it once.
-    @Test(.timeLimit(.minutes(1)))
-    func permissionIsReadOnlyBeforeAnAdd() async throws {
+    @Test
+    func thePermissionIsReadOnlyByAPassThatAdds() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
 
@@ -131,35 +132,35 @@ struct HealthNoticeTests {
 
     /// A pass started while another is listing waits for it, so the notice is added once and the delivered list is
     /// never read by two passes at once.
-    @Test(.timeLimit(.minutes(1)))
-    func overlappingPassesAddTheNoticeOnce() async throws {
+    @Test
+    func aPassStartedDuringAListingWaitsForItAndTheNoticeIsAddedOnce() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
-        await rig.center.holdListings()
+        rig.center.holdListings()
         let noticer = rig.noticer
-        let first = Task { await noticer.pass() }
-        while await rig.center.waitingListings < 1 {
-            await Task.yield()
-        }
-        let second = Task { await noticer.pass() }
-        while await noticer.queuedPasses < 1, await rig.center.waitingListings < 2 {
-            await Task.yield()
-        }
+        let first = rig.time.activity.root("test.firstPass") { await noticer.pass() }
+        await rig.center.untilListingsHeld(1)
+        let second = rig.time.activity.root("test.secondPass") { await noticer.pass() }
+        await rig.time.settle()
+        let queuedWhileListing = await noticer.queuedPasses
+        let listingsWhileHeld = await rig.center.listings
 
         // Act
-        await rig.center.releaseListings()
+        rig.center.releaseListings()
         let passes = [await first.value, await second.value]
 
         // Assert
+        #expect(queuedWhileListing == 1)
+        #expect(listingsWhileHeld == 1)
         #expect(passes.flatMap(\.added) == [try rig.identifier])
         #expect(await rig.center.adds.count == 1)
         #expect(await rig.center.mostListingsAtOnce == 1)
     }
 
     /// Recovery removes the notice and records it withdrawn.
-    @Test(.timeLimit(.minutes(1)))
-    func recoveryWithdrawsTheNotice() async throws {
+    @Test
+    func aRecoveredAccountsNoticeIsRemovedAndRecordedWithdrawn() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -177,8 +178,8 @@ struct HealthNoticeTests {
     }
 
     /// A more important problem replaces the delivered notice with a new alert carrying the new problem.
-    @Test(.timeLimit(.minutes(1)))
-    func differentProblemReplacesTheNoticeWithAnAlert() async throws {
+    @Test
+    func aMoreImportantProblemReplacesTheNoticeWithANewAlert() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -198,8 +199,8 @@ struct HealthNoticeTests {
     }
 
     /// An agent whose `agent.sqlite` was recreated empty finds the notice in the delivered list and only records it.
-    @Test(.timeLimit(.minutes(1)))
-    func recreatedAgentFileNeverReAlertsADeliveredNotice() async throws {
+    @Test
+    func anEmptyRecreatedAgentFileOnlyRecordsTheDeliveredNotice() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.catchUpKeepsFailing, from: .ownership)
@@ -217,16 +218,13 @@ struct HealthNoticeTests {
 
     /// While a UI role holds `app.lock` every notice is removed and recorded set aside, and the passes its signals
     /// trigger afterwards read nothing.
-    @Test(.timeLimit(.minutes(1)))
-    func heldAppLockSetsEveryNoticeAside() async throws {
+    @Test
+    func aRunningAppSetsEveryNoticeAsideAndLaterPassesReadNothing() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
         await rig.noticer.pass()
-        guard case .acquired(let app) = await RoleLock.acquireApp(rig.unit.paths, retryFor: .milliseconds(100)) else {
-            Issue.record("app.lock could not be taken")
-            return
-        }
+        let app = try await rig.launchApp()
         defer { app.release() }
 
         // Act
@@ -244,16 +242,13 @@ struct HealthNoticeTests {
 
     /// A notice removed while the app ran comes back quietly once it quits when its problem is still there, so the
     /// user is alerted once per problem however often the app opens and closes.
-    @Test(.timeLimit(.minutes(1)))
-    func noticeSetAsideForTheAppReturnsWithoutASecondAlert() async throws {
+    @Test
+    func aNoticeSetAsideForTheAppReturnsQuietlyOnceItQuits() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.catchUpKeepsFailing, from: .ownership)
         await rig.noticer.pass()
-        guard case .acquired(let app) = await RoleLock.acquireApp(rig.unit.paths, retryFor: .milliseconds(100)) else {
-            Issue.record("app.lock could not be taken")
-            return
-        }
+        let app = try await rig.launchApp()
         await rig.noticer.pass()
         app.release()
 
@@ -271,18 +266,15 @@ struct HealthNoticeTests {
     }
 
     /// The running noticer posts the notice as soon as the app quits, woken by its wait on `app.lock`.
-    @Test(.timeLimit(.minutes(1)))
-    func appQuittingBringsTheNoticeBack() async throws {
+    @Test
+    func theRunningNoticerPostsTheNoticeOnceTheAppReleasesItsLock() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
-        guard case .acquired(let app) = await RoleLock.acquireApp(rig.unit.paths, retryFor: .milliseconds(100)) else {
-            Issue.record("app.lock could not be taken")
-            return
-        }
+        let app = try await rig.launchApp()
         await rig.report(.sessionEnded, from: .session)
-        let (ownership, feed) = AsyncStream<OwnershipChange>.makeStream()
+        let ownership = TrackedStream<OwnershipChange>.makeStream()
         let noticer = rig.noticer
-        let running = Task { await noticer.run(ownership: ownership) }
+        let running = rig.time.activity.root("test.noticer") { await noticer.run(ownership: ownership.stream) }
         await rig.noticer.pass()
         let addsWhileAppRuns = await rig.center.adds.count
 
@@ -290,7 +282,7 @@ struct HealthNoticeTests {
         app.release()
         await rig.center.addsReached(1)
         running.cancel()
-        feed.finish()
+        ownership.continuation.finish()
         await running.value
 
         // Assert
@@ -301,8 +293,8 @@ struct HealthNoticeTests {
     }
 
     /// A denied permission stops every add and records nothing shown; after the grant the notice alerts.
-    @Test(.timeLimit(.minutes(1)))
-    func deniedPermissionAddsNothingUntilGranted() async throws {
+    @Test
+    func aDeniedPermissionAddsAndRecordsNothingUntilItIsGranted() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.center.setAuthorization(.denied)
@@ -323,8 +315,8 @@ struct HealthNoticeTests {
     }
 
     /// A failed add leaves the scope unrecorded and is made by the next pass.
-    @Test(.timeLimit(.minutes(1)))
-    func failedAddIsRetriedByTheNextPass() async throws {
+    @Test
+    func aFailedAddIsLeftUnrecordedAndMadeByTheNextPass() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.center.setAdds(.fail)
@@ -344,8 +336,8 @@ struct HealthNoticeTests {
     }
 
     /// An account entering logout loses its notice although its problem is still on the board.
-    @Test(.timeLimit(.minutes(1)))
-    func loggingOutAccountLosesItsNotice() async throws {
+    @Test
+    func anAccountEnteringLogoutLosesItsNotice() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.syncStalled, from: .sync)
@@ -363,8 +355,8 @@ struct HealthNoticeTests {
     /// A restarted agent (a new process: a fresh health board and a recreated `agent.sqlite`) whose account no source
     /// has reported on yet leaves the notice an earlier instance showed in place, and once the account's check
     /// reports the same problem it records it shown without a second add or a removal (PN 1.10.3, PN-S42).
-    @Test(.timeLimit(.minutes(1)))
-    func restartedAgentKeepsTheNoticeUntilItsAccountIsReported() async throws {
+    @Test
+    func aRestartedAgentHoldsTheNoticeUntilItsAccountIsReported() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.storageUnavailable(.full), from: .ownership)
@@ -388,8 +380,8 @@ struct HealthNoticeTests {
 
     /// A restarted agent whose account's first check reports it healthy withdraws the notice an earlier instance
     /// showed: holding lasts only until the account is reported.
-    @Test(.timeLimit(.minutes(1)))
-    func restartedAgentWithdrawsTheNoticeOnceItsAccountIsReportedHealthy() async throws {
+    @Test
+    func aRestartedAgentWithdrawsTheNoticeOnceItsAccountReportsHealthy() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         await rig.report(.storageUnavailable(.full), from: .ownership)
@@ -408,13 +400,13 @@ struct HealthNoticeTests {
 
     /// The agent's process runtime (writing `agent.sqlite`) shows the notice of an account it cannot own whose problem
     /// is on its health board, without anything but the runtime running.
-    @Test(.timeLimit(.minutes(1)))
-    func agentProcessRuntimeShowsTheNoticeOfADegradedAccount() async throws {
+    @Test
+    func theAgentsProcessRuntimeShowsTheNoticeOfAnAccountItCannotOwn() async throws {
         // Arrange
         let rig = try await NoticeRig.make()
         let holder = try await rig.unit.holdLockElsewhere(rig.account.key)
         let runtime = try ProcessRuntime(environment: rig.unit.environment, agentStatus: .writing(rig.store), logouts: rig.unit.logouts)
-        let running = Task { await runtime.run() }
+        let running = rig.time.activity.root("test.agent") { await runtime.run() }
 
         // Act
         await rig.report(.sessionEnded, from: .session)

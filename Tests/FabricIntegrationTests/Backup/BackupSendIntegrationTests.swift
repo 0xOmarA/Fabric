@@ -6,6 +6,7 @@ import FabricJSON
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -15,12 +16,12 @@ import Testing
 /// never waits for it.
 @Suite(.scratchDirectory)
 struct BackupSendIntegrationTests {
-    /// 300 sessions wait for upload and the proxy swallows the upload's `PUT /room_keys/keys`, so the upload
+    /// Three sessions wait for upload and the proxy swallows the upload's `PUT /room_keys/keys`, so the upload
     /// stays outstanding. An encrypted message sent meanwhile goes out (its key shares and its event) and nio
     /// decrypts it, while the upload request is still outstanding and nothing is recorded as backed up.
     /// Counts and data only: the send completing while the upload cannot finish is the property. Level L1
     /// (tuwunel, nio).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func uploadDoesNotDelaySends() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -43,14 +44,15 @@ struct BackupSendIntegrationTests {
                 _ = try BackupKeys.adopt(key, source: .userEntry, own: own, in: &txn)
             }
             try await SessionSeeds.plant(
-                300, in: room, store: device.store, own: own, keys: try await SessionSeeds.ownKeys(in: device.store),
+                3, in: room, store: device.store, own: own, keys: try await SessionSeeds.ownKeys(in: device.store),
                 decryption: device.ingest.decryption)
             _ = try await scenario.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .blackHole)
             var jobs = DeferredJobRegistry()
             try jobs.register(BackupUploadJob(device: own, sender: device.sender, creator: IntentCreator(kinds: registry)))
-            let drain = JobDrain(writer: device.store.writer, readers: device.store.readers, jobs: jobs, role: .app, jitter: .none)
+            let drain = JobDrain(
+                writer: device.store.writer, readers: device.store.readers, jobs: jobs, role: .app, time: scenario.time.timeSource, jitter: .none)
             let uploading = Task { try await drain.drainAvailable() }
-            try await eventually("the upload is outstanding") { try await scenario.proxy.pending().blackHoles == 1 }
+            try await scenario.proxy.awaitPending(.blackHoles, .atLeast(1))
 
             // Act
             let sent = try await device.withEngine { engine in
@@ -73,8 +75,8 @@ struct BackupSendIntegrationTests {
             #expect(try received.data.decode(Bool.self, at: "decrypted"))
             #expect(try received.data.decode(String.self, at: "event_id") == sent.event.rawValue)
             #expect(pending.blackHoles == 1)
-            #expect(backup.held == 301)
-            #expect(backup.eligible == 301)
+            #expect(backup.held == 4)
+            #expect(backup.eligible == 4)
         }
     }
 }

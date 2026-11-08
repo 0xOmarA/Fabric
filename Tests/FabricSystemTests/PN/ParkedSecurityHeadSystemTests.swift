@@ -14,7 +14,7 @@ struct ParkedSecurityHeadSystemTests {
     /// (another boot session): the identity gate confirms, an encrypted reply the agent sends reaches nio decrypted, and
     /// a one-time-key upload completes, while the deletion stays parked. (The registration check of a `.mayPark` kind on an automatic lane, L13, is a lint and
     /// unit check of W0.4; a system test cannot register kinds.)
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -41,8 +41,8 @@ struct ParkedSecurityHeadSystemTests {
             let agent = try await scenario.launch(.agent, arguments: ["--boot-session", "0123456789abcdef0123456789abcdef"])
             try await agent.waitForOwning(account.key)
             try await agent.submitText("reply-bba26", to: room, account: account.key)
-            let reply = try await bob.waitForMessage(body: "reply-bba26", timeout: .seconds(90))
-            let uploads = try await scenario.proxy.finishedLog(since: mark, timeout: .seconds(60)) { $0.path == "/_matrix/client/v3/keys/upload" }
+            let reply = try await bob.waitForMessage(body: "reply-bba26")
+            let uploads = try await scenario.proxy.finishedLog(since: mark) { $0.path == "/_matrix/client/v3/keys/upload" }
             let intents = try await agent.probe("intents", account: account.key).member("intents").elements()
 
             // Assert

@@ -3,6 +3,7 @@ import FabricAPI
 import FabricCore
 import FabricE2EE
 import Foundation
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -47,8 +48,8 @@ struct SecurityActionModelTests {
         ]
 
     /// A model over `gateway` with a clock the test controls.
-    private static func model(_ gateway: ScriptedSecurityGateway, clock: ManualTestClock = ManualTestClock()) -> SecurityActionModel {
-        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(), clock: clock)
+    private static func model(_ gateway: ScriptedSecurityGateway, time: ManualTimeSource = ManualTimeSource()) -> SecurityActionModel {
+        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(), time: time.timeSource)
     }
 
     /// Starts `action` the way the pane does: begin, and confirm when the pane asks.
@@ -57,13 +58,14 @@ struct SecurityActionModelTests {
         model.confirm()
     }
 
-    /// Waits for the model to leave `running`.
+    /// The state once the model's action has ended.
     private static func settle(_ model: SecurityActionModel) async -> SecurityActionState {
-        await awaitState(of: model) { if case .finished = $0 { true } else { false } }
+        await model.settled()
+        return model.state
     }
 
     /// Whatever an operation reports, the action ends in `finished` with that typed result.
-    @Test(.timeLimit(.minutes(2))) func everyActionEndsInATypedResultWhateverTheOperationReports() async {
+    @Test func everyActionEndsInATypedResultWhateverTheOperationReports() async {
         // Arrange
         var expected: [SecurityActionState] = []
         var ended: [SecurityActionState] = []
@@ -84,88 +86,104 @@ struct SecurityActionModelTests {
     }
 
     /// An operation that never answers ends in `timedOut` at the action's deadline, and its late answer changes nothing.
-    @Test(.timeLimit(.minutes(2))) func silentOperationEndsTimedOutAtTheDeadlineAndItsLateAnswerIsDiscarded() async {
+    @Test func silentOperationEndsTimedOutAtTheDeadlineAndItsLateAnswerIsDiscarded() async {
         // Arrange
         var stillRunning: [Bool] = []
         var ended: [SecurityActionState] = []
         var afterLateAnswer: [SecurityActionState] = []
+        var discarded: [Int] = []
+        var sleepersLeft: [Int] = []
 
         // Act
         for action in Self.actions {
             let release = Gate()
-            let clock = ManualTestClock()
+            let time = ManualTimeSource()
             let model = Self.model(
                 ScriptedSecurityGateway { _, _ in
                     await release.wait()
                     return .completed(.done)
-                }, clock: clock)
+                }, time: time)
             Self.start(action, on: model)
-            await yieldUntil { clock.sleeperCount > 0 }
-            clock.advance(by: action.deadline - .seconds(1))
-            stillRunning.append(model.state == .running(action))
-            clock.advance(by: .seconds(1))
-            ended.append(await Self.settle(model))
-            await release.open()
-            await yieldUntil { model.discardedResults >= 1 }
-            afterLateAnswer.append(model.state)
+            await model.awaitHeld(at: release)
+            await time.settle()
+            await time.advance(by: action.deadline - .seconds(1))
+            stillRunning.append(model.state == .running(action) && time.sleeperCount == 1)
+            await time.advance(by: .seconds(1))
+            ended.append(model.state)
+            release.open()
+            afterLateAnswer.append(await Self.settle(model))
+            discarded.append(model.discardedResults)
+            sleepersLeft.append(time.sleeperCount)
         }
 
         // Assert
         #expect(stillRunning.allSatisfy { $0 })
         #expect(ended == Self.actions.map { .finished($0, .timedOut) })
         #expect(afterLateAnswer == ended)
+        #expect(discarded == Self.actions.map { _ in 1 })
+        #expect(sleepersLeft == Self.actions.map { _ in 0 })
     }
 
     /// An authentication prompt pauses the deadline: the user may take as long as they need, and cancelling ends the action.
-    @Test(.timeLimit(.minutes(1))) func authenticationPromptPausesTheDeadlineAndCancellingEndsTheAction() async {
+    @Test func authenticationPromptPausesTheDeadlineAndCancellingEndsTheAction() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let gateway = ScriptedSecurityGateway { _, responder in
             if case .cancel = await responder.respond(to: stage) {
                 return .cancelledByUser
             }
             return .completed(.done)
         }
-        let model = Self.model(gateway, clock: clock)
+        let model = Self.model(gateway, time: time)
         Self.start(.resetIdentity, on: model)
-        _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
+        await model.awaitAsking(model.stages)
+        await time.settle()
+        let asked = model.stages.state
 
         // Act
-        clock.advance(by: .seconds(3600))
+        await time.advance(by: .seconds(3600))
         let whilePrompted = model.state
         model.stages.cancel()
         let ended = await Self.settle(model)
 
         // Assert
+        #expect(asked == .asking(stage))
         #expect(whilePrompted == .running(.resetIdentity))
         #expect(ended == .finished(.resetIdentity, .cancelledByUser))
     }
 
     /// After the user answers the prompt, the deadline counts again.
-    @Test(.timeLimit(.minutes(1))) func deadlineCountsAgainAfterThePromptIsAnswered() async {
+    @Test func deadlineCountsAgainAfterThePromptIsAnswered() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let never = Gate()
         let gateway = ScriptedSecurityGateway { _, responder in
             _ = await responder.respond(to: stage)
             await never.wait()
             return .completed(.done)
         }
-        let model = Self.model(gateway, clock: clock)
+        let model = Self.model(gateway, time: time)
         Self.start(.resetIdentity, on: model)
-        _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
+        await model.awaitAsking(model.stages)
         model.stages.submitPassword("secret")
-        await yieldUntil { clock.sleeperCount > 0 }
+        await model.awaitHeld(at: never)
+        await time.settle()
 
         // Act
-        clock.advance(by: SecurityAction.resetIdentity.deadline)
-        let ended = await Self.settle(model)
-        await never.open()
+        await time.advance(by: SecurityAction.resetIdentity.deadline - .seconds(1))
+        let beforeDeadline = model.state
+        await time.advance(by: .seconds(1))
+        let ended = model.state
+        never.open()
+        await model.settled()
 
         // Assert
+        #expect(beforeDeadline == .running(.resetIdentity))
         #expect(ended == .finished(.resetIdentity, .timedOut))
+        #expect(model.discardedResults == 1)
+        #expect(time.sleeperCount == 0)
     }
 
     /// Actions that lose something ask first, name what is lost, and declining changes nothing.
@@ -211,7 +229,7 @@ struct SecurityActionModelTests {
     }
 
     /// Resetting the backup constructs the consent at the confirmation and no other action carries one.
-    @Test(.timeLimit(.minutes(1))) func backupResetCarriesTheConsentAndNoOtherActionDoes() async {
+    @Test func backupResetCarriesTheConsentAndNoOtherActionDoes() async {
         // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
 
@@ -232,7 +250,7 @@ struct SecurityActionModelTests {
     }
 
     /// A second action is ignored while one runs, and dismissing a result returns to idle.
-    @Test(.timeLimit(.minutes(1))) func secondActionIsIgnoredWhileOneRunsAndDismissReturnsToIdle() async {
+    @Test func secondActionIsIgnoredWhileOneRunsAndDismissReturnsToIdle() async {
         // Arrange
         let release = Gate()
         let gateway = ScriptedSecurityGateway { _, _ in
@@ -241,11 +259,12 @@ struct SecurityActionModelTests {
         }
         let model = Self.model(gateway)
         model.begin(.enableBackup)
+        await model.awaitHeld(at: release)
 
         // Act
         model.begin(.bootstrapCrossSigning)
         let whileRunning = model.state
-        await release.open()
+        release.open()
         let finished = await Self.settle(model)
         model.dismiss()
 

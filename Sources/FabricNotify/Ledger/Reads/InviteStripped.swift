@@ -22,6 +22,14 @@ struct InviteStripped {
         member(of: ownUser).flatMap { try? JSONDocument.parse($0.raw.bytes) }
     }
 
+    /// Whether the user's own member event marks the invitation as a direct chat (`is_direct`).
+    var isDirect: Bool {
+        guard let content = member(of: ownUser)?["content"], let flag = try? content.member("is_direct").bool() else {
+            return false
+        }
+        return flag
+    }
+
     /// The inviter: the sender of the user's own member event.
     var inviter: UserId? {
         member(of: ownUser).flatMap { try? $0.decode(UserId.self, at: "sender") }

@@ -4,6 +4,7 @@ import FabricJSON
 import FabricPresentation
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -36,8 +37,8 @@ final class RecordingPagination: PaginationRequesting {
         }
     }
 
-    /// Suspends until a request waits for release, or until the calling task is cancelled (the suite's time limit
-    /// cancels a test whose model never asks, which then fails on its demands instead of hanging the run).
+    /// Suspends until a request waits for release, or until the calling task is cancelled (which then fails on its
+    /// demands); a model that never asks leaves the test parked for the runner's no-progress watchdog.
     func untilWaiting() async {
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -96,16 +97,17 @@ struct NoEchoes: EchoSource {
 /// Timeline contexts over a presentation store.
 extension PresentationStore {
     /// A timeline context of the store's account with `frames`, `pagination` and `warm`, formatting in UTC with the
-    /// POSIX locale so day separators do not depend on the machine.
+    /// POSIX locale so day separators do not depend on the machine; its models follow `feed`, the store's own by default.
     @MainActor
     func timelineContext(
         frames: TestFrames, pagination: RecordingPagination = RecordingPagination(), warm: WarmTimelines = WarmTimelines(),
-        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches()
+        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches(), feed: ChangeFeed? = nil
     ) -> TimelineContext {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
-            account: Self.account, ownUser: Self.me, reader: reader ?? readers, feed: feed, scheduler: frames, pagination: pagination,
+            account: Self.account, ownUser: Self.me, ownDevice: Self.device, reader: reader ?? readers, feed: feed ?? self.feed, scheduler: frames,
+            pagination: pagination,
             events: events, echoes: NoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
     }
@@ -168,7 +170,7 @@ final class ScriptedEventServer: RequestSender {
         }
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(Array(json.utf8))))
-            return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+            return Received(value: value, receivedAt: PresentationStore.clock.continuousInstant, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)
         }
@@ -182,10 +184,11 @@ final class ScriptedEventServer: RequestSender {
 
 /// The store's loader of events by ID.
 extension PresentationStore {
-    /// DC's `EventLoader` over this store, fetching from `server` on the system clocks.
+    /// DC's `EventLoader` over this store, fetching from `server` on clocks nothing advances: a fetch's outcome is
+    /// remembered for good, so no test here waits for the loader's time to pass.
     func loader(server: ScriptedEventServer) -> EventLoader {
         EventLoader(
             sender: server, account: Self.account, readers: readers, writer: writer,
-            settlement: FetchedEventSettlement(account: Self.me, payloads: NoStoredPayloads()), time: .system)
+            settlement: FetchedEventSettlement(account: Self.me, payloads: NoStoredPayloads()), time: ManualTimeSource().timeSource)
     }
 }

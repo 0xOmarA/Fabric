@@ -56,6 +56,7 @@ nonisolated package enum SecurityCopy {
         case .contactsSeeNewIdentity: "People who verified you will see that your identity changed."
         case .oldBackupUnusable: "Keys backed up so far can no longer be restored from the old backup."
         case .userBecomesUnverified: "This person is no longer marked as verified."
+        case .otherKeysLoseAccess: "Anyone who has one of your other recovery keys can no longer read this secret."
         }
     }
 
@@ -65,8 +66,9 @@ nonisolated package enum SecurityCopy {
         case .resetIdentity: "Reset your identity?"
         case .resetBackup: "Reset the key backup?"
         case .withdrawVerification: "Withdraw verification?"
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
-            .startVerification, .acknowledgeIdentityChange:
+        case .removeOtherCopies: "Remove the other copies?"
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
+            .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
             "Continue?"
         }
     }
@@ -90,6 +92,7 @@ nonisolated package enum SecurityCopy {
         case .recoveryKeyCreated(.some): "Recovery is set up."
         case .recoveryKeyCreated(.none): "Recovery is set up with your passphrase."
         case .recoveryUnlocked: "Your recovery key was accepted."
+        case .backupKeyAccepted: "Your backup key was accepted. Fabric is restoring your messages from the key backup."
         case .exported(let count): "Exported \(count) room keys."
         case .imported(let count): "Imported \(count) room keys."
         case .verificationStarted: "Verification started. Continue on the other device."
@@ -138,6 +141,7 @@ nonisolated package enum SecurityCopy {
         case .storage(.full): "Your disk is full."
         case .storage: "Fabric could not use its storage for this."
         case .file: "The file could not be read or written."
+        case .accountRestricted(let restriction): AuthCopy.restricted(restriction)
         case .internalFault: "Something went wrong inside Fabric."
         }
     }

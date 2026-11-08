@@ -17,7 +17,9 @@ package struct InboxWriter: Sendable {
     /// The inbox database.
     package let database: SharedDatabase
 
-    /// Opens (creating if missing) the inbox of an account with this build's inbox modules.
+    /// Opens (creating the file if missing) the inbox of an account with this build's inbox modules. The account
+    /// directory is never created: an account whose directory is missing (never created, or retired by the logout
+    /// journal's wipe, EI 1.11) has no inbox, and the open fails `io(code: 14)` with nothing written.
     package static func open(
         _ paths: AccountPaths, profile: ConnectionProfile, sealing: any SealingKeyProvider,
         modules: SchemaModuleSet, build: BuildNumber = BuildIdentity.buildNumber
@@ -69,6 +71,16 @@ package struct InboxWriter: Sendable {
         try await database.read { transaction throws(StoreFailure) in
             try transaction.query(InboxSelectAfterQuery.after, Parameters(sequence.value, Int64(limit))).map {
                 row throws(StoreFailure) in
+                try row.entry(unsealingWith: transaction)
+            }
+        }
+    }
+
+    /// Every row of `kind`, in arrival order, each readable or reported as unreadable (the importer reads the
+    /// withdrawals before it imports anything, agent access 7.3).
+    package func entries(ofKind kind: InboxCommandKind) async throws(StoreFailure) -> [InboxEntry] {
+        try await database.read { transaction throws(StoreFailure) in
+            try transaction.query(InboxSelectKindQuery.ofKind, kind.rawValue).map { row throws(StoreFailure) in
                 try row.entry(unsealingWith: transaction)
             }
         }
@@ -200,6 +212,24 @@ private enum InboxSelectAfterQuery: StoreQuery {
         SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command
         WHERE seq > ? ORDER BY seq LIMIT ?
         """
+    }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}
+
+/// Reads the rows of one kind.
+private enum InboxSelectKindQuery: StoreQuery {
+    /// Rows of the kind, in `seq` order.
+    case ofKind
+
+    /// The kind.
+    typealias Bindings = String
+    /// One stored row.
+    typealias Row = InboxStoredRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command WHERE kind = ? ORDER BY seq"
     }
     /// The inbox module.
     var module: SchemaModuleID { .inbox }

@@ -144,31 +144,61 @@ package enum MembershipAction: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// Creates a room (DC 12.1 `sync.createRoom`): the request as the user composed it; the import adds the
-/// idempotency key to `creation_content` (backbone 4.5, D11).
+/// Creates a room (DC 12.1 `sync.createRoom`): the request as the user composed it and where the room goes; the import
+/// adds the idempotency key to `creation_content` (backbone 4.5, D11).
+///
+/// A room created inside a space carries the space in the command, so the creation intent itself queues the space's
+/// `m.space.child` once the room exists (its `settle` step, CR-W12-98): the placement is as durable as the creation and
+/// never depends on the form that asked for it still waiting.
 package struct CreateRoomCommand: CommandPayload {
     /// `sync.createRoom`.
     package static let kind = CommandKindID("sync.createRoom")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds `space`; version 1 commands read as standalone rooms, and a build that knows only version 1 leaves
+    /// a version 2 command in the inbox rather than create the room without its place (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
-    /// The request.
+    /// The request; its `invite_3pid` is never sent as given (it would carry an identity token), only `thirdParty` is.
     package let request: CreateRoomRequest
+    /// The people invited by email address or phone number, whose `invite_3pid` objects get the identity session's
+    /// credentials when the request is made (EI 1.37).
+    package let thirdParty: [ThirdPartyInvitee]
+    /// Where the room goes once it exists.
+    package let place: CreationPlace
 
-    /// A command for `request`.
-    package init(request: CreateRoomRequest) {
+    /// A command for `request`, inviting `thirdParty` by their addresses, placed at `place`.
+    package init(request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = [], place: CreationPlace = .standalone) {
         self.request = request
+        self.thirdParty = thirdParty
+        self.place = place
     }
 
-    /// Decodes `{"request"}`.
+    /// Decodes `{"request", "thirdParty"?, "space"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         request = try json.decode(CreateRoomRequest.self, at: "request")
+        thirdParty = try json.decodeOptional([ThirdPartyInvitee].self, at: "thirdParty") ?? []
+        place = try json.decodeOptional(RoomId.self, at: "space").map(CreationPlace.inSpace) ?? .standalone
     }
 
-    /// Encodes `{"request"}`.
+    /// Encodes `{"request", "thirdParty"?, "space"?}`.
     package func jsonValue() -> JSONValue {
-        ["request": request.jsonValue()]
+        var members: [JSONObject.Member] = [JSONObject.Member(key: "request", value: request.jsonValue())]
+        if !thirdParty.isEmpty {
+            members.append(JSONObject.Member(key: "thirdParty", value: .array(thirdParty.map { $0.jsonValue() })))
+        }
+        if case .inSpace(let space) = place {
+            members.append(JSONObject.Member(key: "space", value: space.jsonValue()))
+        }
+        return .object(JSONObject(members: members))
     }
+}
+
+/// Where a new room is placed.
+package enum CreationPlace: Sendable, Hashable {
+    /// On its own.
+    case standalone
+    /// Inside this space: the room names the space as its canonical parent in its initial state, and once it exists
+    /// the space lists it as a child.
+    case inSpace(RoomId)
 }
 
 /// Opens a direct chat with a user that has none yet (DC 9.5 `sync.openDM`): an encrypted trusted private chat

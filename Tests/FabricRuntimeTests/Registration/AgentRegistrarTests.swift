@@ -1,13 +1,15 @@
+import FabricCore
 import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T22 and the rest of PN 1.2.3's registration state machine: the stamp names this copy before `register()`, so the
 /// agent launchd starts reads itself as the registered copy; verification accepts only a `running` agent of this build
 /// with a fresh instance and a live headless pid; not wanted means unregistered (R3-NOTIFICATIONS-01, R3-INTEGRITY-09).
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct AgentRegistrarTests {
     /// PN-T22: on a first registration, a moved bundle and a second copy, `register()` finds the stamp naming this
     /// copy's path and build, the agent it starts reads itself wanted, and the agent's `running` report is accepted.
@@ -46,11 +48,42 @@ struct AgentRegistrarTests {
         let launchd = rig.launchd(status: .notRegistered, agent: agent)
 
         // Act
-        let state = try await rig.registrar(launchd).reconcile()
+        let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
 
         // Assert
         #expect(state == .notRunning(.noLiveAgent))
         #expect(launchd.calls == ["register", "unregister", "register"])
+    }
+
+    /// PN 1.2.3 step 6 counts awake time: an agent that is never accepted is looked for during exactly the 10 s bound,
+    /// then unregistered and registered once more, and looked for again for exactly 10 s before
+    /// `notRunning(.noLiveAgent)`, with no poll left sleeping. The reconcile is cancelled once the second bound is read, so
+    /// a registrar that looks longer fails the sleeper count instead of waiting for time nobody advances.
+    @Test func unacceptedAgentIsLookedForExactlyTheBoundAfterEachRegistration() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .dies)
+        let reconciling = await rig.startReconcile(rig.registrar(launchd))
+
+        // Act
+        await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
+        let callsBeforeTheFirstBound = launchd.calls
+        await rig.time.advance(by: .milliseconds(1))
+        let callsAtTheFirstBound = launchd.calls
+        await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
+        let sleepersBeforeTheSecondBound = rig.time.sleeperCount
+        await rig.time.advance(by: .milliseconds(1))
+        let sleepersAtTheSecondBound = rig.time.sleeperCount
+        reconciling.cancel()
+        let state = try await reconciling.value.get()
+
+        // Assert
+        #expect(callsBeforeTheFirstBound == ["register"])
+        #expect(callsAtTheFirstBound == ["register", "unregister", "register"])
+        #expect(sleepersBeforeTheSecondBound == 1)
+        #expect(sleepersAtTheSecondBound == 0)
+        #expect(state == .notRunning(.noLiveAgent))
     }
 
     /// An in-place update keeps the bundle path: the new build re-registers over the old stamp, and the agent it starts
@@ -104,7 +137,7 @@ struct AgentRegistrarTests {
         let launchd = rig.launchd(status: .enabled, agent: .staysDormant(.dormantNoAccounts))
 
         // Act
-        let state = try await rig.registrar(launchd).reconcile()
+        let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
 
         // Assert
         #expect(launchd.calls == ["unregister", "register"])
@@ -182,6 +215,62 @@ struct AgentRegistrarTests {
                 .registering, .verifying(attempt: .first), .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)),
             ])
     }
+
+    /// Agent access 2.3: a live agent serving `serving(.noAccounts)` (agent access on, no account) and one serving
+    /// `serving(.onDemand)` (an account, delivery off) are each verified at launch from their serving phase, with no
+    /// unregister-register pair, and published as `serving` with the reason. The reconcile runs as a tracked task
+    /// through both verification windows, so a registrar that rejects a serving agent gives up with
+    /// `notRunning(.noLiveAgent)` and fails the assertions instead of polling on a clock nobody advances.
+    @Test(arguments: ServingCase.allCases)
+    func servingAgentPassesRegistrationVerify(serving: ServingCase) async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make(agentAccess: .written(.on))
+        if serving.hasAccount {
+            try await rig.addAccount()
+        }
+        try await DevicePreferences.open(rig.paths, profile: .host, signals: RecordedSignals()).setBackgroundDelivery(serving.delivery)
+        try await rig.preferences.writeStamp(RegistrationRig.own)
+        try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 8, count: 16), phase: serving.phase)
+        let launchd = rig.launchd(status: .enabled, agent: .runs)
+
+        // Act
+        let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
+        let sleepers = rig.time.sleeperCount
+
+        // Assert
+        #expect(state == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), serving.reason))
+        #expect(launchd.calls.isEmpty)
+        #expect(sleepers == 0)
+    }
+
+    /// With agent access on, turning background delivery off keeps the item registered: the agent launchd starts reads
+    /// itself `serving(.onDemand)` and is verified; only both preferences off unregister. Each preference write runs as
+    /// a tracked task through both verification windows, so a registrar that rejects the serving agent gives up and
+    /// fails the assertions instead of polling on a clock nobody advances.
+    @Test func deliveryOffWithAgentAccessOnKeepsTheAgentRegistered() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make(agentAccess: .written(.on))
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .runs)
+        let registrar = rig.registrar(launchd)
+
+        // Act
+        let serving = try await rig.throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in
+            try await registrar.setBackgroundDelivery(.off)
+        }
+        let neither = try await rig.throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in
+            try await registrar.setAgentAccess(.off)
+        }
+        let sleepers = rig.time.sleeperCount
+
+        // Assert
+        #expect(serving == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), .deliveryOff))
+        #expect(launchd.agentStandings == [.read(.serving(.onDemand))])
+        #expect(neither == .notWanted(.userTurnedOff))
+        #expect(launchd.calls == ["register", "unregister"])
+        #expect(try await rig.preferences.agentAccess() == .known(.off))
+        #expect(sleepers == 0)
+    }
 }
 
 /// The three ways PN-T22 reaches a registration.
@@ -224,6 +313,46 @@ enum RegistrationScenario: CaseIterable, Sendable, CustomTestStringConvertible {
         case .firstRegistration: "first registration"
         case .movedBundle: "moved bundle"
         case .secondCopy: "second copy"
+        }
+    }
+}
+
+/// The two serving rows of agent access 2.3 the registrar verifies.
+enum ServingCase: CaseIterable, Sendable {
+    /// No account, agent access on: `serving(.noAccounts)`.
+    case noAccounts
+    /// An account with background delivery off: `serving(.onDemand)`.
+    case onDemand
+
+    /// Whether the registry holds an account.
+    var hasAccount: Bool {
+        switch self {
+        case .noAccounts: false
+        case .onDemand: true
+        }
+    }
+
+    /// The background-delivery preference.
+    var delivery: BackgroundDeliveryPreference {
+        switch self {
+        case .noAccounts: .on
+        case .onDemand: .off
+        }
+    }
+
+    /// The phase the live agent reports.
+    var phase: AgentPhaseCode {
+        switch self {
+        case .noAccounts: .servingNoAccounts
+        case .onDemand: .servingOnDemand
+        }
+    }
+
+    /// The reason the registrar publishes.
+    var reason: ServingReason {
+        switch self {
+        case .noAccounts: .noAccounts
+        case .onDemand: .deliveryOff
         }
     }
 }

@@ -75,6 +75,11 @@ package struct PreparedIdentityOperation: Sendable, CustomReflectable {
             kind: .enableBackup, material: .backup(try backupKey(), access(defaultKey)), target: defaultKey?.keyId, recoveryKey: nil)
     }
 
+    /// `disableBackup`: `m.key_backup` set to `{enabled: false}`; it needs no key and generates nothing.
+    package static func disableBackup() -> PreparedIdentityOperation {
+        PreparedIdentityOperation(kind: .disableBackup, material: .empty, target: nil, recoveryKey: nil)
+    }
+
     /// `resetBackup` with the user's consent rule, writing the new key under the default key when entered.
     package static func resetBackup(_ consent: BackupResetConsent, defaultKey: UnlockedSecretStorageKey?) throws(OperationPreparationError)
         -> PreparedIdentityOperation

@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -18,13 +19,14 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct InstanceStartupTests {
-    /// C100: while a running UI holds `app.lock`, a second UI-role launch retries for the phase's 500 ms, stays
-    /// `.accessory` (the policy is never touched), yields activation to the running UI once, posts
-    /// `activationRequested` and builds no UI at all.
-    @Test func secondLaunchWhileTheLockIsHeldYieldsSignalsAndBuildsNoInterface() async throws {
+    /// C100: while a running UI holds `app.lock`, a second UI-role launch retries for exactly the phase's 500 ms of
+    /// manual time (still retrying at 499 ms, done at 500 ms), stays `.accessory` (the policy is never touched), yields
+    /// activation to the running UI once, posts `activationRequested` and builds no UI at all.
+    @Test func heldLockIsRetriedForExactlyFiveHundredMillisecondsOfManualTimeThenTheLaunchYields() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "instance"))
-        guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero) else {
+        let time = ManualTimeSource()
+        guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero, time: time.timeSource) else {
             throw StartupTestError.lockNotTaken
         }
         let policy = RecordedPolicy()
@@ -32,12 +34,17 @@ struct InstanceStartupTests {
         let signals = RecordedSignals()
         let milestones = RecordedMilestones()
         var built = 0
-        let clock = ContinuousClock()
-        let started = clock.now
+        let taker = RoleLockTaker(time: time.timeSource)
+        let taking = time.activity.root("test.instanceLock") { await taker.takeAppLock(paths) }
+        await time.continuous.sleepers(atLeast: 1)
 
         // Act
-        let attempt = await RoleLockTaker().takeAppLock(paths)
-        let waited = clock.now - started
+        await time.advance(by: .milliseconds(499))
+        let retryingAt499Milliseconds = time.continuous.sleeperCount
+        await time.advance(by: .milliseconds(1))
+        let retryingAt500Milliseconds = time.continuous.sleeperCount
+        taking.cancel()
+        let attempt = await taking.value
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: policy, yielder: yielder, signals: signals, recording: milestones
         ) { _ -> Int in
@@ -47,13 +54,60 @@ struct InstanceStartupTests {
         running.release()
 
         // Assert
+        #expect(retryingAt499Milliseconds == 1)
+        #expect(retryingAt500Milliseconds == 0)
         #expect(Self.isActivator(start))
         #expect(built == 0)
         #expect(policy.policies.isEmpty)
         #expect(yielder.yields == 1)
         #expect(signals.posted == [.activationRequested])
         #expect(milestones.milestones == [.activator(.handedOver(pid: 4242))])
-        #expect(waited >= InstanceGate.lockRetry)
+    }
+
+    /// A running UI that quits 200 ms into a second launch's retry window loses `app.lock` to the launch's next retry,
+    /// 20 ms later on the manual clock: the launch becomes the UI, switches to `.regular` before building its UI, builds
+    /// it once and yields to nobody.
+    @Test func lockReleasedInsideTheRetryWindowIsTakenAtTheNextRetryAndTheLaunchBuildsTheInterface() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "instance"))
+        let time = ManualTimeSource()
+        guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero, time: time.timeSource) else {
+            throw StartupTestError.lockNotTaken
+        }
+        let policy = RecordedPolicy()
+        let yielder = RecordedYielder()
+        let signals = RecordedSignals()
+        var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
+        let taker = RoleLockTaker(time: time.timeSource)
+        let taking = time.activity.root("test.instanceLock") { await taker.takeAppLock(paths) }
+        await time.continuous.sleepers(atLeast: 1)
+        await time.advance(by: .milliseconds(200))
+
+        // Act
+        running.release()
+        let retryingAfterTheRelease = time.continuous.sleeperCount
+        await time.advance(by: .milliseconds(20))
+        let retryingAt220Milliseconds = time.continuous.sleeperCount
+        taking.cancel()
+        let attempt = await taking.value
+        let start = InstanceStartup.start(
+            InstanceGate.standing(of: attempt), policy: policy, yielder: yielder, signals: signals, recording: RecordedMilestones()
+        ) { lock -> HeldRoleLock in
+            policiesWhenBuilt = policy.policies
+            return lock
+        }
+        let held: HeldRoleLock? = if case .interface(let lock) = start { lock } else { nil }
+        let presenceWhileHeld = RoleLock.isAppRunning(paths)
+        held?.release()
+
+        // Assert
+        #expect(retryingAfterTheRelease == 1)
+        #expect(retryingAt220Milliseconds == 0)
+        #expect(held != nil)
+        #expect(policiesWhenBuilt == [.regular])
+        #expect(yielder.yields == 0)
+        #expect(signals.posted.isEmpty)
+        #expect(presenceWhileHeld == .running)
     }
 
     /// The first UI-role launch takes `app.lock`, switches to `.regular` before building its UI, builds it once and
@@ -67,7 +121,7 @@ struct InstanceStartupTests {
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
 
         // Act
-        let attempt = await RoleLockTaker().takeAppLock(paths)
+        let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: policy, yielder: yielder, signals: signals, recording: RecordedMilestones()
         ) { lock -> HeldRoleLock in
@@ -148,8 +202,8 @@ final class RecordedSignals: ProcessSignals {
     }
 
     /// No other process.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
 

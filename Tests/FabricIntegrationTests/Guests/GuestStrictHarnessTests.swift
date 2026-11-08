@@ -6,7 +6,7 @@ import Testing
 
 /// The fault proxy's `guest_strict` rule against tuwunel (ES 1.13.3, EI 1.36): the proxy's own oracle, read from the
 /// module's links and `added-in` markers in the spec copy, never from Fabric's table.
-@Suite(.serialized, .reservedServerSlots(1), .timeLimit(.minutes(5)))
+@Suite(.serialized)
 struct GuestStrictHarnessTests {
     /// On a guest token the rule refuses what the module forbids (an `avatar_url` write, an `m.tz` write, a `GET /events`
     /// without `room_id`) with 403 `M_GUEST_ACCESS_FORBIDDEN`, each counted, and forwards a display-name set and delete

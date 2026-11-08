@@ -6,15 +6,17 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
 
-/// The owner's server facts refresh (ES 1.2.5) over a real account store, a scripted homeserver and a manual awake clock:
+/// The owner's server facts refresh (ES 1.2.5) over a real account store, a scripted homeserver and a manual time source:
 /// it refreshes when it starts (ownership acquisition) and records the facts with a `serverFacts` mark, refreshes after a
 /// wake once an hour of awake time passed and not before, refreshes in the app every 6 hours of awake time, and writes
-/// nothing when a refresh changed nothing.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+/// nothing when a refresh changed nothing. The loop runs as a tracked task, so each step settles the source instead of
+/// waiting for a signal: once `settle` returns, the loop has handled everything it was given and parked again.
+@Suite(.serialized, .scratchDirectory)
 struct ServerFactsLoopTests {
     /// The first refresh records `/versions` with the other facts' knowledge, in one commit that marks `serverFacts`.
     @Test func acquisitionRefreshRecordsTheFactsWithAServerFactsMark() async throws {
@@ -25,7 +27,7 @@ struct ServerFactsLoopTests {
 
             // Act
             rig.start()
-            await rig.liveness.waitForProgress(beyond: 0)
+            await rig.time.settle()
             let stored = try await rig.stored()
             let records = subscription.drain()
 
@@ -48,12 +50,12 @@ struct ServerFactsLoopTests {
             // Arrange
             rig.homeserver.answer(["v1.5"], then: ["v1.5", "v1.11"])
             rig.start()
-            await rig.liveness.waitForProgress(beyond: 0)
+            await rig.time.settle()
 
             // Act
-            rig.clock.advance(by: ServerFactsSchedule.wakeStaleness)
+            await rig.time.advance(by: ServerFactsSchedule.wakeStaleness)
             rig.conditions.record(.didWake)
-            await rig.liveness.waitForProgress(beyond: 1)
+            await rig.time.settle()
             let stored = try await rig.stored()
             let requests = rig.homeserver.versionRequests
 
@@ -69,12 +71,10 @@ struct ServerFactsLoopTests {
             // Arrange
             rig.homeserver.answer(["v1.5"], then: ["v1.11"])
             rig.start()
-            await rig.liveness.waitForProgress(beyond: 0)
-            await rig.clock.waitForSleepers(1)
+            await rig.time.settle()
 
             // Act
-            rig.clock.advance(by: ServerFactsSchedule.appPeriod)
-            await rig.liveness.waitForProgress(beyond: 1)
+            await rig.time.advance(by: ServerFactsSchedule.appPeriod)
             let stored = try await rig.stored()
             let requests = rig.homeserver.versionRequests
 
@@ -90,13 +90,13 @@ struct ServerFactsLoopTests {
             // Arrange
             rig.homeserver.answer(["v1.11"])
             rig.start()
-            await rig.liveness.waitForProgress(beyond: 0)
+            await rig.time.settle()
             let before = try await rig.commitSeq()
 
             // Act
-            rig.clock.advance(by: ServerFactsSchedule.wakeStaleness)
+            await rig.time.advance(by: ServerFactsSchedule.wakeStaleness)
             rig.conditions.record(.didWake)
-            await rig.liveness.waitForProgress(beyond: 1)
+            await rig.time.settle()
             let after = try await rig.commitSeq()
             let requests = rig.homeserver.versionRequests
 
@@ -107,24 +107,23 @@ struct ServerFactsLoopTests {
     }
 
     /// A wake less than an hour of awake time after the last refresh asks the server nothing and commits nothing (ES 1.2.5,
-    /// backbone 9.1): the agent wakes often and must stay idle. The loop handles triggers one at a time, so once it read
-    /// its clock for a second wake it finished with the first; a refresh for the first would have sent its request and
-    /// read the clock again before that.
+    /// backbone 9.1): the agent wakes often and must stay idle. Each wake is settled before the next, so the loop has
+    /// handled the first (and parked again) before the second arrives; a refresh for either would have sent its request
+    /// before the source settled.
     @Test func wakeWithinTheHourOfAwakeTimeSendsNoRequest() async throws {
         try await FactsRig.with(role: .agent) { rig in
             // Arrange
             rig.homeserver.answer(["v1.5"], then: ["v1.5", "v1.11"])
             rig.start()
-            await rig.liveness.waitForProgress(beyond: 0)
+            await rig.time.settle()
             let before = try await rig.commitSeq()
-            let idle = rig.awake.reads
-            rig.clock.advance(by: ServerFactsSchedule.wakeStaleness - .seconds(1))
+            await rig.time.advance(by: ServerFactsSchedule.wakeStaleness - .seconds(1))
 
             // Act
             rig.conditions.record(.didWake)
-            await rig.awake.waitForReads(beyond: idle)
+            await rig.time.settle()
             rig.conditions.record(.didWake)
-            await rig.awake.waitForReads(beyond: idle + 1)
+            await rig.time.settle()
             let requests = rig.homeserver.versionRequests
             let after = try await rig.commitSeq()
             let stored = try await rig.stored()
@@ -137,17 +136,15 @@ struct ServerFactsLoopTests {
     }
 }
 
-/// A real account store with the `edge` module, its writer and readers, a scripted homeserver and a manual awake clock,
-/// and the loop under test running in a task the rig cancels at the end.
+/// A real account store with the `edge` module, its writer and readers, a scripted homeserver and a manual time source,
+/// and the loop under test running as a tracked task of the source that the rig cancels at the end.
 private final class FactsRig: Sendable {
     /// The account.
     let account: AccountKey
+    /// The clocks the test moves and the activity it settles.
+    let time = ManualTimeSource()
     /// The scripted homeserver.
-    let homeserver = VersionsHomeserver()
-    /// The awake clock the test moves.
-    let clock = ManualClock()
-    /// The same clock as the loop reads it, counting its readings.
-    let awake: CountingClock
+    let homeserver: VersionsHomeserver
     /// The process's wakes.
     let conditions = ProcessConditions()
     /// The writer's feed.
@@ -166,7 +163,7 @@ private final class FactsRig: Sendable {
     /// A rig over a fresh store for a process of `role`.
     private init(role: LaunchRole) async throws {
         self.role = role
-        awake = CountingClock(clock)
+        homeserver = VersionsHomeserver(time: time.timeSource)
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "facts")), account: account)
         let modules = try AccountComposition.accountModules()
@@ -191,11 +188,12 @@ private final class FactsRig: Sendable {
 
     /// Starts the loop as the owner's composition does.
     func start() {
+        let source = time.timeSource
         let parts = ServerFactsLoopParts(
             account: account, facts: ServerFactsJob(sender: homeserver), writer: writer, readers: readers, role: role, conditions: conditions,
-            awake: awake, context: { CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: ContinuousClock.now) })
+            time: source, context: { CommitContext(attention: .none, now: source.continuousNow, receivedAt: source.continuousNow) })
         let liveness = liveness
-        running.set(Task { try? await ServerFactsLoop(parts: parts).run(liveness: liveness) })
+        running.set(time.activity.root("test.serverFacts") { _ = try? await ServerFactsLoop(parts: parts).run(liveness: liveness) })
     }
 
     /// Cancels the loop, waits for it and releases the writer.
@@ -212,54 +210,6 @@ private final class FactsRig: Sendable {
     /// The store's commit counter.
     func commitSeq() async throws -> Int64 {
         try await readers.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().commitSeq.value }.value
-    }
-}
-
-/// A manual clock that counts how often its time is read, so a test can tell the loop considered a trigger even when
-/// considering it does nothing else.
-private final class CountingClock: Clock, Sendable {
-    /// The clock it reads.
-    private let manual: ManualClock
-    /// The readings so far.
-    private let count = Mutex(0)
-    /// Woken by every reading.
-    private let signal = WakeSignal()
-
-    /// A counting view of `manual`.
-    init(_ manual: ManualClock) {
-        self.manual = manual
-    }
-
-    /// The manual clock's instant, counted.
-    var now: ManualClock.Instant {
-        let instant = manual.now
-        count.withLock { $0 += 1 }
-        signal.notify()
-        return instant
-    }
-
-    /// The manual clock's resolution.
-    var minimumResolution: Duration { manual.minimumResolution }
-
-    /// The readings so far.
-    var reads: Int {
-        count.withLock { $0 }
-    }
-
-    /// Parks on the manual clock.
-    func sleep(until deadline: ManualClock.Instant, tolerance: Duration?) async throws {
-        try await manual.sleep(until: deadline, tolerance: tolerance)
-    }
-
-    /// Returns once more than `readings` readings were made, or the calling task is cancelled.
-    func waitForReads(beyond readings: Int) async {
-        while !Task.isCancelled {
-            let generation = signal.generation
-            if reads > readings {
-                return
-            }
-            await signal.wait(since: generation)
-        }
     }
 }
 
@@ -288,9 +238,13 @@ private final class TaskBox: Sendable {
 private final class VersionsHomeserver: RequestSender {
     /// The script and the count.
     private let state = Mutex(VersionsScript())
+    /// The clocks its answers are stamped on.
+    private let time: TimeSource
 
-    /// A server with nothing scripted.
-    init() {}
+    /// A server with nothing scripted, stamping answers on `time`.
+    init(time: TimeSource) {
+        self.time = time
+    }
 
     /// Answers every `/versions` request with `versions`.
     func answer(_ versions: [String]) {
@@ -319,7 +273,7 @@ private final class VersionsHomeserver: RequestSender {
         let body = Array(#"{"versions":[\#(versions.map { "\"\($0)\"" }.joined(separator: ","))]}"#.utf8)
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
-            return Received(value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+            return Received(value: value, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)
         }

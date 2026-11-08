@@ -51,6 +51,16 @@ package struct MediaLocator: Sendable {
         }
     }
 
+    /// The picture of an identity provider of an `m.login.sso` flow (`sso_login_flow.yaml` `icon`; DESIGN 3.22.5,
+    /// owner decision 16): a 32 by 32 pixel scaled thumbnail from the deprecated unauthenticated
+    /// `GET /_matrix/media/v3/thumbnail`, whatever the generation, because the sign-in page has no access token yet. The
+    /// schema says clients SHOULD read IdP icons there and servers SHOULD keep them out of the unauthenticated-media
+    /// freeze; every version Fabric speaks (v1.1 to v1.19) has the endpoint, and the authenticated one is never asked
+    /// without a token.
+    package static func identityProviderIcon(_ uri: MxcUri) -> GetContentThumbnail {
+        GetContentThumbnail(serverName: uri.server, mediaId: uri.mediaId, width: 32, height: 32, methodParameter: .scale)
+    }
+
     /// A URL preview (unencrypted rooms only; policy in `PreviewPolicy`, ES 1.5.8).
     package func preview(_ url: PreviewURL) -> MediaDownload {
         switch generation {
@@ -72,6 +82,20 @@ package struct MediaLocator: Sendable {
     /// `POST` of the staged bytes when the server does not know `create`; the server allocates the ID.
     package func uploadDirect(_ file: StagedFile, _ name: DownloadName) -> UploadContent {
         UploadContent(filename: name.fileName, file: file)
+    }
+
+    /// The original bytes of `uri` as one response read into memory through `sender`, for a reader that must never
+    /// write them to a file (agent access's `AttachmentReads`, AA 9, CR-W12-53): the download endpoint of this
+    /// generation, sent as a read, so the transport's single flight and negative caching apply.
+    package func read(
+        _ uri: MxcUri, through sender: any RequestSender, scope: RequestScope, options: ReadOptions
+    ) async throws(NetworkFailure) -> MediaContent {
+        switch generation {
+        case .authenticated, .unknown:
+            try await sender.read(GetContentAuthed(serverName: uri.server, mediaId: uri.mediaId), scope: scope, options: options).value
+        case .legacy:
+            try await sender.read(GetContent(serverName: uri.server, mediaId: uri.mediaId), scope: scope, options: options).value
+        }
     }
 }
 

@@ -111,7 +111,13 @@ struct HTMLCorpusTests {
             rule: "an event permalink keeps its via servers",
             html: #"<a href="https://matrix.to/#/!r:example.org/$e?via=example.org&amp;via=other.org">link</a>"#,
             golden: #"p(@<!r:example.org/$e?via=example.org,other.org>("link"))"#),
-        Case(rule: "a matrix: URI is a mention", html: #"<a href="matrix:u/bob:example.org?action=chat">Bob</a>"#, golden: #"p(@<@bob:example.org>("Bob"))"#),
+        Case(rule: "a matrix: URI is a mention", html: #"<a href="matrix:u/bob:example.org">Bob</a>"#, golden: #"p(@<@bob:example.org>("Bob"))"#),
+        Case(
+            rule: "a matrix: URI mention keeps its applicable action", html: #"<a href="matrix:u/alice:example.org?action=chat">chat with Alice</a>"#,
+            golden: #"p(@<@alice:example.org!chat>("chat with Alice"))"#),
+        Case(
+            rule: "a matrix: URI mention ignores an action of another kind of target",
+            html: #"<a href="matrix:roomid/r:example.org?via=example.org&amp;action=chat">room</a>"#, golden: #"p(@<!r:example.org?via=example.org>("room"))"#),
         Case(rule: "a URL-looking text to another host is marked", html: #"<a href="https://evil.example">https://bank.example</a>"#, golden: #"p(a<https://evil.example|differs>("https://bank.example"))"#),
         Case(rule: "bare URLs in text are linked without trailing punctuation", html: "see https://example.org/path.", golden: #"p("see " a<https://example.org/path>("https://example.org/path") ".")"#),
         Case(rule: "URLs in code are not linked", html: "<code>https://not.linked</code>", golden: #"p(c("https://not.linked"))"#),

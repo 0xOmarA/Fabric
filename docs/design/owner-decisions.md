@@ -4,25 +4,35 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
 
 1. **Basis.** Fabric's look and feel follows Messages as it ships with macOS 27, Liquid Glass included, tuned only where Matrix needs it.
    Surfaces Messages lacks follow the matching Apple app.
+   Superseded on 2026-10-28 by decision 19.
 2. **References are not features.** Messages screenshots guide the look, feel, interactions and placement only. Features come only from
    the Matrix specification and Fabric's design documents (REQUIREMENTS, PLAN section 2, the architecture documents). Anything Messages
    shows that those do not cover is not added and never hacked in (DESIGN.md 1.4 lists them).
+   Stands. Since 2026-10-28 it applies to the Slack references in the same way (decision 19).
 3. **Light mode.** No light-mode captures will come. Light mode uses Apple's standard light palette: system semantic colours, materials and
    glass. Light values are never invented.
+   Superseded on 2026-10-28 by decision 19: light is designed from Slack's light captures (DESIGN.md D34).
 4. **Settings (D13).** Fabric's Settings follows Messages' own classic form (capture 45a): tabbed toolbar, right-aligned labels,
    checkboxes, pop-ups and sliders. It does not use System Settings' grouped sidebar style.
+   Superseded on 2026-10-28 by decision 19 and retired with the Messages look. Settings uses Slack's Preferences layout (DESIGN.md D13, 3.24).
 5. **Sent bubbles.** Use Messages' position-dependent gradient (light cyan near the top of the transcript to system blue near the
    composer), as measured in DESIGN.md. The flat system blue is only the Reduce Transparency / Increase Contrast fallback where the spec
    already calls for one.
+   Retired on 2026-10-28 with the bubbles (decision 19; DESIGN.md D2).
 6. **Monograms (D35).** Dark mode uses the measured violet-grey gradient. Light mode uses the system's standard grey monogram treatment.
    The dark gradient is never reused in light mode.
+   Replaced on 2026-10-28 by decision 21.
 7. **Schedule.** The redesign is its own phase, W14. It runs after W13.1 (engine and agent hardening). The UI-dependent final gates move to
-   W13.2 after W14. The owner delegated the scheduling, so this split stands as planned.
+   W13.2 after W14. The owner delegated the scheduling, so this split stands as planned. On 2026-10-27 decision 18 lifted the
+   W13.1 gate: wave 14 no longer waits for W13.1, whose checks move into the test overhaul in deterministic form.
 
 8. **Checkpoint 1.** The direction shown in the prototype renders (main window dark and light, a group conversation, Details,
    Settings, sign-in) is approved. The [CP1] defaults of DESIGN.md 1.7 that the owner did not change stand.
+   Superseded on 2026-10-28 by decision 19. The defaults it approved that survive are the decisions DESIGN.md 1.7 marks as standing.
 9. **Green bubbles (D3).** Own messages in a conversation without end-to-end encryption use the green bubble pair.
+   Replaced on 2026-10-28 by decision 24.
 10. **Spaces (D8).** Spaces are scopes in the sidebar's Filter menu. There is no spaces rail.
+    Replaced on 2026-10-28 by decision 20.
 
 11. **Tests catch gaps.** Every behaviour and edge case is covered by tests that fail when the code is wrong; gaps must surface as
     failing tests, not in audits. Line coverage is not a measure of test strength (it shows only code that no test runs). Wiring is
@@ -224,8 +234,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        data in every result and never appears in tool descriptions, errors or pushes. Rate limits and daily quotas
        apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's
        encryption, and the approval sheet says that what an app reads goes to its AI service.
-    6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
-       (no cost while no client is connected beyond the measured costs accepted below: one journal row per event for
+    6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets, verified as decision
+       18 states (deterministic work-count tests gate; wall-clock figures are reports; this replaces the original "with
+       Budget tests", 2026-10-27) (no cost while no client is connected beyond the measured costs accepted below: one journal row per event for
        an account with an approved app, and a resident agent for a user with background delivery off), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
        rules, the MCP protocol implemented in house with no Swift package added, and tests that drive the server with
        the official MCP Python SDK against tuwunel and nio through the production composition. The client measurement
@@ -236,7 +247,7 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     - **On by default, with on-demand syncing: accepted as designed.** Agent access is on by default. With background
       delivery off and the app closed, the agent owns an account only while agent work needs it, and then syncs and
       executes without posting any notification. Its cost is honest: for a user with background delivery off, it
-      keeps an agent process resident where there was none (AA-B13), within W13.1's agent budgets. Reason: the owner
+      keeps an agent process resident where there was none (AA-B13), within the agent's BB 9.1 census and wakeup counts (decision 18). Reason: the owner
       requires the server to be always running, and quitting the app must never stop it. Design note, not part of the
       answer: the same resident agent also exists before the first sign-in and after the last logout
       (`serving(.noAccounts)`), with less to do; AA-B13 measures it beside the delivery-off case.
@@ -294,3 +305,70 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       registration of its command kind when no tool has used that kind (invite, kick and ban need none, since
       `sync.membership` is registered; a power-levels tool registers `sync.editSharedDocument`) (AA 4.2, 19.1, 19.3,
       R17).
+
+18. **Tests are deterministic and fast.** `docs/TESTING.md` holds them in full with the mechanisms and lint rules (L17 to L28) that
+    enforce them; REQUIREMENTS carries them under "Test rules".
+    1. **No flaky test exists.** A test that passed and failed on the same tree of develop is deleted the same day and its
+       ID recorded in `scripts/test-verdicts.txt`, so a run that still discovers it fails. Where its behaviour matters, a
+       deterministic replacement is written under a new name. Retries, reruns alone, longer timeouts and load exemptions are
+       not allowed. A flip seen only on a branch blocks that branch until it fixes the cause.
+    2. **No test waits on real time.** Timeouts, intervals, expiries, backoff, debounce and scheduling run on an injected
+       clock the test advances, in the Swift tests and in the Python peers and proxy.
+    3. **Leaks and growth are checked by exact counts** after N operations or N simulated hours. Footprint, heap and slope
+       readings never gate.
+    4. **Performance is checked by deterministic work counts** (statement steps, rows read, requests, decryptions, layout
+       passes, bytes held). Wall-clock figures go only into reports that never fail on a number.
+    5. **Crash safety is checked by in-process fault injection at every write point.** Each store kind (account store,
+       inbox, registry, `agent.sqlite`, `ui.sqlite`) has at most one real-kill test.
+    6. **Time targets.** Each unit test runs well under 1 s (ceiling 10 s); each integration, interop, system, ui, calls or
+       process test under 10 s (ceiling 60 s); the whole `all` run under 10 minutes; lint under 30 s. Per-test times are
+       judged only by the serial `cost` run. A slow test is a work item; it is never marked flaky or deleted for time.
+    7. **Server quirks are test cases.** A test whose behaviour depends on the server is parameterised over the server
+       faces (`asIs`, `specMinimum`, `lazyEverywhere`, `hostile`, `skewedAge`). Whole-suite proxy sweeps
+       (`FABRIC_PROXY_PROFILE`) and the `long` suite do not exist.
+    8. **A rewrite never weakens what a test proves.** A slow test that proves nothing a fast test does not already prove
+       may be deleted, but only after a mutation check shows the fast test catches the same defect.
+
+    Settled by the product owner on 2026-10-27 under the owner's delegation (decision 7 and the product ownership of
+    2026-10-22), to apply decision 18:
+
+    - **W13.1's gate is lifted.** W13.1's engine fixes are on develop (fix rounds 7.3 and 7.4 have nothing left to land).
+      Its soak, budget and sweep checks move into the test overhaul (run 17) in deterministic form, owned by the overhaul's
+      packages; nothing waits for W13.1 any more, so W12.9, W12.10, W12.11, W14.0 and W14.2 no longer depend on it (PLAN W13.1, BB CR-W13-15).
+      Reason: those checks are exactly what decision 18 forbids, and their engine findings are already fixed.
+    - **The machine queue was retuned for gating work** (`.tools/testq/config.json`; the earlier file is kept as
+      `.tools/testq/state/config.before-p0stop.json`). Every queued W13.1 cell and triage job was cancelled. Builds run at
+      most 3 at once (start spacing kept); the W13.1 priority floors are gone; filtered test runs are admitted up to load 28
+      and unit runs up to 24; full integration, interop and ui runs (class `suite`) and system runs (class `system`) up to
+      load 20, at most 2 of each class at once. No gating work uses the quiet class. Reason: the overhaul's many builders need short filtered runs to start
+      at once, and full legacy suites must not crowd them out. On 2026-11-07 E-QUEUE (BB CR-W13-160) reduced the queue to a
+      throughput limit: the load limits, the quiet class and the `suite` and `system` classes are gone (docs/TESTING.md section 6).
+    - **Every change is checked by tier** (`docs/TESTING.md` section 6 and PLAN section 0, "Checks and merging"): T0 for
+      docs, T1 while building, T2 once per round by the verifier, T3 at landing, with the overhaul's transition rule until
+      it exits. The overhaul exits after 10 green `all` runs on one tree (PLAN section 0, "Overhaul exit").
+
+19. **Direction: a modern Slack.** Use an aubergine field holding the rail, the
+    list pane and opaque cards that float on 8 pt of it, with glass only on the controls; on narrow windows, or if the
+    on-screen check fails, the cards go edge to edge with the same colours. Slack guides the look, feel, layout and
+    interaction only. Features still come only from the Matrix specification and Fabric's documents, so nothing
+    Slack-only is added (workflows, apps, canvases, lists, Clips, reminders, scheduled send, Slack AI, huddle notes),
+    and nothing of Slack's ships (logo, icons, illustrations, sounds, fonts); symbols are SF Symbols. Supersedes
+    decisions 1, 3, 4, 5 and 8. DESIGN.md revision 3, D37 and D38.
+20. **Spaces.** Spaces are tiles in the left strip, like Slack's workspaces. Replaces decision 10. DESIGN.md D8.
+21. **Monograms.** People without a photo get coloured rounded-square monograms, the colour taken from the Matrix ID,
+    so a person has the same colour everywhere. Replaces decision 6. DESIGN.md D23 and D35.
+22. **One theme.** Aubergine only, in light and dark, with no theme picker. Themes are stored as data, so another can
+    be added later without layout work. DESIGN.md D41.
+23. **Dark mode, after the first renders.** Dark follows Slack's dark Aubergine theme as its captures measure it:
+    neutral graphite content (about #1A1D21, hover #222529), a near-black plum list pane, a deep dark aubergine band
+    and rail, and a muted selection no lighter and no more saturated than Slack's. Colours are matched to measured
+    captures of the real product, one appearance at a time. DESIGN.md D42 and principle 14. Use dark aubergine for the light appearance sidebar with white text and a white selection pill (D43).
+
+24. **Unencrypted rooms.** A room without end-to-end encryption shows a "Not encrypted" badge after its name, the line
+    "Messages here are not encrypted." at the top of its history, and "(not encrypted)" at the end of the composer
+    placeholder. Own messages look like any other row. Replaces decision 9. DESIGN.md D3 and D4.
+25. **Padlocks and shields.** A padlock marks a room people must be invited to or ask to join (invite, knock,
+    knock_restricted). Encryption never uses a padlock; it uses shields. DESIGN.md D40.
+
+The product owner's other calls of 2026-10-28 (D39 and D44 to D54) and the rulings that settled the drafts of
+revision 3 are in DESIGN.md 1.7 and Appendix C. The owner questions still open are DESIGN.md Appendix B.

@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricTestDoubles
 
-/// The scenarios that exercise the framework itself, so `scripts/bench.sh` has something real to gate on
+/// The scenarios that exercise the framework itself, so `scripts/bench.sh` has something real to report on
 /// before any owner has registered a scenario, and so the test doubles' costs are visible.
 package enum FrameworkScenarios {
     /// Both framework scenarios.

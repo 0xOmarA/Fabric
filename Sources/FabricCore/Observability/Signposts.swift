@@ -49,6 +49,8 @@ package enum Signposts {
     package static let platform = make(.platform)
     /// Views and view models.
     package static let ui = make(.ui)
+    /// Agent access.
+    package static let agentAccess = make(.agentAccess)
     /// The points-of-interest category for user-visible intervals.
     package static let pointsOfInterest = OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
 
@@ -75,6 +77,7 @@ package enum Signposts {
         case .push: push
         case .platform: platform
         case .ui: ui
+        case .agentAccess: agentAccess
         }
     }
 
@@ -226,6 +229,12 @@ package enum SignpostInterval: Sendable, CaseIterable {
     case callSetup
     /// `richtext.parse`.
     case richtextParse
+    /// `access.call`: one agent-access tool call, begin to answer (agent access 13, CR-W12-50).
+    case accessCall
+    /// `access.wait`: one `wait_for_events` wait.
+    case accessWait
+    /// `access.measure`: measuring a connecting client (agent access 3.5).
+    case accessMeasure
 
     /// The interval name as Instruments shows it.
     package var name: StaticString {
@@ -267,6 +276,9 @@ package enum SignpostInterval: Sendable, CaseIterable {
         case .mediaFetch: "media.fetch"
         case .callSetup: "call.setup"
         case .richtextParse: "richtext.parse"
+        case .accessCall: "access.call"
+        case .accessWait: "access.wait"
+        case .accessMeasure: "access.measure"
         }
     }
 
@@ -289,6 +301,7 @@ package enum SignpostInterval: Sendable, CaseIterable {
         case .notifyPlan, .notifyPost, .notifyReconcile, .notifyRing: .notifications
         case .netRequest, .netTransfer: .network
         case .callSetup: .voip
+        case .accessCall, .accessWait, .accessMeasure: .agentAccess
         }
     }
 
@@ -302,7 +315,7 @@ package enum SignpostInterval: Sendable, CaseIterable {
             .syncSegment, .storeTransaction, .storeMigrationStep, .jobChunk, .searchIndex, .cryptoToDevice,
             .cryptoMegolmBatch, .cryptoOlm, .cryptoKeyShare, .backupChunk, .identityKeychain, .ownershipAcquire,
             .ownershipHandover, .ownershipYield, .agentLaunch, .notifyPlan, .notifyPost, .notifyReconcile, .notifyRing,
-            .netRequest, .netTransfer, .mediaFetch, .richtextParse:
+            .netRequest, .netTransfer, .mediaFetch, .richtextParse, .accessCall, .accessWait, .accessMeasure:
             .internalOnly
         }
     }
@@ -326,6 +339,8 @@ package enum SignpostEvent: Sendable, CaseIterable {
     case notifyHealthChanged
     /// `ui.mainThreadStall`.
     case uiMainThreadStall
+    /// `access.refused`: a call refused before its body ran (agent access 13, CR-W12-50).
+    case accessRefused
 
     /// The event name as Instruments shows it.
     package var name: StaticString {
@@ -338,6 +353,7 @@ package enum SignpostEvent: Sendable, CaseIterable {
         case .storeDiskFull: "store.diskFull"
         case .notifyHealthChanged: "notify.healthChanged"
         case .uiMainThreadStall: "ui.mainThreadStall"
+        case .accessRefused: "access.refused"
         }
     }
 
@@ -351,6 +367,7 @@ package enum SignpostEvent: Sendable, CaseIterable {
         case .storeDiskFull: .store
         case .notifyHealthChanged: .notifications
         case .uiMainThreadStall: .ui
+        case .accessRefused: .agentAccess
         }
     }
 }

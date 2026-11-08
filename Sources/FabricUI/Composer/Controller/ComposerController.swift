@@ -14,7 +14,9 @@ package import FabricCore
 /// the user confirms.
 ///
 /// ```swift
-/// let composer = ComposerController(configuration: ComposerConfiguration(model: model, draftKey: key, drafts: drafts, suggestions: index))
+/// let composer = ComposerController(
+///     configuration: ComposerConfiguration(
+///         model: model, draftKey: key, drafts: drafts, suggestions: index, time: time, presentation: .onScreen))
 /// composer.host = roomView
 /// composer.prompts = sheets
 /// await composer.restoreDraft()
@@ -51,8 +53,8 @@ package final class ComposerController: NSObject {
     let autocomplete: AutocompleteController
     /// The composing signals' rules.
     var signals = ComposingSignals()
-    /// The clock.
-    let now: @MainActor () -> ContinuousClock.Instant
+    /// The clocks composing signals are measured with.
+    let time: TimeSource
     /// The composer's own undo stack.
     private let undo = UndoManager()
     /// Pasteboard change counts already pasted as attachments.
@@ -62,28 +64,45 @@ package final class ComposerController: NSObject {
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
     /// Waiters for every send to settle.
-    var settleWaiters: [CheckedContinuation<Void, Never>] = []
+    var settleWaiters: [TrackedResumer<Void, Never>] = []
 
     /// A composer built from `configuration`.
     package init(configuration: ComposerConfiguration) {
         model = configuration.model
         draftKey = configuration.draftKey
         drafts = configuration.drafts
-        now = configuration.now
-        draftSaver = DraftSaveScheduler(wait: configuration.wait)
-        autocomplete = AutocompleteController(source: configuration.suggestions)
+        time = configuration.time
+        draftSaver = DraftSaveScheduler(clock: .continuous(of: configuration.time))
+        autocomplete = AutocompleteController(source: configuration.suggestions, presentation: configuration.presentation)
         textView = ComposerTextView(typography: configuration.typography)
         super.init()
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
         noticeLabel.isHidden = true
-        noticeLabel.textColor = FabricColor.color(.secondaryLabel)
+        noticeLabel.textColor = LegacyStyle.color(.secondaryLabel)
     }
 
-    /// Starts a reply to `event`, in the main timeline or a thread.
-    package func beginReply(to event: EventId, thread: ThreadSelection) {
-        model.setMode(.reply(to: event, thread))
+    /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
+    /// is refused, so no reply ever starts a thread from an event the thread rule has not checked (`ThreadReplyRule`:
+    /// Reply in Thread from the main timeline goes through `beginThread(root:rooting:)`); it returns whether the reply
+    /// started.
+    @discardableResult
+    package func beginReply(to event: EventId, thread: ThreadSelection) -> Bool {
+        switch thread {
+        case .thread(let root) where model.timeline != .thread(root: root):
+            return false
+        case .main, .thread:
+            model.setMode(.reply(to: event, thread))
+            return true
+        }
+    }
+
+    /// Reply in Thread: the next message starts or continues the thread of `root` (`ComposerModel.beginThread`), unless the
+    /// thread rule rejects the root; it returns whether the composer is now in the thread.
+    @discardableResult
+    package func beginThread(root: EventId, rooting: ThreadRooting) -> Bool {
+        model.beginThread(root: root, rooting: rooting)
     }
 
     /// Loads `message` for editing.
@@ -102,7 +121,8 @@ package final class ComposerController: NSObject {
         autocomplete.popup.panel
     }
 
-    /// Waits until every autocomplete request has been answered and applied or dropped.
+    /// Waits until every autocomplete request has been answered and applied or dropped, or until the waiting task is
+    /// cancelled.
     package func autocompleteSettled() async {
         await autocomplete.requestsSettled()
     }
@@ -137,12 +157,10 @@ extension ComposerController: ComposerTextViewActions {
         autocomplete.visibility
     }
 
-    /// Whether a reply or edit is active.
+    /// Whether a reply, an edit or a thread started from the main timeline is active: anything but the composer's
+    /// resting mode, which Escape returns to.
     package var replyState: ReplyState {
-        switch model.mode {
-        case .reply, .edit: .replyingOrEditing
-        case .new, .thread: .none
-        }
+        model.mode == model.restingMode ? .none : .replyingOrEditing
     }
 
     /// Sends.
@@ -186,9 +204,10 @@ extension ComposerController: ComposerTextViewActions {
         applyPendingRestore()
         autocomplete.textChanged(in: view)
         if view.string.isEmpty {
-            deliver(signals.ended(at: now()))
+            deliver(signals.ended(at: time.continuousNow))
         } else {
-            deliver(signals.keystroke(at: now()))
+            deliver(signals.keystroke(at: time.continuousNow))
+            signalSink?.typed(in: model.room, by: self, stopsAt: signals.stopDeadline)
         }
         scheduleDraftSave()
     }
@@ -249,6 +268,25 @@ extension ComposerController: ComposerTextViewActions {
             }
             self.textView.applyLink(url, to: range)
         }
+    }
+}
+
+/// The account's typing ledger times the composer's pauses (ES 1.8.6 rule 11).
+extension ComposerController: TypingComposer {
+    /// The policy's idle decision at `now`; the ledger sends the stop it gives.
+    package func typingIdle(at now: ContinuousClock.Instant) -> TypingDecision {
+        signals.idle(at: now)
+    }
+
+    /// When the policy's idle stop falls due.
+    package var typingStopDeadline: TypingStopDeadline {
+        signals.stopDeadline
+    }
+
+    /// The ledger stopped the room's typing (another room typed in, the composer released): the policy records the stop,
+    /// which the ledger already sent.
+    package func typingReleased(at now: ContinuousClock.Instant) {
+        _ = signals.ended(at: now)
     }
 }
 

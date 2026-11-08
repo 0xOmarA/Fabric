@@ -51,7 +51,9 @@ package struct OutgoingRepository: Sendable {
         return stored + inboxItems + submitted.filter { !known.contains($0.transaction) }
     }
 
-    /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed.
+    /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed. Redactions are not
+    /// listed: one that was refused left the room's lane at once and the window's alert reports it (`OutgoingRedactions`,
+    /// CR-W14-20).
     package func failedItems() async throws(StoreFailure) -> [OutgoingItem] {
         try await readers.read { snapshot throws(StoreFailure) in
             try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
@@ -138,11 +140,15 @@ package struct OutgoingItem: Sendable, Equatable {
         source = .store
     }
 
-    /// Whether the user must act: a blocked or failed phase, or an intent that parked or failed.
+    /// Whether the user must act on the item as an unsent message: a blocked or failed phase, or an intent that parked or
+    /// failed; never a redaction, whose refusal the window reports on the message it targets.
     var needsUser: Bool {
+        guard kind != .redaction else {
+            return false
+        }
         switch (phase, queue) {
-        case (.blocked, _), (.failed, _), (_, .parked), (_, .failed): true
-        default: false
+        case (.blocked, _), (.failed, _), (_, .parked), (_, .failed): return true
+        default: return false
         }
     }
 }

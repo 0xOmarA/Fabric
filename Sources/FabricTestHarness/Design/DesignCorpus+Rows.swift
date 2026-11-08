@@ -426,8 +426,7 @@ extension DesignCorpus {
             try await device.syncOnce()
             return try await device.peer.send(
                 "ext_sync_send_withheld",
-                ["room": .string(room.rawValue), "count": 1, "user_id": .string(me.userID.rawValue), "device_id": .string(fabric.deviceIdentifier), "bodies": ["Did everyone get the invite?"]],
-                timeout: .seconds(120))
+                ["room": .string(room.rawValue), "count": 1, "user_id": .string(me.userID.rawValue), "device_id": .string(fabric.deviceIdentifier), "bodies": ["Did everyone get the invite?"]])
         }
         let event = try decoded("send_withheld answer") { () throws(JSONDecodingError) -> EventId in
             guard let first = try answer.member("sent").elements().first else {
@@ -450,6 +449,8 @@ extension DesignCorpus {
         _ = try await play([.them("Hi! Quick question about the details panel"), .mine("Sure, go ahead")], in: room, them: .priya, row: .priyaDirect)
         _ = try await verify(.priya)
         try await resetIdentity(of: .priya)
+        /* The send below fails only once Fabric knows of the reset; sent earlier, it would go out to the old identity. */
+        try await fabric.waitForChangedIdentity(of: priya.userID)
         expect(.verifiedThenChanged(priya.userID), for: .priyaDirect)
         try await fabric.send(type: "m.room.message", content: JSONObject(members: [.init(key: "msgtype", value: "m.text"), .init(key: "body", value: "Did you get a new phone?")]), in: room)
         expect(.failedSend(room), for: .priyaDirect)

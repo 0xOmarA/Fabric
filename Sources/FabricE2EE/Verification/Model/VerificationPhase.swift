@@ -18,6 +18,9 @@ package enum VerificationPhase: Sendable, Equatable {
     case sasConfirmed(SasConfirmation)
     /// QR shown and scanned by the peer; the user's confirmation of the scan is pending.
     case qrExchanging(QRExchange)
+    /// A QR step that fixes the peer device's keys came before this device listed that device, while a `/keys/query`
+    /// due for the peer user may list it: the step is applied once that query is answered (EI 1.24).
+    case qrHeld(HeldQR)
     /// MACs or the QR check passed; signature uploads are being confirmed by read-back.
     case confirmingSignatures(PendingSignatures)
     /// Self-verification: secrets were requested from the verified device.
@@ -60,6 +63,34 @@ package struct RequestInfo: Sendable, Equatable {
         self.origin = origin
         self.buffered = buffered
     }
+
+    /// The methods this device's `ready` advertises in answer to the request (spec "Key verification framework" and
+    /// "QR codes"): SAS when the requester offers it; showing a code when the requester can scan one, and scanning
+    /// when it can show one, each with `m.reciprocate.v1` on both sides; `m.reciprocate.v1` when either QR method is
+    /// in. Showing and scanning answer each other, so they are never matched by name: a requester that only shows a
+    /// code (Element) gets a ready that scans.
+    package var readyMethods: [VerificationMethod] {
+        let reciprocates = ourMethods.contains(.reciprocateV1) && theirMethods.contains(.reciprocateV1)
+        let shows = reciprocates && ourMethods.contains(.qrCodeShowV1) && theirMethods.contains(.qrCodeScanV1)
+        let scans = reciprocates && ourMethods.contains(.qrCodeScanV1) && theirMethods.contains(.qrCodeShowV1)
+        return ourMethods.filter { method in
+            switch method {
+            case .sasV1: theirMethods.contains(.sasV1)
+            case .qrCodeShowV1: shows
+            case .qrCodeScanV1: scans
+            case .reciprocateV1: shows || scans
+            case .unknown: false
+            }
+        }
+    }
+
+    /// Whether this device could answer the request with a method both sides run (`readyMethods` is not empty). When it
+    /// cannot, the spec has the user told that no supported method was found and left to reject the request by hand:
+    /// nothing cancels it, and Accept is neither offered nor applied (`VerificationMachine.accept` and the sheet's
+    /// step read this one predicate).
+    package var sharesAMethod: Bool {
+        !readyMethods.isEmpty
+    }
 }
 
 /// How a requested flow came about.
@@ -75,7 +106,7 @@ package enum RequestOrigin: Sendable, Equatable {
     case awaitingOwnRequest
 }
 
-/// A received SAS start that still waits for the user.
+/// A received SAS start that still waits for the user, or for the starting device's keys.
 package struct ReceivedStart: Sendable, Equatable {
     /// The device that sent it.
     package let fromDevice: DeviceId
@@ -120,6 +151,13 @@ package enum SasNegotiation: Sendable, Equatable {
     case startSent(SentStart)
     /// This device accepted the peer's start and waits for the starter's key.
     case acceptSent(SasAgreement)
+    /// This device accepts the peer's start (a request-less start the user accepted, or a start received in a ready
+    /// flow) but has not listed the starting device's keys, which a `/keys/query` due for the peer user may list: the
+    /// accept goes out once that query is answered (EI 1.24).
+    case acceptHeld(ReceivedStart)
+    /// The user started SAS in a ready flow before this device listed the peer device's keys, which a `/keys/query`
+    /// due for the peer user may list: the start goes out once that query is answered (EI 1.24).
+    case startHeld
     /// This device started, received the accept (holding its commitment) and sent its key; it waits for the
     /// accepter's key.
     case keySent(SasAgreement)
@@ -251,6 +289,16 @@ package struct QRExchange: Sendable, Equatable {
     }
 }
 
+/// A QR step held for the peer device's keys (`qrHeld`).
+package enum HeldQR: Sendable, Equatable {
+    /// The user scanned the peer's code, a code of this flow: its keys are checked against the stored ones once the query
+    /// is answered, and on a match the reciprocating start goes out.
+    case scan(VerificationQRCode)
+    /// The peer scanned the code this device shows and its `m.reciprocate.v1` carried the code's secret: the user is asked
+    /// to confirm the scan once the query lists the peer device.
+    case reciprocate(QRExchange)
+}
+
 /// Signature uploads waiting for their read-back.
 package struct PendingSignatures: Sendable, Equatable {
     /// What was verified.
@@ -307,7 +355,8 @@ package enum AfterSignatures: Sendable, Equatable {
 package struct PendingSecrets: Sendable, Equatable {
     /// What was verified.
     package let subjects: VerifiedSubjects
-    /// The secrets asked for.
+    /// The secrets asked for that the flow waits for (a backup key asked for while no backup version was read is not
+    /// among them: it may not exist).
     package let requested: [SecretName]
     /// The secrets received, validated and stored.
     package let received: [SecretName]

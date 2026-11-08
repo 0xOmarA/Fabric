@@ -136,19 +136,26 @@ enum PagedHistoryError: Error {
     case undecodable
 }
 
-/// A homeserver that answers every `/messages` request with one scripted page and every fetch by ID with the page's
-/// event of that ID (404 for any other), and refuses everything else.
+/// A homeserver that answers every `/messages` request (or only those asking for `answeredLimit` events) with one
+/// scripted page and every fetch by ID with the page's event of that ID (404 for any other), and refuses everything
+/// else, or hands it to the server `forward(to:)` names (a runtime's silent homeserver, which holds its sync and other
+/// requests unanswered).
 final class PagedHistoryServer: RequestSender {
     /// The page.
     private let page: JSONValue
+    /// The `limit` of the `/messages` requests answered; any when absent. Another request is handled as any other.
+    private let answeredLimit: Int64?
+    /// Where every other request goes; none refuses it.
+    private let rest = Mutex<(any RequestSender)?>(nil)
     /// The `/messages` requests answered.
     private let answered = Mutex(0)
     /// The fetches by ID answered.
     private let fetched = Mutex(0)
 
-    /// A server answering `page`.
-    init(page: JSONValue) {
+    /// A server answering `page` to every `/messages` request, or only to those whose `limit` is `answeredLimit`.
+    init(page: JSONValue, answeredLimit: Int64? = nil) {
         self.page = page
+        self.answeredLimit = answeredLimit
     }
 
     /// The `/messages` requests answered so far.
@@ -161,11 +168,16 @@ final class PagedHistoryServer: RequestSender {
         fetched.withLock { $0 }
     }
 
+    /// Hands every request other than the page and its fetches to `server` from now on.
+    func forward(to server: any RequestSender) {
+        rest.withLock { $0 = server }
+    }
+
     /// Answers `/messages` with the page and a fetch by ID with the page's event of that ID.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let body: JSONValue
         switch E.operation {
-        case .getRoomEvents:
+        case .getRoomEvents where answeredLimit == nil || (endpoint as? GetRoomEvents)?.limit == answeredLimit:
             answered.withLock { $0 += 1 }
             body = page
         case .getOneRoomEvent:
@@ -175,7 +187,10 @@ final class PagedHistoryServer: RequestSender {
             }
             body = event
         default:
-            throw .rejected(.unrecognized, status: 404)
+            guard let server = rest.withLock({ $0 }) else {
+                throw .rejected(.unrecognized, status: 404)
+            }
+            return try await server.send(endpoint, scope: scope, options: options)
         }
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(body.encoded())))
@@ -185,9 +200,18 @@ final class PagedHistoryServer: RequestSender {
         }
     }
 
-    /// Reads go through `send`.
+    /// Reads of the page and its events go through `send`; every other read (a `/messages` request of another `limit`
+    /// included) goes to the forwarded server, with its read options.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
+        switch E.operation {
+        case .getRoomEvents where answeredLimit == nil || (endpoint as? GetRoomEvents)?.limit == answeredLimit, .getOneRoomEvent:
+            return try await send(endpoint, scope: scope, options: options.base)
+        default:
+            guard let server = rest.withLock({ $0 }) else {
+                return try await send(endpoint, scope: scope, options: options.base)
+            }
+            return try await server.read(endpoint, scope: scope, options: options)
+        }
     }
 
     /// The page's event of `id`, when the page holds one.

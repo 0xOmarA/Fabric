@@ -2,6 +2,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -9,6 +10,10 @@ import Testing
 /// 11.5): an own unthreaded receipt that clears the flag leaves the reset to publish, unless the same batch's
 /// `m.marked_unread` document, stored after the room's receipts, already says `unread: false`. Weaker oracle: the
 /// responses are scripted as a spec-following server sends them.
+///
+/// The engine runs on `LocalEngine`'s manual clocks until its request from `s2` parks at the end of the script
+/// (`LocalEngine.apply(through:)`), so both batches are applied, in their own commits, when the test reads the store:
+/// no polling, no deadline.
 @Suite(.scratchDirectory)
 struct MarkedUnreadSyncTests {
     /// The room.
@@ -18,9 +23,9 @@ struct MarkedUnreadSyncTests {
     /// The room's other member, who sent its message.
     static let alice = "@alice:example.org"
 
-    /// A batch carrying an own receipt from another client and the server's `unread: false` leaves the flag the
-    /// account's: opening the room afterwards queues no reset.
-    @Test func batchWhoseServerDocumentFollowsTheOwnReceiptQueuesNoResetOnOpening() async throws {
+    /// A synced batch carrying an own receipt from another client and, after it, the server's `unread: false` leaves
+    /// the flag the account's: opening the room afterwards queues no reset and leaves the room unmarked.
+    @Test func syncedBatchWhoseServerDocumentFollowsTheOwnReceiptQueuesNoResetOnOpening() async throws {
         // Arrange
         let local = try await Self.syncedMarkedRoom(then: Self.response("s2", receipts: [Self.ownReceipt], unread: false))
         let markers = try await MarkerCommandsOverEngine.make(local)
@@ -28,14 +33,16 @@ struct MarkedUnreadSyncTests {
         // Act
         try await markers.submitAndImport(SetMarkedUnreadCommand(room: try RoomId(Self.room), flag: .no))
         let intents = try await markers.markerIntents()
+        let requests = local.server.requests.map(\.since?.rawValue)
 
         // Assert
+        #expect(requests == [nil, "s1", "s2"])
         #expect(intents.isEmpty)
     }
 
-    /// A batch carrying only an own receipt from another client clears the flag locally while the server may still
-    /// say `unread: true`: opening the room afterwards queues the reset.
-    @Test func batchWithOnlyTheOwnReceiptQueuesTheResetOnOpening() async throws {
+    /// A synced batch carrying only an own receipt from another client clears the flag locally while the server may
+    /// still say `unread: true`: opening the room afterwards queues exactly one pending reset.
+    @Test func syncedBatchWithOnlyTheOwnReceiptQueuesTheResetOnOpening() async throws {
         // Arrange
         let local = try await Self.syncedMarkedRoom(then: Self.response("s2", receipts: [Self.ownReceipt], unread: nil))
         let markers = try await MarkerCommandsOverEngine.make(local)
@@ -43,20 +50,51 @@ struct MarkedUnreadSyncTests {
         // Act
         try await markers.submitAndImport(SetMarkedUnreadCommand(room: try RoomId(Self.room), flag: .no))
         let intents = try await markers.markerIntents()
+        let requests = local.server.requests.map(\.since?.rawValue)
 
         // Assert
+        #expect(requests == [nil, "s1", "s2"])
         #expect(intents == [.pending])
     }
 
-    /// An engine that synced the room marked unread (`s1`) and then `second` (`s2`).
+    /// The user marks the room read while the server still sends its older `unread: true` (the echo of an earlier
+    /// publication): the batch that carries it lands while the command's publishing intent is live, so the local flag
+    /// stays the command's `no` (the value that intent's `prepare` freezes) and the intent stays pending.
+    @Test func serverDocumentSyncedWhileTheCommandsFlagIsBeingPublishedLeavesTheCommandsFlag() async throws {
+        // Arrange
+        let room = try RoomId(Self.room)
+        let local = try await LocalEngine.make()
+        local.server.answer(since: nil, with: .body(Self.firstResponse()))
+        try await local.apply(through: "s1")
+        let markers = try await MarkerCommandsOverEngine.make(local)
+        try await markers.submitAndImport(SetMarkedUnreadCommand(room: room, flag: .no))
+        local.server.answer(since: "s1", with: .body(Self.response("s2", receipts: [], unread: true)))
+
+        // Act
+        try await local.apply(through: "s2")
+        let flag = try await local.read { snapshot throws(StoreFailure) in try Self.flag(of: room, in: snapshot) }
+        let intents = try await markers.markerIntents()
+
+        // Assert
+        #expect(flag == .no)
+        #expect(intents == [.pending])
+    }
+
+    /// `room`'s marked-unread flag as the counts read it; `nil` while the room is not counted.
+    private static func flag(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MarkedUnread? {
+        switch try UnreadRead.counts(of: room, account: LocalEngine.me, in: snapshot) {
+        case .counted(let counts): counts.markedUnread
+        case .notCounted: nil
+        }
+    }
+
+    /// An engine that synced the room marked unread (`s1`) and then `second` (`s2`), stopped where its request from
+    /// `s2` parked at the end of the script.
     private static func syncedMarkedRoom(then second: [UInt8]) async throws -> LocalEngine {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.firstResponse()))
-        local.server.answer(since: "s1", with: .body(Self.response("s1", receipts: [], unread: nil)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
         local.server.answer(since: "s1", with: .body(second))
-        local.server.answer(since: "s2", with: .body(Self.response("s2", receipts: [], unread: nil)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
+        try await local.apply(through: "s2")
         return local
     }
 
@@ -89,8 +127,9 @@ struct MarkedUnreadSyncTests {
     }
 }
 
-/// The marker commands imported into a `LocalEngine`'s store as the owner imports them (`MarkerImport`), with the
-/// publishing intents they queue left unsent.
+/// The marker commands imported into a `LocalEngine`'s store as the owner imports them (`MarkerImport`), on the
+/// engine's manual clocks, with the publishing intents they queue left unsent: the tests read what the import queued,
+/// not what an intent engine later sends.
 struct MarkerCommandsOverEngine {
     /// The engine whose store takes the commands.
     let local: LocalEngine
@@ -108,7 +147,8 @@ struct MarkerCommandsOverEngine {
         let inbox = try await InboxWriter.open(local.fixture.store.paths, profile: ConnectionProfile(.app), sealing: local.fixture.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: local.fixture.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
-        return MarkerCommandsOverEngine(local: local, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: local.writer, handlers: handlers))
+        let importer = CommandImporter(inbox: inbox, writer: local.writer, handlers: handlers, time: local.time.timeSource)
+        return MarkerCommandsOverEngine(local: local, submitter: submitter, importer: importer)
     }
 
     /// Submits a command and imports it.

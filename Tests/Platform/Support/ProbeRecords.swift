@@ -43,6 +43,13 @@ enum ProbeRecordKind: String, Decodable, Equatable, Sendable {
     case reopened
     /// A process signal another process posted reached this one (PN-P4).
     case signalReceived
+    /// The glass probe shell's window became visible (W14.16).
+    case glassShellShown
+    /// The glass probe shell performed a command.
+    case glassShellChanged
+    /// The glass probe shell saw the screen locked (at its start, or `com.apple.screenIsLocked` later): its window
+    /// cannot show, so the check stops at once instead of waiting for a record that cannot come (W14.16).
+    case glassShellLocked
 }
 
 /// The role of a probe process (mirrors the probe).

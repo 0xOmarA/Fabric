@@ -11,7 +11,7 @@ internal import os
 ///
 /// | Change | Where it goes |
 /// |---|---|
-/// | A push-rule setting | `NotificationSettingsEditor`'s minimal edits of the stored rules, each a `sync.editSharedDocument` command on its document's lane (read latest, patch, PUT, read back in the owner) |
+/// | A push-rule setting | `NotificationSettingsEditor`'s minimal edits of the stored rules, each a `sync.editSharedDocument` command on its document's lane (read latest, patch, PUT, read back in the owner), through `PushRuleEditSubmitter` |
 /// | "Notifications on this Mac", privacy, receipts | the ledger's preferences (`LedgerPreferences`), written by the account's owner |
 /// | Background delivery | the registry's preference (`DevicePreferences`), which posts `agentStatusChanged`, so the registrar reconciles |
 ///
@@ -19,15 +19,11 @@ internal import os
 /// pane's snapshot follows the store.
 ///
 /// ```swift
-/// let model = NotificationSettingsModel(snapshot: snapshot, controller: NotificationSettingsBackend(...))
+/// let model = NotificationSettingsModel(snapshot: snapshot, controller: NotificationSettingsBackend(...), time: time)
 /// ```
 nonisolated package struct NotificationSettingsBackend: NotificationSettingsControlling {
-    /// The account's user.
-    private let user: UserId
-    /// The account's UI reader pool.
-    private let readers: ReaderPool
-    /// The account's commands.
-    private let commands: any CommandSubmitter
+    /// Records push-rule settings, as the per-room backend does (`PushRuleEditSubmitter`).
+    private let rules: PushRuleEditSubmitter
     /// The account's owner.
     private let owner: OwnerAccess
     /// The background-delivery preference.
@@ -35,9 +31,7 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
 
     /// The changes of `user`'s account over its `readers`, `commands` and `owner`, and the device's `preferences`.
     package init(user: UserId, readers: ReaderPool, commands: any CommandSubmitter, owner: OwnerAccess, preferences: DevicePreferences) {
-        self.user = user
-        self.readers = readers
-        self.commands = commands
+        rules = PushRuleEditSubmitter(user: user, readers: readers, commands: commands)
         self.owner = owner
         self.preferences = preferences
     }
@@ -46,7 +40,7 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
     package func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
         switch change {
         case .rule(let choice):
-            return await applyRule(choice)
+            return await rules.apply(choice)
         case .deviceDelivery(let delivery):
             return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setDeviceDelivery(delivery, in: &txn) }
         case .privacy(let privacy):
@@ -62,28 +56,6 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
                 return .failed(.storage)
             }
         }
-    }
-
-    /// Records the push-rule edits of `choice` against the stored rules.
-    private func applyRule(_ choice: NotificationSettingChoice) async -> NotificationSettingsOutcome {
-        let user = user
-        let edits: [SharedDocumentEdit]
-        do {
-            edits = try await readers.read { snapshot throws(StoreFailure) in try NotificationRulesReading.edits(for: choice, of: user, in: snapshot) }.value
-        } catch {
-            Log.ui.error("the push rules could not be read: \(String(describing: error), privacy: .public)")
-            return .failed(.storage)
-        }
-        for edit in edits {
-            do {
-                let keyed = try KeyedDocumentEdit(edit)
-                _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
-            } catch {
-                Log.ui.error("a push-rule edit could not be recorded: \(String(describing: error), privacy: .public)")
-                return .failed(.storage)
-            }
-        }
-        return .applied
     }
 
     /// Writes a ledger preference in the owner.

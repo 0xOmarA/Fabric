@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 internal import FabricSync
@@ -32,12 +32,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let environment: TimelineEnvironment
     /// The scroll view.
     let scrollView = NSScrollView()
+    /// The observation of the clip view's scrolling, ended with the controller.
+    private var scrollObservation: NotificationObservation?
     /// The table.
     package let table = TimelineTableView()
     /// The "new messages" pill.
     let newMessagesPill = NSButton()
-    /// The tasks the controller owns: layout and preparation jobs, media states.
-    let tasks = ModelTasks()
+    /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
+    /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
+    /// waiting until it handed its rows back, whichever task built the window.
+    let tasks: ModelTasks
     /// The timeline shown.
     package private(set) var model: TimelineModel?
     /// The rows the table shows.
@@ -48,6 +52,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heightsWidth = MeasuredWidth.none
     /// History state, freshness, names and locale of the rows shown.
     var rowContext: TimelineRowContext
+
+    /// The room's power rules the rows shown were configured with (tests and diagnostics).
+    package var shownRoomCapabilities: RowRoomCapabilities {
+        rowContext.room
+    }
     /// Whether a frame is asked for.
     var frameRequest = ControllerFrameRequest.idle
     /// The off-main measurement job.
@@ -76,6 +85,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// A controller over the window's services.
     package init(environment: TimelineEnvironment) {
         self.environment = environment
+        tasks = ModelTasks(census: environment.census)
         rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: environment.textLayout.mentionNames, locale: environment.locale)
         super.init(nibName: nil, bundle: nil)
     }
@@ -119,8 +129,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(scrollView)
         container.addSubview(newMessagesPill)
         view = container
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.scrolled()
+        }
     }
 
     /// Frames the scroll view and the pill, and re-measures when the width changed.
@@ -144,6 +157,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.history = history
         if replaced {
             environment.media?.releaseAll()
+            environment.inlineImages?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -156,8 +170,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
-    /// Stops showing a timeline: every image interest and decoded image goes (ES 1.8.5, C78; no viewport change would
-    /// release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
+    /// Stops showing a timeline: every image interest and decoded image goes, inline images included (ES 1.8.5, C78; no
+    /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
     package func hide() {
         model = nil
@@ -166,6 +180,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         environment.media?.releaseAll()
+        environment.inlineImages?.releaseAll()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
     }
@@ -199,7 +214,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let target = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
-            locale: environment.locale, capabilities: model.capabilities.current)
+            locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
+            thread: model.key.thread)
         guard let width = layoutWidth else {
             return
         }
@@ -233,6 +249,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.backward
             _ = model.freshness
             _ = model.capabilities.current
+            _ = model.roomCapabilities.current
             return model.rows
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
@@ -339,16 +356,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
-    @objc private func scrolled(_ notification: Notification) {
+    private func scrolled() {
         if isPinnedToLiveEdge {
             newMessagesPill.isHidden = true
         }
         viewportChanged()
-    }
-
-    /// Stops observing when the controller goes.
-    isolated deinit {
-        NotificationCenter.default.removeObserver(self)
     }
 }
 
@@ -374,10 +386,23 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
+        view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
         view.tableKeyboardFocus = table.keyboardFocus
         statistics.rowConfigurations += 1
         return view
+    }
+
+    /// A row view left the table (scrolled away, or the rows were reloaded): its text's inline image interest goes with
+    /// it at once (ES 1.8.5, C78), not when AppKit next reuses the view.
+    package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        (rowView as? TimelineRowView)?.leftTable()
+    }
+
+    /// A row view joined the table: a view AppKit brings back without configuring it again asks again for the inline
+    /// images it released when it left.
+    package func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        (rowView as? TimelineRowView)?.joinedTable()
     }
 
     /// Rows have no cell views; the row view draws everything.
@@ -416,17 +441,25 @@ package struct TimelineEnvironment {
     package let actions: any TimelineActionHandling
     /// Media interest of the viewport, when media is shown.
     package let media: TimelineMediaInterest?
+    /// The inline pictures and custom emotes of the rows' text, when media is shown; without it their slots keep the
+    /// placeholder.
+    package let inlineImages: TimelineInlineImages?
     /// The locale lists are formatted in.
     package let locale: Locale
     /// Where typing in the timeline goes (the focus coordinator's forwarding to the composer).
     package let typing: (NSEvent) -> TypingDisposition
+    /// The census the timeline's own tasks count in: the window's, whose activity is the process's (`TimeSource.activity`),
+    /// so the layout jobs a frame starts are the composition's work; a timeline built on its own keeps the default.
+    package let census: ResourceCensus
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
-        locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition
+        inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
+        census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher
@@ -435,6 +468,7 @@ package struct TimelineEnvironment {
         self.poster = poster
         self.actions = actions
         self.media = media
+        self.inlineImages = inlineImages
         self.locale = locale
         self.typing = typing
     }

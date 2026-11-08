@@ -56,7 +56,8 @@ package struct AppStoreCreation: AccountStoreCreating {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "account modules: \(error)")))
         }
         do throws(StoreFailure) {
-            try AccountStoreFile.create(store, identity: request.storeID, modules: modules, creator: .app)
+            try AccountStoreFile.create(
+                store, identity: request.storeID, modules: modules, creator: .app, process: environment.process, census: environment.resources)
         } catch {
             throw .store(error)
         }
@@ -65,9 +66,11 @@ package struct AppStoreCreation: AccountStoreCreating {
         let keys = try keyMaintenance(of: request)
         let writer: FencedWriter
         do {
-            let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+            let lease = try await FileLeaseAcquirer(modules: modules, process: environment.process, census: environment.resources)
+                .acquire(store, as: .app, wait: .immediate)
             writer = try FencedWriter(
-                store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: request.account), feed: ChangeFeed())
+                store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: request.account),
+                feed: ChangeFeed(census: environment.resources), census: environment.resources)
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the new store could not be acquired: \(error)")))
         }
@@ -141,13 +144,17 @@ package struct AppStoreCreation: AccountStoreCreating {
     }
 
     /// The typed guest name's intent, created through a creator that registers `AccountOperationKind<ProfileEditOperation>`
-    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name.
+    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name. A guest's token
+    /// cannot read `/capabilities` (`guest_access.md` does not list it), so whether the server manages `displayname` is
+    /// unknowable here: the edit is queued, and the owner's send step decides it under the guest's policy
+    /// (`AccountManagementPolicy.readByGuest()`, the specification's defaults), where the server's own refusal ends it.
     private func nameEdit(of request: StoreCreationRequest) throws(StoreFailure) -> GuestNameIntent? {
         guard case .typed(let name) = request.grant.guestName else {
             return nil
         }
         let context = OperationContext(
-            sender: environment.network.sender, account: request.account, user: request.grant.userId, homeserver: request.grant.homeserver)
+            sender: environment.network.sender, account: request.account, user: request.grant.userId, homeserver: request.grant.homeserver,
+            facts: NoRecordedServerFacts())
         var kinds = IntentKindRegistry()
         do {
             try kinds.register(AccountOperationKind<ProfileEditOperation>(context: context))

@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import Foundation
 internal import Synchronization
@@ -16,7 +16,8 @@ internal import os
 ///
 /// ```swift
 /// let signals = LoopbackSignals(platform: DistributedProcessSignals())
-/// group.addTask { await signals.forwardPlatform() }
+/// let platform = signals.platformIncoming()
+/// group.addTask { await signals.forwardPlatform(platform) }
 /// signals.post(.accountsChanged)
 /// ```
 package final class DistributedProcessSignals: ProcessSignals {
@@ -39,11 +40,11 @@ package final class DistributedProcessSignals: ProcessSignals {
     }
 
     /// The signals other instances post from now on, in arrival order; the observers go when the stream ends.
-    package func incoming() -> AsyncStream<ProcessSignal> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self, bufferingPolicy: .unbounded)
-        let registration = SignalObservation(format: format, own: sender, continuation: continuation)
-        continuation.onTermination = { _ in registration.cancel() }
-        return stream
+    package func incoming() -> TrackedStream<ProcessSignal> {
+        let pair = TrackedStream<ProcessSignal>.makeStream(bufferingPolicy: .unbounded)
+        let registration = SignalObservation(format: format, own: sender, continuation: pair.continuation)
+        pair.continuation.onTermination = { _ in registration.cancel() }
+        return pair.stream
     }
 }
 
@@ -54,7 +55,7 @@ final class SignalObservation: Sendable {
 
     /// Registers observers for every signal name of `format`, yielding to `continuation` the signals not posted by
     /// `own`.
-    init(format: SignalWireFormat, own: SignalSender, continuation: AsyncStream<ProcessSignal>.Continuation) {
+    init(format: SignalWireFormat, own: SignalSender, continuation: TrackedStream<ProcessSignal>.Continuation) {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         queue.name = format.namespace + ".signals"
@@ -89,7 +90,7 @@ final class SignalObservation: Sendable {
 
     /// Yields the signal `notification` carries unless this instance posted it.
     private static func deliver(
-        _ notification: Notification, format: SignalWireFormat, own: SignalSender, to continuation: AsyncStream<ProcessSignal>.Continuation
+        _ notification: Notification, format: SignalWireFormat, own: SignalSender, to continuation: TrackedStream<ProcessSignal>.Continuation
     ) {
         guard let object = notification.object as? String else {
             Log.platform.debug("ignored a distributed notification without an object string")

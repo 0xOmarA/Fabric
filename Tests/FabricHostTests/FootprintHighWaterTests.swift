@@ -1,4 +1,4 @@
-@testable import FabricHost
+@testable import FabricHostKit
 import Testing
 
 /// `FootprintHighWater`, the fold behind `OwnFootprint.read()` (PN 4.4, BB CR-W13-6): the kernel moves
@@ -50,19 +50,21 @@ struct FootprintHighWaterTests {
         #expect(later.lifetimeMaximum == 10_000_000)
     }
 
-    /// `OwnFootprint.read()` folds its reading into the process's mark, so the mark remembers at least the maximum the
-    /// reading answered, which is never below the reading's own current footprint.
-    @Test func readingTheProcessFootprintFoldsItIntoTheProcessMark() throws {
+    /// `fold(kernel:)`, the seam `OwnFootprint.read()` passes its `proc_pid_rusage` call to, answers the kernel's
+    /// figures folded into the mark it is called on, and the mark keeps the maximum afterwards: a later fold of
+    /// nothing still answers it. A fresh mark, so the process-wide mark the host's `footprint` line answers never
+    /// sees literal figures (docs/TESTING.md rule 3).
+    @Test func aReadingFoldsTheKernelFiguresIntoTheGivenMark() throws {
         // Arrange
-        let mark = OwnFootprint.highWater
+        let mark = FootprintHighWater()
 
         // Act
-        let reading = try OwnFootprint.read()
+        let reading = try mark.fold(kernel: { .init(current: 5_000_000, lifetimeMaximum: 7_000_000) })
         let remembered = mark.fold(current: 0, kernelLifetimeMaximum: 0)
 
         // Assert
-        #expect(reading.current > 0, "reading: \(reading)")
-        #expect(reading.lifetimeMaximum >= reading.current, "reading: \(reading)")
-        #expect(remembered.lifetimeMaximum >= reading.lifetimeMaximum, "reading: \(reading), remembered: \(remembered)")
+        #expect(reading.current == 5_000_000)
+        #expect(reading.lifetimeMaximum == 7_000_000)
+        #expect(remembered.lifetimeMaximum == 7_000_000)
     }
 }

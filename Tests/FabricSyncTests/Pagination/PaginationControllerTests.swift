@@ -4,11 +4,12 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The pagination controller against a scripted homeserver (DC 7.4): targets, budget, single flight, the
 /// progress rule, failures and stale pages. The scripted server is a weaker oracle (written by Fabric's
-/// authors); `PaginationIntegrationTests` checks the same rules against tuwunel.
+/// authors); `PaginationContractTests` checks what they depend on in tuwunel's answers.
 @Suite(.serialized, .scratchDirectory)
 struct PaginationControllerTests {
     /// A visible gap is paged backward until enough rows were added: one page of 50 satisfies a target of 30,
@@ -58,7 +59,7 @@ struct PaginationControllerTests {
         for _ in 0..<3 {
             results.append(await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target)))
             fills.append(try await fixture.fill(of: gap))
-            fixture.clock.advance(by: .seconds(3_600))
+            await fixture.clock.advance(by: .seconds(3_600))
         }
         let refused = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let boundariesWhileFailing = try await fixture.shape().shape.main.filter { if case .boundary = $0 { true } else { false } }
@@ -97,7 +98,7 @@ struct PaginationControllerTests {
         let transient = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let waiting = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let afterTransient = try await fixture.fill(of: gap)
-        fixture.clock.advance(by: .seconds(120))
+        await fixture.clock.advance(by: .seconds(120))
         let definitive = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let afterDefinitive = try await fixture.fill(of: gap)
         let shape = try await fixture.shape()
@@ -112,9 +113,10 @@ struct PaginationControllerTests {
         #expect(shape.shape.main == [.gap(ShapeGap(backward: 21, forward: nil, cause: .limitedSync))] + (21...30).map(ShapeItem.event))
     }
 
-    /// One request per room and direction: two demands for one gap while its page is held send one request and
-    /// both see that request's result; every event is placed once.
-    @Test func concurrentDemandsForOneGapShareOneRequest() async throws {
+    /// One request per room and direction: a second demand for a gap whose page request the server holds joins that
+    /// request instead of sending its own, and both see its result; every event is placed once. The test acts only
+    /// once the server holds the first request and once the controller counts the second demand as waiting for it.
+    @Test func twoDemandsJoinOneHeldPageRequest() async throws {
         // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sf", head: 61))
         try await fixture.createRoom()
@@ -123,36 +125,28 @@ struct PaginationControllerTests {
         await fixture.server.hold(.messages)
         let target = try VisibleItemTarget(10)
         let controller = fixture.controller
+        let first = Task { await controller.paginate(.visibleGap(gap, targetVisibleItems: target)) }
+        await fixture.server.awaitHeld(.messages, count: 1)
+        let second = Task { await controller.paginate(.visibleGap(gap, targetVisibleItems: target)) }
+        await controller.awaitWaitingDemands(of: fixture.room.room, .backward, count: 1)
+        let requestsWhileHeld = await fixture.server.requests(.messages).count
 
         // Act
-        async let first = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
-        try await waitUntil { await fixture.server.waiting(.messages) == 1 }
-        async let second = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
-        try await waitUntil { await controller.waitingDemands(of: fixture.room.room, .backward) == 1 }
         await fixture.server.release(.messages)
-        let results = await [first, second]
+        let results = [await first.value, await second.value]
+        let requests = await fixture.server.requests(.messages).count
+        let waitingAfter = await controller.waitingDemands(of: fixture.room.room, .backward)
         let shape = try await fixture.shape()
 
         // Assert
+        #expect(requestsWhileHeld == 1)
         #expect(results[0] == results[1])
-        #expect(await fixture.server.requests(.messages).count == 1)
+        #expect(requests == 1)
+        #expect(waitingAfter == 0)
         #expect(shape.shape.main == [.gap(ShapeGap(backward: 1, forward: nil, cause: .limitedSync))] + (1...60).map(ShapeItem.event))
     }
-}
 
-/// Polls `condition` until it holds, for at most ten seconds.
-func waitUntil(_ condition: @Sendable () async throws -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
-    while try await !condition() {
-        guard ContinuousClock.now < deadline else {
-            throw WaitTimedOut()
-        }
-        try await Task.sleep(for: .milliseconds(5))
-    }
 }
-
-/// A condition that never held.
-struct WaitTimedOut: Error {}
 
 /// A gap fill row built from its values, for comparisons.
 struct GapFillRowValue {

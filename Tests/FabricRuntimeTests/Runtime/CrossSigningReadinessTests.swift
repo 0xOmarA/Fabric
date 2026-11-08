@@ -9,15 +9,17 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
 
 /// EI 1.12's `crossSigningReady` item and EI 1.28's silent bootstrap, as production's `CrossSigningDriver` and
-/// `CrossSigningReadinessLoop` decide them over a real store: the bootstrap runs only for an account with no master key,
-/// never over a published identity, never a second time after one succeeded, and a bootstrap that ended otherwise is not
-/// restarted by every later trust commit.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+/// `CrossSigningReadinessLoop` decide them over a real store: the bootstrap runs only for an account with no master key
+/// whose device keys are published, never over a published identity, never a second time after one succeeded, and a
+/// bootstrap that ended otherwise is not restarted by every later trust commit. Nothing here reads or waits on the time: the backup waits and the commit
+/// contexts use manual clocks.
+@Suite(.scratchDirectory)
 struct CrossSigningReadinessTests {
     /// Another device published a valid master key that has not verified this device and nothing was recorded for the
     /// item: the loop writes nothing for it (it keeps watching for the held verifications, PLAN W12.5), so no bootstrap
@@ -52,6 +54,25 @@ struct CrossSigningReadinessTests {
         #expect(standing == .awaitingUser)
         #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
+    }
+
+    /// The own query lists no master key, but this device's keys are not published yet: neither the acquisition's
+    /// evaluation nor the loop starts the bootstrap, whose device signature the server would refuse, and the loop keeps
+    /// watching for the commit that records the publication.
+    @Test func unpublishedDeviceKeysStartNoBootstrap() async throws {
+        // Arrange
+        let unit = try await ReadinessUnit.make(deviceKeys: .uploading)
+        try await unit.ownKeysQueried(master: .none)
+
+        // Act
+        let standing = try await unit.evaluateChecklist()
+        let progress = try await unit.runLoop()
+
+        // Assert
+        #expect(standing == .awaitingUser)
+        #expect(progress == .watching)
+        #expect(try await unit.liveBootstraps() == 0)
+        #expect(try await unit.recordedWork() == BootstrapWork.none)
     }
 
     /// The own query lists no master key, so the loop starts the silent bootstrap and keeps watching.
@@ -124,14 +145,20 @@ private struct ReadinessUnit {
     /// This device.
     let own: OwnDevice
 
-    /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE`; nothing it registers reaches a server.
-    static func make() async throws -> ReadinessUnit {
-        let fixture = try CryptoStore.fresh()
+    /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE` whose device keys got as far as `deviceKeys`; nothing it
+    /// registers reaches a server.
+    static func make(deviceKeys: Publication = .published) async throws -> ReadinessUnit {
+        let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: .empty, sealing: fixture.keys, feed: feed)
-        try await CryptoStore.write(writer) { txn throws(StoreFailure) in try RawBinding.insert(in: &txn) }
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEVICE"), account: fixture.store.account)
+        let account = try DeviceIdentity.generate(for: own)
+        try await CryptoStore.write(writer) { txn throws(StoreFailure) in
+            try RawBinding.insert(in: &txn)
+            try OlmAccountStore.create(account, in: &txn)
+            try OlmAccountStore.setDeviceKeysState(deviceKeys, in: &txn)
+        }
         let sender = UnreachableServer()
         var kinds = IntentKindRegistry()
         try kinds.register(QueryKeysKind(device: own, sender: sender))
@@ -139,7 +166,7 @@ private struct ReadinessUnit {
         let context = IdentityOperationContext(
             device: own, sender: sender,
             editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender)),
-            backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: readers, feed: feed, time: .system), creator: IntentCreator(kinds: kinds))
+            backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: readers, feed: feed, time: ManualTimeSource().timeSource), creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
         return ReadinessUnit(bound: BoundStore(fixture: fixture, writer: writer), feed: feed, kinds: kinds, own: own)
     }
@@ -184,7 +211,7 @@ private struct ReadinessUnit {
     func runLoop() async throws -> LoopProgress {
         let loop = CrossSigningReadinessLoop(
             writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, own: own, kinds: kinds,
-            context: { CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: ContinuousClock.now) })
+            context: { Self.commitContext })
         let liveness = LivenessReporter(loop: CrossSigningReadinessLoop.name)
         let running = Task { try await loop.run(liveness: liveness) }
         let progress = await withTaskGroup(of: LoopProgress.self) { group -> LoopProgress in
@@ -205,6 +232,12 @@ private struct ReadinessUnit {
             throw failure
         }
         return progress
+    }
+
+    /// The commit context of the loop's writes: an instant of a manual clock, since nothing here reads the time.
+    static var commitContext: CommitContext {
+        let now = ManualClock().continuousInstant
+        return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// The bootstrap intents that are live (pending or awaiting observation).

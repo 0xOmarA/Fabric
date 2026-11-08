@@ -1,5 +1,6 @@
 import CoreGraphics
 import FabricAPI
+import FabricCore
 import FabricMedia
 import FabricProtocol
 import FabricTestScratch
@@ -10,10 +11,11 @@ import Testing
 /// ImageIO decoding at display size, animation and the decode gate (ES 1.5.4). The oracle is ImageIO itself
 /// (generated corpora, ES 4.1).
 struct ImageDecodingTests {
-    /// A 4000 × 3000 JPEG is decoded with its longer side at the target, never at full resolution.
+    /// A JPEG four times larger than the target on each side (1600 × 1200 for 400 px) is decoded with its longer
+    /// side at the target, never at full resolution.
     @Test func largeJPEGIsDecodedAtTargetSize() async throws {
         // Arrange
-        let jpeg = ImageFixtures.jpeg(width: 4_000, height: 3_000)
+        let jpeg = ImageFixtures.jpeg(width: 1_600, height: 1_200)
 
         // Act
         let decoding = try await ImageDecoder.decode(.data(jpeg), target: try TargetPixels(400))
@@ -130,8 +132,9 @@ struct ImageDecodingTests {
     }
 
     /// The gate admits four decodes at once and then the waiting one with the highest priority, the most
-    /// recent among equals.
-    @Test(.timeLimit(.minutes(1)))
+    /// recent among equals. Each waiter parks as a tracked wait, so the activity is quiescent exactly when it waits
+    /// at the gate, and each `leave()` makes it busy again until its decode is admitted.
+    @Test
     func decodeGateAdmitsFourThenHighestPriorityMostRecentFirst() async {
         // Arrange
         let gate = DecodeGate()
@@ -139,26 +142,32 @@ struct ImageDecodingTests {
             _ = await gate.enter(.visible)
         }
         let recorder = OrderRecorder()
+        let activity = Activity.tracked()
         let waiters = [("prefetch", RequestPriority.prefetch), ("visible-old", .visible), ("visible-new", .visible)]
+        var waitingAfterEachArrival: [Int] = []
+        var admittedAfterEachLeave: [[String]] = []
 
         // Act
-        await withTaskGroup(of: Void.self) { group in
-            for (index, waiter) in waiters.enumerated() {
-                group.addTask {
+        await withTrackedDiscardingTaskGroup(in: activity) { group in
+            for waiter in waiters {
+                group.addTask("decode.\(waiter.0)") {
                     if await gate.enter(waiter.1) == .admitted {
                         recorder.append(waiter.0)
                     }
                 }
-                await until { gate.waiting == index + 1 }
+                await activity.quiescent()
+                waitingAfterEachArrival.append(gate.waiting)
             }
-            for released in 1...3 {
+            for _ in 1...3 {
                 gate.leave()
-                await until { recorder.labels.count == released }
+                await activity.quiescent()
+                admittedAfterEachLeave.append(recorder.labels)
             }
         }
 
         // Assert
-        #expect(recorder.labels == ["visible-new", "visible-old", "prefetch"])
+        #expect(waitingAfterEachArrival == [1, 2, 3])
+        #expect(admittedAfterEachLeave == [["visible-new"], ["visible-new", "visible-old"], ["visible-new", "visible-old", "prefetch"]])
         #expect(gate.running == 4)
     }
 }

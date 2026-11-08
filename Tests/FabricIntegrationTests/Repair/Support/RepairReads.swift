@@ -10,7 +10,7 @@ import Foundation
 /// What the repair tests read from Alice's store and from tuwunel (DC 6.9): the room's quarantine rows and
 /// health, its state keys beside the server's `/state`, its summary and counts, and the actions that drive a
 /// repair (receipts and account data written on the server, the production audit, the residue fault).
-extension HistoryFixture {
+extension RoomHistoryScenario {
     /// The room's `quarantine` row.
     func quarantine(of room: RoomId) async throws -> QuarantineState {
         try await read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(room)) }
@@ -44,7 +44,7 @@ extension HistoryFixture {
 
     /// tuwunel's `GET /rooms/{roomId}/state` as Alice, as `type|state_key|event_id`, sorted.
     func serverState(of room: RoomId) async throws -> [String] {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state"), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try response.document().root.elements().map { event in
@@ -71,34 +71,31 @@ extension HistoryFixture {
         }
     }
 
-    /// Posts `peer`'s `m.read` receipt on `event`.
-    func sendReadReceipt(from peer: NioPeer, on event: EventId, in room: RoomId) async throws {
-        let result = try await peer.peer.send(
-            "raw_request",
-            ["method": "POST", "path": .string("/_matrix/client/v3/rooms/\(room.rawValue)/receipt/m.read/\(event.rawValue)"), "body": [:]])
-        guard (200..<300).contains(try result.decode(Int.self, at: "status")) else {
-            throw RepairFixtureError.refused("receipt")
+    /// Posts `device`'s `m.read` receipt on `event` straight to tuwunel: Alice reading elsewhere, on a device Fabric
+    /// is not.
+    func sendReadReceipt(as device: TestAccount, on event: EventId, in room: RoomId) async throws {
+        _ = try await net.server.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/receipt/m.read/\(event.rawValue)", body: [:]), as: device
+        ).requiring(status: 200..<300, path: "receipt")
+    }
+
+    /// The names of the files in the account's `staging/spill/`, none when the folder was never made: a repair's
+    /// `fetchState` spills tuwunel's `/state` there and its success removes the file (DC 18 "orphaned spill files").
+    func spillFiles() throws -> [String] {
+        let folder = store.paths.spill.path(percentEncoded: false)
+        guard FileManager.default.fileExists(atPath: folder) else {
+            return []
         }
+        return try FileManager.default.contentsOfDirectory(atPath: folder)
     }
 
     /// Writes Alice's room account data `type` on the server.
     func putRoomAccountData(_ type: String, content: JSONValue, in room: RoomId) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/user/\(alice.rawValue)/rooms/\(room.rawValue)/account_data/\(type)", body: content),
             as: net.alice
         ).requiring(status: 200..<300, path: "account_data")
-    }
-
-    /// Bob's mention of Alice, which the spec's `.m.rule.is_user_mention` highlights.
-    func bobMentionsAlice(in room: RoomId) async throws -> EventId {
-        let result = try await bob.peer.send(
-            "send_event",
-            [
-                "room": .string(room.rawValue), "type": "m.room.message",
-                "content": ["msgtype": "m.text", "body": "Alice, look", "m.mentions": ["user_ids": [.string(alice.rawValue)]]],
-            ])
-        return try EventId(try result.decode(String.self, at: "event_id"))
     }
 
     /// Runs one cycle of the production audit, admitted at once: one chunk per room of Alice's store (tuwunel
@@ -121,18 +118,27 @@ extension HistoryFixture {
         return audited
     }
 
-    /// Runs `body` with `point` armed to fail, disarming it afterwards.
+    /// Runs `body` with `point` armed to fail for `body`'s tasks only (a crash scope over the fixture's store), so a
+    /// test of the process that reaches the same point at the same moment goes on.
     @discardableResult
     func withFailing<Value>(_ point: String, _ body: () async throws -> Value) async throws -> Value {
-        CrashPoints.arm(CrashPointRule(name: point, index: .any, action: .fail))
-        do {
-            let value = try await body()
-            CrashPoints.disarm(name: point)
-            return value
-        } catch {
-            CrashPoints.disarm(name: point)
-            throw error
+        try await CrashPoints.withRules([CrashScopeRule(name: point, match: .every, action: .fail)], world: store.paths.directory) { _ in
+            try await body()
         }
+    }
+}
+
+/// What Bob writes for the repair tests.
+extension HistoryFixture {
+    /// Bob's mention of Alice, which the spec's `.m.rule.is_user_mention` highlights.
+    func bobMentionsAlice(in room: RoomId) async throws -> EventId {
+        let result = try await bob.peer.send(
+            "send_event",
+            [
+                "room": .string(room.rawValue), "type": "m.room.message",
+                "content": ["msgtype": "m.text", "body": "Alice, look", "m.mentions": ["user_ids": [.string(alice.rawValue)]]],
+            ])
+        return try EventId(try result.decode(String.self, at: "event_id"))
     }
 }
 

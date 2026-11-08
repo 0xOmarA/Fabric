@@ -10,6 +10,12 @@ package import FabricVoIP
 package enum NotificationText: Sendable, Equatable {
     /// A message: room label, sender label, preview.
     case message(room: RoomLabel, sender: SenderLabel, preview: MessagePreview)
+    /// A message whose session another user's cross-signed device created (a bridge): room label, the claimed sender,
+    /// the session's owner the warning names, and the preview (`hidden` at privacy `senderOnly`); CR-W7-22.
+    case messageViaOtherUsersDevice(room: RoomLabel, sender: SenderLabel, owner: SessionOwner, preview: MessagePreview)
+    /// A message from a device its owner has not cross-signed: room label and claimed sender, never any preview, so
+    /// nothing of the message is stored (owner decision 16, answer 5; CR-W7-22).
+    case messageFromUnverifiedDevice(room: RoomLabel, sender: SenderLabel)
     /// A placeholder for an undecryptable message.
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.
@@ -26,8 +32,10 @@ package enum NotificationText: Sendable, Equatable {
     case summary(room: RoomLabel, count: SummaryCount)
     /// Content withheld by the privacy setting.
     case activity(AccountLabel)
-    /// Another own device (or a user in a room) asks to verify (PN 1.7.3, EI 1.24).
-    case verificationRequest(account: AccountLabel, requester: VerificationRequester)
+    /// Another own device (or a user in a room) asks to verify (PN 1.7.3, EI 1.24); `supportedMethod` is false when the
+    /// request offers no method Fabric supports, which W14.14's `verificationRequestUnsupported` category posts with
+    /// Ignore only (PN 1.7.10, CR-W14-23).
+    case verificationRequest(account: AccountLabel, requester: VerificationRequester, supportedMethod: Bool)
     /// A message sent from a notification reply could not be sent and waits in the app.
     case responseNotSent(room: RoomLabel, reason: NotSentReason)
     /// New activity in a room whose latest batch Fabric could not process (repair running).

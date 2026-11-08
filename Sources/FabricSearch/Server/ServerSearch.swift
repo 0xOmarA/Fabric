@@ -67,12 +67,22 @@ package struct ServerSearchResult: Sendable, Equatable {
 package struct ServerSearchPage: Sendable, Equatable {
     /// The results, newest first.
     package let results: [ServerSearchResult]
+    /// The page's `highlights` (`search.yaml`: "words which should be highlighted, useful for stemming which may
+    /// change the query terms"), shown emphasised in the results' text; user text, never logged.
+    package let highlights: [UserText]
+    /// The homeserver-clock instant the page arrived by (its `Date`, or no limit when it had none): a result the
+    /// index holds no document for is ordered by its `origin_server_ts` clamped to it, as a document key is (DC 14.3).
+    package let receiveLimit: ServerInstant
     /// Whether the server offers another page.
     package let continuation: ServerSearchContinuation
 
     /// A page.
-    package init(results: [ServerSearchResult], continuation: ServerSearchContinuation) {
+    package init(
+        results: [ServerSearchResult], highlights: [UserText], receiveLimit: ServerInstant, continuation: ServerSearchContinuation
+    ) {
         self.results = results
+        self.highlights = highlights
+        self.receiveLimit = receiveLimit
         self.continuation = continuation
     }
 }
@@ -87,6 +97,10 @@ package enum ServerSearchContinuation: Sendable, Equatable {
 
 /// Why a server search page failed; shown inline once per query, never with a URL or token (SEARCH-10).
 package enum ServerSearchFailure: Error, Sendable, Equatable {
+    /// The server does not search: FabricNet classified the answer as `NetworkFailure.rejected(.unrecognized, status:)`
+    /// (`M_UNRECOGNIZED`, a 404 or 405 with no Matrix error body, or a 501), so the surface can say the server does not
+    /// search instead of offering a retry that cannot work (DESIGN 4.4, W14.4; CR-W6-15).
+    case unrecognized
     /// The request failed with this failure class.
     case failed(FailureClass)
 }
@@ -99,8 +113,12 @@ package protocol ServerSearchSource: Sendable {
 }
 
 /// Which rooms of a scope a server search covers: the unencrypted rooms (`room_encryption.state = 1`; a room of
-/// unknown encryption is left out, since the server never searches encrypted rooms and Fabric never asks about
-/// one) whose coverage is `gapsRemain`.
+/// unknown encryption is left out, since the server never searches encrypted rooms, `search.md`, and Fabric never
+/// names one with a typed term) whose coverage is `gapsRemain`.
+///
+/// The one definition of that rule: every local page carries its scope's eligible rooms (`SearchPage.serverRooms`),
+/// which is what offers "search older messages on the server", and `ServerSearchSession` reads the same rooms for
+/// the request's filter, so a scope of encrypted rooms is never offered a search that would send nothing (CR-W6-15).
 package enum ServerSearchRooms {
     /// The eligible rooms of `scope` in `snapshot`, sorted by room ID.
     package static func eligible(in scope: SearchScope, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {

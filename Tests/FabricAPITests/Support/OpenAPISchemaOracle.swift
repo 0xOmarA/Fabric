@@ -13,6 +13,14 @@ struct OpenAPICase {
     let value: JSONValue
 }
 
+/// The verdicts of two lists of cases judged in one call.
+struct OpenAPIVerdictPair {
+    /// The verdicts of the first list, in its order.
+    let first: [OpenAPIVerdict]
+    /// The verdicts of the second list, in its order.
+    let second: [OpenAPIVerdict]
+}
+
 /// The Python `jsonschema` counterpart's answer for one value.
 struct OpenAPIVerdict {
     /// Whether the schema accepted the value.
@@ -23,8 +31,13 @@ struct OpenAPIVerdict {
 
 /// Validates JSON against the schemas of the specification's own OpenAPI files, with the Python
 /// `jsonschema` library resolving every `$ref` across the files.
+///
+/// Each call starts one Python process, so a test hands every value it needs judged to a single call. The script
+/// parses YAML with libyaml (`yaml.CSafeLoader`), parses each referenced file once per process (a cached
+/// `retrieve`) and builds one validator per schema, so the cost of a call is the parse of the spec files plus the
+/// validation, never a parse per case.
 enum OpenAPISchemaOracle {
-    /// The verdict of every case, in order.
+    /// The verdict of every case, in order, from one Python process.
     static func verdicts(for cases: [OpenAPICase]) throws -> [OpenAPIVerdict] {
         let input: JSONValue = .array(
             cases.map { entry in
@@ -47,33 +60,45 @@ enum OpenAPISchemaOracle {
         }
     }
 
-    /// Finds each operation in its file, takes the schema of its JSON request body or of the JSON body of
+    /// The verdicts of two lists judged in one process: `first`'s verdicts, then `second`'s, each in its own order.
+    static func verdicts(for first: [OpenAPICase], and second: [OpenAPICase]) throws -> OpenAPIVerdictPair {
+        let all = try verdicts(for: first + second)
+        return OpenAPIVerdictPair(first: Array(all.prefix(first.count)), second: Array(all.dropFirst(first.count)))
+    }
+
+    /// Finds each operation in its file (Client-Server operations by their `operationId`, Identity Service API ones
+    /// by `identity.<operationId>`, as `OperationID` names them), takes the schema of its JSON request body or of the JSON body of
     /// its status, and validates the value against a `$ref` to it, so relative references resolve against
     /// the file that holds the schema.
     private static let script = """
-        import glob, json, os, sys, urllib.parse, yaml
+        import functools, glob, json, os, sys, urllib.parse, yaml
         from jsonschema import Draft202012Validator
         from referencing import Registry, Resource
         from referencing.jsonschema import DRAFT202012
 
         spec = sys.argv[1]
-        api = os.path.join(spec, 'data/api/client-server')
+        apis = [(os.path.join(spec, 'data/api/client-server'), ''), (os.path.join(spec, 'data/api/identity'), 'identity.')]
 
+        @functools.lru_cache(maxsize=None)
+        def load(path):
+            with open(path) as handle:
+                return yaml.load(handle, Loader=yaml.CSafeLoader)
+
+        @functools.lru_cache(maxsize=None)
         def retrieve(uri):
-            with open(uri[len('file://'):]) as handle:
-                return Resource.from_contents(yaml.safe_load(handle), default_specification=DRAFT202012)
+            return Resource.from_contents(load(uri[len('file://'):]), default_specification=DRAFT202012)
 
         registry = Registry(retrieve=retrieve)
         locations = {}
         documents = {}
-        for path in sorted(glob.glob(os.path.join(api, '*.yaml'))):
-            with open(path) as handle:
-                document = yaml.safe_load(handle)
-            documents[path] = document
-            for key, item in (document.get('paths') or {}).items():
-                for method, operation in item.items():
-                    if method in ('get', 'put', 'post', 'delete'):
-                        locations[operation['operationId']] = (path, key, method, operation)
+        for api, prefix in apis:
+            for path in sorted(glob.glob(os.path.join(api, '*.yaml'))):
+                document = load(path)
+                documents[path] = document
+                for key, item in (document.get('paths') or {}).items():
+                    for method, operation in item.items():
+                        if method in ('get', 'put', 'post', 'delete'):
+                            locations[prefix + operation['operationId']] = (path, key, method, operation)
 
         def pointer(*parts):
             return '/' + '/'.join(urllib.parse.quote(str(p).replace('~', '~0').replace('/', '~1'), safe='') for p in parts)
@@ -96,13 +121,16 @@ enum OpenAPISchemaOracle {
                 base = ['components', 'responses', name]
             return 'file://' + path + '#' + pointer(*base, 'content', 'application/json', 'schema')
 
+        @functools.lru_cache(maxsize=None)
+        def validator(ref):
+            return Draft202012Validator({'$ref': ref}, registry=registry)
+
         cases = json.load(sys.stdin)
         answers = []
         for case in cases:
             ref = schema_ref(case['operationId'], case['kind'], case['status'])
-            validator = Draft202012Validator({'$ref': ref}, registry=registry)
             errors = sorted(error.message[:200] + ' at ' + '/'.join(str(p) for p in error.absolute_path)
-                            for error in validator.iter_errors(case['value']))
+                            for error in validator(ref).iter_errors(case['value']))
             answers.append({'valid': not errors, 'errors': errors[:5]})
         json.dump(answers, sys.stdout)
         """

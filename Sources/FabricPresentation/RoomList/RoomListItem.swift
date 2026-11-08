@@ -44,6 +44,9 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case text(UserText)
     /// The latest message cannot be decrypted yet.
     case undecryptable
+    /// The latest message is from a device its owner has not cross-signed: "Alice sent a message from an unverified
+    /// device", with the sender's name and never its content (owner decision 16, answer 5; CR-W7-22).
+    case fromUnverifiedDevice(UserText)
     /// The latest message was redacted.
     case redacted
     /// The latest message is media without text.

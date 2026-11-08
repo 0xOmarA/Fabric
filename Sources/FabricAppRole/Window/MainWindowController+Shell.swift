@@ -172,12 +172,20 @@ extension MainWindowController: MenuBarFacts {
         }
         let actions = session.actions
         let pinned = facts.tags.contains(.favourite)
+        let readers = session.surface.readers
+        let favourites = session.list.displayed.filter { $0.section == .favourites && $0.id != room }.map(\.id)
         tasks.spawn {
             do {
                 if pinned {
                     try await actions.unpin(room)
-                } else {
-                    try await actions.pin(room)
+                    return
+                }
+                let orders = try await readers.read { snapshot throws(StoreFailure) in
+                    try ConversationMenuReads.orders(under: .favourite, of: favourites, in: snapshot)
+                }.value
+                switch PinOrder.appending(after: orders) {
+                case .order(let order): try await actions.pin(room, order: order)
+                case .renumber: Log.ui.notice("a pin waits for the pinned rooms to be given fresh orders")
                 }
             } catch {
                 Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")

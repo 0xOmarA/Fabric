@@ -1,7 +1,6 @@
 package import FabricCore
 package import FabricStore
 internal import os
-internal import Synchronization
 
 /// The owner's lease-scoped mirror of the custody watermark into the Keychain item (EI 1.7, DC 12.2, 15).
 ///
@@ -46,8 +45,8 @@ package actor CustodyMirror {
     private var current = MirrorState.writable
     /// Whether the lease is still held.
     private var phase = MirrorPhase.active
-    /// Callers waiting for the next change.
-    private nonisolated let waiters = ChangeWaiters()
+    /// Wakes the callers waiting for the next change (a tracked wait, backbone 3.7).
+    private nonisolated let waiters = WakeSignal()
     /// State changes, for the outgoing-message echo.
     private nonisolated let changes = Broadcast<MirrorState>()
 
@@ -67,7 +66,7 @@ package actor CustodyMirror {
     package var state: MirrorState { current }
 
     /// The states from now on, each time the state changes.
-    package nonisolated func stateChanges() -> AsyncStream<MirrorState> {
+    package nonisolated func stateChanges() -> TrackedStream<MirrorState> {
         changes.subscribe()
     }
 
@@ -192,12 +191,12 @@ package actor CustodyMirror {
 
     /// Waits until the next write ends, a retry runs or the lease ends; a cancelled caller returns at once.
     private func nextChange() async {
-        await waiters.wait()
+        await waiters.wait(since: waiters.generation)
     }
 
     /// Resumes every waiter so each re-evaluates.
     private func wakeWaiters() {
-        waiters.wakeAll()
+        waiters.notify()
     }
 
     /// The mirror state a failed write leaves, or `unknown` when the writing task was cancelled before the
@@ -255,57 +254,6 @@ package enum MirrorRetryCause: Sendable, Equatable {
         case .lateKeychainAnswer: "lateKeychainAnswer"
         }
     }
-}
-
-/// The callers of a mirror waiting for its next change, kept outside the actor so a cancelled caller is
-/// released synchronously from its cancellation handler.
-private final class ChangeWaiters: Sendable {
-    /// The waiting continuations by ticket, and the next ticket.
-    private let state = Mutex(WaiterTable())
-
-    /// No waiters yet.
-    init() {}
-
-    /// Waits for the next `wakeAll()`, or returns when the calling task is cancelled.
-    func wait() async {
-        let ticket = state.withLock { table -> Int in
-            table.next += 1
-            return table.next
-        }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let admitted = state.withLock { table -> Bool in
-                    guard !Task.isCancelled else {
-                        return false
-                    }
-                    table.waiting[ticket] = continuation
-                    return true
-                }
-                if !admitted {
-                    continuation.resume()
-                }
-            }
-        } onCancel: {
-            state.withLock { $0.waiting.removeValue(forKey: ticket) }?.resume()
-        }
-    }
-
-    /// Resumes every waiter.
-    func wakeAll() {
-        let resumed = state.withLock { table -> [CheckedContinuation<Void, Never>] in
-            defer { table.waiting.removeAll() }
-            return Array(table.waiting.values)
-        }
-        resumed.forEach { $0.resume() }
-    }
-}
-
-/// The table of `ChangeWaiters`.
-private struct WaiterTable {
-    /// The waiting continuations by ticket.
-    var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
-    /// The last ticket handed out.
-    var next = 0
 }
 
 /// What a failed mirror write says about the keychain.

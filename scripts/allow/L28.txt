@@ -1,0 +1,4 @@
+# Allowlist of lint L28 (real time in the Python peers; BB 1.7, docs/TESTING.md sections 2 and 3). Tests/Peers/proxy/clock.py
+# is exempt by the rule itself. One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
+Tests/Peers/calls/call_peer.py  # S-CALLS: ToneTrack paces real-time media for the real WebRTC engine of the calls suite; no assertion depends on its timing
+Tests/Peers/seed/seed_large_account.py  # seed script: runs only at template build (Sources/FabricTestHarness/Seeded), never inside a test

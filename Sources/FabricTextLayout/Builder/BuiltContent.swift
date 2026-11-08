@@ -49,7 +49,8 @@ enum ParagraphRole: Hashable {
     case text
     /// A list item's first paragraph: a marker, a tab to `followingIndent`, then the text.
     case listItem
-    /// A code block or a maths block: monospace text on a background.
+    /// A code block, a maths block whose fallback shows nothing, or a typeset display formula: content on the code
+    /// block background.
     case code
     /// A table row: cells separated by tabs, `columns` equal columns.
     case tableRow(columns: Int)
@@ -112,6 +113,8 @@ enum RunContent: Hashable {
     case glyphs
     /// An inline image of this size on the baseline, through a run delegate.
     case object(LayoutSize)
+    /// A typeset formula's box, through a run delegate with its depth below the baseline (W12.6).
+    case formula(FormulaExtent)
 }
 
 /// A range of the built text with a meaning beyond its attributes.
@@ -126,8 +129,8 @@ struct Span {
 enum SpanKind {
     /// A link.
     case link(LinkTarget)
-    /// A pill.
-    case mention(MentionTarget)
+    /// A pill, with the action a `matrix:` URI asked for (`RichInline.mention`), so a click carries the intent.
+    case mention(MentionTarget, action: MatrixURIAction?)
     /// A spoiler.
     case spoiler(SpoilerID)
     /// A `details` summary that opens or closes the block.
@@ -138,6 +141,27 @@ enum SpanKind {
     case highlight(RGBColor)
     /// Struck-through text.
     case strikethrough
-    /// A custom emoji image of the reserved size, with its alt text, which copying puts in its place.
-    case inlineImage(MxcUri, alt: UserText, size: LayoutSize)
+    /// An inline image of the reserved size, with its alt text, which copying puts in its place, and its kind, which
+    /// names its tooltip.
+    case inlineImage(InlineImage, size: LayoutSize)
+    /// A formula (`data-mx-maths`): its LaTeX source and how it shows, typeset or as its fallback (W12.6).
+    case maths(MathsSpan)
+}
+
+/// A formula's span: the LaTeX source every formula keeps and how the formula shows.
+struct MathsSpan {
+    /// The `data-mx-maths` source, for the source view, copying and accessibility.
+    let source: UserText
+    /// Typeset, or the sender's fallback, or the source in monospace.
+    let presentation: MathsSpanPresentation
+}
+
+/// How a formula's span shows.
+enum MathsSpanPresentation {
+    /// Typeset: one object character the formula's box is drawn over.
+    case typeset(TypesetFormula)
+    /// The sender's HTML fallback, because the typesetter cannot set the source.
+    case fallback
+    /// The source in monospace, because the typesetter cannot set it and the fallback shows nothing.
+    case source
 }

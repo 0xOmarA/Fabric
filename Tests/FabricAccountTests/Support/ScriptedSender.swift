@@ -1,5 +1,7 @@
 import FabricAPI
 import FabricCore
+import FabricTestTime
+import Foundation
 import Synchronization
 
 /// A `RequestSender` that answers each operation from a script and records every request, for the sign-in and
@@ -35,7 +37,10 @@ final class ScriptedSender: RequestSender {
         -> Received<E.Response>
     {
         let answer = state.withLock { state -> ScriptedAnswer? in
-            state.sent.append(SentRequest(operation: E.operation, scope: scope, query: endpoint.query, body: Self.bytes(of: endpoint.body)))
+            state.sent.append(
+                SentRequest(
+                    operation: E.operation, location: endpoint.location, scope: scope, target: endpoint.target,
+                    query: endpoint.query, body: Self.bytes(of: endpoint.body)))
             guard var queue = state.answers[E.operation], !queue.isEmpty else {
                 return nil
             }
@@ -109,8 +114,12 @@ enum ScriptedAnswer: Sendable {
 struct SentRequest: Sendable {
     /// The operation.
     let operation: OperationID
+    /// Where it went: a homeserver path or an absolute address (an OAuth endpoint or a `submit_url`).
+    let location: EndpointLocation
     /// Whose credentials it used.
     let scope: RequestScope
+    /// The request target: the path with its query, or an absolute endpoint's URL.
+    let target: String
     /// The query parameters.
     let query: [QueryItem]
     /// The body bytes.
@@ -120,12 +129,20 @@ struct SentRequest: Sendable {
     var text: String {
         body.map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
+
+    /// The fields of a form body, in order, decoded (`token`, `token_type_hint`, `client_id` of a revocation).
+    var formFields: [QueryItem] {
+        (URLComponents(string: "form:?" + text)?.queryItems ?? []).map { QueryItem(name: $0.name, value: $0.value ?? "") }
+    }
 }
 
-/// A one-shot gate a held answer waits on, which also counts its waiters.
+/// A one-shot gate a held answer waits on, which also counts its waiters. Its wait is a tracked wait (backbone 3.7):
+/// a tracked request held here is parked, so a manual clock's `advance` and `settle` return while it is held.
 final class Gate: Sendable {
     /// Whether it opened, the parked waiters and how many arrived.
     private let state = Mutex(GateState())
+    /// The arrivals, for `waitForArrivals(_:)`.
+    private let arrivalCount = CountWaiters()
 
     /// A closed gate.
     init() {}
@@ -137,7 +154,7 @@ final class Gate: Sendable {
 
     /// Opens the gate for every waiter, present and future.
     func open() {
-        let waiters = state.withLock { state -> [CheckedContinuation<GateExit, Never>] in
+        let waiters = state.withLock { state -> [TrackedResumer<GateExit, Never>] in
             state.open = true
             defer { state.waiters = [:] }
             return Array(state.waiters.values)
@@ -147,28 +164,29 @@ final class Gate: Sendable {
 
     /// Returns once the gate is open, or when the waiting task is cancelled first (a cancelled request).
     func wait() async -> GateExit {
-        let arrival = state.withLock { state -> GateArrival in
+        let ticket = state.withLock { state -> Int in
             state.arrivals += 1
-            return GateArrival(ticket: state.arrivals, reached: state.arrivalWaiters.takeReached(state.arrivals))
+            arrivalCount.update(to: state.arrivals)
+            return state.arrivals
         }
-        arrival.reached.forEach { $0.resume() }
-        let ticket = arrival.ticket
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<GateExit, Never>) in
+            await TrackedContinuation.wait { (resumer: TrackedResumer<GateExit, Never>) in
                 let exit = state.withLock { state -> GateExit? in
                     if state.cancelled.remove(ticket) != nil {
                         return .cancelled
                     }
                     guard state.open else {
-                        state.waiters[ticket] = continuation
+                        state.waiters[ticket] = resumer
                         return nil
                     }
                     return .opened
                 }
-                exit.map { continuation.resume(returning: $0) }
+                if let exit {
+                    resumer.resume(returning: exit)
+                }
             }
         } onCancel: {
-            let waiter = state.withLock { state -> CheckedContinuation<GateExit, Never>? in
+            let waiter = state.withLock { state -> TrackedResumer<GateExit, Never>? in
                 guard let waiter = state.waiters.removeValue(forKey: ticket) else {
                     state.cancelled.insert(ticket)
                     return nil
@@ -181,29 +199,11 @@ final class Gate: Sendable {
 
     /// Returns once `count` callers reached the gate (or the waiting task is cancelled). The caller parks until the
     /// arrival that makes `count` resumes it, however long a busy machine takes, so a test never reads the
-    /// arrivals before the code under test got to the gate; code that never arrives runs the test into its time
-    /// limit instead of passing on a stale count.
+    /// arrivals before the code under test got to the gate; code that never arrives leaves the test parked instead
+    /// of passing on a stale count.
     func waitForArrivals(_ count: Int) async {
-        let ticket = state.withLock { $0.arrivalWaiters.nextTicket() }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let now = state.withLock { state in
-                    state.arrivalWaiters.park(continuation, ticket: ticket, target: count, current: state.arrivals)
-                }
-                now?.resume()
-            }
-        } onCancel: {
-            state.withLock { $0.arrivalWaiters.cancel(ticket) }?.resume()
-        }
+        _ = await arrivalCount.wait(atLeast: count)
     }
-}
-
-/// What one arrival at a gate took from its state.
-private struct GateArrival {
-    /// The arrival's number, which also tickets its wait.
-    let ticket: Int
-    /// The `waitForArrivals` callers this arrival satisfied, resumed after the lock is released.
-    let reached: [CheckedContinuation<Void, Never>]
 }
 
 /// The state of a gate.
@@ -213,11 +213,9 @@ private struct GateState {
     /// How many callers arrived.
     var arrivals = 0
     /// Callers waiting, by arrival number.
-    var waiters: [Int: CheckedContinuation<GateExit, Never>] = [:]
+    var waiters: [Int: TrackedResumer<GateExit, Never>] = [:]
     /// Arrivals cancelled before they parked.
     var cancelled: Set<Int> = []
-    /// `waitForArrivals` callers parked until enough callers arrive.
-    var arrivalWaiters = CountWaiters()
 }
 
 /// How a wait at a gate ended.
@@ -234,4 +232,64 @@ private struct SenderScript {
     var answers: [OperationID: [ScriptedAnswer]] = [:]
     /// Requests in arrival order.
     var sent: [SentRequest] = []
+}
+
+/// A request as the logout and discard tests compare it: the operation, where it went, whose credentials it used
+/// and its form fields, so one `==` checks a whole sequence of server logouts and revocations.
+struct RequestShape: Sendable, Equatable, CustomStringConvertible {
+    /// The operation.
+    let operation: OperationID
+    /// Where it went.
+    let location: EndpointLocation
+    /// Whose credentials it used.
+    let scope: RequestScope
+    /// The form fields, empty for a request without a form body.
+    let fields: [QueryItem]
+
+    /// The shape of a recorded request.
+    init(_ request: SentRequest) {
+        operation = request.operation
+        location = request.location
+        scope = request.scope
+        fields = request.formFields
+    }
+
+    /// A shape of the given parts.
+    private init(operation: OperationID, location: EndpointLocation, scope: RequestScope, fields: [QueryItem]) {
+        self.operation = operation
+        self.location = location
+        self.scope = scope
+        self.fields = fields
+    }
+
+    /// An RFC 7009 revocation of `token` with `hint` by `clientId` at `endpoint`, sent anonymously for `homeserver`.
+    static func revocation(
+        of token: String, hint: String, clientId: String, at endpoint: EndpointURL, for homeserver: HomeserverURL
+    ) -> RequestShape {
+        RequestShape(
+            operation: .oauthRevoke, location: .absolute(endpoint), scope: .anonymous(homeserver),
+            fields: [
+                QueryItem(name: "token", value: token), QueryItem(name: "token_type_hint", value: hint),
+                QueryItem(name: "client_id", value: clientId),
+            ])
+    }
+
+    /// `POST /logout` under `token` of `homeserver`.
+    static func logout(with token: String, of homeserver: HomeserverURL) -> RequestShape {
+        RequestShape(
+            operation: .logout, location: Logout().location,
+            scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: AccessToken(token))), fields: [])
+    }
+
+    /// The operation, the address and the fields, for failure messages (tokens are test values).
+    var description: String {
+        "\(operation) \(location) \(fields.map { "\($0.name)=\($0.value)" }.joined(separator: "&"))"
+    }
+}
+
+extension ScriptedSender {
+    /// The server logouts and revocations so far, in order: what ending a session sent.
+    var sessionEndings: [RequestShape] {
+        requests.filter { $0.operation == .logout || $0.operation == .oauthRevoke }.map(RequestShape.init)
+    }
 }

@@ -30,6 +30,11 @@ final class GatedKeychain: KeychainBackend {
         state.withLock { $0.items[item] }
     }
 
+    /// Every item and its value, as the Keychain holds them now (a power-cut test copies them into its image).
+    var items: [KeychainItemName: [UInt8]] {
+        state.withLock { $0.items }
+    }
+
     /// Holds every later update until `open()`.
     func hold() {
         state.withLock { $0.gate = .held(waiting: 0) }
@@ -161,13 +166,44 @@ final class GatedKeychain: KeychainBackend {
         state.withLock { state in state.items.removeValue(forKey: item) == nil ? .itemNotFound : .success }
     }
 
-    /// Waits on the calling thread while `item`'s writes are held.
+    /// Returns once a write of an item whose writes are held waits (`holdWrites(to:)`).
+    func waitForHeldWrite() async {
+        while !isWriteWaiting {
+            let generation = blocked.generation
+            if isWriteWaiting {
+                return
+            }
+            await blocked.wait(since: generation)
+            if Task.isCancelled {
+                return
+            }
+        }
+    }
+
+    /// Waits on the calling thread while `item`'s writes are held, counted among the waiting writes meanwhile.
     private func waitWhileItemHeld(_ item: KeychainItemName) {
+        let mustWait = state.withLock { state -> Bool in
+            guard state.heldItems.contains(item) else {
+                return false
+            }
+            state.heldWritesWaiting += 1
+            return true
+        }
+        guard mustWait else {
+            return
+        }
+        blocked.notify()
         gateOpened.lock()
         while state.withLock({ $0.heldItems.contains(item) }) {
             gateOpened.wait()
         }
         gateOpened.unlock()
+        state.withLock { $0.heldWritesWaiting -= 1 }
+    }
+
+    /// Whether a write of a held item waits.
+    private var isWriteWaiting: Bool {
+        state.withLock { $0.heldWritesWaiting > 0 }
     }
 
     /// Whether a read waits at the read gate.
@@ -201,6 +237,8 @@ private struct GatedKeychainState {
     var readGate = KeychainGate.open
     /// The items whose adds and updates wait.
     var heldItems: Set<KeychainItemName> = []
+    /// How many writes of held items wait now.
+    var heldWritesWaiting = 0
 }
 
 /// Whether a `GatedKeychain` lets updates (or reads) through.
@@ -251,7 +289,7 @@ final class RecordedPlatform: ProcessSignals {
     }
 
     /// No other process.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }

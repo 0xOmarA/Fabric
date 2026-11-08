@@ -21,6 +21,20 @@ extension AccessToken: JSONDecodable, JSONEncodable {
     }
 }
 
+/// An identity server's token as `/account/register` answers it and as the `id_access_token` member of a homeserver
+/// request carries it to the homeserver, which passes it to the identity server (bind, third-party invites).
+extension IdentityAccessToken: JSONDecodable, JSONEncodable {
+    /// Decodes a JSON string.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        self.init(try json.string())
+    }
+
+    /// Encodes the token text into the request body that names it.
+    package func jsonValue() -> JSONValue {
+        .string(revealForAuthorizationHeader())
+    }
+}
+
 /// A refresh token as responses and the legacy refresh request carry it.
 extension RefreshToken: JSONDecodable, JSONEncodable {
     /// Decodes a JSON string.

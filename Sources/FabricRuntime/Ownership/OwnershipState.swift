@@ -1,3 +1,4 @@
+package import FabricAccount
 package import FabricCore
 package import FabricStore
 package import FabricSync
@@ -38,17 +39,27 @@ package enum ObservingReason: Sendable, Equatable {
 }
 
 /// Why an account cannot be owned now (backbone 3.3 `observing(.blocked(OwnershipFailure))`, PN 1.3.2), with the
-/// runtime's own reasons beside the lease acquirer's.
+/// runtime's own reasons beside the lease acquirer's. A block that a transient failure caused (`registryUnreadable`, or
+/// `custody`, `acquisition` and `composition` over a `busy`, `io` or full-disk store) is tried again after backbone 4.6's
+/// backoff as well as at the next change (CR-W13-163).
 package enum OwnershipBlock: Sendable, Equatable {
+    /// The process's ownership scope leaves the account out (agent access 2.4): a serving agent owns only the accounts
+    /// agent work demands.
+    case outOfScope
     /// The lease acquirer refused.
     case acquisition(OwnershipFailure)
     /// The registry stage is neither `active` nor `softLoggedOut` (the stage re-check under the lock).
     case stageNotOwnable
-    /// The custody check did not find the store usable (key unavailable or missing, retired).
+    /// The account's registry row could not be read, before the lease or under it, so nothing is known about its stage:
+    /// a failed read is never taken as a stage that cannot be owned (C15, CR-W13-163).
+    case registryUnreadable(RegistryFailure)
+    /// The custody check did not find the store usable (key unavailable or missing, retired, or the store's binding
+    /// unreadable).
     case custody
     /// The agent's crash-loop count reached its limit at this position and build (PN 1.10.2).
     case catchUpKeepsFailing
-    /// The account's owner components could not be built (a Fabric bug).
+    /// The account's owner components could not be built: an inconsistent composition (a Fabric bug), an unreadable
+    /// boot session, or a store failure while they were built.
     case composition
 }
 
@@ -72,13 +83,18 @@ package enum YieldReason: Sendable, Equatable {
     /// again at once in the same process, building the owner for the access the row now holds. Weaker than
     /// `terminating`, `loggingOut` and `fenced`, so a quitting app does not acquire again.
     case accessChanged
+    /// The process's standing changed which accounts it may own or how their owners post (agent access 2.4,
+    /// `OwnershipPlan`): `/sync` work stops as for `requested` and the reconciler's last pass runs; the coordinator
+    /// acquires again at once when the account is still in scope, building the owner with the new posting profile, and
+    /// otherwise waits until the scope admits it. Weaker than `terminating`, `loggingOut` and `fenced`.
+    case planChanged
 }
 
 extension YieldReason {
     /// The sync engine's stop for this reason.
     package var syncStop: SyncStopReason {
         switch self {
-        case .requested, .retired, .accessChanged: .requested
+        case .requested, .retired, .accessChanged, .planChanged: .requested
         case .terminating: .terminating
         case .fenced: .fenced
         case .loggingOut: .loggingOut
@@ -89,7 +105,7 @@ extension YieldReason {
     /// notifications are only removed; never for a fenced writer, which can no longer record a pass).
     package var finalPass: FinalPassRule {
         switch self {
-        case .requested, .terminating, .retired, .accessChanged: .run
+        case .requested, .terminating, .retired, .accessChanged, .planChanged: .run
         case .loggingOut, .fenced: .skip
         }
     }

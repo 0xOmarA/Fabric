@@ -14,7 +14,6 @@ package import AppKit
 package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuItemValidation {
     /// Who carries the commands out.
     package weak var handler: (any MenuCommandHandling)?
-
     /// A responder sending commands to `handler`.
     package init(handler: any MenuCommandHandling) {
         self.handler = handler

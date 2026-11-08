@@ -22,7 +22,7 @@ package struct ExampleCodec: Sendable {
 
 /// Every generated endpoint type and the codecs of their models.
 package enum EndpointCatalog {
-    /// The endpoint type of every operation of the specification, in `OperationID` order.
+    /// The endpoint type of every Client-Server operation of the specification, in `OperationID` order.
     package static let specEndpoints: [any SpecEndpoint.Type] = [
         SetAccountData.self,
         GetAccountData.self,
@@ -190,6 +190,33 @@ package enum EndpointCatalog {
         GetTurnServer.self,
         GetWellknown.self,
         GetTokenOwner.self,
+    ]
+
+    /// The endpoint type of every Identity Service API operation, in `OperationID` order.
+    package static let identityEndpoints: [any IdentityServiceEndpoint.Type] = [
+        IdentityGetValidated3pidV2.self,
+        IdentityBindV2.self,
+        IdentityUnbindV2.self,
+        IdentityRegisterAccount.self,
+        IdentityGetAccount.self,
+        IdentityLogout.self,
+        IdentityEmailRequestTokenV2.self,
+        IdentityEmailSubmitTokenPostV2.self,
+        IdentityEmailSubmitTokenGetV2.self,
+        IdentityBlindlySignStuffV2.self,
+        IdentityGetHashDetails.self,
+        IdentityLookupUsersV2.self,
+        IdentityMsisdnRequestTokenV2.self,
+        IdentityMsisdnSubmitTokenPostV2.self,
+        IdentityMsisdnSubmitTokenGetV2.self,
+        IdentityPingV2.self,
+        IdentityGetPubKeyV2.self,
+        IdentityIsPubKeyValidV2.self,
+        IdentityIsEphemeralPubKeyValidV2.self,
+        IdentityStoreInviteV2.self,
+        IdentityGetTerms.self,
+        IdentityAgreeToTerms.self,
+        IdentityGetVersions.self,
     ]
 
     /// The codec of the operation's models for the round trip of spec examples.
@@ -361,10 +388,236 @@ package enum EndpointCatalog {
         case .getTurnServer: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try GetTurnServerResponse(json: view).jsonValue() })
         case .getWellknown: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try ClientWellKnown(json: view).jsonValue() })
         case .getTokenOwner: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try GetTokenOwnerResponse(json: view).jsonValue() })
+        case .identityGetValidated3pidV2: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityGetValidated3pidV2Response(json: view).jsonValue() })
+        case .identityBindV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityBindV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityBindV2Response(json: view).jsonValue() })
+        case .identityUnbindV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityUnbindV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try JSONObject(json: view).jsonValue() })
+        case .identityRegisterAccount: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try OpenIdTokenResponse(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityRegisterAccountResponse(json: view).jsonValue() })
+        case .identityGetAccount: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityGetAccountResponse(json: view).jsonValue() })
+        case .identityLogout: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try JSONObject(json: view).jsonValue() })
+        case .identityEmailRequestTokenV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityRequestEmailValidation(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentitySid(json: view).jsonValue() })
+        case .identityEmailSubmitTokenPostV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityEmailSubmitTokenPostV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityEmailSubmitTokenPostV2Response(json: view).jsonValue() })
+        case .identityEmailSubmitTokenGetV2: ExampleCodec(request: nil, response: nil)
+        case .identityBlindlySignStuffV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityBlindlySignStuffV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityBlindlySignStuffV2Response(json: view).jsonValue() })
+        case .identityGetHashDetails: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityGetHashDetailsResponse(json: view).jsonValue() })
+        case .identityLookupUsersV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityLookupUsersV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityLookupUsersV2Response(json: view).jsonValue() })
+        case .identityMsisdnRequestTokenV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityRequestMsisdnValidation(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentitySid(json: view).jsonValue() })
+        case .identityMsisdnSubmitTokenPostV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityMsisdnSubmitTokenPostV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityMsisdnSubmitTokenPostV2Response(json: view).jsonValue() })
+        case .identityMsisdnSubmitTokenGetV2: ExampleCodec(request: nil, response: nil)
+        case .identityPingV2: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try JSONObject(json: view).jsonValue() })
+        case .identityGetPubKeyV2: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityGetPubKeyV2Response(json: view).jsonValue() })
+        case .identityIsPubKeyValidV2: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityIsPubKeyValidV2Response(json: view).jsonValue() })
+        case .identityIsEphemeralPubKeyValidV2: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityIsEphemeralPubKeyValidV2Response(json: view).jsonValue() })
+        case .identityStoreInviteV2: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityStoreInviteV2Request(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityStoreInviteV2Response(json: view).jsonValue() })
+        case .identityGetTerms: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityGetTermsResponse(json: view).jsonValue() })
+        case .identityAgreeToTerms: ExampleCodec(request: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityAgreeToTermsRequest(json: view).jsonValue() }, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try JSONObject(json: view).jsonValue() })
+        case .identityGetVersions: ExampleCodec(request: nil, response: { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try IdentityGetVersionsResponse(json: view).jsonValue() })
         case .oauthRegister: ExampleCodec(request: nil, response: nil)
         case .oauthToken: ExampleCodec(request: nil, response: nil)
         case .oauthRevoke: ExampleCodec(request: nil, response: nil)
         case .oauthDeviceAuthorization: ExampleCodec(request: nil, response: nil)
+        case .submitValidationToken: ExampleCodec(request: nil, response: nil)
+        }
+    }
+
+    /// The kind of body the operation's endpoint type sends, so a check over every operation can hold the
+    /// generated types to the spec's body rules (every `POST` and `PUT` but the logout pair sends a JSON object,
+    /// client-server-api/_index.md:31-43) without building a request of each.
+    package static func bodyKind(of operation: OperationID) -> RequestBodyKind {
+        switch operation {
+        case .setAccountData: .json
+        case .getAccountData: .none
+        case .setAccountDataPerRoom: .json
+        case .getAccountDataPerRoom: .none
+        case .deactivateAccount: .json
+        case .getWhoIs: .none
+        case .getAdminSuspendUser: .none
+        case .setAdminSuspendUser: .json
+        case .getAdminLockUser: .none
+        case .setAdminLockUser: .json
+        case .getAccount3PIDs: .none
+        case .post3PIDs: .json
+        case .add3PID: .json
+        case .bind3PID: .json
+        case .delete3pidFromAccount: .json
+        case .unbind3pidFromAccount: .json
+        case .requestTokenTo3PIDEmail: .json
+        case .requestTokenTo3PIDMSISDN: .json
+        case .pingAppservice: .json
+        case .updateAppserviceRoomDirectoryVisibility: .json
+        case .getContentAuthed: .none
+        case .getContentOverrideNameAuthed: .none
+        case .getContentThumbnailAuthed: .none
+        case .getUrlPreviewAuthed: .none
+        case .getConfigAuthed: .none
+        case .ban: .json
+        case .unban: .json
+        case .getCapabilities: .none
+        case .uploadContent: .file
+        case .uploadContentToMXC: .file
+        case .createContent: .json
+        case .getContent: .none
+        case .getContentOverrideName: .none
+        case .getContentThumbnail: .none
+        case .getUrlPreview: .none
+        case .getConfig: .none
+        case .createRoom: .json
+        case .uploadCrossSigningKeys: .json
+        case .uploadCrossSigningSignatures: .json
+        case .getDevices: .none
+        case .getDevice: .none
+        case .updateDevice: .json
+        case .deleteDevice: .json
+        case .deleteDevices: .json
+        case .setRoomAlias: .json
+        case .getRoomIdByAlias: .none
+        case .deleteRoomAlias: .none
+        case .getLocalAliases: .none
+        case .getEventContext: .none
+        case .defineFilter: .json
+        case .getFilter: .none
+        case .inviteUser: .json
+        case .joinRoomById: .json
+        case .joinRoom: .json
+        case .postRoomKeysVersion: .json
+        case .getRoomKeysVersionCurrent: .none
+        case .getRoomKeysVersion: .none
+        case .putRoomKeysVersion: .json
+        case .deleteRoomKeysVersion: .none
+        case .putRoomKeyBySessionId: .json
+        case .getRoomKeyBySessionId: .none
+        case .deleteRoomKeyBySessionId: .none
+        case .putRoomKeysByRoomId: .json
+        case .getRoomKeysByRoomId: .none
+        case .deleteRoomKeysByRoomId: .none
+        case .putRoomKeys: .json
+        case .getRoomKeys: .none
+        case .deleteRoomKeys: .none
+        case .uploadKeys: .json
+        case .queryKeys: .json
+        case .claimKeys: .json
+        case .getKeysChanges: .none
+        case .kick: .json
+        case .knockRoom: .json
+        case .leaveRoom: .json
+        case .forgetRoom: .json
+        case .getJoinedRooms: .none
+        case .getRoomVisibilityOnDirectory: .none
+        case .setRoomVisibilityOnDirectory: .json
+        case .getPublicRooms: .none
+        case .queryPublicRooms: .json
+        case .getLoginFlows: .none
+        case .login: .json
+        case .generateLoginToken: .json
+        case .logout: .none
+        case .logoutAll: .none
+        case .getRoomEvents: .none
+        case .getMutualRooms: .none
+        case .getNotifications: .none
+        case .getAuthMetadata: .none
+        case .getEvents: .none
+        case .initialSync: .none
+        case .getOneEvent: .none
+        case .requestOpenIdToken: .json
+        case .changePassword: .json
+        case .requestTokenToResetPasswordEmail: .json
+        case .requestTokenToResetPasswordMSISDN: .json
+        case .peekEvents: .none
+        case .getWellknownPolicy: .none
+        case .setPresence: .json
+        case .getPresence: .none
+        case .setProfileField: .json
+        case .getProfileField: .none
+        case .deleteProfileField: .none
+        case .getUserProfile: .none
+        case .getPushers: .none
+        case .postPusher: .json
+        case .getPushRules: .none
+        case .getPushRulesGlobal: .none
+        case .getPushRule: .none
+        case .deletePushRule: .none
+        case .setPushRule: .json
+        case .isPushRuleEnabled: .none
+        case .setPushRuleEnabled: .json
+        case .getPushRuleActions: .none
+        case .setPushRuleActions: .json
+        case .setReadMarker: .json
+        case .postReceipt: .json
+        case .redactEvent: .json
+        case .refresh: .json
+        case .register: .json
+        case .requestTokenToRegisterEmail: .json
+        case .requestTokenToRegisterMSISDN: .json
+        case .checkUsernameAvailability: .none
+        case .registrationTokenValidity: .none
+        case .getRelatingEvents: .none
+        case .getRelatingEventsWithRelType: .none
+        case .getRelatingEventsWithRelTypeAndEventType: .none
+        case .reportRoom: .json
+        case .reportEvent: .json
+        case .reportUser: .json
+        case .getEventByTimestamp: .none
+        case .roomInitialSync: .none
+        case .sendMessage: .json
+        case .setRoomStateWithKey: .json
+        case .getRoomSummary: .none
+        case .upgradeRoom: .json
+        case .getOneRoomEvent: .none
+        case .getRoomStateWithKey: .none
+        case .getRoomState: .none
+        case .getMembersByRoom: .none
+        case .getJoinedMembersByRoom: .none
+        case .search: .json
+        case .getSpaceHierarchy: .none
+        case .redirectToSSO: .none
+        case .redirectToIdP: .none
+        case .getWellknownSupport: .none
+        case .sync: .none
+        case .getRoomTags: .none
+        case .setRoomTag: .json
+        case .deleteRoomTag: .none
+        case .getProtocols: .none
+        case .getProtocolMetadata: .none
+        case .queryLocationByProtocol: .none
+        case .queryUserByProtocol: .none
+        case .queryLocationByAlias: .none
+        case .queryUserByID: .none
+        case .inviteBy3PID: .json
+        case .getThreadRoots: .none
+        case .sendToDevice: .json
+        case .setTyping: .json
+        case .searchUserDirectory: .json
+        case .getVersions: .none
+        case .getTurnServer: .none
+        case .getWellknown: .none
+        case .getTokenOwner: .none
+        case .identityGetValidated3pidV2: .none
+        case .identityBindV2: .json
+        case .identityUnbindV2: .json
+        case .identityRegisterAccount: .json
+        case .identityGetAccount: .none
+        case .identityLogout: .none
+        case .identityEmailRequestTokenV2: .json
+        case .identityEmailSubmitTokenPostV2: .json
+        case .identityEmailSubmitTokenGetV2: .none
+        case .identityBlindlySignStuffV2: .json
+        case .identityGetHashDetails: .none
+        case .identityLookupUsersV2: .json
+        case .identityMsisdnRequestTokenV2: .json
+        case .identityMsisdnSubmitTokenPostV2: .json
+        case .identityMsisdnSubmitTokenGetV2: .none
+        case .identityPingV2: .none
+        case .identityGetPubKeyV2: .none
+        case .identityIsPubKeyValidV2: .none
+        case .identityIsEphemeralPubKeyValidV2: .none
+        case .identityStoreInviteV2: .json
+        case .identityGetTerms: .none
+        case .identityAgreeToTerms: .json
+        case .identityGetVersions: .none
+        case .oauthRegister: .json
+        case .oauthToken: .form
+        case .oauthRevoke: .form
+        case .oauthDeviceAuthorization: .form
+        case .submitValidationToken: .json
         }
     }
 }

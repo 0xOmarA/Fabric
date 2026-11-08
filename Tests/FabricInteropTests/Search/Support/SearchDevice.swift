@@ -8,6 +8,7 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -32,6 +33,8 @@ struct SearchDevice: Sendable {
     let events: StoredEvents
     /// The ingest with the decryption service.
     let ingest: CryptoIngest
+    /// The clocks that stamp the device's commits and run its job drain; nothing advances them.
+    let time: ManualTimeSource
 
     /// A device over a fresh store.
     static func create() async throws -> SearchDevice {
@@ -53,7 +56,7 @@ struct SearchDevice: Sendable {
         let ingest = CryptoIngest(
             device: own, creator: creator,
             sources: DecryptionSources(events: events, membership: VisibleMembership(), relevance: CandidateRelevance(), backup: NoKeyBackup()))
-        let device = SearchDevice(own: own, writer: writer, readers: readers, events: events, ingest: ingest)
+        let device = SearchDevice(own: own, writer: writer, readers: readers, events: events, ingest: ingest, time: ManualTimeSource())
         try await device.write { txn throws(StoreFailure) in try txn.execute(CoreBinding.insert, NoBindings(), effect: .bookkeeping) }
         return device
     }
@@ -61,7 +64,7 @@ struct SearchDevice: Sendable {
     /// Runs `body` in one fenced write.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.timeSource.continuousNow
         return try await writer.write(
             .commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body
         ).value
@@ -145,7 +148,7 @@ struct SearchDevice: Sendable {
     func drain() async throws {
         var jobs = DeferredJobRegistry()
         try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(Self.receiveLimit)))
-        let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app)
+        let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: time.timeSource)
         while try await !drain.drainAvailable().chunks.isEmpty {}
     }
 

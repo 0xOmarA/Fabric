@@ -4,10 +4,12 @@ package import FabricVoIP
 ///
 /// Under `CaptureAccessPolicy.neverRequest` the plan is narrowed without asking the system anything: the
 /// microphone becomes receive-only audio, a camera or a screen becomes no video, synthetic video stays. Under
-/// `.requestWhenNeeded` each device the plan names must exist (`noDevice`) and be authorised; a status that is not
-/// determined is requested once, and a denial throws `permissionDenied` for that device, so a microphone denial
-/// never reads as a camera or network problem (V8). The UI then offers to continue listen-only or without video,
-/// which is a new plan, never a silent downgrade here (V7).
+/// `.requestWhenNeeded` the microphone or camera the plan names must exist (`noDevice`) and be authorised; a status
+/// that is not determined is requested once, and a denial throws `permissionDenied` for that device, so a
+/// microphone denial never reads as a camera or network problem (V8). The UI then offers to continue listen-only
+/// or without video, which is a new plan, never a silent downgrade here (V7). A screen is neither preflighted nor
+/// requested (CR-W14-17 (1)): the user chose it in the system's `SCContentSharingPicker`, and ScreenCaptureKit
+/// reports a refusal when capture starts (`ScreenCaptureRefusal`).
 ///
 /// ```swift
 /// let plan = try await CaptureAuthorizer(policy: .requestWhenNeeded, access: SystemCaptureAccess()).resolve(request.capture)
@@ -36,8 +38,7 @@ package struct CaptureAuthorizer: Sendable {
             }
             switch plan.video {
             case .camera: try await authorize(.camera)
-            case .screen: try await authorize(.screen)
-            case .synthetic, .none: break
+            case .screen, .synthetic, .none: break
             }
             return plan
         }
@@ -51,36 +52,53 @@ package struct CaptureAuthorizer: Sendable {
         }
     }
 
-    /// Checks that `kind` exists and is authorised, requesting access once when the user has not decided.
-    private func authorize(_ kind: CaptureKind) async throws(CallMediaFailure) {
-        guard access.presence(of: kind) == .present else {
-            throw .noDevice(kind)
+    /// Checks that `device` exists and is authorised, requesting access once when the user has not decided.
+    private func authorize(_ device: CaptureDevice) async throws(CallMediaFailure) {
+        guard access.presence(of: device) == .present else {
+            throw .noDevice(device.kind)
         }
-        switch access.authorization(for: kind) {
+        switch access.authorization(for: device) {
         case .authorized:
             return
         case .denied:
-            throw .permissionDenied(kind)
+            throw .permissionDenied(device.kind)
         case .notDetermined:
-            switch await access.requestAccess(for: kind) {
+            switch await access.requestAccess(for: device) {
             case .granted: return
-            case .denied: throw .permissionDenied(kind)
+            case .denied: throw .permissionDenied(device.kind)
             }
+        }
+    }
+}
+
+/// A capture device whose access the system grants: the microphone or the camera. Screens are not among them,
+/// so no screen-recording preflight or request can be written (CR-W14-17 (1)).
+package enum CaptureDevice: Sendable, Hashable {
+    /// The microphone.
+    case microphone
+    /// The camera.
+    case camera
+
+    /// The capture source a failure about this device names.
+    package var kind: CaptureKind {
+        switch self {
+        case .microphone: .microphone
+        case .camera: .camera
         }
     }
 }
 
 /// The system facts the authoriser reads: device presence, authorisation status and the access prompt.
 ///
-/// `SystemCaptureAccess` reads AVFoundation and Core Graphics; unit tests substitute a table so every branch of
-/// the policy runs without a device or a prompt.
+/// `SystemCaptureAccess` reads AVFoundation; unit tests substitute a table so every branch of the policy runs
+/// without a device or a prompt.
 package protocol CaptureAccessProvider: Sendable {
-    /// Whether a device of `kind` exists now (a screen always does).
-    func presence(of kind: CaptureKind) -> DevicePresence
-    /// The current authorisation status of `kind`; reading it never prompts.
-    func authorization(for kind: CaptureKind) -> CaptureAuthorization
-    /// Asks the user for access to `kind` and returns the answer.
-    func requestAccess(for kind: CaptureKind) async -> AccessAnswer
+    /// Whether a device of `device`'s kind exists now.
+    func presence(of device: CaptureDevice) -> DevicePresence
+    /// The current authorisation status of `device`; reading it never prompts.
+    func authorization(for device: CaptureDevice) -> CaptureAuthorization
+    /// Asks the user for access to `device` and returns the answer.
+    func requestAccess(for device: CaptureDevice) async -> AccessAnswer
 }
 
 /// Whether a capture device exists.

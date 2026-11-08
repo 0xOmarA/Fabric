@@ -31,8 +31,8 @@ enum PageVisibility {
         }
     }
 
-    /// Event types that never render as a row of their own.
-    private static let hiddenTypes: Set<String> = [
+    /// Event types that never render as a row of their own (also the types a jump to date never centres, DC 9.9).
+    static let hiddenTypes: Set<String> = [
         "m.reaction", "m.room.redaction", "m.call.candidates", "m.call.select_answer", "m.call.negotiate",
     ]
 }

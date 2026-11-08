@@ -1,7 +1,9 @@
 import FabricAccount
 import FabricCore
 import FabricRuntime
+import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -12,10 +14,11 @@ import Testing
 struct AccountReportsTests {
     /// A problem the board shows before the reports are opened (a retirement the runtime read from the registry, C13) is
     /// the first health the reports deliver, although the board never publishes it again.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func problemShownBeforeOpeningIsDelivered() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let runtime = try unit.processRuntime()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         await unit.environment.board.report(.problem(.syncStalled), from: .sync, account: account)
@@ -23,7 +26,7 @@ struct AccountReportsTests {
         let sink = RecordingReportSink()
 
         // Act
-        let reporting = Task { await reports.run(into: sink) }
+        let reporting = time.activity.root("test.reports") { await reports.run(into: sink) }
         let health = await sink.waitForHealth(count: 1)
         reporting.cancel()
         await reporting.value
@@ -34,22 +37,26 @@ struct AccountReportsTests {
     }
 
     /// The runtime runs and owns an account, and a problem is reported, after the reports were opened but before their
-    /// task starts: the account's first ownership states and the problem are still delivered.
-    @Test(.timeLimit(.minutes(1)))
-    func changesBetweenOpeningAndRunningAreDelivered() async throws {
+    /// task starts: the account's ownership states up to its owning and the problem are still delivered, in order. The
+    /// store finished its first sync before (its lifecycle `initialized`), so the owner reports no catching up of its
+    /// own that could come before or after the test's report.
+    @Test
+    func ownershipAndHealthChangedBeforeTheReportsRunAreStillDelivered() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
+        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let reports = await AccountReports.open(coordinator: runtime.coordinator, board: unit.environment.board)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         let owned = await recorder.waitForOwning()
         await unit.environment.board.report(.problem(.posterStalled), from: .poster, account: account.key)
         let sink = RecordingReportSink()
 
         // Act
-        let reporting = Task { await reports.run(into: sink) }
+        let reporting = time.activity.root("test.reports") { await reports.run(into: sink) }
         let ownership = await sink.waitForOwnership(count: owned.count)
         let health = await sink.waitForHealth(count: 1)
         reporting.cancel()

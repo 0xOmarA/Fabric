@@ -17,10 +17,11 @@ import Testing
 struct PresenceTests {
     /// With `/sync` off, so nothing but the `sync.presence` intent can change Alice's presence, her choice of
     /// `unavailable` and then `offline` each reaches the server: Fabric's `GetPresence` and Bob's nio read both
-    /// values back in turn, and the proxy saw exactly two presence `PUT`s, both answered 200.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    /// values back in turn, and the proxy saw exactly two presence `PUT`s, both answered 200. With sync off the wait for
+    /// each intent to settle fails at once if the work goes idle with it still live.
+    @Test
     func chosenPresenceIsPublishedAndReadBackFromTuwunel() async throws {
-        try await EngineFixture.with(suite: "w61-presence") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let room = try await fixture.createRoom(name: "Presence", invite: [bob.account.userID])
@@ -37,15 +38,15 @@ struct PresenceTests {
                 var reads: [ObservedPresence] = []
                 for choice in [OwnPresence.unavailable, .offline] {
                     try await owner.submit(SetPresenceCommand(presence: choice), lane: .independent)
-                    try await eventually("the presence intent settles", timeout: .seconds(60)) {
-                        try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentsOfKind.live, "sync.presence%") }.isEmpty
+                    _ = try await owner.untilCommitted("the presence intent settles") { snapshot throws(StoreFailure) -> Bool? in
+                        try snapshot.query(LiveIntentsOfKind.live, "sync.presence%").isEmpty ? true : nil
                     }
                     reads.append(ObservedPresence(fabric: try await reader.read(), nio: try await bob.presence(of: alice)))
                 }
                 return reads
             }
             await owner.release()
-            let puts = try await fixture.net.proxy.log(since: logStart).filter { $0.method == "PUT" && $0.path.contains("/presence/") }
+            let puts = try await fixture.net.proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/presence/") }
             await bob.stop()
 
             // Assert

@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricWork
 import Testing
 
 @testable import FabricUI
@@ -28,6 +29,22 @@ struct SignInNoticeTests {
                 nil, .callbackInvalid, nil, .registrationAbandoned(.unsupported([])),
                 .connection(.offline), .connection(.rateLimited(retryAfter: .seconds(4))),
             ])
+    }
+
+    /// The server's `M_WEAK_PASSWORD` has its own notice, which says what to do, instead of the generic refusal every
+    /// other rejected request shows.
+    @Test func weakPasswordHasItsOwnNotice() {
+        // Arrange
+        let failure = SignInFailure.weakPassword
+        let refusal = AuthCopy.connection(ConnectionNotice(NetworkFailure.rejected(.weakPassword, status: 400)))
+
+        // Act
+        let notice = SignInNotice(failure)
+
+        // Assert
+        #expect(notice == .weakPassword)
+        #expect(notice.map(AuthCopy.notice) == "The server wants a stronger password. Choose a longer one, or one with more kinds of characters.")
+        #expect(notice.map(AuthCopy.notice) != refusal)
     }
 
     /// Every OAuth failure maps to one notice, and the user's own cancellation to none.
@@ -66,5 +83,48 @@ struct SignInNoticeTests {
 
         // Assert
         #expect(notices == [.refused(.userInUse), .unreadableAnswer, .sessionNeedsAttention, .internalFault])
+    }
+
+    /// An account operation the server's facts withheld before sending reads as the server's `M_FORBIDDEN`, beside a
+    /// server refusal that keeps its own code and the ends that are no refusal at all.
+    @Test func accountOperationWithheldByServerReadsAsForbiddenRefusal() throws {
+        // Arrange
+        let unknown = try ErrorCode("ORG_EXAMPLE_UNKNOWN")
+        let reasons: [TerminalReason] = [
+            .notPermittedByServer, .rejected(try ErrorCode("M_USER_IN_USE")), .rejected(unknown), .gaveUp, .cancelled,
+            .localFault, .concurrentEditing, .preconditionFailed,
+        ]
+
+        // Act
+        let notices = reasons.map { ConnectionNotice($0) }
+
+        // Assert
+        #expect(
+            notices == [
+                .refused(.forbidden), .refused(.userInUse), .refused(.unrecognizedCode(unknown)), .noAnswer, .cancelled,
+                .internalFault, .internalFault, .internalFault,
+            ])
+    }
+
+    /// A room administration request the server's facts withheld before sending reads as the server's `M_FORBIDDEN`
+    /// refusal, so the room form shows the not-allowed sentence rather than a Fabric fault.
+    @Test func roomAdministrationWithheldByServerReadsAsForbiddenRefusal() throws {
+        // Arrange
+        let unknown = try ErrorCode("ORG_EXAMPLE_UNKNOWN")
+        let reasons: [TerminalReason] = [
+            .notPermittedByServer, .rejected(try ErrorCode("M_ROOM_IN_USE")), .rejected(unknown), .gaveUp, .cancelled,
+            .localFault, .concurrentEditing, .preconditionFailed,
+        ]
+
+        // Act
+        let failures = reasons.map { RoomAdminFailure($0) }
+
+        // Assert
+        #expect(
+            failures == [
+                .connection(.refused(.forbidden)), .connection(.refused(.roomInUse)), .connection(.refused(.unrecognizedCode(unknown))),
+                .connection(.noAnswer), .connection(.cancelled), .connection(.internalFault), .connection(.internalFault),
+                .connection(.internalFault),
+            ])
     }
 }

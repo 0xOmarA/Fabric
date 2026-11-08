@@ -1,23 +1,25 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 package import FabricRuntime
 package import FabricPresentation
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricUI
 package import FabricWork
 internal import os
 
 /// The room forms of ES 1.8.1 beyond New Room, Join Room and Room Info, as FabricUI's protocols ask for them: Invite
 /// (`sync.membership` invites on the room's lane, DC 12.1, with DC 14.6's people search suggesting whom), the profile
-/// lookup of a user's profile, Report (`POST …/report`, a request through the request
-/// coordinator that changes nothing in the account's store) and the space explorer (DC 9.6's `/hierarchy` cache in the
-/// owner, and joins on each room's lane).
+/// lookup of a user's profile, Report (`POST …/report` as a `sync.roomAdmin` intent, DC 12.1), the room upgrade
+/// (`RoomUpgrader`) and the space explorer (DC 9.6's `/hierarchy` cache in the owner, and joins on each room's lane).
+/// Invite, Report and the upgrade follow their intents through the account's change feed and answer only once the
+/// server did (`IntentFollower`).
 ///
 /// ```swift
-/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current))
+/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current), time: time)
 /// ```
 nonisolated package struct RoomAdminBackends: Sendable {
     /// The account.
@@ -28,6 +30,8 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let commands: any CommandSubmitter
     /// The account's reader pool.
     private let readers: ReaderPool
+    /// The account's UI feed, which the relay keeps moving whoever owns the store.
+    private let feed: ChangeFeed
     /// The request coordinator.
     private let sender: any RequestSender
     /// The account's owner, when this process owns it.
@@ -36,25 +40,31 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let time: TimeSource
     /// The account's searches, whose people search Invite suggests from.
     private let searches: AccountSearches
+    /// The directory reader of the account's device.
+    private let directory: DirectoryReader
 
-    /// The backends of `account`, whose user is `user`.
+    /// The backends of `account`, whose user is `user`, following their commands through `readers` and `feed`.
     package init(
-        account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, sender: any RequestSender, owner: OwnerAccess,
-        time: TimeSource, searches: AccountSearches
+        account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender,
+        owner: OwnerAccess, time: TimeSource, searches: AccountSearches, directory: DirectoryReader
     ) {
         self.account = account
         self.user = user
         self.commands = commands
         self.readers = readers
+        self.feed = feed
         self.sender = sender
         self.owner = owner
         self.time = time
         self.searches = searches
+        self.directory = directory
     }
 
     /// Invite.
     package var inviter: any RoomInviting {
-        CommandInviter(user: user, commands: commands, readers: readers)
+        CommandInviter(
+            user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed),
+            dismissal: FailedIntentDismissal(owner: owner))
     }
 
     /// Invite's people search for an account of `capabilities`: the local people directory first, then the server's
@@ -65,7 +75,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
     package func people(for capabilities: AccountCapabilities) -> any PeopleFinding {
         switch capabilities.availability(of: .searchUsers) {
         case .offered: searches.people
-        case .needsFullAccount: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
+        case .needsFullAccount, .notOfferedByServer: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
         }
     }
 
@@ -74,14 +84,37 @@ nonisolated package struct RoomAdminBackends: Sendable {
         searches.profiles
     }
 
+    /// Room Settings › Moderation's Unban (DESIGN 3.18.8): `sync.membership` unban on the room's lane, refused before
+    /// queueing when the room's rules deny it.
+    package var unbanner: any RoomUnbanning {
+        RoomUnbanner(moderation: RoomModeration(user: user, commands: commands, readers: readers))
+    }
+
     /// Report.
     package var reporter: any Reporting {
-        ServerReporter(account: account, sender: sender)
+        CommandReporter(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
+    }
+
+    /// Room Settings' upgrade: the room's plan and its submission (DC 9.8, the A31 repair).
+    package var upgrader: RoomUpgrader {
+        RoomUpgrader(user: user, readers: readers, feed: feed, commands: commands)
     }
 
     /// The space explorer.
     package var spaces: any SpaceBrowsing {
         HierarchyBrowser(account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time)
+    }
+
+    /// Room Settings' Permissions, addresses, directory listing, server ACL and policy server (W14.10).
+    package var roomSettings: RoomSettingsAdmin {
+        RoomSettingsAdmin(
+            user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed), directory: directory, sender: sender)
+    }
+
+    /// Add to Space and Remove from Space (W14.10, R058, R139): the space's `m.space.child` and, where the account may,
+    /// the room's `m.space.parent`, queued as shared-document edits on their own lanes.
+    package var spacePlacement: SpacePlacing {
+        SpacePlacing(user: user, commands: commands, readers: readers)
     }
 
     /// Whether `room` is a space (its `m.room.create` names the `m.space` type).
@@ -102,7 +135,11 @@ nonisolated package struct RoomAdminBackends: Sendable {
 }
 
 /// Invites through `sync.membership` on the room's lane; someone the store already shows joined or invited is answered
-/// at once.
+/// at once. Each invitation is followed until the server answered it (`IntentFollower`): invited once the server took it,
+/// or the server's refusal by its code (`M_INVITE_BLOCKED` for someone who blocks invitations, `invite_permission.md`),
+/// so the form never says "Invited" for an invitation the server refused; while the invitation waits or is retried the
+/// form keeps waiting, within its own limit. A refused invitation is removed from the room's lane once it was read for
+/// the user (`FailedIntentDismissal`), so the room's later sends do not wait behind it.
 nonisolated private struct CommandInviter: RoomInviting {
     /// The account's user.
     let user: UserId
@@ -110,8 +147,12 @@ nonisolated private struct CommandInviter: RoomInviting {
     let commands: any CommandSubmitter
     /// The account's reader pool.
     let readers: ReaderPool
+    /// Follows each invitation's intent.
+    let follower: IntentFollower
+    /// Removes a refused invitation from the room's lane.
+    let dismissal: FailedIntentDismissal
 
-    /// Queues the invitation of `invitee`.
+    /// Invites `invitee` and answers once the server did.
     func invite(_ invitee: UserId, to room: RoomId) async -> InviteOutcome {
         let facts = RoomFacts(account: user)
         let membership = try? await readers.read { snapshot throws(StoreFailure) in
@@ -121,46 +162,143 @@ nonisolated private struct CommandInviter: RoomInviting {
         case .some(.join), .some(.invite): return .alreadyMember
         case .some(.knock), .some(.leave), .some(.ban), .some(.unknown), .none: break
         }
+        let receipt: CommandReceipt
         do {
-            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .invite(invitee)), lane: .serial(.room(room))))
-            return .invited
+            receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .invite(invitee)), lane: .serial(.room(room))))
         } catch {
             Log.ui.error("an invitation could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
-    }
-}
-
-/// Reports an event, a room or a user to the server's administrators (`report.yaml`): one request through the
-/// coordinator, answered as the server answered it.
-nonisolated private struct ServerReporter: Reporting {
-    /// The account.
-    let account: AccountKey
-    /// The request coordinator.
-    let sender: any RequestSender
-
-    /// Sends the report.
-    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
-        let options = SendOptions(trace: .random())
-        let stated: String? = reason.isEmpty ? nil : reason
-        do {
-            switch target {
-            case .event(let room, let event):
-                _ = try await sender.send(ReportEvent(roomId: room, eventId: event, request: ReportEventRequest(reason: stated)), scope: .account(account), options: options)
-            case .room(let room):
-                _ = try await sender.send(ReportRoom(roomId: room, request: ReportRoomRequest(reason: reason)), scope: .account(account), options: options)
-            case .user(let user):
-                _ = try await sender.send(ReportUser(userId: user, request: ReportUserRequest(reason: reason)), scope: .account(account), options: options)
-            }
-            return .sent
-        } catch {
-            return .failed(.connection(ConnectionNotice(error)))
+        let intent = IntentID(receipt.id)
+        switch await follower.end(of: intent, shownBy: MemberInvited(room: room, invitee: invitee, account: user)) {
+        case .accepted:
+            return .invited
+        case .failed(let failure):
+            await dismissal.dismiss(intent)
+            return .failed(failure)
+        case .withdrawn, .stoppedWaiting:
+            return .failed(.connection(.cancelled))
         }
     }
 }
 
+/// Reports an event, a room or a user to the server's administrators (`report_content.yaml`) as a `sync.roomAdmin`
+/// intent (DC 12.1): durable and `userVisible`, so a report made offline is sent once the account is online again, even
+/// after a relaunch, one whose answer was lost is sent again (`RoomAdminRequests`), and a guest's ends refused at its
+/// request (DC 9.10). The form answers once the server did: sent, or the refusal by its code. An event's blank reason
+/// is left out of the body, where it is optional; a room's and a user's reason is sent as typed, since the
+/// specification requires the member there even when blank.
+nonisolated private struct CommandReporter: Reporting {
+    /// The account's commands.
+    let commands: any CommandSubmitter
+    /// Follows the report's intent.
+    let follower: IntentFollower
+
+    /// Submits the report and answers once the server did.
+    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
+        let action: RoomAdminAction =
+            switch target {
+            case .event(let room, let event): .reportEvent(room, event, reason: reason.isEmpty ? .none : .stated(reason))
+            case .room(let room): .reportRoom(room, reason: reason)
+            case .user(let user): .reportUser(user, reason: reason)
+            }
+        let receipt: CommandReceipt
+        do {
+            receipt = try await commands.submit(try RoomCommands.command(RoomAdminCommand(action), lane: .independent))
+        } catch {
+            Log.ui.error("a report could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        switch await follower.end(of: IntentID(receipt.id), shownBy: IntentStateOnly()) {
+        case .accepted: return .sent
+        case .failed(let failure): return .failed(failure)
+        case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
+        }
+    }
+}
+
+/// Placing rooms in spaces and taking them out through `SpacePlacement`, the one headless decision: its edits are queued
+/// as `sync.editSharedDocument` commands on each document's lane, so an edit made offline is sent later and merges with
+/// what others wrote meanwhile (DC 13.2).
+///
+/// ```swift
+/// let outcome = await admin.spacePlacement.place(room, in: space)
+/// ```
+nonisolated package struct SpacePlacing: Sendable {
+    /// The account's user.
+    let user: UserId
+    /// The account's commands.
+    let commands: any CommandSubmitter
+    /// The account's reader pool.
+    let readers: ReaderPool
+
+    /// Placing as `user`, recording through `commands` and reading through `readers`; a test hands in a submitter that
+    /// records the commands' lanes.
+    package init(user: UserId, commands: any CommandSubmitter, readers: ReaderPool) {
+        self.user = user
+        self.commands = commands
+        self.readers = readers
+    }
+
+    /// Places `room` in `space`.
+    package func place(_ room: RoomId, in space: RoomId) async -> SpacePlacementOutcome {
+        let placement = SpacePlacement(user: user)
+        return await carryOut { snapshot throws(StoreFailure) in try placement.placing(room, in: space, in: snapshot) }
+    }
+
+    /// Takes `room` out of `space`.
+    package func remove(_ room: RoomId, from space: RoomId) async -> SpacePlacementOutcome {
+        let placement = SpacePlacement(user: user)
+        return await carryOut { snapshot throws(StoreFailure) in try placement.removing(room, from: space, in: snapshot) }
+    }
+
+    /// Decides in one snapshot with `decide` and queues the plan's edits in order.
+    private func carryOut(_ decide: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> SpacePlacementDecision) async
+        -> SpacePlacementOutcome
+    {
+        let decision: SpacePlacementDecision
+        do {
+            decision = try await readers.read(decide).value
+        } catch {
+            Log.ui.error("a space placement could not be read: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        guard case .plan(let plan) = decision else {
+            if case .refused(let refusal) = decision {
+                return .refused(refusal)
+            }
+            return .failed(.storage)
+        }
+        do {
+            for edit in plan.edits {
+                let keyed = try KeyedDocumentEdit(edit)
+                _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
+            }
+        } catch {
+            Log.ui.error("a space placement could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        return .queued(plan.parent)
+    }
+}
+
+/// How placing a room in a space, or taking it out, ended.
+nonisolated package enum SpacePlacementOutcome: Sendable, Equatable {
+    /// The edits are queued; the room's own parent event as this says.
+    case queued(ParentHalf)
+    /// Nothing was queued, for this reason.
+    case refused(SpacePlacementRefusal)
+    /// The store could not be read or could not take the edits.
+    case failed(RoomAdminFailure)
+}
+
 /// The space explorer's pages through DC's `/hierarchy` cache, which only the owner writes; joins queue on each room's
-/// lane.
+/// lane with the `via` of the edge that lists the room.
+///
+/// Each answer lists the rooms below the space depth-first, each parent's children in the spec's order (`spaces.md`:
+/// a valid `order` by code points, then `origin_server_ts`, then room ID), read from the parents' `children_state`;
+/// rooms no listed edge reaches follow in the server's order. A room appears once across the whole walk: a page leaves
+/// out what an earlier page listed (`spaces.md`: "a given child room might appear multiple times").
 nonisolated private struct HierarchyBrowser: SpaceBrowsing {
     /// The account.
     let account: AccountKey
@@ -192,12 +330,18 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
             case .store: return .failed(.storage)
             }
         }
-        let shown = after == nil ? pages.rooms : (pages.pages.last?.response.rooms ?? [])
-        let joined = await joinedRooms(among: shown.map(\.roomId))
-        let children = shown.filter { $0.roomId != space }.map { room in
-            SpaceChild(
+        let walk = HierarchyWalk(space: space, rooms: pages.rooms)
+        let earlier: Set<RoomId> = after == nil ? [] : Set(pages.pages.dropLast().flatMap(\.response.rooms).map(\.roomId))
+        let fresh: Set<RoomId> = after == nil ? Set(pages.rooms.map(\.roomId)) : Set((pages.pages.last?.response.rooms ?? []).map(\.roomId))
+        let shown = walk.ordered.filter { fresh.contains($0.room.roomId) && !earlier.contains($0.room.roomId) && $0.room.roomId != space }
+        let joined = await joinedRooms(among: shown.map(\.room.roomId))
+        let stored = await storedVia(of: shown.filter { $0.via.isEmpty }, below: space)
+        let children = shown.map { entry in
+            let room = entry.room
+            return SpaceChild(
                 id: room.roomId, name: room.name.map(UserText.init), topic: room.topic.map(UserText.init),
-                memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"), joined: joined.contains(room.roomId))
+                memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"), joined: joined.contains(room.roomId),
+                via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via)
         }
         let next: String? =
             switch pages.continuation {
@@ -207,15 +351,46 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         return .page(SpaceChildrenPage(children: children, nextBatch: next))
     }
 
-    /// Queues the join of `child`.
+    /// Queues the join of `child` through the servers its edge names (`appendices.md`: via values "are intended to be
+    /// passed along on the ... /join/{roomIdOrAlias} API").
     func join(_ child: SpaceChild) async -> JoinAnswer {
         do {
-            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: [])), lane: .serial(.room(child.id))))
+            _ = try await commands.submit(
+                try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: child.via)), lane: .serial(.room(child.id))))
             return .queued
         } catch {
             Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
+    }
+
+    /// The `via` of the stored `m.space.child` edges naming the entries (DC 9.6's space state of joined spaces), by child:
+    /// the edge of the entry's parent in the walk, else the explored space's own; an entry neither names gets none.
+    private func storedVia(of entries: [HierarchyEntry], below space: RoomId) async -> [RoomId: [ServerName]] {
+        guard !entries.isEmpty else {
+            return [:]
+        }
+        let facts = RoomFacts(account: user)
+        let found = try? await readers.read { snapshot throws(StoreFailure) -> [RoomId: [ServerName]] in
+            var via: [RoomId: [ServerName]] = [:]
+            for entry in entries {
+                let parents: [RoomId] =
+                    switch entry.parent {
+                    case .parent(let parent): [parent, space]
+                    case .unreached: [space]
+                    }
+                for parent in parents where via[entry.room.roomId] == nil {
+                    guard case .content(let view) = try facts.state("m.space.child", stateKey: entry.room.roomId.rawValue, of: parent, in: snapshot),
+                        let servers = (try? SpaceChildContent(json: view))?.via, !servers.isEmpty
+                    else {
+                        continue
+                    }
+                    via[entry.room.roomId] = servers
+                }
+            }
+            return via
+        }.value
+        return found ?? [:]
     }
 
     /// The rooms of `rooms` the store shows the account joined to.
@@ -232,6 +407,97 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         }.value
         return joined ?? []
     }
+}
+
+/// One room of a hierarchy walk with the edge that reached it.
+nonisolated struct HierarchyEntry: Sendable {
+    /// The room as the server described it.
+    let room: GetSpaceHierarchyResponseRooms
+    /// The space whose `children_state` listed it first in the walk, or none for the root and unreached rooms.
+    let parent: HierarchyParent
+    /// The servers that edge names, empty when it names none.
+    let via: [ServerName]
+}
+
+/// Which parent reached a room in a hierarchy walk.
+nonisolated enum HierarchyParent: Sendable {
+    /// This space listed it.
+    case parent(RoomId)
+    /// No listed edge reached it (the root, or a room the server returned without an edge to it).
+    case unreached
+}
+
+/// The rooms of a space's `/hierarchy` pages in the order the explorer lists them: depth-first from the space, each
+/// parent's children by `SpaceChildOrder` from its `children_state` (`order`, `origin_server_ts`, room ID), each room
+/// once at its first place; rooms no edge reaches follow in the server's order.
+nonisolated struct HierarchyWalk: Sendable {
+    /// The rooms in the explorer's order.
+    let ordered: [HierarchyEntry]
+
+    /// The walk of `rooms` below `space`.
+    init(space: RoomId, rooms: [GetSpaceHierarchyResponseRooms]) {
+        var described: [RoomId: GetSpaceHierarchyResponseRooms] = [:]
+        for room in rooms where described[room.roomId] == nil {
+            described[room.roomId] = room
+        }
+        var ordered: [HierarchyEntry] = []
+        var placed: Set<RoomId> = []
+        var stack: [HierarchyEdge] = [HierarchyEdge(child: space, parent: .unreached, via: [])]
+        while let edge = stack.popLast() {
+            guard placed.insert(edge.child).inserted, let room = described[edge.child] else {
+                continue
+            }
+            ordered.append(HierarchyEntry(room: room, parent: edge.parent, via: edge.via))
+            stack.append(contentsOf: Self.edges(of: room).reversed())
+        }
+        for room in rooms where placed.insert(room.roomId).inserted {
+            ordered.append(HierarchyEntry(room: room, parent: .unreached, via: []))
+        }
+        self.ordered = ordered
+    }
+
+    /// The `m.space.child` edges of `room`'s `children_state` with a non-empty `via`, in the spec's order.
+    private static func edges(of room: GetSpaceHierarchyResponseRooms) -> [HierarchyEdge] {
+        var keyed: [(SpaceChildOrder, HierarchyEdge)] = []
+        for state in room.childrenState {
+            guard case .object(let event) = state, event["type"] == .string("m.space.child"), case .string(let key)? = event["state_key"],
+                let child = try? RoomId(key), case .object(let content)? = event["content"], case .array(let servers)? = content["via"]
+            else {
+                continue
+            }
+            let via = servers.compactMap { value -> ServerName? in
+                guard case .string(let text) = value else {
+                    return nil
+                }
+                return try? ServerName(text)
+            }
+            guard !via.isEmpty else {
+                continue
+            }
+            let order: SpaceOrderString? =
+                switch content["order"] {
+                case .string(let text)?: SpaceOrderString(text)
+                case .none, .null?, .bool?, .number?, .array?, .object?: nil
+                }
+            let timestamp: Int64 =
+                switch event["origin_server_ts"] {
+                case .number(let number)?: (try? number.int64()) ?? 0
+                case .none, .null?, .bool?, .string?, .array?, .object?: 0
+                }
+            keyed.append((SpaceChildOrder(order: order, timestamp: timestamp, room: child), HierarchyEdge(child: child, parent: .parent(room.roomId), via: via)))
+        }
+        return keyed.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}
+
+/// One edge of a hierarchy walk.
+nonisolated struct HierarchyEdge: Sendable {
+    /// The room the edge leads to.
+    let child: RoomId
+    /// The space it comes from.
+    let parent: HierarchyParent
+    /// Its `via`.
+    let via: [ServerName]
 }
 
 /// The server side of a guest's people search: profiles only. The user directory is not on the guest's list, so its

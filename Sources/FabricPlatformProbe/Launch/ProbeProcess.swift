@@ -20,16 +20,22 @@ enum ProbeProcess {
         switch invocation {
         case .headless:
             let recorder = ProbeRecorder(bundleURL: bundle.bundleURL, role: .agent)
-            await HeadlessProbeRole(
+            let role = HeadlessProbeRole(
                 recorder: recorder, bundleIdentifier: bundleIdentifier,
-                operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier)
-            ).run()
+                operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier))
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await AccessListenerHost.runIfRequested(recorder: recorder, bundleIdentifier: bundleIdentifier) }
+                await role.run()
+            }
+            exit(EX_SOFTWARE)
         case .interface(let activation):
             let recorder = ProbeRecorder(bundleURL: bundle.bundleURL, role: .app)
             await InterfaceProbeRole(
                 recorder: recorder, bundleIdentifier: bundleIdentifier,
                 operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier), activation: activation
             ).run()
+        case .glassShell:
+            await GlassShellRole(recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .app), bundleIdentifier: bundleIdentifier).run()
         case .oneShot(let probe):
             OneShotRunner(
                 recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .oneShot), bundleIdentifier: bundleIdentifier

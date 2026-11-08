@@ -10,8 +10,9 @@ internal import os
 
 /// The owner's helper tasks and its handling of system events (PN 1.3.6; EI 1.7, 1.10).
 extension OwnerParts {
-    /// The owner's helpers: the watchdog, the custody mirror (a lag inherited from the previous lease is written at once,
-    /// then after every commit) and its state, the conditions, the credential store's
+    /// The owner's helpers: the watchdog, the stream freshness's following of the process's path (CR-W13-164) and of the
+    /// coordinator's connectivity of the account's homeserver (CR-W13-169), the custody mirror (a lag inherited from the
+    /// previous lease is written at once, then after every commit) and its state, the conditions, the credential store's
     /// follow-ups, the refresh timer, the wakeup forwarders, the cross-process commit signal, and in the agent the
     /// `app.lock` check at every commit.
     func helpers(
@@ -21,8 +22,12 @@ extension OwnerParts {
         let account = context.key
         let credentials = environment.credentials
         let custodian = environment.custodian
+        let poster = CommitSignalPoster(
+            feed: feed, signals: environment.signals, account: account, clock: .continuous(of: environment.time))
         var helpers: [@Sendable () async -> Void] = [
             { await owner.watchdog.watch() },
+            { await owner.freshness.follow(owner.processConditions) },
+            { await owner.freshness.follow(owner.environment.network.connectivity, of: owner.context.account.homeserver) },
             { await owner.mirror.follow(owner.feed) },
             { await owner.mirror.commitObserved() },
             { await owner.custody.followMirror() },
@@ -36,7 +41,7 @@ extension OwnerParts {
                 }
             },
             { await owner.followCommits(teardown: teardown) },
-            { await CommitSignalPoster(feed: owner.feed, signals: owner.environment.signals, account: account, clock: owner.environment.time.continuous).run() },
+            { await poster.run() },
         ]
         if case .agent(let store, _) = crashLoop {
             helpers.append { await owner.publishYieldLiveness(store: store, requested: requested) }
@@ -73,7 +78,7 @@ extension OwnerParts {
     /// While the agent yields on request and finishes a response, bumps `agent_account.yield_liveness` at most once
     /// per second for every byte or committed segment, which the app's escalation reads as liveness (PN 1.3.3).
     func publishYieldLiveness(store: AgentStatusStore, requested: @escaping @Sendable () -> TeardownRequest?) async {
-        let clock = MeasuredClock(environment.time.continuous)
+        let clock = OpenedClock.continuous(of: environment.time)
         var lastBump = Duration.zero - .seconds(1)
         while !Task.isCancelled {
             let generation = watchdog.reportGeneration

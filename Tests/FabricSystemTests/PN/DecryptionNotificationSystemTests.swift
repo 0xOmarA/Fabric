@@ -1,170 +1,228 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricNotify
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
-/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S8, PN-S9, PN-S37, PN-S53; C4): nio holds a
-/// message's room key back from Fabric's device and releases it later.
-@Suite(.serialized, .scratchDirectory)
+/// Decryption across owners (PN 1.7.6; PN-S37; C4) on the in-process `HostRig`: bob is an `InProcessPeer` that
+/// encrypts with Megolm and shares each session's key over Olm, and every read follows a settle.
+@Suite(.scratchDirectory)
 struct DecryptionNotificationSystemTests {
-    /// PN-S8: a DM whose key is held past the 8 s grace is shown as a placeholder (category `placeholder`, no message
-    /// text) and, once the key arrives, updated in place: the same identifier added again as a silent passive message
-    /// with the text. A DM whose key arrives 5 s after the message was placed is never a placeholder: one add, the
-    /// message with its text.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func lateRoomKeyUpgradesPlaceholderInPlace() async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S37: the agent decrypts bob's first DM (an Olm session from bob's device now exists in the store); an app
+    /// launches and owns; bob rotates his Megolm session, so the next DM's key comes over that Olm session, which the
+    /// app decrypts from the agent's committed state without restarting: the DM is posted once with its text by the
+    /// app, as a message, and no new Olm session was made for it.
+    @Test func newOwnerMemberDecryptsOverTheAgentsOlmSessionAndNotifiesWithoutRestart() async throws {
+        try await HostRig.with(named: "s37-olm-owner") { rig in
             // Arrange
-            try KeyWithholding.enable(in: scenario)
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("latekey", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            let late = try await KeyWithholding.send(["late-s8"], to: room, from: bob, withholdingFrom: account)
-            let placeholder = try await center.waitForAdd("the placeholder") { $0.request.category == .placeholder }
+            let keys = try await RigKeys.make(in: rig, role: .agent)
+            let catchUp = keys.catchUp
+            try await catchUp.bob.send(text: "first-s37", in: keys.room)
+            try await catchUp.settlePresented()
+            let first = try rig.center.eventAdds(byText: ["first-s37"])
+            let olmSessions = await catchUp.bob.counts.olmSessionsCreated
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(catchUp.account.key)
+            try await catchUp.settlePresented()
 
             // Act
-            try await KeyWithholding.release(late, from: bob, to: account)
-            let update = try await center.waitForAdd("the placeholder's update") { $0.text.contains("late-s8") }
-            let quick = try await KeyWithholding.send(["quick-s8"], to: room, from: bob, withholdingFrom: account)
-            try await scenario.waitForPlaced(quick.map(\.event), account: account, through: app)
-            try await Task.sleep(for: .seconds(5))
-            try await KeyWithholding.release(quick, from: bob, to: account)
-            let quickAdds = try await center.waitForEvents(["quick-s8"])
-            let lateAdds = try center.adds().filter { $0.request.identifier == placeholder.request.identifier }
+            await catchUp.bob.rotate(keys.room)
+            let next = try await catchUp.bob.send(text: "next-s37", in: keys.room)
+            try await catchUp.settlePresented()
+            let posted = try rig.center.eventAdds(byText: ["next-s37"])
+            let states = try await app.eventStates([next], account: catchUp.account.key)
+            let counts = await catchUp.bob.counts
 
             // Assert
-            #expect(!placeholder.text.contains("late-s8"))
-            #expect(update.request.identifier == placeholder.request.identifier)
-            #expect(update.request.category == .message)
-            #expect(update.request.sound == .none)
-            #expect(update.request.interruption == .passive)
-            #expect(lateAdds.count == 2)
-            #expect(quickAdds["quick-s8"]?.count == 1)
-            #expect(quickAdds["quick-s8"]?.first?.request.category == .message)
-            #expect(try center.adds(of: .event).filter { $0.request.category == .placeholder }.count == 1)
-        }
-    }
-
-    /// PN-S9: a DM whose key is withheld arrives while the agent owns; an app launches and owns before the key; the key
-    /// then reaches the app: the message has one identifier, every add of it is silent, and the last one carries the
-    /// message's text. Whether the key lands before or after the app's first deadline transaction (which treats the
-    /// inherited grace as expired) only decides whether a silent placeholder precedes the silent post; a key landing
-    /// while the app adds that placeholder still updates it in place (CR-W7-12).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func lateKeyAfterOwnerChangePostsSilently() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            try KeyWithholding.enable(in: scenario)
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("handkey", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            let withheld = try await KeyWithholding.send(["handover-s9"], to: room, from: bob, withholdingFrom: account)
-            try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
-
-            // Act
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-            try await KeyWithholding.release(withheld, from: bob, to: account)
-            let posted = try await center.waitForEvents(["handover-s9"])
-            let identifier = try #require(posted["handover-s9"]?.first?.request.identifier)
-            let adds = try center.adds().filter { $0.request.identifier == identifier }
-
-            // Assert
-            #expect(posted["handover-s9"]?.identifiers.count == 1)
-            #expect(adds.sounding.isEmpty)
-            #expect(adds.last?.text.contains("handover-s9") == true)
-            #expect(adds.last?.presenter == "app")
-        }
-    }
-
-    /// PN-S37: the agent decrypts nio's first DM (an Olm session from nio's device now exists in the store); an app
-    /// launches and owns; nio rotates its Megolm session, so the next DM's key comes over that Olm session, which the
-    /// app decrypts from the agent's committed state without restarting: the DM is posted with its text by the app.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func newOwnerDecryptsAndNotifiesWithoutRestart() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("olmowner", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            try await bob.sendText("first-s37", to: room)
-            try await center.waitForEvents(["first-s37"])
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-
-            // Act
-            _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
-            let next = try await bob.sendText("next-s37", to: room)
-            let posted = try await center.waitForEvents(["next-s37"])
-            let states = try await app.eventStates([next], account: account.key)
-
-            // Assert
+            #expect(first["first-s37"]?.first?.presenter == "agent")
+            #expect(first["first-s37"]?.first?.text.contains("first-s37") == true)
+            #expect(posted["next-s37"]?.count == 1)
             #expect(posted["next-s37"]?.first?.presenter == "app")
             #expect(posted["next-s37"]?.first?.request.category == .message)
+            #expect(posted["next-s37"]?.first?.text.contains("next-s37") == true)
             #expect(states.first?.body == "next-s37")
-            #expect(!app.hasExited)
-        }
-    }
-
-    /// PN-S53: nio withholds the keys of three DMs it sends while the host sleeps (no network, more than 120 s, ages
-    /// skewed an hour older): at wake the DM is notified as a placeholder or in the room's summary, with no "unable to
-    /// decrypt" text; the rooms the badge counts are exactly the rooms with something shown (the DM); a key arriving
-    /// later updates a placeholder in place (the same identifier, the text, silent).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
-    func overnightUndecryptableDMsAreNotifiedAtWake() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            try KeyWithholding.enable(in: scenario)
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("overnight", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("evening-s53", to: room) }
-            let withheld = try await KeyWithholding.send(["dm-1-s53", "dm-2-s53", "dm-3-s53"], to: room, from: bob, withholdingFrom: account)
-
-            // Act
-            try await night.end(waking: [agent])
-            try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
-            let shown = try await center.waitForAdd("the DM's notification at wake") { add in
-                (add.kind == .event && add.request.category == .placeholder) || add.kind == .summary
-            }
-            let store = StoreRows(account, in: scenario)
-            let badgeRooms = try store.roomsWithNotifications()
-            try await KeyWithholding.release(withheld, from: bob, to: account)
-            try await scenario.waitForDecrypted(withheld.map(\.event), account: account, through: agent)
-            let updates = try await DecryptedUpdates.wait(after: shown, in: center)
-
-            // Assert
-            #expect(!shown.text.lowercased().contains("decrypt"))
-            #expect(badgeRooms == [room.rawValue])
-            #expect(updates.allSatisfy { $0.request.sound == .none })
-            #expect(updates.allSatisfy { $0.request.interruption == .passive })
+            #expect(counts.olmSessionsCreated == olmSessions)
+            #expect(counts.megolmSessionsCreated == 2)
+            #expect(!app.hasRunEnded)
         }
     }
 }
 
-/// The silent updates that follow a placeholder or summary once its keys arrive (PN 1.7.6).
-enum DecryptedUpdates {
-    /// The adds of `shown`'s identifier after it, once one carries a DM's text (a placeholder), or at once for a
-    /// summary, whose count does not change.
-    static func wait(after shown: CenterAdd, in center: CenterRecords) async throws -> [CenterAdd] {
-        guard shown.kind == .event else {
-            return []
-        }
-        return try await eventuallyFinds("the placeholder is updated with its text", timeout: .seconds(60), interval: .milliseconds(200)) {
-            let adds = try center.adds().filter { $0.request.identifier == shown.request.identifier }
-            return adds.contains { $0.text.contains("-s53") } ? Array(adds.dropFirst()) : nil
+/// Withheld room keys on the in-process `HostRig` (PN 1.7.6; PN-S8, PN-S9, PN-S53; C4): bob is an `InProcessPeer` that
+/// encrypts with Megolm and shares each session's key over Olm; the server answers the to-device request that carries
+/// a key without delivering it (`RigKeys.withholdNext`) and delivers it when the test lets it go
+/// (`RigKeys.release`), so a key arrives exactly when the test says. The 8 s decryption grace runs on the owner's
+/// manual clock, which the rig moves.
+@Suite(.scratchDirectory)
+struct DecryptionRigTests {
+    /// PN-S8: a direct message whose key is held past the 8 s grace is shown as a placeholder (category
+    /// `placeholder`, no message text) at the grace's end and not 1 ms before; once the key arrives it is updated in
+    /// place: the same identifier added again as a silent passive message with the text. A message whose key arrives
+    /// 5 s after it was placed is never a placeholder: one add, the message with its text, and the room's only
+    /// placeholder stays the first message's.
+    @Test func lateRoomKeyUpgradesThePlaceholderInPlaceAndAQuickKeyShowsNone() async throws {
+        try await HostRig.with(named: "s8-late-key") { rig in
+            // Arrange
+            let keys = try await RigKeys.make(in: rig, role: .app)
+            let late = try await keys.withheldMessage("late-s8")
+            try await rig.time.advance(by: LedgerGrace.decryption - .milliseconds(1))
+            let beforeGrace = try keys.catchUp.center().adds.of(.event)
+            try await rig.time.advance(by: .milliseconds(1) + PresentationReconciler.coalescing)
+            let placeholder = try #require(try keys.catchUp.center().adds.ofCategory(.placeholder).first)
+
+            // Act
+            try await keys.release(late)
+            let lateAdds = try keys.catchUp.center().adds(of: placeholder.request.identifier)
+            await keys.catchUp.bob.rotate(keys.room)
+            let quick = try await keys.withheldMessage("quick-s8")
+            try await rig.time.advance(by: .seconds(5))
+            try await keys.release(quick)
+            try await rig.time.advance(by: .seconds(5))
+            let adds = try keys.catchUp.center().adds.of(.event)
+            let quickAdds = adds.containing("quick-s8")
+
+            // Assert
+            #expect(beforeGrace.isEmpty)
+            #expect(!placeholder.text.contains("late-s8"))
+            #expect(lateAdds.count == 2)
+            #expect(lateAdds.last?.text.contains("late-s8") == true)
+            #expect(lateAdds.last?.request.category == .message)
+            #expect(lateAdds.last?.request.sound == NotificationSound.none)
+            #expect(lateAdds.last?.request.interruption == .passive)
+            #expect(quickAdds.count == 1)
+            #expect(quickAdds.first?.request.category == .message)
+            #expect(adds.ofCategory(.placeholder).count == 1)
         }
     }
+
+    /// PN-S9: a direct message whose key is withheld is placed by the agent, which starts its own grace; an app
+    /// launches and owns before any time passes, so the agent's grace never ends on its clock, and the app inherits the
+    /// candidate with no grace instant of its own (a previous owner's, PN 1.7.6). The key then reaches the app: the
+    /// message has one identifier, every add of it is silent, the last one carries its text and is the app's.
+    @Test func lateKeyAfterAnOwnerChangePostsSilentlyFromTheNewOwner() async throws {
+        try await HostRig.with(named: "s9-handover-key") { rig in
+            // Arrange
+            let keys = try await RigKeys.make(in: rig, role: .agent)
+            let withheld = try await keys.withheldMessage("handover-s9")
+
+            // Act
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(keys.catchUp.account.key)
+            try await keys.catchUp.settlePresented()
+            try await keys.release(withheld)
+            try await rig.time.advance(by: .seconds(10))
+            let adds = try keys.catchUp.center().adds.of(.event)
+            let identifiers = adds.identifiers
+
+            // Assert
+            #expect(identifiers.count == 1)
+            #expect(adds.sounding.isEmpty)
+            #expect(adds.last?.text.contains("handover-s9") == true)
+            #expect(adds.last?.presenter == app.role.name)
+        }
+    }
+
+    /// PN-S53: bob's keys of three direct messages he sends while the agent's machine sleeps are withheld (no network,
+    /// more than 120 s): at the wake the room is notified as a placeholder or in its summary at once (a catch-up
+    /// candidate takes no grace), with no "unable to decrypt" text; the rooms the badge counts are exactly the direct
+    /// room; once the key arrives every later add of what was shown is silent and passive, and a placeholder carries
+    /// the text.
+    @Test func overnightUndecryptableMessagesAreNotifiedAtTheWakeAndUpdatedSilently() async throws {
+        try await HostRig.with(named: "s53-overnight-keys") { rig in
+            // Arrange
+            let keys = try await RigKeys.make(in: rig, role: .agent)
+            let night = try await RigNight.begin(keys.catchUp, flush: keys.room, rest: .asleep)
+            await keys.catchUp.bob.rotate(keys.room)
+            let withheld = try await keys.withheld(["dm-1-s53", "dm-2-s53", "dm-3-s53"])
+
+            // Act
+            try await night.end(rest: .asleep)
+            let shown = try #require(try keys.catchUp.center().adds.firstPlaceholderOrSummary)
+            let badgeRooms = try keys.catchUp.store.roomsWithNotifications()
+            try await keys.release(withheld)
+            let updates = Array(try keys.catchUp.center().adds(of: shown.request.identifier).dropFirst())
+
+            // Assert
+            #expect(!shown.text.lowercased().contains("decrypt"))
+            #expect(badgeRooms == [keys.room.rawValue])
+            #expect(Set(updates.sounds).isSubset(of: [NotificationSound.none]))
+            #expect(Set(updates.interruptions).isSubset(of: [Interruption.passive]))
+            #expect(shown.kind == .summary || updates.last?.text.contains("-s53") == true)
+        }
+    }
+}
+
+/// An encrypted direct room of a rig account and bob, with bob's room keys withheld at the server on demand.
+struct RigKeys: Sendable {
+    /// The account, its owner and its counterparts.
+    let catchUp: CatchUpRig
+    /// The encrypted direct room.
+    let room: RoomId
+
+    /// `POST`s of to-device messages, which carry room keys.
+    static let toDevice = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/")
+
+    /// An owner in `role` of a fresh account and an encrypted room bob made inviting it, which its other device joined;
+    /// bob has published his keys and knows the account's devices; returns once the rig settled.
+    static func make(in rig: HostRig, role: HostRole) async throws -> RigKeys {
+        try await encryptedRoom(of: try await CatchUpRig.make(in: rig, role: role))
+    }
+
+    /// `make(in:role:)`'s room for an account already owned (`catchUp`), with bob's keys published.
+    static func encryptedRoom(of catchUp: CatchUpRig) async throws -> RigKeys {
+        try await catchUp.bob.uploadKeys()
+        let room = try await catchUp.bob.createRoom(inviting: [catchUp.account.user.userId], encrypted: true)
+        try await catchUp.otherDevice.join(room)
+        try await catchUp.bob.sync()
+        try await catchUp.settlePresented()
+        return RigKeys(catchUp: catchUp, room: room)
+    }
+
+    /// Bob sends `text` with its session's key withheld from the account; returns the withheld key's exchange once
+    /// the rig settled (the owner has placed the message).
+    func withheldMessage(_ text: String) async throws -> [ServerExchange] {
+        try await withheld([text])
+    }
+
+    /// Bob sends `texts` in one Megolm session (a fresh one: the caller rotates it first, or it is the room's first),
+    /// its key withheld from the account; returns the withheld exchanges once the rig settled.
+    func withheld(_ texts: [String]) async throws -> [ServerExchange] {
+        let server = catchUp.rig.server
+        let before = server.exchanges(matching: Self.toDevice).count
+        server.enqueue(.response(.ok([:])), for: Self.toDevice)
+        for text in texts {
+            try await catchUp.bob.send(text: text, in: room)
+        }
+        try await catchUp.rig.time.settle()
+        return Array(server.exchanges(matching: Self.toDevice).dropFirst(before))
+    }
+
+    /// Delivers the withheld to-device messages of `exchanges` meant for the owner's device, as a late network does,
+    /// and settles the rig past the reconciler's coalescing.
+    func release(_ exchanges: [ServerExchange]) async throws {
+        let device = catchUp.account.user
+        for exchange in exchanges {
+            guard case .parsed(let document) = exchange.request.body.json, let messages = try? document.root.value() else {
+                throw RigCatchUpFailure.refused("an unreadable to-device body")
+            }
+            let type = String(exchange.request.path.dropFirst("/_matrix/client/v3/sendToDevice/".count).prefix { $0 != "/" })
+            guard let content = messages.field("messages")?.field(device.userId.rawValue)?.field(device.deviceId.rawValue) else {
+                continue
+            }
+            catchUp.rig.model.deliverToDevice(type: type.removingPercentEncoding ?? type, content: content, from: catchUp.bob.userId, to: device)
+        }
+        try await catchUp.settlePresented()
+    }
+}
+
+/// The ledger's grace periods (PN 1.3.5).
+enum LedgerGrace {
+    /// A live undecryptable candidate's decryption grace.
+    static let decryption = Duration.seconds(8)
 }

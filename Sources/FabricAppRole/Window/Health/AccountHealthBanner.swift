@@ -14,7 +14,7 @@ internal import os
 ///
 /// | Fact | Source |
 /// |---|---|
-/// | Session | `SessionModel` over the registry, EI's credential source and the restrictions the network reported |
+/// | Session | `SessionModel` over the registry, EI's credential source and the composition's `RestrictionBoard` |
 /// | Delivery | the process's `HealthBoard` for the account (storage, integrity, ownership, sealing key, sync, poster, the shared permission), and the agent's registration while background delivery is on (approval, not running) |
 /// | Connectivity | the network path of PN's system events: offline from the instant the path was lost |
 /// | Identity | the security overview's `OwnIdentityState` |
@@ -64,7 +64,7 @@ package final class AccountHealthBanner {
         self.inputs = inputs
         securitySource = security
         self.actions = actions
-        model = HealthBannerModel()
+        model = HealthBannerModel(time: inputs.time)
     }
 
     /// Starts following the account's facts.
@@ -76,7 +76,8 @@ package final class AccountHealthBanner {
         security = securitySource()
         session = SessionModel(
             account: account,
-            facts: RegistrySessionFacts(registry: inputs.registry, credentials: inputs.credentials, signals: inputs.signals, restrictions: RestrictionBoard()),
+            facts: RegistrySessionFacts(
+                registry: inputs.registry, credentials: inputs.credentials, signals: inputs.signals, restrictions: inputs.restrictions),
             removal: JournalSessionRemoval(journal: inputs.journal))
         observeModels()
         let board = inputs.board
@@ -166,10 +167,8 @@ package final class AccountHealthBanner {
             _ = security?.content
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.observeModels()
-                    }
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.observeModels()
                 }
             }
         }
@@ -199,10 +198,8 @@ package final class AccountHealthBanner {
             model.state
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.followSelection()
-                    }
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.followSelection()
                 }
             }
         }
@@ -214,8 +211,8 @@ package final class AccountHealthBanner {
     }
 }
 
-/// Where the banner's facts come from: the process's health board, registry, credential source, signals, logout
-/// journal, background-delivery preference, agent registration, system events and clocks.
+/// Where the banner's facts come from: the process's health board, registry, credential source, signals, restriction
+/// board, logout journal, background-delivery preference, agent registration, system events and clocks.
 package struct HealthInputs {
     /// The process's delivery health.
     package let board: HealthBoard
@@ -225,6 +222,8 @@ package struct HealthInputs {
     package let credentials: any CredentialSource
     /// The process's signals.
     package let signals: any ProcessSignals
+    /// The composition's one restriction board (CR-W12-72).
+    package let restrictions: RestrictionBoard
     /// The logout journal.
     package let journal: RegistryJournalRunner
     /// The background-delivery preference.
@@ -238,13 +237,15 @@ package struct HealthInputs {
 
     /// Inputs of their values.
     package init(
-        board: HealthBoard, registry: AccountRegistry, credentials: any CredentialSource, signals: any ProcessSignals, journal: RegistryJournalRunner,
-        preferences: DevicePreferences, agent: AgentStatusBoard, systemEvents: any SystemEvents, time: TimeSource
+        board: HealthBoard, registry: AccountRegistry, credentials: any CredentialSource, signals: any ProcessSignals,
+        restrictions: RestrictionBoard, journal: RegistryJournalRunner, preferences: DevicePreferences, agent: AgentStatusBoard,
+        systemEvents: any SystemEvents, time: TimeSource
     ) {
         self.board = board
         self.registry = registry
         self.credentials = credentials
         self.signals = signals
+        self.restrictions = restrictions
         self.journal = journal
         self.preferences = preferences
         self.agent = agent

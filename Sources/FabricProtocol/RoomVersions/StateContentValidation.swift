@@ -89,10 +89,7 @@ enum StateContentShape {
             .decoded(StateContentRule(CanonicalAliasContent.self, members: [.optional("alias"), .optional("alt_aliases")]))
         case "m.room.tombstone": .decoded(StateContentRule(TombstoneContent.self))
         case "m.room.pinned_events": .decoded(StateContentRule(PinnedEventsContent.self))
-        case "m.room.server_acl":
-            .decoded(
-                StateContentRule(
-                    ServerACLContent.self, members: [.optional("allow"), .optional("deny"), .optional("allow_ip_literals")]))
+        case "m.room.server_acl": .decoded(StateContentRule(ServerACLContent.self))
         case "m.space.child": .decoded(StateContentRule(SpaceChildContent.self, members: [.required("via")]))
         case "m.space.parent": .decoded(StateContentRule(SpaceParentContent.self, members: [.required("via")]))
         default: nil

@@ -19,17 +19,17 @@ struct ProfileIntegrationTests {
     /// typed `M_NOT_FOUND`, people search for Bob's pasted user ID returns Bob with that name although Alice shares no
     /// room with him, and a user the server does not know is `notFound`, the second time from the coordinator's
     /// negative cache without a request.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func profileBehavesAgainstTuwunel() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-profile")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
-            let bob = try await fixture.instance.registerUser(prefix: "bob")
-            let executor = try EndpointExecutor(instance: fixture.instance)
+            let bob = try await fixture.server.registerUser(prefix: "bob")
+            let executor = try EndpointExecutor(server: fixture.server)
             _ = try await executor.expect(
                 SetProfileField(
                     userId: bob.userID, keyName: "displayname", content: JSONObject(members: [JSONObject.Member(key: "displayname", value: "Bob Builder")])),
                 as: bob)
-            let nobody = try UserId("@nobody-\(UInt32.random(in: 1...UInt32.max)):\(fixture.instance.serverName)")
+            let nobody = try UserId("@nobody-\(UInt32.random(in: 1...UInt32.max)):\(fixture.server.serverName)")
             let store = try await LocalSearchStore.make(owner: fixture.alice.userID)
             let server = ServerPeopleDirectory(account: fixture.account, user: fixture.alice.userID, sender: fixture.coordinator)
             let search = PeopleSearch(directory: DirectorySearch(readers: store.readers, damage: IgnoredDamage()), server: server)

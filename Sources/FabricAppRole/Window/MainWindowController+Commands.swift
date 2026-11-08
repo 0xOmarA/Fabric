@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
@@ -25,8 +26,9 @@ internal import os
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Help | always | the Help window |
 extension MainWindowController: MenuCommandHandling {
-    /// The reactions Room › React offers, most used first.
-    package static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🎉"]
+    /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
+    /// an emoji presentation sequence ends with U+FE0F (`ReactionKey.outgoing`, `m.reaction`'s schema).
+    package static let quickReactions = ["👍", "❤", "😂", "😮", "😢", "🎉"].map(ReactionKey.outgoing)
 
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
@@ -170,10 +172,13 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
         }
-        return TimelineRowAction.available(for: timeline.displayed[row], capabilities: model.capabilities.current).contains(action)
+        return TimelineRowAction.available(
+            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
+            .contains(action)
     }
 
-    /// Room › React (and the row's React action): asks for the reaction, then sends it as an annotation.
+    /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
+    /// key the user already gave is taken back, any other is sent as an annotation, never twice.
     func react(to event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -185,7 +190,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             self?.tasks.spawn {
                 do {
-                    try await actions.react(to: event, in: timeline.room, with: key)
+                    try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } catch {
                     Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
                 }
@@ -208,7 +213,8 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Room › Leave: asks first; once confirmed the leave is queued on the room's lane and the room is no longer shown.
+    /// Room › Leave: asks first; once confirmed the leave is queued on the room's lane, and the room stops being shown once
+    /// the server took it.
     private func leaveShownRoom() {
         guard let session, let room = session.shownRoom else {
             return
@@ -217,7 +223,10 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Leaves `room` of `session`'s account once the user confirmed (Room › Leave and the composer's `/leave` alike): the
-    /// leave is queued on the room's lane, and the window stops showing the room and its inspector.
+    /// leave is queued on the room's lane and followed to the server's answer, and the window keeps showing the room
+    /// until then (CR-W14-19). Once the server took it the window stops showing the room and its inspector, if they still
+    /// show it; when the server refused it (the server notices room, `server_notices.md`) the room stays shown and listed
+    /// and a sheet says why.
     func confirmLeave(_ room: RoomId, of session: AccountSession) {
         let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
         parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
@@ -225,18 +234,27 @@ extension MainWindowController: MenuCommandHandling {
                 return
             }
             let actions = session.actions
-            self?.tasks.spawn {
+            self?.tasks.spawn { [weak self, weak session] in
+                let end: DepartureEnd
                 do {
-                    try await actions.leave(room)
+                    end = try await actions.leave(room)
                 } catch {
                     Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
-                if session.shownRoom == room {
-                    session.showNoRoom()
-                }
-                if self?.inspector.content.room == room {
-                    self?.inspector.clear()
+                switch end {
+                case .left:
+                    if let session, session.shownRoom == room {
+                        session.showNoRoom()
+                    }
+                    if self?.inspector.content.room == room {
+                        self?.inspector.clear()
+                    }
+                case .refused(let refusal):
+                    self?.parts.prompts.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
+                case .stoppedWaiting:
+                    break
                 }
             }
         }
@@ -294,7 +312,9 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let members = MemberListViewController(scheduler: scheduler)
-        members.show(MemberListModel(room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler))
+        members.show(
+            MemberListModel(
+                room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading))
         inspect(.members(room), controller: members)
     }
 
@@ -309,7 +329,9 @@ extension MainWindowController: MenuCommandHandling {
         }
         threads.show(
             ThreadListModel(
-                room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
+                room: room,
+                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
+                reader: session.surface.readers, feed: session.surface.feed,
                 scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
                 events: session.surface.events))
         inspect(.threads(room), controller: threads)
@@ -324,21 +346,24 @@ extension MainWindowController: MenuCommandHandling {
         let admin = session.surface.admin
         tasks.spawn { [weak self, weak session] in
             let reading = await forms.currentSettings(of: room)
+            let joinRules = await forms.joinRules(of: room)
             let isSpace = await admin.isSpace(room)
             guard let self, let session, session.shownRoom == room else {
                 return
             }
-            let form: NSViewController =
+            let form: RoomInfoSettings =
                 switch reading {
                 case .settings(let settings):
-                    FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
-                case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
+                    .form(
+                        RoomSettingsModel(
+                            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time))
+                case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
                 invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, form: form, actions: actions))
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions))
         }
     }
 
@@ -358,8 +383,9 @@ extension MainWindowController: MenuCommandHandling {
         let readers = session.surface.readers
         let server: SearchServerSide =
             switch session.capabilities.availability(of: .serverSearch) {
-            case .offered: .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch))
-            case .needsFullAccount: .localOnly
+            case .offered:
+                .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
+            case .needsFullAccount, .notOfferedByServer: .localOnly
             }
         let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
         let pane = SearchPaneController(model: model, results: results)
@@ -369,12 +395,13 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Forms
 
-    /// File › New Room: the create-room form in its own window; a created room closes it and is shown.
+    /// File › New Room: the create-room form in its own window, offering what the server's room versions allow (owner
+    /// decision 3); a created room closes it and is shown.
     private func presentCreateRoom() {
         guard let session, offered(.createRoom, in: session) else {
             return
         }
-        let model = CreateRoomModel(creator: session.surface.forms.creator)
+        let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         present(.createRoom(model), controller: FormHosting.createRoom(model))
         follow(model, of: session)
     }
@@ -384,7 +411,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session else {
             return
         }
-        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities)
+        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
         present(.directory(model), controller: FormHosting.directory(model))
     }
 
@@ -411,10 +438,11 @@ extension MainWindowController: MenuCommandHandling {
                 guard let self, let model, let session else {
                     return
                 }
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self.follow(model, of: session)
+                self.tasks.onNextTurn { [weak self, weak model, weak session] in
+                    guard let self, let model, let session else {
+                        return
                     }
+                    self.follow(model, of: session)
                 }
             }
         }
@@ -508,7 +536,7 @@ final class StatusLineController: NSViewController {
     override func loadView() {
         let label = NSTextField(wrappingLabelWithString: text)
         label.alignment = .center
-        label.textColor = FabricColor.color(.secondaryLabel)
+        label.textColor = LegacyStyle.color(.secondaryLabel)
         view = label
     }
 }

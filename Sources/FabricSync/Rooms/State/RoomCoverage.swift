@@ -33,9 +33,28 @@ package enum RoomStateCoverage: Sendable, Hashable {
             SummaryStateTypes.contains(type) ? .confirmed : .unknown(.partialData)
         case .stale(.continuityLost, _):
             .unknown(.staleAfterContinuityLoss)
-        case .stale(.epochChanged, _), .stale(.repairing, _), .stale(.applyingParts, _):
+        case .stale(.epochChanged, _), .stale(.repairing, _), .stale(.applyingParts, _), .stale(.laggingStateAfter, _):
             .unknown(.partialData)
         }
+    }
+
+    /// Whether the room's encryption waits for a state refresh: a stream delta's `state_after` lacked a later event its
+    /// own timeline carries for a key that decides who gets the room's keys (DC 6.10), and no complete snapshot fetched
+    /// after that delta has landed since.
+    package var awaitsRefresh: Bool {
+        guard case .stale(.laggingStateAfter, _) = self else {
+            return false
+        }
+        return true
+    }
+
+    /// Whether a snapshot fetched at `issuedAt` predates the delta that left the room awaiting a refresh, so it cannot
+    /// end the wait: its answer may be the state that delta's `state_after` lagged behind.
+    func awaitsRefresh(after issuedAt: CommitSeq) -> Bool {
+        guard case .stale(.laggingStateAfter, let since) = self else {
+            return false
+        }
+        return since > issuedAt
     }
 
     /// The persisted code of the coverage.

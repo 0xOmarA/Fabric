@@ -1,134 +1,111 @@
 import FabricCore
 import FabricJSON
-import FabricTestHarness
+import FabricTestDoubles
 import FabricTestScratchTesting
-import Foundation
+import FabricTestServer
 import Testing
 
-/// Outbound crypto while ownership moves between an agent and an app `FabricHost` (backbone 3.4; EI 1.2 E1, 1.19,
-/// 1.20; C8, C41): only the owner encrypts, so no Megolm index and no Olm chain step is ever used twice, however the
-/// commands of both processes interleave with the handovers. nio is the receiver and the oracle: it decrypts every
-/// message, the Megolm indices are read from the events the server holds and the Olm chain positions from the
-/// messages nio decrypts (`CipherCapture`).
-@Suite(.serialized, .scratchDirectory)
+/// Megolm indices and Olm chains across owner changes at every point of the send pipeline (EI 1.19, 1.20; C8, C41;
+/// BB 3.4, 3.5), on a `HostPair`: Alice's owner is parked at one crash point of a send's key share or its room event
+/// while it sends into the encrypted chat, and the account is handed over there by a yield, a quit or a death. The
+/// successor then sends twice more. What reached the server is read off the wire, independently of Fabric's code.
+@Suite(.scratchDirectory)
 struct IndexReuseSystemTests {
-    /// C41: 500 sends, one every 100 ms, the even ones submitted to the app's inbox while an app runs and the rest to the
-    /// agent's, while an app launches or quits every 3 s: nio decrypts each of the 500 bodies exactly once, the server holds 500 encrypted
-    /// events from the account, and no (session, index) pair and no Olm (ratchet key, chain index) repeats.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
-    func concurrentSendsDuringHandoversNeverReuseIndex() async throws {
-        try await SystemScenario.with { scenario in
+    /// C8 and C41: wherever in a send the owner is cut, and however the account changes hands there, no Megolm index
+    /// and no Olm chain step ever carries two different ciphertexts; Bob's device opens each of Alice's three messages
+    /// once, in order, with no replay and no failure (the cut message is sent once, by whichever owner finished it); the
+    /// successor's sends continue the session the cut one used or start a new one shared over the stored Olm session,
+    /// so Alice's device claimed no one-time key and never had two `/sync`s in flight.
+    @Test(arguments: SendPoint.allCases, HandoverKind.allCases)
+    func handoverAtEverySendPointNeverReusesAnIndexOrChain(point: SendPoint, kind: HandoverKind) async throws {
+        try await HostPair.with(named: "send-\(point.rawValue)-\(kind.rawValue)") { pair in
             // Arrange
-            let fixture = try await IndexReuseFixture.start(scenario, prefix: "index")
+            let owner = try await pair.owner(for: kind)
+            let texts = ["cut send", "first after", "second after"]
 
             // Act
-            let bodies = try await fixture.storm.run(count: 500, prefix: "c41", interval: .seconds(3), pace: .milliseconds(100))
-            let outcome = try await fixture.collect(bodies)
-
-            // Assert
-            #expect(outcome.decryptedBodies == bodies.sorted())
-            #expect(outcome.megolm.count == bodies.count)
-            #expect(Set(outcome.megolm.map { MegolmKey(session: $0.session, index: $0.index) }).count == outcome.megolm.count)
-            #expect(Set(outcome.olm).count == outcome.olm.count)
-            #expect(outcome.handovers >= 10)
-        }
-    }
-
-    /// C8: for ten minutes a message is submitted every 200 ms, alternately to the app's inbox (while an app runs) and
-    /// the agent's, while an app launches or quits every 3 s: every message decrypts at nio exactly once, and no Megolm
-    /// (session, index) pair and no Olm (ratchet key, chain index) repeats across the Megolm sessions Fabric rotated and
-    /// shared over Olm meanwhile.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(25)))
-    func twoProcessesSendingNeverReuseMegolmIndexOrOlmChain() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let fixture = try await IndexReuseFixture.start(scenario, prefix: "chain")
-
-            // Act
-            let bodies = try await fixture.storm.run(for: .seconds(600), prefix: "c8", interval: .seconds(3), pace: .milliseconds(200))
-            let outcome = try await fixture.collect(bodies)
-
-            // Assert
-            #expect(outcome.decryptedBodies == bodies.sorted())
-            #expect(outcome.megolm.count == bodies.count)
-            #expect(Set(outcome.megolm.map { MegolmKey(session: $0.session, index: $0.index) }).count == outcome.megolm.count)
-            #expect(Set(outcome.megolm.map(\.session)).count >= 2)
-            #expect(!outcome.olm.isEmpty)
-            #expect(Set(outcome.olm).count == outcome.olm.count)
-        }
-    }
-}
-
-/// An account in an encrypted room with nio, an agent and an app host, and the storm over them.
-private struct IndexReuseFixture {
-    /// The scenario.
-    let scenario: SystemScenario
-    /// The account.
-    let account: SystemAccount
-    /// nio.
-    let bob: NioPeer
-    /// The room.
-    let room: RoomId
-    /// The hosts.
-    let pair: HostPair
-    /// The storm over them.
-    let storm: SendStorm
-
-    /// An agent owning a new account that shares an encrypted room with nio, which records Olm and syncs.
-    static func start(_ scenario: SystemScenario, prefix: String) async throws -> IndexReuseFixture {
-        let agent = try await scenario.launch(.agent)
-        let account = try await scenario.signIn(prefix, through: agent)
-        try await agent.waitForOwning(account.key)
-        let bob = try await scenario.peer("bob")
-        try await bob.startCapture()
-        let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-        _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
-        let pair = HostPair(scenario: scenario, agent: agent)
-        return IndexReuseFixture(
-            scenario: scenario, account: account, bob: bob, room: room, pair: pair, storm: SendStorm(pair: pair, account: account, room: room))
-    }
-
-    /// Waits until nio decrypted every body of `bodies`, then reads what the counterparts saw.
-    func collect(_ bodies: [String]) async throws -> IndexReuseOutcome {
-        let user = account.user.userID.rawValue
-        let expected = Set(bodies)
-        try await eventually("nio decrypts every message", timeout: .seconds(300), interval: .milliseconds(500)) {
-            Set(fromAccount(user)).isSuperset(of: expected)
-        }
-        let events = try await scenario.serverMessages(in: room, as: bob.account)
-        let megolm = events.filter { (try? $0.decode(String.self, at: "sender")) == user }.compactMap(CipherCapture.megolmIndex(of:))
-        return IndexReuseOutcome(
-            decryptedBodies: fromAccount(user).filter(expected.contains).sorted(), megolm: megolm, olm: try await bob.capturedOlm(),
-            handovers: await pair.handovers)
-    }
-
-    /// The bodies of the decrypted messages nio received from `user`, duplicates included.
-    private func fromAccount(_ user: String) -> [String] {
-        bob.peer.events(named: "room_message").compactMap { event in
-            guard (try? event.data.decode(String.self, at: "sender")) == user, (try? event.data.decode(Bool.self, at: "decrypted")) == true else {
-                return nil
+            let cut = try await pair.cut(owner, at: point.rawValue, by: kind) {
+                try await owner.host.submitText(texts[0], to: pair.direct, account: pair.alice.key)
             }
-            return try? event.data.decode(String.self, at: "body")
+            for text in texts.dropFirst() {
+                try await cut.successor.host.submitText(text, to: pair.direct, account: pair.alice.key)
+                try await pair.settle()
+            }
+            _ = try await pair.bob.sync()
+            let received = await pair.bob.messages(in: pair.direct).filter { $0.sender == pair.alice.user.userId.rawValue && $0.isEncrypted }
+            let positions = CipherPositions(of: .bearer(pair.alice.user.accessToken), in: pair.rig.server.exchanges)
+            let counts = await pair.bob.counts
+
+            // Assert
+            #expect(cut.boundary.point.name == point.rawValue)
+            #expect(received.map(\.body) == texts)
+            #expect(received.map(\.isDecrypted) == [true, true, true])
+            #expect(counts.replays == 0)
+            #expect(counts.decryptionFailures == 0)
+            #expect(positions.megolm.count >= 3)
+            #expect(positions.olm.count >= 2)
+            #expect(positions.unreadable == 0)
+            #expect(positions.reusedMegolm.isEmpty)
+            #expect(positions.reusedOlm.isEmpty)
+            #expect(pair.claims == 0)
+            #expect(pair.peakSyncsInFlight == 1)
+        }
+    }
+
+    /// The cases above name every crash point of a send: the owner's crash world, recorded while it sends its first
+    /// message into the encrypted chat (sharing the room key over Olm), reaches the points of `SendPoint` and otherwise
+    /// only the delivery points of the echo's batch and the store and shared-file commits every write passes, so a
+    /// point added to the send pipeline fails here until it has its cases.
+    @Test func everyPointASendReachesHasHandoverCases() async throws {
+        try await HostPair.with(named: "send-points") { pair in
+            // Arrange
+            let reachedBefore = pair.agent.scope.boundaries.count
+
+            // Act
+            try await pair.agent.submitText("recorded", to: pair.direct, account: pair.alice.key)
+            try await pair.settle()
+            let reached = pair.agent.scope.boundaries.dropFirst(reachedBefore).map(\.point.name)
+            let own = Set(reached.filter(PipelinePoints.isPipelinePoint)).subtracting(DeliveryPoint.allCases.map(\.rawValue))
+
+            // Assert
+            #expect(own == Set(SendPoint.allCases.map(\.rawValue)))
         }
     }
 }
 
-/// What the counterparts saw of a storm.
-private struct IndexReuseOutcome {
-    /// The storm's bodies nio decrypted, duplicates included, sorted.
-    let decryptedBodies: [String]
-    /// The Megolm indices of the account's events at the server.
-    let megolm: [MegolmUse]
-    /// The Olm chain positions of the messages nio decrypted.
-    let olm: [OlmUse]
-    /// The handovers during the storm.
-    let handovers: Int
+/// The crash points of an encrypted send, in the order the owner reaches them (EI 1.4, 1.19; DC 12.4).
+enum SendPoint: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The room key's Olm message to Bob's device is encrypted and the Olm session's successor not yet committed.
+    case afterOlmSuccessorBeforeCommit = "e2ee.afterOlmSuccessorBeforeCommit"
+    /// The share is committed and its to-device `PUT` not yet sent.
+    case afterShareCommitBeforePut = "e2ee.afterShareCommitBeforePut"
+    /// The to-device `PUT` was answered and is not yet recorded.
+    case afterToDevicePutBeforeRecord = "e2ee.afterToDevicePutBeforeRecord"
+    /// The room event is encrypted and frozen, its `PUT` not yet sent.
+    case afterFreezeBeforePut = "send.afterFreezeBeforePut"
+    /// The room event's `PUT` was answered and is not yet recorded.
+    case afterPutBeforeRecord = "send.afterPutBeforeRecord"
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
 }
 
-/// A Megolm session and index, the pair that must never repeat.
-private struct MegolmKey: Hashable {
-    /// The session.
-    let session: String
-    /// The index.
-    let index: UInt64
+extension PeerMessage {
+    /// Whether the event was encrypted, whether or not the peer opened it.
+    var isEncrypted: Bool {
+        if case .plaintext = outcome {
+            return false
+        }
+        return true
+    }
+
+    /// Whether the peer opened the message.
+    var isDecrypted: Bool {
+        if case .decrypted = outcome {
+            return true
+        }
+        return false
+    }
 }

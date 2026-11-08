@@ -50,10 +50,11 @@ package struct CatchUpPolicy: Sendable, Equatable {
     /// other candidate is summarised. The one catch-up sound goes to the best individual grant that has a
     /// sound (highlight first) when the episode's sound is unused.
     ///
-    /// The ranking is made by a `FinalSegmentRanker` fed room by room; the grants list the candidates it kept in
-    /// rank order, then the ones it summarised as their rooms were added.
-    package func rankFinalSegment(_ candidates: [CatchUpCandidate], budget: EpisodeBudget) -> CatchUpRanking {
-        var ranker = FinalSegmentRanker(policy: self, budget: EpisodeBudget(used: budget.used, perRoom: [:], sound: budget.sound))
+    /// The ranking is made by a `FinalSegmentRanker` fed room by room, metering its views in `census`; the grants list
+    /// the candidates it kept in rank order, then the ones it summarised as their rooms were added.
+    package func rankFinalSegment(_ candidates: [CatchUpCandidate], budget: EpisodeBudget, census: ResourceCensus = .standalone()) -> CatchUpRanking {
+        var ranker = FinalSegmentRanker(
+            policy: self, budget: EpisodeBudget(used: budget.used, perRoom: [:], sound: budget.sound), census: census)
         var summarised: [CatchUpGrant] = []
         for (room, members) in Dictionary(grouping: candidates, by: \.room).sorted(by: { $0.key < $1.key }) {
             summarised += ranker.add(members, roomGrants: budget.roomCount(room)).map(CatchUpGrant.summarised)
@@ -301,6 +302,10 @@ private enum SoundEligibility {
 /// for room in rooms { summarise(ranker.add(room.candidates, roomGrants: room.earlierGrants)) }
 /// let ranking = ranker.finish()   // the kept candidates' grants in rank order, and the budget
 /// ```
+///
+/// The views it keeps (each room's best candidate and its eligible ones) count in the census's `notify.rankerViews`
+/// (backbone 6.4, a count of views in a held-amount meter) until the ranker goes, so a test reads the peak against
+/// rooms × (1 + `individualPerRoom`) with no footprint reading.
 package struct FinalSegmentRanker: Sendable {
     /// The limits.
     private let policy: CatchUpPolicy
@@ -308,11 +313,17 @@ package struct FinalSegmentRanker: Sendable {
     private var budget: EpisodeBudget
     /// The rooms added, each with what it keeps.
     private var rooms: [RankedRoom] = []
+    /// The views `rooms` keep, in the census.
+    private let views: HeldAmount
+    /// The number of views `rooms` keep.
+    private var viewCount = 0
 
-    /// A ranking over an episode that has spent `budget` (its per-room counts come with each room).
-    package init(policy: CatchUpPolicy, budget: EpisodeBudget) {
+    /// A ranking over an episode that has spent `budget` (its per-room counts come with each room), metering its views
+    /// in `census`.
+    package init(policy: CatchUpPolicy, budget: EpisodeBudget, census: ResourceCensus = .standalone()) {
         self.policy = policy
         self.budget = budget
+        views = HeldAmount(in: census.heldBytes(CensusName("notify.rankerViews")))
     }
 
     /// Adds one room's candidates (all of them, in any order; `roomGrants` is the room's individual grants before
@@ -334,6 +345,8 @@ package struct FinalSegmentRanker: Sendable {
             }
         }
         rooms.append(RankedRoom(room: best.room, best: best, eligible: eligible))
+        viewCount &+= 1 &+ eligible.count
+        views.holds(viewCount)
         return summarised
     }
 

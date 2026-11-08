@@ -15,28 +15,37 @@ import Testing
 /// takes effect is not the departure: the journal is not entered, and the user is not told the account was deactivated
 /// or every session signed out.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct AccountDepartureCompositionTests {
     /// Deactivation parks for the password the server's challenge asks for, and this device is removed while the sheet
     /// waits; the password the user types just then is not applied. Nothing that can take effect left (the challenge
     /// answered the only request), so the departure enters nothing and says the session ended elsewhere.
+    ///
+    /// The departure runs as a tracked task of the scene and its sheet parks at the sheet's wait, so a sheet never asked
+    /// fails the wait for it once the scene is at rest. The sheet gets the password the moment the departure, having
+    /// read the removal, cancels the run waiting on it, whether or not the owner has stopped yet.
     @Test func deviceRemovedWhileDeactivationWaitsForThePasswordEntersNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
+        let scene = open.scene
         let parts = try DepartureParts(open)
         let path = "/_matrix/client/v3/account/deactivate"
-        open.scene.transport.answer(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
-        let sheet = LateSheet()
+        scene.transport.answer(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+        let sheet = ParkedSheet(answering: .password(Passphrase("correct horse")), at: .runCancelled)
+        let departure = parts.departure
+        let consent = DestructiveConsent(confirming: .account(parts.account))
+        let deactivation = scene.begin("test.deactivate") {
+            await departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: sheet)
+        }
+        await scene.settle { sheet.wasAsked }
 
         // Act
-        async let outcome = parts.departure.depart(
-            DeactivateAccountOperation(erasure: .keepContent), consent: DestructiveConsent(confirming: .account(parts.account)), responder: sheet)
-        await sheet.asked()
-        _ = try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout))
-        let ended = await outcome
+        _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
+        let ended = await scene.result(of: deactivation)
         let stage = try await parts.stage()
-        let deactivations = open.scene.transport.count(.post, path)
+        let deactivations = scene.transport.count(.post, path)
         await open.close()
 
         // Assert
@@ -48,47 +57,49 @@ struct AccountDepartureCompositionTests {
     /// "Sign out everywhere" is queued in `.serial(.accountSecurity)` behind a session sign-out that waits for its
     /// password, and this device is removed then: the engine never started it, so `/logout/all` is never sent, the
     /// departure enters nothing and says the session ended elsewhere.
+    ///
+    /// Both operations run as tracked tasks of the scene and the head's sheet parks at the sheet's wait, so each wait
+    /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first.
+    /// Once the departure ended, the head's run is cancelled and its sheet answered, so it ends as a run whose user left
+    /// it, reading the store, rather than writing an answer to an owner the retirement may already have stopped.
     @Test func deviceRemovedWhileSignOutEverywhereIsQueuedEntersNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
+        let scene = open.scene
         let parts = try DepartureParts(open)
-        let transport = open.scene.transport
+        let transport = scene.transport
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
         transport.answer(.post, "/_matrix/client/v3/logout/all", status: 200, body: "{}")
-        let headSheet = LateSheet()
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+        let head = ParkedSheet()
         let operations = parts.operations
+        let departure = parts.departure
         let surface = open.session.surface
+        let consent = DestructiveConsent(confirming: .account(parts.account))
         let old = try DeviceId("OLDLAPTOP")
+        let headRun = scene.begin("test.deleteDevices") { await operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
+        await scene.settle { head.wasAsked }
+        let signOut = scene.begin("test.signOutEverywhere") {
+            await departure.depart(LogoutAllOperation(), consent: consent, responder: ParkedSheet())
+        }
+        let queued = await scene.committed(feed: surface.feed) { () async -> Int? in
+            let live = await Self.liveIntents(of: LogoutAllOperation.kindID, in: surface.readers)
+            return live > 0 ? live : nil
+        }
 
         // Act
-        let ended = await withTaskGroup(of: DepartureOutcome?.self) { group in
-            group.addTask {
-                _ = await operations.run(DeleteDevicesOperation(devices: [old]), responder: headSheet)
-                return nil
-            }
-            await headSheet.asked()
-            group.addTask {
-                await parts.departure.depart(LogoutAllOperation(), consent: DestructiveConsent(confirming: .account(parts.account)), responder: LateSheet())
-            }
-            _ = await CommitWait.until(feed: surface.feed) { () async -> Bool? in
-                await Self.liveIntents(of: LogoutAllOperation.kindID, in: surface.readers) > 0 ? true : nil
-            }
-            _ = try? await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout))
-            var outcome: DepartureOutcome?
-            while let next = await group.next() {
-                if let next {
-                    outcome = next
-                    group.cancelAll()
-                }
-            }
-            return outcome
-        }
+        _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
+        let ended = await scene.result(of: signOut)
+        headRun.cancel()
+        head.answer()
+        _ = await scene.result(of: headRun)
         let stage = try await parts.stage()
         let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
         await open.close()
 
         // Assert
+        #expect(queued == 1)
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(logouts == 0)
@@ -127,7 +138,7 @@ struct DepartureParts: Sendable {
         registry = process.registry
         operations = OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         departure = AccountDeparture(
             account: surface.key, runner: operations, journal: process.runtime.journal,
             session: RegistrySessionWatch(registry: process.registry, signals: process.signals))

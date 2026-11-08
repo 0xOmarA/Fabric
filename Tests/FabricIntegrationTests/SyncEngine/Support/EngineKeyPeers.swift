@@ -9,21 +9,21 @@ import Foundation
 extension EngineFixture {
     /// Registers another user and starts a nio peer for them with the key-delivery extensions.
     func keyPeer(_ prefix: String) async throws -> NioPeer {
-        try await keyPeer(account: try await net.instance.registerUser(prefix: prefix))
+        try await keyPeer(account: try await net.server.registerUser(prefix: prefix))
     }
 
     /// Starts a nio peer as `account` with the key-delivery extensions.
     func keyPeer(account: TestAccount) async throws -> NioPeer {
         let peers = HarnessEnvironment.current.peersDirectory
         return try await NioPeer.start(
-            account: account, homeserver: net.instance.baseURL,
+            account: account, homeserver: net.server.serverURL,
             extensions: [peers.appending(path: "sync", directoryHint: .isDirectory), peers.appending(path: "EI", directoryHint: .isDirectory)])
     }
 
     /// Logs Alice in again on the server: a second device of her account, which a nio peer can drive.
     func aliceSecondDevice() async throws -> TestAccount {
         let alice = net.alice
-        let login = try await net.instance.request(
+        let login = try await net.server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [
@@ -41,7 +41,7 @@ extension EngineFixture {
     /// of her engine would receive, with the same to-device events, which tuwunel deletes only once a later `since`
     /// acknowledges them.
     func directSync(after since: SyncToken) async throws -> JSONDocument {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: ["since": since.rawValue, "timeout": "0"]), as: net.alice
         ).requiring(status: 200..<300, path: "sync")
         return try response.document()
@@ -69,7 +69,7 @@ extension NioPeer {
                 "room": .string(room.rawValue), "count": .number(JSONNumber(bodies.count)), "bodies": .array(bodies.map { .string($0) }),
                 "mentions": .array(mentions.map { .string($0.rawValue) }), "user_id": .string(user.rawValue), "device_id": .string(device.rawValue),
                 "per_session": .number(JSONNumber(perSession)),
-            ], timeout: .seconds(600))
+            ])
         return try result.member("sent").elements().map { sent throws in
             WithheldMessage(event: try sent.decode(EventId.self, at: "event_id"), session: try sent.decode(String.self, at: "session_id"))
         }
@@ -89,12 +89,10 @@ extension NioPeer {
         _ = try await peer.send("ext_sync_verify_device", ["user_id": .string(user.rawValue), "device_id": .string(device.rawValue)])
     }
 
-    /// Answers key requests from this user's other devices until `count` were answered or `timeout` passed; returns
-    /// how many were answered.
-    func answerKeyRequests(expecting count: Int, timeout: Duration) async throws -> Int {
-        let result = try await peer.send(
-            "ext_sync_answer_key_requests", ["expect": .number(JSONNumber(count)), "timeout_ms": .number(JSONNumber(timeout.wholeMilliseconds))],
-            timeout: timeout + .seconds(60))
+    /// Answers key requests from this user's other devices until `count` were answered (nio long-polls the server for
+    /// them, with no deadline of its own); returns how many were answered.
+    func answerKeyRequests(expecting count: Int) async throws -> Int {
+        let result = try await peer.send("ext_sync_answer_key_requests", ["expect": .number(JSONNumber(count))])
         return try result.decode(Int.self, at: "answered")
     }
 

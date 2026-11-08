@@ -8,12 +8,19 @@ import FabricStrings
 import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricVoIP
 import Foundation
 import Synchronization
 
 /// One owner of an account store with DC's projections, ES's call state and PN's ledger, and its poster: a
 /// `PresentationReconciler` over a `RecordingPresenter` of a shared notification center, on a test clock.
+///
+/// The store is cloned from the process's template of the module set (`StoreTemplates`) under the test VFS, which
+/// records each sync instead of flushing it, so a fixture costs a clone and one adoption transaction instead of a
+/// store creation and its full syncs (docs/TESTING.md 2 "Stores"). Every commit the fixture writes begins at the
+/// owner's continuous clock (`write`), so a test reads the instants of its commits off the clock it moves.
 ///
 /// Decisions come from the real ledger: events are placed through DC's `TimelineMerge` in live sync segments, so
 /// presents, updates, withdrawals, rings and re-alerts are what the ledger decides. `reopened` releases the writer
@@ -57,24 +64,28 @@ struct PosterFixture: Sendable {
     let reconciler: PresentationReconciler
     /// The `now` of every job transaction that changed ledger rows.
     let jobs: JobCommitProbe
+    /// The census the reconciler meters its scans in (`notify.liveScanRows`, backbone 6.4), shared with the owners
+    /// `reopened` builds, as one process's census is.
+    let census: ResourceCensus
 
-    /// A fresh store and center.
+    /// A fresh store and center; the reconciler meters its scans in `census`.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
-        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions()
+        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions(),
+        census: ResourceCensus = .standalone()
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource(), activity: activity)
+            time: TestTimeSource(), activity: activity, census: census)
     }
 
-    /// A fresh store under `root`, for a test that hands the store to a child process.
+    /// A fresh store under `root`, for a test that hands the store to a successor owner (a crash world's clone).
     static func create(at root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await adopt(root, center: center)
     }
 
@@ -83,15 +94,15 @@ struct PosterFixture: Sendable {
     static func adopt(_ root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
         try await open(
             StoreLocation(root: FabricPaths(root: root), account: account), center: center, build: BuildStamp(bytes: [1]), list: .shared, role: .headless,
-            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
+            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource(), census: .standalone())
     }
 
-    /// A new owner of the same store and center after this one released it.
+    /// A new owner of the same store and center after this one released it, metering in the same census.
     func reopened(build: BuildStamp? = nil, list: DeliveredListMode = .shared, role: AuthorizationRole = .headless) async throws -> PosterFixture {
         await writer.release()
         return try await Self.open(
             store, center: center, build: build ?? presenter.build, list: list, role: role, health: nil, plaintext: plaintext, homeserver: homeserver,
-            time: TestTimeSource())
+            time: TestTimeSource(), census: census)
     }
 
     /// The account store's modules.
@@ -99,17 +110,18 @@ struct PosterFixture: Sendable {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
     }
 
-    /// Acquires `store` and builds the owner and its poster.
+    /// Acquires `store` and builds the owner and its poster, whose reconciler meters its scans in `census`.
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
         health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
-        activity: any ActivityAssertions = NoActivityAssertions()
+        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
-            configuration: LedgerConfiguration(account: me, accountKey: account, plaintext: plaintext, homeserverClock: homeserver, vocabulary: words))
+            configuration: LedgerConfiguration(
+                account: me, accountKey: account, plaintext: plaintext, authenticity: NoMessageAuthenticity(), homeserverClock: homeserver, vocabulary: words))
         let jobs = JobCommitProbe()
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
@@ -130,19 +142,30 @@ struct PosterFixture: Sendable {
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
-            reconciler: PresentationReconciler(parts: parts, time: time.timeSource), jobs: jobs)
+            reconciler: PresentationReconciler(parts: parts, time: time.timeSource, census: census), jobs: jobs, census: census)
     }
 
-    /// Runs `body` in one fenced write with `origin`.
+    /// Runs `body` in one fenced write with `origin`, begun and received at the owner's continuous clock's reading, as
+    /// the owner's sync and jobs stamp their commits (backbone 3.7, CR-W6-4).
     @discardableResult
     func write<Value: Sendable>(_ origin: CommitOrigin, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.timeSource.continuousNow
         return try await writer.write(origin, context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 
     /// Runs `body` on a reader snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
+    }
+
+    /// How many of the commits `subscription` delivered so far are transactions of `job`; drains them.
+    static func commits(of job: JobName, drainedFrom subscription: ChangeSubscription) -> Int {
+        subscription.drain().filter { record in
+            guard case .job(let committed, _) = record.origin else {
+                return false
+            }
+            return committed == job
+        }.count
     }
 
     /// Releases ownership.

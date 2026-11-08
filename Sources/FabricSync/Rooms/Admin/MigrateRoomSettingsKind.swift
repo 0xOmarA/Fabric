@@ -167,15 +167,13 @@ package struct MigrateRoomSettingsKind: IntentKind {
         guard await !joined() else {
             return
         }
-        await SendRace.first(within: wait.bound, clock: context.time.continuous) {
+        await SendRace.first(within: wait.bound, time: context.time) {
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 if await joined() {
                     return
                 }
             }
-        } or: {
-            await SendRace.never()
         }
     }
 }
@@ -212,15 +210,16 @@ package struct MigrateRoomSettingsAnswer: Sendable, Equatable {}
 /// How long one wait for the join lasts and how many looks the intent makes before it gives up.
 ///
 /// The bound is counted in looks, never in clock instants, because persisted state never holds a local clock
-/// instant (BB 3.7); a look is made once per `bound` of running time, so `looks` looks are `looks * bound` of
-/// the app running, and a restart does not restart the count.
+/// instant (BB 3.7); a look is made once per `bound` of running time, after the wait, so a migration that never sees
+/// the join makes its `looks` looks and gives up at the next one, `(looks + 1) * bound` of the app running, and a
+/// restart does not restart the count.
 ///
 /// ```swift
 /// let kind = MigrateRoomSettingsKind(context: context, documents: documents, wait: SuccessorWait(bound: .seconds(1), looks: 3))
 /// ```
 package struct SuccessorWait: Sendable, Hashable {
-    /// Five minutes a look, 288 looks: a day of running time. A membership change wakes the wait at once, so
-    /// the bound only paces the looks that find nothing.
+    /// Five minutes a look, 288 looks: a day of running time (and the five minutes before the look that gives up). A
+    /// membership change wakes the wait at once, so the bound only paces the looks that find nothing.
     package static let standard = SuccessorWait(bound: .seconds(300), looks: 288)
 
     /// The longest one wait for the join lasts before the step looks again.

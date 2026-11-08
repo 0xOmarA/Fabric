@@ -12,12 +12,12 @@ import Testing
 /// The spaces rail, the member list, the search results and the room rows' accessibility, over a real account store
 /// (ES 1.8.2, 1.8.9, 1.8.11).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SideListsTests {
     /// A window around `controller`, never shown on screen.
     static func window(for controller: NSViewController, size: NSSize = NSSize(width: 320, height: 500)) -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
         window.setContentSize(size)
@@ -81,8 +81,8 @@ struct SideListsTests {
         let fullWindow = Self.window(for: fullList)
 
         // Act
-        lazyList.show(MemberListModel(room: lazy, reader: store.readers, feed: store.feed, scheduler: scheduler))
-        fullList.show(MemberListModel(room: full, reader: store.readers, feed: store.feed, scheduler: scheduler))
+        lazyList.show(MemberListModel(room: lazy, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
+        fullList.show(MemberListModel(room: full, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
         await frames.run { !lazyList.displayed.isEmpty && fullList.displayed.count == 3 && scheduler.state == .paused }
 
         // Assert
@@ -164,4 +164,10 @@ struct SideListsTests {
 struct ListsIgnoredDamage: SearchDamageSink {
     /// Ignored.
     func damaged(_ target: SearchRebuildTarget) async {}
+}
+
+/// A member list's whole-list requests, ignored: these tests read what the store holds.
+struct IgnoredMemberLoading: MemberListLoading {
+    /// Does nothing.
+    func loadAllMembers(of room: RoomId) async {}
 }

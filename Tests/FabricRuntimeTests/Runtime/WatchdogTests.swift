@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricRuntime
 import FabricSync
+import FabricTestTime
 import Testing
 
 /// R1-P2 (PN 1.10.2, backbone 6.4): the watchdog restarts a sync request only when it was silent for twice its
@@ -69,16 +70,19 @@ struct WatchdogTests {
     /// A sync engine blocked by a full disk makes the account `storageUnavailable(.full)` on the board, and the next
     /// committed segment clears it (backbone 5.2 `diskFull` is visible; PN-S42): before, the blocker only paused the
     /// liveness clock and the account stayed healthy.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func fullDiskShowsStorageUnavailableUntilASegmentCommits() async throws {
         // Arrange
+        let time = ManualTimeSource()
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let watchdog = DeliveryWatchdog(account: account, board: board, awake: SuspendingClock())
-        let watch = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")))
+        let watchdog = DeliveryWatchdog(account: account, board: board, time: time.timeSource)
+        let watch = SyncWatch(
+            watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")),
+            freshness: AccountFreshness(account: account, reporting: NoFreshnessReporting(), path: .satisfied))
         let changesWhileBlocked = board.changes()
         let changesAfterCommit = board.changes()
-        let watching = Task { await watchdog.watch() }
+        let watching = time.activity.root("test.watchdog") { await watchdog.watch() }
         defer { watching.cancel() }
 
         // Act
@@ -94,7 +98,7 @@ struct WatchdogTests {
     }
 
     /// The next published health of the board that does (`storageHealth`) or does not show a storage problem.
-    private static func next(storageHealth: Bool, in changes: AsyncStream<HealthSnapshot>) async -> DeliveryHealth? {
+    private static func next(storageHealth: Bool, in changes: TrackedStream<HealthSnapshot>) async -> DeliveryHealth? {
         for await snapshot in changes {
             let isStorage: Bool =
                 switch snapshot.health {

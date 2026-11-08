@@ -4,6 +4,7 @@ import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -14,10 +15,11 @@ struct ProcessAccountsTests {
     /// The agent stands by while the app owns the account, so its ownership loop never checked custody and holds no
     /// sealing key. A notification response's command submitted there is still sealed into the account's inbox and
     /// wakes the owner: the submitter runs the custody check that publishes the key (PN-S57).
-    @Test(.timeLimit(.minutes(1)))
-    func commandOfAProcessThatNeverCheckedCustodyReachesTheInbox() async throws {
+    @Test
+    func aStandingByAgentsResponseCommandIsSealedIntoTheInboxAndWakesTheOwner() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         let agent = unit.otherProcess(role: .agent)
         let coordinator = try OwnershipCoordinator(environment: agent, conditions: ProcessConditions(), crashLoop: .notTracked)

@@ -1,5 +1,6 @@
 import FabricCore
 import FabricSearch
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -24,15 +25,16 @@ struct PeopleSuggestionsTests {
                 : PeopleSearchResult(people: [], serverFailure: nil)
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let typed = "@bob:example.org, @stranger:rem"
         let pasted = "@bob:example.org, @stranger:remote.test"
 
         // Act
         model.suggestions.search(InviteModel.lastEntry(in: typed))
-        _ = await awaitState(of: model.suggestions) { if case .found = $0 { true } else { false } }
+        await model.suggestions.settled()
         model.suggestions.search(InviteModel.lastEntry(in: pasted))
-        let state = await awaitState(of: model.suggestions) { $0 != .searching && $0 != .found(people: [], serverFailure: nil) }
+        await model.suggestions.settled()
+        let state = model.suggestions.state
         let completed = InviteModel.completing(pasted, with: stranger)
 
         // Assert
@@ -44,7 +46,7 @@ struct PeopleSuggestionsTests {
 
     /// The answer of an older search that arrives after a newer one ended is thrown away: the suggestions stay those of
     /// the newer text.
-    @Test(.timeLimit(.minutes(1))) func olderSearchNeverReplacesNewerSuggestions() async throws {
+    @Test func olderSearchNeverReplacesNewerSuggestions() async throws {
         // Arrange
         let release = Gate()
         let alice = try UserId("@alice:example.org")
@@ -58,19 +60,25 @@ struct PeopleSuggestionsTests {
             return PeopleSearchResult(people: [PersonResult(user: alice, displayName: nil, source: .local)], serverFailure: nil)
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let time = ManualTimeSource()
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: time.timeSource)
         model.suggestions.search("al")
-        await gateways.waitForCalls(1)
+        await model.awaitHeld(at: release)
 
         // Act
         model.suggestions.search("ali")
-        let newer = await awaitState(of: model.suggestions) { if case .found = $0 { true } else { false } }
-        await release.open()
-        await yieldUntil { model.runningTasks == 0 }
+        await model.awaitArrival({ await gateways.answers.until(1) }, "the newer search's answer")
+        let newer = model.suggestions.state
+        release.open()
+        await model.settled()
+        await time.settle()
 
         // Assert
         #expect(newer == .found(people: [PersonResult(user: alice, displayName: nil, source: .local)], serverFailure: nil))
         #expect(model.suggestions.state == newer)
+        #expect(gateways.asked == ["people al", "people ali"])
+        #expect(model.runningTasks == 0)
+        #expect(time.sleeperCount == 0)
     }
 
     /// Damage of the local people tables is shown as unavailable rather than as nobody found, a server failure is
@@ -80,13 +88,15 @@ struct PeopleSuggestionsTests {
         var script = ScriptedRoomGateways.Script()
         script.people = { typed in typed == "broken" ? nil : PeopleSearchResult(people: [], serverFailure: .failed(.serverTransient)) }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         model.suggestions.search("broken")
-        let damaged = await awaitState(of: model.suggestions) { $0 != .searching }
+        await model.suggestions.settled()
+        let damaged = model.suggestions.state
         model.suggestions.search("dana")
-        let serverFailed = await awaitState(of: model.suggestions) { $0 != .searching && $0 != damaged }
+        await model.suggestions.settled()
+        let serverFailed = model.suggestions.state
         model.suggestions.search("   ")
         let cleared = model.suggestions.state
 

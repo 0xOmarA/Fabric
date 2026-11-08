@@ -1,0 +1,2 @@
+L19 Tests/FabricCoreTests/QueueDrainTests.swift:12: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#1]
+L19 Tests/FabricCoreTests/QueueDrainTests.swift:16: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#2]

@@ -9,12 +9,12 @@ extension RequestCoordinator {
     /// the wire, how long it took and whether this caller records it. `breaker` is how the request passed
     /// admission; an exchange the request starts keeps it for the record of its outcome.
     func exchange(
-        _ request: PreparedRequest, on homeserver: HomeserverURL, authorization: GrantedAuthorization, attempt: Int,
+        _ request: PreparedRequest, on origin: RequestOrigin, authorization: GrantedAuthorization, attempt: Int,
         breaker: BreakerClearance
     ) async throws(NetworkFailure) -> WireResult {
         let url: URL
         do {
-            url = try request.url(on: homeserver)
+            url = try request.url(on: origin)
         } catch {
             throw .localFault(.unbuildableRequest(error))
         }
@@ -53,8 +53,7 @@ extension RequestCoordinator {
         let signpost = Signposts.begin(request.transfer == nil ? .netRequest : .netTransfer)
         let exchange = Exchange(id: inFlight.nextID(), facts: facts, clock: clock, board: progress) { finished in
             signpost.end()
-            table.remove(finished)
-            slots.release(grant)
+            Self.settle(finished, returning: grant, to: slots) { table.remove($0) }
         }
         let key: SingleFlightKey? =
             switch request.sharing {
@@ -64,17 +63,27 @@ extension RequestCoordinator {
         inFlight.insert(exchange, sharedAs: key)
         let transportRequest = TransportRequest(
             method: request.method, url: url, headers: headers(of: request), authorization: authorization.header,
-            body: request.body, session: request.session, backstop: Self.backstop(for: request.profile),
+            body: request.body, session: request.session, backstop: backstop(for: request.profile),
             destination: destination(of: request))
         let handle = configuration.transport.start(transportRequest, observer: exchange)
         exchange.begin(handle)
         return exchange
     }
 
+    /// Hands back what the completed exchange `finished` held: first `grant` to `slots`, then its entry, through
+    /// `leave` (the in-flight table's removal). A task waiting for the slot counts busy from the release, before the
+    /// in-flight count falls, so a manual host's `settle {untilExchanges}` never answers between the two with that task
+    /// still parked (backbone 3.7, ES 1.3.1). It matters most when no caller is attached any more (every caller left
+    /// while the transport still ran): nothing else of the exchange is then busy when its count falls.
+    static func settle(_ finished: Exchange, returning grant: SlotGrant, to slots: RateClassGate, leaving leave: (Exchange) -> Void) {
+        slots.release(grant)
+        leave(finished)
+    }
+
     /// Waits for the attached exchange under its deadline watch.
     private func wait(on attachment: ExchangeAttachment, role: ExchangeRole) async -> WireResult {
         let exchange = attachment.exchange
-        let received = await Self.outcome(of: attachment)
+        let received = await outcome(of: attachment)
         let activity = exchange.activity
         return WireResult(
             outcome: received.outcome, role: role, duty: received.duty, breaker: exchange.facts.breaker,
@@ -82,11 +91,21 @@ extension RequestCoordinator {
             trace: exchange.facts.trace)
     }
 
-    /// Waits for the outcome of the attached exchange while its deadline watch runs beside it as a child
-    /// task; leaving the scope cancels the watch.
-    private static func outcome(of attachment: ExchangeAttachment) async -> CallerOutcome {
-        async let _ = attachment.exchange.watchDeadlines()
-        return await attachment.exchange.outcome(for: attachment.ticket)
+    /// Waits for the outcome of the attached exchange while its deadline watch runs beside it as a tracked child
+    /// task (backbone 3.7); the outcome cancels the watch, and the scope ends once the watch has.
+    private func outcome(of attachment: ExchangeAttachment) async -> CallerOutcome {
+        let exchange = attachment.exchange
+        let watches = deadlineWatches
+        return await withTrackedTaskGroup(in: configuration.time.activity, of: Void.self) { group in
+            group.addTask("net.exchange.deadlines") {
+                watches.opened()
+                await exchange.watchDeadlines()
+                watches.closed()
+            }
+            let outcome = await exchange.outcome(for: attachment.ticket)
+            group.cancelAll()
+            return outcome
+        }
     }
 
     /// The request headers other than `Authorization`.
@@ -104,17 +123,24 @@ extension RequestCoordinator {
         switch (request.destination, configuration.spill, request.scope) {
         case (.file(let plan), _, _):
             return .file(plan)
-        case (.spillSync, .accounts(let paths), .account(let account)):
-            let files = paths.account(account)
-            return .spill(SpillPlan(threshold: SpillLocation.threshold, partial: files.partialSpillFile(.sync), complete: files.spillFile(.sync)))
+        case (.spillSync, .accounts(let paths, let threshold), .account(let account)):
+            return .spill(SpillPlan(threshold: threshold.bytes, folder: paths.account(account).spillFolder, name: .sync))
         case (.spillSync, _, _), (.memory, _, _):
             return .memory
         }
     }
 
     /// The `timeoutInterval` backstop: well behind the coordinator's own first-byte and idle deadlines, so it
-    /// fires only if the coordinator's watch could not.
-    private static func backstop(for profile: TimeoutProfile) -> Duration {
+    /// fires only if the coordinator's watch could not; none under a manual clock (`CoordinatorBackstops`).
+    private func backstop(for profile: TimeoutProfile) -> TransportBackstop {
+        switch configuration.backstops {
+        case .systemTimeouts: .after(Self.backstopDuration(for: profile))
+        case .disabled: .none
+        }
+    }
+
+    /// The real-time backstop of `profile`: 60 s behind the later of its first-byte and idle deadlines.
+    static func backstopDuration(for profile: TimeoutProfile) -> Duration {
         max(profile.firstByteDeadline, profile.idleDeadline) + .seconds(60)
     }
 }

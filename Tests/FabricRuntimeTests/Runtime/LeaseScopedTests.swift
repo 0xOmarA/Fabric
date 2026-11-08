@@ -3,23 +3,25 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// What other parts of the process keep over a lease (`AccountRuntime.leaseScoped`; PN 1.15, MP14): one value per
 /// lease shared by every caller, dropped when the lease's teardown begins even while something still holds the
 /// runtime, and never attached to a lease that ended; after a handover the census finds nothing of a lease that kept
 /// a value over its writer and feed (the host's `paginate` line kept its controller that way and leaked them).
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct LeaseScopedTests {
     /// Two callers of one lease get the same value, built once (DC 7.4's one controller per account).
-    @Test func everyCallerOfALeaseGetsTheOneValueBuiltOnce() async throws {
+    @Test func twoCallersOfOneLeaseShareTheValueBuiltOnce() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
         var builds = 0
@@ -44,14 +46,15 @@ struct LeaseScopedTests {
 
     /// A runtime still held after its lease ended (a control line or a timeline demand in flight) no longer keeps the
     /// value built over its lease, and a later call answers `leaseEnded` without building one.
-    @Test func valueGoesWithItsLeaseEvenWhileTheRuntimeIsStillHeld() async throws {
+    @Test func aLeasesValueIsReleasedWhenTheLeaseEndsThoughItsRuntimeIsHeld() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
         let watched = WeakProbe(owner.leaseScoped(LeaseProbe.self) { LeaseProbe(of: owner) }.probe)
@@ -74,14 +77,15 @@ struct LeaseScopedTests {
 
     /// A lease that kept a value over its writer and feed, then a yield and a new acquisition: once the second lease
     /// owns the account the census lists it alone, so nothing of the first lease outlived it.
-    @Test func handoverLeavesNothingOfALeaseThatKeptAValue() async throws {
+    @Test func aLeaseThatKeptAValueLeavesNothingBehindAfterAHandover() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let attached = await WeakProbe.attaching(to: account.key, of: runtime.coordinator)
         let first = unit.environment.census.snapshot()

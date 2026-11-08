@@ -1,26 +1,30 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricNotify
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
 /// The control lines and options of `FabricHost` that stand for the user's actions and the platform's failures the
-/// notification and identity suites drive (PN 4.4): each line does what its row says, observed in the account store
-/// (read by `sqlite3`), at the proxy, in the shared notification center or in the host's events, never through the
-/// line's own answer alone.
-@Suite(.serialized, .scratchDirectory)
+/// notification and identity suites drive (PN 4.4), on the in-process `HostRig`: each line does what its row says,
+/// observed in the account store (read by `sqlite3`), in the server's request log, in the shared notification center
+/// or in the member's events, never through the line's own answer alone. Every read follows a settle of the rig, and
+/// every timer runs on the rig's clocks.
+@Suite(.scratchDirectory)
 struct HostControlLineSystemTests {
     /// `provision` with the login answer's refresh token, lifetime and `Date`: the credentials row keeps the refresh
     /// token and schedules the proactive refresh at half the lifetime from the issue instant (EI 1.10).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife() async throws {
-        try await SystemScenario.with { scenario in
+    @Test func provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife() async throws {
+        try await HostRig.with(named: "refresh-line") { rig in
             // Arrange
-            let app = try await scenario.launch(.app)
-            let user = try await scenario.registerUser("refreshline")
+            IdleServer.answer(rig.server)
+            let app = try await rig.launch(.app)
+            let user = try rig.model.registerUser("refreshline")
             let issued = "Wed, 07 Oct 2026 10:00:00 GMT"
             let issuedMilliseconds: Int64 = 1_791_367_200_000
 
@@ -28,12 +32,13 @@ struct HostControlLineSystemTests {
             let result = try await app.command(
                 "provision",
                 [
-                    "user": .string(user.userID.rawValue), "device": .string(user.deviceID.rawValue), "accessToken": .string(user.accessToken),
-                    "refreshToken": "refresh-line-token", "expiresInMilliseconds": 3_600_000, "issuedAt": .string(issued),
-                    "homeserver": .string(scenario.homeserver.absoluteString),
+                    "user": .string(user.userId.rawValue), "device": .string(user.deviceId.rawValue),
+                    "accessToken": .string(user.accessToken.revealForAuthorizationHeader()), "refreshToken": "refresh-line-token",
+                    "expiresInMilliseconds": 3_600_000, "issuedAt": .string(issued), "homeserver": .string(HostRig.homeserver),
                 ])
-            let account = SystemAccount(user: user, key: try result.decode(AccountKey.self, at: "account"))
-            let row = try StoreRows(account, in: scenario).values(
+            let account = try result.decode(AccountKey.self, at: "account")
+            try await rig.time.settle()
+            let row = try LineStore(rig: rig, account: account).values(
                 "SELECT (refresh_token IS NOT NULL) || '|' || refresh_due_at || '|' || expires_at FROM credentials")
 
             // Assert
@@ -41,51 +46,59 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `logout`: the account enters the journal and every host's journal wipes it: its directory goes and the registry
-    /// lists it no more. The journal deletes the directory in `wipingLocal` and removes the registry row only after its
-    /// `serverLogout` step, so the test waits for each of the two ends on its own instead of reading the registry once
-    /// the directory is gone.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func logoutLineRunsTheJournalToTheWipe() async throws {
-        try await SystemScenario.with { scenario in
+    /// `logout`: the account enters the journal and the member's journal wipes it: once the rig settled, its directory
+    /// is gone, the registry lists it no more and the server saw the device's logout once. The journal deletes the
+    /// directory in `wipingLocal` and removes the registry row only after its `serverLogout` step, so both are read
+    /// after the settle that ends the journal.
+    @Test func logoutLineRunsTheJournalToTheWipe() async throws {
+        try await HostRig.with(named: "logout-line") { rig in
             // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("logoutline", through: app)
-            let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+            IdleServer.answer(rig.server)
+            rig.server.answerAlways(LineServer.logout, with: .response(.ok([:])))
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn("logoutline", through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.time.settle()
+            let directory = rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+            let existedBefore = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
 
             // Act
             let answer = try await app.command("logout", ["account": .string(account.key.rawValue)])
-            try await eventually("the account's directory is wiped", timeout: .seconds(90), interval: .milliseconds(100)) {
-                !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
-            }
-            try await eventually("the registry lists the account no more", timeout: .seconds(90), interval: .milliseconds(100)) {
-                try await app.stage(of: account.key) == nil
-            }
-            let listed = try await app.command("status").member("accounts").elements().compactMap { try? $0.decode(AccountKey.self, at: "account") }
+            try await rig.time.settle()
+            let existsAfter = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+            let listed = try await LineServer.listedAccounts(of: app)
+            let logouts = rig.server.count(matching: LineServer.logout)
 
             // Assert
             #expect(try answer.decode(String.self, at: "stage").hasPrefix("loggingOut"))
+            #expect(existedBefore)
+            #expect(!existsAfter)
             #expect(!listed.contains(account.key))
+            #expect(logouts == 1)
         }
     }
 
     /// `notificationSettings` `deviceDelivery`: off and on again write the account's local preference row (PN 1.12) and
     /// never a push rule.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func deviceDeliveryLineWritesOnlyTheLocalPreference() async throws {
-        try await SystemScenario.with { scenario in
+    @Test func deviceDeliveryLineWritesOnlyTheLocalPreference() async throws {
+        try await HostRig.with(named: "device-line") { rig in
             // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("deviceline", through: app)
-            let store = StoreRows(account, in: scenario)
-            let mark = try await scenario.logMark()
+            IdleServer.answer(rig.server)
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn("deviceline", through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.time.settle()
+            let store = LineStore(rig: rig, account: account.key)
+            let mark = rig.server.exchanges.count
 
             // Act
             try await app.command("notificationSettings", ["account": .string(account.key.rawValue), "deviceDelivery": "off"])
+            try await rig.time.settle()
             let off = try store.values("SELECT device_delivery FROM notify_prefs")
             try await app.command("notificationSettings", ["account": .string(account.key.rawValue), "deviceDelivery": "on"])
+            try await rig.time.settle()
             let on = try store.values("SELECT device_delivery FROM notify_prefs")
-            let ruleWrites = try await scenario.proxy.log(since: mark).filter { $0.path.contains("/pushrules") && $0.method != "GET" }
+            let ruleWrites = rig.server.exchanges.dropFirst(mark).filter { $0.request.path.contains("/pushrules") && $0.request.method != .get }
 
             // Assert
             #expect(off == ["2"])
@@ -94,201 +107,224 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `notificationSettings` `backgroundDelivery` off (PN 1.2.4): an agent host started while it is off is dormant and
-    /// owns nothing, and once the app switches it on again and quits, that agent owns.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
-        try await SystemScenario.with { scenario in
+    /// `notificationSettings` `backgroundDelivery` off with `agentAccess` off (PN 1.2.4, agent access 2.3): an agent
+    /// member launched while both are off is dormant and owns nothing, and once the app switches delivery on again and
+    /// quits, that agent owns.
+    @Test func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
+        try await HostRig.with(named: "dormant-line") { rig in
             // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("dormantline", through: app)
+            IdleServer.answer(rig.server)
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn("dormantline", through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await app.command("notificationSettings", ["agentAccess": "off"])
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
             try await app.quit()
 
             // Act
-            let agent = try await scenario.launch(.agent)
-            _ = try await agent.channel.waitForEvent(named: "dormant", timeout: .seconds(30))
-            let again = try await scenario.launch(.app)
-            try await again.waitForOwning(account.key)
+            let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let dormant = agent.events(named: "dormant").count
+            let again = try await rig.launch(.app)
+            _ = try await again.waitForOwning(account.key)
+            try await rig.time.settle()
             let ownedWhileOff = agent.ownership(of: account.key).contains { $0.state == "owning" }
             try await again.command("notificationSettings", ["backgroundDelivery": "on"])
             try await again.quit()
-            try await agent.waitForOwning(account.key)
+            _ = try await agent.waitForOwning(account.key)
 
             // Assert
+            #expect(dormant == 1)
             #expect(!ownedWhileOff)
-            #expect(!agent.hasExited)
+            #expect(agent.ending == nil)
         }
     }
 
-    /// `notificationSettings` `backgroundDelivery` off while an agent host runs: the agent reports `dormant` and exits,
-    /// as the agent whose job the app unregisters ends (F-PN4).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func backgroundDeliveryOffEndsARunningAgentHost() async throws {
-        try await SystemScenario.with { scenario in
+    /// `notificationSettings` `backgroundDelivery` off while an agent member runs with `agentAccess` off: the app's
+    /// preference reaches the running agent through the root's files and signals alone, the agent reports `dormant`
+    /// once and stops, as the agent whose job the app unregisters ends (F-PN4): its run ends as a quit once the app it
+    /// stood by for has gone, and it never takes the account back. A process exits while it stands by on `app.lock`; a
+    /// rig member's run returns only once that wait ends, so the app quits first; the wait that follows ends at the
+    /// agent's end or at an `owning` of the account above the app's generation, whichever comes first (a settle would
+    /// end while the lock changes hands, before the agent wakes), so an agent that ignored the preference owns the
+    /// account then and fails it.
+    @Test func backgroundDeliveryOffEndsARunningAgentHost() async throws {
+        try await HostRig.with(named: "end-line") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("endline", through: agent)
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("endline", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
+            let app = try await rig.launch(.app)
+            let appGeneration = try await app.waitForOwning(account.key, after: first)
+            try await app.command("notificationSettings", ["agentAccess": "off"])
+            try await rig.time.settle()
+            let dormantBefore = agent.events(named: "dormant").count
 
             // Act
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
-            let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
+            try await rig.time.settle()
+            let dormant = agent.events(named: "dormant").count
+            try await app.quit()
+            let ownedAgain = try? await agent.waitForOwning(account.key, after: appGeneration)
+            let end = agent.ending
 
             // Assert
-            #expect(exit == .exited(EXIT_SUCCESS))
-            #expect(agent.channel.events(named: "dormant").count == 1)
+            #expect(dormantBefore == 0)
+            #expect(dormant == 1)
+            #expect(ownedAgain == nil)
+            #expect(end == .quit)
         }
     }
 
-    /// `--ignore-yields true`: the agent owner never yields on the app's request, so the app's escalation ends it after
-    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested (no
-    /// `yielding(requested)` state among its ownership events). An owner
-    /// that ignores yields ignores their stand-in at its commit boundaries too (`BoundaryYield.never`), so the agent
-    /// commits once while the app waits for it (it imports a command submitted through it): an agent that yielded at
-    /// that commit would end its ownership before the escalation. Its network is gone first (`quietOwner`), so nothing
-    /// it sends can answer.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func ignoredYieldRequestsEndOnlyAtTheEscalation() async throws {
-        try await SystemScenario.with { scenario in
+    /// `--ignore-yields true`, on a `ProcessRig` (the escalation's `SIGTERM` hands the account to the app across a lock,
+    /// which only real processes hand over between the rig's settles): the agent owner never yields on the app's
+    /// request, so the app's escalation ends it once ten seconds of the rig's awake time passed (PN 1.3.3) and the app
+    /// owns with the next generation; the agent never yielded as requested (no `yielding(requested)` state among its
+    /// ownership events) and exits. An owner that ignores yields ignores their stand-in at its commit boundaries too
+    /// (`BoundaryYield.never`), so the agent imports and runs a command submitted through it while the app waits (its
+    /// listener forwards one `createRoom`): an agent that yielded at that commit would hand the account over before the
+    /// escalation, short of ten seconds. Replaces `ignoredYieldRequestsEndOnlyAtTheEscalation`, which jumped a
+    /// system-clock host.
+    @Test func ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRigClock() async throws {
+        try await ProcessRig.with { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent, arguments: ["--ignore-yields", "true"])
-            let account = try await scenario.signedIn("ignoreline", through: agent)
-            let quiet = try await StoppedOwner.quietOwner(agent, account: account, scenario: scenario)
+            let agent = try await rig.launch(.agent, arguments: ["--ignore-yields", "true"])
+            let account = try await rig.signIn("ignoreline", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await rig.settle()
 
             // Act
-            let app = try await scenario.launch(.app)
-            try await app.waitForState("observing", of: account.key)
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForState("observing", of: account.key)
             try await agent.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "ignoreline"]])
-            try await eventually("the agent imports the command while the app waits", timeout: .seconds(60), interval: .milliseconds(50)) {
-                try await agent.liveIntentKinds(of: account.key).contains("sync.createRoom")
-            }
-            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
-            try await app.waitForOwning(account.key)
-            let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
+            try await rig.settle()
+            let createdWhileWaiting = try await agent.listener.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/createRoom" }.count
+            try await rig.advance(by: .seconds(9))
+            let ownedShortOfTheEscalation = app.ownership(of: account.key).contains { $0.state == "owning" }
+            try await rig.advance(by: .seconds(2))
+            let next = try await app.waitForOwning(account.key, after: first)
+            _ = try await agent.next(event: "exited") { _ in true }
             let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
-            try await quiet.end(waking: [app])
 
             // Assert
-            #expect(exit != nil)
+            #expect(createdWhileWaiting == 1)
+            #expect(!ownedShortOfTheEscalation)
+            #expect(next == first + 1)
             #expect(requestedYields.isEmpty)
         }
     }
 
-    /// `presenterFailure`: while adds fail as `unavailable` a message is decided but nothing reaches the shared center
-    /// (the host reports `addFailed`); once cleared with `none`, the retried pass posts it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func presenterFailureFailsEveryAddUntilCleared() async throws {
-        try await SystemScenario.with { scenario in
+    /// `presenterFailure` `unavailable`: every add fails (an `addFailed` presenter event) and nothing reaches the
+    /// center; once cleared, the reconciler's next timed pass on the rig's clock posts the message once. Replaces
+    /// `presenterFailureFailsEveryAddUntilCleared`, which jumped a system-clock host.
+    @Test func presenterFailureFailsEveryAddUntilClearedOnTheRigClock() async throws {
+        try await HostRig.with(named: "presenter-line") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("presenterline", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
+            let agent = catchUp.owner
 
             // Act
             try await agent.command("presenterFailure", ["adds": "unavailable"])
-            let failing = try await bob.sendText("failing-line", to: room)
-            try await scenario.waitForPlaced([failing], account: account, through: agent)
-            _ = try await eventuallyFinds("an add fails", timeout: .seconds(60), interval: .milliseconds(100)) {
-                agent.channel.events(named: "presenter").first { (try? $0.data.decode(String.self, at: "call")) == "addFailed" }
-            }
-            let addsWhileFailing = try center.eventAdds(containing: "failing-line").count
+            _ = try await catchUp.bob.send(text: "failing-line", in: room)
+            try await catchUp.settlePresented()
+            let failedAdds = LineServer.presenterCalls("addFailed", of: agent)
+            let addsWhileFailing = try catchUp.eventAdds(byText: ["failing-line"])["failing-line"]?.count ?? 0
             try await agent.command("presenterFailure", ["adds": "none"])
-            try await agent.advanceAwake(by: .seconds(600), step: .seconds(60))
-            let posted = try await center.waitForEvents(["failing-line"], timeout: .seconds(120))
+            try await rig.time.advance(by: PresentationReconciler.safetyInterval + PresentationReconciler.coalescing)
+            try await rig.time.settle()
+            let posted = try catchUp.eventAdds(byText: ["failing-line"])["failing-line"]?.count ?? 0
 
             // Assert
+            #expect(failedAdds >= 1)
             #expect(addsWhileFailing == 0)
-            #expect(posted["failing-line"]?.count == 1)
+            #expect(posted == 1)
         }
     }
 
-    /// `reconciler`: while every add fails, the owner's reconciler retries a decided message and the line answers
-    /// `working` (a retry is a pass due on the host clock, so no change made then is safe from it); once adds succeed
-    /// and the retried pass posted the message, the line answers `settled` with the safety pass ahead (PN 4.4).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted() async throws {
-        try await SystemScenario.with { scenario in
+    /// `reconciler`: while a pass retries an add that failed it answers `working`; once the add posted after the
+    /// failure was cleared it answers `settled` with the next timed pass due within the safety interval. Replaces
+    /// `reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted`, which jumped a system-clock host.
+    @Test func reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPostedOnTheRigClock() async throws {
+        try await HostRig.with(named: "reconciler-line") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("reconcilerline", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
+            let agent = catchUp.owner
             try await agent.command("presenterFailure", ["adds": "unavailable"])
-            let failing = try await bob.sendText("retrying-line", to: room)
-            try await scenario.waitForPlaced([failing], account: account, through: agent)
-            _ = try await eventuallyFinds("an add fails", timeout: .seconds(60), interval: .milliseconds(100)) {
-                agent.channel.events(named: "presenter").first { (try? $0.data.decode(String.self, at: "call")) == "addFailed" }
-            }
+            _ = try await catchUp.bob.send(text: "retrying-line", in: room)
+            try await catchUp.settlePresented()
+            let failedAdds = LineServer.presenterCalls("addFailed", of: agent)
 
             // Act
-            let whileRetrying = try await agent.command("reconciler", ["account": .string(account.key.rawValue)]).decode(String.self, at: "state")
+            let whileRetrying = try await agent.command("reconciler", ["account": .string(catchUp.account.key.rawValue)])
             try await agent.command("presenterFailure", ["adds": "none"])
-            try await agent.advanceAwake(by: .seconds(600), step: .seconds(60))
-            let posted = try await center.waitForEvents(["retrying-line"], timeout: .seconds(120))
-            let timedPass = try await agent.waitForSettledReconciler(of: account.key, clear: .zero)
+            try await rig.time.advance(by: PresentationReconciler.safetyInterval + PresentationReconciler.coalescing)
+            try await rig.time.settle()
+            let posted = try catchUp.eventAdds(byText: ["retrying-line"])["retrying-line"]?.count ?? 0
+            let afterPosting = try await agent.command("reconciler", ["account": .string(catchUp.account.key.rawValue)])
+            let timedPass = Duration.milliseconds(try afterPosting.decode(Int64.self, at: "timedPassInMilliseconds"))
 
             // Assert
-            #expect(whileRetrying == "working")
-            #expect(posted["retrying-line"]?.count == 1)
+            #expect(failedAdds >= 1)
+            #expect(try whileRetrying.decode(String.self, at: "state") == "working")
+            #expect(posted == 1)
+            #expect(try afterPosting.decode(String.self, at: "state") == "settled")
             #expect(timedPass > .zero && timedPass <= PresentationReconciler.safetyInterval)
         }
     }
 
-    /// `repair`: DC's `sync.repairRoom` runs for the room, which re-reads its state at the server (a `/state` request
-    /// for that room after the line).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func repairLineRunsTheRoomRepair() async throws {
-        try await SystemScenario.with { scenario in
+    /// `repair`: DC's `sync.repairRoom` runs for the room, which re-reads its state at the server: once the rig settled
+    /// after the line, the request log holds a `GET` of that room's `/state` answered `200`, and none before it. A
+    /// repair that sends nothing fails at the settle, with no deadline to wait out.
+    @Test func repairLineRunsTheRoomRepair() async throws {
+        try await HostRig.with(named: "repair-line") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("repairline", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let mark = try await scenario.logMark()
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
+            let mark = rig.server.exchanges.count
+            let readsBefore = LineServer.stateReads(of: room, in: rig.server.exchanges)
 
             // Act
-            try await agent.command("repair", ["account": .string(account.key.rawValue), "room": .string(room.rawValue)])
-            let stateRead = try await eventuallyFinds("the repair reads the room's state", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try await scenario.proxy.log(since: mark).first { entry in
-                    (entry.path.removingPercentEncoding ?? entry.path).contains("/rooms/\(room.rawValue)/state") && entry.status == 200
-                }
-            }
+            try await catchUp.owner.command("repair", ["account": .string(catchUp.account.key.rawValue), "room": .string(room.rawValue)])
+            try await rig.time.settle()
+            let reads = LineServer.stateReads(of: room, in: Array(rig.server.exchanges.dropFirst(mark)))
 
             // Assert
-            #expect(stateRead.method == "GET")
+            #expect(readsBefore.isEmpty)
+            #expect(reads.map(\.request.method) == [.get])
+            #expect(reads.map(\.disposition) == [.answered(status: 200, by: .route("model.rooms"))])
         }
     }
 
     /// `paginate`: in a muted room (no notification gap fill, PN-S48) a gappy batch leaves a gap at the live end; one
-    /// scroll pages it and places the messages behind it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func paginateLineFillsTheVisibleGap() async throws {
-        try await SystemScenario.with { scenario in
+    /// scroll pages it and places every message behind it.
+    @Test func paginateLineFillsTheVisibleGap() async throws {
+        try await HostRig.with(named: "paginate-line") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("paginateline", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            try await PushRules.mute(room, for: account.user, in: scenario)
-            let gate = try await Offline.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-paginate", to: room) }
-            let history = try await bob.sendBurst(60, prefix: "behind-gap", to: room)
-            let latest = try await bob.sendText("live-end-paginate", to: room)
-            try await gate.end(waking: [agent])
-            try await scenario.waitForPlaced([latest], account: account, through: agent)
-            let placedBefore = try await agent.eventStates(history, account: account.key).filter { $0.placements > 0 }.count
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
+            try await LineServer.mute(room, of: catchUp.account.user, on: rig.server)
+            try await rig.time.settle()
+            rig.model.holdSyncs(of: catchUp.account.user)
+            let history = try await LineServer.burst(60, prefix: "behind-gap", from: catchUp.bob, in: room)
+            let latest = try await catchUp.bob.send(text: "live-end-paginate", in: room)
+            rig.model.releaseSyncs(of: catchUp.account.user)
+            try await catchUp.settlePresented()
+            let latestPlaced = try await catchUp.owner.eventStates([latest], account: catchUp.account.key).map(\.placements)
+            let placedBefore = try await catchUp.owner.eventStates(history, account: catchUp.account.key).filter { $0.placements > 0 }.count
 
             // Act
-            let answer = try await agent.command(
-                "paginate", ["account": .string(account.key.rawValue), "room": .string(room.rawValue), "pages": 1, "visibleItems": 100])
-            let placedAfter = try await agent.eventStates(history, account: account.key).filter { $0.placements > 0 }.count
+            let answer = try await catchUp.owner.command(
+                "paginate", ["account": .string(catchUp.account.key.rawValue), "room": .string(room.rawValue), "pages": 1, "visibleItems": 100])
+            try await rig.time.settle()
+            let placedAfter = try await catchUp.owner.eventStates(history, account: catchUp.account.key).filter { $0.placements > 0 }.count
             let demands = try answer.member("demands").elements()
 
             // Assert
+            #expect(latestPlaced == [1])
             #expect(placedBefore < history.count)
             #expect(placedAfter == history.count)
             #expect(demands.count == 1)
@@ -296,60 +332,60 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `paginate` then a handover: the controller the line built belongs to the agent's lease, so once an app-role
-    /// host took the account the agent's census finds nothing of that lease alive (PN 1.15, MP14). A controller kept by
-    /// the host held the lease's writer, feed and custody until a later line saw a new lease.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func paginateLineLeavesNothingOfItsLeaseAfterAHandover() async throws {
-        try await SystemScenario.with { scenario in
+    /// `paginate` leaves nothing of its lease behind (DC 7.4; BB 3.2): the agent pages a room through its lease's own
+    /// pagination controller; once an app took the account over and the rig settled, the agent's census lists that
+    /// lease as ended with nothing of it alive. Replaces `paginateLineLeavesNothingOfItsLeaseAfterAHandover`, which
+    /// polled the census on wall time.
+    @Test func paginateLineLeavesNothingOfItsLeaseAfterAHandoverOnTheRig() async throws {
+        try await HostRig.with(named: "paginate-lease") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("paginatelease", through: agent)
-            let paginated = try await agent.waitForOwning(account.key)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            try await agent.command("paginate", ["account": .string(account.key.rawValue), "room": .string(room.rawValue), "pages": 1])
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
+            let agent = catchUp.owner
+            let paginated = try await agent.waitForOwning(catchUp.account.key)
+            _ = try await LineServer.burst(30, prefix: "paged", from: catchUp.bob, in: room)
+            try await rig.time.settle()
+            try await agent.command("paginate", ["account": .string(catchUp.account.key.rawValue), "room": .string(room.rawValue), "pages": 1])
+            try await rig.time.settle()
+            let whileOwning = try await LineServer.leases(of: agent).filter { $0.generation == paginated }
 
             // Act
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-            try await eventually("the agent's census sees its lease ended", timeout: .seconds(30), interval: .milliseconds(100)) {
-                try await agent.leases().allSatisfy { $0.ended || $0.generation != paginated }
-            }
-            let leftovers = try await agent.leftoverLeases()
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(catchUp.account.key, after: paginated)
+            try await rig.time.settle()
+            let afterHandover = try await LineServer.leases(of: agent).filter { $0.generation == paginated }
 
             // Assert
-            #expect(leftovers == [])
+            #expect(whileOwning.map(\.state) == ["current"])
+            #expect(afterHandover.map(\.state) == ["ended"])
+            #expect(afterHandover.map(\.alive) == [[]])
         }
     }
 
     /// `prune` at retention zero: the presented row of a notification the user dismissed (terminal, PN 1.7.1) is
-    /// deleted, while the delivered one stays.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func pruneLineDeletesTerminalRowsAtLoweredRetention() async throws {
-        try await SystemScenario.with { scenario in
+    /// deleted, while the delivered one stays as it was.
+    @Test func pruneLineDeletesTerminalRowsAtLoweredRetention() async throws {
+        try await HostRig.with(named: "prune-line") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("pruneline", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            try await bob.sendText("dismissed-prune", to: room)
-            let dismissed = try #require(try await center.waitForEvents(["dismissed-prune"])["dismissed-prune"]?.first).request.identifier
-            try center.dismiss(dismissed)
-            try await bob.sendText("kept-prune", to: room)
-            let kept = try #require(try await center.waitForEvents(["kept-prune"])["kept-prune"]?.first).request.identifier
-            let store = StoreRows(account, in: scenario)
-            let before = try await eventuallyFinds("the dismissal is recorded", timeout: .seconds(90), interval: .milliseconds(200)) {
-                let states = try store.presentedStates()
-                return states[dismissed.rawValue] == .dismissed ? states : nil
-            }
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let room = try await catchUp.pairRooms(1)[0]
+            _ = try await catchUp.bob.send(text: "dismissed-prune", in: room)
+            try await catchUp.settlePresented()
+            let dismissed = try #require(try catchUp.eventAdds(byText: ["dismissed-prune"])["dismissed-prune"]?.first).request.identifier
+            try await catchUp.owner.command("dismiss", ["identifier": .string(dismissed.rawValue)])
+            _ = try await catchUp.bob.send(text: "kept-prune", in: room)
+            try await catchUp.settlePresented()
+            let kept = try #require(try catchUp.eventAdds(byText: ["kept-prune"])["kept-prune"]?.first).request.identifier
+            let before = try catchUp.store.presentedStates()
 
             // Act
-            let answer = try await agent.command("prune", ["account": .string(account.key.rawValue), "retainedDecisions": 0, "retainedCommits": 0])
-            let after = try store.presentedStates()
+            let answer = try await catchUp.owner.command(
+                "prune", ["account": .string(catchUp.account.key.rawValue), "retainedDecisions": 0, "retainedCommits": 0])
+            try await rig.time.settle()
+            let after = try catchUp.store.presentedStates()
 
             // Assert
+            #expect(before[dismissed.rawValue] == .dismissed)
             #expect(before[kept.rawValue] != nil)
             #expect(after[dismissed.rawValue] == nil)
             #expect(after[kept.rawValue] == before[kept.rawValue])
@@ -358,32 +394,158 @@ struct HostControlLineSystemTests {
     }
 
     /// `identity`: once the owner's silent bootstrap (EI 1.12's `crossSigningReady` item) published the identity,
-    /// `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for `status`;
-    /// that key is the server's default key and holds the cross-signing secrets (EI's checker).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
-        try await SystemScenario.with { scenario in
+    /// `setupRecovery` runs in the owner and answers the new key, the key a member launched later answers for `status`;
+    /// at the server that key is the default secret-storage key and the cross-signing master secret is stored under it
+    /// alone.
+    @Test func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
+        try await HostRig.with(named: "identity-line") { rig in
             // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("identityline", through: app)
-
-            try await scenario.waitForCrossSigning(of: account, through: app)
+            IdleServer.answer(rig.server)
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn("identityline", through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.time.settle()
+            let checklist = try await LineServer.checklist(of: account.key, through: app)
 
             // Act
-            let setup = try await app.identity("setupRecovery", account: account)
+            let setup = try await app.command(
+                "identity", ["account": .string(account.key.rawValue), "operation": "setupRecovery", "password": "unused by the model"])
+            try await rig.time.settle()
             try await app.quit()
-            let restarted = try await scenario.launch(.app)
-            try await restarted.waitForOwning(account.key)
-            let status = try await restarted.identity("status", account: account)
+            let restarted = try await rig.launch(.app)
+            _ = try await restarted.waitForOwning(account.key)
+            let status = try await restarted.command("identity", ["account": .string(account.key.rawValue), "operation": "status"])
             let key = try setup.decode(String.self, at: "key")
-            let verdict = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.check(keys: [key]) }
+            let defaultKey = try await LineServer.accountData("m.secret_storage.default_key", of: account.user, on: rig.server)?.field("key")?.textValue
+            let masterKeys = try await LineServer.accountData("m.cross_signing.master", of: account.user, on: rig.server)?.field("encrypted")?.objectMembers?
+                .map(\.key.rawValue)
 
             // Assert
+            #expect(checklist["crossSigningReady"] == "done")
             #expect(try setup.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "key") == key)
-            #expect(verdict.defaultKey != nil)
-            #expect(verdict.keyIds["m.cross_signing.master"] == Set([verdict.defaultKey].compactMap { $0 }))
+            #expect(defaultKey != nil)
+            #expect(masterKeys == [defaultKey].compactMap { $0 })
         }
+    }
+}
+
+/// An account store of a `HostRig` root, read by the system's `sqlite3` opened read-only.
+struct LineStore: Sendable {
+    /// The rig.
+    let rig: HostRig
+    /// The account.
+    let account: AccountKey
+
+    /// The one-column rows of `query`, as text.
+    func values(_ query: String) throws -> [String] {
+        try DatabaseWriteLock.values(of: query, in: rig.root.appending(path: "accounts/\(account.rawValue)/store.sqlite", directoryHint: .notDirectory))
+    }
+}
+
+/// One lease of a member's census as its `leases` line answers it.
+struct LineLease: Sendable, Equatable {
+    /// The account.
+    let account: String
+    /// The lease's generation.
+    let generation: Int64
+    /// `current` or `ended`.
+    let state: String
+    /// What of the lease is still alive, by name.
+    let alive: [String]
+}
+
+/// The requests, routes and readings the control-line scenarios share.
+enum LineServer {
+    /// `POST /logout`: the journal's `serverLogout` step.
+    static let logout = RequestPattern(.post, "/_matrix/client/v3/logout")
+    /// `POST /createRoom`.
+    static let createRoom = RequestPattern(.post, "/_matrix/client/v3/createRoom")
+
+    /// The accounts `host`'s `status` line lists.
+    static func listedAccounts(of host: some HostEndpoint) async throws -> [AccountKey] {
+        try await host.command("status").member("accounts").elements().compactMap { try? $0.decode(AccountKey.self, at: "account") }
+    }
+
+    /// How many `presenter` events of `host` report the call `call` (`add`, `addFailed`).
+    static func presenterCalls(_ call: String, of host: some HostEndpoint) -> Int {
+        host.events(named: "presenter").filter { (try? $0.data.decode(String.self, at: "call")) == call }.count
+    }
+
+    /// The exchanges of `exchanges` that read `room`'s state (`/rooms/<room>/state`).
+    static func stateReads(of room: RoomId, in exchanges: [ServerExchange]) -> [ServerExchange] {
+        exchanges.filter { exchange in
+            let path = exchange.request.path.removingPercentEncoding ?? exchange.request.path
+            return path.hasSuffix("/rooms/\(room.rawValue)/state")
+        }
+    }
+
+    /// `host`'s census of leases (`leases` line).
+    static func leases(of host: some HostEndpoint) async throws -> [LineLease] {
+        try await host.command("leases").member("leases").elements().map { lease in
+            LineLease(
+                account: try lease.decode(String.self, at: "account"), generation: try lease.decode(Int64.self, at: "generation"),
+                state: try lease.decode(String.self, at: "state"), alive: try lease.decode([String].self, at: "alive"))
+        }
+    }
+
+    /// EI 1.12's checklist of `account` as `host` reads it: each item's state by item.
+    static func checklist(of account: AccountKey, through host: some HostEndpoint) async throws -> [String: String] {
+        var items: [String: String] = [:]
+        for item in try await host.probe("deviceBootstrap", account: account).member("items").elements() {
+            items[try item.decode(String.self, at: "item")] = try item.decode(String.self, at: "state")
+        }
+        return items
+    }
+
+    /// `count` text messages `peer` sends into `room`, one after another; their event IDs.
+    static func burst(_ count: Int, prefix: String, from peer: InProcessPeer, in room: RoomId) async throws -> [EventId] {
+        var events: [EventId] = []
+        for index in 0..<count {
+            events.append(try await peer.send(text: "\(prefix) \(index)", in: room))
+        }
+        return events
+    }
+
+    /// Mutes `room` for `user`, as another client of the user writes it: the whole `m.push_rules` global account data
+    /// with one override rule matching the room and no actions, which Fabric learns from its sync.
+    static func mute(_ room: RoomId, of user: ModelAccount, on server: MemoryHomeserver) async throws {
+        let rules: JSONValue = [
+            "global": [
+                "override": [
+                    [
+                        "rule_id": .string("mute-\(room.rawValue)"), "default": false, "enabled": true,
+                        "conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]], "actions": [],
+                    ]
+                ],
+                "content": [], "room": [], "sender": [], "underride": [],
+            ]
+        ]
+        _ = try await call(.put, "user/\(RigPath.segment(user.userId.rawValue))/account_data/m.push_rules", body: rules, as: user, on: server)
+    }
+
+    /// `user`'s global account data of `type` at the server, `nil` when it has none.
+    static func accountData(_ type: String, of user: ModelAccount, on server: MemoryHomeserver) async throws -> JSONValue? {
+        try await call(.get, "user/\(RigPath.segment(user.userId.rawValue))/account_data/\(type)", body: nil, as: user, on: server)
+    }
+
+    /// The JSON answer of `method` on `/_matrix/client/v3/<path>` as `user`; `nil` for a `404`; any other status outside
+    /// 2xx throws.
+    private static func call(_ method: FabricAPI.HTTPMethod, _ path: String, body: JSONValue?, as user: ModelAccount, on server: MemoryHomeserver)
+        async throws -> JSONValue?
+    {
+        let request = ServerRequest(
+            method, "/_matrix/client/v3/" + path, body: body.map { .bytes($0.encoded()) } ?? .empty, caller: .bearer(user.accessToken))
+        guard case .answered(let answer) = await server.exchange(request) else {
+            throw HarnessFailure.malformed(what: "the server's answer to \(path)", reason: "no answer")
+        }
+        if answer.status == 404 {
+            return nil
+        }
+        guard (200..<300).contains(answer.status) else {
+            throw HarnessFailure.malformed(what: "the server's answer to \(path)", reason: "status \(answer.status)")
+        }
+        return try JSONDocument.parse(answer.body).root.value()
     }
 }

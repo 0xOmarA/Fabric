@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -39,28 +40,46 @@ struct SummaryFixture {
     let plaintexts: TestPlaintexts
     /// The same payloads as the summary projection reads them, counting its reads.
     let summaryReads: CountingPlaintexts
+    /// The latest-event scan limits of the summary projection and of the scan job.
+    let limits: LatestEventLimits
     /// The next order-key major per room.
     private let keys = OrderMajors()
 
-    /// A fresh store for `me`.
-    static func make() async throws -> SummaryFixture {
-        let schema = try SchemaFixture.fresh()
+    /// A fresh store for `me` whose summary scans for the latest event within `limits` (DC 10.3's in production; a
+    /// test lowers them so that a handful of items reach the bound).
+    static func make(limits: LatestEventLimits = .standard) async throws -> SummaryFixture {
+        let schema = try await SchemaFixture.cloned()
         let plaintexts = TestPlaintexts()
         let summaryReads = CountingPlaintexts(forwardingTo: plaintexts)
         let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: me, plaintext: plaintexts), RoomSummary(ownUser: me, plaintext: summaryReads, previewWords: words),
-            RoomListOrder(), SpaceGraph(),
+            RelationsIndex(ownUser: me, plaintext: plaintexts),
+            RoomSummary(ownUser: me, plaintext: summaryReads, previewWords: words, limits: limits), RoomListOrder(), SpaceGraph(),
         ])
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber)
             .acquire(schema.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: ChangeFeed())
         return SummaryFixture(
-            schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts, summaryReads: summaryReads)
+            schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts, summaryReads: summaryReads,
+            limits: limits)
     }
 
     /// Joins `room` with `state` as a complete snapshot (a sync `rooms.join` section).
     func join(_ room: RoomId, state: [Decoded<TimelineEvent>]) async throws {
         try await apply(try RoomEvents.join(RoomEvents.fullSnapshot(state), in: room))
+    }
+
+    /// Joins every room of `joins` with its state as a complete snapshot, all in one commit (one sync response's
+    /// `rooms.join` section naming them all), each room in its own savepoint as the batch applier does.
+    func join(_ joins: [RoomJoin]) async throws {
+        let deltas = try joins.map { join in try RoomEvents.join(RoomEvents.fullSnapshot(join.state), in: join.room) }
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), readBack: nil, in: &txn)
+                }
+            }
+        }
     }
 
     /// Applies `events` to `room` as a `state_after` delta of a joined room.
@@ -71,6 +90,13 @@ struct SummaryFixture {
     /// Applies `events` to `room` as a `state_after` delta of a room the user left (a sync `rooms.leave` section).
     func leave(_ room: RoomId, _ events: [Decoded<TimelineEvent>]) async throws {
         try await apply(try RoomEvents.delta(.leave, RoomEvents.after(events), in: room))
+    }
+
+    /// Applies a `rooms.leave` delta of `room` whose `state_after` names no state and whose timeline holds `timeline`,
+    /// with the own membership the engine read back from the server before the transaction (`readBack`), as when a
+    /// server lists the room as left before its current state shows the event.
+    func leave(_ room: RoomId, timeline: [Decoded<TimelineEvent>], readBack: OwnMembership) async throws {
+        try await apply(try RoomEvents.delta(.leave, RoomEvents.after([]), timeline: timeline, in: room), readBack: readBack)
     }
 
     /// Records an invite to `room` with stripped events given as JSON texts.
@@ -98,6 +124,26 @@ struct SummaryFixture {
             throw Fixture.failure("an empty segment")
         }
         return try await deliver(segment: segment, origin: .sync, commitRoom: first, decrypting: [])
+    }
+
+    /// Stores and places the events of every entry of `segment` in one sync commit, each entry inside its room's
+    /// savepoint with the room's per-event and per-room projections run there, as the room ingest applies the rooms of
+    /// a segment and the parts of an oversized room (`RoomIngest`); an entry naming a room again is its next part.
+    /// Returns the work counted at the end of the body, before the commit's own run over what is left.
+    func deliverIsolated(segment: [SegmentRoom]) async throws -> SegmentCost {
+        guard let first = segment.first?.room else {
+            throw Fixture.failure("an empty segment")
+        }
+        let planned = segment.map { part in PlannedRoom(part: part, majors: keys.reserve(part.events.count, in: part.room)) }
+        return try await writer.write(SummaryDelivery.sync.commitOrigin(first), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            for plan in planned {
+                try txn.isolated(.room(plan.part.room)) { inner throws(StoreFailure) in
+                    try Self.place(plan, in: &inner)
+                    try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(plan.part.room))
+                }
+            }
+            return SegmentCost(projectionSteps: txn.projectionSteps, bookkeepingVisits: txn.bookkeepingVisits)
+        }.value
     }
 
     /// Stores and places `segment` in one commit of `origin` (named after `commitRoom`), recording the
@@ -244,11 +290,13 @@ struct SummaryFixture {
         return try await pages.firstPage(limit: try PageLimit(500)).value.items
     }
 
-    /// Drains every `latestEventScan` mark; returns the chunks committed.
+    /// Drains every `latestEventScan` mark with the fixture's limits; returns the chunks committed. The drain's clock
+    /// is a manual one nothing advances: only a failed chunk would wait on it, for a backoff.
     func drainScans() async throws -> Int {
         var jobs = DeferredJobRegistry()
-        try jobs.register(LatestEventScanJob(ownUser: Self.me, plaintext: plaintexts, previewWords: Self.words))
-        return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app).drainAvailable().chunks.count
+        try jobs.register(LatestEventScanJob(ownUser: Self.me, plaintext: plaintexts, previewWords: Self.words, limits: limits))
+        let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource)
+        return try await drain.drainAvailable().chunks.count
     }
 
     /// The audit of `rooms` for every registered projection (relations, summary, list order, space graph): every
@@ -262,12 +310,13 @@ struct SummaryFixture {
         try await readers.read(body).value
     }
 
-    /// Applies one room delta inside its savepoint, as the batch applier does.
-    private func apply(_ delta: RoomDelta) async throws {
+    /// Applies one room delta inside its savepoint, as the batch applier does, with the own membership read back
+    /// before it when the engine read one.
+    private func apply(_ delta: RoomDelta, readBack: OwnMembership? = nil) async throws {
         let ingest = RoomStateIngest(account: Self.me)
         _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
-                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), readBack: readBack, in: &txn)
             }
         }
     }
@@ -324,12 +373,28 @@ struct TestDecryption: Sendable {
     }
 }
 
+/// One room of a multi-room join: the room and its complete state.
+struct RoomJoin: Sendable {
+    /// The room.
+    let room: RoomId
+    /// Its state events.
+    let state: [Decoded<TimelineEvent>]
+}
+
 /// One room's events of a delivered segment.
 struct SegmentRoom: Sendable {
     /// The room.
     let room: RoomId
     /// Its events, oldest first.
     let events: [TestEvent]
+}
+
+/// The work of one isolated segment commit, counted at the end of its body.
+struct SegmentCost: Sendable, Equatable {
+    /// `WriteTransaction.projectionSteps`: the SQLite steps of the projections' statements.
+    let projectionSteps: Int64
+    /// `WriteTransaction.bookkeepingVisits`: the entries the commit pipeline's bookkeeping handled one at a time.
+    let bookkeepingVisits: Int64
 }
 
 /// A segment room with the order-key majors its events take.

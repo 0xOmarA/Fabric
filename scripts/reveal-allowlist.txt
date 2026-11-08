@@ -19,6 +19,9 @@ Sources/FabricAccount/Keychain/SealingItem.swift
 Sources/FabricAccount/Credentials/TokenSealing.swift
 # FabricAccount: the pending-logout Keychain item codec, which holds the tokens of the server logout after the wipe (EI 1.11).
 Sources/FabricAccount/Logout/PendingLogoutRecord.swift
+# FabricPlatform: agent access's grant anchor item, whose value (MACs, not secret) EI's backend carries as SecretBytes
+# (W12.7d, AA 4.3).
+Sources/FabricPlatform/AgentAccess/KeychainGrantAnchor.swift
 # FabricAPI: the guest upgrade's registration body, which carries the guest's access token as `guest_access_token`
 # (W12.4, EI 1.36 step 2).
 Sources/FabricAPI/Guests/GuestUpgradeRequest.swift
@@ -78,12 +81,27 @@ Sources/FabricE2EE/History/Bundle/EncryptedFileCoding.swift
 Sources/FabricRuntime/Responses/ReplyContent.swift
 
 # FabricHost: the host keychain double stores item values with withSecretBytes (W10.3).
-Sources/FabricHost/Environment/HostKeychain.swift
+Sources/FabricHostKit/Environment/HostKeychain.swift
 # FabricHost: the identity control line notes the recovery key a sheet shows, in both spellings (W10.3, EI 1.25).
-Sources/FabricHost/Control/HostController+Identity.swift
+Sources/FabricHostKit/Control/HostController+Identity.swift
 # FabricHost: the profile control line answers the display name a profile card shows (W12.4, ES 1.4.7).
-Sources/FabricHost/Control/HostController+Window.swift
+Sources/FabricHostKit/Control/HostController+Window.swift
 # FabricAppRole: the one file that puts a call signal's SDP and candidates into the content of its send (W12.1, ES 1.6.4).
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
 # FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).
 Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift
+# FabricTestStore: the Keychain double, whose items tests place and read back as bytes (CR-W13-32).
+Sources/FabricTestStore/MemoryKeychain.swift
+# FabricAccount: the one file that puts a typed validation code into its submit_url body (EI 1.34, CR-W5-13).
+Sources/FabricAccount/AccountManagement/Tokens/TokenSubmission.swift
+# FabricSync: a pusher's push key leaves its non-printing PusherKey only for the removal's payload JSON and its request
+# body (DC 12.1, CR-W12-85).
+Sources/FabricSync/Directory/DirectoryReader+Account.swift
+Sources/FabricSync/Directory/PusherRemoval.swift
+# FabricTestServer: the in-process test peer's one file that reads its decrypted payloads and the session keys it
+# shares (run-17 F-PEER); test support, never linked by a product.
+Sources/FabricTestServer/Peer/PeerSecrets.swift
+# FabricAgentAccess: the edge text values, whose JSON encoding is the one reveal of agent-access text (AA 5.1, CR-W12-55).
+Sources/FabricAgentAccess/Wire/TextValues.swift
+# FabricMCP: a sealed token's key held as SecretBytes becomes the AES-GCM key there and nowhere else (AA 4.8, CR-W12-106).
+Sources/FabricMCP/Tokens/SealedToken.swift

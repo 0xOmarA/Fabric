@@ -3,25 +3,27 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// Lease-scoped teardown checked by weak references (PN 1.15, MP14; PN-S28): the census sees every owner component
 /// while the lease runs, sees each one gone once the lease ended, and its safety-pass audit names a component that
 /// outlived its lease once, after one pass of grace.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct LeaseCensusTests {
     /// While the agent owns the account every owner component is alive; once the runtime quit the lease is ended and
     /// none of them is left.
-    @Test func ownerComponentsAreGoneOnceTheLeaseEnded() async throws {
+    @Test func everyOwnerComponentIsAliveWhileOwnedAndGoneOnceTheLeaseEnds() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
 
         // Act
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let owning = unit.environment.census.snapshot()
         let alive = Set(owning.flatMap(\.alive))
@@ -39,14 +41,15 @@ struct LeaseCensusTests {
     /// A yield followed by a new acquisition (a handover and back): by the time the second lease owns the account the
     /// first lease's components are all gone, so the census (which drops an ended lease once nothing of it lives) lists
     /// the second lease alone; a first lease with a live component would still be listed.
-    @Test func handoverLeavesNothingOfThePreviousLease() async throws {
+    @Test func aYieldAndReacquisitionLeavesOnlyTheNewLeaseInTheCensus() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let first = unit.environment.census.snapshot()
 
@@ -72,14 +75,15 @@ struct LeaseCensusTests {
 
     /// An account runtime kept past its lease (a leak) is reported by the second audit after the lease ended, once,
     /// naming the runtime; the first audit is the grace pass and a later one does not repeat the report.
-    @Test func auditReportsAComponentThatOutlivedItsLeaseOnceAfterAGracePass() async throws {
+    @Test func aRuntimeKeptPastItsLeaseIsReportedOnceAfterOneGraceAudit() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let leaked = await runtime.coordinator.ownedRuntimes()
         await runtime.quit(.terminating)

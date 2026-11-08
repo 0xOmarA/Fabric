@@ -1,0 +1,170 @@
+import CryptoKit
+import FabricCore
+import FabricE2EE
+@testable import FabricHostKit
+import FabricJSON
+import FabricNotify
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Testing
+
+/// The agent host's agent-access probes (agent access 17.3, W12.11's part of the probe table): the probe lines name
+/// them, `arrivalJournal` reads an account store's journal through the host's probe code, and `servingPlan` and
+/// `parkedAgentWork` answer what the standing and `ParkedAgentWork` report.
+@Suite(.scratchDirectory)
+struct AgentAccessProbeTests {
+    /// Each of the four probe names parses to its probe.
+    @Test func probeLinesNameTheAgentAccessProbes() throws {
+        // Arrange
+        let names = ["agentOperations", "arrivalJournal", "parkedAgentWork", "servingPlan"]
+
+        // Act
+        let probes = try names.map { name in try HostProbe(arguments: try JSONDocument.parse((["probe": .string(name)] as JSONValue).encoded()).root) }
+
+        // Assert
+        #expect(probes.map(\.agentAccessName) == names)
+    }
+
+    /// An account store whose journal holds a placement still waiting for its highlight and a gap: the probe answers
+    /// the epoch in hex, the oldest sequence, the settled watermark held before the waiting row, and both rows with
+    /// their sources and flags by name.
+    @Test func arrivalJournalProbeReadsTheEpochWatermarkAndRows() async throws {
+        // Arrange
+        let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "probe")), account: try AccountKey("0123456789abcdef0123456789abcdef"))
+        let modules = try AccountComposition.accountModules()
+        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let keys = ProbeKeys()
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed())
+        let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: ObservedHomeserverClockStandIn())
+        let room = try RoomId("!probe:example.org")
+        let body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void = { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            let event = try txn.intern(try! EventId("$waiting"), receivedIn: roomNid).nid
+            try journal.recordPlaced(
+                ArrivalPlacement(
+                    room: roomNid, event: event, type: "m.room.message", sender: try txn.intern(try! UserId("@alice:example.org")), stateKey: nil,
+                    ownMembership: false, flags: ArrivalFlags(), mention: .pending, serverTimestamp: nil),
+                in: &txn)
+            try journal.recordGap(room: roomNid, in: &txn)
+        }
+        _ = try await writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: .now, receivedAt: .now), body).value
+        await writer.release()
+        let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: keys)
+        let own = OwnDevice(user: try UserId("@me:example.org"), device: try DeviceId("PROBE"), account: store.account)
+
+        // Act
+        let answer = try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(.arrivalJournal, own: own, in: snapshot) }.value
+
+        // Assert
+        guard case .object(let fields) = answer, case .string(let epoch)? = fields["epoch"], case .array(let rows)? = fields["rows"] else {
+            Issue.record("unexpected answer \(answer)")
+            return
+        }
+        #expect(epoch.count == 32)
+        #expect(fields["oldest"] == .number(JSONNumber(Int64(1))))
+        #expect(fields["watermark"] == .number(JSONNumber(Int64(0))))
+        let members = rows.map { row -> JSONObject in
+            if case .object(let object) = row {
+                return object
+            }
+            return JSONObject()
+        }
+        #expect(members.map { $0["source"] } == [.string("roomEvent"), .string("gap")])
+        #expect(members.first?["flags"] == .array([.string("highlightPending")]))
+        #expect(members.first?["event"] == .string("$waiting"))
+    }
+
+    /// Each plan the standing can report reads back by name: none yet, idle with its reason, owning only the demanded
+    /// accounts silently, and stop with the dormancy.
+    @Test func servingPlanProbeNamesEveryPlan() throws {
+        // Arrange
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let reports: [ReportedPlan] = [
+            .none, .plan(.idle(.noAccounts)), .plan(.own(OwnershipPlan(scope: .only([account]), posting: .silent))), .plan(.own(.everyOwnable)),
+            .plan(.stop(.userTurnedOff)),
+        ]
+
+        // Act
+        let answers = reports.map(HostProbes.servingPlan)
+
+        // Assert
+        #expect(
+            answers == [
+                ["plan": "none"], ["plan": "idle", "reason": "noAccounts"],
+                ["plan": "own", "scope": [.string(account.rawValue)], "posting": "silent"], ["plan": "own", "scope": "everyOwnable", "posting": "standard"],
+                ["plan": "stop", "reason": "userTurnedOff"],
+            ])
+    }
+
+    /// A parked operation reads back with its command, tool, wait, client, the client's name and whether its grant
+    /// still covers it.
+    @Test func parkedAgentWorkProbeNamesEachAttribution() throws {
+        // Arrange
+        let command = CommandID.random()
+        let client = try ClientKey(bytes: Array(repeating: 5, count: 16))
+        let operation = ParkedAgentOperation(
+            command: command, tool: try CommandTag("fixture_uia"),
+            reason: NeedsUserReason(wait: .forYouInFabric, sentence: "Fabric needs you.", destination: .parkedIntent(command), answer: .parkSheet(.interactiveAuthRequired)),
+            attribution: AgentAttribution(client: client, display: .verified(name: "Claude Code", icon: .generic), preview: .unavailable, coverage: .covered))
+
+        // Act
+        let answer = HostProbes.parkedAgentWork([operation])
+
+        // Assert
+        #expect(
+            answer == [
+                "operations": [
+                    [
+                        "command": .string(command.description), "tool": "fixture_uia", "wait": "for_you_in_fabric", "client": .string(client.hex),
+                        "clientName": "Claude Code", "coverage": "covered",
+                    ]
+                ]
+            ])
+    }
+}
+
+extension HostProbe {
+    /// The probe name of an agent-access probe, `nil` for any other.
+    var agentAccessName: String? {
+        switch self {
+        case .agentOperations: "agentOperations"
+        case .arrivalJournal: "arrivalJournal"
+        case .parkedAgentWork: "parkedAgentWork"
+        case .servingPlan: "servingPlan"
+        default: nil
+        }
+    }
+}
+
+/// A sealing key source holding one fixed key.
+final class ProbeKeys: SealingKeyProvider {
+    /// The key.
+    private let key: SealingKey?
+
+    /// SHA-256 of a constant.
+    init() {
+        key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric host probe tests".utf8)))))
+    }
+
+    /// The key.
+    func currentSealingKey() -> SealingKeyRead {
+        guard let key else {
+            return .unavailable(.locked)
+        }
+        return .available(key)
+    }
+}
+
+/// A homeserver clock that has observed nothing.
+struct ObservedHomeserverClockStandIn: FabricE2EE.HomeserverClock {
+    /// Unknown.
+    func now() -> Knowledge<ServerInstant> {
+        .unknown(.notYetLoaded)
+    }
+}

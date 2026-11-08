@@ -8,22 +8,25 @@ import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
 /// The owner's token refresher against tuwunel's native OIDC server (EI 1.10, 1.11, ES 1.4.4; C48, C57, C58,
-/// attacks R1-B11, R1-P12, R2-PERFORMANCE-06). L1: tuwunel rotates the refresh tokens, enforces their reuse
-/// grace (and revokes the device on a reuse outside it), expires access tokens on its own clock and answers
-/// soft logouts; every request passes the fault proxy, whose log is the oracle for what was sent.
+/// attacks R1-B11, R1-P12, R2-PERFORMANCE-06). L1: tuwunel rotates the refresh tokens and enforces their reuse
+/// grace (and revokes the device on a reuse outside it); a token's lifetime ends when the test says, at the fault
+/// proxy, which answers as tuwunel answers an expired token (`SessionFixture.expire`), so no test waits for a
+/// lifetime. Every request passes the proxy, whose log is the oracle for what was sent.
 ///
-/// Serialized: some tests arm process-wide crash points, which every refresher of the process would reach.
-@Suite(.serialized, .reservedServerSlots(1), .timeLimit(.minutes(3)), .scratchDirectory)
+/// Serialized: the tests share one account's refresh state through the fixture's proxy rules. The kill test arms its
+/// crash point for its own refresh's tasks only (`CrashPoints.withRules`), so no other refresher of the process stops.
+@Suite(.serialized, .scratchDirectory)
 struct CredentialRefreshIntegrationTests {
     /// Eight requests rejected together with one expired token cause exactly one refresh, in each of three
     /// expiry cycles, with `refresh_token_reuse_grace = 0` and reuse revocation on: a second spend of one
     /// refresh token would revoke the device and fail every later request (C57).
     @Test func concurrent401sProduceExactlyOneRefresh() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(2), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout), suite: "w43-c57") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let mark = try await fixture.logMark()
@@ -31,7 +34,7 @@ struct CredentialRefreshIntegrationTests {
             // Act
             var cycles: [[Result<GetTokenOwnerResponse, NetworkFailure>]] = []
             for _ in 0..<3 {
-                try await fixture.waitUntilRejected(try await fixture.row().access)
+                try await fixture.expire(try await fixture.row().access)
                 cycles.append(
                     await withTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>.self) { group in
                         for _ in 0..<8 {
@@ -56,17 +59,22 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
-    /// A process killed after the token response arrived and before its commit (the crash point fails the
-    /// commit) leaves `refresh_state = inFlight`; the next owner replays the same refresh token first, inside
-    /// tuwunel's 15 s grace, gets the reissued pair and continues on the same device (C57, R1-P12).
+    /// A process killed after the token response arrived and before its commit (the crash point, armed for this
+    /// refresh's tasks only, fails the commit) leaves `refresh_state = inFlight`; the next owner replays the same refresh token first, inside
+    /// tuwunel's reuse grace, gets the reissued pair and continues on the same device (C57, R1-P12).
     @Test func killBetweenTokenResponseAndCommitWithinGraceContinues() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-kill") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let mark = try await fixture.logMark()
-            CrashPoints.arm(CrashPointRule(name: "account.afterTokenResponseBeforeCommit", index: .any, action: .fail))
-            let killed = await (try fixture.owner).refresher.refresh(after: .initial)
-            CrashPoints.disarm(name: "account.afterTokenResponseBeforeCommit")
+            let refresher = try fixture.owner.refresher
+            let rule = CrashScopeRule(name: "account.afterTokenResponseBeforeCommit", match: .every, action: .fail)
+            var faults: [CrashScopeFault] = []
+            let killed = await CrashPoints.withRules([rule], world: fixture.store.paths.directory) { scope in
+                let outcome = await refresher.refresh(after: .initial)
+                faults = scope.faults
+                return outcome
+            }
             let afterKill = try await fixture.row()
 
             // Act
@@ -77,6 +85,7 @@ struct CredentialRefreshIntegrationTests {
 
             // Assert
             #expect(killed == .retryLater(.cancelled))
+            #expect(faults.isEmpty)
             #expect(afterKill.refreshState == .inFlight)
             #expect(afterKill.generation == .initial)
             #expect(replay == .attempted(.refreshed(try CredentialGeneration(1))))
@@ -88,27 +97,28 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
-    /// A yield while the refresh answer is delayed waits 5 s, abandons it with `inFlight` committed, and the next
-    /// owner replays the same refresh token first, inside the grace window, on the same device (R1-P12).
+    /// A yield while the refresh answer is held at the listener (tuwunel already rotated the pair) waits 5 s on the
+    /// owner's clock, abandons it with `inFlight` committed, and the next owner replays the same refresh token first,
+    /// inside the grace window, on the same device (R1-P12).
     @Test func yieldDuringRefreshReplaysWithinGrace() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-yield") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let before = try await fixture.proxy.counters().requests["POST /_tuwunel/oidc/token"] ?? 0
-            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .delay(.seconds(10), at: .firstByte), times: 1)
+            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh", until: .release), times: 1)
             let refresher = try fixture.owner.refresher
 
             // Act
-            let finish = await withTaskGroup(of: InFlightFinish?.self) { group -> InFlightFinish? in
+            let finish = try await withThrowingTaskGroup(of: InFlightFinish?.self) { group -> InFlightFinish? in
                 group.addTask {
                     _ = await refresher.refresh(after: .initial)
                     return nil
                 }
-                _ = try? await eventually("the proxy delays the refresh answer") { try await fixture.proxy.pending().inFlight == 1 }
+                try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
                 group.addTask { await refresher.finishInFlight(within: .seconds(5)) }
-                _ = await fixture.ownerClocks.waitForSleepers(1, on: .continuous)
-                fixture.ownerClocks.advanceAwake(by: .seconds(5))
-                return await group.reduce(into: [InFlightFinish]()) { found, next in next.map { found.append($0) } }.first
+                await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
+                await fixture.ownerClocks.advance(by: .seconds(5))
+                return try await group.reduce(into: [InFlightFinish]()) { found, next in next.map { found.append($0) } }.first
             }
             let afterYield = try await fixture.row()
             let next = try await fixture.changeOwner()
@@ -126,39 +136,37 @@ struct CredentialRefreshIntegrationTests {
     }
 
     /// After a wake whose path flaps, the refresh of an expired token waits until the path has been satisfied
-    /// for 5 s on the coordinator's clock, then goes out once, and the rejected request completes (R1-B11).
+    /// for 5 s on the coordinator's clock, then goes out once, and the rejected request completes (R1-B11). Once the
+    /// rejection reached the coordinator, the test waits for the refresh's next step on the coordinator's clock: its
+    /// wait at the stable-path gate, or the deadline watch of its exchange had it gone out at once.
     @Test func wakeWithExpiredTokenWaitsForStablePath() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(2), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-wake") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
-            try await fixture.waitUntilRejected(try await fixture.row().access)
+            try await fixture.expire(try await fixture.row().access)
             let mark = try await fixture.logMark()
-            try await fixture.observe(.wake)
-            try await fixture.observe(.pathUnsatisfied)
-            try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-            try await fixture.observe(.pathUnsatisfied)
-            try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await fixture.observe(.wake)
+            await fixture.observe(.pathUnsatisfied)
+            await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await fixture.observe(.pathUnsatisfied)
+            await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             // Act
-            let observed = try await withThrowingTaskGroup(of: WakeRun?.self) { group -> WakeRun? in
-                group.addTask {
-                    let owner = await fixture.whoami()
-                    return WakeRun(owner: owner, refreshesBeforeHold: 0)
-                }
-                try await eventually("the expired token is rejected") {
-                    try await fixture.proxy.log(since: mark).contains { $0.status == 401 }
-                }
-                try await fixture.advanceCoordinator(by: .milliseconds(4_800), step: .milliseconds(200))
+            let observed = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>?.self) { group -> WakeRun in
+                group.addTask { await fixture.whoami() }
+                await fixture.untilRejected(atLeast: 1)
+                let step = await Self.refreshStep(on: fixture.clocks)
+                await fixture.advanceCoordinator(by: .milliseconds(4_800), step: .milliseconds(200))
                 let before = try await fixture.refreshes(since: mark).count
-                try await fixture.advanceCoordinator(by: .milliseconds(400), step: .milliseconds(200))
-                let run = try await group.next() ?? nil
-                return run.map { WakeRun(owner: $0.owner, refreshesBeforeHold: before) }
+                await fixture.advanceCoordinator(by: .milliseconds(400), step: .milliseconds(200))
+                return WakeRun(step: step, refreshesBeforeHold: before, owner: try await group.next() ?? nil)
             }
             let refreshes = try await fixture.refreshes(since: mark)
 
             // Assert
-            #expect(observed?.refreshesBeforeHold == 0)
-            #expect(try observed?.owner.get().deviceId == fixture.session.deviceId)
+            #expect(observed.step == .heldForStablePath)
+            #expect(observed.refreshesBeforeHold == 0)
+            #expect(try observed.owner?.get().deviceId == fixture.session.deviceId)
             #expect(refreshes.map(\.status) == [200])
             #expect(try await fixture.stage() == .active)
         }
@@ -167,23 +175,23 @@ struct CredentialRefreshIntegrationTests {
     /// When the homeserver-clock estimate shows the token past its whole lifetime at wake, the owner's first
     /// request is the refresh, after the stable-path hold, and no request is spent on a certain 401.
     @Test func tokenKnownExpiredAtWakeRefreshesFirstAfterStablePath() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-wake-known") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let owner = try fixture.owner
             owner.estimate.observe(fixture.session.tokens.issuedAt)
-            fixture.ownerClocks.sleepMachine(for: .seconds(200))
-            try await fixture.observe(.wake)
-            try await fixture.observe(.pathUnsatisfied)
-            try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await fixture.ownerClocks.sleepMachine(for: .seconds(200))
+            await fixture.observe(.wake)
+            await fixture.observe(.pathUnsatisfied)
+            await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             let mark = try await fixture.logMark()
 
             // Act
             let observed = try await withThrowingTaskGroup(of: RefreshPreparation?.self) { group -> WakePreparation in
                 group.addTask { await owner.refresher.prepareForRequests() }
-                try await fixture.advanceCoordinator(by: .milliseconds(4_800), step: .milliseconds(200))
+                await fixture.advanceCoordinator(by: .milliseconds(4_800), step: .milliseconds(200))
                 let before = try await fixture.proxy.log(since: mark).count
-                try await fixture.advanceCoordinator(by: .milliseconds(400), step: .milliseconds(200))
+                await fixture.advanceCoordinator(by: .milliseconds(400), step: .milliseconds(200))
                 let preparation = try await group.next() ?? nil
                 return WakePreparation(preparation: preparation, requestsBeforeHold: before)
             }
@@ -203,7 +211,7 @@ struct CredentialRefreshIntegrationTests {
     /// saw itself) passes half the lifetime, the owner's proactive timer refreshes at a quiet moment, and the
     /// proxy sees no 401 (integration variant of R2-PERFORMANCE-06).
     @Test func proactiveRefreshScheduleSurvivesOwnerChange() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-proactive") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let owner = try await fixture.changeOwner()
@@ -212,15 +220,17 @@ struct CredentialRefreshIntegrationTests {
             owner.estimate.observe(seen.serverDate)
             let mark = try await fixture.logMark()
             let timer = ProactiveRefreshTimer(refresher: owner.refresher, time: fixture.ownerClocks.timeSource)
-            let (moments, feed) = AsyncStream.makeStream(of: RefreshMoment.self)
+            let moments = TrackedStream<RefreshMoment>.makeStream()
+            let feed = moments.continuation
             var schedules = owner.refresher.scheduleChanges().makeAsyncIterator()
 
             // Act
             let schedule = await withTaskGroup(of: Void.self) { group -> TokenSchedule? in
-                group.addTask { await timer.run(moments) }
+                group.addTask { await timer.run(moments.stream) }
                 feed.yield(.firstSegmentCommitted)
-                _ = await fixture.ownerClocks.waitForSleepers(1, on: .continuous)
-                fixture.ownerClocks.advanceAwake(by: .seconds(61))
+                await timer.waitUntilParked(1)
+                await fixture.ownerClocks.settle()
+                await fixture.ownerClocks.advance(by: .seconds(61))
                 let next = await schedules.next()
                 feed.finish()
                 await group.waitForAll()
@@ -242,7 +252,7 @@ struct CredentialRefreshIntegrationTests {
     /// the first two are `retryLater` with the session `active` and the tokens kept; the dropped answer is
     /// resent at once with the same refresh token and tuwunel's grace reissues it (C58, R1-P12).
     @Test func tokenEndpointTransientFailuresNeverEndSession() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-transient") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let token = ProxyMatch.exactPath("/_tuwunel/oidc/token", method: .post)
@@ -278,11 +288,11 @@ struct CredentialRefreshIntegrationTests {
     /// back, the first request's 401 causes one refresh after the stable-path hold and the session continues on
     /// the same device (C58).
     @Test func offlineLaunchPastTtlKeepsSession() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(2), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-offline") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
-            try await fixture.waitUntilRejected(try await fixture.row().access)
-            try await fixture.observe(.pathUnsatisfied)
+            try await fixture.expire(try await fixture.row().access)
+            await fixture.observe(.pathUnsatisfied)
             let launched = try await fixture.changeOwner()
             let mark = try await fixture.logMark()
 
@@ -290,13 +300,11 @@ struct CredentialRefreshIntegrationTests {
             let preparation = await launched.refresher.prepareForRequests()
             let run = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>?.self) { group -> OfflineRun in
                 group.addTask { await fixture.whoami() }
-                try await fixture.advanceCoordinator(by: .seconds(10), step: .seconds(1))
+                await fixture.advanceCoordinator(by: .seconds(10), step: .seconds(1))
                 let sentOffline = try await fixture.proxy.log(since: mark).count
-                try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-                try await eventually("the expired token is rejected") {
-                    try await fixture.proxy.log(since: mark).contains { $0.status == 401 }
-                }
-                try await fixture.advanceCoordinator(by: .seconds(6), step: .milliseconds(200))
+                await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+                await fixture.untilRejected(atLeast: 1)
+                await fixture.advanceCoordinator(by: .seconds(6), step: .milliseconds(200))
                 return OfflineRun(sentOffline: sentOffline, owner: try await group.next() ?? nil)
             }
             let refreshes = try await fixture.refreshes(since: mark)
@@ -316,7 +324,7 @@ struct CredentialRefreshIntegrationTests {
     /// kept; re-authenticating with OAuth for the same device passes the continuity check (the device's keys are
     /// still listed) and the same device continues (C58, A5).
     @Test func softLogoutTrueKeepsEverything() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3), refresh: .seconds(3), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-soft") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let keys = DeviceIdentityKeys(ed25519: "w43EdKey", curve25519: "w43CurveKey")
@@ -324,7 +332,8 @@ struct CredentialRefreshIntegrationTests {
                 UploadKeys(request: UploadKeysRequest(deviceKeys: try Self.deviceKeys(fixture.session, keys))), scope: fixture.scope,
                 options: SendOptions(trace: .random()))
             let before = try await fixture.row()
-            try await fixture.waitUntilRejected(try await fixture.expiryWitness())
+            try await fixture.expire(before.access)
+            try await fixture.expireRefreshGrant()
 
             // Act
             let ended = await fixture.whoami()
@@ -351,18 +360,15 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
-    /// A poll loop through the coordinator (the sync engine's role until W6.1) keeps its position across access
-    /// tokens expiring on the server: every message the other user sent arrives exactly once and in order
-    /// (C48). Weaker oracle for the engine itself: the loop is the test's own; tuwunel decides expiry and order.
-    @Test(
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.hostile),
-            "its own poll loop is the client and counts the raw timeline items, which the hostile profile duplicates and splices"))
+    /// A poll loop through the coordinator (the sync engine's role until W6.1) keeps its position across an access
+    /// token the server stops accepting: every message the other user sent arrives exactly once and in order (C48).
+    /// Weaker oracle for the engine itself: the loop is the test's own; tuwunel decides the order.
+    @Test
     func tokenExpiryDuringSyncResumesWithoutLossOrDuplicate() async throws {
-        try await SessionFixture.with(tokens: .shortLived(access: .seconds(2), refresh: .seconds(3_600), grace: .seconds(15), expiredRefresh: .softLogout), suite: "w43-sync") {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
-            let bob = try await fixture.instance.registerUser(prefix: "bob")
+            let bob = try await fixture.server.registerUser(prefix: "bob")
             let room = try await Self.sharedRoom(fixture, with: bob)
             var since = try await Self.position(fixture)
             let mark = try await fixture.logMark()
@@ -372,7 +378,7 @@ struct CredentialRefreshIntegrationTests {
             var received: [String] = []
             for index in 0..<6 {
                 if index == 3 {
-                    try await fixture.waitUntilRejected(try await fixture.row().access)
+                    try await fixture.expire(try await fixture.row().access)
                 }
                 sent.append(try await Self.send("message \(index)", to: room, as: bob, fixture))
                 let poll = try await Self.poll(fixture, since: since, until: sent.count - received.count, in: room)
@@ -387,6 +393,27 @@ struct CredentialRefreshIntegrationTests {
             #expect(refreshes.count >= 1)
             #expect(refreshes.allSatisfy { $0.status == 200 })
             #expect(try await fixture.stage() == .active)
+        }
+    }
+
+    /// The refresh's first step after a rejection, as the coordinator's clock shows it: the refresh task's wait at the
+    /// stable-path gate (`refresh.run.deadline`), or the deadline watch of an exchange (`net.exchange.deadlines`) when
+    /// the refresh went out without waiting. Read now and again whenever a sleeper registers on the clock, so nothing
+    /// polls; no sleeper of the clock ends meanwhile, because the clock does not move and the rejected request's own
+    /// deadline watch ended with its answer.
+    private static func refreshStep(on clocks: TestTimeSource) async -> RefreshStep {
+        while true {
+            let count = clocks.continuous.sleeperCount
+            let labels = clocks.continuous.sleepers.compactMap(\.label)
+            if labels.contains("refresh.run.deadline") {
+                return .heldForStablePath
+            }
+            if labels.contains("net.exchange.deadlines") {
+                return .sent
+            }
+            _ = await PendingWaits.shared.awaiting("the refresh waits at the stable-path gate or goes out") {
+                await clocks.continuous.sleepers(atLeast: count + 1)
+            }
         }
     }
 
@@ -408,7 +435,7 @@ struct CredentialRefreshIntegrationTests {
 
     /// A room bob created and the account joined through the coordinator.
     private static func sharedRoom(_ fixture: SessionFixture, with bob: TestAccount) async throws -> RoomId {
-        let created = try await fixture.instance.request(
+        let created = try await fixture.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["preset": "public_chat"]), as: bob
         ).requiring(status: 200..<300, path: "createRoom")
         let room = try RoomId(try created.document().root.decode(String.self, at: "room_id"))
@@ -425,7 +452,7 @@ struct CredentialRefreshIntegrationTests {
 
     /// Sends `text` as bob and returns the event ID.
     private static func send(_ text: String, to room: RoomId, as bob: TestAccount, _ fixture: SessionFixture) async throws -> String {
-        try await fixture.instance.request(
+        try await fixture.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": .string(text)]),
@@ -433,17 +460,18 @@ struct CredentialRefreshIntegrationTests {
         ).requiring(status: 200..<300, path: "send").document().root.decode(String.self, at: "event_id")
     }
 
-    /// Polls from `since` until `expected` new timeline events of `room` arrived, returning them and the
-    /// position after them.
+    /// Long-polls from `since` until `expected` new timeline events of `room` arrived, returning them and the position
+    /// after them. Each request asks the server to wait 30 s; the listener's virtual long poll answers it as soon as the
+    /// server has news, so the loop goes round once per answer and never on a timer.
     private static func poll(_ fixture: SessionFixture, since: String, until expected: Int, in room: RoomId) async throws -> PollRun {
         var position = since
         var events: [String] = []
-        try await eventually("the sent message arrives") {
+        while events.count < expected {
             let received = try await fixture.coordinator.send(
-                Sync(since: try SyncToken(position), serverTimeout: .zero, profile: .longPoll(serverTimeout: .zero, attempt: 0)),
+                Sync(since: try SyncToken(position), serverTimeout: Self.longPoll, profile: .longPoll(serverTimeout: Self.longPoll, attempt: 0)),
                 scope: fixture.scope, options: SendOptions(trace: .random()))
             guard case .memory(let bytes) = received.value.body else {
-                return false
+                throw PollError.spilled
             }
             let root = try JSONDocument.parse(bytes).root
             position = try root.decode(String.self, at: "next_batch")
@@ -454,18 +482,36 @@ struct CredentialRefreshIntegrationTests {
                 }
                 return id
             }
-            return events.count >= expected
         }
         return PollRun(events: events, since: position)
     }
+
+    /// How long each poll asks the server to wait.
+    private static let longPoll: Duration = .seconds(30)
+}
+
+/// Why the sync stand-in could not read an answer.
+private enum PollError: Error {
+    /// The answer went to a file instead of memory.
+    case spilled
 }
 
 /// What the wake test saw.
 private struct WakeRun: Sendable {
-    /// The rejected request's final outcome.
-    let owner: Result<GetTokenOwnerResponse, NetworkFailure>
-    /// Refresh requests before 5 s of stable path.
+    /// The refresh's first step after the rejection.
+    let step: RefreshStep
+    /// Refresh requests the proxy logged before 5 s of stable path.
     let refreshesBeforeHold: Int
+    /// The rejected request's final outcome.
+    let owner: Result<GetTokenOwnerResponse, NetworkFailure>?
+}
+
+/// Where a refresh went first after a rejection.
+private enum RefreshStep: Sendable, Equatable {
+    /// It waits at the coordinator's stable-path gate.
+    case heldForStablePath
+    /// It went out on the wire.
+    case sent
 }
 
 /// What the known-expiry test saw.

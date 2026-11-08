@@ -21,7 +21,7 @@ package import FabricCore
 /// its flag until it is opened again.
 ///
 /// ```swift
-/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: SystemInstantClock(), sink: receipts)
+/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: TimeSourceInstantClock(time), sink: receipts)
 /// group.addTask { await driver.run() }
 /// driver.factsChanged(facts)
 /// ```
@@ -143,7 +143,9 @@ package final class ReceiptGateDriver {
         return move
     }
 
-    /// Waits for a fact published after `generation`, or `wake`, whichever comes first.
+    /// Waits for a fact published after `generation`, or `wake`, whichever comes first. The driver holds an
+    /// `InstantClock`, not a `TimeSource`, so the race runs in the activity of the task that runs `run()`
+    /// (`Activity.current`): a tracked caller parks at `next()` while both children wait.
     private func wait(since generation: Int, wake: GateWake) async {
         let changed = changed
         let clock = clock
@@ -151,9 +153,9 @@ package final class ReceiptGateDriver {
         case .onChange:
             await changed.wait(since: generation)
         case .at(let instant):
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await changed.wait(since: generation) }
-                group.addTask { try? await clock.sleep(until: instant) }
+            await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+                group.addTask("receiptGate.change") { await changed.wait(since: generation) }
+                group.addTask("receiptGate.wake") { try? await clock.sleep(until: instant) }
                 await group.next()
                 group.cancelAll()
             }
@@ -209,22 +211,6 @@ package protocol InstantClock: Sendable {
     func now() -> ContinuousClock.Instant
     /// Sleeps until `deadline`; throws when the calling task is cancelled.
     func sleep(until deadline: ContinuousClock.Instant) async throws
-}
-
-/// The system's continuous clock.
-package struct SystemInstantClock: InstantClock {
-    /// The clock.
-    package init() {}
-
-    /// `ContinuousClock.now`.
-    package func now() -> ContinuousClock.Instant {
-        ContinuousClock.now
-    }
-
-    /// Sleeps on `ContinuousClock`.
-    package func sleep(until deadline: ContinuousClock.Instant) async throws {
-        try await ContinuousClock().sleep(until: deadline, tolerance: nil)
-    }
 }
 
 /// The continuous clock of a `TimeSource` as an `InstantClock` (backbone 3.7, CR-W6-4): a process whose clocks are

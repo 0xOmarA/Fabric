@@ -10,37 +10,31 @@ import Foundation
 extension AdminOwner {
     /// The rooms of the room list, in list order.
     func listedRooms() async throws -> [RoomId] {
-        try await read { snapshot throws(StoreFailure) in
-            var rooms: [RoomId] = []
-            for row in try snapshot.query(ListedRoomsProbe.all, NoBindings()) {
-                if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                    rooms.append(room)
-                }
+        try await read { snapshot throws(StoreFailure) in try Self.listedRooms(in: snapshot) }
+    }
+
+    /// The rooms of the room list in `snapshot`, in list order: the form a commit wait reads.
+    static func listedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
+        var rooms: [RoomId] = []
+        for row in try snapshot.query(ListedRoomsProbe.all, NoBindings()) {
+            if case .interned(let room) = try snapshot.identifier(of: row.room) {
+                rooms.append(room)
             }
-            return rooms
         }
+        return rooms
     }
 
-    /// The text of a global account-data document, `nil` when the store holds none.
-    func globalDocument(_ type: String) async throws -> String? {
-        try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(GlobalDocumentProbe.ofType, type).first.map { String(decoding: $0, as: UTF8.self) }
-        }
+    /// The text of a global account-data document in `snapshot`, `nil` when the store holds none.
+    static func globalDocument(_ type: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        try snapshot.query(GlobalDocumentProbe.ofType, type).first.map { String(decoding: $0, as: UTF8.self) }
     }
 
-    /// The text of a room's account-data document, `nil` when the store holds none.
-    func roomDocument(_ type: String, of room: RoomId) async throws -> String? {
-        try await read { snapshot throws(StoreFailure) in
-            guard case .interned(let nid) = try snapshot.lookup(room) else {
-                return nil
-            }
-            return try snapshot.query(RoomDocumentProbe.ofRoom, Parameters(nid.value, type)).first.map { String(decoding: $0, as: UTF8.self) }
+    /// The text of a room's account-data document in `snapshot`, `nil` when the store holds none.
+    static func roomDocument(_ type: String, of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return nil
         }
-    }
-
-    /// The number of live intents whose kind starts with `prefix`.
-    func liveIntents(_ prefix: String) async throws -> Int {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentsOfKind.live, prefix + "%").count }
+        return try snapshot.query(RoomDocumentProbe.ofRoom, Parameters(nid.value, type)).first.map { String(decoding: $0, as: UTF8.self) }
     }
 }
 
@@ -48,7 +42,7 @@ extension AdminOwner {
 extension EngineFixture {
     /// Tags `room` for Alice with `tag` at `order`.
     func tag(_ room: RoomId, _ tag: String, order: String) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/user/\(alice.rawValue)/rooms/\(room.rawValue)/tags/\(tag)",
                 body: ["order": .number(try JSONNumber(order))]), as: net.alice
@@ -57,14 +51,14 @@ extension EngineFixture {
 
     /// Creates Alice's push rule `rule` of `kind` with `body`.
     func putPushRule(_ kind: String, _ rule: String, _ body: JSONValue) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/\(kind)/\(rule)", body: body), as: net.alice
         ).requiring(status: 200..<300, path: "pushrules")
     }
 
     /// The tags the server holds for Alice in `room`.
     func tags(of room: RoomId) async throws -> JSONValue {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.rawValue)/rooms/\(room.rawValue)/tags"), as: net.alice
         ).requiring(status: 200..<300, path: "tags")
         return try response.document().root.member("tags").value()
@@ -72,7 +66,7 @@ extension EngineFixture {
 
     /// Alice's global push rules of `kind` as the server holds them.
     func pushRules(_ kind: String) async throws -> [JSONValue] {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: net.alice
         ).requiring(status: 200..<300, path: "pushrules")
         return try response.document().root.member("global").member(JSONKey(kind)).elements().map { try $0.value() }
@@ -80,7 +74,7 @@ extension EngineFixture {
 
     /// The content of the state event of `room` with `type`, as the server holds it.
     func stateContent(_ type: String, of room: RoomId) async throws -> JSONValue {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/"), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try response.document().root.value()

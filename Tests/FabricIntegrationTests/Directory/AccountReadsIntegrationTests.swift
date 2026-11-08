@@ -19,9 +19,9 @@ import Testing
 struct AccountReadsIntegrationTests {
     /// A pusher another client registered is listed with its application and device names; an account without any
     /// lists none.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func pusherBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-pusher") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let request = PostPusherRequest(
                 pushkey: "device-key-1", kind: "http", appId: "org.example.fabrictest", appDisplayName: "Fabric Test App", deviceDisplayName: "Test Phone", lang: "en",
@@ -35,20 +35,48 @@ struct AccountReadsIntegrationTests {
             // Assert
             #expect(
                 listed == [
-                    PusherSummary(kind: "http", appId: "org.example.fabrictest", appName: UserText("Fabric Test App"), deviceName: UserText("Test Phone"), language: "en")
+                    PusherSummary(
+                        identity: PusherIdentity(appId: "org.example.fabrictest", pushkey: PusherKey("device-key-1")), kind: "http",
+                        appName: UserText("Fabric Test App"), deviceName: UserText("Test Phone"), language: "en")
                 ])
             #expect(none.isEmpty)
         }
     }
 
+    /// A pusher Bob registered is deleted by the removal intent's request (`"kind": null` with the app ID and push key
+    /// the list gave), and the list is empty afterwards.
+    @Test
+    func pusherRemovalEmptiesTheListOnTuwunel() async throws {
+        try await DirectoryScenario.with { scenario in
+            // Arrange
+            let request = PostPusherRequest(
+                pushkey: "device-key-2", kind: "http", appId: "org.example.fabrictest", appDisplayName: "Fabric Test App", deviceDisplayName: "Test Phone",
+                lang: "en", data: PostPusherRequestData(url: "https://push.example.org/_matrix/push/v1/notify", format: .eventIdOnly))
+            _ = try await scenario.executor.expect(PostPusher(request: request), as: scenario.bob)
+            let listed = try await scenario.bobReader.pushers()
+            let identity = try #require(listed.first?.identity)
+            let kind = RemovePusherKind(
+                device: OwnDevice(user: scenario.bob.userID, device: scenario.bob.deviceID, account: try AccountKey("00112233445566778899aabbccddeeff")),
+                sender: try AccountSender(server: scenario.server, account: scenario.bob))
+
+            // Act
+            _ = try await kind.runRemote(.remove, RemovePusherPayload(command: RemovePusherCommand(identity)), trace: TraceID.random())
+            let after = try await scenario.bobReader.pushers()
+
+            // Assert
+            #expect(listed.count == 1)
+            #expect(after.isEmpty)
+        }
+    }
+
     /// An OpenID token is minted for the account's own user with the server's name and a lifetime, and the server
     /// refuses one asked for another user (tuwunel answers 400 `M_INVALID_PARAM`).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func openidBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-openid") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let key = try AccountKey("00112233445566778899aabbccddeeff")
-            let sender = try AccountSender(instance: scenario.instance, account: scenario.alice)
+            let sender = try AccountSender(server: scenario.server, account: scenario.alice)
 
             // Act
             let token = try await scenario.aliceReader.requestOpenIdToken()
@@ -57,7 +85,7 @@ struct AccountReadsIntegrationTests {
             }
 
             // Assert
-            #expect(token.matrixServerName == scenario.instance.serverName)
+            #expect(token.matrixServerName == scenario.server.serverName)
             #expect(token.tokenType == "Bearer")
             #expect(token.expiresIn > 0)
             #expect(foreign == .rejected(.invalidParam, status: 400))
@@ -67,9 +95,9 @@ struct AccountReadsIntegrationTests {
     /// A server that publishes no support contact answers `M_NOT_FOUND`, which stays typed. The harness cannot
     /// configure a support document, so the positive path is judged by the specification's own example in
     /// `DirectoryReaderTests` (the weaker oracle).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func supportBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-support") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let reader = scenario.aliceReader
 
@@ -87,9 +115,9 @@ struct AccountReadsIntegrationTests {
     /// undeclared protocol is `M_NOT_FOUND`. tuwunel does no namespace routing for the reverse lookups by third-party
     /// alias and user ID and answers them with empty lists whatever the bridges know (its `thirdparty.rs`), so their
     /// non-empty decoding is judged by the specification's examples in `DirectoryReaderTests` (the weaker oracle).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func thirdPartyLookupBehavesAgainstTuwunel() async throws {
-        try await BridgeFixture.with(suite: "w122-thirdparty") { scenario, bridge, registration in
+        try await BridgeFixture.with { scenario, bridge, registration in
             // Arrange
             let reader = scenario.aliceReader
             let expected = try BridgeFixture.expected()
@@ -120,9 +148,9 @@ struct AccountReadsIntegrationTests {
     }
 
     /// A stored filter is named by the ID the server gives and read back as stored.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func filterBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-filter") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let wanted = try DefineFilterRequest(json: JSONDocument.parse(Array(#"{"room":{"timeline":{"limit":7}}}"#.utf8)).root)
 
@@ -138,19 +166,20 @@ struct AccountReadsIntegrationTests {
 
     /// An invitation by a third-party identifier is refused by tuwunel with `M_THREEPID_DENIED`, and the intent fails
     /// with that code instead of retrying.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func thirdPartyMembershipBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-3pid-invite") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let room = try await fixture.createRoom(name: "Invites")
-            let invitee = ThirdPartyInvitee(identityServer: "identity.example.org", identityToken: "idtoken", medium: "email", address: "bob@example.com")
+            let invitee = ThirdPartyInvitee(
+                identityServer: try IdentityServerURL(validating: "https://identity.example.org"), address: try ThreePidAddress(email: "bob@example.com"))
             let denied = try ErrorCode("M_THREEPID_DENIED")
 
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let intent = try await owner.submit(RoomAdminCommand(.inviteByThirdParty(room, invitee)), lane: .independent)
-                let settled = try await owner.settled(intent, "the invitation settles")
+                let settled = try await owner.settledOnCommits(intent)
                 return InviteOutcome(settled: settled, reason: try await owner.terminalReason(of: intent))
             }
             await owner.release()
@@ -196,14 +225,14 @@ private enum BridgeFixture {
     /// Serves the answers with FixtureHTTP, starts a server whose registration names it as the bridge of `irc`, and
     /// runs `body`; the fixture stops afterwards, also when `body` throws.
     static func with(
-        suite: String, _ body: @Sendable (DirectoryScenario, FixtureHTTP, AppserviceRegistration) async throws -> Void
+        _ body: @Sendable (DirectoryScenario, FixtureHTTP, AppserviceRegistration) async throws -> Void
     ) async throws {
         let folder = try TestScratch.newFolder(named: "bridge")
         try write(into: folder)
         let bridge = try await FixtureHTTP.serve(folder)
         do {
             let registration = AppserviceRegistration(id: "fixture", url: try bridge.baseURL, protocols: ["irc"])
-            try await DirectoryScenario.with(suite: suite, appservice: .registered(registration)) { scenario in
+            try await DirectoryScenario.with(appservice: .registered(registration)) { scenario in
                 try await body(scenario, bridge, registration)
             }
         } catch {

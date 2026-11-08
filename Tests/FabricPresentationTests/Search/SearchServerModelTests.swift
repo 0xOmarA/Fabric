@@ -1,6 +1,7 @@
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricStore
 import FabricTestScratchTesting
 import Synchronization
 import Testing
@@ -8,7 +9,7 @@ import Testing
 /// "Search older messages on the server" in the search field (DC 14.9; SEARCH-08/10) over DC's real search index,
 /// with a scripted server source that stores its page's messages in the store, as the account runtime's islands do.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct SearchServerModelTests {
     /// A room whose stored history does not reach its start offers the server search; the server's page is stored, the
     /// local query runs again and lists the older message, labelled as found by the server only, while the stored
@@ -31,7 +32,7 @@ struct SearchServerModelTests {
                     ], continuation: .end)
             ])
         let search = SearchModel(
-            session: SearchSession(readers: store.readers, damage: IgnoredDamage()), server: .available(ScriptedStarter(source: source, rooms: [room])))
+            session: SearchSession(readers: store.readers, damage: IgnoredDamage()), server: .available(ScriptedStarter(source: source, rooms: [room], readers: store.readers)))
         search.query("budget", scope: .account)
         await untilChanged({ search.serverProgress }, from: nil)
         let offered = search.serverProgress
@@ -67,7 +68,7 @@ struct SearchServerModelTests {
                     continuation: .more(ServerSearchBatch(token: "next"))),
             ])
         let search = SearchModel(
-            session: SearchSession(readers: store.readers, damage: IgnoredDamage()), server: .available(ScriptedStarter(source: source, rooms: [room])))
+            session: SearchSession(readers: store.readers, damage: IgnoredDamage()), server: .available(ScriptedStarter(source: source, rooms: [room], readers: store.readers)))
         search.query("budget", scope: .account)
         await untilChanged({ search.serverProgress }, from: nil)
 
@@ -156,7 +157,8 @@ final class ScriptedServerSearch: ServerSearchSource {
             } catch {
                 throw .failed(.storageTransient)
             }
-            return ServerSearchPage(results: results, continuation: continuation)
+            return ServerSearchPage(
+                results: results, highlights: [], receiveLimit: ServerInstant(milliseconds: Int64.max), continuation: continuation)
         }
     }
 }
@@ -175,9 +177,16 @@ struct ScriptedStarter: ServerSearchStarting {
     let source: ScriptedServerSearch
     /// The eligible rooms.
     let rooms: [RoomId]
+    /// The readers a stored page's hits are read on.
+    let readers: ReaderPool
 
     /// A pager over `rooms`.
     func pager(for query: SearchQuery) async throws(SearchFailure) -> ServerSearchPager {
         ServerSearchPager(source: source, term: query.text, rooms: rooms)
+    }
+
+    /// The stored page's hits, read as the production session reads them.
+    func hits(of page: ServerSearchPage) async throws(SearchFailure) -> [SearchHit] {
+        try await ServerSearchHitReader(readers: readers, plaintext: DecryptedPayloadSearchSource()).hits(of: page)
     }
 }

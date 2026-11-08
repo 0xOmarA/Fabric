@@ -1,0 +1,2 @@
+L17 Tests/FabricCoreTests/ClockUserTests.swift:8: real time in test code (TimeSource.system); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2) [system-time#1]
+L17 Tests/FabricCoreTests/ClockUserTests.swift:11: real time in test code (TimeSource.system); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2) [system-time#2]

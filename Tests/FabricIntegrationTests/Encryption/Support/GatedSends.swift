@@ -3,6 +3,7 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Synchronization
 
@@ -176,24 +177,18 @@ enum GatedSends {
         return id
     }
 
-    /// Runs the intent engine over `store` until `id` settles (parks, succeeds or fails), then stops it.
+    /// Runs the intent engine over `store` on a manual clock until `id` settles (parks, succeeds or fails), then stops
+    /// it. The send's one step is local and never retries, so no clock has to move.
     static func settle(_ id: IntentID, kinds: IntentKindRegistry, store: E2EEStore) async throws -> IntentOutcome {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let outcome = try await Deadline.await(.seconds(30), "the gated send settles") { await engine.handle(for: id).outcome() }
-        task.cancel()
-        _ = await task.result
+        let time = ManualTimeSource()
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let watch = await engine.watch(id)
+        _ = try await engine.runUntilQuiescent()
+        let outcome = await NamedWait.until("the gated send settles") { await watch.outcome() }
+        await engine.stop()
         return outcome
-    }
-
-    /// Runs the intent engine until `id` settles when its row is pending (reopened, not yet run); a row that is
-    /// parked or already gone is left as it is.
-    static func runIfPending(_ id: IntentID, kinds: IntentKindRegistry, store: E2EEStore) async throws {
-        guard try await state(of: id, in: store) == .pending else {
-            return
-        }
-        _ = try await settle(id, kinds: kinds, store: store)
     }
 
     /// The state of `id`'s row: its `IntentState`, or `nil` once the row is gone (a succeeded intent is deleted).

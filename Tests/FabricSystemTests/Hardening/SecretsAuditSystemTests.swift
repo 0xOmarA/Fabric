@@ -1,131 +1,322 @@
+import FabricAPI
 import FabricCore
-import FabricCrypto
+import FabricE2EE
+@testable import FabricHostKit
 import FabricJSON
-import FabricTestHarness
+import FabricRuntime
 import FabricTestScratchTesting
+import FabricTestServer
+import FabricWork
 import Foundation
 import Testing
 
-/// BB-A17 (C63; backbone 7.1, 7.6; attacks R1-P17): secrets and user text never reach the unified log, and an
-/// undecryptable backlog does not flood it. The compile-time half (every wrapper fails to compile in a logger) is
-/// `scripts/check-unloggable.sh`, W0.2's; this is the run-time audit of PLAN W13.1.
-@Suite(.serialized, .scratchDirectory)
+/// BB-A17's run-time audit (C63; backbone 7.1, 7.6; attacks R1-P17) on a `HostRig`, read from a `LogTap`: every Fabric
+/// emission of both roles in process, at every level and with every value in full, private ones included, so the check
+/// is stronger than a unified log kept with private data. The compile-time half (every wrapper fails to compile in
+/// `os.Logger` and through `Log`) is `scripts/check-unloggable.sh`; the unified log of real processes is the report
+/// `SecretsLogShowReportTests`.
+@Suite(.scratchDirectory)
 struct SecretsAuditSystemTests {
-    /// `secretsAndUserTextNeverReachLogs`: both host roles run from the audit bundle (`AuditBundle`: debug entries and
-    /// private data of Fabric's subsystem persisted) on a server with 60 s access tokens. The user logs in with a
-    /// password and a refresh token through the app host; the owner refreshes the token (twice or more, every answer
-    /// recorded at the proxy); the user sets up recovery (the recovery key the sheet shows is noted in the root) and
-    /// enables key backup; a verification request goes to Bob; the app sends an encrypted message with a marker body
-    /// and decrypts Bob's marker; the agent takes over and decrypts another of Bob's markers; then Bob floods the room
-    /// with 5,000 events no key will ever open (50 Megolm sessions never shared), sent while the agent is stopped so they
-    /// wait as a backlog for its wake. Every entry of the run's processes, of
-    /// every subsystem, is read back from `OSLogStore`: none holds the password, any access or refresh token the
-    /// server issued, the recovery key in either form or a marker body; the control canary each host logged at
-    /// `debug` with `.private` is found, so the check could fail; and catching up with the backlog wrote at most 20
-    /// persisted lines (`notice` or above) of Fabric's subsystem (backbone 7.1; the system frameworks' own lines, such
-    /// as CFNetwork's per-request notices, are not Fabric's to bound).
+    /// The user signs in with a password through the app's sign-in sheet and gets a refresh token with a 60 s access
+    /// token; the app refreshes it twice as the rig's clocks pass half of each lifetime; Bob invites the user to an
+    /// encrypted room, the app joins it, requests a verification of Bob, sends a marker body and decrypts Bob's; the app
+    /// quits and the agent owns the account and decrypts another of Bob's markers; each role logs the audit canary
+    /// (`debug`, `.private`). No emission the tap heard holds the password, any access or refresh token the server
+    /// handed out, or a marker body: every emission is searched, whatever task made it, so a value logged from a task
+    /// outside the rig's crash world (a detached task, a thread of its own) is found too. Both canaries are heard from
+    /// the rig's crash world, so the check can fail.
     ///
-    /// Weaker oracle: Olm and Megolm key material never leaves Fabric in a form a counterpart can read back, so it is
-    /// covered by the recovery key (which opens it all) and by the compile-time wrapper check rather than searched for
-    /// byte by byte.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
-    func secretsAndUserTextNeverReachLogs() async throws {
-        // Arrange
-        let audit = try AuditBundle.assembleHost()
-        let variant = InstanceVariant(
-            suite: "system", tokens: .shortLived(access: .seconds(60), refresh: .seconds(3_600), grace: .seconds(30), expiredRefresh: .softLogout))
+    /// Weaker oracle: recovery and key backup are not set up (the rig's server has no secret-storage or backup routes), so
+    /// the recovery key is covered by the compile-time wrapper check only; Olm and Megolm key material never leaves Fabric
+    /// in a form a counterpart can read back and is covered the same way.
+    @Test func secretsAndUserTextNeverReachTheLogTap() async throws {
+        try await LogTap.listen { tap in
+            try await HostRig.with(named: "secrets-audit") { rig in
+                // Arrange
+                let server = try AuditServer(on: rig.server, model: rig.model, localpart: "audit")
+                IdleServer.answer(rig.server)
+                let markers = AuditMarkers()
+                let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+                try await bob.uploadKeys(oneTimeKeys: 5)
+                let app = try await rig.launch(.app)
 
-        // Act
-        let run = try await SystemScenario.with(variant: variant, binary: .at(audit.executable)) { scenario in
-            try await AuditRun.perform(in: scenario)
+                // Act
+                let signedIn = try await app.command(
+                    "signIn", ["homeserver": .string(HostRig.homeserver), "user": .string(server.user.userId.rawValue), "password": .string(server.password)])
+                let account = try signedIn.decode(AccountKey.self, at: "account")
+                _ = try await app.waitForOwning(account)
+                try await rig.time.settle()
+                let room = try await bob.createRoom(inviting: [server.user.userId], encrypted: true)
+                try await rig.time.settle()
+                try await app.submitForm(["membership": ["room": .string(room.rawValue), "action": "join"]], account: account)
+                try await rig.time.settle()
+                try await rig.time.advance(by: server.lifetime / 2 + .seconds(1))
+                try await rig.time.settle()
+                try await rig.time.advance(by: server.lifetime / 2 + .seconds(1))
+                try await rig.time.settle()
+                try await app.submit(raw: VerificationCommand.start(.user(bob.userId)), account: account)
+                try await app.submitText(markers.sent, to: room, account: account)
+                _ = try await bob.sync()
+                let received = try await bob.send(text: markers.received, in: room)
+                try await rig.time.settle()
+                let receivedByApp = try await app.eventStates([received], account: account)
+                try await app.command("logCanary", ["text": .string(markers.appCanary)])
+                _ = try await app.quit()
+                let agent = try await rig.launch(.agent)
+                _ = try await agent.waitForOwning(account)
+                try await rig.time.settle()
+                let receivedByAgent = try await bob.send(text: markers.receivedByAgent, in: room)
+                try await rig.time.settle()
+                let decryptedByAgent = try await agent.eventStates([receivedByAgent], account: account)
+                try await agent.command("logCanary", ["text": .string(markers.agentCanary)])
+                let everything = tap.records
+                let heard = everything.filter { $0.origin == .crashWorld(rig.root.standardizedFileURL) }
+                let secrets = [server.password] + server.issuedTokens + markers.bodies
+                let leaks = everything.filter { record in secrets.contains { record.text.contains($0) } }
+
+                // Assert
+                #expect(server.refreshes == 2)
+                #expect(server.issuedTokens.count == 6)
+                #expect(receivedByApp.map(\.body) == [markers.received])
+                #expect(decryptedByAgent.map(\.body) == [markers.receivedByAgent])
+                #expect(leaks.isEmpty, "emissions holding a secret: \(leaks.prefix(5).map(\.text))")
+                #expect(heard.filter { $0.text.contains(markers.appCanary) }.map(\.level) == [.debug])
+                #expect(heard.filter { $0.text.contains(markers.agentCanary) }.map(\.level) == [.debug])
+            }
+        }
+    }
+
+    /// Backbone 7.1's flood bound (attack R1-P17): nothing is logged per event above `debug` or per page above `info`,
+    /// so catching up with an undecryptable backlog writes a handful of `notice`-or-above emissions however long it is.
+    /// Bob floods an encrypted room with events no key will ever open (well-formed Megolm messages of 50 sessions never
+    /// shared), first 100, then 1,000, each while the server holds the app's `/sync`. The server delivers each as
+    /// tuwunel does: the released `/sync` gives the newest 20 (`SyncFilterLimits.liveCount`), `limited`, and the
+    /// notification gap fill (PN 1.7.7) pages the rest in through 100-event `/messages` pages, every one of them inside
+    /// the measured window, which ends when the rig is settled after the fill. Every event of both backlogs is placed,
+    /// and the app's `notice`-or-above emissions while it handles each are the same lines (level, category and words;
+    /// only the counts in them differ) and at most 20: ten times the backlog, and the further pages it takes, add no
+    /// line, so a 5,000-event backlog (BB-A17) writes no more either. The sizes are 100 and 1,000 rather than BB-A17's 5,000 so
+    /// the run stays under 10 s; the bound is the equality, which a line per page or per event would break at any size.
+    ///
+    /// The lines are compared as a multiset, not in the order the tap heard them, and the health changes apart from the
+    /// rest: the delivery watchdog's own task samples the sync loop (PN 1.10.2), so whether it sees the released `/sync`
+    /// receiving at all, and whether its `healthy` comes before or after the batch's crypto lines, follow scheduling,
+    /// not the backlog. Each delivery starts and ends settled and healthy, and its one answered `/sync` is all the
+    /// watchdog can see, so its health changes are none or exactly `catchingUp(slowLink)` then `healthy` for Alice's
+    /// account, word for word: a health line per page or per event, a problem (a catch-up shown as `syncStalled`,
+    /// against PN 1.10.1's "catchingUp is progress, never a problem") or a change from any other source fails it.
+    @Test func undecryptableBacklogPagedInByTheGapFillWritesTheSameNoticesForAThousandEventsAsForAHundred() async throws {
+        try await LogTap.listen { tap in
+            try await HostRig.with(named: "secrets-backlog", timelineLimit: 20) { rig in
+                // Arrange
+                IdleServer.answer(rig.server)
+                let app = try await rig.launch(.app)
+                let alice = try await rig.signIn("alice", through: app)
+                _ = try await app.waitForOwning(alice.key)
+                let bobAccount = try rig.model.registerUser("bob")
+                let bob = try InProcessPeer(connection: rig.server, account: bobAccount)
+                let room = try await bob.createRoom(inviting: [alice.user.userId], encrypted: true)
+                try await rig.time.settle()
+                try await app.submitForm(["membership": ["room": .string(room.rawValue), "action": "join"]], account: alice.key)
+                try await rig.time.settle()
+                let backlog = UndecryptableBacklog(rig: rig, tap: tap, room: room, sender: bobAccount, recipient: alice)
+
+                // Act
+                let small = try await backlog.deliver(100, sessions: 50, through: app)
+                let large = try await backlog.deliver(1_000, sessions: 50, through: app)
+
+                // Assert
+                #expect(small.placed == 100)
+                #expect(large.placed == 1_000)
+                #expect(small.pages >= 1, "the 80 events behind a 20-event /sync take at least one page of 100")
+                #expect(large.pages >= 10, "the 980 events behind a 20-event /sync take at least ten pages of 100")
+                #expect(large.lines == small.lines)
+                #expect([[], backlog.catchUpAndBack].contains(small.healthChanges), "health changes: \(small.healthChanges.map(\.words))")
+                #expect([[], backlog.catchUpAndBack].contains(large.healthChanges), "health changes: \(large.healthChanges.map(\.words))")
+                #expect(large.notices.count <= 20, "notice-or-above emissions: \(large.notices.map(\.text))")
+            }
+        }
+    }
+}
+
+/// An undecryptable backlog of one room on a `HostRig`: Megolm events of sessions whose keys nobody ever shares, sent
+/// straight to the server as one sender while the server holds the recipient's `/sync`. The next `/sync` brings the
+/// newest of them, `limited` (the rig's server gives at most its timeline limit), and the recipient's notification gap
+/// fill pages the others in through `/messages`.
+struct UndecryptableBacklog: Sendable {
+    /// The rig.
+    let rig: HostRig
+    /// The tap that hears the rig's members.
+    let tap: LogTap
+    /// The room.
+    let room: RoomId
+    /// The sender at the server.
+    let sender: ModelAccount
+    /// The recipient's account.
+    let recipient: RigAccount
+
+    /// What one delivery left.
+    struct Delivery: Sendable {
+        /// How many events of the backlog the recipient's store holds placed once in the room's main sequence.
+        let placed: Int
+        /// How many `/messages` pages of the room the server answered from the release to the settle.
+        let pages: Int
+        /// The rig members' `notice`-or-above emissions from the first send to the settle after the gap fill.
+        let notices: [LogRecord]
+
+        /// The health changes among `notices` as lines, in the order the tap heard them: every change `HealthBoard`
+        /// published, from any source, so a line that `catchUpAndBack` does not hold is seen whoever caused it.
+        var healthChanges: [BacklogNotice] {
+            notices.filter(BacklogNotice.isHealthChange).map(BacklogNotice.init)
         }
 
-        // Assert
-        let leaks = run.log.leaks(of: run.secrets)
-        let backlogLines = run.log.persistedLines(from: run.backlog.start, to: run.backlog.end).filter { $0.subsystem == AuditLog.fabricSubsystem }
-        #expect(leaks.isEmpty, "secrets in the log: \(leaks.prefix(10))")
-        #expect(run.secrets.filter { $0.name.hasPrefix("refreshed") }.count >= 4, "secrets searched: \(run.secrets.map(\.name))")
-        #expect(run.log.entries.filter { $0.subsystem == AuditLog.fabricSubsystem && $0.level == .debug }.count > 100)
-        #expect(backlogLines.count <= 20, "Fabric's persisted lines during the backlog: \(backlogLines.count): \(backlogLines)")
+        /// Every other notice as a line, sorted, so lines that different tasks wrote compare as a multiset.
+        var lines: [BacklogNotice] {
+            notices.filter { !BacklogNotice.isHealthChange($0) }.map(BacklogNotice.init).sorted()
+        }
+    }
+
+    /// The health changes one answered `/sync` lets the delivery watchdog publish for the recipient, in order: bytes
+    /// that arrive before the response completes are `catchingUp(slowLink)`, and the completion is `healthy` again
+    /// (PN 1.10.1, 1.10.2). A watchdog whose samples all fall before the bytes or after the completion publishes neither.
+    var catchUpAndBack: [BacklogNotice] {
+        [DeliveryHealth.catchingUp(.slowLink), .healthy].map { BacklogNotice(healthChangedTo: $0, account: recipient.key) }
+    }
+
+    /// Sends `count` undecryptable events over `sessions` new sessions while the recipient's `/sync` is held, releases
+    /// it, and settles the rig, by which time the `limited` `/sync` and every gap-fill page it led to are handled; then
+    /// reads, from `host`, the recipient's owner, where each event of the backlog is.
+    func deliver(_ count: Int, sessions: Int, through host: RigHost) async throws -> Delivery {
+        let senderKey = Self.randomBase64(bytes: 32)
+        let sessionIds = (0..<sessions).map { _ in Self.randomBase64(bytes: 32) }
+        let start = tap.records.count
+        rig.model.holdSyncs(of: recipient.user)
+        var sent: [EventId] = []
+        for index in 0..<count {
+            let content: JSONValue = [
+                "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": .string(Self.unopenableMessage(index: index / sessions)),
+                "session_id": .string(sessionIds[index % sessions]), "sender_key": .string(senderKey), "device_id": "BACKLOG",
+            ]
+            sent.append(try await send(content, transaction: "backlog-\(UUID().uuidString)"))
+        }
+        let exchangesBefore = rig.server.exchanges.count
+        rig.model.releaseSyncs(of: recipient.user)
+        try await rig.time.settle()
+        let world = LogOrigin.crashWorld(rig.root.standardizedFileURL)
+        let notices = tap.records.dropFirst(start).filter { $0.origin == world && $0.level >= .notice }
+        let pages = rig.server.exchanges.dropFirst(exchangesBefore).filter { isPage(of: $0.request) }.count
+        let states = try await host.eventStates(sent, account: recipient.key)
+        return Delivery(placed: states.filter { $0.placements == 1 }.count, pages: pages, notices: Array(notices))
+    }
+
+    /// Whether `request` is a `/messages` page of the room.
+    private func isPage(of request: ServerRequest) -> Bool {
+        let prefix = "/_matrix/client/v3/rooms/"
+        guard request.method == .get, request.path.hasPrefix(prefix), request.path.hasSuffix("/messages") else {
+            return false
+        }
+        return String(request.path.dropFirst(prefix.count).dropLast("/messages".count)).removingPercentEncoding == room.rawValue
+    }
+
+    /// Sends one `m.room.encrypted` event with `content` as the sender; returns its ID.
+    private func send(_ content: JSONValue, transaction: String) async throws -> EventId {
+        let path = "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/send/m.room.encrypted/\(transaction)"
+        let request = ServerRequest(.put, path, body: .bytes(content.encoded()), caller: .bearer(sender.accessToken))
+        guard case .answered(let answer) = await rig.server.exchange(request), answer.status == 200 else {
+            throw BacklogFailure.sendRefused
+        }
+        return try JSONDocument.parse(answer.body).root.decode(EventId.self, at: "event_id")
+    }
+
+    /// A well-formed Megolm v1 message at ratchet `index` (version 3, the index and a 16-byte ciphertext field, an
+    /// 8-byte MAC and a 64-byte signature whose scalar half is zero, so it decodes) of random bytes no session opens,
+    /// unpadded Base64.
+    private static func unopenableMessage(index: Int) -> String {
+        var varint: [UInt8] = []
+        var rest = UInt64(index)
+        repeat {
+            varint.append(UInt8(rest & 0x7f) | (rest > 0x7f ? 0x80 : 0))
+            rest >>= 7
+        } while rest > 0
+        let body: [UInt8] = [0x03, 0x08] + varint + [0x12, 16] + randomBytes(16)
+        return encode(body + randomBytes(8) + randomBytes(32) + [UInt8](repeating: 0, count: 32))
+    }
+
+    /// Unpadded Base64 of `bytes` random bytes.
+    private static func randomBase64(bytes: Int) -> String {
+        encode(randomBytes(bytes))
+    }
+
+    /// `count` random bytes.
+    private static func randomBytes(_ count: Int) -> [UInt8] {
+        (0..<count).map { _ in UInt8.random(in: .min ... .max) }
+    }
+
+    /// Unpadded Base64 of `bytes`.
+    private static func encode(_ bytes: [UInt8]) -> String {
+        Data(bytes).base64EncodedString().replacingOccurrences(of: "=", with: "")
     }
 }
 
-/// One audit run in a scenario whose hosts run from the audit bundle: the actions of BB-A17, then the log read back.
-enum AuditRun {
-    /// Logs in with a refresh token, lets the owner refresh, sets up recovery and backup, requests a verification, sends
-    /// and decrypts markers in both roles, floods the room with an undecryptable backlog, logs each role's canary and
-    /// reads the run's entries once both canaries are in the store.
-    static func perform(in scenario: SystemScenario) async throws -> AuditOutcome {
-        let start = Date()
-        try await scenario.proxy.addRule(AuditTraffic.tokenAnswers, .record)
-        let agent = try await scenario.launch(.agent)
-        let app = try await scenario.launch(.app)
-        let login = try await AuditTraffic.login(in: scenario)
-        let account = try await AuditTraffic.provision(login, through: app, in: scenario)
-        let bob = try await scenario.peer("bob")
-        let observed = AuditTraffic.observed(account, through: bob, login: login)
-        let room = try await AuditTraffic.sharedRoom(observed, with: bob, login: login, in: scenario)
-        let markers = AuditMarkers()
-        try await AuditTraffic.waitForRefreshes(2, in: scenario)
-        try await app.setUpRecovery(observed, in: scenario)
-        try await app.succeededIdentity("enableBackup", account: observed)
-        try await AuditTraffic.requestVerification(of: bob, by: app, account: account)
-        try await app.submitText(markers.sent, to: room, account: account.key)
-        try await AuditTraffic.waitForEncryptedMessage(from: account, in: room, seenBy: bob, in: scenario)
-        let received = try await bob.sendText(markers.received, to: room)
-        try await scenario.waitForDecrypted([received], account: account, through: app)
-        try await app.quit()
-        try await agent.waitForOwning(account.key)
-        let receivedByAgent = try await bob.sendText(markers.receivedByAgent, to: room)
-        try await scenario.waitForDecrypted([receivedByAgent], account: account, through: agent)
-        try await agent.controller.stop()
-        let newest = try await AuditTraffic.undecryptableBacklog(5_000, sessions: 50, from: bob.account, in: room, scenario: scenario)
-        let backlogStart = Date()
-        try await agent.controller.resume()
-        try await agent.command("wake")
-        try await scenario.waitForPlaced([newest], account: account, through: agent, timeout: .seconds(300))
-        let backlogEnd = Date()
-        try await agent.command("logCanary", ["text": .string(markers.agentCanary)])
-        let late = try await scenario.launch(.app)
-        try await late.command("logCanary", ["text": .string(markers.appCanary)])
-        let log = try await AuditLog.waitForCanaries([markers.agentCanary, markers.appCanary], since: start, pids: [agent.pid, app.pid, late.pid])
-        return AuditOutcome(
-            log: log, secrets: try await AuditSecrets.collect(login: login, markers: markers, scenario: scenario),
-            backlog: DateInterval(start: backlogStart, end: backlogEnd))
+/// A `notice`-or-above emission with its counts taken out: its level, category and words. Ordered by level, category
+/// and words, so a delivery's lines sort into one order whichever task wrote each first.
+struct BacklogNotice: Sendable, Equatable, Comparable {
+    /// The level.
+    let level: LogLevel
+    /// The category.
+    let category: LogCategory
+    /// The text with every digit removed.
+    let words: String
+
+    /// The notice of `record`.
+    init(_ record: LogRecord) {
+        self.init(level: record.level, category: record.category, text: record.text)
+    }
+
+    /// The line `HealthBoard` writes when `account`'s delivery health becomes `health`: a change is a `notice` of
+    /// the notifications category (backbone 7.1), the health as `String(describing:)` gives it and the account in full,
+    /// as the tap hears a hashed value.
+    init(healthChangedTo health: DeliveryHealth, account: AccountKey) {
+        self.init(
+            level: .notice, category: .notifications,
+            text: "delivery health changed: \(String(describing: health)) for account \(account.rawValue)")
+    }
+
+    /// A notice of `text` at `level` in `category`, with every digit of `text` removed.
+    private init(level: LogLevel, category: LogCategory, text: String) {
+        self.level = level
+        self.category = category
+        words = String(text.unicodeScalars.filter { !CharacterSet.decimalDigits.contains($0) }.map(Character.init))
+    }
+
+    /// Whether `record` is a delivery health change (`HealthBoard`, PN 1.10), from whichever source caused it: the
+    /// check on its words, not this filter, holds a delivery's changes to the watchdog's catch-up and back.
+    static func isHealthChange(_ record: LogRecord) -> Bool {
+        record.category == .notifications && record.text.hasPrefix("delivery health changed: ")
+    }
+
+    /// By level, then category, then words.
+    static func < (lhs: BacklogNotice, rhs: BacklogNotice) -> Bool {
+        if lhs.level != rhs.level {
+            return lhs.level < rhs.level
+        }
+        if lhs.category != rhs.category {
+            return lhs.category.rawValue < rhs.category.rawValue
+        }
+        return lhs.words < rhs.words
     }
 }
 
-/// What an audit run produced.
-struct AuditOutcome: Sendable {
-    /// The run's entries.
-    let log: AuditLog
-    /// The values no entry may hold.
-    let secrets: [AuditSecret]
-    /// When the undecryptable backlog arrived and was stored.
-    let backlog: DateInterval
+/// Why a backlog could not be sent.
+enum BacklogFailure: Error {
+    /// The server refused a send.
+    case sendRefused
 }
 
-/// A password login that asked for a refresh token, as the server answered it.
-struct AuditLogin: Sendable {
-    /// The user.
-    let user: UserId
-    /// The device.
-    let device: DeviceId
-    /// The access token.
-    let accessToken: String
-    /// The refresh token.
-    let refreshToken: String
-    /// The access token's lifetime in milliseconds.
-    let expiresIn: Int64
-    /// The login answer's `Date` header.
-    let issuedAt: String
-    /// The password the user typed.
-    let password: String
-}
-
-/// The marker texts of one audit run: user text and canaries no log may hold, or must hold.
+/// The marker texts of one audit run: user text no emission may hold, and the canaries the tap must hear. A random part
+/// keeps them apart from every other test's emissions the tap also hears.
 struct AuditMarkers: Sendable {
-    /// A random part every marker carries, so no earlier run's entry can match.
+    /// The random part.
     let nonce = UUID().uuidString.lowercased()
 
     /// The body the app sends.
@@ -143,201 +334,36 @@ struct AuditMarkers: Sendable {
         "audit-marker-agent-\(nonce)"
     }
 
-    /// The agent host's canary.
+    /// The app's canary.
+    var appCanary: String {
+        "audit-canary-app-\(nonce)"
+    }
+
+    /// The agent's canary.
     var agentCanary: String {
         "audit-canary-agent-\(nonce)"
     }
 
-    /// The app host's canary.
-    var appCanary: String {
-        "audit-canary-app-\(nonce)"
+    /// The three message bodies.
+    var bodies: [String] {
+        [sent, received, receivedByAgent]
     }
 }
 
-/// The values of a run the audit searches for.
-enum AuditSecrets {
-    /// The password, the login's tokens, every token pair the proxy saw the server hand out at a refresh, every recovery
-    /// key the root's notes hold (display text, without its spaces, and Base64) and the three marker bodies.
-    static func collect(login: AuditLogin, markers: AuditMarkers, scenario: SystemScenario) async throws -> [AuditSecret] {
-        var secrets = [
-            AuditSecret(name: "password", text: login.password), AuditSecret(name: "login access token", text: login.accessToken),
-            AuditSecret(name: "login refresh token", text: login.refreshToken), AuditSecret(name: "sent marker", text: markers.sent),
-            AuditSecret(name: "received marker", text: markers.received), AuditSecret(name: "agent marker", text: markers.receivedByAgent),
+extension RigHost {
+    /// Submits a `submit` line's `form` (`send`, `membership`) for `account`.
+    @discardableResult
+    func submitForm(_ form: [String: JSONValue], account: AccountKey) async throws -> JSONView {
+        var arguments = form
+        arguments["account"] = .string(account.rawValue)
+        return try await command("submit", .object(JSONObject(members: arguments.map { JSONObject.Member(key: JSONKey($0.key), value: $0.value) })))
+    }
+
+    /// Submits `payload` for `account` as the window would, as a raw command of its kind and current version.
+    func submit<Payload: CommandPayload>(raw payload: Payload, account: AccountKey) async throws {
+        let raw: JSONValue = [
+            "kind": .string(Payload.kind.rawValue), "payloadVersion": .number(JSONNumber(Payload.payloadVersions.current)), "payload": payload.jsonValue(),
         ]
-        for (index, answer) in try await scenario.proxy.recordedResponses().enumerated() where answer.path.hasSuffix("/refresh") && answer.status == 200 {
-            let root = try JSONDocument.parse(Array(answer.body.utf8)).root
-            secrets.append(AuditSecret(name: "refreshed access token \(index)", text: try root.decode(String.self, at: "access_token")))
-            if let refresh = try? root.decode(String.self, at: "refresh_token") {
-                secrets.append(AuditSecret(name: "refreshed refresh token \(index)", text: refresh))
-            }
-        }
-        let notes = scenario.root.appending(path: "host-recovery-keys.jsonl", directoryHint: .notDirectory)
-        for line in try String(contentsOf: notes, encoding: .utf8).split(separator: "\n") {
-            let root = try JSONDocument.parse(Array(line.utf8)).root
-            if let display = try? root.decode(String.self, at: "recoveryKey") {
-                secrets.append(AuditSecret(name: "recovery key", text: display))
-                secrets.append(AuditSecret(name: "recovery key without spaces", text: display.replacingOccurrences(of: " ", with: "")))
-            }
-            if let base64 = try? root.decode(String.self, at: "key") {
-                secrets.append(AuditSecret(name: "recovery key bytes", text: base64))
-            }
-        }
-        return secrets
-    }
-}
-
-/// The traffic of the audit run.
-enum AuditTraffic {
-    /// The answers whose tokens the audit must know: logins and refreshes.
-    static let tokenAnswers = ProxyMatch(path: "^/_matrix/client/v3/(login|refresh)$")
-
-    /// Registers a user and logs a device in with its password and `refresh_token: true`, directly at the server.
-    static func login(in scenario: SystemScenario) async throws -> AuditLogin {
-        let user = try await scenario.instance.registerUser(prefix: "audit")
-        let response = try await scenario.instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.userID.rawValue)], "password": .string(user.password),
-                    "refresh_token": true,
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login")
-        let root = try response.document().root
-        guard let date = response.headers["date"] else {
-            throw HarnessFailure.malformed(what: "login answer", reason: "no Date header")
-        }
-        return AuditLogin(
-            user: user.userID, device: try root.decode(DeviceId.self, at: "device_id"), accessToken: try root.decode(String.self, at: "access_token"),
-            refreshToken: try root.decode(String.self, at: "refresh_token"), expiresIn: try root.decode(Int64.self, at: "expires_in_ms"), issuedAt: date,
-            password: user.password)
-    }
-
-    /// Signs `login` in through `host` with the proxy as homeserver, waits until the host owns it and committed its
-    /// first batch; returns the account.
-    static func provision(_ login: AuditLogin, through host: SystemHost, in scenario: SystemScenario) async throws -> SystemAccount {
-        let result = try await host.command(
-            "provision",
-            [
-                "user": .string(login.user.rawValue), "device": .string(login.device.rawValue), "accessToken": .string(login.accessToken),
-                "refreshToken": .string(login.refreshToken), "expiresInMilliseconds": .number(JSONNumber(login.expiresIn)), "issuedAt": .string(login.issuedAt),
-                "homeserver": .string(scenario.homeserver.absoluteString),
-            ])
-        let user = TestAccount(userID: login.user, deviceID: login.device, accessToken: login.accessToken, password: login.password)
-        let account = SystemAccount(user: user, key: try result.decode(AccountKey.self, at: "account"))
-        try await host.waitForOwning(account.key)
-        try await scenario.waitForFirstBatch(of: account, through: host)
-        return account
-    }
-
-    /// The account as the test's own oracle requests see it: its user, device and password with Bob's token, because
-    /// the account's access token lives 60 s and the owner replaces it at every refresh; `/keys/query` answers the
-    /// same for any asking user.
-    static func observed(_ account: SystemAccount, through bob: NioPeer, login: AuditLogin) -> SystemAccount {
-        SystemAccount(
-            user: TestAccount(userID: login.user, deviceID: login.device, accessToken: bob.account.accessToken, password: login.password),
-            key: account.key)
-    }
-
-    /// An encrypted room Bob creates with the account invited and joined (with the newest access token the server
-    /// handed the account), once the account's device keys are published and Bob has synced.
-    static func sharedRoom(_ observed: SystemAccount, with bob: NioPeer, login: AuditLogin, in scenario: SystemScenario) async throws -> RoomId {
-        try await scenario.waitForDeviceKeys(of: observed)
-        let room = try await bob.createRoom(name: "Audit", encryption: .encrypted, invite: [login.user])
-        try await eventually("the account joins the audit room", timeout: .seconds(60), interval: .milliseconds(250)) {
-            for token in try await accessTokens(login, in: scenario).reversed() {
-                let response = try await scenario.instance.request(
-                    RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]),
-                    as: TestAccount(userID: login.user, deviceID: login.device, accessToken: token, password: login.password))
-                if (200..<300).contains(response.status) {
-                    return true
-                }
-            }
-            return false
-        }
-        try await bob.syncOnce()
-        return room
-    }
-
-    /// Every access token the server handed the account so far, oldest first: the login's and each refresh's.
-    static func accessTokens(_ login: AuditLogin, in scenario: SystemScenario) async throws -> [String] {
-        let refreshed = try await scenario.proxy.recordedResponses().filter { $0.path.hasSuffix("/refresh") && $0.status == 200 }.compactMap {
-            try? JSONDocument.parse(Array($0.body.utf8)).root.decode(String.self, at: "access_token")
-        }
-        return [login.accessToken] + refreshed
-    }
-
-    /// Waits until the proxy recorded `count` more successful refresh answers than it had when the wait began.
-    static func waitForRefreshes(_ count: Int, in scenario: SystemScenario) async throws {
-        let before = try await refreshes(in: scenario)
-        try await eventually("the owner refreshes its token \(count) more times", timeout: .seconds(Int64(count) * 75), interval: .milliseconds(500)) {
-            try await refreshes(in: scenario) >= before + count
-        }
-    }
-
-    /// The successful refresh answers recorded so far.
-    private static func refreshes(in scenario: SystemScenario) async throws -> Int {
-        try await scenario.proxy.recordedResponses().filter { $0.path.hasSuffix("/refresh") && $0.status == 200 }.count
-    }
-
-    /// Starts a verification of Bob from the user's device (EI 1.18, the security sheet's "Verify"), and waits until Bob
-    /// is invited to the chat the request goes to.
-    static func requestVerification(of bob: NioPeer, by host: SystemHost, account: SystemAccount) async throws {
-        try await bob.syncOnce()
-        let start: JSONValue = ["start": ["target": "user", "user": .string(bob.account.userID.rawValue)]]
-        try await host.command(
-            "submit", ["account": .string(account.key.rawValue), "raw": ["kind": "e2ee.verification", "payloadVersion": 1, "payload": start]])
-        _ = try await eventuallyFinds("bob is invited to the verification chat", timeout: .seconds(90), interval: .milliseconds(200)) {
-            try await bob.syncOnce().invited.first
-        }
-    }
-
-    /// Waits until the server holds an encrypted event of `account`'s user in `room`, read as `bob`.
-    static func waitForEncryptedMessage(from account: SystemAccount, in room: RoomId, seenBy bob: NioPeer, in scenario: SystemScenario) async throws {
-        try await eventually("the app's encrypted message reaches the server", timeout: .seconds(90), interval: .milliseconds(200)) {
-            try await scenario.serverMessages(in: room, as: bob.account).contains { event in
-                (try? event.decode(String.self, at: "type")) == "m.room.encrypted"
-                    && (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue
-            }
-        }
-    }
-
-    /// Sends `count` Megolm events from `sender` into `room` directly at the server, encrypted by `sessions` outbound
-    /// sessions whose keys nobody ever shares (what a backlog from a device that never sent this one its keys looks
-    /// like), eight at a time; returns the newest event (the last one sent).
-    static func undecryptableBacklog(_ count: Int, sessions: Int, from sender: TestAccount, in room: RoomId, scenario: SystemScenario) async throws
-        -> EventId
-    {
-        var outbound = try (0..<sessions).map { _ in try Megolm.newOutbound() }
-        let senderKey = Self.randomBase64(bytes: 32)
-        var contents: [JSONValue] = []
-        for index in 0..<count {
-            let slot = index % sessions
-            let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": "withheld"], "room_id": .string(room.rawValue)]
-            let encryption = try Megolm.encrypt(outbound[slot], payload.encoded())
-            contents.append([
-                "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": .string(encryption.message.base64),
-                "session_id": .string(outbound[slot].sessionId.value), "sender_key": .string(senderKey), "device_id": "AUDITBOB",
-            ])
-            outbound[slot] = encryption.successor
-        }
-        let parallel = 8
-        var sent = 0
-        while sent < count - 1 {
-            let batch = contents[sent..<min(sent + parallel, count - 1)]
-            try await withThrowingTaskGroup(of: EventId.self) { group in
-                for content in batch {
-                    group.addTask { try await scenario.sendDirect("m.room.encrypted", content, to: room, as: sender) }
-                }
-                try await group.waitForAll()
-            }
-            sent += batch.count
-        }
-        return try await scenario.sendDirect("m.room.encrypted", contents[count - 1], to: room, as: sender)
-    }
-
-    /// Unpadded Base64 of `bytes` random bytes.
-    private static func randomBase64(bytes: Int) -> String {
-        Data((0..<bytes).map { _ in UInt8.random(in: 0...255) }).base64EncodedString().replacingOccurrences(of: "=", with: "")
+        try await submitForm(["raw": raw], account: account)
     }
 }

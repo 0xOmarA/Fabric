@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricNotify
 package import FabricRuntime
 
@@ -8,7 +9,7 @@ package struct AgentLifecycleParts: Sendable {
     package let lock: any AgentInstanceLock
     /// Writes each phase to `agent.sqlite`.
     package let recorder: any AgentPhaseRecorder
-    /// Reads the preference, the account set and the registration stamp.
+    /// Reads the preferences, the account set and the registration stamp.
     package let standing: any AgentStandingSource
     /// The agent's own job, unregistered only when background delivery is not wanted.
     package let registration: any AgentRegistration
@@ -16,13 +17,14 @@ package struct AgentLifecycleParts: Sendable {
     package let runtimes: any AgentRuntimeFactory
     /// The running build and the build on disk.
     package let builds: any AgentBuildSource
-    /// The clock the startup phases are bounded on.
-    package let startupClock: any Clock<Duration>
+    /// The role's clocks (`AgentLaunchOptions.time`): the startup phases are bounded on them, and the lifecycle's
+    /// children are tracked in their activity.
+    package let time: TimeSource
 
     /// Parts from their pieces.
     package init(
         lock: any AgentInstanceLock, recorder: any AgentPhaseRecorder, standing: any AgentStandingSource, registration: any AgentRegistration,
-        runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, startupClock: any Clock<Duration>
+        runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, time: TimeSource
     ) {
         self.lock = lock
         self.recorder = recorder
@@ -30,7 +32,7 @@ package struct AgentLifecycleParts: Sendable {
         self.registration = registration
         self.runtimes = runtimes
         self.builds = builds
-        self.startupClock = startupClock
+        self.time = time
     }
 }
 
@@ -48,15 +50,6 @@ package protocol AgentPhaseRecorder: Sendable {
     func recordDiskBuild(_ build: BuildStamp) async
 }
 
-/// The agent's standing as read from the stores (PN 1.2.4).
-package protocol AgentStandingSource: Sendable {
-    /// The standing now.
-    func read() async -> StandingRead
-}
-
-/// The production reader is the source.
-extension AgentStandingReader: AgentStandingSource {}
-
 /// Builds the runtime of one running episode: a new `ProcessRuntime` each time the agent leaves dormancy, because a
 /// runtime that quit never runs again.
 package protocol AgentRuntimeFactory: Sendable {
@@ -66,6 +59,8 @@ package protocol AgentRuntimeFactory: Sendable {
 
 /// One running episode's runtime.
 package protocol AgentRuntimeHandle: Sendable {
+    /// Applies the standing's ownership plan (agent access 2.4): which accounts the episode may own and how it posts.
+    func apply(_ plan: OwnershipPlan) async
     /// Runs until `stop()` was called and every lease ended.
     func run() async
     /// Yields every account like a `SIGTERM` stop (`YieldReason.terminating`) and makes `run()` return.
@@ -97,8 +92,10 @@ package enum AgentStartFailure: Error, Sendable, Equatable {
 
 /// What wakes the lifecycle.
 package enum AgentEvent: Sendable, Equatable {
-    /// `accountsChanged` or `agentStatusChanged`: the preference, the account set or the stamp may have changed.
+    /// `accountsChanged` or `agentStatusChanged`: the preferences, the account set or the stamp may have changed.
     case standingMayHaveChanged
+    /// The accounts agent work demands changed (agent access 2.4, `AccessDemand`).
+    case demandChanged(Set<AccountKey>)
     /// The bundle's `Info.plist` on disk changed (an update may be installed).
     case diskChanged
     /// The runtime's 5-minute safety pass ran: the build on disk is read again, which finds what the vnode watch cannot

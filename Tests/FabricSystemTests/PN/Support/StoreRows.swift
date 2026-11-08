@@ -11,9 +11,9 @@ struct StoreRows: Sendable {
     /// The account store file.
     let file: URL
 
-    /// The store of `account` in `scenario`'s root.
-    init(_ account: SystemAccount, in scenario: SystemScenario) {
-        file = scenario.root.appending(path: "accounts/\(account.key.rawValue)/store.sqlite", directoryHint: .notDirectory)
+    /// The store at `file`: an account's `store.sqlite` in a rig's root.
+    init(file: URL) {
+        self.file = file
     }
 
     /// The one-column rows of `query`, as text.
@@ -84,11 +84,6 @@ struct StoreRows: Sendable {
         }
     }
 
-    /// The rooms that have gap work, as room IDs.
-    func roomsWithGapWork() throws -> Set<String> {
-        Set(try values("SELECT DISTINCT r.room_id FROM notify_gap_work AS g JOIN room_ref AS r ON r.room_nid = g.room_nid"))
-    }
-
     /// The room nid of `room`.
     func roomNid(_ room: RoomId) throws -> Int64 {
         try integer("SELECT room_nid FROM room_ref WHERE room_id = '\(room.rawValue)'")
@@ -145,40 +140,6 @@ struct StoreRows: Sendable {
             states[String(fields[0])] = try Self.code(PresentedState.self, raw, column: "notify_presented.state")
         }
         return states
-    }
-
-    /// The revision each presented row reached (`notify_presented.revision`, raised by every present or update
-    /// decision, PN 1.8.2), by identifier: what PN-S4's oracle needs to tell PN 1.8.3 step 5's quiet re-add of an
-    /// unrecorded later revision from a second post of revision 1. Read it after the adds it judges: revisions only
-    /// grow, so a later read never shows a revision below the one an add carried.
-    func presentedRevisions() throws -> PresentedRevisions {
-        var revisions: [String: Int64] = [:]
-        for line in try values("SELECT identifier || '|' || revision FROM notify_presented") {
-            let fields = line.split(separator: "|")
-            guard fields.count == 2, let revision = Int64(fields[1]) else {
-                throw HarnessFailure.malformed(what: "a notify_presented row", reason: line)
-            }
-            revisions[String(fields[0])] = revision
-        }
-        return PresentedRevisions(byIdentifier: revisions)
-    }
-
-    /// The identifiers of the presented rows still `pending`: decided by the ledger, not yet given to the presenter.
-    /// A decision commits its candidate state and its `pending` row together; the reconciler adds later, on its own
-    /// executor (coalesced to 50 ms, PN 1.8.3), and records `delivered` (or `rejected`) only after the presenter's add
-    /// returned, so an empty list means every decided add is in the center's journal.
-    func pendingPresented() throws -> [String] {
-        try values("SELECT identifier FROM notify_presented WHERE state = \(PresentedState.pending.rawValue) ORDER BY identifier")
-    }
-
-    /// Waits until no presented row is `pending` (`pendingPresented()`): the sync point between the ledger's decisions
-    /// and the center's journal. A scenario that waited for its candidates to be decided calls it before it reads the
-    /// center, so a decided add the reconciler has not made yet cannot read as missing and an add beyond a limit
-    /// cannot escape an upper bound by not being made yet.
-    func waitUntilPresented(timeout: Duration = .seconds(60)) async throws {
-        try await eventually("the reconciler gives the presenter every decided row", timeout: timeout, interval: .milliseconds(100)) {
-            try pendingPresented().isEmpty
-        }
     }
 
     /// The persisted code `raw` of `column` as `Code`; a code `Code` does not name fails the read, as the store's own

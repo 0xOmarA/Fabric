@@ -45,7 +45,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: LaTeX source shown in monospace with the HTML fallback available.
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback; the timeline typesets the source, or,
+    /// when the typesetter cannot set it, shows the fallback, or the source in monospace when the fallback shows
+    /// nothing (`MathsDisplay`).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -57,8 +59,10 @@ package indirect enum RichInline: Sendable, Hashable {
     case styled(InlineStyle, [RichInline])
     /// A web link (allowlisted schemes only).
     case link(LinkTarget, [RichInline])
-    /// A user, room or event mention (matrix.to or `matrix:` target), or `@room`; shown as a pill.
-    case mention(MentionTarget, [RichInline])
+    /// A user, room or event mention (matrix.to or `matrix:` target), or `@room`; shown as a pill. `action` is what a
+    /// `matrix:` URI asked for (`MatrixLink`, applicable actions only), kept so a click can carry the intent; Fabric's
+    /// own pills have none and serialise as matrix.to links.
+    case mention(MentionTarget, [RichInline], action: MatrixURIAction? = nil)
     /// `data-mx-color` / `data-mx-bg-color` (`#RRGGBB` only).
     case colored(TextColors, [RichInline])
     /// `data-mx-spoiler` with its optional reason.
@@ -66,7 +70,7 @@ package indirect enum RichInline: Sendable, Hashable {
     /// `img` with an `mxc` source: drawn at most two line heights tall. `kind` says whether it is a picture, with the
     /// size it declares, or a custom emote (`data-mx-emoticon`, `image_packs.md`), whose size is the specification's.
     case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
-    /// `span data-mx-maths`.
+    /// `span data-mx-maths`: shown like the block form (`MathsDisplay`).
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
     case lineBreak

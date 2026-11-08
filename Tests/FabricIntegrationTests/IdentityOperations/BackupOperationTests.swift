@@ -16,7 +16,7 @@ extension IdentityOperationTests {
     /// the default key in place of the old one, and only then deletes the old version: the server's version is
     /// the new one, the old one is gone, and the checker finds the new version signed and opened by the key in
     /// secret storage.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func resetBackupRestoresFirstThenReplacesKeyAndVersion() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -27,7 +27,7 @@ extension IdentityOperationTests {
             let device = scenario.device
 
             // Act
-            async let ended = device.drive(id)
+            async let ended = device.drive(id, stimulus: .testCommits)
             var restores = device.jobs.restores.makeAsyncIterator()
             let restored = await restores.next()
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
@@ -35,7 +35,7 @@ extension IdentityOperationTests {
 
             // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
-            let oldVersion = try await scenario.instance.request(
+            let oldVersion = try await scenario.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version/\(old.rawValue)"), as: scenario.alice)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             #expect(outcome == .succeeded || outcome == .removed)
@@ -50,7 +50,7 @@ extension IdentityOperationTests {
     /// C73: a restore of the old version finished before the reset (keys uploaded since then are not in the store):
     /// `resetBackup` without consent still asks for a fresh restore of that version and waits for it before it
     /// creates the new version.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func resetBackupRestoresAgainAfterAnEarlierRestoreFinished() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -63,8 +63,8 @@ extension IdentityOperationTests {
             let restores = device.jobs.restores
 
             // Act
-            async let ended = device.drive(id)
-            let restored = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            async let ended = device.drive(id, stimulus: .testCommits)
+            let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             let outcome = try await ended
 
@@ -83,7 +83,7 @@ extension IdentityOperationTests {
     /// race between the adoption and the journal's end reports at once), and it finishes with that version current
     /// (the test plays the upload job once the new version is adopted, so the reset's wait for it to hold every key
     /// ends).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func resetBackupWhenThisDeviceHoldsEveryServerKeyReplacesWithoutConsent() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -100,10 +100,10 @@ extension IdentityOperationTests {
             let before = try await scenario.driver.send("get_backup_version").member("version").decode(Int64.self, at: "count")
 
             // Act
-            async let ended = device.drive(id)
-            let restored = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            async let ended = device.drive(id, stimulus: .testCommits)
+            let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
-            let move = try await Deadline.await(.seconds(90), "the reset adopts a new version or ends") {
+            let move = await NamedWait.until("the reset adopts a new version or ends") {
                 await ResetMove.first(of: id, adoptingOtherThan: old, adoptions: adoptions, on: device)
             }
             try await device.write { txn throws(StoreFailure) in try BackupRows.markAllUploaded(in: &txn) }
@@ -125,7 +125,7 @@ extension IdentityOperationTests {
     /// C73: the old version holds five keys the restore cannot bring into the store (the double's restore stores
     /// none): `resetBackup` without consent ends `consentRequired` naming the server's count, five, and replaces
     /// nothing: no version adopted, the old version still current, its five keys still there.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func resetBackupWithKeysOnlyOnTheServerAsksConsentNamingTheCount() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -139,8 +139,8 @@ extension IdentityOperationTests {
             let callsBefore = device.jobs.recorded.count
 
             // Act
-            async let ended = device.drive(id)
-            _ = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            async let ended = device.drive(id, stimulus: .testCommits)
+            _ = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             _ = try await ended
             let status = try await device.status(id)
@@ -159,7 +159,7 @@ extension IdentityOperationTests {
     /// C73: the consent names fewer keys than the server now holds (four of five): `resetBackup` ends
     /// `consentRequired` again with the server's count and replaces nothing; a consent naming all five replaces the
     /// version.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func resetBackupConsentCoversOnlyTheCountItNamed() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -194,7 +194,7 @@ extension IdentityOperationTests {
     /// enabling the backup at once run their steps). Fabric reads the document again, adopts the winner's version
     /// and key, and ends `succeeded`: its own version deleted, the winner's the only one, this device holding the
     /// winner's key.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func enableBackupLosingToAWinnerThatStoresItsKeyLaterAdoptsTheWinner() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -212,6 +212,7 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -229,6 +230,7 @@ extension IdentityOperationTests {
             #expect(held[.backupDecryption] == created.publicKey)
             #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion }.count == 1)
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -237,7 +239,7 @@ extension IdentityOperationTests {
     /// and stores its key only after Fabric's first read of `m.megolm_backup.v1` (the other order of two devices
     /// enabling the backup at once): Fabric creates nothing, reads the document again, adopts the other device's
     /// version and key, and ends `succeeded` with that version the only one.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func enableBackupFindingAVersionJustCreatedElsewhereAdoptsItOnceItsKeyIsStored() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -255,6 +257,7 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -271,6 +274,7 @@ extension IdentityOperationTests {
             #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(created.version)))
             #expect(held[.backupDecryption] == created.publicKey)
             #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion || $0.operation == .deleteRoomKeysVersion } == [])
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -279,7 +283,7 @@ extension IdentityOperationTests {
     /// Fabric's existed, creates a later one: Fabric's read before adopting its own version finds the later one current,
     /// so Fabric deletes its own, writes no key, waits for the other device's key (stored after Fabric's first read of
     /// `m.megolm_backup.v1`) and adopts that version; one version remains.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func enableBackupWhoseVersionIsSupersededBeforeAdoptionYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -296,6 +300,7 @@ extension IdentityOperationTests {
                 try await Self.storeKey(of: try WinnerBackup.recorded(in: later), keyId: keyId, identity: identity, in: scenario)
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -311,6 +316,7 @@ extension IdentityOperationTests {
             #expect(held[.backupDecryption] == winner.publicKey)
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
             #expect(device.sender.requests.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") } == [])
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -318,9 +324,10 @@ extension IdentityOperationTests {
     /// C73, EI 1.27: alice's other device creates its later version only after Fabric adopted its own (Fabric's read
     /// before adoption still found its own current): Fabric stores its key, its read after the write finds the later
     /// version current, so Fabric deletes its own version and adopts the later one with the key the other device
-    /// stores once Fabric's delete is answered; one version remains, opened by secret storage (the other device did
-    /// not sign its version with the master key, the one problem the checker may name).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    /// stores once Fabric's delete is answered, so before Fabric's first read of it and with no pause of the clock;
+    /// one version remains, opened by secret storage (the other device did not sign its version with the master key,
+    /// the one problem the checker may name).
+    @Test
     func enableBackupWhoseVersionIsSupersededAfterItsKeyWriteYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -339,6 +346,7 @@ extension IdentityOperationTests {
                 try await Self.storeKey(of: try WinnerBackup.recorded(in: later), keyId: keyId, identity: identity, in: scenario)
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -357,6 +365,7 @@ extension IdentityOperationTests {
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
             #expect(report.problems.filter { !$0.contains("not signed by the published master key") } == [], "\(report.problems)")
             #expect(report.backup?.version == current)
+            #expect(device.advances.since(advanced) == [])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -365,7 +374,7 @@ extension IdentityOperationTests {
     /// copy under the default key with a key that opens no version (as a device that lost late does before it reads
     /// the later version): Fabric's read after the write finds its version current but not opened by secret storage,
     /// stores its key again, and ends `succeeded` with secret storage opening the one version.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func enableBackupWhoseKeyIsOverwrittenAfterItsReadBackStoresItAgain() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -409,7 +418,7 @@ extension IdentityOperationTests {
     /// EI 1.27: Fabric loses to a version whose key the other device never stores: Fabric reads `m.megolm_backup.v1`
     /// exactly as often as its wait allows (three reads here), then ends `backupKeyUnavailable` without adopting
     /// anything, its own losing version deleted and the winner's left current.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test
     func enableBackupLosingToAWinnerWhoseKeyNeverArrivesEndsAfterItsLastRead() async throws {
         try await IdentityScenario.with(winnerKeyWait: WinnerKeyWait(pause: .milliseconds(200), looks: 3)) { scenario in
             // Arrange
@@ -422,6 +431,7 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let callsBefore = device.jobs.recorded.count
             let mark = device.sender.requests.count
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -435,6 +445,7 @@ extension IdentityOperationTests {
             #expect(reads.count == 3)
             #expect(current == created.version)
             #expect(device.jobs.recorded.count == callsBefore)
+            #expect(device.advances.since(advanced) == Array(repeating: ClockAdvance(label: OutcomeDriver.backupRowsBound, after: .milliseconds(200)), count: 2))
             #expect(device.sender.hookFailures == [])
         }
     }

@@ -40,6 +40,9 @@ package final class ComposerTextView: NSTextView {
     var editSource = ComposerEditSource.textSystem
     /// The TextKit 2 content storage behind the view, kept alive with it.
     private let contentStorage: NSTextContentStorage
+    /// Counts of the keystroke path, so tests check rule 5 (one reaction per committed change, no layout beyond the
+    /// caret's) with numbers instead of a stopwatch.
+    package internal(set) var statistics = ComposerTypingStatistics()
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
@@ -122,6 +125,7 @@ package final class ComposerTextView: NSTextView {
     private func react(toInserted inserted: String?) {
         let interval = Signposts.begin(.uiKeystroke)
         defer { interval.end() }
+        statistics.reactions &+= 1
         if let inserted {
             applyShortcuts(after: inserted)
         }
@@ -167,6 +171,15 @@ package final class ComposerTextView: NSTextView {
         typingAttributes = typography.plainAttributes
         setAccessibilityIdentifier("composer")
     }
+}
+
+/// Counts of a composer's keystroke path (ES 1.8.6 rule 5; ES-B5's gating half).
+nonisolated package struct ComposerTypingStatistics: Sendable, Equatable {
+    /// Reactions to committed changes: shortcuts, then the controller's autocomplete, signals and draft save.
+    package var reactions = 0
+    /// Layout passes the composer asked TextKit for: each caret geometry query lays out the caret's fragment (the popup
+    /// is placed below it); the text system's own layout for drawing is not counted.
+    package var layoutPasses = 0
 }
 
 /// Who is changing a composer's storage, which decides whether the change triggers the composer's reactions.

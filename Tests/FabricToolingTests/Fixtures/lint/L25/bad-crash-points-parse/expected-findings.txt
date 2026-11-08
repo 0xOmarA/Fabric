@@ -1,0 +1,1 @@
+L25 Tests/FabricSystemTests/Support/KillRule.swift:7: CrashPoints.parse in rule: parses crash-point rule text into the process-wide rules a spawned host is armed with, and a rule without =fail kills it with SIGKILL; arm CrashScopeRule values in a task-local scope with CrashPoints.withRules (docs/TESTING.md 2 "Crash injection")

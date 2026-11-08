@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricRichText
+package import FabricSync
 
 /// What the composer will send (ES 1.8.6).
 nonisolated package enum ComposerMode: Sendable, Equatable {
@@ -12,6 +13,16 @@ nonisolated package enum ComposerMode: Sendable, Equatable {
     case edit(EventId, mentions: DocumentMentions)
     /// A new message in a thread.
     case thread(root: EventId)
+
+    /// Where a message sent in this mode goes and what it answers; an edit replaces a message instead and has none.
+    package var placement: MessagePlacement? {
+        switch self {
+        case .new: .main
+        case .thread(let root): .thread(root: root)
+        case .reply(let target, let thread): .reply(to: target, thread)
+        case .edit: nil
+        }
+    }
 }
 
 /// What a draft asks for once its slash command is read (ES 1.8.6 rule 10): commands are recognised only at the
@@ -41,6 +52,8 @@ nonisolated package enum SlashAction: Sendable, Equatable {
     case ban(UserId, reason: UserText)
     /// `/kick @user reason`.
     case kick(UserId, reason: UserText)
+    /// `/unban @user reason`: the banned member may join again.
+    case unban(UserId, reason: UserText)
     /// A command whose argument is missing or not a valid identifier; the composer keeps the text.
     case invalidArgument(String)
 }
@@ -83,7 +96,7 @@ nonisolated package enum SlashCommandParser {
         case "invite": return .action(user(argument).map(SlashAction.invite) ?? .invalidArgument(name))
         case "join": return .action(joinTarget(argument).map(SlashAction.join) ?? .invalidArgument(name))
         case "leave": return .action(.leave)
-        case "ban", "kick": return .action(moderation(name, argument))
+        case "ban", "kick", "unban": return .action(moderation(name, argument))
         default: return .unknownCommand(name)
         }
     }
@@ -113,12 +126,16 @@ nonisolated package enum SlashCommandParser {
         }
     }
 
-    /// A ban or kick of the user the argument starts with, the rest being the reason.
+    /// A ban, kick or unban of the user the argument starts with, the rest being the reason.
     private static func moderation(_ name: String, _ argument: String) -> SlashAction {
         guard let target = user(argument) else {
             return .invalidArgument(name)
         }
         let reason = UserText(String(argument.drop { !$0.isWhitespace }.drop { $0.isWhitespace }))
-        return name == "ban" ? .ban(target, reason: reason) : .kick(target, reason: reason)
+        switch name {
+        case "ban": return .ban(target, reason: reason)
+        case "unban": return .unban(target, reason: reason)
+        default: return .kick(target, reason: reason)
+        }
     }
 }

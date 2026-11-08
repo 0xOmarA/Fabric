@@ -11,6 +11,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -21,6 +22,8 @@ import Synchronization
 /// `NotificationLedger` and `NotificationAlertSources`, so the `trust` mark of every flow write reaches the alert
 /// sources in the flow's own transaction. A test-side `/sync` applies the head sections in one transaction, as
 /// DC's batch applier does (backbone 2.2 steps 2 and 3), and the homeserver clock follows every response's `Date`.
+/// Everything runs on the test's manual clock, and one intent engine runs for the device's life as a tracked task, so
+/// `settle()` returns once the last stimulus's intents have finished or reached a wait.
 final class AlertDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -36,13 +39,15 @@ final class AlertDevice: Sendable {
     let clock: ObservedHomeserverClock
     /// The request sender every kind and the test sync use.
     let sender: any RequestSender
+    /// The engine that runs the device's intents.
+    private let engine: IntentEngine
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
     /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: VerificationService, clock: ObservedHomeserverClock,
-        sender: any RequestSender
+        sender: any RequestSender, time: ManualTimeSource
     ) {
         self.own = own
         self.store = store
@@ -51,13 +56,15 @@ final class AlertDevice: Sendable {
         self.service = service
         self.clock = clock
         self.sender = sender
+        engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
     }
 
-    /// A device of `account` sending through `sender`, with its Olm account created and its keys uploaded.
-    static func create(user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender) async throws -> AlertDevice {
+    /// A device of `account` sending through `sender` on `time`, with its Olm account created and its keys uploaded.
+    static func create(user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: ManualTimeSource) async throws -> AlertDevice {
         let own = OwnDevice(user: user, device: device, account: account)
-        let clock = ObservedHomeserverClock(continuous: TestClock())
-        let store = try await Self.store(own: own, clock: clock)
+        let clock = ObservedHomeserverClock(continuous: time.continuous)
+        let store = try await Self.store(own: own, clock: clock, time: time.timeSource)
         let custody = ImmediateCustody()
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
@@ -65,7 +72,7 @@ final class AlertDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryption = EncryptionContext(device: own, facts: DCRoomFacts(account: user), homeserverClock: clock)
+        let encryption = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource)
         let reporting = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryption, kinds: kinds))
@@ -76,15 +83,16 @@ final class AlertDevice: Sendable {
         let consumer = VerificationToDeviceConsumer(service: service, receipt: SecretReceipt(device: own, creator: creator))
         let created = AlertDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached, consumers: [consumer]),
-            service: service, clock: clock, sender: sender)
+            service: service, clock: clock, sender: sender, time: time)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         try await created.settle()
         return created
     }
 
-    /// The account store with the ledger's modules and projections, acquired as the app, with its identity binding.
-    private static func store(own: OwnDevice, clock: ObservedHomeserverClock) async throws -> E2EEStore {
+    /// The account store with the ledger's modules and projections, acquired as the app, with its identity binding, its
+    /// commits stamped on `time`.
+    private static func store(own: OwnDevice, clock: ObservedHomeserverClock, time: TimeSource) async throws -> E2EEStore {
         let location = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "alerts")), account: own.account)
         let modules = try SchemaModuleSet.accountStore(
             AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
@@ -92,7 +100,8 @@ final class AlertDevice: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), homeserverClock: LedgerHomeserverClock(clock: clock),
+                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), authenticity: StoredMessageAuthenticity(device: own),
+                homeserverClock: LedgerHomeserverClock(clock: clock),
                 vocabulary: words))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: own.user, plaintext: DecryptedRelationPlaintext()),
@@ -106,37 +115,33 @@ final class AlertDevice: Sendable {
         ScenarioAudit.register(store: location, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed)
+        let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed, time: time)
         try await store.write { txn throws(StoreFailure) in try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping) }
         return store
     }
 
-    /// Runs the intent engine until no E2EE intent is pending, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
-        let engine = IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-            let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
-            if case .engineStopped = outcome {
-                throw E2EEDeviceError.engineStopped(next.kind)
-            }
+    /// Returns once the device's engine and every other task on its clocks have finished or reached a wait (backbone
+    /// 3.7).
+    func settle() async throws {
+        if case .stopped(let stop) = try await engine.runUntilQuiescent() {
+            throw VerificationDeviceError.engineStopped(stop)
         }
-        task.cancel()
-        _ = await task.result
     }
 
-    /// Syncs once (a long poll of `wait`) and applies the response's to-device events and key metadata in one
-    /// transaction.
-    func sync(wait: Duration = .zero) async throws {
+    /// Stops the device's engine; call it when the scenario ends.
+    func stop() async {
+        await engine.stop()
+    }
+
+    /// Syncs once (no long poll) and applies the response's to-device events and key metadata in one transaction, then
+    /// settles.
+    func sync() async throws {
         let since = position.withLock { $0 }
         let issuedAt = try await store.commitSeq()
         let received = try await sender.send(
-            Sync(since: since, serverTimeout: since == nil ? .zero : wait, profile: .standard), scope: own.scope,
-            options: SendOptions(priority: .userInitiated, trace: TraceID.random()))
+            Sync(since: since, serverTimeout: .zero, profile: .standard), scope: own.scope, options: SendOptions(priority: .userInitiated, trace: TraceID.random()))
         guard case .memory(let bytes) = received.value.body else {
-            throw E2EEDeviceError.spilledSync
+            throw VerificationDeviceError.spilledSync
         }
         if case .known(let date) = received.serverDate {
             clock.observe(date)
@@ -152,20 +157,16 @@ final class AlertDevice: Sendable {
             return summary
         }
         position.withLock { $0 = head.nextBatch }
+        try await settle()
     }
 
-    /// Syncs (two-second long polls) and settles until flow `id` is in a phase `matches` accepts.
-    func waitForPhase(_ id: FlowID, _ what: String, rounds: Int = 20, _ matches: @escaping @Sendable (VerificationPhase) -> Bool) async throws {
-        let reader = VerificationFlowReader(device: own)
-        for round in 0..<rounds {
-            try await sync(wait: round == 0 ? .zero : .seconds(2))
-            try await settle()
-            let phase = try await store.read { txn throws(StoreFailure) in try reader.flow(id, in: txn)?.phase }
-            if let phase, matches(phase) {
-                return
-            }
+    /// Syncs once and returns the phase of flow `id`, which must be one `matches` accepts (the event it waits for was
+    /// delivered before the sync).
+    func syncExpecting(_ id: FlowID, _ what: String, _ matches: @Sendable (VerificationPhase) -> Bool) async throws {
+        try await sync()
+        guard let phase = try await flow(id)?.phase, matches(phase) else {
+            throw StepExpectation.notReached(what, try await flow(id)?.phase)
         }
-        throw DeadlineError.passed(what)
     }
 
     /// Follows `users`' device lists and fetches them.
@@ -184,18 +185,11 @@ final class AlertDevice: Sendable {
         return try await store.read { txn throws(StoreFailure) in try reader.flow(id, in: txn) }
     }
 
-    /// Runs a service call in one write.
+    /// Runs a service call in one write, then settles.
     func perform(_ action: VerificationAction, on flow: FlowID) async throws {
         let service = self.service
         try await store.write { txn throws(StoreFailure) in try service.perform(action, on: flow, in: &txn) }
-    }
-
-    /// The homeserver's time now.
-    func now() throws -> ServerInstant {
-        guard case .known(let now) = clock.now() else {
-            throw DeadlineError.passed("a response carrying the homeserver's time")
-        }
-        return now
+        try await settle()
     }
 
     /// The alert of `key` as the ledger stores it: its row and every presented row of its generations, with the

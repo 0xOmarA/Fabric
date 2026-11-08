@@ -26,6 +26,9 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     private var nextToken = 0
     /// Counts for checks.
     package private(set) var statistics = FabricMenuRouterStatistics()
+    /// What the window does as it closes: the shown account's composers let go of their rooms, so typing stops
+    /// (ES 1.8.6 rule 11).
+    package var closing: @MainActor () -> Void = {}
 
     /// A router with nothing registered.
     override package init() {
@@ -35,6 +38,11 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     /// Routers are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The window is closing.
+    package func windowWillClose(_ notification: Notification) {
+        closing()
     }
 
     /// Registers `responder` for `actions`; actions the responder does not implement are left out (and logged), so the

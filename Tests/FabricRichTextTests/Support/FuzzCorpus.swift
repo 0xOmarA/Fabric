@@ -1,11 +1,16 @@
 /// The seeded fuzz corpus of ES 1.7.9: mutated real shapes, lone surrogates and broken UTF-8, 1,000-deep
 /// HTML, 64 KiB bodies and emoji sequences.
+///
+/// Each input is generated from the corpus seed and its own index (`SeededGenerator(seed:item:)`), so a test splits
+/// a corpus into shards that run as separate cases: every shard generates exactly its own inputs, and together the
+/// shards check every input of the corpus.
 enum FuzzCorpus {
-    /// `count` inputs from `seed`.
-    static func inputs(seed: UInt64, count: Int) -> [String] {
-        var random = SeededGenerator(seed: seed)
-        return (0..<count).map { index in
-            switch index % 100 {
+    /// The inputs at `indices` of the corpus seeded with `seed`. Every hundred inputs hold one 64 KiB body, three
+    /// 1,000-deep nests, ten broken encodings, fifteen emoji runs and seventy-one mutated shapes.
+    static func inputs(seed: UInt64, indices: Range<Int>) -> [String] {
+        indices.map { index in
+            var random = SeededGenerator(seed: seed, item: index)
+            return switch index % 100 {
             case 0: body64KiB(&random)
             case 1, 2, 3: deeplyNested(&random)
             case 4...13: brokenEncoding(&random)
@@ -13,6 +18,12 @@ enum FuzzCorpus {
             default: mutatedShape(&random)
             }
         }
+    }
+
+    /// The index range of shard `shard` when a corpus of `size` inputs is split into `shards` equal shards.
+    static func slice(_ shard: Int, of shards: Int, size: Int) -> Range<Int> {
+        let length = size / shards
+        return (shard * length)..<(shard == shards - 1 ? size : (shard + 1) * length)
     }
 
     /// Realistic message shapes beyond the spec corpus.
@@ -34,6 +45,8 @@ enum FuzzCorpus {
         "'", "=", "<br/>", "<img src=mxc://x.org/y>", "<span data-mx-maths=\"x\">", "<div data-mx-maths=\"y\">", "</div>", "</span>",
         "<pre>", "</pre>", "\n", "\r\n", "\t", "\u{0}", "\u{FEFF}", "\u{202E}", "\u{2066}", "https://", "@u:x.org", " ", "<mx-reply>",
         "<summary>", "<details>", "<caption>", "</ol>", "<ol start=-7>", "<font color=#123456>", "<h1>", "<hr>", "<xmp>", "<title>",
+        "<a href=\"matrix:u/a:x.org?action=chat\">", "<a href=\"matrix:roomid/r:x.org/e/e?via=x.org&amp;action=join\">", "?action=",
+        "&action=join", "&amp;action=chat&amp;action=chat", "?via=&action=JOIN", "%2F", "%",
     ]
 
     /// A spec or realistic shape with one to eight random edits.

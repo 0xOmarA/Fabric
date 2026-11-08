@@ -3,13 +3,16 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
 
 /// The order of a yield (backbone 3.3, 9.1; PN 1.3.2): the owner's background work (the intent engine, the deferred-job
 /// drain, the app's bootstrap) stops together with the reconciler's loop, before the last pass, so a catch-up's
-/// backlog never shares the store with the last pass and delays the handover. The homeserver never answers.
+/// backlog never shares the store with the last pass and delays the handover. The homeserver never answers. The last
+/// pass's 1 s bound runs on the runtime's manual clock, which nothing moves here, so the pass is never cut short and the
+/// order alone decides what the chunk sees.
 @Suite(.scratchDirectory)
 struct YieldOrderTests {
     /// Every delivered-list read after the launch's prefix sweep is held, so the reconciler's loop waits in its first
@@ -19,23 +22,24 @@ struct YieldOrderTests {
     /// only after the last pass, so the chunk's task was still running when the last pass listed and the drain went on
     /// into the next chunk. The migration has only that one next chunk, so a drain that is never stopped finishes it at
     /// once and the test fails on the count instead of waiting for thousands of chunks at teardown.
-    @Test(.timeLimit(.minutes(1)))
-    func yieldStopsTheJobDrainBeforeTheReconcilersLastPass() async throws {
+    @Test
+    func yieldStopsTheJobDrainBeforeTheLastPassOnManualTime() async throws {
         // Arrange
+        let time = ManualTimeSource()
         let gate = ChunkGate()
-        let unit = try await RuntimeUnit.make(migrations: try DataMigrationSet([GatedMigration(gate: gate)]))
+        let unit = try await RuntimeUnit.make(time: time.timeSource, migrations: try DataMigrationSet([GatedMigration(gate: gate)]))
         let account = try await unit.signIn()
         try await unit.startMigration(GatedMigration.id, total: GatedMigration.items, of: account.key)
         unit.presenter.listings.hold(after: 1)
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         _ = await recorder.waitForOwning()
         await gate.waitUntilHeld()
         await unit.presenter.listings.waitForReads(2)
 
         // Act
-        let quitting = Task { await runtime.quit(.terminating) }
+        let quitting = time.activity.root("test.quit") { await runtime.quit(.terminating) }
         await unit.presenter.listings.waitForReads(3)
         await gate.open()
         unit.presenter.listings.open()

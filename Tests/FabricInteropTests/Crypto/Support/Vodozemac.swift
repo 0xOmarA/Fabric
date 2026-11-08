@@ -5,7 +5,8 @@ import FabricTestHarness
 import Foundation
 
 /// The vodozemac oracle (`Tests/Peers/EI/vodo_oracle.py`, EI 4.1 level L2): vodozemac 0.10 objects driven
-/// over JSON lines, so every Fabric decision can be compared with vodozemac's for the same bytes.
+/// over JSON lines, so every Fabric decision can be compared with vodozemac's for the same bytes. Every suite talks to
+/// the test process's one oracle process (`EIPeer.with(.vodozemac)`), whose objects are addressed by handle.
 ///
 /// ```swift
 /// let decisions = try await Vodozemac.with { vodozemac in
@@ -16,36 +17,9 @@ struct Vodozemac: Sendable {
     /// The JSON-line connection.
     let peer: JSONLinePeer
 
-    /// Starts the oracle process under the run folder of the harness.
-    static func start() async throws -> Vodozemac {
-        let environment = HarnessEnvironment.current
-        let directory = try await HarnessPool.shared.allocateDirectory(suite: "vodo-oracle")
-        let script = environment.peersDirectory.appending(path: "EI/vodo_oracle.py", directoryHint: .notDirectory)
-        let process = try ManagedProcess.launch(
-            ProcessSpec(
-                name: "vodo-oracle", executable: environment.python, arguments: [script.path(percentEncoded: false)],
-                environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"],
-                logFile: directory.appending(path: "vodo-oracle.log", directoryHint: .notDirectory), input: .commands,
-                output: .lines))
-        return Vodozemac(peer: JSONLinePeer(process: process))
-    }
-
-    /// Runs `body` with a started oracle and stops it afterwards, also when `body` throws.
+    /// Runs `body` with the test process's running oracle, launched now when none runs.
     static func with<Result: Sendable>(_ body: (Vodozemac) async throws -> Result) async throws -> Result {
-        let oracle = try await start()
-        do {
-            let result = try await body(oracle)
-            await oracle.stop()
-            return result
-        } catch {
-            await oracle.stop()
-            throw error
-        }
-    }
-
-    /// Closes the oracle's standard input and waits for it to exit.
-    func stop() async {
-        await peer.stop()
+        try await body(Vodozemac(peer: try await SharedOracles.instance.peer(running: .vodozemac)))
     }
 
     /// One command.

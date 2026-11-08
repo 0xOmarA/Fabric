@@ -1,52 +1,82 @@
 import FabricAPI
 import FabricCore
 import FabricNet
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
 
-/// A coordinator over a scripted transport, a manual clock, one account and scripted credentials.
+/// A coordinator over a scripted transport, a manual time source, one account and scripted credentials.
+///
+/// Every call a test makes runs as a tracked task of the time source's activity (`call`, `start`), so `settle()`
+/// returns once the coordinator has done everything the last stimulus set off: each caller is parked on the wire (an
+/// external wait), on a slot, a pause, a breaker, a credential change or the clock. `advance(by:)` settles first, so a
+/// delay is always measured from the instant it was registered at, then moves the clock and wakes the due sleepers one
+/// at a time.
 struct CoordinatorFixture: Sendable {
     /// The coordinator under test.
     let coordinator: RequestCoordinator
     /// The fake wire.
     let transport: ScriptedTransport
-    /// The clock.
-    let clock: ManualClock
+    /// The clocks and the activity every call of the test is counted in.
+    let time: ManualTimeSource
     /// The credentials.
     let credentials: ScriptedCredentials
     /// The account every account-scoped request uses.
     let account: AccountKey
     /// Its homeserver.
     let homeserver: HomeserverURL
+    /// The census the coordinator counts in, over the time source's activity (backbone 6.4).
+    let census: ResourceCensus
 
     /// A fixture reading tokens from `credentials` whose transport answers through `responder` and completes
-    /// cancellations as `cancellation` says.
+    /// cancellations as `cancellation` says; coordinator retries wait their full backoff unless `jitter` says otherwise,
+    /// and `/sync` bodies stay in memory unless `spill` names an account location.
     init(
         credentials: ScriptedCredentials = ScriptedCredentials(),
         cancellation: CancellationTiming = .atOnce,
+        jitter: JitterSource = .none,
+        spill: SpillLocation = .memoryOnly,
         responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }
     ) throws {
-        clock = ManualClock()
+        time = ManualTimeSource()
+        census = ResourceCensus(activity: time.activity)
         transport = ScriptedTransport(cancellation: cancellation, responder: responder)
         self.credentials = credentials
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         homeserver = try HomeserverURL(validating: "https://matrix.fabric.test")
+        let source = time.timeSource
         coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: FixedAccounts(homeservers: [account: homeserver]), credentials: credentials,
-                transport: transport, time: clock.timeSource, spill: .memoryOnly))
+                transport: transport, time: source, receipts: source, jitter: jitter, backstops: .following(source),
+                spill: spill, census: census))
     }
 
     /// The account scope.
     var scope: RequestScope { .account(account) }
 
-    /// Waits until exactly one exchange is on the wire with `count` callers attached, so identical reads have
-    /// all joined it before the test answers it; gives up after a bounded number of turns.
-    func waitForJoinedCallers(_ count: Int) async {
-        for _ in 0..<100_000 where !(coordinator.exchangesInFlight == 1 && coordinator.callersInFlight == count) {
-            await Task.yield()
-        }
+    /// Starts `operation` as a tracked task, so `settle()` waits until it reaches its next wait.
+    func start<Value: Sendable>(_ label: String, _ operation: @escaping @Sendable () async -> Value) -> Task<Value, Never> {
+        time.activity.root(label) { await operation() }
+    }
+
+    /// Starts a coordinator call as a tracked task; its value is the call's result.
+    func call<Value: Sendable>(
+        _ label: String = "test.call", _ body: @escaping @Sendable () async throws(NetworkFailure) -> Value
+    ) -> Task<Result<Value, NetworkFailure>, Never> {
+        start(label) { await outcome(body) }
+    }
+
+    /// Returns once every tracked task has reached a wait or finished.
+    func settle() async {
+        await time.settle()
+    }
+
+    /// Settles, then moves both clocks by `duration`, waking the due sleepers one at a time in deadline order.
+    func advance(by duration: Duration) async {
+        await time.settle()
+        await time.advance(by: duration)
     }
 
     /// Send options with a fresh trace.
@@ -97,25 +127,26 @@ final class ScriptedCredentials: CredentialSource, Sendable {
 
     /// Generation changes from now on, preceded by the last generation announced when the subscriptions
     /// replay.
-    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
-        let (stream, continuation) = AsyncStream.makeStream(of: CredentialGeneration.self)
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
+        let changes = TrackedStream<CredentialGeneration>.makeStream()
         let replayed = state.withLock { state -> CredentialGeneration in
-            state.subscribers.append(continuation)
+            state.subscribers.append(changes.continuation)
+            state.subscriptions += 1
             return state.lastAnnounced
         }
         switch subscription {
         case .changesOnly:
             break
         case .replaysLastGeneration:
-            continuation.yield(replayed)
+            changes.continuation.yield(replayed)
         }
-        return stream
+        return changes.stream
     }
 
     /// Replaces the credentials and announces their generation when they carry a token, even an unchanged
     /// one: a credential that becomes readable at the same generation is announced too.
     func set(_ read: CredentialRead) {
-        let subscribers = state.withLock { state -> [AsyncStream<CredentialGeneration>.Continuation] in
+        let subscribers = state.withLock { state -> [TrackedStream<CredentialGeneration>.Continuation] in
             state.read = read
             if case .token(_, let generation, _) = read {
                 state.lastAnnounced = generation
@@ -142,21 +173,9 @@ final class ScriptedCredentials: CredentialSource, Sendable {
         state.withLock { $0.reads }
     }
 
-    /// Waits until at least `count` rejections were reported, giving up after a bounded number of turns. The
-    /// coordinator subscribes to generation changes before it reports a rejection, so once a rejection is
-    /// seen a credential change can no longer be missed.
-    func waitForRejections(atLeast count: Int) async {
-        for _ in 0..<100_000 where rejections.count < count {
-            await Task.yield()
-        }
-    }
-
-    /// Waits until `current(for:)` was called at least `count` times, giving up after a bounded number of
-    /// turns.
-    func waitForReads(atLeast count: Int) async {
-        for _ in 0..<100_000 where reads < count {
-            await Task.yield()
-        }
+    /// How many times `generationChanges(_:)` was called.
+    var subscriptions: Int {
+        state.withLock { $0.subscriptions }
     }
 }
 
@@ -177,75 +196,51 @@ private struct CredentialLog {
     /// Rejections seen.
     var rejections: [TokenRejection] = []
     /// Generation subscribers.
-    var subscribers: [AsyncStream<CredentialGeneration>.Continuation] = []
+    var subscribers: [TrackedStream<CredentialGeneration>.Continuation] = []
+    /// Calls of `generationChanges(_:)`.
+    var subscriptions = 0
     /// The last generation announced, which a replaying subscription starts with.
     var lastAnnounced = CredentialGeneration.initial
     /// Calls of `current(for:)`.
     var reads = 0
 }
 
-/// Runs `body` with a driver of the coordinator's `follow` loop, then ends the loop.
+/// Runs `body` with a driver of the coordinator's `follow` loop, run as a tracked task over a tracked stream, then
+/// ends the loop.
 func following<Result: Sendable>(
     _ fixture: CoordinatorFixture, body: (NetworkDriver) async throws -> Result
 ) async rethrows -> Result {
-    let (stream, continuation) = AsyncStream.makeStream(of: NetworkObservation.self)
-    async let loop: Void = fixture.coordinator.follow(stream)
-    let result = try await body(NetworkDriver(coordinator: fixture.coordinator, clock: fixture.clock, network: continuation))
-    continuation.finish()
-    await loop
+    let observations = TrackedStream<NetworkObservation>.makeStream()
+    let stream = observations.stream
+    let loop = fixture.start("test.follow") { await fixture.coordinator.follow(stream) }
+    let result = try await body(NetworkDriver(fixture: fixture, network: observations.continuation))
+    observations.continuation.finish()
+    await loop.value
     return result
 }
 
-/// Feeds network observations to a coordinator's `follow` loop and moves its clock, waiting each time on the
-/// coordinator's `networkFollowProgress` rather than on a count of scheduler turns: an observation applied
-/// after the clock moved would start its debounce late, and the next change could then cancel it.
+/// Feeds network observations to a coordinator's `follow` loop and moves its clock, settling each time: an
+/// observation is applied (its epoch advanced, its debounce timer registered at the clock's current instant) before
+/// the next step, so no change can land after the clock moved.
 struct NetworkDriver: Sendable {
-    /// The coordinator whose loop is fed.
-    let coordinator: RequestCoordinator
-    /// Its clock.
-    let clock: ManualClock
+    /// The fixture whose coordinator's loop is fed.
+    let fixture: CoordinatorFixture
     /// The loop's observations.
-    let network: AsyncStream<NetworkObservation>.Continuation
+    let network: TrackedStream<NetworkObservation>.Continuation
 
-    /// Sends `observation` and returns once the coordinator applied it: a wake once its epoch advanced, a
-    /// path change once its debounce timer started at the clock's current instant.
+    /// Sends `observation` and returns once the coordinator applied it and everything it set off has reached a wait.
     func observe(_ observation: NetworkObservation) async {
-        let before = await coordinator.networkFollowProgress.observationsApplied
         network.yield(observation)
-        await waitFor("the coordinator applies \(observation)") {
-            await coordinator.networkFollowProgress.observationsApplied > before
-        }
+        await fixture.settle()
     }
 
-    /// Moves the clock in steps; after each, lets woken work run and waits until a debounce whose settle time
-    /// passed has advanced the epoch.
-    func advance(by duration: Duration, step: Duration) async {
-        var moved = Duration.zero
-        while moved < duration {
-            let next = min(step, duration - moved)
-            clock.advance(by: next)
-            moved += next
-            await settle()
-            await waitFor("the due epoch debounce fires") {
-                await coordinator.networkFollowProgress.debounce != .due
-            }
-        }
-    }
-
-    /// Yields until `condition` holds, recording an issue named `what` when it still does not after a bounded
-    /// number of turns, so a coordinator that never catches up fails the test instead of hanging it.
-    private func waitFor(_ what: String, _ condition: () async -> Bool) async {
-        for _ in 0..<100_000 {
-            if await condition() {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("gave up waiting: \(what)")
+    /// Moves the clock by `duration`: every debounce due within it fires in turn.
+    func advance(by duration: Duration) async {
+        await fixture.advance(by: duration)
     }
 }
 
-/// The result of a call that throws `NetworkFailure`, as a value a test can hold in an `async let`.
+/// The result of a call that throws `NetworkFailure`, as a value a tracked task returns.
 func outcome<Value: Sendable>(_ body: () async throws(NetworkFailure) -> Value) async -> Result<Value, NetworkFailure> {
     do {
         return .success(try await body())

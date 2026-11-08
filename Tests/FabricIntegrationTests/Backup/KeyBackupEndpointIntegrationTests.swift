@@ -22,7 +22,7 @@ struct KeyBackupEndpointIntegrationTests {
     /// `DeleteRoomKeysByRoomId` the room of two and `DeleteRoomKeys` the rest: after each, both the answer's count
     /// and the key set `GetRoomKeys` reads shrink by exactly what was deleted, and a raw read of the current
     /// version, which bypasses FabricAPI's decoding, ends with the version and no keys. Level L1 (tuwunel).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func keyBackupBehavesAgainstTuwunel() async throws {
         try await BackupScenario.with { scenario in
             // Arrange

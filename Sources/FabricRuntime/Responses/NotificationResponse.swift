@@ -152,8 +152,11 @@ extension NotificationResponse {
         guard case .present(let text) = delivered.activation, let url = try? ActivationURL(parsing: text) else {
             return .lastState
         }
-        guard case .notification(let destination) = url.destination else {
-            return .healthFix(url)
+        let destination: NotificationDestination
+        switch url.destination {
+        case .notification(let named): destination = named
+        case .healthFix: return .healthFix(url)
+        case .agentAccess: return .agentAccess(url)
         }
         let category: NotificationCategory? =
             switch delivered.category {
@@ -195,6 +198,9 @@ package enum ResponseDecoding: Sendable, Equatable {
     case response(NotificationResponse)
     /// A health notice's click: open its fix.
     case healthFix(ActivationURL)
+    /// An agent-access notice's click (agent access 4.4 step 4, 4.7; CR-W14-29): open the sheet it names, which the
+    /// app shows only when the URL's token verifies.
+    case agentAccess(ActivationURL)
     /// The notification was dismissed: nothing to do.
     case dismissed
     /// No destination this build reads: open the UI on its last state.

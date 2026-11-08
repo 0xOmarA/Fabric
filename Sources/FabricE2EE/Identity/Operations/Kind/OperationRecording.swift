@@ -24,10 +24,14 @@ struct OperationRecording {
         case (.publish, .published, .publishing):
             return try flow.advance(payload, in: &txn)
         case (.publish, .challenged(let challenge), .publishing):
-            Log.identity.notice("identity upload waits for interactive authentication")
-            var parked = payload
-            parked.authentication = .awaitingUser(challenge)
-            return .next(.authenticate, parked)
+            var challenged = payload
+            challenged.authentication = payload.authentication.receiving(challenge)
+            if case .awaitingUser = challenged.authentication {
+                Log.identity.notice("identity upload waits for interactive authentication")
+            } else {
+                Log.identity.info("identity upload answers an automatic authentication stage")
+            }
+            return .next(.authenticate, challenged)
         case (.query, .keys(let keys), .reading(let progress)):
             return try decide(progress, keys: keys, payload, in: &txn)
         case (.query, .keys(let keys), .signing(let signature)):
@@ -43,20 +47,19 @@ struct OperationRecording {
         case (.sign, .signature(.uploaded), .signing):
             return .next(.query, payload)
         case (.sign, .signature(.refused), .signing):
-            Log.identity.notice("this device's signature by the self-signing key was refused")
-            return try flow.end(payload, .deviceSignatureNotVisible, in: &txn)
+            return try refused(payload, in: &txn)
         case (.backupRead, .version(let version), .reading(let progress)):
             return try read(.version(version), progress, payload, in: &txn)
         case (.backupRead, .version(let version), .backup(let backupStep)):
             return try BackupRecording(context: context).read(version, backupStep, payload, in: &txn)
         case (.backupWrite, .created(let version), .backup(.creating)):
             return try flow.advance(payload.updatingFacts { $0.backup.created = version }, in: &txn)
-        case (.backupWrite, .versionUpdated, .backup(.signingWrite(let version))):
+        case (.backupWrite, .versionUpdated, .backup(.signingWrite(let version, let attempts))):
             guard let seed = try OperationPreparation.masterSeed(of: payload, in: txn), let master = try? IdentitySigning.key(seed) else {
                 return .failed(.localFault)
             }
             let signer = "ed25519:\(master.publicKey.base64)"
-            return .next(.backupRead, payload.at(.backup(.signingConfirm(version.version, signer: signer, attempts: 0))))
+            return .next(.backupRead, payload.at(.backup(.signingConfirm(version.version, signer: signer, attempts: attempts))))
         case (.backupWrite, .deleted, .backup(.deleting)):
             return try flow.advance(payload, in: &txn)
         default:
@@ -87,6 +90,23 @@ struct OperationRecording {
             return .failed(.localFault)
         }
         return try OperationChecks(context: context).decide(kind, results: progress.results, keys: keys, payload, in: &txn)
+    }
+
+    /// A refused signature of this device. While a live upload may still publish its keys the server may simply not
+    /// hold them yet (a signature an earlier build sent before they were published), so the refusal is a wait: the
+    /// phase waits for the upload and plans the signature again (EI 1.12). A refusal of a device whose keys the server
+    /// confirmed, or whose keys no upload is left to publish, ends the operation.
+    private func refused(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        switch try DeviceKeysUpload.standing(in: txn) {
+        case .inFlight:
+            Log.identity.notice("this device's signature was refused while its device keys are unpublished; it waits for them")
+            return .next(.drain, payload.at(.waiting))
+        case .published, .stalled, .noAccount:
+            Log.identity.notice("this device's signature by the self-signing key was refused")
+            return try OperationFlow(context: context).end(payload, .deviceSignatureNotVisible, in: &txn)
+        }
     }
 
     /// The read-back of this device's signature: on when `/keys/query` shows it; otherwise upload again, at most
@@ -167,6 +187,6 @@ struct BackupRecording {
             return try flow.advance(payload, in: &txn)
         }
         let updated = ServerBackupVersion(version: current.version, algorithm: current.algorithm, authData: signed.authData, count: current.count)
-        return .next(.backupWrite, payload.at(.backup(.signingWrite(updated))))
+        return .next(.backupWrite, payload.at(.backup(.signingWrite(updated, attempts: attempts))))
     }
 }

@@ -11,7 +11,7 @@ import Testing
 /// "Search older messages on the server" in the search results (ES 1.8.11, DC 14.9, SEARCH-08) over a real account
 /// store, with a server source that stores its page's message as the account runtime's islands do.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SearchServerResultsTests {
     /// Results of a room whose older history is not stored show the server button; pressing it lists the older
     /// message the server returned, labelled "From the server", and the button goes once the server has no more pages.
@@ -27,7 +27,7 @@ struct SearchServerResultsTests {
         let window = SideListsTests.window(for: results)
         let source = StoringServerSearch(store: store, message: ListsMessage("$old", in: room, body: "budget plan", at: 1_700_000_100_000))
         let search = SearchModel(
-            session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()), server: .available(FixedRoomsStarter(source: source, rooms: [room])))
+            session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()), server: .available(FixedRoomsStarter(source: source, rooms: [room], readers: store.readers)))
         results.show(search)
         search.query("budget", scope: .account)
         await frames.run { results.displayed.count == 1 && scheduler.state == .paused }
@@ -73,7 +73,8 @@ final class StoringServerSearch: ServerSearchSource {
         do {
             _ = try await store.sync([message])
             return ServerSearchPage(
-                results: [ServerSearchResult(event: try EventId(message.id), room: message.room, originServerTimestamp: message.timestamp)], continuation: .end)
+                results: [ServerSearchResult(event: try EventId(message.id), room: message.room, originServerTimestamp: message.timestamp)], highlights: [],
+                receiveLimit: ServerInstant(milliseconds: Int64.max), continuation: .end)
         } catch {
             throw .failed(.storageTransient)
         }
@@ -86,9 +87,16 @@ struct FixedRoomsStarter: ServerSearchStarting {
     let source: StoringServerSearch
     /// The eligible rooms.
     let rooms: [RoomId]
+    /// The readers a stored page's hits are read on.
+    let readers: ReaderPool
 
     /// A pager over `rooms`.
     func pager(for query: SearchQuery) async throws(SearchFailure) -> ServerSearchPager {
         ServerSearchPager(source: source, term: query.text, rooms: rooms)
+    }
+
+    /// The stored page's hits, read as the production session reads them.
+    func hits(of page: ServerSearchPage) async throws(SearchFailure) -> [SearchHit] {
+        try await ServerSearchHitReader(readers: readers, plaintext: DecryptedPayloadSearchSource()).hits(of: page)
     }
 }

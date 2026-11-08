@@ -29,6 +29,24 @@ package enum ConversationMenuReads {
         return StoredRoomTags(names: Set((content.tags ?? []).map(\.name)))
     }
 
+    /// The orders `rooms` carry under `tag`, as numbers, read from each room's stored `m.tag`; a room without the tag or
+    /// without an order adds nothing. Pin places a room after these (`PinOrder.appending(after:)`).
+    package static func orders<Store: UnreadReading & ~Copyable>(under tag: TagName, of rooms: [RoomId], in store: borrowing Store) throws(StoreFailure)
+        -> [Double]
+    {
+        var orders: [Double] = []
+        for room in rooms {
+            guard case .interned(let nid) = try store.lookup(room), let bytes = try store.query(RoomAccountDataQuery.content, Parameters(nid, "m.tag")).first,
+                let content = try? TagContent(json: JSONDocument.parse(bytes).root),
+                let order = content.tags?.first(where: { $0.name == tag })?.order
+            else {
+                continue
+            }
+            orders.append(order.double())
+        }
+        return orders
+    }
+
     /// Whether `user` could place a call in `room` now, by 3.29's placing fact.
     package static func callPlacing<Store: UnreadReading & ~Copyable>(by user: UserId, in room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> CallPlacing

@@ -6,6 +6,11 @@ extension SyncTables {
     /// stored in, else the room it was first named from) let a room's repair and audit read the room's relation
     /// rows and aggregates without reading the account's (DC 6.9, Law 11).
     ///
+    /// `room_user_tag` is the room-list order's index of user tags (DC 10.5): one row per listed room and user tag,
+    /// keyed by the tag's `order`, the room's activity and the room, so the account's tags and the rooms under one tag
+    /// are indexed reads. `room_list_rekey` names the rooms whose entries a migration asked the list order to write
+    /// again (`RoomListRekeyJob`, sync version 3's new sort-key layout).
+    ///
     /// `room_unread.root_nid` holds `-1` for the room-total and main scopes, pinned by `CHECK` to `thread`, for
     /// the same reason as the placeholders of DC 3.4.
     static let projections: [StaticString] = [
@@ -100,6 +105,7 @@ extension SyncTables {
           CHECK ((latest_kind = 3) = (latest_txn IS NOT NULL))
         ) STRICT
         """,
+        "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL",
         """
         CREATE TABLE member_display (
           room_nid  INTEGER NOT NULL,
@@ -130,6 +136,16 @@ extension SyncTables {
         ) STRICT
         """,
         "CREATE UNIQUE INDEX room_list_order ON room_list_entry (sort_key)",
+        """
+        CREATE TABLE room_user_tag (
+          tag_name   TEXT    NOT NULL,
+          room_nid   INTEGER NOT NULL,
+          sort_key   BLOB    NOT NULL,            -- the tag's order, activity and room (DC 10.5)
+          PRIMARY KEY (room_nid, tag_name)
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE UNIQUE INDEX room_user_tag_order ON room_user_tag (tag_name, sort_key)",
+        "CREATE TABLE room_list_rekey (room_nid INTEGER PRIMARY KEY) STRICT",
         """
         CREATE TABLE space_edge (
           parent_nid  INTEGER NOT NULL,

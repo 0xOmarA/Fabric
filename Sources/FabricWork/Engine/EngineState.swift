@@ -105,13 +105,18 @@ struct SlotUsage: Sendable, Equatable {
     /// Slots held in every pool together.
     private(set) var total = 0
 
-    /// The slots the running plans in `tracking` hold.
-    init<Entries: Sequence<IntentTracking>>(_ tracking: Entries) {
+    /// The slots the running plans in `tracking` hold, counting the entries it visited in `statistics`: the only way
+    /// to count the slots in use is a counted pass, so a reconcile that recounted them for each due intent shows as
+    /// visits quadratic in the queue (backbone 9.1).
+    init<Entries: Sequence<IntentTracking>>(_ tracking: Entries, counting statistics: inout EngineLoopStatistics) {
+        var visited = 0
         for entry in tracking {
+            visited &+= 1
             if case .running(.remote(let pool)) = entry.activity {
                 claim(pool)
             }
         }
+        statistics.visited(trackingEntries: visited)
     }
 
     /// Slots held in `pool`.
@@ -149,6 +154,21 @@ package struct EngineLoopStatistics: Sendable, Equatable {
     package private(set) var reconciles = 0
     /// The most events one batch absorbed before its snapshot.
     package private(set) var largestBatch = 0
+    /// Events absorbed in all batches.
+    package private(set) var eventsAbsorbed = 0
+    /// Live rows the scheduling snapshots read, summed over the snapshots.
+    package private(set) var rowsRead = 0
+    /// The SQLite steps of the scheduling snapshots, summed: with `rowsRead`, the counted work of reconciling, which
+    /// must read each live row once per snapshot (backbone 9.1; docs/TESTING.md rule 4).
+    package private(set) var snapshotSteps: Int64 = 0
+    /// Plans started in child tasks: steps, read-backs and observation deadlines (observation checks excluded).
+    package private(set) var plansStarted = 0
+    /// Entries of the in-memory tracking table the reconciles' passes visited, summed: the busy scan and the
+    /// forgetting of rows no longer live (`absorbSnapshot`) and the count of the slots in use (`SlotUsage`). With
+    /// `rowsRead`, the in-memory work of admission, which SQLite steps do not see: each pass visits each entry once
+    /// per reconcile, so the visits stay within a small multiple of the rows read (backbone 9.1; docs/TESTING.md
+    /// rule 4). It decides nothing.
+    package private(set) var trackingVisits = 0
 
     /// Nothing done yet.
     init() {}
@@ -158,9 +178,26 @@ package struct EngineLoopStatistics: Sendable, Equatable {
         reconciles += 1
     }
 
+    /// Counts what a scheduling snapshot read: `rows` live rows in `steps` SQLite steps.
+    mutating func read(rows: Int, steps: Int64) {
+        rowsRead += rows
+        snapshotSteps &+= steps
+    }
+
     /// Records a batch of `count` events absorbed together.
     mutating func absorbed(batchOf count: Int) {
         largestBatch = max(largestBatch, count)
+        eventsAbsorbed += count
+    }
+
+    /// Counts one plan started.
+    mutating func started() {
+        plansStarted += 1
+    }
+
+    /// Counts `count` entries of the tracking table one pass visited.
+    mutating func visited(trackingEntries count: Int) {
+        trackingVisits &+= count
     }
 }
 
@@ -168,10 +205,45 @@ package struct EngineLoopStatistics: Sendable, Equatable {
 enum EngineRun: Sendable {
     /// `run()` has not been called.
     case notStarted
-    /// The loop runs; events go to this mailbox.
-    case running(EngineMailbox)
-    /// The loop ended.
-    case stopped
+    /// The loop runs; events go to this mailbox. `counting` says whether the task running it is a tracked task.
+    case running(EngineMailbox, LoopCounting)
+    /// The loop ended, for this reason.
+    case stopped(EngineExit)
+}
+
+/// Whether the task that runs an engine's loop is a tracked task (backbone 3.7), so that quiescence covers the loop.
+enum LoopCounting: Sendable {
+    /// `run()` was called on a tracked task (`runUntilQuiescent()`, a tracked runtime).
+    case tracked
+    /// `run()` was called on a task no activity counts.
+    case untracked
+}
+
+/// What `IntentEngine.runUntilQuiescent()` found once everything had reached a wait.
+package enum EngineQuiescence: Sendable, Equatable {
+    /// The loop runs and waits for its next stimulus: every intent it could start has started and reached a wait or
+    /// finished.
+    case waiting
+    /// The loop has ended.
+    case stopped(EngineStop)
+}
+
+/// Why an engine's loop ended.
+package enum EngineStop: Sendable, Equatable {
+    /// Its task was cancelled.
+    case cancelled
+    /// The writer was fenced: another process owns the store.
+    case ownershipLost
+}
+
+/// Why `IntentEngine.runUntilQuiescent()` cannot tell quiescence.
+package enum QuiescenceRefusal: Error, Sendable, Equatable {
+    /// The engine runs on clocks whose activity counts nothing (the system clocks): nothing tells when it is quiescent.
+    case untrackedTime
+    /// The loop was started by `run()` on a task its activity does not count, so the loop's own work is not seen.
+    case untrackedLoop
+    /// The caller is a tracked task: it is busy itself, so the activity would never be quiescent while it waits.
+    case trackedCaller
 }
 
 /// Whether the loop goes on after handling one event.
@@ -192,14 +264,71 @@ enum EngineExit: Sendable {
 
 /// What the loop learns from one snapshot.
 struct EngineSnapshot: Sendable {
-    /// Every live row (pending, awaiting, parked, failed) in start order (`StartOrdering`).
-    let headers: [IntentHeader]
+    /// Every live row (pending, awaiting, parked, failed) in start order (`StartOrdering`), in the buffer the query
+    /// read them into, counted in `work.engineSnapshotRows` (`LiveRowBuffer`).
+    let headers: LiveRows
     /// Every dependency row.
     let dependencies: [DependencyRow]
     /// Every watch row.
     let watches: [WatchRow]
     /// What the store says about intents that handles wait for and that are not live.
     let settledWaits: [IntentID: SettledWait]
+    /// The SQLite steps the snapshot's statements ran (`EngineLoopStatistics.snapshotSteps`).
+    let statementSteps: Int64
+    /// The snapshot's count in the engine's census, released when the last copy of the snapshot goes.
+    let holding: SnapshotHolding
+}
+
+/// One scheduling snapshot as the engine's census counts it (backbone 6.4, 9.1): one live `work.engineSnapshots` from the
+/// read that made it until its last copy goes; its rows count in `work.engineSnapshotRows` (a count of rows, not bytes)
+/// for as long as their `LiveRowBuffer` storage lives (`LiveRows`). A reconcile holds one snapshot and drops it before
+/// the next, and its rows stay in the one storage the query read them into, so the rows meter peaks at one snapshot's
+/// rows (plus the waited-for headers `WaitedHeaders` keeps beside it) and both read zero between reconciles; a snapshot
+/// kept past its reconcile, or a second `LiveRowBuffer` storage of its rows (a copy of the buffer that one side then
+/// changes), shows as an exact count instead of a footprint reading. Other copies of the rows are not seen here: a plain
+/// array built from them while the reader orders them shows only in the counted reader test, as the extra reads of a
+/// pass the reader adds, and not when it takes the place of a pass the reader already makes; an array built from the
+/// snapshot's `LiveRows` afterwards (`Array(snapshot.headers)` in `IntentEngine.absorbSnapshot` or in the start loop of
+/// `IntentEngine.reconcile`) is not counted at all. Review keeps those out, not a count.
+final class SnapshotHolding: Sendable {
+    /// The snapshot's place in `work.engineSnapshots`.
+    private let live: LiveToken
+
+    /// Counts one snapshot in `census` until this holding goes.
+    init(census: ResourceCensus) {
+        live = census.counter(CensusName("work.engineSnapshots")).token()
+    }
+}
+
+/// The headers of the live intents that handles wait for, kept while a reconcile absorbs its snapshot so their parks
+/// and failures settle the handles (`IntentEngine.absorbSnapshot`). Every header kept counts in
+/// `work.engineSnapshotRows` beside the snapshot's own rows until the map goes: the map once kept every live header,
+/// a second copy of a large catch-up's rows, and with this count that copy shows as a doubled peak instead of a
+/// footprint reading.
+struct WaitedHeaders {
+    /// The kept headers by intent.
+    private var headers: [IntentID: IntentHeader] = [:]
+    /// The kept headers' count in the census.
+    private let held: HeldAmount
+
+    /// Keeping nothing, counted in `census`.
+    init(census: ResourceCensus) {
+        held = HeldAmount(in: census.heldBytes(CensusName("work.engineSnapshotRows")))
+    }
+
+    /// Keeps `header` unless a header of its intent is kept already (the first one stands).
+    mutating func keep(_ header: IntentHeader) {
+        guard headers[header.id] == nil else {
+            return
+        }
+        headers[header.id] = header
+        held.holds(headers.count)
+    }
+
+    /// The kept header of `id`, if any.
+    subscript(id: IntentID) -> IntentHeader? {
+        headers[id]
+    }
 }
 
 /// The stored state of a waited-for intent that is not live.

@@ -125,7 +125,7 @@ extension DesignScene {
         }
         let other = try await TuwunelInstance.start(variant)
         started(StartedProcess(name: "tuwunel \(variant.oauth)", processIdentifier: other.process.processIdentifier))
-        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler) { _ in }
+        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: parts.locale) { _ in }
         surface.model.submitServer(other.baseURL.absoluteString)
         var result = false
         do {
@@ -325,7 +325,7 @@ enum LargeAccountScene {
         let run = try await DesignScene.run(large.variant, account: .existing(large.manifest.main)) { scene in
             _ = try await scene.signIn()
             let expected = large.manifest.rooms.count
-            try await scene.waitForStore("the large account's \(expected) rooms", timeout: .seconds(600)) { snapshot throws(StoreFailure) in
+            try await scene.waitForStore("the large account's \(expected) rooms") { snapshot throws(StoreFailure) in
                 try snapshot.query(DesignRoomCountQuery.summarised, NoBindings()).first.map { $0.value >= Int64(expected) } ?? false
             }
             return true

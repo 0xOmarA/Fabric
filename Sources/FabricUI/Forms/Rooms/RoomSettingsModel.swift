@@ -1,16 +1,50 @@
 internal import FabricAPI
+package import FabricMedia
 package import FabricPresentation
 package import FabricCore
-internal import Foundation
+package import FabricSync
+package import Foundation
 
-/// Who may join a room.
-nonisolated package enum RoomJoinRule: Sendable, Equatable {
+/// Who may join a room: the room's rule as `m.room.join_rules` states it (W12.2, R052; the headless `JoinAccessRule`),
+/// restricted rooms with their allow list and a rule this build does not offer as written, so the form never shows or
+/// saves one rule as another.
+nonisolated package enum RoomJoinRule: Sendable, Hashable {
     /// Only invited people.
     case invite
     /// Anyone.
     case publicRoom
     /// Anyone may ask; a member lets them in.
     case knock
+    /// Members of these rooms or spaces may join without an invitation.
+    case restricted([RoomId])
+    /// Members of these rooms or spaces may join; anyone else may ask.
+    case knockRestricted([RoomId])
+    /// A rule this build does not offer, as written.
+    case unrecognised(String)
+
+    /// The form's rule of the headless `rule`.
+    package init(_ rule: JoinAccessRule) {
+        switch rule {
+        case .invite: self = .invite
+        case .publicRoom: self = .publicRoom
+        case .knock: self = .knock
+        case .restricted(let rooms): self = .restricted(rooms)
+        case .knockRestricted(let rooms): self = .knockRestricted(rooms)
+        case .unrecognised(let text): self = .unrecognised(text)
+        }
+    }
+
+    /// The headless rule the backend writes.
+    package var access: JoinAccessRule {
+        switch self {
+        case .invite: .invite
+        case .publicRoom: .publicRoom
+        case .knock: .knock
+        case .restricted(let rooms): .restricted(rooms)
+        case .knockRestricted(let rooms): .knockRestricted(rooms)
+        case .unrecognised(let text): .unrecognised(text)
+        }
+    }
 }
 
 /// What new members can read of the room's past.
@@ -74,6 +108,41 @@ nonisolated package enum RoomSettingChange: Sendable, Equatable {
     case enableEncryption
     /// Let guests join, or keep them out.
     case guests(RoomGuests)
+    /// A new room photo: the image the user chose, uploaded and written as `m.room.avatar` (`sync.setRoomPhoto`).
+    case photo(RoomPhotoChoice)
+    /// No room photo: `m.room.avatar` without `url`, no upload (DESIGN 3.18's Remove and Use Monogram).
+    case removePhoto
+
+    /// The account action the change needs (ES 1.4.7): a photo is an upload, removing it a state write.
+    var action: AccountAction {
+        switch self {
+        case .photo: .setRoomPhoto
+        case .removePhoto: .removeRoomPhoto
+        case .name, .topic, .joinRule, .history, .enableEncryption, .guests: .changeRoomSettings
+        }
+    }
+}
+
+/// The image the user chose for a room's photo (DESIGN 3.18, Choose Photo…): a file the backend stages as ciphertext the
+/// way the composer stages an attachment (ES 1.5.7) before it queues the photo.
+nonisolated package struct RoomPhotoChoice: Sendable, Equatable {
+    /// The chosen file, read where it is.
+    package let file: URL
+
+    /// The choice of `file`.
+    package init(file: URL) {
+        self.file = file
+    }
+}
+
+/// What a save does to the room's photo besides the other settings.
+nonisolated package enum RoomPhotoEdit: Sendable, Equatable {
+    /// The photo stays.
+    case unchanged
+    /// The user chose a new photo.
+    case choose(RoomPhotoChoice)
+    /// The user removed it, or chose the monogram instead.
+    case remove
 }
 
 /// How one change ended.
@@ -82,6 +151,30 @@ nonisolated package enum RoomSettingOutcome: Sendable, Equatable {
     case applied
     /// It was not made.
     case failed(RoomAdminFailure)
+    /// It was refused before anything was staged or queued.
+    case refused(RoomSettingRefusal)
+}
+
+/// Why a change was refused before anything was staged or queued.
+nonisolated package enum RoomSettingRefusal: Sendable, Equatable {
+    /// The account may not make it (ES 1.4.7): a guest sets no room photo.
+    case needsFullAccount(AccountAction)
+    /// The room's rules refuse it (DC 9.7): the account's power is below the event's state level.
+    case notPermitted(CapabilityDenial)
+    /// The chosen photo could not be staged: unreadable, larger than the server's `m.upload.size`, or not an image.
+    case photoNotPrepared(RoomPhotoProblem)
+    /// The join rule is not one the room's version has (`rooms/_index.md` feature matrix).
+    case joinRuleNotSupported(JoinRuleKind)
+    /// The topic is longer than `RoomTopicLimit.maximum` characters; it is refused whole, never cut (ES 1.8.1).
+    case topicTooLong(maximum: Int)
+}
+
+/// Why a chosen room photo could not be staged.
+nonisolated package enum RoomPhotoProblem: Sendable, Equatable {
+    /// The preparer refused it (unreadable, too large for the server, staging failed).
+    case preparation(MediaPreparationFailure)
+    /// The file is not a still or animated image.
+    case notAnImage
 }
 
 /// Changes a room's settings: the app role submits `SetStateCommand` (DC 12.1).
@@ -114,7 +207,15 @@ nonisolated package enum RoomSettingsState: Sendable, Equatable {
 }
 
 /// The model of the room settings form (ES 1.8.1): changes only what the user changed, one change at a time, and ends
-/// with one typed result per change. Encryption can be switched on, never off, and asks for confirmation first.
+/// with one typed result per change. A topic longer than `RoomTopicLimit` ends refused without reaching the editor
+/// (`m.room.topic.yaml` asks clients to limit entry). Encryption can be switched on, never off, and asks for confirmation first. The
+/// room's photo is set or removed in the same save (DESIGN 3.18's Change Name and Photo): a chosen image is staged and
+/// uploaded by the backend, a removal is a state write without an upload.
+///
+/// Every change is a state write (`PUT /rooms/{roomId}/state`), which `guest_access.md` lists for guests only from
+/// v1.2, so the form offers changes only while the account's capabilities offer `changeRoomSettings` (ES 1.4.7,
+/// DESIGN 3.18.11): otherwise the settings are read-only and a save changes nothing. The capabilities are read at every
+/// save, so a guest whose server facts or upgrade arrive while the form is open gets the change offered at once.
 ///
 /// ```swift
 /// model.save(RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed))
@@ -125,9 +226,13 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
 
     /// The room edited.
     package let room: RoomId
+    /// The join rules the room's version has, in the order the form lists them (`RoomJoinAccess.offered`): the form
+    /// offers only these, and shows a rule in effect that the list lacks as it is.
+    package let joinRules: [JoinRuleKind]
     /// Makes the changes.
     private let editor: any RoomSettingsEditing
-    /// What the account may do: a guest is asked before it keeps guests out (ES 1.4.7).
+    /// What the account may do: a guest changes settings only on a server that lists the state write for it, and is
+    /// asked before it keeps guests out (ES 1.4.7).
     private let capabilities: LiveCapabilities
     /// Bounds each change.
     private let runner: AttemptRunner<RoomSettingOutcome>
@@ -137,18 +242,39 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     private var queue: [RoomSettingChange] = []
     /// The results so far.
     private var results: [RoomSettingResult] = []
+    /// What the latest save does to the photo, kept while the guest and encryption questions are open; every save sets
+    /// it, so a declined question's photo never reaches a later save.
+    private var photo = RoomPhotoEdit.unchanged
 
-    /// A form for `room` showing `settings`, for an account of `capabilities` (a full account's unless said otherwise).
+    /// A form for `room` showing `settings` with the join rules of `joinRules` (its version's) offered, for an account of
+    /// `capabilities` (a full account's unless said otherwise).
     package init(
-        room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        room: RoomId, settings: RoomSettings, joinRules: [JoinRuleKind], editor: any RoomSettingsEditing,
+        capabilities: LiveCapabilities = LiveCapabilities(.member), time: TimeSource
     ) {
         self.room = room
+        self.joinRules = joinRules
         self.editor = editor
         self.capabilities = capabilities
         current = settings
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(.editing(settings))
+        settles(on: runner)
+    }
+
+    /// A form for `room` showing `settings` that offers the three rules every form offered before join rules followed
+    /// the room's version (invite, public and knock); the window builds its forms with the version's list instead.
+    package convenience init(
+        room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        time: TimeSource
+    ) {
+        self.init(room: room, settings: settings, joinRules: [.invite, .publicRoom, .knock], editor: editor, capabilities: capabilities, time: time)
+    }
+
+    /// Whether the account may change the room's settings now (ES 1.4.7's `changeRoomSettings`): the view shows the
+    /// fields and Save when they are offered, the settings read-only otherwise.
+    package var changeAvailability: ActionAvailability {
+        capabilities.availability(of: .changeRoomSettings)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -156,8 +282,30 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         runner.runningTasks
     }
 
-    /// The changes that turn `current` into `draft`, in a fixed order; encryption is never switched off.
-    package static func changes(from current: RoomSettings, to draft: RoomSettings) -> [RoomSettingChange] {
+    /// The rules the form's picker lists for a room whose rule is `current`: the version's rules that need no list of
+    /// rooms, `restricted` and `knock_restricted` with `current`'s rooms when it has some (switching between the two
+    /// keeps the list), and `current` itself when the version's list lacks it, so it is shown as it is.
+    package func pickableJoinRules(current: RoomJoinRule) -> [RoomJoinRule] {
+        let rooms = current.access.allowedRooms
+        var rules: [RoomJoinRule] = joinRules.compactMap { kind in
+            switch kind {
+            case .invite: .invite
+            case .publicRoom: .publicRoom
+            case .knock: .knock
+            case .restricted: rooms.isEmpty ? nil : .restricted(rooms)
+            case .knockRestricted: rooms.isEmpty ? nil : .knockRestricted(rooms)
+            case .unrecognised: nil
+            }
+        }
+        if !rules.contains(current) {
+            rules.append(current)
+        }
+        return rules
+    }
+
+    /// The changes that turn `current` into `draft` with `photo`, in a fixed order, the photo last; encryption is never
+    /// switched off.
+    package static func changes(from current: RoomSettings, to draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) -> [RoomSettingChange] {
         var changes: [RoomSettingChange] = []
         if draft.name != current.name {
             changes.append(.name(draft.name))
@@ -177,6 +325,11 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         if draft.encrypted && !current.encrypted {
             changes.append(.enableEncryption)
         }
+        switch photo {
+        case .unchanged: break
+        case .choose(let choice): changes.append(.photo(choice))
+        case .remove: changes.append(.removePhoto)
+        }
         return changes
     }
 
@@ -188,13 +341,15 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         }
     }
 
-    /// Saves `draft`: the changes it differs by, after a confirmation when a guest keeps guests out and when it
-    /// switches encryption on.
-    package func save(_ draft: RoomSettings) {
-        guard case .editing = state else {
+    /// Saves `draft` and `photo`: the changes they differ by, after a confirmation when a guest keeps guests out and
+    /// when it switches encryption on. Nothing is changed while the account is not offered room settings; a photo the
+    /// account may not set (a guest's, ES 1.4.7) ends refused without reaching the backend.
+    package func save(_ draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) {
+        guard case .editing = state, changeAvailability == .offered else {
             return
         }
-        let changes = Self.changes(from: current, to: draft)
+        self.photo = photo
+        let changes = Self.changes(from: current, to: draft, photo: photo)
         if changes.contains(.guests(.notAllowed)), case .guest = capabilities.current.tokenAccess {
             move(to: .confirmingGuestsOff(draft))
         } else {
@@ -220,7 +375,7 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
 
     /// Asks about encryption when `draft` switches it on, otherwise starts saving.
     private func confirmEncryptionIfNeeded(_ draft: RoomSettings) {
-        let changes = Self.changes(from: current, to: draft)
+        let changes = Self.changes(from: current, to: draft, photo: photo)
         if changes.contains(.enableEncryption) {
             move(to: .confirmingEncryption(draft))
         } else {
@@ -233,7 +388,7 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         guard case .confirmingEncryption(let draft) = state else {
             return
         }
-        begin(Self.changes(from: current, to: draft))
+        begin(Self.changes(from: current, to: draft, photo: photo))
     }
 
     /// The user declined: back to the form with the settings as they are.
@@ -252,8 +407,13 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         move(to: .editing(current))
     }
 
-    /// Starts making `changes`.
+    /// Starts making `changes`, unless the account stopped being offered room settings while a confirmation was open:
+    /// then the form shows the settings as they are and nothing is changed.
     private func begin(_ changes: [RoomSettingChange]) {
+        guard changeAvailability == .offered else {
+            move(to: .editing(current))
+            return
+        }
         queue = changes
         results = []
         next()
@@ -266,6 +426,16 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
             return
         }
         let change = queue.removeFirst()
+        guard capabilities.availability(of: change.action) == .offered else {
+            results.append(RoomSettingResult(change: change, outcome: .refused(.needsFullAccount(change.action))))
+            next()
+            return
+        }
+        if case .topic(let topic) = change, case .tooLong = RoomTopicLimit.check(topic) {
+            results.append(RoomSettingResult(change: change, outcome: .refused(.topicTooLong(maximum: RoomTopicLimit.maximum))))
+            next()
+            return
+        }
         move(to: .saving(done: results, remaining: queue.count + 1))
         let editor = editor
         let room = room

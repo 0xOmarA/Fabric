@@ -48,7 +48,10 @@ package actor HealthNoticer {
     /// Whether a pass runs.
     private var passing = PassTurn.idle
     /// Passes waiting for the running one, oldest first.
-    private var passWaiters: [CheckedContinuation<Void, Never>] = []
+    private var passWaiters: [TrackedResumer<Void, Never>] = []
+    /// How the process's owners post (agent access 2.4): a `silent` process wants no health notice, so its passes
+    /// withdraw any it showed and add none until the plan posts as usual again.
+    private var posting = PostingProfile.standard
 
     /// A noticer reconciling through `notices` from `inputs`.
     package init(notices: HealthNotices, inputs: HealthNoticerInputs) {
@@ -61,23 +64,34 @@ package actor HealthNoticer {
         triggers.notify()
     }
 
+    /// Follows the process's posting profile (agent access 2.4, `OwnershipPlan.posting`): under `silent` no health
+    /// notice is wanted; a change asks for a pass.
+    package func post(as profile: PostingProfile) {
+        guard profile != posting else {
+            return
+        }
+        posting = profile
+        lastPass = .other
+        triggers.notify()
+    }
+
     /// Reconciles until the calling task is cancelled, re-running on every trigger; `ownership` is the coordinator's
     /// state changes.
-    package func run(ownership: AsyncStream<OwnershipChange>) async {
+    package func run(ownership: TrackedStream<OwnershipChange>) async {
         let triggers = triggers
         let healthChanges = inputs.board.changes()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        await withTrackedTaskGroup(in: inputs.time.activity, of: Void.self) { group in
+            group.addTask("healthNoticer.health") {
                 for await _ in healthChanges {
                     triggers.notify()
                 }
             }
-            group.addTask {
+            group.addTask("healthNoticer.ownership") {
                 for await _ in ownership {
                     triggers.notify()
                 }
             }
-            group.addTask { [self] in await self.watchApp() }
+            group.addTask("healthNoticer.app") { [self] in await self.watchApp() }
             await reconcileUntilCancelled()
             group.cancelAll()
         }
@@ -126,7 +140,7 @@ package actor HealthNoticer {
             passing = .running
             return
         }
-        await withCheckedContinuation { passWaiters.append($0) }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in passWaiters.append(resumer) }
     }
 
     /// Hands the turn to the next waiting pass, or ends it.
@@ -135,24 +149,20 @@ package actor HealthNoticer {
             passing = .idle
             return
         }
-        passWaiters.removeFirst().resume()
+        passWaiters.removeFirst().resume(returning: ())
     }
 
     /// Runs a pass per trigger until cancelled; after a pass that could not finish, also retries after
     /// `retryAfter` of awake time.
     private func reconcileUntilCancelled() async {
-        let awake = MeasuredClock(inputs.time.suspending)
+        let awake = OpenedClock.suspending(of: inputs.time)
         let triggers = triggers
         while !Task.isCancelled {
             let generation = triggers.generation
-            let complete = await pass().isComplete
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await triggers.wait(since: generation) }
-                if !complete {
-                    group.addTask { try? await awake.sleep(for: Self.retryAfter) }
-                }
-                await group.next()
-                group.cancelAll()
+            if await pass().isComplete {
+                await triggers.wait(since: generation)
+            } else {
+                _ = await awake.wait(for: Self.retryAfter, or: triggers, since: generation)
             }
         }
     }
@@ -160,12 +170,15 @@ package actor HealthNoticer {
     /// Triggers a pass whenever the app quits after a pass found it running; at most one lock wait at a time.
     private func watchApp() async {
         let paths = inputs.paths
+        let census = inputs.census
         let appSeen = appSeen
         let triggers = triggers
         while !Task.isCancelled {
             let generation = appSeen.generation
             if case .running = RoleLock.isAppRunning(paths) {
-                switch await AbandonableWork.run({ await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }) {
+                let quit = await AbandonableWork.run(
+                    "healthNoticer.appQuit", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }, census: census)
+                switch quit {
                 case .finished: triggers.notify()
                 case .abandoned: return
                 }
@@ -175,11 +188,15 @@ package actor HealthNoticer {
         }
     }
 
-    /// The notices wanted now: one per registered account whose own sources report a problem. An account no source
+    /// The notices wanted now: none while the process posts silently (agent access 2.4); otherwise one per registered
+    /// account whose own sources report a problem. An account no source
     /// has reported on since this process started is held: its health is not known yet, so a notice an earlier
     /// instance showed is neither withdrawn nor re-alerted before the account's first check (the custody check or the
     /// acquisition) reports.
     private func wantedNotices() async -> WantedNotices {
+        if case .silent = posting {
+            return .read(NoticeWants())
+        }
         let rows: [RegisteredAccount]
         do {
             rows = try await inputs.registry.accounts()
@@ -228,18 +245,23 @@ package struct HealthNoticerInputs: Sendable {
     package let paths: FabricPaths
     /// The clocks.
     package let time: TimeSource
+    /// Where the noticer's abandonable `app.lock` wait counts (`tasks.abandoned`, backbone 6.4).
+    package let census: ResourceCensus
 
     /// Inputs from their parts.
-    package init(board: HealthBoard, registry: AccountRegistry, paths: FabricPaths, time: TimeSource) {
+    package init(board: HealthBoard, registry: AccountRegistry, paths: FabricPaths, time: TimeSource, census: ResourceCensus = .standalone()) {
         self.board = board
         self.registry = registry
         self.paths = paths
         self.time = time
+        self.census = census
     }
 
     /// The inputs of a process over `environment`.
     package init(environment: RuntimeEnvironment) {
-        self.init(board: environment.board, registry: environment.registry, paths: environment.paths, time: environment.time)
+        self.init(
+            board: environment.board, registry: environment.registry, paths: environment.paths, time: environment.time,
+            census: environment.resources)
     }
 }
 

@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import FabricJSON
 import FabricNet
@@ -389,9 +390,28 @@ final class ScriptedCallMedia: CallMediaMaking {
     /// Media with no session yet.
     init() {}
 
-    /// The engine and no pictures.
+    /// The engine, no pictures and no picked screens.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: NoPickedScreens())
+    }
+}
+
+/// No screen picked: the scene renders windows without `SCContentSharingPicker`, so nothing is ever registered.
+final class NoPickedScreens: ScreenContentChoices {
+    /// Nothing picked.
+    init() {}
+
+    /// A selection that names nothing, since the scene never captures a screen.
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
+        ScreenShareSelection(contentID: "unpicked")
+    }
+
+    /// Nothing to forget.
+    func forget(_ selection: ScreenShareSelection) {}
+
+    /// No selection is held.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        false
     }
 }
 
@@ -438,12 +458,32 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Ignores remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
 
+    /// Ignores holds: these calls are never renegotiated.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {}
+
+    /// Adds nothing: these calls are never renegotiated.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {}
+
+    /// Removes nothing.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Rolls nothing back.
+    func rollback(_ session: MediaSessionID) async {}
+
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Shares nothing: these calls are never placed by sharing.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
+
     /// A stream that ends at once.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Records the end.

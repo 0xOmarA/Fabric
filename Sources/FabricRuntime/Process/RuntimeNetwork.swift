@@ -4,8 +4,9 @@ package import FabricNet
 package import FabricSync
 
 /// The process's network as the runtime uses it (ES 1.3): the one request coordinator's sender and transfers, its
-/// received-byte board (backbone 6.4: bytes are liveness), and the controls the runtime drives (network epochs from
-/// `SystemEvents`, the yield's cancellation of byte-less `/sync`, the attempt reset at acquisition).
+/// received-byte board (backbone 6.4: bytes are liveness), the controls the runtime drives (network epochs from
+/// `SystemEvents`, the yield's cancellation of byte-less `/sync`, the attempt reset at acquisition), and its
+/// connectivity of each homeserver, which each lease's stream freshness follows (ES 1.3.7, CR-W13-169).
 package struct RuntimeNetwork: Sendable {
     /// Requests.
     package let sender: any RequestSender
@@ -15,26 +16,50 @@ package struct RuntimeNetwork: Sendable {
     package let bytes: any ResponseByteSource
     /// What the runtime drives.
     package let control: any NetworkControl
+    /// Whether requests reach each homeserver.
+    package let connectivity: any ConnectivitySource
 
-    /// A network from its parts.
-    package init(sender: any RequestSender, transfers: any TransferSender, bytes: any ResponseByteSource, control: any NetworkControl) {
+    /// A network from its parts; nothing reports connectivity unless the caller names a source (runtime tests of other
+    /// parts, whose doubles answer or stay silent and never stand for a lost server).
+    package init(
+        sender: any RequestSender, transfers: any TransferSender, bytes: any ResponseByteSource, control: any NetworkControl,
+        connectivity: any ConnectivitySource = UnreportedConnectivity()
+    ) {
         self.sender = sender
         self.transfers = transfers
         self.bytes = bytes
         self.control = control
+        self.connectivity = connectivity
     }
 
     /// The network of one `RequestCoordinator`.
     package init(coordinator: RequestCoordinator) {
         let network = CoordinatorNetwork(coordinator: coordinator)
-        self.init(sender: coordinator, transfers: coordinator, bytes: network, control: network)
+        self.init(sender: coordinator, transfers: coordinator, bytes: network, control: network, connectivity: network)
     }
+}
+
+/// The coordinator's connectivity of each homeserver as the runtime follows it (ES 1.3.7): `serverUnreachable` after two
+/// consecutive connection-level failures of its requests while the path is satisfied, `online` at any HTTP answer.
+/// Each lease's `AccountFreshness` shows an unreachable homeserver as `offline` (CR-W13-169).
+package protocol ConnectivitySource: Sendable {
+    /// Hands `homeserver`'s connectivity now, then each change of it, to `receive` until the calling task is cancelled.
+    func follow(_ homeserver: HomeserverURL, _ receive: @Sendable (Connectivity) -> Void) async
+}
+
+/// No connectivity is reported: the network of runtime tests whose doubles never stand for an unreachable server.
+package struct UnreportedConnectivity: ConnectivitySource {
+    /// The source.
+    package init() {}
+
+    /// Reports nothing and returns at once.
+    package func follow(_ homeserver: HomeserverURL, _ receive: @Sendable (Connectivity) -> Void) async {}
 }
 
 /// What the runtime drives in the coordinator.
 package protocol NetworkControl: Sendable {
     /// Follows the machine's network (wakes and path changes) until `observations` ends (ES 1.3.7).
-    func follow(_ observations: AsyncStream<NetworkObservation>) async
+    func follow(_ observations: TrackedStream<NetworkObservation>) async
     /// Cancels every `/sync` request of `account` that has received no response byte; a response receiving bytes is
     /// left to finish (backbone 3.3). Returns how many were cancelled.
     func cancelByteLessSync(of account: AccountKey) async -> Int
@@ -42,8 +67,8 @@ package protocol NetworkControl: Sendable {
     func ownershipAcquired() async
 }
 
-/// `RequestCoordinator` as the runtime's network control and byte source.
-package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
+/// `RequestCoordinator` as the runtime's network control, byte source and connectivity source.
+package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, ConnectivitySource {
     /// The coordinator.
     private let coordinator: RequestCoordinator
 
@@ -53,7 +78,7 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
     }
 
     /// Feeds the coordinator's epoch logic.
-    package func follow(_ observations: AsyncStream<NetworkObservation>) async {
+    package func follow(_ observations: TrackedStream<NetworkObservation>) async {
         await coordinator.follow(observations)
     }
 
@@ -72,29 +97,22 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
         await coordinator.hasResponseBytes(trace: trace)
     }
 
-    /// The running totals of the request carrying `trace`, from the coordinator's progress board.
-    package func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        let source = ByteTotals(stream: coordinator.progress.receivedBytes(of: trace))
-        return AsyncStream(unfolding: { await source.next() })
-    }
-}
-
-/// An iterator over the progress board's stream, held by an actor so the unfolding closure can share it.
-private actor ByteTotals {
-    /// The board's iterator.
-    private var iterator: AsyncStream<ReceivedBytes>.Iterator
-
-    /// Totals of `stream`.
-    init(stream: AsyncStream<ReceivedBytes>) {
-        iterator = stream.makeAsyncIterator()
+    /// Hands `homeserver`'s connectivity now, then each change of it, to `receive`. It subscribes before it reads the
+    /// state now, so no change between the two is lost (a change seen twice is no change to the receiver). The changes
+    /// are a tracked stream (backbone 3.7), so the loop parks as a tracked wait.
+    package func follow(_ homeserver: HomeserverURL, _ receive: @Sendable (Connectivity) -> Void) async {
+        let changes = coordinator.connectivityChanges()
+        receive(await coordinator.connectivity(of: homeserver))
+        for await change in changes where change.homeserver == homeserver {
+            receive(change.connectivity)
+        }
     }
 
-    /// The next total, absent when the stream ended. The iterator is a reference to the stream's storage, so the
-    /// local copy advances the same stream.
-    func next() async -> Int? {
-        var local = iterator
-        let received = await local.next(isolation: self)
-        iterator = local
-        return received?.total
+    /// Hands the running totals of the request carrying `trace`, from the coordinator's progress board, to `receive`
+    /// until the board ends them or the calling task is cancelled.
+    package func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        for await received in coordinator.progress.receivedBytes(of: trace) {
+            receive(received.total)
+        }
     }
 }

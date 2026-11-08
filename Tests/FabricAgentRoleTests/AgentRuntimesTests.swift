@@ -1,5 +1,6 @@
 import FabricAccount
-import FabricAgentRole
+import FabricAgentAccess
+@testable import FabricAgentRole
 import FabricCore
 import FabricNotify
 import FabricRuntime
@@ -7,6 +8,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -20,7 +22,7 @@ struct AgentRuntimesTests {
     /// observer, not the do-nothing defaults every other role runs with.
     @Test func episodeEnvironmentHoldsProcessActivitiesAndReportsToTheLifecycleFeed() async throws {
         // Arrange
-        let parts = try await AgentEpisodeFixture.parts(named: "environment", timing: .production)
+        let parts = try await AgentEpisodeFixture.parts(named: "environment", time: ManualTimeSource().timeSource)
         let feed = AgentEventFeed()
 
         // Act
@@ -34,24 +36,93 @@ struct AgentRuntimesTests {
         #expect(environment.role == .agent)
     }
 
-    /// A runtime `AgentRuntimes` starts runs its safety pass (every 300 ms under accelerated timing) and the pass reaches
-    /// the lifecycle's stream as `safetyPassRan`, the wakeup the disk-build check rides on.
-    @Test(.timeLimit(.minutes(1)))
-    func safetyPassOfAStartedEpisodeReachesTheLifecycleFeed() async throws {
+    /// The episode environment's arrival-journal switch reads the registry's grant rows (agent access 8.2): an account a
+    /// grant row names records and another does not, so the agent's owner journals a granted account from its
+    /// acquisition on.
+    @Test func episodeEnvironmentSwitchesTheArrivalJournalFromTheRegistrysGrantRows() async throws {
         // Arrange
-        let parts = try await AgentEpisodeFixture.parts(named: "episode", timing: .accelerated)
-        let feed = AgentEventFeed()
-        let runtimes = try AgentRuntimes(parts: parts, safetyPasses: feed)
+        let parts = try await AgentEpisodeFixture.parts(named: "grant-presence", time: ManualTimeSource().timeSource)
+        let granted = try AccountKey("11111111111111111111111111111111")
+        let other = try AccountKey("22222222222222222222222222222222")
+        try await GrantRows.write(naming: granted, under: parts.paths)
 
         // Act
-        let handle = try await runtimes.start()
-        let running = Task { await handle.run() }
-        let first = await feed.events.first { _ in true }
-        await handle.stop()
-        await running.value
+        let environment = try AgentRuntimes.environment(of: parts, safetyPasses: AgentEventFeed())
+        let grantedJournal = await environment.grantPresence.journal(for: granted)
+        let otherJournal = await environment.grantPresence.journal(for: other)
 
         // Assert
-        #expect(first == .safetyPassRan)
+        #expect(grantedJournal == .recording)
+        #expect(otherJournal == .off)
+    }
+
+    /// A runtime `AgentRuntimes` starts runs its safety pass on the role's clocks (`AgentLaunchOptions.time`) once 5
+    /// minutes of awake time have passed, and the pass reaches the lifecycle's stream as `safetyPassRan`, the wakeup the
+    /// disk-build check rides on: nothing a nanosecond before the interval, exactly one event at it.
+    @Test func safetyPassOfAStartedEpisodeReachesTheLifecycleFeed() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let parts = try await AgentEpisodeFixture.parts(named: "episode", time: time.timeSource)
+        let feed = AgentEventFeed()
+        let heard = HeardEvents()
+        let runtimes = try AgentRuntimes(parts: parts, safetyPasses: feed)
+        let handle = try await runtimes.start()
+        let running = time.activity.root("test.episode") { await handle.run() }
+        let reading = time.activity.root("test.lifecycleFeed") {
+            for await event in feed.events {
+                heard.append(event)
+            }
+        }
+        await time.settle()
+
+        // Act
+        await time.advance(by: ProcessRuntime.safetyInterval - .nanoseconds(1))
+        let beforeInterval = heard.events
+        await time.advance(by: .nanoseconds(1))
+        let atInterval = heard.events
+        await handle.stop()
+        await running.value
+        reading.cancel()
+        await reading.value
+
+        // Assert
+        #expect(beforeInterval.isEmpty)
+        #expect(atInterval == [.safetyPassRan])
+    }
+
+    /// Handover rounds still complete with agent access composed beside the lifecycle (2.1; the S-IDLE-RESIDUE lease
+    /// of `Sources/FabricAgentRole/`): with agent access's account relays running over the runtimes' `ProcessAccess`
+    /// as the process-long `agent.access` task does, five episodes in a row each start, run and stop, `ProcessAccess`
+    /// follows each and reads idle after it, and every episode reads the process's one homeserver clock book, so no
+    /// episode leaves a book or an estimate behind for agent access to read.
+    @Test func episodesStartAndStopWithAgentAccessRelaysRunningAndShareOneClockBook() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let parts = try await AgentEpisodeFixture.parts(named: "handover", time: time.timeSource)
+        let runtimes = try AgentRuntimes(parts: parts, safetyPasses: AgentEventFeed())
+        let relays = AccountChangeRelays()
+        let relaying = time.activity.root("test.access.relays") { await relays.run(access: runtimes.accounts, activity: time.activity) { _ in } }
+        await time.settle()
+
+        // Act
+        var rounds: [EpisodeRound] = []
+        for _ in 0..<5 {
+            let handle = try await runtimes.start()
+            let running = time.activity.root("test.episode") { await handle.run() }
+            await time.settle()
+            let runningDuring = await runtimes.accounts.episodeRunning
+            let sharedBook = runtimes.accounts.serverClocks === parts.serverClocks
+            await handle.stop()
+            await running.value
+            await time.settle()
+            let runningAfter = await runtimes.accounts.episodeRunning
+            rounds.append(EpisodeRound(running: runningDuring && !runningAfter, sharedBook: sharedBook))
+        }
+        relaying.cancel()
+        await relaying.value
+
+        // Assert
+        #expect(rounds == Array(repeating: EpisodeRound(running: true, sharedBook: true), count: 5))
     }
 
     /// Each activity begins with `.userInitiatedAllowingIdleSystemSleep` and the work's reason, and ends exactly once
@@ -81,15 +152,10 @@ struct AgentRuntimesTests {
 /// Opens the stores of an empty agent root and the parts of one episode over them, with test adapters for the signals,
 /// the system events and the presenter (a test process has no application bundle for UserNotifications).
 enum AgentEpisodeFixture {
-    /// Parts over a fresh root named `name`, with clocks running at `timing`.
-    static func parts(named name: String, timing: AgentEpisodeTiming) async throws -> AgentEpisodeParts {
+    /// Parts over a fresh root named `name` (its own data root and Keychain namespace), with every clock on `time`.
+    static func parts(named name: String, time: TimeSource) async throws -> AgentEpisodeParts {
         let root = try TestScratch.newFolder(named: name)
-        let bundle = try SuiteBundle.make(named: "Episode\(name.capitalized)")
-        var environment = ["FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "agent-runtimes-\(name)"]
-        if case .accelerated = timing {
-            environment["FABRIC_TIMING"] = "accelerated"
-        }
-        let options = AgentLaunchOptions.read(bundle: bundle, environment: environment)
+        let options = AgentLaunchOptions(time: time, root: .folder(root), keychain: .testRun("agent-runtimes-\(name)"), dataJob: .released)
         let paths = try options.paths()
         let signals = SilentSignals()
         let registry = try await AccountRegistry.open(
@@ -101,63 +167,55 @@ enum AgentEpisodeFixture {
     }
 }
 
-/// The clocks of a fixture's episode.
-enum AgentEpisodeTiming {
-    /// The system clocks.
-    case production
-    /// The suite's accelerated clocks (`FABRIC_TIMING=accelerated`).
-    case accelerated
-}
+/// The lifecycle events a reader of the feed heard, in order.
+final class HeardEvents: Sendable {
+    /// The events so far.
+    private let heard = Mutex<[AgentEvent]>([])
 
-/// A bundle folder whose `Info.plist` carries `FabricTestSuite`, so `AgentLaunchOptions` honours the suite environment.
-enum SuiteBundle {
-    /// The bundle named `name` in a fresh scratch folder.
-    static func make(named name: String) throws -> Bundle {
-        let folder = try TestScratch.newFolder(named: name).appending(path: "\(name).app", directoryHint: .isDirectory)
-        let contents = folder.appending(path: "Contents", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        let info = ["CFBundleIdentifier": "app.fabric.test.\(name.lowercased())", "CFBundlePackageType": "APPL", AgentLaunchOptions.suiteKey: "unit"]
-        let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-        try data.write(to: contents.appending(path: "Info.plist"))
-        return try #require(Bundle(url: folder))
+    /// The events heard so far, in order.
+    var events: [AgentEvent] {
+        heard.withLock { $0 }
+    }
+
+    /// Records `event`.
+    func append(_ event: AgentEvent) {
+        heard.withLock { $0.append(event) }
     }
 }
 
 /// Signals that reach no other process and never arrive.
 final class SilentSignals: ProcessSignals {
-    /// The stream `incoming` returns, open until the signals are released.
-    private let stream: AsyncStream<ProcessSignal>
-    /// Keeps `stream` open.
-    private let continuation: AsyncStream<ProcessSignal>.Continuation
+    /// The subscriptions `incoming` hands out, open until the signals are released.
+    private let streams = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
 
     /// Signals with nothing incoming.
-    init() {
-        (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self)
-    }
+    init() {}
 
     /// Posts nowhere.
     func post(_ signal: ProcessSignal) {}
 
     /// Nothing ever arrives.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        stream
+    func incoming() -> TrackedStream<ProcessSignal> {
+        streams.subscribe()
     }
 }
 
 /// System events that never come.
 final class QuietSystemEvents: SystemEvents {
     /// The stream `events` returns, open until the source is released.
-    private let stream: AsyncStream<SystemEvent>
+    private let stream: TrackedStream<SystemEvent>
     /// Keeps `stream` open.
-    private let continuation: AsyncStream<SystemEvent>.Continuation
+    private let continuation: TrackedStream<SystemEvent>.Continuation
 
     /// A source with no events.
     init() {
-        (stream, continuation) = AsyncStream.makeStream(of: SystemEvent.self)
+        let pair = TrackedStream<SystemEvent>.makeStream()
+        stream = pair.stream
+        continuation = pair.continuation
     }
 
     /// No event ever arrives.
-    func events() -> AsyncStream<SystemEvent> {
+    func events() -> TrackedStream<SystemEvent> {
         stream
     }
 }
@@ -208,4 +266,12 @@ struct RecordedActivity: Equatable {
     let options: ProcessInfo.ActivityOptions
     /// Its reason.
     let reason: String
+}
+
+/// What one handover round showed: the episode ran and then ended, and it read the process's clock book.
+private struct EpisodeRound: Equatable {
+    /// `ProcessAccess` read the episode running while it ran and idle after it stopped.
+    let running: Bool
+    /// The episode's environment read the parts' book.
+    let sharedBook: Bool
 }

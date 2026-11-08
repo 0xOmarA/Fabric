@@ -10,8 +10,10 @@ package import FabricWork
 ///
 /// For a room whose joined-count hint is at most 500, one `GET /members?at=<stored token>` makes the room's member
 /// list complete (after which non-lazy deltas keep it complete, DC 6.7); the apply checks that the room's
-/// `room_epoch` and `live_gap_seq` are unchanged since the request (no reset, no non-contiguous batch), else it
-/// plans again. For a larger room each pending sender is read with `GET /state/m.room.member/{user}?format=event`.
+/// `room_epoch` and `live_gap_seq` are unchanged since the request (no reset, no non-contiguous batch) and that its member
+/// coverage was last written before it (`MemberCapture.admits`), else it plans again. For a larger room, and while a
+/// stream delta of the room is being applied in state parts (`MemberFetchPlan.planned`), each pending sender is read with
+/// `GET /state/m.room.member/{user}?format=event`.
 /// A found member event is current state, written with the stream-wins rule (a key the stream wrote after the
 /// request keeps the stream's value); a server that ignores `format` returns only the content, which is display
 /// knowledge for `member_profile_seen`; 404 records `notMember`. Lane `.independent`, profile `userVisible`, never
@@ -83,21 +85,11 @@ package struct ResolveSendersKind: IntentKind {
         else {
             return .succeeded
         }
-        let issuedAt = try PendingCommit.read(in: txn)
         let joined = try txn.query(SenderJoinedHintQuery.ofRoom, nid).first?.joined
-        if let joined, joined <= Self.wholeListLimit, let capture = try MemberCapture.read(nid, in: txn) {
-            let at: SyncToken? =
-                switch try txn.streamPosition() {
-                case .stored(let record):
-                    switch record.phase {
-                    case .streaming(let token): token
-                    case .awaitingSkeleton: nil
-                    }
-                case .notStarted: nil
-                }
-            return .next(.fetchMembers, payload.at(.members(MemberFetchPlan(at: at, issuedAt: issuedAt, capture: capture))))
+        if let joined, joined <= Self.wholeListLimit, let plan = try MemberFetchPlan.planned(nid, in: txn) {
+            return .next(.fetchMembers, payload.at(.members(plan)))
         }
-        return .next(.fetchSender, payload.at(.sender(SenderFetchPlan(user: next, issuedAt: issuedAt))))
+        return .next(.fetchSender, payload.at(.sender(SenderFetchPlan(user: next, issuedAt: try PendingCommit.read(in: txn)))))
     }
 
     /// The two reads.
@@ -135,7 +127,7 @@ package struct ResolveSendersKind: IntentKind {
         let nid = try txn.intern(payload.room)
         switch (response, payload.progress) {
         case (.members(let events), .members(let plan)):
-            guard try MemberCapture.read(nid, in: txn) == plan.capture else {
+            guard try MemberCapture.admits(plan.capture, issuedAt: plan.issuedAt, room: nid, in: txn) else {
                 return .next(.plan, payload.at(.planning))
             }
             try SenderWrites.members(events, room: payload.room, nid: nid, issuedAt: plan.issuedAt, in: &txn)

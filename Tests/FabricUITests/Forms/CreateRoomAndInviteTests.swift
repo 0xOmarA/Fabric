@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -57,104 +58,90 @@ struct CreateRoomAndInviteTests {
         #expect(address.problems == [.addressInvalid])
     }
 
-    /// Creating a room sends the spec and ends in the room's identity.
-    @Test(.timeLimit(.minutes(1))) func createdRoomEndsInItsIdentity() async {
+    /// Creating a room sends the spec and ends in the room's identity; the answer cancels the deadline, so no sleeper
+    /// and no task is left behind.
+    @Test func createdRoomEndsInItsIdentityAndLeavesNoDeadline() async {
         // Arrange
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.create = { _ in .created(Self.room) }
         let gateways = ScriptedRoomGateways(script)
-        let model = CreateRoomModel(creator: gateways)
+        let model = CreateRoomModel(creator: gateways, time: time.timeSource)
 
         // Act
         Self.create(on: model, invitees: "@bob:example.org")
-        let state = await awaitState(of: model) { if case .created = $0 { true } else { false } }
+        await model.settled()
+        await time.settle()
 
         // Assert
-        #expect(state == .created(Self.room))
+        #expect(model.state == .created(Self.room))
         #expect(gateways.asked == ["create Plans"])
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
     }
 
-    /// A refused creation goes back to the form with the server's reason, and nothing is stuck.
-    @Test(.timeLimit(.minutes(1))) func refusedCreationReturnsToTheFormWithTheServersReason() async {
+    /// A refused creation goes back to the form with the server's reason, and nothing is left running.
+    @Test func refusedCreationNamesTheServersReasonAndLeavesNoDeadline() async {
         // Arrange
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.create = { _ in .failed(.connection(.refused(.roomInUse))) }
-        let model = CreateRoomModel(creator: ScriptedRoomGateways(script))
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(script), time: time.timeSource)
 
         // Act
         Self.create(on: model, visibility: .publicRoom, address: "plans")
-        let state = await awaitState(of: model) { if case .editing = $0 { $0 != .editing([], nil) } else { false } }
+        await model.settled()
+        await time.settle()
 
         // Assert
-        #expect(state == .editing([], .connection(.refused(.roomInUse))))
+        #expect(model.state == .editing([], .connection(.refused(.roomInUse))))
         #expect(RoomAdminCopy.failure(.connection(.refused(.roomInUse))) == "That address is already taken.")
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
     }
 
-    /// A creation nobody answers ends as timed out, and the form can be reset.
-    @Test(.timeLimit(.minutes(1))) func silentCreationTimesOutAndCanBeReset() async {
+    /// A creation nobody answers ends as timed out exactly at the limit, its late answer is discarded, and the form can be
+    /// reset.
+    @Test func silentCreationTimesOutAndCanBeReset() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.create = { _ in
             await release.wait()
             return .created(Self.room)
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = CreateRoomModel(creator: gateways, clock: clock)
+        let model = CreateRoomModel(creator: gateways, time: time.timeSource)
         Self.create(on: model)
-        await gateways.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await model.awaitHeld(at: release)
+        await time.settle()
 
         // Act
-        clock.advance(by: CreateRoomModel.limit)
-        let timedOut = await awaitState(of: model) { $0 == .timedOut }
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        await time.advance(by: CreateRoomModel.limit - .seconds(1))
+        let beforeLimit = model.state
+        await time.advance(by: .seconds(1))
+        let timedOut = model.state
+        release.open()
+        await model.settled()
         let afterLate = model.state
         model.reset()
 
         // Assert
+        #expect(beforeLimit == .creating)
         #expect(timedOut == .timedOut)
         #expect(afterLate == .timedOut)
+        #expect(model.discardedResults == 1)
+        #expect(time.sleeperCount == 0)
         #expect(model.state == .editing([], nil))
-    }
-
-    /// Every person gets a result: one refusal never hides the others.
-    @Test(.timeLimit(.minutes(1))) func everyPersonGetsAResultAndOneRefusalHidesNoOther() async {
-        // Arrange
-        var script = ScriptedRoomGateways.Script()
-        script.invite = { user in
-            switch user.rawValue {
-            case "@bob:example.org": .invited
-            case "@cy:example.org": .alreadyMember
-            default: .failed(.connection(.refused(.inviteBlocked)))
-            }
-        }
-        let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
-
-        // Act
-        model.invite("@bob:example.org, @cy:example.org @dee:example.org")
-        let state = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
-
-        // Assert
-        #expect(
-            state
-                == .finished([
-                    InviteResult(user: Self.user("bob"), outcome: .invited),
-                    InviteResult(user: Self.user("cy"), outcome: .alreadyMember),
-                    InviteResult(user: Self.user("dee"), outcome: .failed(.connection(.refused(.inviteBlocked)))),
-                ]))
-        #expect(gateways.asked == ["invite @bob:example.org", "invite @cy:example.org", "invite @dee:example.org"])
     }
 
     /// An empty list and a bad entry are named without any request.
     @Test func emptyListAndBadEntriesAreNamedWithoutARequest() {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let empty = InviteModel(room: Self.room, inviter: gateways, people: gateways)
-        let bad = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let empty = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let bad = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         empty.invite("  ,  ")
@@ -166,11 +153,45 @@ struct CreateRoomAndInviteTests {
         #expect(gateways.asked.isEmpty)
     }
 
-    /// An invitation that never answers is reported as unfinished, and the others still run.
-    @Test(.timeLimit(.minutes(1))) func silentInvitationIsReportedUnfinishedAndTheOthersStillRun() async {
+    /// Every person gets a result, one refusal never hides the others, and each answer cancels its deadline.
+    @Test func everyInviteeGetsATypedResultOnAManualClock() async {
+        // Arrange
+        let time = ManualTimeSource()
+        var script = ScriptedRoomGateways.Script()
+        script.invite = { user in
+            switch user.rawValue {
+            case "@bob:example.org": .invited
+            case "@cy:example.org": .alreadyMember
+            default: .failed(.connection(.refused(.inviteBlocked)))
+            }
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: time.timeSource)
+
+        // Act
+        model.invite("@bob:example.org, @cy:example.org @dee:example.org")
+        await model.settled()
+        await time.settle()
+
+        // Assert
+        #expect(
+            model.state
+                == .finished([
+                    InviteResult(user: Self.user("bob"), outcome: .invited),
+                    InviteResult(user: Self.user("cy"), outcome: .alreadyMember),
+                    InviteResult(user: Self.user("dee"), outcome: .failed(.connection(.refused(.inviteBlocked)))),
+                ]))
+        #expect(gateways.asked == ["invite @bob:example.org", "invite @cy:example.org", "invite @dee:example.org"])
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
+    }
+
+    /// An invitation that never answers is reported as unfinished at the limit, the others still run, and its late answer
+    /// changes nothing.
+    @Test func silentInvitationIsReportedUnfinishedAndTheOthersStillRun() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.invite = { user in
             if user.rawValue == "@bob:example.org" {
@@ -179,23 +200,27 @@ struct CreateRoomAndInviteTests {
             return .invited
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, clock: clock)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: time.timeSource)
         model.invite("@bob:example.org @cy:example.org")
-        await gateways.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await model.awaitHeld(at: release)
+        await time.settle()
 
         // Act
-        clock.advance(by: InviteModel.limit)
-        let state = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
-        await release.open()
+        await time.advance(by: InviteModel.limit)
+        release.open()
+        await model.settled()
+        await time.settle()
 
         // Assert
         #expect(
-            state
+            model.state
                 == .finished([
                     InviteResult(user: Self.user("bob"), outcome: nil),
                     InviteResult(user: Self.user("cy"), outcome: .invited),
                 ]))
+        #expect(gateways.asked == ["invite @bob:example.org", "invite @cy:example.org"])
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
     }
 
     /// Every failure the server can give a room form has a sentence, and the sentence of each refusal differs.

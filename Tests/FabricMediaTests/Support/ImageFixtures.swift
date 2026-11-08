@@ -14,6 +14,9 @@ enum ImageFixtures {
     }
 
     /// An uncompressed 24-bit BMP of `width` × `height` with 16 bands of colour.
+    ///
+    /// The 17 distinct pixel rows are built once and each image row is one `Data` append of its band's row, a
+    /// memory copy even in a debug build, so a fixture costs a copy per row and never a Swift loop per byte.
     static func bmp(width: Int, height: Int, shade: Int) -> Data {
         let rowBytes = (width * 3 + 3) / 4 * 4
         let header =
@@ -21,13 +24,22 @@ enum ImageFixtures {
             + littleEndian(UInt32(width)) + littleEndian(UInt32(height)) + [1, 0, 24, 0] + littleEndian(0)
             + littleEndian(UInt32(rowBytes * height)) + littleEndian(2_835) + littleEndian(2_835) + littleEndian(0) + littleEndian(0)
         let band = max(height / 16, 1)
-        let bandRows = (0..<17).map { index -> [UInt8] in
+        let bandRows = (0..<17).map { index -> Data in
             let level = UInt8(truncatingIfNeeded: index * 16)
-            let pixel: [UInt8] = [255 &- level, UInt8(truncatingIfNeeded: shade &* 37), level]
-            return Array([[UInt8]](repeating: pixel, count: width).joined()) + Array(repeating: 0, count: rowBytes - width * 3)
+            var row = Data(count: rowBytes)
+            for column in 0..<width {
+                row[column * 3] = 255 &- level
+                row[column * 3 + 1] = UInt8(truncatingIfNeeded: shade &* 37)
+                row[column * 3 + 2] = level
+            }
+            return row
         }
-        let rows = (0..<height).map { bandRows[min($0 / band, 16)] }
-        return Data(header + rows.joined())
+        var bytes = Data(capacity: header.count + rowBytes * height)
+        bytes.append(contentsOf: header)
+        for line in 0..<height {
+            bytes.append(bandRows[min(line / band, 16)])
+        }
+        return bytes
     }
 
     /// A JPEG of `width` × `height` with the given EXIF orientation, optional GPS coordinates and an optional

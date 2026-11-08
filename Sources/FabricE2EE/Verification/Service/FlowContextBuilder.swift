@@ -20,11 +20,11 @@ enum FlowContextBuilder {
             supportedMethods: methods)
     }
 
-    /// What the store holds about `user`: listed devices with their first keys, the valid master key, and every
-    /// cross-signing public key for the collision check.
+    /// What the store holds about `user`: listed devices with their first keys, the valid master key, every
+    /// cross-signing public key for the collision check, and whether a query of the user's list is due.
     static func peer(_ user: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PeerSnapshot {
         guard case .interned(let nid) = try txn.lookup(user) else {
-            return PeerSnapshot(devices: [:], masterKey: nil, crossSigningKeys: [])
+            return PeerSnapshot(devices: [:], masterKey: nil, crossSigningKeys: [], listing: .answered)
         }
         var devices: [DeviceId: PeerDevice] = [:]
         for device in try DeviceStore.devices(of: nid, in: txn) {
@@ -49,16 +49,29 @@ enum FlowContextBuilder {
             case .found(let key): key
             case .confirmedAbsent: nil
             }
-        return PeerSnapshot(devices: devices, masterKey: master, crossSigningKeys: keys)
+        return PeerSnapshot(devices: devices, masterKey: master, crossSigningKeys: keys, listing: try listing(of: nid, in: txn))
+    }
+
+    /// `queryDue` while the user's list is followed and the query loop will ask for it (`neverQueried`, `dirty`);
+    /// `answered` once it is fresh, while its server fails, and for a user nobody follows.
+    private static func listing(of user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PeerListing {
+        guard case .found(let record) = try TrackedUserStore.user(user, in: txn), case .tracked = record.tracking else {
+            return .answered
+        }
+        switch record.listState {
+        case .neverQueried, .dirty: return .queryDue
+        case .fresh, .failing: return .answered
+        }
     }
 
     /// What this device holds: trust in the own master key, the self-signing and user-signing keys matching the
-    /// published ones, and whether a backup version is known.
+    /// published ones, and what it knows of the server's backup version (read, not read yet, or absent).
     static func standing(of own: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnStanding {
         let backup: BackupKnowledge =
-            switch try BackupAuthRead.current(in: txn) {
+            switch try BackupStateStore.current(in: txn).version {
             case .known: .versionKnown
-            case .noVersion: .noVersion
+            case .neverRead: .notYetRead
+            case .confirmedAbsent: .noVersion
             }
         return OwnStanding(
             ownMaster: try TrustGraph.ownMaster(of: own, in: txn), selfSigning: try holding(.selfSigning, own: own, in: txn),

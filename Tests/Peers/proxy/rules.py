@@ -28,6 +28,10 @@ Faults (``kind`` plus its parameters):
     forward            url: sends the request (method, query, headers, body) to this absolute URL instead of the
                        upstream, as a reverse proxy's path route does; the legacy SSO harness relays a fixed
                        callback path to the broker's per-provider callback with it
+    rate_limit         interval_milliseconds, burst: a token bucket on the listener's clock that holds ``burst``
+                       requests and gains one every interval (``RateBucket``); a matching request the bucket has no
+                       room for is answered 429 ``M_LIMIT_EXCEEDED`` with ``retry_after_ms`` and ``Retry-After``
+                       (whole seconds, rounded up) without reaching the server, and does not use up the bucket
 
 Every matching rule applies, in the order the rules were added. ``times`` limits how many requests a rule
 affects (omitted: unlimited).
@@ -51,6 +55,7 @@ KINDS = {
     "serve_ranges": set(),
     "record": set(),
     "forward": {"url"},
+    "rate_limit": {"interval_milliseconds", "burst"},
 }
 
 
@@ -81,6 +86,8 @@ class RuleSet:
                 re.compile(match["path"])
             except re.error as error:
                 raise RuleError(f"path pattern does not compile: {error}") from error
+        if kind == "rate_limit":
+            fault = {**fault, "bucket": RateBucket(fault["interval_milliseconds"], fault["burst"])}
         identifier = self._next
         self._next += 1
         self._rules[identifier] = {"match": match, "fault": fault, "times": times, "applied": 0}
@@ -94,6 +101,11 @@ class RuleSet:
     def clear(self):
         self._rules.clear()
 
+    def holds(self, fault):
+        """Whether the rule ``fault`` came from is still in the set: a rule the test removed (or cleared) no longer
+        rewrites the answer of a request it matched while it was there, which is still in flight."""
+        return any(rule["fault"] is fault for rule in self._rules.values())
+
     def take_matching(self, context):
         """The faults of every eligible rule that matches the request, marking each as applied."""
         faults = []
@@ -104,6 +116,35 @@ class RuleSet:
                 rule["applied"] += 1
                 faults.append(rule["fault"])
         return faults
+
+
+class RateBucket:
+    """A token bucket of ``burst`` requests that gains one every ``interval`` milliseconds, kept as the generic cell
+    rate algorithm's theoretical arrival time, so it needs no refill task and no fractions: whole milliseconds on the
+    listener's clock in, whole milliseconds out."""
+
+    def __init__(self, interval, burst):
+        if not _is_count(interval) or interval < 1:
+            raise RuleError("rate_limit needs an interval of at least 1 millisecond")
+        if not _is_count(burst) or burst < 1:
+            raise RuleError("rate_limit needs a burst of at least 1 request")
+        self.interval = interval
+        self.burst = burst
+        self._arrival = None
+
+    def take(self, now):
+        """Takes room for one request at ``now``; returns ``None`` when there was room, else the milliseconds until
+        there is (the request takes nothing)."""
+        arrival = now if self._arrival is None else max(self._arrival, now)
+        allowed_at = arrival - (self.burst - 1) * self.interval
+        if now < allowed_at:
+            return allowed_at - now
+        self._arrival = arrival + self.interval
+        return None
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _matches(match, context):

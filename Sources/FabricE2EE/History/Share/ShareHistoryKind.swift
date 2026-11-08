@@ -5,16 +5,19 @@ internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
 package import FabricWork
-package import Foundation
+internal import Foundation
 internal import os
 
 /// `e2ee.shareHistory` (EI 1.30, 1.34; spec "Construction and sharing of the key bundle"): shares a room's
-/// shareable history with a user Fabric invites. DC's invite intent depends on it with `mustAttemptFirst`, so a
-/// bundle that fails never blocks the invite.
+/// shareable history with a user Fabric invites. DC's `MembershipHandler` creates it with the invite of an encrypted
+/// room, and the invite intent depends on it with `mustAttemptFirst`, so a bundle that fails never blocks the invite.
 ///
 /// Steps:
 /// 1. `prepare` (local): a room whose history visibility is `invited` or `joined` (or not known) gets no bundle,
-///    as the spec allows. When a usable backup has not restored the room yet, `restore` runs first.
+///    as the spec allows. When a usable backup has not restored the room yet, `restore` runs first. A room whose
+///    `state_after` lagged its own timeline reads its visibility unknown until DC's state refresh lands (DC 6.10), so the
+///    share hands the wait to a copy of itself that depends on that refresh with `mustAttemptFirst`, and succeeds: the
+///    copy decides on the refreshed visibility, and waits again if the refresh's attempt left the room waiting.
 /// 2. `restore` (remote): `GET /room_keys/keys/{roomId}`, every session decrypted off the writer and held in
 ///    memory; then `merge` (local) runs once per 250 sessions, each in its own transaction, and the last marks the
 ///    room restored, so the bundle holds what the backup holds without a long writer transaction
@@ -22,16 +25,22 @@ internal import os
 /// 3. `build` (local): the `RoomKeyBundle` of shareable sessions (others `withheld` with
 ///    `m.history_not_shared`), encrypted as an attachment and kept in the sealed payload.
 /// 4. `upload` (remote): the ciphertext from a staging file, `POST /media/v3/upload`; its record tracks the
-///    invitee's device list and prepares the query.
-/// 5. `query` (remote): `/keys/query` for the invitee; its record applies the list and queues the Olm-encrypted
-///    `m.room_key_bundle` (with `sender_device_keys`, `OlmEnvelope`) only to the invitee's devices cross-signed by
-///    their owner, never to any other (spec MUST), claiming Olm sessions first where none exists.
+///    invitee's device list and marks it dirty, so the tracker's one query loop (`e2ee.queryKeys`, EI 1.14) asks for
+///    an up-to-date list (spec step 5).
+/// 5. `query` (local): once the invitee's list is `fresh` at a generation no older than the one marked, or `failing`
+///    (its server cannot answer, so the stored list is the best there is), queues the Olm-encrypted
+///    `m.room_key_bundle` (with `sender_device_keys`, `OlmEnvelope`) only to the invitee's stored devices cross-signed
+///    by their owner, never to any other (spec MUST), claiming Olm sessions first where none exists. Until then the
+///    share hands the wait to a copy of itself at this stage that depends on the query loop with `mustAttemptFirst`,
+///    and succeeds: each answer of the loop releases the copy, which checks again. The share never queries and never
+///    applies a list itself, so it cannot overwrite a newer list with an older answer (spec "Tracking the device list
+///    for a user", the /keys/query race), and the invite it precedes is not held up by the wait.
 ///
 /// Profile `userVisible`, lane `.independent`.
 ///
 /// ```swift
 /// try kinds.register(
-///     ShareHistoryKind(device: own, sender: coordinator, facts: dc, staging: paths.staging, readers: readers,
+///     ShareHistoryKind(device: own, sender: coordinator, facts: dc, staging: paths.stagingFolder, readers: readers,
 ///                      decryption: ingest.decryption, creator: creator))
 /// let share = try HistorySharing(creator: creator).share(room, with: bob, in: &txn)
 /// ```
@@ -57,33 +66,40 @@ package struct ShareHistoryKind: IntentKind {
     private let sender: any RequestSender
     /// DC's room facts.
     private let facts: any RoomFactsSource
-    /// The folder the ciphertext is staged in for its upload.
-    private let staging: URL
+    /// The folder the ciphertext is staged in for its upload, created when missing but never with the account directory.
+    private let staging: AccountFolder
     /// The room's restore: its fetch, decryption and merges.
     private let restore: ShareHistoryRestore
+    /// How many copies one merge step of the restore merges: the full restore's limits by default (EI 1.27). Read
+    /// from the restore itself, so a test pins the count the merges use rather than a copy of it.
+    package var restoreLimits: BackupRestoreLimits { restore.limits }
     /// Creates the claim, device-list and to-device intents.
     private let creator: IntentCreator
 
     /// A kind sharing for `device` through `sender`, reading `facts`, staging uploads in `staging`, restoring
-    /// with the opening key read through `readers` and merging through `decryption`, and creating intents through
-    /// `creator`.
+    /// with the opening key read through `readers` and merging through `decryption` `restoreLimits.sessionsPerCommit`
+    /// copies per step, and creating intents through `creator`, whose registry must hold this kind (a share waiting
+    /// for the device-list loop continues as a copy of itself), `QueryKeysKind`, `ClaimKeysKind` and
+    /// `SendToDeviceKind`.
     package init(
-        device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: URL, readers: ReaderPool,
-        decryption: DecryptionService, creator: IntentCreator
+        device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: AccountFolder, readers: ReaderPool,
+        decryption: DecryptionService, creator: IntentCreator, restoreLimits: BackupRestoreLimits = .standard
     ) {
         self.device = device
         self.sender = sender
         self.facts = facts
         self.staging = staging
-        restore = ShareHistoryRestore(device: device, sender: sender, readers: readers, decryption: decryption, fetches: ShareRestoreFetches())
+        restore = ShareHistoryRestore(
+            limits: restoreLimits, device: device, sender: sender, readers: readers, decryption: decryption,
+            fetches: ShareRestoreFetches())
         self.creator = creator
     }
 
     /// `prepare`, `merge` and `build` are local; the others are requests.
     package func placement(of step: ShareHistoryStep) -> StepPlacement {
         switch step {
-        case .prepare, .merge, .build: .local(.ordinary)
-        case .restore, .query: .remote(.idempotent, .response)
+        case .prepare, .merge, .build, .query: .local(.ordinary)
+        case .restore: .remote(.idempotent, .response)
         case .upload: .remote(.requiresVerification, .response)
         }
     }
@@ -93,12 +109,20 @@ package struct ShareHistoryKind: IntentKind {
         .independent
     }
 
-    /// Checks visibility and the restore, merges a batch of the restore, or builds the bundle.
+    /// Checks visibility and the restore, merges a batch of the restore, builds the bundle, or queues its notices.
     package func runLocal(_ step: ShareHistoryStep, _ payload: ShareHistoryPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<ShareHistoryStep, ShareHistoryPayload>
     {
         switch step {
         case .prepare:
+            if case .querying = payload.stage {
+                return .next(.query, payload)
+            }
+            if let refresh = try facts.pendingStateRefresh(of: payload.room, in: txn) {
+                try handOff(payload, after: refresh, in: &txn)
+                Log.crypto.info("history share waits for the room's state refresh")
+                return .succeeded
+            }
             guard try sharesHistory(payload.room, in: txn) else {
                 Log.crypto.info("history not shared: the room's history visibility does not allow it")
                 return .succeeded
@@ -116,7 +140,12 @@ package struct ShareHistoryKind: IntentKind {
                 return .failed(.localFault)
             }
             return try restore.merge(progress, of: payload, in: &txn)
-        case .restore, .upload, .query:
+        case .query:
+            guard case .querying(let uploaded, let query) = payload.stage else {
+                return .failed(.localFault)
+            }
+            return try notifyWhenListed(uploaded, query: query, payload: payload, in: &txn)
+        case .restore, .upload:
             return .failed(.localFault)
         }
     }
@@ -131,18 +160,6 @@ package struct ShareHistoryKind: IntentKind {
             return .restored(try await restore.fetch(payload.room, options: options))
         case (.upload, .built(let built)):
             return .uploaded(try await upload(built, trace: trace, options: options))
-        case (.query, .querying(_, let query)):
-            do {
-                let received = try await sender.send(DeviceKeysQuery(users: [query.user]), scope: device.scope, options: options)
-                let validation: ListValidation =
-                    switch received.serverDate {
-                    case .known(let instant): .at(instant)
-                    case .confirmedAbsent, .unknown, .unavailable: .never
-                    }
-                return .devices(received.value, validation)
-            } catch {
-                throw RemoteFailure(e2ee: error)
-            }
         case (.prepare, _), (.merge, _), (.build, _), (.upload, _), (.query, _):
             throw .classified(.localFault)
         }
@@ -165,11 +182,7 @@ package struct ShareHistoryKind: IntentKind {
             }
             let query = PendingQuery(nid: nid, user: payload.invitee, generation: tracked.generation)
             return .next(.query, payload.at(.querying(UploadedBundle(url: url, encryption: built.encryption), query)))
-        case (.devices(let result, let validation), .querying(let uploaded, let query)):
-            _ = try DeviceQueryApplication.apply(result, to: [query], validation: validation, in: &txn)
-            try queueNotices(uploaded, room: payload.room, invitee: payload.invitee, in: &txn)
-            return .succeeded
-        case (.uploaded, _), (.devices, _):
+        case (.uploaded, _):
             return .failed(.localFault)
         }
     }
@@ -198,13 +211,45 @@ package struct ShareHistoryKind: IntentKind {
         .resendCommittedBytes
     }
 
-    /// Whether the room's history visibility lets its history be shared (`shared`, `world_readable`, or the
-    /// spec default `shared` when the state event is absent).
+    /// Whether the room's history visibility lets its history be shared, by the one rule that also marks sessions
+    /// `shared_history` (`HistorySharingRule`).
     private func sharesHistory(_ room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        switch try facts.historyVisibility(of: room, in: txn) {
-        case .known(.shared), .known(.worldReadable), .confirmedAbsent: true
-        case .known(.invited), .known(.joined), .known(.unknown), .unknown, .unavailable: false
+        HistorySharingRule.sessions(under: try facts.historyVisibility(of: room, in: txn)) == .shared
+    }
+
+    /// Queues the notices once the tracker loop answered for the invitee at the marked generation or later, or the
+    /// invitee's server failed; otherwise hands the wait to a copy of this share that runs after the loop's next answer.
+    private func notifyWhenListed(_ uploaded: UploadedBundle, query: PendingQuery, payload: ShareHistoryPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<ShareHistoryStep, ShareHistoryPayload>
+    {
+        let loop: IntentID
+        switch try InviteeList.readiness(of: query, in: txn) {
+        case .settled:
+            try queueNotices(uploaded, room: payload.room, invitee: payload.invitee, in: &txn)
+            return .succeeded
+        case .awaitingLoop:
+            loop = try DeviceTracker(creator: creator).queryLoop(in: &txn)
         }
+        guard try SessionSharing.isLive(loop, in: txn) else {
+            Log.crypto.notice("the device-list loop is not running; history bundle notices go to the stored list")
+            try queueNotices(uploaded, room: payload.room, invitee: payload.invitee, in: &txn)
+            return .succeeded
+        }
+        try handOff(payload, after: loop, in: &txn)
+        Log.crypto.info("history bundle notices wait for the invitee's device list")
+        return .succeeded
+    }
+
+    /// Creates a copy of this share at `payload`'s stage that runs once `target` completed an attempt
+    /// (`mustAttemptFirst`), so the share waits without holding up the invite it precedes.
+    private func handOff(_ payload: ShareHistoryPayload, after target: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let id = IntentID.random()
+        _ = try creator.insert(
+            NewIntent<ShareHistoryKind>(
+                id: id, payload: payload,
+                key: IdempotencyKey(kind: Self.id, naturalText: "\(payload.room.rawValue)|\(payload.invitee.rawValue)|\(id.description)"),
+                source: .internalWork, dependencies: [IntentDependency(target: target, kind: .mustAttemptFirst)], trace: TraceID.random()),
+            in: &txn)
     }
 
     /// Whether a usable backup has not restored `room` yet.
@@ -221,10 +266,10 @@ package struct ShareHistoryKind: IntentKind {
 
     /// Writes the ciphertext to a staging file and uploads it.
     private func upload(_ built: BuiltBundle, trace: TraceID, options: SendOptions) async throws(RemoteFailure) -> MxcUri {
-        let file = staging.appending(path: "history-bundle-\(trace.description).bin", directoryHint: .notDirectory)
+        let file = staging.url.appending(path: "history-bundle-\(trace.description).bin", directoryHint: .notDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
         do {
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            try staging.create(.standard)
             try Data(built.ciphertext).write(to: file)
         } catch {
             throw .classified(.storageTransient)
@@ -263,8 +308,30 @@ package enum ShareHistoryResponse: Sendable {
     case restored(ShareRestoreFetch)
     /// The bundle's media URI.
     case uploaded(MxcUri)
-    /// The invitee's device list.
-    case devices(DeviceKeysQueryResult, ListValidation)
+}
+
+/// Whether an invitee's device list is current enough for a history bundle's notices (EI 1.30 step 5).
+enum InviteeList {
+    /// What the store holds now for the list `query` marked dirty.
+    static func readiness(of query: PendingQuery, in txn: borrowing WriteTransaction) throws(StoreFailure) -> InviteeListReadiness {
+        guard case .found(let record) = try TrackedUserStore.user(query.nid, in: txn), case .tracked = record.tracking else {
+            return .settled
+        }
+        switch record.listState {
+        case .fresh where record.generation >= query.generation: return .settled
+        case .failing: return .settled
+        case .fresh, .dirty, .neverQueried: return .awaitingLoop
+        }
+    }
+}
+
+/// How far an invitee's list is (EI 1.30 step 5).
+enum InviteeListReadiness: Sendable, Equatable {
+    /// The list is as current as Fabric can make it: answered at the marked generation or later, its server
+    /// failing, or no longer followed (the stored devices are all there is).
+    case settled
+    /// The tracker loop has not answered for the marked generation yet.
+    case awaitingLoop
 }
 
 /// Creates history shares (EI 1.30): DC's invite intent depends on the returned intent with `mustAttemptFirst`.

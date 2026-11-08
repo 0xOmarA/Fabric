@@ -29,6 +29,14 @@
 /* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
 "notificationNewMessage" = "New message";
 
+/* First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message. */
+/* @args owner:user */
+"notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
+
+/* Body of a notification for a message from a device its owner has not verified; the message itself is never shown. */
+/* @args sender:user */
+"notificationFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
+
 /* Body of a notification for an emote: the sender's name followed by what they did. */
 /* @args sender:user, action:user */
 "previewEmote" = "* %1$@ %2$@";
@@ -110,6 +118,32 @@
 
 /* Body of the notification that tells the user new messages cannot be delivered while the background agent is paused. */
 "healthNoticeAgentPaused" = "Fabric can't deliver new messages while it's closed. Open Fabric to fix this.";
+
+/* Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself. */
+/* @args client:text */
+"agentRequestTitle" = "“%1$@” wants to use Fabric";
+
+/* Title of the notice that an unsigned program asks to use Fabric through agent access (agent access 4.4 step 3); its own name and icon are never shown. */
+"agentRequestUnsignedTitle" = "An unsigned program wants to use Fabric";
+
+/* Body of the agent-access request notice: where to review it and the request code the app also tells its user. */
+/* @args code:text */
+"agentRequestBody" = "Review the request in Fabric. Code %1$@.";
+
+/* Title of the notice that an app's action waits for the user's answer in Fabric's step sheet (agent access 4.7). */
+/* @args client:text */
+"agentStepTitle" = "“%1$@” needs your answer";
+
+/* Body of the agent-access step notice. */
+"agentStepBody" = "Review the request in Fabric before anything happens.";
+
+/* Body of the notice that an app's operation waits for the user in Fabric (agent access 4.7). */
+/* @args client:text */
+"agentAttentionBody" = "%1$@'s request needs you in Fabric";
+
+/* Body of the optional notice that an app sent a message in a conversation (agent access 4.2, "Notify me when it sends"). */
+/* @args client:text, room:user */
+"agentSentBody" = "%1$@ sent a message in %2$@";
 
 /* Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others. */
 /* @args names:user, others:int */
@@ -842,6 +876,33 @@
 /* @args command:text */
 "composerInvalidCommand" = "/%1$@ needs a valid argument.";
 
+/* Notice above the composer when /invite is refused because the user's level is below the room's invite level. */
+"composerRefusedInvite" = "You can't invite people to this conversation.";
+
+/* Notice above the composer when /kick is refused because the user's level is below the room's kick level. */
+"composerRefusedKick" = "You can't remove people from this conversation.";
+
+/* Notice above the composer when /kick names someone whose level is the same as the user's or higher; the argument is their name. */
+/* @args member:user */
+"composerRefusedKickRole" = "%1$@'s role is the same as yours or higher, so you can't remove them.";
+
+/* Notice above the composer when /ban is refused because the user's level is below the room's ban level. */
+"composerRefusedBan" = "You can't ban people from this conversation.";
+
+/* Notice above the composer when /ban names someone whose level is the same as the user's or higher; the argument is their name. */
+/* @args member:user */
+"composerRefusedBanRole" = "%1$@'s role is the same as yours or higher, so you can't ban them.";
+
+/* Notice above the composer when /unban is refused because the user's level is below the room's ban or kick level. */
+"composerRefusedUnban" = "You can't unban people in this conversation.";
+
+/* Notice above the composer when /unban names someone whose level is the same as the user's or higher; the argument is their name. */
+/* @args member:user */
+"composerRefusedUnbanRole" = "%1$@'s role is the same as yours or higher, so you can't unban them.";
+
+/* Notice above the composer when /topic is refused because the user can't send the room's topic. */
+"composerRefusedTopic" = "You can't change the topic of this conversation.";
+
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
@@ -914,6 +975,22 @@
 /* Timeline row of a video call started by the sender. */
 /* @args sender:user */
 "timelineVideoCallStarted" = "%1$@ started a video call";
+
+/* Timeline row of a voice call that did not ring here: the conversation is public, or notification settings silenced it. */
+/* @args sender:user */
+"timelineCallSilenced" = "Call from %1$@ · Silenced";
+
+/* Timeline row of a video call that did not ring here: the conversation is public, or notification settings silenced it. */
+/* @args sender:user */
+"timelineVideoCallSilenced" = "Video call from %1$@ · Silenced";
+
+/* Timeline row of a voice call another member was invited to, so it never rang for the user. */
+/* @args sender:user, invitee:user */
+"timelineCallForOther" = "Call from %1$@ to %2$@";
+
+/* Timeline row of a video call another member was invited to, so it never rang for the user. */
+/* @args sender:user, invitee:user */
+"timelineVideoCallForOther" = "Video call from %1$@ to %2$@";
 
 /* Timeline row of a call answered by the sender. */
 /* @args sender:user */
@@ -1039,6 +1116,46 @@
 /* @args member:user */
 "memberChanged" = "%1$@'s membership changed";
 
+/* Timeline row of a member asking again to join after an invitation (invite to knock). */
+/* @args member:user */
+"memberKnockedAgain" = "%1$@ asked to join again";
+
+/* Timeline row of a request to join being accepted with an invitation (knock to invite). */
+/* @args member:user */
+"memberKnockAccepted" = "%1$@'s request to join was accepted";
+
+/* Timeline row of a member withdrawing their own request to join (knock to leave by the member). */
+/* @args member:user */
+"memberKnockWithdrawn" = "%1$@ withdrew the request to join";
+
+/* Timeline row of a request to join being declined by someone else (knock to leave by another member). */
+/* @args member:user */
+"memberKnockDeclined" = "%1$@'s request to join was declined";
+
+/* Timeline row of a joined member being removed and banned in one step (join to ban). */
+/* @args member:user */
+"memberRemovedAndBanned" = "%1$@ was removed and banned";
+
+/* Timeline row of a third-party invitation going to the member it was bound to: the invitation's display name, then the member. */
+/* @args invitation:user, member:user */
+"memberThirdPartyInviteBound" = "The invitation to %1$@ went to %2$@";
+
+/* Timeline row of a change to the servers that may take part in the room (server access rules). */
+/* @args sender:user */
+"stateServerACLChanged" = "%1$@ changed which servers can take part";
+
+/* Timeline row of a third-party invitation: who invited, and the name the invitation gives (never an address). */
+/* @args sender:user, invitee:user */
+"stateThirdPartyInvite" = "%1$@ invited %2$@";
+
+/* Timeline row of a third-party invitation being cancelled: who cancelled it, and the name it had. */
+/* @args sender:user, invitee:user */
+"stateThirdPartyInviteRevoked" = "%1$@ cancelled the invitation for %2$@";
+
+/* Timeline row of a third-party invitation being cancelled when its name is not known. */
+/* @args sender:user */
+"stateThirdPartyInviteRevokedUnnamed" = "%1$@ cancelled an invitation";
+
 /* VoiceOver announcement of one new message in the focused room. */
 /* @args sender:user */
 "announceNewMessage" = "New message from %1$@";
@@ -1132,6 +1249,10 @@
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
 
+/* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
+/* @args sender:user */
+"roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
+
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:text */
 "a11yMentionCount" = "%1$@ mentions";
@@ -1209,3 +1330,43 @@
 /* The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages"). */
 /* @args count:int */
 "designNewMessagesCount" = "%1$d New Messages";
+
+/* The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only. */
+"designOnlyVisibleToYou" = "Only visible to you";
+
+/* The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47). */
+/* @args time:text */
+"designVerificationRequestLabel" = "Verification request · %1$@";
+
+/* The accessibility label of a skeleton while its content loads (DESIGN.md C38). */
+"designLoading" = "Loading";
+
+/* The small button of an inline error line that repeats what failed (DESIGN.md 2.11, C69). */
+"designTryAgain" = "Try Again";
+
+/* The toast after Copy Link or Copy Link to Conversation (DESIGN.md C70). */
+"designToastLinkCopied" = "Link copied";
+
+/* The toast after a code block's copy button (DESIGN.md C70). */
+"designToastCopied" = "Copied";
+
+/* The toast after Forward… to another conversation, naming the destination (DESIGN.md C70). */
+/* @args destination:text */
+"designToastForwarded" = "Forwarded to %1$@";
+
+/* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
+"designLockedHeadline" = "Your Account Is Locked";
+
+/* The sentence of a locked account's conversation card, naming the server that locked it and the account (DESIGN.md 3.20.6). */
+/* @args server:text, userID:text */
+"designLockedSentence" = "%1$@ has locked %2$@. Your conversations and keys stay on this Mac and return when the lock is lifted.";
+
+/* The server's reason for a lock, under the locked page's sentence, quoting what the server said (DESIGN.md 3.20.6). */
+/* @args server:text, reason:text */
+"designLockedReason" = "%1$@ says: “%2$@”";
+
+/* The locked page's one button when the account's server lists a support contact or page (DESIGN.md 3.20.6, S30). */
+"designContactServerSupport" = "Contact Server Support…";
+
+/* The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81). */
+"designStoreHeadline" = "Fabric Can't Read This Account";

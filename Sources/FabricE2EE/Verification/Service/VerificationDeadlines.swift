@@ -19,8 +19,13 @@ internal import os
 /// owner's writer, readers and change feed, the verification service, and the continuous clock its homeserver
 /// clock measures elapsed time on, runs `run()` for the lease and cancels it when the lease ends.
 ///
+/// Right before each park the timer tells its `DeadlineObservation` what it parks for (`DeadlinePark`): the account
+/// runtime observes nothing, and a test on the manual clock reads after `settle()` whether the timer waits for the
+/// homeserver's time, for any flow change, or until a deadline, so it acts at a known point of the loop instead of
+/// racing it.
+///
 /// ```swift
-/// let deadlines = VerificationDeadlines(service: service, writer: writer, readers: readers, feed: feed, continuous: time.continuous)
+/// let deadlines = VerificationDeadlines(service: service, writer: writer, readers: readers, feed: feed, time: time)
 /// group.addTask { try await deadlines.run() }   // cancelled with the lease
 /// ```
 package actor VerificationDeadlines {
@@ -36,37 +41,52 @@ package actor VerificationDeadlines {
     /// The writer's change feed.
     private let feed: ChangeFeed
     /// The continuous clock the homeserver clock measures elapsed time on; the timer sleeps on it.
-    private let continuous: any Clock<Duration>
+    private let clock: OpenedClock
     /// The same clock read as `ContinuousClock` instants: the `now` of the timer's transactions (backbone 3.7).
     private let instants: ContinuousReading
-    /// Wakes the loop when a flow or the homeserver's time may have changed.
-    private let signal = DeadlineSignal()
+    /// The activity the timer's tasks are counted in.
+    private let activity: Activity
+    /// Wakes the loop when a flow or the homeserver's time may have changed (a tracked wait).
+    private let signal = WakeSignal()
     /// Whether the last pass knew the homeserver's time.
     private var homeserverTime = HomeserverTimeState.unknown
+    /// Who is told where the timer parks.
+    private let observation: DeadlineObservation
 
     /// A timer over `service`'s flows, committing through `writer`, reading through `readers`, woken by `feed`
-    /// and sleeping on `continuous`.
-    package init(service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, continuous: any Clock<Duration>) {
+    /// and sleeping on `time.continuous`, that tells nobody where it parks (the account runtime's).
+    package init(service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
+        self.init(service: service, writer: writer, readers: readers, feed: feed, time: time, observation: .unobserved)
+    }
+
+    /// A timer as `init(service:writer:readers:feed:time:)` builds it that tells `observation` where it parks before
+    /// each park (tests).
+    package init(
+        service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
+        observation: DeadlineObservation
+    ) {
         self.service = service
         self.writer = writer
         self.readers = readers
         self.feed = feed
-        self.continuous = continuous
-        instants = ContinuousReading(continuous)
+        clock = .continuous(of: time)
+        instants = ContinuousReading(time.continuous)
+        activity = time.activity
+        self.observation = observation
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included,
     /// so the runtime treats it like its other owner loops.
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribeToEveryCommit()
-        let end = await withTaskGroup(of: DeadlinesEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedTaskGroup(in: activity, of: DeadlinesEnd.self) { group in
+            group.addTask("verificationDeadlines.commits") {
                 for await _ in subscription.wakeups {
                     await self.commitsArrived(subscription.drain())
                 }
                 return .stopped
             }
-            group.addTask {
+            group.addTask("verificationDeadlines.loop") {
                 await self.loop()
             }
             let first = await group.next() ?? .stopped
@@ -111,7 +131,7 @@ package actor VerificationDeadlines {
     private func pass() async throws(StoreFailure) -> DeadlineWait {
         guard case .known(let now) = service.clock.now() else {
             homeserverTime = .unknown
-            return .forChange
+            return .homeserverTime
         }
         homeserverTime = .known
         let plan = try await readers.read { snapshot throws(StoreFailure) in
@@ -126,50 +146,71 @@ package actor VerificationDeadlines {
                 txn throws(StoreFailure) in try service.expireDue(now: now, in: &txn)
             }
         }
-        return plan.next.map(DeadlineWait.until) ?? .forChange
+        return plan.next.map(DeadlineWait.until) ?? .flowChange
     }
 
-    /// Waits for a change after `generation` and, for a deadline, at most until the homeserver clock reaches it.
+    /// Waits for a change after `generation` and, for a deadline, at most until the homeserver clock reaches it. The
+    /// continuous reading is taken before the homeserver's time, so time that passes between the two reads, or before
+    /// the wait starts, only makes the wake earlier, never later; an unknown homeserver time ends the wait at once.
     private func wait(_ wait: DeadlineWait, since generation: Int) async {
-        let signal = signal
         switch wait {
-        case .forChange:
+        case .homeserverTime:
+            observation.report(.homeserverTimeUnknown)
+            await signal.wait(since: generation)
+        case .flowChange:
+            observation.report(.noDeadline)
             await signal.wait(since: generation)
         case .until(let deadline):
-            let clock = continuous
-            let homeserver = service.clock
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await signal.wait(since: generation) }
-                group.addTask { await Self.sleep(on: clock, until: deadline, homeserver: homeserver) }
-                await group.next()
-                group.cancelAll()
+            let start = clock.now
+            guard case .known(let now) = service.clock.now() else {
+                return
             }
+            observation.report(.until(deadline))
+            _ = await clock.wait(until: start.advanced(by: now.duration(to: deadline)), or: signal, since: generation)
         }
-    }
-
-    /// Sleeps on `clock` until `homeserver` reaches `deadline`.
-    private static func sleep(on clock: any Clock<Duration>, until deadline: ServerInstant, homeserver: any HomeserverClock) async {
-        await sleep(opened: clock, until: deadline, homeserver: homeserver)
-    }
-
-    /// Sleeps until an absolute instant of `clock`: the continuous instant is read before the homeserver's time,
-    /// so time that passes between the two reads, or before the sleep starts, only makes the wake earlier, never
-    /// later.
-    private static func sleep<C: Clock<Duration>>(opened clock: C, until deadline: ServerInstant, homeserver: any HomeserverClock) async {
-        let start = clock.now
-        guard case .known(let now) = homeserver.now() else {
-            return
-        }
-        try? await clock.sleep(until: start.advanced(by: now.duration(to: deadline)), tolerance: nil)
     }
 }
 
 /// What the timer waits for after a pass.
 private enum DeadlineWait: Sendable {
-    /// A flow change or the homeserver's time becoming known.
-    case forChange
+    /// The homeserver's time is unknown: a flow change or the time becoming known.
+    case homeserverTime
+    /// No open flow has a deadline after now: a flow change.
+    case flowChange
     /// A flow change, or the homeserver clock reaching this deadline.
     case until(ServerInstant)
+}
+
+/// What the owner's deadline timer parks for after a pass, as it tells its observer right before it parks.
+package enum DeadlinePark: Sendable, Equatable {
+    /// No response has carried the homeserver's time yet: it waits for a flow change or for the time to become known.
+    case homeserverTimeUnknown
+    /// No open flow has a deadline after now: it waits for a flow change.
+    case noDeadline
+    /// It waits for a flow change, or for the homeserver clock to reach this deadline, the earliest after now.
+    case until(ServerInstant)
+}
+
+/// Told where the owner's deadline timer parks, right before each park, so a test acts at a known point of its loop.
+package protocol DeadlinesObserver: Sendable {
+    /// The timer is about to park for `park`; called on the timer's task, so it must not block.
+    func timerParks(_ park: DeadlinePark)
+}
+
+/// Whether anybody is told where the deadline timer parks.
+package enum DeadlineObservation: Sendable {
+    /// Nobody: the account runtime's timer.
+    case unobserved
+    /// This observer, before each park.
+    case observed(any DeadlinesObserver)
+
+    /// Tells the observer, if there is one, that the timer parks for `park`.
+    func report(_ park: DeadlinePark) {
+        switch self {
+        case .unobserved: break
+        case .observed(let observer): observer.timerParks(park)
+        }
+    }
 }
 
 /// What one pass read from a snapshot.

@@ -31,6 +31,10 @@ package final class AccountSession {
     /// What the account may do (ES 1.4.7), from its registry row's access and its stored server facts: every model
     /// the session builds that offers an action reads it.
     package let capabilities: LiveCapabilities
+    /// What New Room may offer beyond a plain room, from the stored server facts' room versions (owner decisions 3 and
+    /// 15): first from the facts the surface read when it opened, then from every change the store records; nothing
+    /// beyond a plain room while the server's capabilities are not known.
+    package private(set) var creationOffer: RoomCreationOffer
     /// The access of the account's registry row, which the window re-reads at every `accountsChanged`.
     private var access: AccountAccess
     /// The window's shared parts.
@@ -59,14 +63,22 @@ package final class AccountSession {
     package let health: AccountHealthBanner
     /// The timeline's image interest in the account's media repository.
     package let mediaInterest: RepositoryMediaInterest
+    /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
+    package let inlineImages: RepositoryInlineImages
     /// Sends the composer's files.
     package let mediaSends: MediaSends
+    /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
+    package let stickerSends: StickerSends
+    /// Sends one-off locations, placed as the composer's text would be (W14.7's Add menu).
+    package let locationSends: LocationSends
     /// Fetches the originals the viewers show.
     package let mediaOpener: MediaOpener
     /// Opens media in Quick Look or a player window.
     package let viewing: MediaViewing
     /// Where the shown composer's typing notifications go (the composer holds it weakly).
     package let composing: ComposingCommands
+    /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
+    package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
@@ -86,20 +98,29 @@ package final class AccountSession {
     /// Watches the timeline for an event a navigation asked for.
     private var eventWatch: EventShownWatch?
     /// Draft restores and selection writes.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
+    /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
+    /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
+    /// ended (`standingActionsSettled()`), whichever way it ended.
+    private let standingTasks: ModelTasks
     /// Whether `startWatching()` ran.
     private var watching = false
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
-    /// and health banner over the process's `context`.
-    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, context: SessionContext) {
+    /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
+    /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
+    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
+        tasks = ModelTasks(census: surface.feed.census)
+        standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.services = services
         self.calls = calls
         access = surface.account.access
-        capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
+        self.capabilities = capabilities
+        creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
         listModel = RoomListModel(
-            account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed,
+            scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         avatars = RepositoryRoomAvatars(repository: surface.media.repository)
@@ -112,16 +133,23 @@ package final class AccountSession {
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
-        actions = RoomActions(user: surface.account.userId, readers: surface.readers, commands: surface.commands, sends: surface.sends)
+        actions = RoomActions(
+            user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
+            sends: surface.sends, owner: surface.owner)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
+        inlineImages = RepositoryInlineImages(repository: surface.media.repository)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
+        let threadFallback = StoredThreadFallback(readers: surface.readers)
+        stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
+        locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
-        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
+        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
+        serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
-            feed: surface.feed, commands: surface.commands)
+            feed: surface.feed, commands: surface.commands, time: surface.time)
         let flows = verifications
         let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings
@@ -146,8 +174,8 @@ package final class AccountSession {
             return
         }
         access = row.access
-        let versions = capabilities.current.versions
-        capabilities.update(AccountCapabilities(access: row.access, versions: versions))
+        let current = capabilities.current
+        capabilities.update(AccountCapabilities(access: row.access, versions: current.versions, policy: current.policy))
     }
 
     /// The profile a profile view shows: the server's lookup, and for a guest whose lookup did not name the user (a
@@ -175,8 +203,19 @@ package final class AccountSession {
         }
     }
 
+    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time: read
+    /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
+    /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).
+    package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
+        guard case .known(let versions) = capabilities.current.versions, versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion) else {
+            return .beforeProfileFields
+        }
+        return await surface.admin.profiles.sharedTimeZone(of: user)
+    }
+
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
-    /// the display name from v1.16, redaction from v1.18). It subscribes before its first read, so a change recorded
+    /// the display name from v1.16, redaction from v1.18), and the account-management policy what the server lets any
+    /// account do with its own account (owner decision 15). It subscribes before its first read, so a change recorded
     /// between the surface's read and this one is never missed.
     private func followServerFacts() {
         let subscription = surface.feed.subscribe([.serverFacts])
@@ -190,18 +229,20 @@ package final class AccountSession {
         }
     }
 
-    /// Reads the stored server facts once and takes their versions; a failed read keeps the current ones.
+    /// Reads the stored server facts once and takes their versions, policy and room versions; a failed read keeps the
+    /// current ones.
     private func readServerFacts(_ readers: ReaderPool) async {
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
-            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions))
+            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
+            creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: stored.values.capabilities))
         } catch {
             Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
         }
     }
 
-    /// Starts what the session watches beyond the window's launch content (its verification flows), once the first
-    /// frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner and
+    /// its active server notices), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -209,6 +250,7 @@ package final class AccountSession {
         watching = true
         verifications.start()
         health.start()
+        serverNotices.start()
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
@@ -277,6 +319,12 @@ package final class AccountSession {
         return migrationBanner
     }
 
+    /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current
+    /// capabilities, so a guest sends nothing and the server is asked only from v1.19 (R045, R091).
+    package func makeMutualRooms(with user: UserId) -> MutualRoomsModel {
+        surface.makeMutualRooms(with: user, capabilities: capabilities.current)
+    }
+
     /// The room list chose `room`: it opens at its live end, unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
         if case .room(let current, _, _) = shown, current == room {
@@ -288,14 +336,25 @@ package final class AccountSession {
     }
 
     /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
+    ///
+    /// The composer belongs to `thread`: in a thread's view (View › Threads, a thread notification) everything typed goes
+    /// into that thread (R077). It writes as the account's user, whom its `m.mentions` never name (R009), and a thread
+    /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
+    /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
         let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
+        let composerModel = ComposerModel(
+            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            capabilities: capabilities, rules: .live(model.roomCapabilities))
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities),
-                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions()))
+                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                time: surface.time, presentation: services.presentation))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
+            composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
@@ -323,10 +382,13 @@ package final class AccountSession {
         }
     }
 
-    /// The standing bar of `room`: Accept and Decline through the account's commands.
+    /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
+    /// server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as it was
+    /// and a sheet says why.
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
-        let tasks = tasks
+        let tasks = standingTasks
+        let inform = services.inform
         return RoomStandingBar(
             actions: RoomStandingActions(
                 accept: {
@@ -340,13 +402,27 @@ package final class AccountSession {
                 },
                 decline: {
                     tasks.spawn {
+                        let end: DepartureEnd
                         do {
-                            try await actions.leave(room)
+                            end = try await actions.decline(room)
                         } catch {
                             Log.ui.error("an invite's decline could not be recorded: \(String(describing: error), privacy: .public)")
+                            inform(RoomAdminCopy.failure(.storage))
+                            return
+                        }
+                        if case .refused(let refusal) = end {
+                            inform(AppCopy.departureRefused(refusal, of: .decline))
                         }
                     }
                 }))
+    }
+
+    /// Returns once every Accept and Decline the standing bar started has ended, the ones started meanwhile included:
+    /// recorded or not, refused and told or accepted. A caller reads what the bar's answers did once, instead of waiting
+    /// for the one effect it expects, which an answer that ended another way would never bring.
+    @discardableResult
+    package func standingActionsSettled() async -> TasksWaitEnd {
+        await standingTasks.settled()
     }
 
     /// Follows where the account stands in `room` while it is shown, and gives the pane the composer or the bar.
@@ -365,13 +441,11 @@ package final class AccountSession {
             model.standing
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, let model, self.standing === model else {
-                            return
-                        }
-                        self.applyStanding(of: model)
+                self?.tasks.onNextTurn { [weak self, weak model] in
+                    guard let self, let model, self.standing === model else {
+                        return
                     }
+                    self.applyStanding(of: model)
                 }
             }
         }
@@ -416,8 +490,8 @@ package final class AccountSession {
             eventWatch = nil
             return
         }
-        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] in
-            self?.services.recording.record(.eventShown(room: room, event: event))
+        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] shown in
+            self?.services.recording.record(.eventShown(room: room, event: shown))
             self?.eventWatch = nil
         }
         eventWatch = watch
@@ -492,15 +566,19 @@ package struct SessionServices {
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward.
     package let visited: (HistoryEntry) -> Void
+    /// Tells the user a sentence in a sheet on the window (a declined invite the server refused).
+    package let inform: @MainActor (String) -> Void
     /// The window's automatic download limit, which the account's image rows fetch under.
     package let downloadLimit: AutomaticDownloadLimit
+    /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
+    package let presentation: SurfacePresentation
 
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        visited: @escaping (HistoryEntry) -> Void
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -515,36 +593,42 @@ package struct SessionServices {
         self.selection = selection
         self.recording = recording
         self.downloadLimit = downloadLimit
+        self.presentation = presentation
         self.visited = visited
+        self.inform = inform
     }
 
-    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow.
+    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and whose echoes follow
+    /// their uploads on the process's transfer board.
     func context(for surface: AccountSurface, capabilities: LiveCapabilities) -> TimelineContext {
         TimelineContext(
-            account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
+            account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
-            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities)
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads)
     }
 }
 
 /// Reports once that the timeline shows an event's row (PN-S40: the clicked event is rendered from the store).
 ///
-/// It checks the table at frames while the timeline is still loading and stops when the row is shown or the
-/// timeline shows rows without it, so it never keeps the display link running.
+/// It checks the table at frames while the timeline is still loading or its focus is still being placed (DC 7.5),
+/// and stops when the row is shown or the timeline shows rows without it once the focus settled, so it never keeps
+/// the display link running. The row watched is the one the focus centres: the original when the link named an edit.
 package final class EventShownWatch: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
+    /// The re-arms after a focus change, on a later main-actor turn.
+    private let tasks = ModelTasks()
     /// The window's timeline.
     private let timeline: TimelineViewController
     /// The room.
     private let room: RoomId
     /// The event.
     private let event: EventId
-    /// Called once when the row is shown.
-    private let shown: () -> Void
+    /// Called once when the row is shown, with the event shown.
+    private let shown: (EventId) -> Void
 
     /// A watch for `event` of `room` in `timeline`.
-    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping () -> Void) {
+    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping (EventId) -> Void) {
         self.scheduler = scheduler
         self.timeline = timeline
         self.room = room
@@ -557,19 +641,36 @@ package final class EventShownWatch: FrameClient {
         scheduler.requestFrame(for: self)
     }
 
+    /// Arms again once `model`'s focus changes, rather than at every frame while it waits for ownership, which may take
+    /// as long as a handover does.
+    private func armOnFocusChange(of model: TimelineModel) {
+        _ = withObservationTracking {
+            model.focus
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.arm()
+                }
+            }
+        }
+    }
+
     /// One frame: reports the row, waits for the window, or stops.
     package func frame(_ tick: FrameTick) {
         guard let model = timeline.model, model.room == room else {
             return
         }
-        if timeline.displayed.contains(where: { $0.id == .item(.event(event)) }) {
-            shown()
+        let centred = model.focus.placedEvent ?? event
+        if timeline.displayed.contains(where: { $0.id == .item(.event(centred)) }) {
+            shown(centred)
             return
         }
-        switch model.content {
-        case .loading:
+        switch (model.content, model.focus) {
+        case (.loading, _), (_, .placing):
             scheduler.requestFrame(for: self)
-        case .loaded, .failedKeeping, .failed:
+        case (_, .waitingForOwner):
+            armOnFocusChange(of: model)
+        case (.loaded, _), (.failedKeeping, _), (.failed, _):
             if timeline.displayed.isEmpty || timeline.displayed.count != model.rows.count {
                 scheduler.requestFrame(for: self)
             } else {

@@ -1,30 +1,44 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
+internal import FabricJSON
 internal import os
 
 /// Moves commands from the inbox into intents, exactly once, in lane order (backbone 4.2, DC 5.6).
 ///
-/// A call reads the inbox in pages of up to 256 rows in `seq` order, each page starting after the last row of
-/// the one before, so rows that stay in the inbox never hide later ones. Each page is one fenced transaction
+/// A call reads the inbox in pages of up to 256 rows (`ImportPageSize.standard`; a test passes a smaller page to
+/// exercise paging with a handful of rows) in `seq` order, each page starting after the last row of the one before,
+/// so rows that stay in the inbox never hide later ones. Each page is one fenced transaction
 /// that skips every command with an `imported_command` tombstone, runs each remaining kind's
 /// `CommandHandler` and writes its tombstone; the finished rows are then deleted from the inbox. Exactly-once
 /// import rests on the tombstone, never on the intent row surviving or on the delete succeeding (attack
 /// R1-IC-10). A tombstone is pruned only on the last page of a call, which has then read the whole inbox, when
 /// no page of the call found its row.
 ///
+/// A `work.withdrawCommand` is applied before its target can be imported: the call first reads every withdrawal in the
+/// inbox, and the transaction of the page that holds a target's row tombstones the target, unless it was imported, and
+/// marks it withdrawn before the page's rows are imported, so the target is dropped unimported; the withdrawal's own row
+/// is tombstoned without a handler, keeping an agent's payload as every imported agent command does, so it reads
+/// `succeeded` with its target (agent access 7.3). A target whose row has left the inbox is never marked: it was
+/// imported, and its intent, its kind's data or its pruned tombstone say what became of it, so a withdrawal that
+/// arrives after the command ran cannot make its status read `cancelled`.
+///
 /// A row whose kind or payload version this build does not know is left in the inbox with no tombstone, and
 /// its lane stops at it for the rest of the call, so later rows of the lane keep their order behind it; other
 /// lanes and independent commands continue on this page and later ones (attack R2-INTEGRITY-11). The first
 /// owner whose build knows the kind imports it in order.
 ///
+/// The run loop's waits (its wakeups, the safety net) are tracked waits of `time`'s activity and its children are tracked
+/// tasks (backbone 3.7).
+///
+/// `passEnds` is notified as each call of `importPending()` ends, after its inbox deletes, whether it returned or threw,
+/// so its generation counts the calls that ended. A test waits on it for a pass that leaves the store as it was (one
+/// that imports nothing, or a regression that skips its pruning), which no read of the store can see (CR-W13-82).
+///
 /// ```swift
-/// let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers)
+/// let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time)
 /// try await importer.run(wakeups: trigger.wakeups)
 /// ```
 package actor CommandImporter {
-    /// The most rows one page reads.
-    package static let batchSize = 256
-
     /// The account's inbox.
     private let inbox: any CommandInbox
     /// The fenced writer, proof of ownership.
@@ -33,15 +47,23 @@ package actor CommandImporter {
     private let handlers: CommandHandlerRegistry
     /// The context of import transactions.
     private let context: WriteContextSource
+    /// The clocks of the safety net and the context, and the activity of the run loop.
+    private let time: TimeSource
+    /// The most rows one page reads.
+    private let pageSize: ImportPageSize
+    /// Notified as each `importPending()` call ends; its generation is the number of calls that ended.
+    package nonisolated let passEnds = WakeSignal()
 
     /// An importer for one owned account.
     package init(
-        inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry,
-        context: WriteContextSource = .withoutAttention
+        inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry, time: TimeSource,
+        pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention
     ) {
         self.inbox = inbox
         self.writer = writer
         self.handlers = handlers
+        self.time = time
+        self.pageSize = pageSize
         self.context = context
     }
 
@@ -52,15 +74,18 @@ package actor CommandImporter {
     /// (backbone 4.2). The last row of a page stays in the inbox until the next page has been read: `seq` is a
     /// plain rowid, which SQLite reuses after its largest value is deleted, and a row appended meanwhile must
     /// get a `seq` after the page's cursor, or a later page could import a newer row of its lane first.
+    /// `passEnds` is notified once the call ended, however it ended.
     package func importPending() async throws(StoreFailure) -> ImportReport {
+        defer { passEnds.notify() }
         var report = ImportReport()
         var progress = ImportProgress()
+        let withdrawals = try await withdrawalTargets()
         while true {
-            let entries = try await inbox.entries(from: progress.position, limit: Self.batchSize)
+            let entries = try await inbox.entries(from: progress.position, limit: pageSize.rows)
             progress.readIDs.formUnion(entries.map(\.commandID.bytes))
             let end: PageEnd =
                 switch entries.last {
-                case .some(let last) where entries.count >= Self.batchSize: .continuesAfter(last)
+                case .some(let last) where entries.count >= pageSize.rows: .continuesAfter(last)
                 case .some, .none: .reachedEnd
                 }
             let pruning: TombstonePruning =
@@ -68,7 +93,8 @@ package actor CommandImporter {
                 case .reachedEnd: .prune(keeping: progress.readIDs)
                 case .continuesAfter: .deferred
                 }
-            let pass = try await importPass(entries, blockedLanes: progress.blockedLanes, pruning: pruning)
+            let onPage = withdrawals.intersection(entries.map(\.commandID))
+            let pass = try await importPass(entries, blockedLanes: progress.blockedLanes, pruning: pruning, withdrawing: onPage)
             report.absorb(pass)
             progress.blockedLanes = pass.blockedLanes
             let finished = pass.imported + pass.alreadyImported
@@ -87,23 +113,25 @@ package actor CommandImporter {
     }
 
     /// Imports on every wakeup (submissions of any process, acquisition) and on a safety-net timer (backbone
-    /// 4.2, 2.5) until the task is cancelled or ownership is lost.
-    package func run(
-        wakeups: AsyncStream<Void>, clock: any Clock<Duration> = ContinuousClock(),
-        safetyNet: Duration = .seconds(300)
+    /// 4.2, 2.5) until the task is cancelled or ownership is lost. `wakeups` is the caller's stream; a tracked one
+    /// (`ImportTrigger`, `TrackedFanOut`) keeps the forwarding child's wait tracked.
+    package func run<Wakeups: AsyncSequence<Void, Never> & Sendable>(
+        wakeups: Wakeups, safetyNet: Duration = .seconds(300)
     ) async throws(WorkStop) {
-        let timer = EngineClock(clock)
-        let (passes, sink) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let exit = await withDiscardingTaskGroup(returning: ImporterExit.self) { group in
-            group.addTask {
+        let timer = OpenedClock.continuous(of: time)
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let passes = pair.stream
+        let sink = pair.continuation
+        let exit = await withTrackedDiscardingTaskGroup(in: time.activity, returning: ImporterExit.self) { group in
+            group.addTask("work.import.wakeups") {
                 for await _ in wakeups {
                     sink.yield(())
                 }
             }
-            group.addTask {
+            group.addTask("work.import.safetyNet") {
                 while true {
                     do {
-                        try await timer.sleep(safetyNet)
+                        try await timer.sleep(for: safetyNet)
                     } catch {
                         return
                     }
@@ -145,15 +173,38 @@ package actor CommandImporter {
         }
     }
 
+    /// The targets of every `work.withdrawCommand` in the inbox (agent access 7.3), read before anything is imported, so
+    /// a withdrawn command is dropped whatever page either row is on; each is applied on the page that holds its target.
+    private func withdrawalTargets() async throws(StoreFailure) -> Set<CommandID> {
+        var targets: Set<CommandID> = []
+        for case .readable(let row) in try await inbox.withdrawals() {
+            if let envelope = try? CommandEnvelope.decode(row.envelope), let withdrawal = try? WithdrawCommand(json: envelope.payload) {
+                targets.insert(withdrawal.target)
+            }
+        }
+        return targets
+    }
+
     /// One import transaction over one page; `blockedLanes` are the lanes earlier pages of the call left
-    /// waiting.
-    private func importPass(_ entries: [InboxEntry], blockedLanes: Set<String>, pruning: TombstonePruning)
+    /// waiting, and `withdrawing` the withdrawal targets among the page's rows, which the transaction drops (tombstone
+    /// and marker, unless already imported) before it imports anything.
+    private func importPass(_ entries: [InboxEntry], blockedLanes: Set<String>, pruning: TombstonePruning, withdrawing: Set<CommandID>)
         async throws(StoreFailure) -> ImportPass
     {
         let handlers = handlers
         let trace = TraceID.random()
-        return try await writer.write(.commandImport(trace), context: context.context()) { txn throws(StoreFailure) in
-            let tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
+        return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
+            var tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
+            for target in withdrawing where !tombstoned.contains(target.bytes) {
+                if case .found = try IntentRecords.header(of: IntentID(target), in: txn) {
+                    continue
+                }
+                try txn.execute(TombstoneStatement.insert, target.bytes, effect: .bookkeeping)
+                try WithdrawnCommands.mark(target, in: &txn)
+                try Self.keepWithdrawn(target, among: entries, in: &txn)
+                tombstoned.insert(target.bytes)
+                Log.intents.notice("command \(target.description, privacy: .public) withdrawn before import")
+            }
             if case .prune(let present) = pruning {
                 for gone in tombstoned.subtracting(present) {
                     try txn.execute(TombstoneStatement.delete, gone, effect: .bookkeeping)
@@ -190,6 +241,13 @@ package actor CommandImporter {
         guard !tombstoned.contains(row.id.bytes) else {
             return .alreadyImported
         }
+        if row.kind.rawValue == WithdrawCommand.kind.rawValue {
+            try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
+            if let envelope = try? CommandEnvelope.decode(row.envelope), case .agentAccess = envelope.origin {
+                try Self.keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
+            }
+            return .imported
+        }
         guard let handler = handlers.handler(for: row.kind, version: row.payloadVersion) else {
             Log.intents.notice(
                 "command \(row.id.description, privacy: .public) of kind \(row.kind.rawValue, privacy: .public) version \(row.payloadVersion.value, privacy: .public) waits for a build that knows it")
@@ -219,6 +277,9 @@ package actor CommandImporter {
                     }
                 }
                 try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
+                if case .agentAccess = envelope.origin {
+                    try Self.keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
+                }
                 return .imported
             }
         } catch {
@@ -232,6 +293,63 @@ package actor CommandImporter {
     }
 }
 
+extension CommandImporter {
+    /// Keeps the payload and origin of an imported (or withdrawn) agent-access command, which its status and its client
+    /// are read from once its intent is gone (`AgentCommands`); the handler already decoded it, so a payload that does
+    /// not re-encode is a fault, logged, and leaves the command's later status `unknown`.
+    private static func keep(_ row: InboxRow, payload: JSONView, origin: CommandOrigin, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let value: JSONValue
+        do throws(JSONDecodingError) {
+            value = try payload.value()
+        } catch {
+            Log.intents.fault("command \(row.id.description, privacy: .public): its payload could not be kept: \(String(describing: error), privacy: .public)")
+            return
+        }
+        try AgentCommands.record(row.id, kind: row.kind, payload: value, origin: origin, in: &txn)
+    }
+}
+
+extension CommandImporter {
+    /// Keeps the payload and origin of withdrawn command `target` when it is an agent-access command on this page, so
+    /// its client still reads its end once the inbox row is gone (CR-W12-109).
+    private static func keepWithdrawn(_ target: CommandID, among entries: [InboxEntry], in txn: inout WriteTransaction) throws(StoreFailure) {
+        for case .readable(let row) in entries where row.id == target {
+            if let envelope = try? CommandEnvelope.decode(row.envelope), case .agentAccess = envelope.origin {
+                try keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
+            }
+            return
+        }
+    }
+}
+
+/// How many inbox rows one page of an import call reads: at least one.
+package struct ImportPageSize: Sendable, Hashable {
+    /// The production page: 256 rows (backbone 4.2).
+    package static let standard = ImportPageSize(validated: 256)
+
+    /// The number of rows.
+    package let rows: Int
+
+    /// A page of `rows` rows; refused below one row, which could never move past a row.
+    package init(_ rows: Int) throws(ImportPageSizeError) {
+        guard rows >= 1 else {
+            throw .notPositive(rows)
+        }
+        self.rows = rows
+    }
+
+    /// Wraps a count known to be valid.
+    private init(validated rows: Int) {
+        self.rows = rows
+    }
+}
+
+/// Why a page size was refused.
+package enum ImportPageSizeError: Error, Sendable, Equatable {
+    /// A page holds at least one row.
+    case notPositive(Int)
+}
+
 /// The inbox as the importer uses it; `InboxWriter` is the production conformance, tests wrap it to inject
 /// failures (a failing delete, BB-A25).
 package protocol CommandInbox: Sendable {
@@ -239,6 +357,15 @@ package protocol CommandInbox: Sendable {
     func entries(from position: InboxPosition, limit: Int) async throws(StoreFailure) -> [InboxEntry]
     /// Deletes imported rows.
     func deleteImported(_ ids: [CommandID]) async throws(StoreFailure)
+    /// Every `work.withdrawCommand` row, in arrival order (agent access 7.3).
+    func withdrawals() async throws(StoreFailure) -> [InboxEntry]
+}
+
+extension CommandInbox {
+    /// An inbox that holds no withdrawals (test doubles that page a fixed set of rows).
+    package func withdrawals() async throws(StoreFailure) -> [InboxEntry] {
+        []
+    }
 }
 
 /// Where a read of the inbox starts.
@@ -263,6 +390,11 @@ extension InboxWriter: CommandInbox {
         case .oldest: try await entries(limit: limit)
         case .after(let sequence): try await entries(after: sequence, limit: limit)
         }
+    }
+
+    /// The rows of `work.withdrawCommand`.
+    package func withdrawals() async throws(StoreFailure) -> [InboxEntry] {
+        try await entries(ofKind: InboxCommandKind(WithdrawCommand.kind.rawValue))
     }
 }
 
@@ -363,7 +495,7 @@ private enum ImporterExit: Sendable {
 /// The identity and position of an inbox entry whatever its readability, for paging and tombstone pruning.
 extension InboxEntry {
     /// The command ID of a readable or unreadable row.
-    fileprivate var commandID: CommandID {
+    var commandID: CommandID {
         switch self {
         case .readable(let row): row.id
         case .unreadable(_, let id, _): id
@@ -371,7 +503,7 @@ extension InboxEntry {
     }
 
     /// The position of a readable or unreadable row.
-    fileprivate var sequence: InboxSequence {
+    var sequence: InboxSequence {
         switch self {
         case .readable(let row): row.sequence
         case .unreadable(let sequence, _, _): sequence

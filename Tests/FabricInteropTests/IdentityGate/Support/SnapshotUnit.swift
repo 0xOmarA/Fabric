@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -41,7 +42,7 @@ enum SnapshotUnit {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(location, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let context = EncryptionContext(
-            device: unit.core.own, facts: unit.facts, homeserverClock: unit.clock, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
+            device: unit.core.own, facts: unit.facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: unit.clock, time: ManualTimeSource().timeSource, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
         var kinds = unit.core.kinds
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(ConfirmIdentityKind(marker: marker, retirements: AcceptedRetirements()))
@@ -49,9 +50,10 @@ enum SnapshotUnit {
         let core = CoreDevice(
             own: unit.core.own, writer: try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed),
             readers: try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys), feed: feed, kinds: kinds,
-            creator: creator, ingest: CryptoIngest(device: unit.core.own, creator: creator, sources: .detached))
+            creator: creator, ingest: CryptoIngest(device: unit.core.own, creator: creator, sources: .detached), time: unit.core.time)
         let reopened = EncryptionUnit(
-            core: core, facts: unit.facts, clock: unit.clock, service: EncryptionService(context: context, creator: creator), ingest: core.ingest)
+            core: core, facts: unit.facts, clock: unit.clock, context: context, service: EncryptionService(context: context, creator: creator),
+            ingest: core.ingest)
         return ReopenedUnit(unit: reopened, gate: IdentityGate(creator: creator))
     }
 }

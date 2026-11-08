@@ -24,22 +24,22 @@ extension SyncEngine {
         let observer = parts.observer
         let stop = self.stop
         let endpoint = plan.endpoint
-        let result = await withTaskGroup(of: IssueEvent.self) { group -> IssueResult in
-            group.addTask {
+        let result = await withTrackedTaskGroup(in: parts.time.activity, of: IssueEvent.self) { group -> IssueResult in
+            group.addTask("sync.request") {
                 do throws(NetworkFailure) {
                     return .answered(try await sender.send(endpoint, scope: scope, options: SendOptions(priority: .userInitiated, trace: trace)))
                 } catch {
                     return .failed(error)
                 }
             }
-            group.addTask {
-                for await total in bytes.receivedBytes(of: trace) {
+            group.addTask("sync.request.bytes") {
+                await bytes.forwardReceivedBytes(of: trace) { total in
                     watch.record(total)
                     observer.progressed(.responseBytes(total))
                 }
                 return .bytesEnded
             }
-            group.addTask {
+            group.addTask("sync.request.stop") {
                 await stop.waitForStop()
                 return .stopRequested
             }
@@ -88,7 +88,7 @@ extension SyncEngine {
         let jitter = parts.jitter.next()
         let reader: JSONStreamReader
         do {
-            reader = try await Self.indexBody(received.value.body, layout: SegmentBudget.standard.streamLayout)
+            reader = try await Self.indexBody(received.value.body, layout: parts.budget.streamLayout)
         } catch {
             return .failed(failures.unreadableResponse(jitter: jitter))
         }
@@ -101,17 +101,20 @@ extension SyncEngine {
         var cursor: SegmentCursor
         let digest: SyncPositionDigest
         do {
-            cursor = try SegmentCursor(reader: reader, frame: try frame(for: plan, serverDate: received.serverDate), head: .apply(received.value.body))
+            cursor = try SegmentCursor(
+                reader: reader, frame: try frame(for: plan, serverDate: received.serverDate), head: .apply(received.value.body),
+                census: parts.census)
             digest = try plan.planned.digest()
         } catch let failure as NormalizeError {
             return .failed(decision(for: failure, jitter: jitter))
         } catch {
             return .failed(failures.storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "sync request plan")), jitter: jitter))
         }
+        answerRead()
         let response = StreamResponse(
             kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
             serverTime: received.serverDate, trace: received.trace.id, receipt: receipt)
-        if Self.isCatchUp(window) {
+        if isCatchUp(window) {
             report(freshness: .catchingUp(since: commitAtIssue))
         }
         let outcome = await applyUnits(&cursor, response: response, digest: digest, receivedAt: received.receivedAt, jitter: jitter)
@@ -126,6 +129,17 @@ extension SyncEngine {
             await JoinedRoomsReconciliation(parts: parts).reconcile(present: cursor.presentRooms)
         }
         return .applied
+    }
+
+    /// The server answered and its document was indexed, its head read, before any unit commits: the engine is
+    /// `healthy` from here (`report(health:)` says so once per run), and the server's streaks end
+    /// (`FailurePolicy.answerIndexed`). A long catch-up after server trouble shows as catching up while it is applied,
+    /// a run stopped before its response is applied in full still clears what an earlier run reported (CR-W13-164), and
+    /// a storage fault while the units commit is the store's problem, never the server's: before CR-W13-169 the engine
+    /// said `healthy` only at the first committed unit, so a full disk at that unit kept the server's earlier trouble.
+    private func answerRead() {
+        failures.answerIndexed()
+        report(health: .healthy)
     }
 
     /// Commits the units of `cursor` in order, checking the stop between them.
@@ -150,7 +164,7 @@ extension SyncEngine {
             let current = ledger
             let delivery = ApplyDelivery.stream(response)
             let prepared = await readBackMemberships(of: unit, trace: response.trace)
-            let began = ContinuousClock.now
+            let watch = Stopwatch.start()
             do {
                 let committed = try await parts.writer.write(
                     .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.context(receivedAt: receivedAt)
@@ -158,11 +172,11 @@ extension SyncEngine {
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: prepared, in: &txn)
                 }
                 ledger = committed.value.ledger
-                committed.value.malformedTimeline.log(trace: response.trace)
+                committed.value.malformedTimeline.report(trace: response.trace, to: parts.observer, log: parts.log)
             } catch {
                 return .failed(failures.storage(error, jitter: jitter))
             }
-            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: began.duration(to: ContinuousClock.now)))
+            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: watch.elapsed().reported))
             let point: CrashPoint =
                 switch unit.content {
                 case .statePart: SyncCrashPoints.afterStatePart(unit.index)
@@ -220,16 +234,18 @@ extension SyncEngine {
     }
 
     /// The bookkeeping after a response's final unit committed: the spill file goes, typing and presence are
-    /// published, the receipt is remembered for the next observation window, and the guard counts.
+    /// published, the receipt is remembered for the next observation window, the guard counts, and the stream is
+    /// `live`: whatever the request (the skeleton, the immediate request after an acquisition, a wake or a reconnect, a
+    /// long poll), its whole answer is applied, so the stored position is the server's latest answer (DC 6.3; reported
+    /// only after long polls before CR-W13-164, which left a caught-up account `catchingUp` until its first long poll
+    /// returned, up to 30 s on a quiet account).
     private func finishResponse(cursor: SegmentCursor, plan: RequestPlan, receivedAt: ContinuousClock.Instant, elapsed: Duration) {
         Self.deleteSpill(parts.store.paths)
-        parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence)
+        parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence, receivedAt: receivedAt)
         lastReceipt = ObservedReceipt(token: cursor.head.nextBatch, at: receivedAt)
         let idle = plan.planned.since == cursor.head.nextBatch && cursor.isEmptyResponse && plan.isLongPoll && elapsed < .seconds(1)
         nonAdvancing = idle ? nonAdvancing + 1 : 0
-        if plan.isLongPoll {
-            report(freshness: .live)
-        }
+        report(freshness: .live)
     }
 
     /// The observation window of a response to `plan` received at `receivedAt` (backbone 2.3, BB CR-W13-4): continuous
@@ -257,11 +273,11 @@ extension SyncEngine {
         case .skeleton:
             ResponseFrame(
                 continuity: .initial(previous: nil), scope: .complete(plan.filter.completeSelection), timelineLimit: try plan.filter.timelineLimit(),
-                account: parts.user, ordering: .activityRank(receivedAt: serverDate), budget: .standard)
+                account: parts.user, ordering: .activityRank(receivedAt: serverDate), budget: parts.budget)
         case .incremental(let since, _):
             ResponseFrame(
                 continuity: .incremental(since: since), scope: .delta, timelineLimit: try plan.filter.timelineLimit(), account: parts.user,
-                ordering: .received, budget: .standard)
+                ordering: .received, budget: parts.budget)
         }
     }
 
@@ -274,10 +290,11 @@ extension SyncEngine {
         }
     }
 
-    /// Whether a response's window shows a catch-up rather than a live response.
-    private static func isCatchUp(_ window: ObservationWindow) -> Bool {
+    /// Whether a response's window shows a catch-up rather than a live response: longer than two long polls and
+    /// 15 s.
+    private func isCatchUp(_ window: ObservationWindow) -> Bool {
         switch window {
-        case .continuous(let span): span > RequestTiming.pollTimeout * 2 + .seconds(15)
+        case .continuous(let span): span > timing.pollTimeout * 2 + .seconds(15)
         case .unobserved: true
         }
     }

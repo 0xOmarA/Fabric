@@ -15,7 +15,8 @@ package enum TransportOutcome: Sendable {
     case cancelledByFabric(FabricCancellation)
 }
 
-/// A server answer: status, headers and the body, in memory or spilled to a file.
+/// A server answer: status, headers and the body, in memory or spilled to a file, and whether the server that gave
+/// it saw the credential Fabric sent.
 package struct TransportResponse: Sendable {
     /// The HTTP status code.
     package let status: Int
@@ -23,18 +24,34 @@ package struct TransportResponse: Sendable {
     package let headers: ResponseHeaders
     /// The body bytes.
     package let body: JSONBody
+    /// Whether a redirect withheld `Authorization` on the way to this answer, so the classifier never reads a
+    /// refusal by a server that never saw the token as a verdict on the token (ES 1.3.3, 1.3.4).
+    package let credentials: CredentialDelivery
 
-    /// A response of `status` with `headers` and `body`.
-    package init(status: Int, headers: ResponseHeaders, body: JSONBody) {
+    /// A response of `status` with `headers` and `body`; `credentials` is `.asSent` unless a redirect withheld
+    /// `Authorization` before this answer.
+    package init(status: Int, headers: ResponseHeaders, body: JSONBody, credentials: CredentialDelivery = .asSent) {
         self.status = status
         self.headers = headers
         self.body = body
+        self.credentials = credentials
     }
 
     /// The response as FabricAPI's decoders take it.
     package var http: HTTPResponse {
         HTTPResponse(status: status, headers: headers, body: body)
     }
+}
+
+/// Whether the request that produced an answer carried the `Authorization` Fabric put on it (ES 1.3.3).
+///
+/// Authenticated media may be redirected (307/308) to a content delivery network; the transport removes the token
+/// from every hop that leaves the homeserver's origin, and the answer then comes from a server that never saw it.
+package enum CredentialDelivery: Sendable, Hashable {
+    /// Every hop carried what Fabric set: the token, or nothing for a request sent without one.
+    case asSent
+    /// A redirect left the request's origin, so `Authorization` was removed from that hop and every later one.
+    case withheldOnRedirect
 }
 
 /// Whether a request left the machine, read from URLSession's task metrics (`requestStartDate`, E10).

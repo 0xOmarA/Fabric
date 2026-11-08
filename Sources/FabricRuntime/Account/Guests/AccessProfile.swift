@@ -1,7 +1,9 @@
 package import FabricAccount
 internal import FabricE2EE
 internal import FabricNet
+package import FabricNotify
 internal import FabricSync
+internal import FabricWork
 
 /// Which work an owner composes (PN 1.3.7), chosen from the account's access when the owner is built: the row is re-read
 /// under the lock (`AccountContext.access`), so a guest owner never contains work that would send an operation outside
@@ -65,6 +67,15 @@ package enum AccessProfile: Sendable, Equatable {
         }
     }
 
+    /// Whether `m.key_backup` from sync sets the backup preference (EI 1.27), with version reads created through
+    /// `creator`: a member's does; a guest has no backup (EI 1.36), so the document is only stored.
+    func keyBackupPreference(creator: IntentCreator) -> KeyBackupPreferenceIngest {
+        switch self {
+        case .member: .applied(BackupPreferences(creator: creator))
+        case .guest: .ignored
+        }
+    }
+
     /// The evidence the identity gate is confirmed with (EI 1.7).
     var gateEvidence: GateEvidence {
         switch self {
@@ -86,6 +97,15 @@ package enum AccessProfile: Sendable, Equatable {
         switch self {
         case .member: .all
         case .guest: .versionsAndAuthMetadata
+        }
+    }
+
+    /// Whether the ledger rings with Answer and Decline (ES 1.4.7's Calls row): always for a member, and for a guest only
+    /// while the stored server facts advertise v1.2 (`GuestIncomingCalls`).
+    package var incomingCalls: any IncomingCallOffer {
+        switch self {
+        case .member: AnswerableCalls()
+        case .guest: GuestIncomingCalls()
         }
     }
 

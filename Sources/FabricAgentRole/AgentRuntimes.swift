@@ -16,6 +16,7 @@ internal import FabricSync
 ///
 /// | Part | Value |
 /// |---|---|
+/// | Clocks | `AgentLaunchOptions.time`, for every part (coordinator, custodian, permission monitor, attention, safety pass) |
 /// | Keychain | `SystemKeychain` under the channel's namespace (or a test run's, `AgentLaunchOptions`) |
 /// | Signals | `LoopbackSignals` over `DistributedProcessSignals` |
 /// | Presenter | `UserNotificationPresenter` |
@@ -33,7 +34,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     /// Hears every episode's safety passes.
     private let safetyPasses: any SafetyPassObserver
     /// The accounts the response router uses.
-    package let accounts: EpisodeAccounts
+    package let accounts: ProcessAccess
 
     /// The factory of `process`, whose runtimes report their safety passes to `safetyPasses`, with a never-run runtime's
     /// accounts for the time before the first episode.
@@ -46,14 +47,14 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     package init(parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) {
         self.parts = parts
         self.safetyPasses = safetyPasses
-        accounts = EpisodeAccounts(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses).accounts)
+        accounts = ProcessAccess(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses))
     }
 
     /// A runtime ready to run, over fresh per-episode parts; responses go through its accounts from now on.
     package func start() async throws(AgentStartFailure) -> any AgentRuntimeHandle {
         let runtime = try Self.runtime(of: parts, safetyPasses: safetyPasses)
-        await accounts.switchTo(runtime.accounts)
-        return ProcessRuntimeHandle(runtime: runtime)
+        await accounts.switchTo(ProcessAccess.Episode(runtime: runtime))
+        return ProcessRuntimeHandle(runtime: runtime, access: accounts)
     }
 
     /// The data migrations `job` asks for.
@@ -74,22 +75,26 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     package static func environment(of parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) -> RuntimeEnvironment {
         let time = parts.options.time
         let credentials = CredentialStore(registry: parts.registry)
+        let census = ResourceCensus(activity: time.activity)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
-                transport: systemTransport(appVersion: parts.appVersion), time: .system, receipts: time, spill: .accounts(parts.paths)))
+                transport: systemTransport(appVersion: parts.appVersion, census: census), time: time, receipts: time,
+                spill: .accounts(parts.paths), census: census))
         let board = HealthBoard()
         let idle = SystemInputIdle()
         return RuntimeEnvironment(
             role: .agent, paths: parts.paths, network: RuntimeNetwork(coordinator: coordinator), registry: parts.registry,
-            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: parts.options.namespace, time: .system),
+            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: parts.options.namespace, time: time),
             host: HostIdentity(), bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
             presenter: parts.presenter,
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),
             board: board, attention: AttentionSource(idle: idle, time: time), time: time, build: parts.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
-            uploadLimit: UnknownUploadLimit(), deliveredList: .shared, probe: NoHolderProbe(), activity: ProcessActivityAssertions(),
-            safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob))
+            deliveredList: .shared, probe: NoHolderProbe(), resources: census,
+            activity: ProcessActivityAssertions(),
+            safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob), serverClocks: parts.serverClocks,
+            grantPresence: RegistryGrantPresence(paths: parts.paths, profile: .agent))
     }
 
     /// A new runtime over fresh per-episode parts.
@@ -114,10 +119,18 @@ package struct AgentRuntimes: AgentRuntimeFactory {
 struct ProcessRuntimeHandle: AgentRuntimeHandle {
     /// The runtime.
     let runtime: ProcessRuntime
+    /// The process's access, idle again once the episode's runtime ended.
+    let access: ProcessAccess
 
-    /// Runs until stopped and every lease ended.
+    /// Applies the standing's ownership plan to the runtime's coordinator.
+    func apply(_ plan: OwnershipPlan) async {
+        await runtime.apply(plan)
+    }
+
+    /// Runs until stopped and every lease ended; senders then wait for the next episode.
     func run() async {
         await runtime.run()
+        await access.episodeEnded()
     }
 
     /// Yields every account as a `SIGTERM` stop does.

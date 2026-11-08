@@ -10,6 +10,7 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
 import FabricWork
 import Foundation
 import Synchronization
@@ -20,11 +21,17 @@ import Synchronization
 /// (spaced page boundaries from each batch's `prev_batch`) and into gaps, decryption through `CryptoIngest`.
 ///
 /// The compaction job under test is the one the runtime registers (`AccountCompaction`), over the real participants.
+///
+/// The store is cloned from the process's template (`StoreTemplates`) and a store may record its sync page boundaries
+/// closer together than production's 100 items (`spacing`), so a test sees several pages with a few dozen events rather
+/// than putting hundreds through every projection; production's constants are pinned by `CompactionConstantsTests`.
 struct CompactionStore: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
     /// Another member.
     static let alice = try! UserId("@alice:example.org")
+    /// Carol, who joins by a third-party invitation.
+    static let carol = try! UserId("@carol:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
@@ -36,13 +43,32 @@ struct CompactionStore: Sendable {
     let readers: ReaderPool
     /// EI's ingest, whose decryption service the participants use.
     let crypto: CryptoIngest
+    /// The projections the writer runs, which the projection audit compares with their rebuilds.
+    let registry: ProjectionRegistry
+    /// How far apart the merge records the boundaries of sync batches, and the size of `history`'s batches.
+    let spacing: PageBoundarySpacing
 
-    /// A new store under a scratch folder.
-    static func make(named name: String = "compaction") async throws -> CompactionStore {
-        let root = try TestScratch.newFolder(named: name)
+    /// A new store under a scratch folder, cloned from the template of the production composition's modules, whose
+    /// sync batches record a page boundary at most every `spacing` items.
+    static func make(named name: String = "compaction", spacing: PageBoundarySpacing = .standard) async throws -> CompactionStore {
+        try await create(at: try TestScratch.newFolder(named: name), spacing: spacing)
+    }
+
+    /// A new store in the empty folder `root` (a crash matrix's seed), cloned from the template as `make` does.
+    static func create(at root: URL, spacing: PageBoundarySpacing = .standard) async throws -> CompactionStore {
+        let store = StoreLocation(root: FabricPaths(root: root), account: account)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try AccountComposition.accountModules(), creator: .app)
+        return try await open(at: root, spacing: spacing)
+    }
+
+    /// The store in `root`, owned again with a new lease, writer and readers, as the next process to open it does.
+    /// `checkpoints` is the writer's background checkpointing (a crash world passes `.manual`, so nothing writes the
+    /// files between its boundaries).
+    static func open(
+        at root: URL, spacing: PageBoundarySpacing = .standard, checkpoints: CheckpointPolicy = .standard
+    ) async throws -> CompactionStore {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
         let keys = FixtureSealingKey()
         let plaintext = DecryptedRelationPlaintext()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
@@ -51,17 +77,19 @@ struct CompactionStore: Sendable {
             UnreadCounts(account: me, plaintext: plaintext),
             NotificationLedger(
                 configuration: LedgerConfiguration(
-                    account: me, accountKey: account, plaintext: plaintext, homeserverClock: UnknownHomeserverClock(), vocabulary: words)),
+                    account: me, accountKey: account, plaintext: plaintext,
+                    authenticity: StoredMessageAuthenticity(device: OwnDevice(user: me, device: try DeviceId("COMPACT"), account: account)),
+                    homeserverClock: UnknownHomeserverClock(), vocabulary: words)),
             SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
+        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let own = OwnDevice(user: me, device: try DeviceId("COMPACT"), account: account)
         let crypto = CryptoIngest(
             device: own, creator: IntentCreator(kinds: IntentKindRegistry()),
             sources: DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembership(), relevance: MutedRelevance(), backup: KeyBackupStatus()))
-        return CompactionStore(store: store, writer: writer, readers: readers, crypto: crypto)
+        return CompactionStore(store: store, writer: writer, readers: readers, crypto: crypto, registry: registry, spacing: spacing)
     }
 
     /// The compaction job the runtime registers, under `policy`, with the homeserver at `now`.
@@ -71,9 +99,23 @@ struct CompactionStore: Sendable {
             checkpointer: WALCheckpointer(store: store, profile: .host), policy: policy)
     }
 
-    /// The policy of the tests: the user's 4 GB replaced by `budget`, every room evictable, `kept` newest events.
-    static func policy(budget: Int64 = 1, kept: Int = 5_000) -> CompactionPolicy {
-        CompactionPolicy.standard.lowered(keptNewestEvents: kept, evictableRooms: .every, budget: .fixed(try! StoreBytes(budget)))
+    /// The policy of the tests: the user's 4 GB replaced by `budget`, every room evictable, `kept` newest events, a run
+    /// due every `periodCommits` commits, and chunks of at most `eventsPerChunk` events and `rowsPerChunk` rows, 20 and
+    /// 50 unless given (production's 200 and 500 are pinned by `CompactionConstantsTests`), so a run of a few hundred
+    /// rows already takes several chunks.
+    static func policy(
+        budget: Int64 = 1, kept: Int = 5_000, periodCommits: Int64 = CompactionPolicy.standard.periodCommits,
+        eventsPerChunk: Int = 20, rowsPerChunk: Int = 50
+    ) -> CompactionPolicy {
+        CompactionPolicy(
+            keptNewestEvents: kept, evictableRooms: .every, budget: .fixed(try! StoreBytes(budget)),
+            periodCommits: periodCommits, eventsPerChunk: eventsPerChunk, rowsPerChunk: rowsPerChunk,
+            negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
+    }
+
+    /// A spacing of `items` sync items, for `make(spacing:)`.
+    static func spacing(_ items: Int64) -> PageBoundarySpacing {
+        try! PageBoundarySpacing(items: items)
     }
 
     /// Joins `room` with the account and Alice joined, and `extraMembers` more members (`@m<k>:example.org`) whose
@@ -103,22 +145,33 @@ struct CompactionStore: Sendable {
         }
     }
 
-    /// Places `count` messages from Alice at the live end in sync batches of `batch` events, each batch with the
-    /// `prev_batch` `<prefix>-p<k>`; returns the event IDs oldest first.
+    /// Places `count` messages from Alice at the live end in sync batches of `batch` events (the store's spacing unless
+    /// given), each batch with the `prev_batch` `<prefix>-p<k>`; returns the event IDs oldest first.
     @discardableResult
-    func history(_ count: Int, prefix: String, in room: RoomId, batch: Int = 100) async throws -> [EventId] {
+    func history(_ count: Int, prefix: String, in room: RoomId, batch: Int? = nil) async throws -> [EventId] {
         let messages = (0..<count).map { TestEvent.message("$\(prefix)\($0)", body: "\(prefix) word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         try await syncBatches(messages, prefix: prefix, in: room, batch: batch)
         return try messages.map { try EventId($0.id) }
     }
 
-    /// Places `count` messages from Alice encrypted by `session` (continuing its indexes) at the live end, delivers the
-    /// session's inbound copy at index 0 the first time (`deliverFrom`), and decrypts them with `CryptoIngest`;
-    /// returns the event IDs oldest first.
+    /// Places `count` messages from Alice encrypted by `session` (continuing its indexes) at the live end in sync
+    /// batches of `batch` events (the store's spacing unless given), delivers the session's inbound copy at index 0 the
+    /// first time (`deliverFrom`), and decrypts them with `CryptoIngest`; returns the event IDs oldest first.
     @discardableResult
     func encryptedHistory(
-        _ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState, deliverFrom initial: MegolmOutboundState?
+        _ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState, deliverFrom initial: MegolmOutboundState?,
+        batch: Int? = nil
     ) async throws -> [EventId] {
+        let events = try Self.encryptedMessages(count, prefix: prefix, in: room, session: &session)
+        try await syncBatches(events, prefix: prefix, in: room, batch: batch)
+        try await decrypt(events, in: room, deliverFrom: initial)
+        return try events.map { try EventId($0.id) }
+    }
+
+    /// `count` messages from Alice encrypted by `session` (continuing its indexes), `$<prefix><k>` sent at
+    /// 1_700_000_300_000 + k ms, for a test that places them with other events in the same sync batches before
+    /// `decrypt` runs over them.
+    static func encryptedMessages(_ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState) throws -> [TestEvent] {
         let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
         var events: [TestEvent] = []
         for index in 0..<count {
@@ -133,7 +186,13 @@ struct CompactionStore: Sendable {
                     id: "$\(prefix)\(index)", sender: Self.alice, type: "m.room.encrypted", content: String(decoding: content.jsonValue().encoded(), as: UTF8.self),
                     timestamp: 1_700_000_300_000 + Int64(index)))
         }
-        try await syncBatches(events, prefix: prefix, in: room)
+        return events
+    }
+
+    /// Delivers the inbound copy of `initial` at index 0 when given, then decrypts the stored encrypted `events` with
+    /// `CryptoIngest` in one more transaction, as the sync that placed them would: what no held session opens is
+    /// recorded undecryptable.
+    func decrypt(_ events: [TestEvent], in room: RoomId, deliverFrom initial: MegolmOutboundState?) async throws {
         let decryption = crypto.decryption
         if let initial {
             let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: initial), at: MessageIndex(0)))
@@ -159,12 +218,15 @@ struct CompactionStore: Sendable {
             }
             _ = try crypto.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
         }
-        return ids
     }
 
-    /// Places `events` at the live end in sync batches of `batch` events with `prev_batch` `<prefix>-p<k>`; the first
-    /// batch is `limited` when asked, so the merge records a gap before it.
-    func syncBatches(_ events: [TestEvent], prefix: String, in room: RoomId, batch: Int = 100, firstLimited: LimitedFlag = .notLimited) async throws {
+    /// Places `events` at the live end in sync batches of `batch` events (the store's spacing unless given) with
+    /// `prev_batch` `<prefix>-p<k>`; the first batch is `limited` when asked, so the merge records a gap before it.
+    func syncBatches(
+        _ events: [TestEvent], prefix: String, in room: RoomId, batch given: Int? = nil, firstLimited: LimitedFlag = .notLimited
+    ) async throws {
+        let batch = given ?? Int(spacing.items)
+        let spacing = spacing
         var start = 0
         var index = 0
         while start < events.count {
@@ -179,7 +241,7 @@ struct CompactionStore: Sendable {
             _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
                 try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: merged.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
-                    guard case .applied = try TimelineMerge.apply(merged, at: .liveEnd, evidence: evidence, in: &txn) else {
+                    guard case .applied = try TimelineMerge.apply(merged, at: .liveEnd, evidence: evidence, spacing: spacing, in: &txn) else {
                         throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a live-end merge found no site"))
                     }
                 }
@@ -217,6 +279,20 @@ struct CompactionStore: Sendable {
             }
             try txn.execute(TestReceiptWrite.ownRead, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
         }
+    }
+
+    /// Applies the account's own `m.read` receipt at `event` with `thread_id` set to `thread` (`main` or a thread root's
+    /// ID) through `ReceiptIngest`, as a sync batch's receipts arrive.
+    func read(upTo event: EventId, in room: RoomId, threadID thread: String) async throws {
+        let json = #"{"\#(event.rawValue)":{"m.read":{"\#(Self.me.rawValue)":{"ts":1700000000000,"thread_id":"\#(thread)"}}}}"#
+        let entries = ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap {
+            decoded -> ReceiptEntry? in
+            guard case .valid(let entry, _) = decoded else {
+                return nil
+            }
+            return entry
+        }
+        try await write { txn throws(StoreFailure) in try ReceiptIngest(account: Self.me).apply(entries, room: room, in: &txn) }
     }
 
     /// Records the unthreaded `m.read` receipts of `count` members (`@r<k>:example.org`) at `event` in one transaction,
@@ -343,6 +419,19 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Commits the next chunk of `job`, as the drain does; false when the job is drained and nothing was committed.
+    func step(_ job: CompactionJob) async throws -> Bool {
+        let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planning else {
+            return false
+        }
+        let output = try await job.compute(plan)
+        _ = try await writer.write(.job(CompactionJob.name, TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try job.commit(output, in: &txn)
+        }
+        return true
+    }
+
     /// Commits `chunks` chunks of `job`, fewer when it drains first.
     func commit(_ chunks: Int, chunksOf job: CompactionJob) async throws {
         for _ in 0..<chunks {
@@ -418,6 +507,11 @@ struct CompactionStore: Sendable {
         try await writer.write(.commandImport(TraceID.random()), context: Self.context, body).value
     }
 
+    /// The projections of `rooms` whose stored rows differ from a rebuild (backbone 2.3's projection audit).
+    func audit(_ rooms: [RoomId]) async throws -> [ProjectionMismatch] {
+        try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
+    }
+
     /// Runs `body` on one snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
@@ -428,10 +522,9 @@ struct CompactionStore: Sendable {
         await writer.release()
     }
 
-    /// A commit context.
+    /// A commit context, at the fixtures' one instant.
     static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+        CryptoStore.context
     }
 
     /// An event of `room` decoded from JSON text.
@@ -457,10 +550,33 @@ struct TestEvent: Sendable {
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
+    /// Its state key; `nil` for an event that is not state.
+    var stateKey: String? = nil
 
     /// A text message from Alice.
     static func message(_ id: String, body: String, at timestamp: Int64) -> TestEvent {
         TestEvent(id: id, sender: CompactionStore.alice, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// A topic change by Alice: a state event placed in the timeline.
+    static func topic(_ id: String, _ topic: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(id: id, sender: CompactionStore.alice, type: "m.room.topic", content: #"{"topic":"\#(topic)"}"#, timestamp: timestamp, stateKey: "")
+    }
+
+    /// Carol's join, which accepts the third-party invitation of `token`: a member event placed in the timeline.
+    static func acceptedInvite(_ id: String, token: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: id, sender: CompactionStore.carol, type: "m.room.member",
+            content: #"{"membership":"join","third_party_invite":{"display_name":"c…","signed":{"mxid":"\#(CompactionStore.carol.rawValue)","token":"\#(token)","signatures":{}}}}"#,
+            timestamp: timestamp, stateKey: CompactionStore.carol.rawValue)
+    }
+
+    /// A text message from Alice in the thread of `root` (`rel_type` `m.thread`), which the main sequence holds and
+    /// eviction keeps in place.
+    static func threadReply(_ id: String, root: String, body: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: id, sender: CompactionStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"\#(body)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)"}}"#, timestamp: timestamp)
     }
 
     /// A reaction from Alice to `target`.
@@ -472,7 +588,8 @@ struct TestEvent: Sendable {
 
     /// The batch form DC merges.
     func batchEvent(in room: RoomId) throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let state = stateKey.map { #","state_key":"\#($0)""# } ?? ""
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)\#(state)}"#
         guard case .valid(let event, let raw) = try CompactionStore.event(json, in: room) else {
             throw CompactionStoreError.undecodable(id)
         }
@@ -622,6 +739,8 @@ enum CountProbe: StoreQuery {
     case maxEventNid
     /// Fetch-by-ID records.
     case fetchRecords
+    /// Interning-residue marks (`compaction.interning`): integers kept because a kept row named them.
+    case residueMarks
     /// Search rows whose event row is gone.
     case orphanSearchRows
     /// Derived rows whose event row is gone (relations, effective content, thread assignments, decrypted payloads).
@@ -647,6 +766,7 @@ enum CountProbe: StoreQuery {
         case .candidates: "SELECT count(*) FROM notify_candidate"
         case .maxEventNid: "SELECT max(event_nid) FROM event_ref"
         case .fetchRecords: "SELECT count(*) FROM event_fetch"
+        case .residueMarks: "SELECT count(*) FROM job_mark WHERE job = 'compaction.interning'"
         case .orphanSearchRows:
             """
             SELECT (SELECT count(*) FROM search_pending AS p WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = p.event_nid))
@@ -813,6 +933,14 @@ enum KeptNamingRow: CaseIterable, Sendable {
     /// The rows that can name an evicted event: eviction never evicts a thread's replies or summarised roots (they are
     /// held in place), so a thread summary names only events that stay.
     static let outsideThreads: [KeptNamingRow] = allCases.filter { $0 != .threadSummaryLatest }
+
+    /// The rows an eviction keeps: a thread unread scope is not among them, because the eviction places no event, so the
+    /// unread recount of its transaction (DC 11.4) finds no thread at the scope's root and drops the scope.
+    static let keptThroughAnEviction: [KeptNamingRow] = outsideThreads.filter { $0 != .unreadRoot }
+
+    /// The rows a forgotten room keeps once its history is gone: a thread unread scope is not among them, because the
+    /// unread recount of the emptied timeline finds no thread and drops the scope.
+    static let keptByAForgottenRoom: [KeptNamingRow] = allCases.filter { $0 != .unreadRoot }
 
     /// How the row is written: naming the event alone, or the event and a second one.
     var write: KeptNamingWrite {

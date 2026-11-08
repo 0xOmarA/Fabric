@@ -1,0 +1,529 @@
+internal import FabricAccount
+package import FabricCore
+internal import FabricJSON
+package import FabricMCP
+internal import FabricRuntime
+package import FabricSync
+internal import FabricWork
+
+/// The agent-access server (agent access 2.1, 5.9): implements `MCPHandler` over a catalog, the grant directory, the
+/// gate facts, the rate limiter and the command gateway. It looks a connection's grants up from its measured principal
+/// at every request, so a revocation reaches the next request without the protocol layer knowing grants exist. Steps 1
+/// to 5 run here; steps 6 to 15 in the tool's typed pipeline (`CallPipeline`), which reads the facts that choose the
+/// offered accounts only at step 8. Only `AgentAccess.compose` and the framework
+/// tests build one.
+package actor AccessServer: MCPHandler {
+    /// The most requests in flight per connection, waits not counted (12.2).
+    package static let maximumInFlightPerConnection = 8
+    /// The most requests in flight in the process.
+    package static let maximumInFlight = 64
+
+    /// The tools.
+    private let catalog: AccessCatalog
+    /// Where standings come from.
+    private let grants: any GrantDirectory
+    /// Where gate facts come from.
+    private let facts: any AccountFactsSource
+    /// The token buckets.
+    private let limiter: AccessRateLimiter
+    /// What `describe` sends.
+    private let info: ServerInfo
+    /// The services a call's steps use.
+    private let services: CallServices
+    /// Step 2's unapproved half and step 16's recorder.
+    private let records: AccessRecords
+    /// The event hub: every route's one reader of the arrival journal (8.4).
+    private let events: EventHub
+    /// Where each read of the catalog is counted (`accessWork`, 17.3).
+    private let work: AccessWork
+    /// Calls in flight per connection.
+    private var inFlight: [Int: Int] = [:]
+    /// Calls in flight in the process.
+    private var inFlightTotal = 0
+
+    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
+    /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
+    /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
+    /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
+    /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`.
+    package init(
+        catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
+        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
+        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork()
+    ) {
+        self.records = records
+        self.events = events
+        self.work = work
+        self.catalog = catalog
+        self.grants = grants
+        self.facts = facts
+        self.limiter = limiter
+        self.info = info
+        services = CallServices(
+            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files,
+            device: device, events: events)
+    }
+
+    /// Server info and the constant instructions.
+    package func describe(for peer: PeerContext) async -> ServerDescription {
+        ServerDescription(info: info, instructions: ServerInstructions.text, icon: nil)
+    }
+
+    /// The listing (5.6): before approval every tool, ungated; after it, the tools whose scope and classes a grant
+    /// holds and whose account gate holds on at least one granted account, each `account` narrowed to those accounts.
+    /// A function of the principal and its grants only, so every connection of a principal gets identical bytes.
+    package func listTools(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ToolListing {
+        guard page.cursor == nil else {
+            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
+        }
+        work.catalogRead()
+        guard case .approved(let client) = await grants.standing(of: peer.principal) else {
+            return ToolListing(tools: catalog.descriptors.map { $0.listed(narrowingAccountTo: nil) }, next: nil)
+        }
+        var listed: [ToolDescriptor] = []
+        for tool in catalog.tools {
+            let offering = await CallGrants.offering(
+                readsFacts: tool.descriptor.listingReadsAccountFacts, among: Self.holding(tool.descriptor, among: client.grants), facts: facts,
+                gate: tool.listingGate)
+            if !offering.isEmpty {
+                listed.append(tool.descriptor.listed(narrowingAccountTo: offering.map(\.user.rawValue)))
+            }
+        }
+        return ToolListing(tools: listed, next: nil)
+    }
+
+    /// A call: steps 1 to 5 here, the typed steps in the tool's pipeline, and step 16's activity row.
+    package func callTool(_ call: ToolCall, for peer: PeerContext) async -> CallOutcome {
+        await dispatch(call, for: peer, audit: CallAudit())
+    }
+
+    /// Steps 1 to 16 of one call (5.9), the error it answered kept in `audit` for a resource read's mapping (10.1).
+    private func dispatch(_ call: ToolCall, for peer: PeerContext, audit: CallAudit) async -> CallOutcome {
+        // Step 1: the name.
+        work.catalogRead()
+        guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
+            return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
+        }
+        // Step 2: the client; an unapproved call takes the unapproved bucket first and records its request (4.4); the
+        // refusals of a client with no grant are counted in memory and written at most once per 10 minutes.
+        let client: ApprovedClient
+        switch await grants.standing(of: peer.principal) {
+        case .unidentifiable:
+            audit.failed(.clientUnidentifiable)
+            return .complete(ToolError.clientUnidentifiable.resultBody)
+        case .notApproved(let key):
+            guard let measured = ClientMeasurement.measured(peer.principal) else {
+                audit.failed(.clientUnidentifiable)
+                return .complete(ToolError.clientUnidentifiable.resultBody)
+            }
+            switch await records.unapproved.admit(measured, declaredName: call.peer.declaredClient?.name, connection: peer.connection) {
+            case .rateLimited(let delay):
+                // The bucket's refusal is answered from memory: neither counted nor written (4.4 step 2).
+                let refusal = ToolError.rateLimited(retryAfter: delay)
+                audit.failed(refusal)
+                return .complete(refusal.resultBody)
+            case .notApproved(let code):
+                let refusal = ToolError.clientNotApproved(code)
+                audit.failed(refusal)
+                await countRefusal(tool, client: key, code: refusal.code)
+                return .complete(refusal.resultBody)
+            }
+        case .denied(let key):
+            audit.failed(.clientDenied)
+            await countRefusal(tool, client: key, code: ToolError.clientDenied.code)
+            return .complete(ToolError.clientDenied.resultBody)
+        case .approved(let approved):
+            client = approved
+        }
+        // Step 3: the base scope and the consented classes.
+        let holding = Self.holding(tool.descriptor, among: client.grants)
+        guard !holding.isEmpty else {
+            return await refuse(.scopeInsufficient(tool.descriptor.baseScope), tool: tool, client: client.key, audit: audit)
+        }
+        // Step 4: the in-flight bounds. A wait takes no execution slot (8.5, 12.2: pending waits are not counted), so
+        // waits never starve other calls; the hub bounds pending waits instead (`too_many_waits`).
+        let slot = ExecutionSlot.of(tool.descriptor.effect)
+        if case .taken = slot {
+            guard inFlight[peer.connection, default: 0] < Self.maximumInFlightPerConnection, inFlightTotal < Self.maximumInFlight else {
+                return await refuse(.busy(retryAfter: .seconds(1)), tool: tool, client: client.key, audit: audit)
+            }
+            // The call counts from here, before the first suspension, so concurrent calls cannot pass the bound together.
+            inFlight[peer.connection, default: 0] += 1
+            inFlightTotal += 1
+        }
+        defer {
+            if case .taken = slot {
+                inFlight[peer.connection, default: 1] -= 1
+                if inFlight[peer.connection] == 0 {
+                    inFlight[peer.connection] = nil
+                }
+                inFlightTotal -= 1
+            }
+        }
+        // Step 5: the rate bucket (the daily quotas are charged with the account, at submission).
+        if case .refused(let delay) = await limiter.take(tool.descriptor.rate, for: client.key) {
+            return await refuse(.rateLimited(retryAfter: delay), tool: tool, client: client.key, audit: audit)
+        }
+        // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
+        let invocation = ToolInvocation(
+            arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
+            line: .line(call.lineIdentity(on: peer)), inputResponses: call.inputResponses, requestState: call.requestState,
+            connection: peer.connection, services: services, audit: audit)
+        let outcome = await tool.invoke(invocation)
+        // Step 16: one activity row, or one more in the hour's count, in one write.
+        let recorded = ActivityOutcomes.of(outcome)
+        let counting: ActivityCounting
+        switch (tool.descriptor.effect, recorded) {
+        case (.command, _), (_, .failed), (_, .pending), (_, .refused): counting = .listed
+        case (.readsLocalState, _), (.reads, _), (.waits, _): counting = .counted
+        }
+        await record(tool, client: client.key, counting: counting, outcome: counting == .counted ? .counted : recorded, audit: audit)
+        return outcome
+    }
+
+    /// A refusal at steps 3 to 5: its listed activity row, then its error.
+    private func refuse(_ error: ToolError, tool: AnyAccessTool, client: ClientKey, audit: CallAudit) async -> CallOutcome {
+        audit.failed(error)
+        await record(tool, client: client, counting: .listed, outcome: .refused(code: error.code), audit: audit)
+        return .complete(error.resultBody)
+    }
+
+    /// Counts a refusal of a client with no grant in memory and writes the client's counts when they are due: at its
+    /// first refusal, then at most once per 10 minutes (4.4 step 2, 11).
+    private func countRefusal(_ tool: AnyAccessTool, client: ClientKey, code: String) async {
+        let due = await records.unapproved.refused(client, tool: tool.descriptor.name, code: code)
+        if !due.isEmpty {
+            await records.activity.recordRefusals(due)
+        }
+    }
+
+    /// Records one call's activity.
+    private func record(_ tool: AnyAccessTool, client: ClientKey, counting: ActivityCounting, outcome: ActivityOutcome, audit: CallAudit) async {
+        await records.activity.record(
+            CallActivity(client: client, tool: tool.descriptor.name, counting: counting, outcome: outcome, facts: audit.snapshot))
+    }
+
+    /// The step runner's pass (4.7): every open Fabric-side step is settled against its answer, so an Allow given while
+    /// no call waits submits the step's command, and a step the app submitted is marked done.
+    package func settleSteps() async throws(ToolError) {
+        try await services.gateway.settleOpenSteps()
+    }
+
+    /// A change of agent access (4.6, `agentAccessChanged`): every open Fabric-side step the allow check now refuses
+    /// is withdrawn, so a later Allow submits nothing, and each listening client whose listing changed is told (4.4
+    /// step 6).
+    package func accessChanged() async throws(ToolError) {
+        await events.accessChanged()
+        await announceListingChanges()
+        await endHiddenSubscriptions()
+        try await services.gateway.withdrawStepsAfterAccessChange()
+    }
+
+    /// The subscriptions a narrowing hid (4.6): each subscribed URI the client's grant showed at the last change and
+    /// now hides (its account no longer covered, its conversation hidden) gets one final `resources/updated` and then no
+    /// more; a read of it then answers like an unknown resource, since every read resolves its account and conversation
+    /// under the current grant. A URI the grant never showed (subscribed before approval, or another person's) keeps
+    /// waiting for a grant that covers it.
+    private func endHiddenSubscriptions() async {
+        let feeds = services.gateway.steps.elicitations.feeds
+        for feed in feeds.open {
+            guard case .only(let uris) = feed.interest.resources else {
+                continue
+            }
+            let standing = await grants.standing(of: feed.principal)
+            let shown = await shownURIs(uris, to: standing)
+            let earlier = feeds.replaceShown(shown, of: feed.id)
+            for uri in earlier.subtracting(shown) {
+                _ = feeds.endSubscription(uri, on: feed.id)
+            }
+        }
+    }
+
+    /// The URIs of `uris` that `standing` shows.
+    private func shownURIs(_ uris: [String], to standing: ClientStanding) async -> Set<String> {
+        var shown: Set<String> = []
+        for uri in uris where !(await hides(standing, uri: uri)) {
+            shown.insert(uri)
+        }
+        return shown
+    }
+
+    /// Whether `standing` hides resource `uri`: no approval, no grant on the account the URI names, or a conversation
+    /// the grant does not show. A URI of no template names nothing a grant could hide, and is left to answer unknown.
+    private func hides(_ standing: ClientStanding, uri: String) async -> Bool {
+        guard let matched = Self.match(uri, in: catalog.resources) else {
+            return false
+        }
+        guard case .approved(let client) = standing else {
+            return true
+        }
+        guard let user = matched.values["account"] else {
+            return false
+        }
+        guard let grant = client.grants.first(where: { $0.user.rawValue == user }) else {
+            return true
+        }
+        guard let conversation = matched.values["conversation"], let room = try? RoomId(conversation) else {
+            return false
+        }
+        return !(await events.visible(room, to: client.key, on: grant.account))
+    }
+
+    /// The resource listing (9): only account-level resources, once or per granted account, each named only by the
+    /// user's own account; nothing before approval, since the listing would name the accounts.
+    package func listResources(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceListing {
+        guard page.cursor == nil else {
+            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
+        }
+        work.catalogRead()
+        guard case .approved(let client) = await grants.standing(of: peer.principal) else {
+            return ResourceListing(resources: [], next: nil)
+        }
+        var listed: [JSONValue] = []
+        for entry in catalog.resources {
+            switch entry.resource.listing {
+            case .templateOnly:
+                continue
+            case .listedOnce:
+                if let uri = try? entry.template.expand([:]) {
+                    listed.append(entry.listed(ResourceURI(canonical: uri), title: entry.resource.title))
+                }
+            case .listedPerAccount:
+                for grant in client.grants {
+                    if let uri = try? entry.template.expand(["account": grant.user.rawValue]) {
+                        listed.append(entry.listed(ResourceURI(canonical: uri), title: "\(entry.resource.title) of \(grant.user.rawValue)"))
+                    }
+                }
+            }
+        }
+        return ResourceListing(resources: listed, next: nil)
+    }
+
+    /// The resource templates (9): every resource's template, whatever the standing, so the listing reveals nothing.
+    package func listResourceTemplates(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceTemplateListing {
+        guard page.cursor == nil else {
+            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
+        }
+        work.catalogRead()
+        return ResourceTemplateListing(templates: catalog.resources.map(\.templateObject), next: nil)
+    }
+
+    /// A resource read (9, 10.1): the mirrored tool's dispatch with the template's parameters as its arguments, so the
+    /// read takes step 2 (an unapproved client's first read records its request and answers `-31001`), the tool's
+    /// gates, scope, audit, rate class and result budget; a failure answers the fixed JSON-RPC code of its `ToolError`
+    /// for the request's era. A URI of no template reads as unknown.
+    package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
+        work.catalogRead()
+        guard let matched = Self.match(read.uri, in: catalog.resources) else {
+            guard case .approved = await grants.standing(of: peer.principal) else {
+                return await refusedRead(read, for: peer)
+            }
+            return .notFound
+        }
+        let entry = matched.entry
+        let values = matched.values
+        guard let document = try? JSONDocument.parse(JSONValue.object(entry.resource.read.arguments(values)).encoded()) else {
+            return .failed(ToolError.internalFault(FaultReference.logged("a resource's arguments did not encode")).readFault(era: read.peer.era))
+        }
+        let call = ToolCall(mirroring: read, tool: entry.resource.read.tool.rawValue, arguments: document.root)
+        let audit = CallAudit()
+        switch await dispatch(call, for: peer, audit: audit) {
+        case .fault(let fault):
+            return .failed(fault)
+        case .inputRequired(let requests, let state):
+            return .inputRequired(requests, state: state)
+        case .complete(let body):
+            guard body.status == ResultStatus.success, let structured = body.structured else {
+                let error = audit.failure ?? .internalFault(FaultReference.logged("a resource read failed without a tool error"))
+                return .failed(error.readFault(era: read.peer.era))
+            }
+            let uri = (try? entry.template.expand(values)) ?? read.uri
+            let contents: JSONValue = ["uri": .string(uri), "mimeType": "application/json", "text": .string(String(decoding: structured.encoded(), as: UTF8.self))]
+            return .contents([contents], lifetime: entry.resource.listing == .templateOnly ? .uncached : .list)
+        }
+    }
+
+    /// A read of a URI no template matches: step 2 still runs for a client that is not approved (4.4 step 2), so an
+    /// unapproved client's first read records its request and answers `-31001` whatever it names.
+    private func refusedRead(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
+        switch await grants.standing(of: peer.principal) {
+        case .approved:
+            return .notFound
+        case .unidentifiable:
+            return .failed(ToolError.clientUnidentifiable.readFault(era: read.peer.era))
+        case .denied:
+            return .failed(ToolError.clientDenied.readFault(era: read.peer.era))
+        case .notApproved:
+            guard let measured = ClientMeasurement.measured(peer.principal) else {
+                return .failed(ToolError.clientUnidentifiable.readFault(era: read.peer.era))
+            }
+            switch await records.unapproved.admit(measured, declaredName: read.peer.declaredClient?.name, connection: peer.connection) {
+            case .rateLimited(let delay): return .failed(ToolError.rateLimited(retryAfter: delay).readFault(era: read.peer.era))
+            case .notApproved(let code): return .failed(ToolError.clientNotApproved(code).readFault(era: read.peer.era))
+            }
+        }
+    }
+
+    /// The resource whose template `uri` matches, with its decoded values.
+    private static func match(_ uri: String, in resources: [CatalogResource]) -> MatchedResource? {
+        for entry in resources {
+            if let values = try? entry.template.match(uri) {
+                return MatchedResource(entry: entry, values: values)
+            }
+        }
+        return nil
+    }
+
+    /// No prompts.
+    package func listPrompts(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> PromptListing {
+        PromptListing(prompts: [], next: nil)
+    }
+
+    /// Every prompt is unknown.
+    package func getPrompt(_ get: PromptGetRequest, for peer: PeerContext) async throws(MCPFault) -> PromptResult {
+        throw MCPFault(code: .invalidParams, message: "Unknown prompt.")
+    }
+
+    /// A listen stream's or legacy session's changes (3.3, 4.7, 8.6): one feed of the connection, into which the step
+    /// routes yield each legacy URL elicitation's completion, the push routes the resources its subscriptions name once
+    /// the client's grant covers them, and the list changes once its listing changes. The subscription itself was
+    /// acknowledged by the protocol layer whatever the standing (12.2); before approval nothing is sent on it.
+    package func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange> {
+        let feeds = services.gateway.steps.elicitations.feeds
+        let opened = feeds.open(on: peer.connection, principal: peer.principal, interest: interest)
+        let standing = await grants.standing(of: peer.principal)
+        _ = feeds.setListing(Self.listingKey(of: standing), of: opened.id)
+        if case .only(let uris) = interest.resources {
+            _ = feeds.replaceShown(await shownURIs(uris, to: standing), of: opened.id)
+        }
+        if case .approved(let client) = standing {
+            await events.startPushing(client.grants.map(\.account))
+        }
+        return opened.stream
+    }
+
+    /// An account's arrival journal changed (8.4, 8.6; the composition calls it from the account's change source): the
+    /// pending waits read again, and the push routes send `resources/updated` for each subscribed URI an event touched,
+    /// to the feeds whose client's current grant covers the account and can see the room.
+    package func journalChanged(_ account: AccountKey) async {
+        await events.journalChanged(account)
+        let feeds = services.gateway.steps.elicitations.feeds
+        var covering: [(FeedView, ApprovedClient, AccessGrant)] = []
+        for feed in feeds.open {
+            guard case .approved(let client) = await grants.standing(of: feed.principal), let grant = client.grants.first(where: { $0.account == account }) else {
+                continue
+            }
+            covering.append((feed, client, grant))
+        }
+        guard let user = covering.first?.2.user else {
+            return
+        }
+        let changes = await events.pushPass(account, user: user)
+        for change in changes {
+            for (feed, client, _) in covering {
+                if let room = change.room, !(await events.visible(room, to: client.key, on: account)) {
+                    continue
+                }
+                for uri in change.touches where Self.wants(feed.interest, uri: uri, resources: catalog.resources) {
+                    feeds.updated(uri, on: feed.id)
+                }
+            }
+        }
+    }
+
+    /// Whether `interest` names `uri`, compared in canonical form.
+    private static func wants(_ interest: ChangeInterest, uri: ResourceURI, resources: [CatalogResource]) -> Bool {
+        switch interest.resources {
+        case .every:
+            return true
+        case .only(let uris):
+            return uris.contains { requested in canonical(requested, resources: resources) == uri.text }
+        }
+    }
+
+    /// A URI in canonical form: matched against the catalog's templates and expanded again; one of no template as sent.
+    private static func canonical(_ uri: String, resources: [CatalogResource]) -> String {
+        for entry in resources {
+            if let canonical = try? entry.template.canonical(uri) {
+                return canonical
+            }
+        }
+        return uri
+    }
+
+    /// What a standing lists (4.4 step 6): unapproved clients one fixed listing, an approved client its grants.
+    private static func listingKey(of standing: ClientStanding) -> ListingKey {
+        guard case .approved(let client) = standing else {
+            return ListingKey(approved: false, grants: [])
+        }
+        return ListingKey(
+            approved: true,
+            grants: client.grants.map { grant in
+                "\(grant.account.rawValue)|\(grant.scope.rawValue)|\(grant.consentedClasses.map(\.rawValue).sorted().joined(separator: ","))"
+            })
+    }
+
+    /// The list changes after a change of agent access (4.4 step 6, 8.6): each feed whose client's listing changed gets
+    /// `tools/list_changed` and `resources/list_changed` when it listens for them, and the push routes start for the
+    /// accounts newly granted, so a client that subscribed before approval gets updates from approval on.
+    private func announceListingChanges() async {
+        let feeds = services.gateway.steps.elicitations.feeds
+        for feed in feeds.open {
+            let standing = await grants.standing(of: feed.principal)
+            let key = Self.listingKey(of: standing)
+            guard case .some(let earlier) = feeds.setListing(key, of: feed.id), earlier != key else {
+                continue
+            }
+            for list in [ListKind.tools, .resources] where feed.interest.lists.contains(list) {
+                feeds.yield(.listChanged(list), to: feed.id)
+            }
+            if case .approved(let client) = standing {
+                await events.startPushing(client.grants.map(\.account))
+            }
+        }
+    }
+
+    /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
+    private static func holding(_ tool: AccessToolDescriptor, among grants: [AccessGrant]) -> [AccessGrant] {
+        grants.filter { grant in grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits) }
+    }
+}
+
+/// A resource URI matched to its catalog entry (agent access 9): the entry and the template's decoded values.
+private struct MatchedResource: Sendable {
+    /// The resource.
+    let entry: CatalogResource
+    /// The template's values, by variable name.
+    let values: [String: String]
+}
+
+/// Whether a call counts against the in-flight bounds of step 4 (agent access 5.9, 12.2).
+private enum ExecutionSlot {
+    /// It holds a slot from step 4 until it returns.
+    case taken
+    /// A wait: it holds none while pending (8.5), its own bounds being the hub's.
+    case none
+
+    /// The slot a tool of `effect` takes.
+    static func of(_ effect: ToolEffect) -> ExecutionSlot {
+        switch effect {
+        case .waits: .none
+        case .readsLocalState, .reads, .command: .taken
+        }
+    }
+}
+
+/// Step 2's unapproved half and step 16's recorder (agent access 4.4, 11), which the composition builds over
+/// `agent.sqlite` and the tests over doubles.
+package struct AccessRecords: Sendable {
+    /// The unapproved bucket and request recording.
+    let unapproved: UnapprovedCalls
+    /// The activity recorder.
+    let activity: any ActivityRecorder
+
+    /// Records from their parts.
+    package init(unapproved: UnapprovedCalls, activity: any ActivityRecorder) {
+        self.unapproved = unapproved
+        self.activity = activity
+    }
+}

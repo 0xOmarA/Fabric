@@ -43,7 +43,7 @@ package enum SymbolAudit {
         "externaldrive.badge.exclamationmark", "wifi.slash", "laptopcomputer", "desktopcomputer", "iphone", "arrow.up.forward.app",
         "envelope", "gearshape", "bell.badge", "lock.shield", "internaldrive", "ellipsis.circle", "mic.fill", "mic.slash.fill",
         "video.slash.fill", "rectangle.on.rectangle", "ellipsis", "phone.down.fill", "qrcode", "qrcode.viewfinder", "key.fill",
-        "arrow.clockwise",
+        "arrow.clockwise", "person.badge.shield.checkmark",
     ]
 
     /// The table's names this SDK reports under another name, keyed by the table's spelling: a view drawn with the

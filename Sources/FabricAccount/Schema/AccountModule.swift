@@ -1,7 +1,8 @@
 package import FabricStore
 
 /// FabricAccount's schema module `account` of the account store (EI 1.5): the binding of the store to its
-/// sealing key, Mac and boot session, the sealed credentials, and the device bootstrap checklist.
+/// sealing key, Mac and boot session, the sealed credentials, the device bootstrap checklist, and the identity
+/// session's sealed token and clear-text lookup consent per identity server (EI 1.37).
 ///
 /// A store, its sealing key, its credentials and its Olm identity are one unit (Law 10), so these tables
 /// live in the account store beside FabricE2EE's `e2ee` module and die with it. `AccountRuntime` (PN)
@@ -28,12 +29,13 @@ package import FabricStore
 package enum AccountModule: SchemaModule {
     /// `account`.
     package static let id = SchemaModuleID.account
-    /// Version 2: version 1 with `credentials.access`, `identity_binding.gate_basis` and the `guest_upgrade` journal
-    /// (EI 1.36). An older build fails `schemaTooNew` on a store of this version (backbone 3.8), so it never owns a guest.
-    package static let currentVersion = SchemaVersion.second
-    /// Every build that knows version 2 reads it (the account store is fenced: an older build refuses a newer module).
+    /// Version 3: version 2 with `identity_session` (EI 1.37). Version 2 added `credentials.access`,
+    /// `identity_binding.gate_basis` and the `guest_upgrade` journal (EI 1.36). An older build fails `schemaTooNew` on a
+    /// store of a newer version (backbone 3.8), so it never owns a guest or an identity token it does not know.
+    package static let currentVersion = SchemaVersion.third
+    /// Every build that knows version 3 reads it (the account store is fenced: an older build refuses a newer module).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 2 writes it.
+    /// Every build that knows version 3 writes it.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `account`.
     package static let creation: [StaticString] = [
@@ -85,10 +87,17 @@ package enum AccountModule: SchemaModule {
           CHECK ((step = 3) = (device_id IS NOT NULL))
         ) STRICT
         """,
+        """
+        CREATE TABLE identity_session (
+          server     TEXT    PRIMARY KEY,    -- IdentityServerURL text
+          token      BLOB,                   -- sealed IdentityAccessToken; NULL while Fabric holds none for the server
+          unhashed   INTEGER NOT NULL DEFAULT 1 -- UnhashedLookupConsent: 1 notGiven, 2 given
+        ) STRICT, WITHOUT ROWID
+        """,
     ]
     /// Version 1 to 2: the token's access (an existing row is a member's, the column's default), the gate's basis (an
-    /// existing gate was confirmed with the server marker, the default) and the empty upgrade journal (EI 1.36). Schema
-    /// only.
+    /// existing gate was confirmed with the server marker, the default) and the empty upgrade journal (EI 1.36). Version
+    /// 2 to 3: the empty identity session table (EI 1.37), so the first identity feature registers. Schema only.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -104,7 +113,19 @@ package enum AccountModule: SchemaModule {
                 ) STRICT
                 """,
             ],
-            followUp: .schemaOnly)
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .second,
+            statements: [
+                """
+                CREATE TABLE identity_session (
+                  server     TEXT    PRIMARY KEY,
+                  token      BLOB,
+                  unhashed   INTEGER NOT NULL DEFAULT 1
+                ) STRICT, WITHOUT ROWID
+                """
+            ],
+            followUp: .schemaOnly),
     ]
 }
 

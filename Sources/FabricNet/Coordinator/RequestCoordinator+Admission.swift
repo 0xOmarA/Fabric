@@ -23,13 +23,15 @@ extension RequestCoordinator {
             case .fail(let failure):
                 throw failure
             case .wait(let until):
+                admissionWaiters.opened()
                 await waitForChange(since: generation, until: until)
+                admissionWaiters.closed()
             }
         }
     }
 
     /// The first gate that holds `request` at `now`, in the order of ES 1.3.1.
-    private func gate(_ request: PreparedRequest, now: NetInstant) -> GateVerdict {
+    private func gate(_ request: PreparedRequest, now: ClockReading) -> GateVerdict {
         switch (debouncer.path.condition, request.options.whenOffline) {
         case (.unsatisfied, .failImmediately):
             return .fail(.connectivity(.noPath))
@@ -60,18 +62,14 @@ extension RequestCoordinator {
         }
     }
 
-    /// Waits until the state changes or `until` passes (no deadline when `nil`), or the task is cancelled.
-    func waitForChange(since generation: Int, until: NetInstant?) async {
-        let signal = signal
-        let clock = clock
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await signal.wait(since: generation) }
-            if let until {
-                group.addTask { try? await clock.sleep(until: until) }
-            }
-            await group.next()
-            group.cancelAll()
+    /// Waits until the state changes or `until` passes (no deadline when `nil`), or the task is cancelled. Both are
+    /// tracked waits (backbone 3.7): the signal alone, or the race of `OpenedClock.wait(until:or:since:)`.
+    func waitForChange(since generation: Int, until: ClockReading?) async {
+        guard let until else {
+            await signal.wait(since: generation)
+            return
         }
+        _ = await clock.wait(until: until, or: signal, since: generation)
     }
 
     /// How long the path must have been satisfied before a token refresh goes out (ES 1.3.7, EI 1.10).
@@ -94,5 +92,5 @@ private enum GateVerdict {
     /// The request fails at once.
     case fail(NetworkFailure)
     /// The request waits for a state change, or until the instant when one is known.
-    case wait(until: NetInstant?)
+    case wait(until: ClockReading?)
 }

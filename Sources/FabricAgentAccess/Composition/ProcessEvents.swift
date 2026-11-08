@@ -1,0 +1,202 @@
+internal import FabricAccount
+package import FabricCore
+package import FabricRuntime
+internal import FabricStore
+package import FabricSync
+internal import Foundation
+internal import os
+
+/// Each account's arrival journal as the event hub reads it (agent access 8.2, 8.4): the account store's
+/// `ArrivalJournalRead` through `ProcessAccess`'s readers, whoever owns the account.
+package struct ProcessArrivalJournals: ArrivalJournalSource {
+    /// The process's accounts.
+    private let access: ProcessAccess
+
+    /// Journals over `access`.
+    package init(access: ProcessAccess) {
+        self.access = access
+    }
+
+    /// The journal's epoch and oldest kept sequence.
+    package func state(of account: AccountKey) async throws(ToolError) -> ArrivalJournalState {
+        try await read(account) { snapshot throws(StoreFailure) in try ArrivalJournalRead.epoch(in: snapshot) }
+    }
+
+    /// The settled rows after `seq`, with the watermark they were read up to.
+    package func arrivals(of account: AccountKey, after seq: Int64, limit: Int) async throws(ToolError) -> ArrivalPage {
+        try await read(account) { snapshot throws(StoreFailure) in
+            let watermark = try ArrivalJournalRead.settledWatermark(in: snapshot)
+            let rows = try ArrivalJournalRead.rows(after: seq, upTo: watermark, limit: Int64(limit), in: snapshot)
+            return ArrivalPage(arrivals: rows.map { JournalArrival(account: account, record: $0) }, watermark: watermark)
+        }
+    }
+
+    /// The settled watermark now.
+    package func watermark(of account: AccountKey) async throws(ToolError) -> Int64 {
+        try await read(account) { snapshot throws(StoreFailure) in try ArrivalJournalRead.settledWatermark(in: snapshot) }
+    }
+
+    /// Runs `body` on one snapshot of `account`'s store.
+    private func read<Value: Sendable>(
+        _ account: AccountKey, _ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+    ) async throws(ToolError) -> Value {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            throw .accountUnavailable(.storage)
+        }
+        do {
+            return try await readers.read(body).value
+        } catch {
+            throw ToolError(store: error)
+        }
+    }
+}
+
+/// The account's ignore list (`m.ignored_user_list`) as the event hub applies it (agent access 4.10), read from the
+/// account store the interface's timeline reads; a store that cannot be read ignores nobody new.
+package struct ProcessIgnoredSenders: IgnoredSenders {
+    /// The process's accounts.
+    private let access: ProcessAccess
+
+    /// Ignore lists over `access`.
+    package init(access: ProcessAccess) {
+        self.access = access
+    }
+
+    /// The users `account` ignores now.
+    package func ignored(on account: AccountKey) async -> Set<UserId> {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            return []
+        }
+        do {
+            return Set(try await readers.read { snapshot throws(StoreFailure) in try IgnoredUsersReading.list(in: snapshot) }.value)
+        } catch {
+            Log.agentAccess.error("an account's ignore list could not be read: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+}
+
+/// The store reads an event kind's derivation may make (agent access 8.3): the account it belongs to. The initial kinds
+/// derive from the journal row's own facts; a kind that needs a store read adds it here with its tool (W12.8).
+package struct AccountDerivationReads: DerivationReads {
+    /// The account the arrival belongs to.
+    package let account: AccountKey
+
+    /// The reads of `account`.
+    package init(account: AccountKey) {
+        self.account = account
+    }
+}
+
+/// Step 2's request recording (agent access 4.3, 4.4 steps 2 and 3, 12.1): the `access_request` row through
+/// `AgentStoreRequests`, then the `fab1.a.request` notice that carries the activation token, within the prompt caps
+/// of 12.1 on the injected clock: at most 3 notices per client and 10 for all clients in any 24 hours, of which at most
+/// 4 for unsigned clients. A capped request is still recorded, so Settings > Agents lists it; no notice is posted while
+/// agent access is off (2.7).
+package struct NoticedRequests: AccessRequestSink {
+    /// The request rows.
+    private let requests: AgentStoreRequests
+    /// The notices.
+    private let notices: any AgentAccessNotices
+    /// The prompt caps.
+    private let caps: RequestNoticeCaps
+    /// Whether agent access is on now.
+    private let accessOn: @Sendable () async -> Bool
+
+    /// Requests in `requests`, noticed through `notices` on `time` while `accessOn` answers true.
+    package init(requests: AgentStoreRequests, notices: any AgentAccessNotices, time: TimeSource, accessOn: @escaping @Sendable () async -> Bool) {
+        self.requests = requests
+        self.notices = notices
+        self.accessOn = accessOn
+        caps = RequestNoticeCaps(time: time)
+    }
+
+    /// Records `fields` and posts the notice of its activation `token` when the caps allow.
+    package func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async {
+        await requests.record(fields)
+        guard let token = try? ActivationToken(bytes: activationToken) else {
+            Log.agentAccess.fault("a request's activation token was not 16 bytes")
+            return
+        }
+        let notice = AccessRequestNotice(fields: fields, token: token)
+        guard await accessOn() else {
+            return
+        }
+        guard await caps.admit(notice) else {
+            Log.agentAccess.notice("a request notice was held back by the prompt caps")
+            return
+        }
+        await notices.post(.request(notice))
+    }
+
+    /// Refreshes the client's row.
+    package func touch(_ client: ClientKey) async {
+        await requests.touch(client)
+    }
+}
+
+/// The prompt caps of agent access 12.1 for request notices, counted over the last 24 hours on the continuous clock.
+actor RequestNoticeCaps {
+    /// The window the caps count in.
+    static let window = Duration.seconds(24 * 60 * 60)
+    /// Notices per client in the window.
+    static let perClient = 3
+    /// Notices for all clients in the window.
+    static let total = 10
+    /// Of which for unsigned clients.
+    static let unsigned = 4
+
+    /// The clock.
+    private let clock: OpenedClock
+    /// Each notice posted in the window: its client, whether it was unsigned, and when.
+    private var posted: [PostedNotice] = []
+
+    /// Caps on `time`.
+    init(time: TimeSource) {
+        clock = OpenedClock.continuous(of: time)
+    }
+
+    /// Whether `notice` may be posted now; a notice that may is counted.
+    func admit(_ notice: AccessRequestNotice) -> Bool {
+        let now = clock.now
+        posted.removeAll { $0.at.duration(to: now) >= Self.window }
+        let unsigned: Bool
+        switch notice.requester {
+        case .named: unsigned = false
+        case .unsigned: unsigned = true
+        }
+        guard posted.count < Self.total, posted.filter({ $0.client == notice.client }).count < Self.perClient,
+            !unsigned || posted.filter(\.unsigned).count < Self.unsigned
+        else {
+            return false
+        }
+        posted.append(PostedNotice(client: notice.client, unsigned: unsigned, at: now))
+        return true
+    }
+}
+
+/// One request notice the caps counted.
+private struct PostedNotice: Sendable {
+    /// The client.
+    let client: ClientKey
+    /// Whether its code was unsigned.
+    let unsigned: Bool
+    /// When it was posted.
+    let at: ClockReading
+}
+
+extension FileReadPolicy {
+    /// The policy of this Mac (agent access 7.7): the user's home folder, Fabric's data root under `paths`, and the
+    /// boot volume group's devices (`/` and `/System/Volumes/Data`).
+    static func ofThisMac(dataRoot paths: FabricPaths) -> FileReadPolicy {
+        let devices = ["/", "/System/Volumes/Data"].compactMap { path -> Int64? in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path), let number = attributes[.systemNumber] as? NSNumber else {
+                return nil
+            }
+            return number.int64Value
+        }
+        return FileReadPolicy(
+            home: FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false), dataRoot: paths.root.path(percentEncoded: false),
+            bootDevices: Set(devices))
+    }
+}

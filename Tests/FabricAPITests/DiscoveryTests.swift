@@ -6,13 +6,15 @@ import Testing
 
 /// The discovery algorithm as a pure state machine, and the base URLs it works with.
 struct DiscoveryTests {
-    /// A server name with a `.well-known` that names another base URL, a `/versions` that advertises v1.x
-    /// and both sign-in probes answering: the machine asks for each in turn and ends with an OAuth profile
-    /// whose legacy flows are present, naming the declared identity server.
-    @Test func wellKnownThenVersionsThenParallelProbesYieldProfile() throws {
+    /// A server name with a `.well-known` that names another base URL and an identity server, a `/versions` that
+    /// advertises v1.x, the identity server's status check and both sign-in probes answering: the machine asks for
+    /// `/versions` and the status check together, then the probes, and ends with an OAuth profile whose legacy flows
+    /// are present, naming the declared identity server.
+    @Test func wellKnownThenVersionsAndIdentityStatusThenParallelProbesYieldProfile() throws {
         // Arrange
         var machine = DiscoveryMachine(input: .serverName(try ServerName("example.org")))
         let base = try HomeserverURL(validating: "https://matrix.example.org")
+        let identity = try IdentityServerURL(validating: "https://vector.im")
 
         // Act
         let start = machine.start()
@@ -23,20 +25,22 @@ struct DiscoveryTests {
                     ClientWellKnown(
                         homeserverBaseURL: "https://matrix.example.org/", identityServerBaseURL: "https://vector.im"))))
         let afterVersions = machine.receive(.versions(base), .success(.versions(Self.versions)))
+        let afterStatus = machine.receive(.identityStatus(identity), .success(.identityStatus))
         let afterAuth = machine.receive(.authMetadata(base), .success(.authMetadata(try Self.metadata())))
         let afterLogin = machine.receive(.loginFlows(base), .success(.loginFlows(Self.flows)))
 
         // Assert
         #expect(start == .send([.wellKnown(try HomeserverURL(validating: "https://example.org"))]))
-        #expect(afterWellKnown == .send([.versions(base)]))
-        #expect(afterVersions == .send([.authMetadata(base), .loginFlows(base)]))
+        #expect(afterWellKnown == .send([.versions(base), .identityStatus(identity)]))
+        #expect(afterVersions == .waiting)
+        #expect(afterStatus == .send([.authMetadata(base), .loginFlows(base)]))
         #expect(afterAuth == .waiting)
         #expect(
             afterLogin
                 == .finished(
                     .ready(
                         HomeserverProfile(
-                            baseURL: base, identityServer: .declared(try HomeserverURL(validating: "https://vector.im")),
+                            baseURL: base, identityServer: .declared(identity),
                             versions: Self.versions, auth: .oauth(try Self.metadata(), legacy: .flows(Self.flows))))))
     }
 
@@ -90,6 +94,68 @@ struct DiscoveryTests {
         #expect(badURL == .finished(.failed(.baseURLInvalid)))
         #expect(publicHTTP == .finished(.failed(.insecurePublicHost)))
         #expect(cancelled == .finished(.failed(.cancelled)))
+    }
+
+    /// `.well-known` is asked of the server name's hostname, its port dropped (spec "Server discovery" steps 2
+    /// and 3), for a server name and for a user ID alike; after a 404 the fallback base keeps the port, since
+    /// the name says where the server listens. A bracketed IPv6 literal stays whole, and a name without a port
+    /// is asked as it is.
+    @Test func wellKnownIsFetchedFromTheHostnameWithoutThePort() throws {
+        // Arrange
+        let hostname = try HomeserverURL(validating: "https://example.org")
+        let ported = try HomeserverURL(validating: "https://example.org:8448")
+        var byName = DiscoveryMachine(input: .serverName(try ServerName("example.org:8448")))
+        var byUser = DiscoveryMachine(input: .userId(try UserId("@ada:example.org:8448")))
+        var byAddress = DiscoveryMachine(input: .serverName(try ServerName("[::1]:8448")))
+        var plain = DiscoveryMachine(input: .serverName(try ServerName("example.org")))
+
+        // Act
+        let nameStart = byName.start()
+        let userStart = byUser.start()
+        let afterNotFound = byUser.receive(.wellKnown(hostname), .failure(.rejected(.unrecognized, status: 404)))
+        let addressStart = byAddress.start()
+        let plainStart = plain.start()
+
+        // Assert
+        #expect(nameStart == .send([.wellKnown(hostname)]))
+        #expect(userStart == .send([.wellKnown(hostname)]))
+        #expect(afterNotFound == .send([.versions(ported)]))
+        #expect(addressStart == .send([.wellKnown(try HomeserverURL(validating: "https://[::1]"))]))
+        #expect(plainStart == .send([.wellKnown(hostname)]))
+    }
+
+    /// Only a 404 is the spec's `IGNORE`, and a request that got no HTTP answer is "no information" too (ES
+    /// 1.4.3): both go on to `/versions`. Any other non-200 answer (5xx, 403, 400, 401, 429) is `FAIL_PROMPT`
+    /// with the failure kept, never a silent fallback. A 200 with an empty body does not decode, which the
+    /// coordinator reports as a protocol violation, and asks the user too.
+    @Test func wellKnownNon404StatusesPrompt() throws {
+        // Arrange
+        let wellKnown = try HomeserverURL(validating: "https://example.org")
+        let name = try ServerName("example.org")
+        func answer(_ failure: NetworkFailure) -> DiscoveryStep {
+            var machine = DiscoveryMachine(input: .serverName(name))
+            _ = machine.start()
+            return machine.receive(.wellKnown(wellKnown), .failure(failure))
+        }
+        let prompting: [NetworkFailure] = [
+            .serverUnavailable(status: 500), .serverUnavailable(status: 502), .serverUnavailable(status: 503),
+            .rejected(.forbidden, status: 403), .rejected(.noMatrixBody, status: 400), .rejected(.noMatrixBody, status: 401),
+            .rejected(.unrecognized, status: 405), .rateLimited(retryAfter: .seconds(2)), .localFault(.unclassifiedTransportOutcome),
+        ]
+        let ignoring: [NetworkFailure] = [
+            .rejected(.notFound, status: 404), .rejected(.noMatrixBody, status: 404), .rejected(.unrecognized, status: 404),
+            .connectivity(.dns), .connectivity(.connectTimeout), .outcomeUnknown(.timedOutAfterSend),
+        ]
+
+        // Act
+        let prompted = prompting.map(answer)
+        let ignored = ignoring.map(answer)
+        let emptyBody = answer(Self.decodingFailure(of: GetWellknown.self, body: []))
+
+        // Assert
+        #expect(prompted == prompting.map { .finished(.prompt(.wellKnownUnavailable($0))) })
+        #expect(ignored == Array(repeating: .send([.versions(wellKnown)]), count: ignoring.count))
+        #expect(emptyBody == .finished(.prompt(.wellKnownInvalid)))
     }
 
     /// A server whose `/versions` fails, or advertises only legacy versions, is not a usable homeserver and
@@ -192,6 +258,18 @@ struct DiscoveryTests {
             return nil
         } catch {
             return error
+        }
+    }
+
+    /// The failure the coordinator reports for a 200 of `endpoint` carrying `body`: the decoder's error as a
+    /// protocol violation, as `RequestCoordinator` wraps it; a body that decodes gives a local fault, which no
+    /// scenario expects.
+    private static func decodingFailure<E: Endpoint>(of endpoint: E.Type, body: [UInt8]) -> NetworkFailure {
+        do throws(ResponseDecodingError) {
+            _ = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
+            return .localFault(.unclassifiedTransportOutcome)
+        } catch {
+            return .protocolViolation(error)
         }
     }
 

@@ -12,11 +12,35 @@ package enum AgentFileOpening: Sendable, Equatable {
     case recreated
 }
 
+/// Whether an `agent.sqlite` succeeds a damaged one (agent access 11): its activity log then starts with the one
+/// `history_reset` row, written in the transaction that writes the file's identity, so a kill between the recreation
+/// and the row cannot lose it. The evidence is the renamed-aside file (`agent.sqlite.corrupt-<n>`, kept, never
+/// deleted), which outlives any kill; a file made while one lies beside it (also after the user removed the file by
+/// hand) starts with the row too, which is true: its history is gone.
+enum AgentFileLineage: Sendable, Equatable {
+    /// No damaged predecessor lies beside it.
+    case firstFile
+    /// It was recreated now, or a damaged predecessor lies renamed aside beside it.
+    case succeedsDamagedFile
+
+    /// The lineage of the file at `url`, from the asides beside it.
+    static func of(_ url: URL) -> AgentFileLineage {
+        let prefix = url.lastPathComponent + ".corrupt-"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path(percentEncoded: false))) ?? []
+        return names.contains { $0.hasPrefix(prefix) } ? .succeedsDamagedFile : .firstFile
+    }
+}
+
 /// The identity of one incarnation of `agent.sqlite`: a recreated file has a new one, which resets every UI's
 /// consumed activation position (PN 1.8.7).
 package struct AgentFileID: Sendable, Hashable {
     /// The 16 bytes.
     package let bytes: [UInt8]
+
+    /// Wraps the bytes a file holds or a control request names (agent access 11 binds clear and forget requests to it).
+    package init(bytes: [UInt8]) {
+        self.bytes = bytes
+    }
 }
 
 /// The agent singleton's status row (PN 1.10.2).
@@ -97,6 +121,12 @@ package enum AgentPhaseCode: Int64, Sendable, Equatable, CaseIterable {
     case running = 5
     /// `SIGTERM` received: stopping.
     case stopping = 6
+    /// Serving agent access with no ownable account (agent access 2.3): registered, listening, owning nothing.
+    /// Appended, so stored codes keep their meaning; an older build reads it as unrecognised.
+    case servingNoAccounts = 7
+    /// Serving agent access on demand with background delivery off (agent access 2.3, 2.4): an account is owned only
+    /// while agent work demands it, and nothing is posted for the ledger.
+    case servingOnDemand = 8
 }
 
 /// A phase as read: a newer build may write a code this build does not know.

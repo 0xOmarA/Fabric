@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricE2EE
 package import FabricNotify
 package import FabricRichText
 package import FabricStore
@@ -18,8 +19,8 @@ package struct RuntimeEnvironment: Sendable {
     package let network: RuntimeNetwork
     /// `registry.sqlite`.
     package let registry: AccountRegistry
-    /// Where the process runtime reads its account set: the registry in every composition root; a test names a
-    /// source of its own to make reads fail (C15, CR-W9-17).
+    /// Where the process runtime reads its account set and the ownership coordinator each account's row: the registry
+    /// in every composition root; a test names a source of its own to make reads fail (C15, CR-W9-17, CR-W13-163).
     package let accountSet: AccountSetReading
     /// The process's `CredentialSource`.
     package let credentials: CredentialStore
@@ -43,6 +44,16 @@ package struct RuntimeEnvironment: Sendable {
     package let attention: AttentionSource
     /// The clocks.
     package let time: TimeSource
+    /// Stamps every owner's sync receipts with the machine's clock (backbone 2.3, CR-W13-4), so the next owner's first
+    /// response keeps an observation window: `MachineClock.system` in the host's boot session in every production
+    /// composition root (`unavailable` when the boot session cannot be read, so an owner change starts `unobserved`), a
+    /// manual clock's stamps (`MachineClock.manual`) in a host or a test on one.
+    package let machine: MachineClock
+    /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor, and of the ownership
+    /// coordinator's retry after a transient failure (backbone 4.6, 6.4; CR-W13-163): `random` in every composition
+    /// root; a test that drives sync's backoff, an intent's retries, a supervised loop's restart or an acquisition's
+    /// retry on its clock fixes it, so each delay is the exact one it advances by.
+    package let syncJitter: SyncJitter
     /// The running build's identity (the registration stamp and `added_build`).
     package let build: BuildStamp
     /// Renders notification texts.
@@ -51,12 +62,13 @@ package struct RuntimeEnvironment: Sendable {
     package let vocabulary: ProjectionVocabulary
     /// Where decrypt-for-upload writes temporary plaintext.
     package let temporary: TemporaryPlaintextRoot
-    /// The homeserver's upload limit.
-    package let uploadLimit: any UploadLimitSource
     /// Whether the delivered list survives rebuilds (PN 1.8.5).
     package let deliveredList: DeliveredListMode
     /// Confirms a lock holder before escalation (app only).
     package let probe: any HolderProbe
+    /// Who this runtime is in lock holder records and the stores it creates or owns (backbone 3.1, 3.3): the process
+    /// itself in every role, a member identity of its own for each runtime of an in-process test host rig.
+    package let process: ProcessIdentity
     /// Which release's kinds and handlers every account registers: `current` in every composition root but
     /// `FabricHost`, which can stand in for the next release (BB-A30; CR-W10-3-1).
     package let registrations: RegistrationRelease
@@ -67,12 +79,20 @@ package struct RuntimeEnvironment: Sendable {
     package let safetyPasses: any SafetyPassObserver
     /// The data migrations every account registers as jobs: `current` in every production composition root (DC 2.6).
     package let migrations: DataMigrationSet
+    /// Sessions per `e2ee.salvageRetired` transaction (EI 1.11): `standard` (500) in every composition root; a crash
+    /// test chooses fewer to kill a salvage at each of several chunk commits.
+    package let salvageChunk: SalvageChunkSize
     /// Whether an agent owner yields at its own boundaries while a UI role holds `app.lock`: `atBoundaries` in every
     /// composition root, `never` only in the test host that ignores yields (PN 4.4).
     package let boundaryYield: BoundaryYield
     /// Watches each lease's owner components through weak references (PN 1.15, MP14): one census per environment, so
-    /// every copy of the environment shares it.
-    package let census = LeaseCensus()
+    /// every copy of the environment shares it; it counts its leases in `resources` (`leases.tracked`).
+    package let census: LeaseCensus
+    /// The process's resource census (backbone 6.4, CR-W13-27): live tasks, live counters and held-byte meters, read by
+    /// leak and growth checks as exact differences. The composition root builds it over `time.activity` and gives the
+    /// same instance to everything it builds, so every copy of the environment shares it and two compositions in one
+    /// process never count each other's objects.
+    package let resources: ResourceCensus
     /// The account creations running in this process (EI 1.9): every `AccountCreation` the process's sign-in builds
     /// registers in it, and no `CreationRecovery` run of the process touches one of them. One set per environment, so
     /// every copy of the environment shares it.
@@ -80,24 +100,53 @@ package struct RuntimeEnvironment: Sendable {
     /// The queue of work that decides about a stored guest (EI 1.9, 1.36): upgrade attempts, their recovery and member
     /// sign-ins of a guest's user. One queue per environment, so every copy of the environment shares it.
     package let guestUpgrades = GuestUpgradeQueue()
+    /// Every account's typing and presence relay (`AccountEphemeral`): each lease attaches its maps to its account's
+    /// relay, and the app's views read the relay, so they survive handovers. One set per environment, so every copy of
+    /// the environment shares it.
+    package let ephemeral = EphemeralRelays()
     /// Hears what each creation recovery of the app's launch resolved: the test host reports it, nobody else.
     package let creationRecoveries: any CreationRecoveryObserver
+    /// Every account restriction the process's requests showed (CR-W12-72): each account's `AccountRestrictionWatch`
+    /// signals into it, the process's `StoredLocks` keeps the locks in the registry, and the app's `RestrictionBoard`
+    /// follows it. One per environment, so every copy of the environment shares it.
+    package let restrictions = RestrictionReports()
+    /// Every account's homeserver clock estimate (agent access 12.1): each account context registers its own, and the
+    /// roots that run several episodes pass one book to all of them, so the process's other parts read the estimate of
+    /// whichever context saw the newest `Date`.
+    package let serverClocks: HomeserverClockBook
+    /// Whether each owned account's arrival journal is written (agent access 8.2): read by the ownership coordinator at
+    /// each acquisition and at every `agentAccessChanged`. No grants unless the root supplies the registry's.
+    package let grantPresence: any AgentGrantPresence
+    /// Where every owner reports its account's stream freshness (ES 1.8.3, CR-W13-164): the app's `FreshnessBoard`,
+    /// which the window's lists and timelines read; nobody in the agent, the test host and tests of other parts.
+    package let freshness: any FreshnessReporting
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
-    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, and the account set is read from
-    /// `registry` unless a test names another source.
+    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
+    /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
+    /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
+    /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
+    /// freshness unless the root draws a window (the app passes its board). `resources`
+    /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
-        temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
-        registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
+        temporary: TemporaryPlaintextRoot, deliveredList: DeliveredListMode, probe: any HolderProbe,
+        resources: ResourceCensus, registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
-        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
+        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
+        machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
+        serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
+        freshness: any FreshnessReporting = NoFreshnessReporting()
     ) {
+        self.serverClocks = serverClocks
+        self.grantPresence = grantPresence
+        self.freshness = freshness
+        self.salvageChunk = salvageChunk
         self.role = role
         self.paths = paths
         self.network = network
@@ -117,9 +166,11 @@ package struct RuntimeEnvironment: Sendable {
         self.renderer = renderer
         self.vocabulary = vocabulary
         self.temporary = temporary
-        self.uploadLimit = uploadLimit
         self.deliveredList = deliveredList
         self.probe = probe
+        self.process = process
+        self.resources = resources
+        census = LeaseCensus(resources: resources)
         self.registrations = registrations
         self.activity = activity
         self.safetyPasses = safetyPasses
@@ -127,6 +178,8 @@ package struct RuntimeEnvironment: Sendable {
         self.boundaryYield = boundaryYield
         self.accountSet = accountSet
         self.creationRecoveries = creationRecoveries
+        self.syncJitter = syncJitter
+        self.machine = machine.clock(host: host)
     }
 
     /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations
@@ -135,11 +188,34 @@ package struct RuntimeEnvironment: Sendable {
         CreationRecovery(registry: registry, custodian: custodian, paths: paths, profile: role.connectionProfile, live: creations)
     }
 
-    /// The source the process runtime reads its account set from.
+    /// The source the process runtime reads its account set from, and the ownership coordinator each account's row.
     package var accountSetSource: any AccountSetSource {
         switch accountSet {
         case .fromRegistry: registry
         case .through(let source): source
+        }
+    }
+}
+
+/// Which machine clock an environment stamps sync receipts with (backbone 2.3, CR-W13-4, CR-W13-37).
+package enum MachineStamping: Sendable {
+    /// The machine's raw monotonic clock in the boot session `host` reads, read once when the environment is built:
+    /// every production composition root. A boot session that cannot be read stamps nothing.
+    case hostBootSession
+    /// A clock the composition root built: `MachineClock.manual(epoch:bootSession:)` in a host or a test on a manual
+    /// clock, so receipts move only when the test moves time.
+    case clock(MachineClock)
+
+    /// The clock this choice names for an environment over `host`.
+    func clock(host: any HostIdentitySource) -> MachineClock {
+        switch self {
+        case .hostBootSession:
+            guard let boot = try? host.bootSession() else {
+                return .unavailable
+            }
+            return .system(bootSession: boot.bytes)
+        case .clock(let clock):
+            return clock
         }
     }
 }
@@ -157,15 +233,4 @@ package struct NoCreationRecoveryObserver: CreationRecoveryObserver {
 
     /// Does nothing.
     package func recovered(_ resolutions: [CreationResolution]) async {}
-}
-
-/// An upload limit nobody has read: sends then rely on the server's own refusal (DC 12.5).
-package struct UnknownUploadLimit: UploadLimitSource {
-    /// The source.
-    package init() {}
-
-    /// Always unknown.
-    package func uploadLimit() -> UploadLimit {
-        .unknown
-    }
 }

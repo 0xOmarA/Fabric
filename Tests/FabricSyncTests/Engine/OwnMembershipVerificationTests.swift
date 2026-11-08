@@ -2,8 +2,8 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
-import Foundation
 import Testing
 
 /// The targeted read that settles an own-membership mismatch (DC 9.1, 6.10; C49): a section that contradicts the stored
@@ -13,7 +13,7 @@ import Testing
 /// sweep of PLAN W13.1 found the read missing (a room joined on another device stayed an invite for good), then found
 /// it too late: read back after the batch was placed, the join's notification horizon sat above the batch's gap
 /// (PN-S6c).
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct OwnMembershipVerificationTests {
     /// The room is an invite; the next batch lists it under `join`, limited, with Bob's messages and no member event of
     /// the user. The engine reads the user's member event before the batch's transaction: the batch itself joins the
@@ -23,12 +23,11 @@ struct OwnMembershipVerificationTests {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         local.server.answerMemberState(#"{"membership":"join"}"#)
         let room = Self.room
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
         let commits = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(JoinCommitQuery.ofMessage, Parameters("$lazy-0", room)).first }
@@ -47,15 +46,14 @@ struct OwnMembershipVerificationTests {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         let room = Self.room
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let beforeRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
         local.server.answerMemberState(#"{"membership":"join"}"#)
 
         // Act
-        try await Self.runIntents(local) { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot)?.own == OwnMembership.joined.rawValue }
+        try await Self.runIntents(local)
         let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
 
         // Assert
@@ -75,12 +73,11 @@ struct OwnMembershipVerificationTests {
         local.server.answer(
             since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
         local.server.answer(since: "s1", with: .body(Self.bareLeave(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         local.server.answerMemberState(nil)
         let room = Self.room
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
 
@@ -100,18 +97,19 @@ struct OwnMembershipVerificationTests {
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
         local.server.answer(since: "s2", with: .body(Self.ownLeave(nextBatch: "s3")))
-        local.server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
         let room = Self.room
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s3" }
+        try await local.apply(through: "s3")
         local.server.answerMemberState(#"{"membership":"join"}"#)
 
         // Act
-        try await Self.runIntents(local) { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first == 0 }
+        try await Self.runIntents(local)
         let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+        let live = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
 
         // Assert
         #expect(local.server.memberStateRequests == 2)
         #expect(afterRead?.own == OwnMembership.left.rawValue)
+        #expect(live == 0)
     }
 
     /// The room.
@@ -150,23 +148,15 @@ struct OwnMembershipVerificationTests {
         return Array(#"{"next_batch":"\#(nextBatch)","rooms":{"leave":{"\#(room)":{"timeline":{"events":[\#(leave)]}}}}}"#.utf8)
     }
 
-    /// Runs the intent engine over the local store until `condition` holds.
-    private static func runIntents(
-        _ local: LocalEngine, until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
-    ) async throws {
-        let engine = IntentEngine(writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let deadline = ContinuousClock.now + .seconds(30)
-        while try await !local.read(condition) {
-            guard ContinuousClock.now < deadline else {
-                Issue.record("the intents did not reach the condition")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        task.cancel()
-        _ = await task.result
+    /// Runs the intent engine over the local store on its manual clocks until nothing is runnable and every task it
+    /// set in motion waits (`runUntilQuiescent()`), then stops it: the rows the store holds then are the intents' final
+    /// word, with no polling and no deadline.
+    private static func runIntents(_ local: LocalEngine) async throws {
+        let engine = IntentEngine(
+            writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), time: local.time.timeSource,
+            jitter: .none)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
     }
 
     /// The room's own membership and live state codes.

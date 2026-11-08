@@ -174,6 +174,25 @@ package enum TrustGraph {
         }
     }
 
+    /// Whether `user`'s device list is followed and waiting for a query (`neverQueried` or `dirty`, EI 1.14), so a
+    /// `notCrossSigned` verdict on a message they sent may still change: the sending device may not be stored yet (its
+    /// recorded sender is upgraded when the list arrives, 1.16 step 4) or its signatures may be out of date. A `fresh`
+    /// list is settled, and so is a `failing` one, whose server could not answer; an unfollowed user has no query to
+    /// wait for.
+    package static func isListAwaitingQuery<Source: TrustSource & ~Copyable>(of user: UserId, in source: borrowing Source)
+        throws(StoreFailure) -> Bool
+    {
+        guard case .interned(let nid) = try source.lookup(user), case .found(let tracked) = try TrackedUserStore.user(nid, in: source),
+            case .tracked = tracked.tracking
+        else {
+            return false
+        }
+        switch tracked.listState {
+        case .neverQueried, .dirty: return true
+        case .fresh, .failing: return false
+        }
+    }
+
     /// The change a pin records against the published master key: a pin on another key (not observed yet), or
     /// a pin in one of the two changed states; `nil` when the pin holds the published key unchanged.
     static func change(of pin: StoredPin, current: Ed25519PublicKey) -> IdentityChange? {

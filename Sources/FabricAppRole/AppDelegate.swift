@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricUI
 
 /// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4), installed before `finishLaunching`.
@@ -85,16 +85,19 @@ nonisolated package enum AppEvent: Sendable, Equatable {
     case terminate
 }
 
-/// The delegate's events as a stream the role's task reads.
+/// The delegate's events as a stream the role's task reads: a `TrackedStream`, so the task parked between events is a
+/// tracked wait (backbone 3.7) and an event counts it busy before it is handled.
 nonisolated package final class AppEvents: Sendable {
     /// The events.
-    package let stream: AsyncStream<AppEvent>
+    package let stream: TrackedStream<AppEvent>
     /// Their continuation.
-    private let continuation: AsyncStream<AppEvent>.Continuation
+    private let continuation: TrackedStream<AppEvent>.Continuation
 
     /// An empty stream.
     package init() {
-        (stream, continuation) = AsyncStream.makeStream(of: AppEvent.self)
+        let pair = TrackedStream<AppEvent>.makeStream()
+        stream = pair.stream
+        continuation = pair.continuation
     }
 
     /// Hands `event` to the task.

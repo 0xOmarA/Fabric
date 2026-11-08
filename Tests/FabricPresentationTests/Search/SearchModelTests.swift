@@ -8,7 +8,7 @@ import Testing
 /// The search field over DC's real search index (ES 1.8.11; DC 14.5; SEARCH-05, Law 19): only the newest query's
 /// results apply.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct SearchModelTests {
     /// The first query's page is held back after DC answered it while the user types a second query; the second
     /// query's page is shown, and when the first page is delivered afterwards it is not shown.

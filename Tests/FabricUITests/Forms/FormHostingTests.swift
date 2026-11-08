@@ -8,6 +8,7 @@ import FabricPlatform
 import FabricPresentation
 import FabricRuntime
 import Foundation
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -68,9 +69,9 @@ struct FormHostingTests {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let completion = ScriptedAccountCompletion(.failure(.identifiers))
-        let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil)
+        let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
         let stages = UIAStageModel()
-        let registration = RegistrationModel(backend: backend, accounts: completion, homeserver: AuthFixtures.homeserver, stages: stages, deviceName: nil)
+        let registration = RegistrationModel(backend: backend, accounts: completion, hosts: AuthFixtures.hosts, stages: stages, deviceName: nil)
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let reauth = ReauthenticationModel(backend: ScriptedReauthBackend { .deviceReplaced }, options: options)
 
@@ -85,10 +86,10 @@ struct FormHostingTests {
     }
 
     /// The banner, the quit sheet and the settings panes render.
-    @Test(.timeLimit(.minutes(1))) func bannerQuitSheetAndSettingsPanesRender() async throws {
+    @Test func bannerQuitSheetAndSettingsPanesRender() async throws {
         // Arrange
         let actions = RecordingBannerActions()
-        let banners = HealthBannerModel(waiter: ManualBannerWaiter())
+        let banners = HealthBannerModel(time: ManualTimeSource().timeSource)
         banners.update(BannerFacts(session: .softLoggedOut, delivery: .healthy, connectivity: .online, identity: .verified, now: .now))
         let concern = QuitConcern(
             account: try AccountKey("0123456789abcdef0123456789abcdef"), name: "@ada:example.org", state: .onlyWhileOpen(.loginItemNeedsApproval))
@@ -97,17 +98,17 @@ struct FormHostingTests {
             effective: .on, deviceDelivery: .on, privacy: .full, receipts: .publicReceipt, background: .on,
             agent: .unavailable(.loginItemNeedsApproval), groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on,
             keywords: ["fabric"], roomRules: [RoomRuleEntry(room: Self.room, name: UserText("Plans"), setting: .mute)], everythingOff: true)
-        let notifications = NotificationSettingsModel(snapshot: snapshot, controller: ScriptedNotificationController { .applied })
+        let notifications = NotificationSettingsModel(snapshot: snapshot, controller: ScriptedNotificationController { .applied }, time: ManualTimeSource().timeSource)
         let storage = StorageSettingsModel(access: EmptyDamagedStateAccess(), drafts: EagerDraftRestorer())
-        let sessions = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel())
-        let logs = LogExportModel(exporter: ScriptedLogExporter { .failed(.readFailed) })
+        let sessions = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let logs = LogExportModel(exporter: ScriptedLogExporter { .failed(.readFailed) }, time: ManualTimeSource().timeSource)
         let settings = SettingsModel(pane: .notifications)
 
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.healthBanner(banners, actions: actions)), Self.fittingSize(FormHosting.quitSheet(quit)),
             Self.fittingSize(FormHosting.notificationSettings(notifications, actions: actions)), Self.fittingSize(FormHosting.storage(storage)),
-            Self.fittingSize(FormHosting.sessions(sessions, links: nil, open: { _ in })), Self.fittingSize(FormHosting.logExport(logs, chooser: PanelFileChooser())),
+            Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(FormHosting.logExport(logs, chooser: PanelFileChooser())),
             Self.fittingSize(FormHosting.settings(settings) { _ in FormHosting.storage(storage) }),
         ]
 
@@ -119,13 +120,13 @@ struct FormHostingTests {
     @Test func roomFormsRender() {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let create = CreateRoomModel(creator: gateways)
-        let invite = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let create = CreateRoomModel(creator: gateways, time: ManualTimeSource().timeSource)
+        let invite = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let settings = RoomSettingsModel(
-            room: Self.room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed), editor: gateways)
-        let directory = DirectoryModel(directory: gateways)
-        let space = SpaceExplorerModel(space: Self.room, browser: gateways)
-        let report = ReportModel(target: .room(Self.room), reporter: gateways)
+            room: Self.room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed), editor: gateways, time: ManualTimeSource().timeSource)
+        let directory = DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource)
+        let space = SpaceExplorerModel(space: Self.room, browser: gateways, time: ManualTimeSource().timeSource)
+        let report = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         let sizes = [

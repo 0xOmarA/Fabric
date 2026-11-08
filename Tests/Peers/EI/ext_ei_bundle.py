@@ -5,10 +5,13 @@ nio's own Olm, downloads the bundle with an authenticated media request, opens i
 Loaded by ``nio/peer.py`` from the extension folder ``Tests/Peers/EI``. The parsing follows the spec text
 ("Sharing keys between users", ``room_key_bundle.yaml``) and shares no code with Fabric. Commands:
 
-ext_ei_bundle_await  {"timeout_s"?}   sync until an ``m.room_key_bundle`` arrived over Olm, then download, check and
-                                       decrypt it; returns {"room_id", "sender", "sender_device_keys": bool,
+ext_ei_bundle_await  {}                sync once and take the next ``m.room_key_bundle`` that arrived over Olm and was
+                                       not taken yet, then download, check and decrypt it; returns {"room_id",
+                                       "sender", "sender_device_keys": bool,
                                        "room_keys": [{"session_id", "room_id", "shared_history"?}],
-                                       "withheld": [{"session_id", "code"}]}.
+                                       "withheld": [{"session_id", "code"}]}. The caller asks once the sender's
+                                       to-device request has been answered, so the bundle is on the server: none
+                                       after the sync is an error at once, never a wait.
 ext_ei_bundle_count  {}                sync once and return {"count": bundles received so far}.
 ext_ei_bundle_share  {"room", "user_id", "device_id"}
                                        the sharing side, for a recipient that is not cross-signed (a guest, EI 1.36):
@@ -18,7 +21,6 @@ ext_ei_bundle_share  {"room", "user_id", "device_id"}
                                        sent over nio's Olm session with that device; returns {"session_ids", "mxc"}.
 """
 
-import asyncio
 import json
 
 import nio
@@ -57,11 +59,10 @@ async def download(peer, mxc):
 
 async def ext_ei_bundle_await(peer, args):
     bundles = state(peer)
-    deadline = asyncio.get_running_loop().time() + float(args.get("timeout_s", 30))
-    while len(bundles["bundles"]) <= bundles["taken"]:
-        if asyncio.get_running_loop().time() > deadline:
-            raise RuntimeError("no m.room_key_bundle arrived")
+    if len(bundles["bundles"]) <= bundles["taken"]:
         await peer._sync_and_keys(0, None)
+    if len(bundles["bundles"]) <= bundles["taken"]:
+        raise RuntimeError("no m.room_key_bundle arrived by the sync after the share")
     received = bundles["bundles"][bundles["taken"]]
     bundles["taken"] += 1
     file = received["content"]["file"]

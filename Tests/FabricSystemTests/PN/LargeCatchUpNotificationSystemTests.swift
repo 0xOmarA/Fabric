@@ -1,150 +1,166 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricNotify
 import FabricTestDoubles
-import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
-/// Catch-ups over many rooms (PN 1.7.4 steps 9 to 11, 1.7.5, 1.7.7, 1.9; PN-S48, PN-S54; attack R1-P4, R2-INTEGRITY-07):
-/// the gap work, the order and concurrency of its fills, and a ring in a large response.
-@Suite(.serialized, .scratchDirectory)
+/// Catch-ups over many rooms (PN 1.7.4 steps 9 to 11, 1.7.5, 1.7.7, 1.9; PN-S48, PN-S54; attacks R1-P4,
+/// R2-INTEGRITY-07) on the in-process rig: the gap work a response of more rooms than one segment holds opens, and a
+/// ring in its later segment. Every age is the server's, scripted where the scenario needs one (`AgeScript`).
+@Suite(.scratchDirectory)
 struct LargeCatchUpNotificationSystemTests {
-    /// PN-S48: overnight 300 rooms become limited (21 messages each), 200 of them muted by override rules: gap work is
-    /// created for none of the muted rooms and for the 100 others (and at most the flush room besides, unmuted too,
-    /// when a gap of its own is placed after its horizon), never more than 2 gap-fill requests are in flight (each slowed by a second at the
-    /// proxy), the two-member rooms are filled first (all 20 are among the first 40 rooms filled: the rooms of the
-    /// response's first segment may start filling before the later segments' rows exist, and after that the queue goes
-    /// by priority), and each unmuted mention behind a gap is notified once (its one
-    /// candidate shown individually or counted in its room's summary).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
-    func overnightCatchUpOverManyRoomsIsBounded() async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S48: while the agent's machine sleeps 60 rooms receive 11 messages each, one more than the server's
+    /// timeline, so each becomes limited and the response's 600 timeline events take six room segments; 30 of the
+    /// rooms are muted by override rules, 10 are two-member rooms and 20 group rooms. The agent's notification gap fill
+    /// pages back in exactly the 30 unmuted rooms and in none of the muted ones, each page held a second of the server
+    /// clock: exactly 2 pages in flight at the peak and never more, the 10 two-member rooms first (theirs are the
+    /// first 10 rooms paged), no gap work left, and each unmuted mention behind a gap notified once (its one
+    /// candidate shown individually or counted in its room's summary); no muted room's message is
+    /// presented, the night's messages show at most 20 individual notifications, and at most one of them or the
+    /// summaries sounds.
+    @Test func nightOverSixtyLimitedRoomsFillsTheGapsOfTheUnmutedRoomsOnly() async throws {
+        try await HostRig.with(named: "s48-many") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let user = try await scenario.registerUser("many")
-            let bob = try await scenario.peer("bob")
-            let carol = try await scenario.registerUser("carol")
-            let pairs = try await scenario.groupRooms(20, named: "Pair", by: bob.account, members: [user])
-            let groups = try await scenario.groupRooms(80, named: "Group", by: bob.account, members: [user, carol])
-            let muted = try await scenario.groupRooms(200, named: "Muted", by: bob.account, members: [user, carol])
-            for room in muted {
-                try await PushRules.mute(room, for: user, in: scenario)
-            }
-            let account = try await scenario.provision(user, through: agent)
-            let flushRoom = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s48", to: flushRoom) }
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let pairs = try await catchUp.pairRooms(10)
+            let groups = try await catchUp.groupRooms(20)
+            let muted = try await catchUp.groupRooms(30)
+            try await LargeCatchUpRooms.mute(muted, in: catchUp)
+            try await rig.time.settle()
+            let night = try await RigNight.begin(catchUp, flush: groups[0], rest: .asleep)
             let rooms = pairs + groups + muted
-            let mentionRooms = [20: 2, 35: 2, 50: 2, 65: 2, 80: 2]
-            let sent = try await NightSends.send(perRoom: 21, rooms: rooms, mentions: mentionRooms, prefix: "s48", account: account, bob: bob, scenario: scenario)
-            try await scenario.proxy.addRule(ProxyMatch(path: "/messages$"), .delay(.seconds(1), at: .firstByte))
-            let mark = try await scenario.logMark()
+            let mentions = [2: 0, 7: 0, 12: 0, 20: 0, 29: 0]
+            let sent = try await RigSends.send(perRoom: 11, rooms: rooms, mentions: mentions, prefix: "s48", in: catchUp)
+            let pagesBefore = rig.server.exchanges.count
+            rig.server.pace(LargeCatchUpRooms.pages, try BodyPacing(firstByte: .seconds(1), bytesPerSecond: 1_000_000), times: 1_000)
 
             // Act
-            try await night.end(waking: [agent])
-            let watch = try await GapFillWatch.observe(scenario: scenario, store: StoreRows(account, in: scenario), since: mark) {
-                let synced = try await scenario.syncLog(since: mark).count
-                return try StoreRows(account, in: scenario).gapWorkCount() == 0 && synced > 0
-            }
-            let unmutedEvents = Array(sent.events.prefix(100).joined())
-            try await scenario.waitForPlaced(unmutedEvents, account: account, through: agent, timeout: .seconds(900))
-            let center = CenterRecords(file: scenario.center)
-            let byText = try center.eventAdds(byText: mentionRooms.map { sent.texts[$0.key][$0.value] })
-            let summaries = try center.adds(of: .summary)
-            let store = StoreRows(account, in: scenario)
-            let mentionNotified = try mentionRooms.map { room, index in
-                let states = try store.candidateStates(of: sent.events[room][index])
-                return (states == [CandidateCode.shown] && byText[sent.texts[room][index]]?.identifiers.count == 1)
-                    || (states == [CandidateCode.summarised] && !summaries.isEmpty)
-            }
-            let unmuted = Set((pairs + groups).map(\.rawValue))
-            let earlyFilled = Set(watch.roomOrder.prefix(40))
+            try await night.end(rest: .asleep)
+            try await rig.time.advance(by: .seconds(120))
+            let filled = Set(LargeCatchUpRooms.pagedRooms(in: Array(rig.server.exchanges.dropFirst(pagesBefore))))
+            let store = catchUp.store
+            let adds = try catchUp.center().adds
+            let byText = try catchUp.eventAdds(byText: sent.allTexts)
+            let mentionOutcomes = try sent.mentionsNotifiedOnce(mentions, store: store, byText: byText, summariesShown: !adds.of(.summary).isEmpty)
+            let firstPages = LargeCatchUpRooms.firstPagedRooms(on: rig.server)
+            let nightIndividual = byText.allAdds
+            let unmuted = LargeCatchUpRooms.identifiers(of: pairs + groups)
+            let pairIdentifiers = LargeCatchUpRooms.identifiers(of: pairs)
+
 
             // Assert
-            #expect(watch.gapWorkRooms.isDisjoint(with: muted.map(\.rawValue)))
-            #expect(watch.gapWorkRooms.subtracting(unmuted).isSubset(of: [flushRoom.rawValue]), "gap work outside the 100 rooms: \(watch.gapWorkRooms.subtracting(unmuted))")
-            #expect(watch.gapWorkRooms.count >= 90)
-            #expect(watch.maxInFlight <= 2)
-            #expect(watch.maxInFlight >= 1)
-            #expect(pairs.allSatisfy { earlyFilled.contains($0.rawValue) }, "fill order: \(watch.roomOrder.prefix(40))")
-            #expect(mentionNotified.allSatisfy { $0 })
+            #expect(filled == Set(unmuted))
+            #expect(try store.gapWorkCount() == 0)
+            #expect(rig.server.pacedBodies.peakFlowing == 2)
+            #expect(Set(firstPages.prefix(10)) == Set(pairIdentifiers))
+            #expect(mentionOutcomes == [Bool](repeating: true, count: mentions.count))
+            #expect(RigTexts.noneShown(RigTexts.flat(Array(sent.texts.suffix(30))), in: byText))
+            #expect(nightIndividual.identifiers.count <= 20)
+            #expect((nightIndividual + adds.of(.summary)).sounding.count <= 1)
         }
     }
 
-    /// PN-S54: overnight 150 group rooms change and a DM mention arrives early (more than 120 s before the wake, so it is
-    /// catch-up), and a call invite arrives seconds before the wake (live) in the DM; the response spans more than one
-    /// segment (over 100 rooms): the invite rings at once with the ring sound, the DM mention gets an individual
-    /// notification by the response-wide ranking, and at most one message notification sounds.
-    @Test(
-        .reservedServerSlots(1), .timeLimit(.minutes(15)),
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.specMinimum),
-            "its invite is live only by its real age, which spec-minimum leaves out; an invite of unknown age after the night is catch-up and never rings (PN 1.3.4)"))
-    func ringInALaterSegmentRingsAtOnce() async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S54: while the agent's machine sleeps 150 group rooms receive one message each and then the direct room a
+    /// mention and a call invite, so the response spans two segments with the direct room in the last. With ages
+    /// reported, the mention is 130 s old (catch-up) and the invite 5 s (live): the invite rings at once (one ring add
+    /// with the ring sound) and the mention is shown once, with at most one message sound; with no ages reported (a
+    /// server that leaves `unsigned.age` out), nothing proves the invite young, so it is catch-up and never rings
+    /// (PN 1.9 rule 7), and the mention is still shown once.
+    @Test(arguments: OutageAges.allCases)
+    func ringInviteInTheLaterSegmentOfACatchUpRingsAtOnceOnlyWhenItsAgeIsKnown(_ ages: OutageAges) async throws {
+        try await HostRig.with(named: "s54-ring-\(ages.rawValue)") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let user = try await scenario.registerUser("segments")
-            let bob = try await scenario.peer("bob")
-            let carol = try await scenario.registerUser("carol")
-            let rooms = try await scenario.groupRooms(150, named: "Segment", by: bob.account, members: [user, carol])
-            let account = try await scenario.provision(user, through: agent)
-            let dm = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s54", to: dm) }
-            let sent = try await NightSends.send(perRoom: 1, rooms: rooms, mentions: [:], prefix: "s54", account: account, bob: bob, scenario: scenario)
-            let dmMention = try await bob.sendMention("dm-mention-s54", of: account.user.userID, to: dm)
-            try await Task.sleep(until: night.start + .seconds(125))
-            try await bob.send("m.call.invite", CallEvents.invite(callID: "s54", lifetime: 60_000), to: dm)
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let groups = try await catchUp.groupRooms(150)
+            let direct = try await catchUp.pairRooms(1)[0]
+            let night = try await RigNight.begin(catchUp, flush: groups[0], rest: .asleep)
+            _ = try await RigSends.send(perRoom: 1, rooms: groups, prefix: "s54", in: catchUp)
+            let user = catchUp.account.user.userId.rawValue
+            let mention = try await catchUp.bob.send(
+                ["msgtype": "m.text", "body": .string("\(user) s54 mention"), "m.mentions": ["user_ids": [.string(user)]]], type: "m.room.message",
+                in: direct)
+            let invite = try await catchUp.bob.send(CallEvents.invite(callID: "s54", lifetime: 60_000), type: "m.call.invite", in: direct)
+            switch ages {
+            case .reported:
+                rig.server.shape(.sync, .unsignedAge(.perEvent([mention.rawValue: .seconds(130), invite.rawValue: .seconds(5)])))
+            case .omitted:
+                rig.server.shape(.sync, .unsignedAge(.removed))
+            }
 
             // Act
-            try await night.end(waking: [agent], skew: nil)
-            let center = CenterRecords(file: scenario.center)
-            let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
-            try await sent.waitUntilSettled(through: agent, store: StoreRows(account, in: scenario))
-            _ = try? await center.waitForEvents(["dm-mention-s54"], timeout: .seconds(60))
-            let mention = try center.eventAdds(byText: ["dm-mention-s54"])["dm-mention-s54"] ?? []
-            let mentionStates = try StoreRows(account, in: scenario).candidateStates(of: dmMention)
-            let sounding = try center.adds().filter { $0.kind == .event || $0.kind == .summary }.sounding
+            try await night.end(rest: .asleep)
+            let adds = try catchUp.center().adds
+            let rings = adds.of(.ring)
+            let mentionAdds = adds.of(.event).containing("s54 mention")
 
             // Assert
-            #expect(ring.request.sound == .ring)
-            #expect(mention.identifiers.count == 1, "the mention's candidate states: \(mentionStates)")
-            #expect(sounding.count <= 1, "sounding adds: \(sounding.map { "\($0.request.identifier) \($0.request.content)" })")
+            #expect(rings.sounds == (ages == .reported ? [.ring] : []))
+            #expect(mentionAdds.identifiers.count == 1)
+            #expect(adds.messagesAndSummaries.sounding.count <= 1)
         }
     }
 }
 
-/// What the gap fills of PN-S48 did, sampled every 100 ms from the store and the proxy log.
-struct GapFillWatch: Sendable {
-    /// Every room that had a gap-work row in a sample.
-    let gapWorkRooms: Set<String>
-    /// The most `/messages` requests in flight in one sample.
-    let maxInFlight: Int
-    /// The rooms of the fill requests, in the order of their first request.
-    let roomOrder: [String]
+extension LargeCatchUpRooms {
+    /// Mutes each of `rooms` in one `m.push_rules` write: an override rule per room with no actions.
+    static func mute(_ rooms: [RoomId], in catchUp: CatchUpRig) async throws {
+        try await writeRules(
+            rooms.map { room in
+                [
+                    "rule_id": .string(room.rawValue), "default": false, "enabled": true, "actions": [],
+                    "conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]],
+                ]
+            }, in: catchUp)
+    }
 
-    /// Samples until `done` holds (at most 15 minutes).
-    static func observe(scenario: SystemScenario, store: StoreRows, since mark: Int, until done: @escaping @Sendable () async throws -> Bool) async throws -> GapFillWatch {
-        var rooms: Set<String> = []
-        var maxInFlight = 0
-        let end = ContinuousClock.now + .seconds(900)
-        while ContinuousClock.now < end {
-            rooms.formUnion(try store.roomsWithGapWork())
-            let fills = try await scenario.proxy.log(since: mark).filter { $0.path.hasSuffix("/messages") }
-            maxInFlight = max(maxInFlight, fills.filter { $0.progress == .inFlight }.count)
-            if try await done(), !fills.isEmpty {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(100))
+    /// Every `GET` under `/rooms/`: a test paces them to hold each gap-fill page in flight for a second of the server
+    /// clock (the account's other room reads answer as fast as before, and none is made during a catch-up).
+    static let pages = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/")
+
+    /// The ID texts of `rooms`, in order.
+    static func identifiers(of rooms: [RoomId]) -> [String] {
+        var texts: [String] = []
+        for room in rooms {
+            texts.append(room.rawValue)
         }
-        let fills = try await scenario.proxy.log(since: mark).filter { $0.path.hasSuffix("/messages") }
-        let order = fills.map { $0.path.replacingOccurrences(of: "/_matrix/client/v3/rooms/", with: "").replacingOccurrences(of: "/messages", with: "") }
-            .reduce(into: [String]()) { list, room in
-                if let decoded = room.removingPercentEncoding, !list.contains(decoded) {
-                    list.append(decoded)
-                }
+        return texts
+    }
+
+    /// The rooms the `/messages` requests of `exchanges` page through, in order, a room once per page.
+    static func pagedRooms(in exchanges: [ServerExchange]) -> [String] {
+        var rooms: [String] = []
+        for exchange in exchanges {
+            if let room = pagedRoom(of: exchange.request) {
+                rooms.append(room)
             }
-        return GapFillWatch(gapWorkRooms: rooms, maxInFlight: maxInFlight, roomOrder: order)
+        }
+        return rooms
+    }
+
+    /// The rooms of `server`'s paced `/messages` pages in the order their first page began, each once.
+    static func firstPagedRooms(on server: MemoryHomeserver) -> [String] {
+        let exchanges = server.exchanges
+        var order: [String] = []
+        for body in server.pacedBodies {
+            guard body.exchange.position < exchanges.count, let room = pagedRoom(of: exchanges[body.exchange.position].request), !order.contains(room) else {
+                continue
+            }
+            order.append(room)
+        }
+        return order
+    }
+
+    /// The room whose `/messages` `request` pages through; absent for any other request.
+    static func pagedRoom(of request: ServerRequest) -> String? {
+        let prefix = "/_matrix/client/v3/rooms/"
+        guard request.method == .get, request.path.hasPrefix(prefix), request.path.hasSuffix("/messages") else {
+            return nil
+        }
+        return String(request.path.dropFirst(prefix.count).dropLast("/messages".count)).removingPercentEncoding
     }
 }

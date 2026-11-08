@@ -11,6 +11,7 @@ internal import os
 /// |---|---|---|
 /// | decryption grace (8 s) | awake | a live candidate first seen waiting for decryption in this lease |
 /// | context grace (30 s) | awake | a candidate seen waiting for context (restarts at a new owner) |
+/// | update grace (30 s) | awake | a shown placeholder whose update the ledger holds for its sender's device list (restarts at a new owner) |
 /// | ring re-alert (every 25 s) | awake | a ringing call, from its present decision (first 25 s after a new owner's first committed segment) |
 /// | ring end | continuous | `notify_ring.ends_at` against the homeserver's clock |
 /// | verification-alert expiry | continuous | `notify_alert.expires_at` against the homeserver's clock |
@@ -22,7 +23,9 @@ internal import os
 /// the homeserver's time: `resumeRings` continues each ring with at least 10 s left or ends it as `expired`
 /// (PN 1.9 "Owner change"). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after
 /// reading the delivered list, so the reconciler stays the only component that ever adds (round 3:
-/// R3-NOTIFICATIONS-05). Each deadline fires at most once per lease (a candidate the ledger leaves waiting, such as
+/// R3-NOTIFICATIONS-05). A verification alert's expiry is placed on the continuous clock anew at every pass from the
+/// homeserver's time then, so a `Date` that moved the homeserver's time ahead brings it nearer (CR-W13-158). Each
+/// deadline fires at most once per lease (a candidate the ledger leaves waiting, such as
 /// one whose envelope is silent, is not retried), re-alerts excepted, which repeat while the ring rings.
 ///
 /// ```swift
@@ -48,44 +51,47 @@ package actor LedgerDeadlines {
     /// The homeserver's clock.
     private let homeserver: any HomeserverClock
     /// Awake time: graces and re-alerts.
-    private let awake: MeasuredClock
+    private let awake: OpenedClock
     /// Continuous time: ring ends and alert expiries.
-    private let continuous: MeasuredClock
+    private let continuous: OpenedClock
     /// The process's clocks: the `now` of the timer's transactions (backbone 3.7).
     private let time: TimeSource
-    /// Every deadline known in this lease and where it stands.
-    private var schedule: [LedgerDeadline: DeadlineStanding] = [:]
+    /// Every deadline known in this lease and where it stands, counted in the composition's census (`deadlines.ledger`,
+    /// backbone 6.4): a deadline whose candidate was decided leaves at the next refresh, and none outlive the timer.
+    private let schedule: CountedEntries<LedgerDeadline, DeadlineStanding>
     /// Whether the lease's first committed final segment was seen (rings and alerts wait for it).
     private var phase = LeasePhase.awaitingFirstSegment
     /// Woken by commits.
     private let committed = WakeSignal()
 
-    /// A timer over `ledger` committing through `writer`.
+    /// A timer over `ledger` committing through `writer`, counting its deadlines and its clocks' sleepers in `census`.
     package init(
-        ledger: NotificationLedger, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, homeserver: any HomeserverClock, time: TimeSource
+        ledger: NotificationLedger, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, homeserver: any HomeserverClock, time: TimeSource,
+        census: ResourceCensus = .standalone()
     ) {
         self.ledger = ledger
         self.writer = writer
         self.readers = readers
         self.feed = feed
         self.homeserver = homeserver
-        awake = MeasuredClock(time.suspending)
-        continuous = MeasuredClock(time.continuous)
+        awake = OpenedClock.suspending(of: time).counted(in: census)
+        continuous = OpenedClock.continuous(of: time).counted(in: census)
         self.time = time
+        schedule = CountedEntries(counting: census.counter(CensusName("deadlines.ledger")))
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included.
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribeToEveryCommit()
         try await adoptInherited()
-        let end = await withTaskGroup(of: DeadlineLoopEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedTaskGroup(in: time.activity, of: DeadlineLoopEnd.self) { group in
+            group.addTask("ledgerDeadlines.commits") {
                 for await _ in subscription.wakeups {
                     await self.commitsArrived(subscription.drain())
                 }
                 return .stopped
             }
-            group.addTask { await self.loop() }
+            group.addTask("ledgerDeadlines.loop") { await self.loop() }
             let first = await group.next() ?? .stopped
             group.cancelAll()
             return first
@@ -97,7 +103,7 @@ package actor LedgerDeadlines {
 
     /// The deadlines currently scheduled, by kind (diagnostics and tests).
     package var scheduled: [LedgerDeadline] {
-        schedule.compactMap { deadline, standing in
+        schedule.entries.compactMap { deadline, standing in
             switch standing {
             case .due: deadline
             case .fired, .awaitingHomeserverTime: nil
@@ -105,15 +111,20 @@ package actor LedgerDeadlines {
         }
     }
 
-    /// The candidates a previous owner left waiting: decryption graces expire at once, context graces restart.
+    /// The candidates a previous owner left waiting: decryption graces expire at once, context graces restart, and
+    /// the placeholders whose update it held are held again, their graces restarting at the first refresh.
     private func adoptInherited() async throws(StoreFailure) {
-        let pending = try await readers.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }.value
+        let ledger = ledger
+        let pending = try await readers.read { snapshot throws(StoreFailure) in
+            try ledger.adoptHeldUpdates(in: snapshot)
+            return try LedgerInspection.pendingDeadlines(in: snapshot)
+        }.value
         let now = awake.elapsed()
         for deadline in pending {
             switch deadline {
             case .decryptionGrace: schedule[deadline] = .due(DueReading(clock: .awake, reading: now))
             case .contextGrace: schedule[deadline] = .due(DueReading(clock: .awake, reading: now + Self.contextGrace))
-            case .ringEnd, .ringReAlert, .alertExpiry: break
+            case .updateGrace, .ringEnd, .ringReAlert, .alertExpiry: break
             }
         }
     }
@@ -190,9 +201,10 @@ package actor LedgerDeadlines {
 
     /// Adds the deadlines the store now holds that the schedule lacks and drops those it no longer holds.
     private func refresh() async throws(StoreFailure) {
+        let ledger = ledger
         let state = try await readers.read { snapshot throws(StoreFailure) in
             StoredDeadlines(
-                pending: try LedgerInspection.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
+                pending: try ledger.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
                 alerts: try snapshot.query(AlertExpiriesQuery.shown, NoBindings()))
         }.value
         let awakeNow = awake.elapsed()
@@ -202,7 +214,7 @@ package actor LedgerDeadlines {
             switch deadline {
             case .decryptionGrace where schedule[deadline] == nil:
                 schedule[deadline] = .due(DueReading(clock: .awake, reading: awakeNow + Self.decryptionGrace))
-            case .contextGrace where schedule[deadline] == nil:
+            case .contextGrace where schedule[deadline] == nil, .updateGrace where schedule[deadline] == nil:
                 schedule[deadline] = .due(DueReading(clock: .awake, reading: awakeNow + Self.contextGrace))
             case .ringEnd(let room, let callId) where phase == .resumed:
                 present.insert(.ringReAlert(room: room, callId: callId))
@@ -213,10 +225,13 @@ package actor LedgerDeadlines {
                     schedule[.ringReAlert(room: room, callId: callId)] = .due(DueReading(clock: .awake, reading: awakeNow + Self.reAlertInterval))
                 }
             case .alertExpiry(let key) where phase == .resumed:
-                if schedule[deadline] == nil || schedule[deadline] == .awaitingHomeserverTime {
+                // Placed anew at every pass: a later `Date` that put the homeserver's time ahead of the estimate the
+                // last placement used brings the expiry nearer, so the alert is withdrawn by the homeserver's clock and
+                // not by this process's (an estimate never moves back, so the placement never moves later).
+                if schedule[deadline] != .fired {
                     schedule[deadline] = standing(until: state.alerts.first { $0.key == key.bytes }?.expiresAt)
                 }
-            case .decryptionGrace, .contextGrace, .ringEnd, .ringReAlert, .alertExpiry:
+            case .decryptionGrace, .contextGrace, .updateGrace, .ringEnd, .ringReAlert, .alertExpiry:
                 break
             }
         }
@@ -240,7 +255,7 @@ package actor LedgerDeadlines {
     private func dueNow() -> [LedgerDeadline] {
         let awakeNow = awake.elapsed()
         let continuousNow = continuous.elapsed()
-        return schedule.compactMap { deadline, standing in
+        return schedule.entries.compactMap { deadline, standing in
             guard case .due(let due) = standing else {
                 return nil
             }
@@ -253,7 +268,7 @@ package actor LedgerDeadlines {
 
     /// Waits for a commit after `generation`, or the earliest due reading on either clock.
     private func wait(since generation: Int) async {
-        let dues = schedule.values.compactMap { standing -> DueReading? in
+        let dues = schedule.entries.values.compactMap { standing -> DueReading? in
             if case .due(let due) = standing { due } else { nil }
         }
         let nextAwake = dues.filter { $0.clock == .awake }.map(\.reading).min()
@@ -261,13 +276,13 @@ package actor LedgerDeadlines {
         let committed = committed
         let awake = awake
         let continuous = continuous
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await committed.wait(since: generation) }
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("ledgerDeadlines.commit") { await committed.wait(since: generation) }
             if let nextAwake {
-                group.addTask { try? await awake.sleep(until: nextAwake) }
+                group.addTask("ledgerDeadlines.awakeDue") { try? await awake.sleep(until: ClockReading(sinceOrigin: nextAwake)) }
             }
             if let nextContinuous {
-                group.addTask { try? await continuous.sleep(until: nextContinuous) }
+                group.addTask("ledgerDeadlines.continuousDue") { try? await continuous.sleep(until: ClockReading(sinceOrigin: nextContinuous)) }
             }
             await group.next()
             group.cancelAll()
@@ -329,7 +344,7 @@ private enum DeadlineLoopEnd: Sendable {
 
 /// What one refresh read.
 private struct StoredDeadlines: Sendable {
-    /// The pending deadlines' identities.
+    /// The pending deadlines' identities, the ledger's held updates among them.
     let pending: [LedgerDeadline]
     /// The open rings' ends.
     let rings: [RingEndRow]

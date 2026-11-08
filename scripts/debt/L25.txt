@@ -1,0 +1,3 @@
+# Migration debt of lint L25 (process-wide crash arming, `terminate` and process kills in tests): suites that still
+# kill hosts or arm crash points process-wide. One entry per line, `path:function  # OWNER: what`; the owning package
+# ports or deletes the test and deletes the entry. Debt only shrinks (`scripts/lint.sh --gate`).

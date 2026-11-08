@@ -16,9 +16,9 @@ internal import os
 /// State is a mutex-guarded value because the engine reports synchronously.
 ///
 /// ```swift
-/// let watchdog = DeliveryWatchdog(account: key, board: board, awake: time.suspending)
+/// let watchdog = DeliveryWatchdog(account: key, board: board, time: time)
 /// let parts = SyncEngineParts(..., sender: WatchedSender(base: coordinator, watchdog: watchdog), ...,
-///                             observer: SyncWatch(watchdog: watchdog), ...)
+///                             observer: SyncWatch(watchdog: watchdog, liveness: liveness, freshness: freshness), ...)
 /// group.addTask { await watchdog.watch() }
 /// ```
 package final class DeliveryWatchdog: Sendable {
@@ -30,7 +30,7 @@ package final class DeliveryWatchdog: Sendable {
     /// Where health goes.
     private let board: HealthBoard
     /// The awake clock.
-    private let awake: MeasuredClock
+    private let awake: OpenedClock
     /// The liveness model and the engine's last reported health.
     private let state: Mutex<WatchdogState>
     /// Woken by every report.
@@ -38,11 +38,12 @@ package final class DeliveryWatchdog: Sendable {
     /// Advanced by every restart the watchdog requests.
     private let restarts = WakeSignal()
 
-    /// A watchdog for `account` reporting to `board`, measuring on `awake` (the suspending clock).
-    package init(account: AccountKey, board: HealthBoard, awake: any Clock<Duration>) {
+    /// A watchdog for `account` reporting to `board`, measuring on `time`'s suspending clock, whose waits are tracked
+    /// waits of `time`'s activity.
+    package init(account: AccountKey, board: HealthBoard, time: TimeSource) {
         self.account = account
         self.board = board
-        let clock = MeasuredClock(awake)
+        let clock = OpenedClock.suspending(of: time)
         self.awake = clock
         state = Mutex(WatchdogState(model: SyncLivenessModel(at: clock.elapsed())))
     }
@@ -148,30 +149,29 @@ package final class DeliveryWatchdog: Sendable {
 
     /// Waits for a report after `generation` or until the awake clock reads `reading`.
     private func wait(since generation: Int, until reading: Duration) async {
-        let reported = reported
-        let awake = awake
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await reported.wait(since: generation) }
-            group.addTask { try? await awake.sleep(until: reading) }
-            await group.next()
-            group.cancelAll()
-        }
+        _ = await awake.wait(until: ClockReading(sinceOrigin: reading), or: reported, since: generation)
     }
 }
 
-/// The sync engine's `SyncObserver` as the watchdog sees it (backbone 6.4: the runtime adapts the observer to the
+/// The sync engine's `SyncObserver` as the runtime sees it (backbone 6.4: the runtime adapts the observer to the
 /// supervisor's liveness): received bytes, committed units and completed requests are progress; backoff and
-/// blocking are waits between requests; the engine's health becomes `serverResponsesUnreadable`.
+/// blocking are waits between requests; the engine's health becomes `serverResponsesUnreadable`. The engine's
+/// freshness, its health and its committed units also go to the lease's `AccountFreshness`, which adds the path and
+/// the coordinator's reach of the homeserver and reports to the app's freshness board (ES 1.8.3, CR-W13-164,
+/// CR-W13-169).
 package struct SyncWatch: SyncObserver {
     /// The watchdog.
     private let watchdog: DeliveryWatchdog
     /// Where every unit of progress is also counted (the supervisor's reporter of the current loop run).
     private let liveness: LivenessReporter
+    /// The lease's freshness reporter, shared by every run of the lease.
+    private let stream: AccountFreshness
 
-    /// An observer feeding `watchdog` and `liveness`.
-    package init(watchdog: DeliveryWatchdog, liveness: LivenessReporter) {
+    /// An observer feeding `watchdog`, `liveness` and `freshness`.
+    package init(watchdog: DeliveryWatchdog, liveness: LivenessReporter, freshness: AccountFreshness) {
         self.watchdog = watchdog
         self.liveness = liveness
+        stream = freshness
     }
 
     /// Backoff and blocking are waits between requests; polling and applying are reported by the request's own
@@ -190,7 +190,7 @@ package struct SyncWatch: SyncObserver {
         }
     }
 
-    /// A unit of progress.
+    /// A unit of progress; a committed unit is also a server answer for the stream's freshness.
     package func progressed(_ progress: SyncProgress) {
         switch progress {
         case .segmentCommitted:
@@ -198,6 +198,7 @@ package struct SyncWatch: SyncObserver {
                 state.model.segmentCommitted(at: now)
                 state.storage = .writable
             }
+            stream.answerCommitted()
         case .requestCompleted:
             watchdog.record { state, now in state.model.requestCompleted(at: now) }
         case .responseBytes:
@@ -206,18 +207,23 @@ package struct SyncWatch: SyncObserver {
         liveness.progressed()
     }
 
-    /// The engine's health: unreadable responses are a problem until a response is read again.
+    /// The engine's health: unreadable responses are a problem until a response is read again, and server trouble
+    /// shows on the stream's standing until the engine is healthy again (CR-W13-169).
     package func health(_ health: SyncHealth) {
         let unreadable: EngineReadability =
             switch health {
             case .unreadableResponses: .unreadable
-            case .healthy, .serverUnreachable, .resourceLimited: .readable
+            case .healthy, .serverTrouble, .resourceLimited: .readable
             }
         watchdog.record { state, _ in state.unreadable = unreadable }
+        stream.healthChanged(health)
     }
 
-    /// Freshness is presentation's, not the watchdog's.
-    package func freshness(_ freshness: StreamFreshness) {}
+    /// The engine's freshness goes to the lease's reporter, not the watchdog: the window reads it, the health model
+    /// does not.
+    package func freshness(_ freshness: StreamFreshness) {
+        stream.engineReported(freshness)
+    }
 }
 
 /// The sync engine's sender as the watchdog sees it: every `/sync` request's timeout profile starts a new expectation

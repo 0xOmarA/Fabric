@@ -4,12 +4,15 @@ import FabricE2EE
 import FabricProtocol
 import FabricStore
 import FabricTestDoubles
+import FabricTestTime
 import FabricWork
 import Foundation
+import Synchronization
 
 /// A crypto store with an Olm account, the verification service over a homeserver clock that measures elapsed
-/// time on a test clock, and `VerificationDeadlines` on the same test clock, for the deadline timer's tests: the
-/// test moves time, the timer commits, and no server is involved.
+/// time on a manual time source, and `VerificationDeadlines` on the same source, for the deadline timer's tests: the
+/// test moves time, the timer commits, and no server is involved. The timer runs as a tracked task of the source, so
+/// `time.settle()` returns once it has finished its pass and parked, and `parks` says what it parked for.
 struct DeadlineUnit: Sendable {
     /// Alice's device.
     let own: OwnDevice
@@ -19,8 +22,10 @@ struct DeadlineUnit: Sendable {
     let service: VerificationService
     /// The homeserver clock, fed by `observe`.
     let clock: ObservedHomeserverClock
-    /// The continuous clock both the homeserver clock and the timer use.
-    let continuous: TestClock
+    /// The clocks the homeserver clock and the timer use, which the test moves.
+    let time: ManualTimeSource
+    /// Every park of the timer, in order.
+    let parks: DeadlineParks
     /// The requesting peer.
     let bob: UserId
 
@@ -29,22 +34,49 @@ struct DeadlineUnit: Sendable {
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account, projections: projections)
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
+        let time = ManualTimeSource()
         var kinds = IntentKindRegistry()
-        try kinds.register(UploadKeysKind(device: own, sender: FakeRequestSender(), custody: ImmediateCustody()))
+        let sender = FakeRequestSender(time: time.timeSource)
+        try kinds.register(UploadKeysKind(device: own, sender: sender, custody: ImmediateCustody()))
         let creator = IntentCreator(kinds: kinds)
-        let continuous = TestClock()
-        let clock = ObservedHomeserverClock(continuous: continuous)
-        let release = BlockedSendRelease(context: EncryptionContext(device: own, facts: DCRoomFacts(account: own.user), homeserverClock: clock), kinds: kinds)
+        let clock = ObservedHomeserverClock(continuous: time.continuous)
+        let release = BlockedSendRelease(
+            context: EncryptionContext(
+                device: own, facts: DCRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
+                time: time.timeSource),
+            kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: release)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
-        return DeadlineUnit(own: own, store: store, service: service, clock: clock, continuous: continuous, bob: try UserId("@bob:fabric.test"))
+        return DeadlineUnit(
+            own: own, store: store, service: service, clock: clock, time: time, parks: DeadlineParks(), bob: try UserId("@bob:fabric.test"))
     }
 
-    /// Runs `body` while the timer under test runs, then cancels the timer and rethrows any failure of its run.
+    /// Runs `body` while the timer under test runs as a tracked task, first parked after its first pass; then cancels
+    /// the timer, waits for it to end and rethrows any failure of its run.
     func withDeadlines<Value: Sendable>(_ body: @Sendable () async throws -> Value) async throws -> Value {
-        try await VerificationDeadlines(service: service, writer: store.writer, readers: store.readers, feed: store.feed, continuous: continuous)
-            .running(body)
+        let deadlines = VerificationDeadlines(
+            service: service, writer: store.writer, readers: store.readers, feed: store.feed, time: time.timeSource, observation: .observed(parks))
+        let timer = time.activity.root("test.verificationDeadlines") { () async -> Result<Void, StoreFailure> in
+            do throws(StoreFailure) {
+                try await deadlines.run()
+                return .success(())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await time.settle()
+        let value: Value
+        do {
+            value = try await body()
+        } catch {
+            timer.cancel()
+            _ = await timer.value
+            throw error
+        }
+        timer.cancel()
+        try await timer.value.get()
+        return value
     }
 
     /// Stores a request bob's device sent, which waits for the user, with its deadline at `expiresAt`.
@@ -69,35 +101,16 @@ struct DeadlineUnit: Sendable {
             expiresAt: expiresAt)
     }
 
+    /// Commits an empty transaction, as the first sync segment of a lease commits after its response.
+    func commitSomething() async throws {
+        try await store.write { _ throws(StoreFailure) in }
+    }
+
     /// The phase of flow `id`.
     func phase(_ id: String) async throws -> VerificationPhase? {
         let reader = VerificationFlowReader(device: own)
         let flow = try FlowID(id)
         return try await store.read { txn throws(StoreFailure) in try reader.flow(flow, in: txn) }?.phase
-    }
-
-    /// Waits, woken by each `trust` commit, until flow `id` is in a phase `matches` accepts; the deadline only
-    /// guards against a hang.
-    func waitForPhase(_ id: String, _ what: String, _ matches: @escaping @Sendable (VerificationPhase) -> Bool) async throws {
-        let subscription = store.feed.subscribe([.trust])
-        let unit = self
-        let reached = try await Deadline.await(.seconds(20), what) {
-            var wakeups = subscription.wakeups.makeAsyncIterator()
-            repeat {
-                if let phase = try? await unit.phase(id), matches(phase) {
-                    return true
-                }
-            } while await wakeups.next() != nil
-            return false
-        }
-        guard reached else {
-            throw DeadlineError.passed(what)
-        }
-    }
-
-    /// Commits an empty transaction, as the first sync segment of a lease commits after its response.
-    func commitSomething() async throws {
-        try await store.write { _ throws(StoreFailure) in }
     }
 
     /// Writes one flow.
@@ -106,23 +119,28 @@ struct DeadlineUnit: Sendable {
     ) async throws {
         let flow = StoredFlow(
             identity: FlowIdentity(id: try FlowID(id), transport: .toDevice, role: role, peerUser: peer, peerDevice: device, pinned: nil),
-            state: VerificationFlowState(phase: phase, seen: []), expiresAt: expiresAt, secrets: try FlowSecrets.generate())
+            state: VerificationFlowState(phase: phase, seen: []), startedAt: expiresAt.advanced(by: .seconds(-600)), expiresAt: expiresAt,
+            secrets: try FlowSecrets.generate())
         let owner = own.user
         try await store.write { txn throws(StoreFailure) in try VerificationFlowStore.save(flow, own: owner, in: &txn) }
     }
 }
 
-/// Running the timer around a test body.
-extension VerificationDeadlines {
-    /// Runs `body` while `run()` runs in a child task, then cancels the timer and rethrows any failure of its run;
-    /// a failure of `body` cancels the timer too.
-    func running<Value: Sendable>(_ body: @Sendable () async throws -> Value) async throws -> Value {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { try await self.run() }
-            let value = try await body()
-            group.cancelAll()
-            try await group.waitForAll()
-            return value
-        }
+/// The parks a deadline timer reported, in order: after `settle()` the last one is where the timer waits now.
+final class DeadlineParks: DeadlinesObserver {
+    /// The parks so far.
+    private let recorded = Mutex<[DeadlinePark]>([])
+
+    /// None yet.
+    init() {}
+
+    /// Every park so far, oldest first.
+    var all: [DeadlinePark] {
+        recorded.withLock { $0 }
+    }
+
+    /// Records one park.
+    func timerParks(_ park: DeadlinePark) {
+        recorded.withLock { $0.append(park) }
     }
 }

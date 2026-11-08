@@ -1,8 +1,9 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
-import FabricTestHarness
+@testable import FabricTestHarness
 
 /// The processes of a crashed or cancelled test, found from outside the test process that started them.
 enum LeftoverProcesses {
@@ -33,9 +34,32 @@ enum LeftoverProcesses {
         }
     }
 
-    /// `parent` and every process below it, from `pgrep -P`.
+    /// `parent` and every process below it, from the kernel's lists of each process's children (no `ps` spawned).
     static func tree(of parent: Int32) -> [Int32] {
-        [parent] + lines("/usr/bin/pgrep", ["-P", String(parent)]).compactMap { Int32($0) }.flatMap { tree(of: $0) }
+        var found: [Int32] = []
+        var pending = [parent]
+        while let next = pending.popLast() {
+            found.append(next)
+            pending.append(contentsOf: ProcessForkWatch.children(of: next))
+        }
+        return found
+    }
+
+    /// `wrapped` and every process below it, once each child of `wrapped` has a child of its own: the lifeline
+    /// wrapper's reader and the reader's `cat`, for a program that starts no process of its own (every program of the
+    /// lifeline self-tests).
+    ///
+    /// The wrapper forks the reader before it prints a line or replaces itself with the program, so the reader is
+    /// listed by the time the test saw the program's line; the reader forks `cat` on its own schedule, which a loaded
+    /// machine can delay past that line, so the count waits for the reader's fork as a kernel event.
+    static func lifelineTree(of wrapped: Int32) async throws -> [Int32] {
+        for reader in ProcessForkWatch.children(of: wrapped) {
+            let outcome = await ProcessForkWatch.firstChild(of: reader)
+            guard outcome == .forked else {
+                throw LifelineStateFailure.readerWithoutChild(outcome)
+            }
+        }
+        return tree(of: wrapped)
     }
 
     /// Deletes `folder` when `clean` says the test left nothing running in it, unless `FABRIC_KEEP_RUN_DIRS=1`
@@ -82,63 +106,23 @@ enum CrashingChild {
     /// The line prefix of the processes the child started, reported just before it kills itself.
     static let processesPrefix = "PROCESSES "
 
-    /// Starts what a server test starts, through the harness's own entry points: a tuwunel instance (building its
-    /// template first, since the child is a fresh process), a registered user, a nio peer and a fault proxy.
-    static func startServerPeerAndProxy() async throws -> StartedProcesses {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "lifeline", serverName: "crash.test"))
-        let account = try await instance.registerUser(prefix: "crash")
-        let nio = try await NioPeer.start(account: account, homeserver: instance.baseURL)
-        let proxy = try await FaultProxy.start(upstream: instance.baseURL)
-        return StartedProcesses(instance: instance, nio: nio, proxy: proxy)
+    /// Starts what a server test starts, through the harness's own launch paths: the stand-in server `standIn`
+    /// through `TuwunelLauncher` in `directory` (under its lifeline wrapper, ready once it listens and answered
+    /// `/versions`), and two scripted peers through `PythonPeer`, as the nio peer and the fault proxy start. The peers
+    /// start side by side: neither needs the other.
+    static func startServerAndPeers(standIn: URL, directory: URL) async throws -> StartedProcesses {
+        let server = try await StandInServer.launcher(executable: standIn).start(
+            configuration: ServerConfiguration(), directory: directory, registrationToken: "lifeline")
+        async let first = PythonPeer.launch(name: "lifeline-peer-a", script: "harness/scripted_peer.py")
+        async let second = PythonPeer.launch(name: "lifeline-peer-b", script: "harness/scripted_peer.py")
+        return StartedProcesses(server: server.process, peers: [try await first, try await second])
     }
 
-    /// Reports every process `started` consists of: the server and the processes below it (its lifeline reader
-    /// and the reader's `cat`), the nio peer and the proxy.
+    /// Reports every process `started` consists of: the server and the processes below it (its lifeline reader,
+    /// which the wrapper starts before it becomes the server, and the reader's `cat`), and the peers.
     static func reportProcesses(of started: StartedProcesses) {
-        let processes =
-            LeftoverProcesses.tree(of: started.instance.process.processIdentifier)
-            + [started.nio.peer.process.processIdentifier, started.proxy.peer.process.processIdentifier]
+        let processes = LeftoverProcesses.tree(of: started.server.processIdentifier) + started.peers.map(\.process.processIdentifier)
         write(processesPrefix + processes.map(String.init).joined(separator: " "))
-    }
-
-    /// Launches a server and the two kinds of peer with every log and database in `folder`, one after the other
-    /// as a test would, reporting each phase as it begins, and kills this process at `moment`: tuwunel on a fresh
-    /// database under its lifeline (as a template build does), then, once it listens, a nio peer and a fault
-    /// proxy reading commands.
-    ///
-    /// The harness's own entry points keep their folders below the run folder of the environment, which an exit
-    /// test shares with its parent; these launches keep everything in a folder only this child uses.
-    static func launchServerAndPeers(in folder: URL, killingAt moment: KillMoment) async throws -> LaunchedProcesses {
-        let environment = HarnessEnvironment.current
-        scheduleKill(at: moment, reached: .childStart)
-        report(phase: "server")
-        let configuration = folder.appending(path: "tuwunel.toml", directoryHint: .notDirectory)
-        try minimalConfiguration(database: folder.appending(path: "db", directoryHint: .isDirectory))
-            .write(to: configuration, atomically: true, encoding: .utf8)
-        let server = try ManagedProcess.launch(
-            ProcessSpec(
-                name: "tuwunel", executable: environment.tuwunel,
-                arguments: ["-c", configuration.path(percentEncoded: false)],
-                logFile: folder.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline))
-        scheduleKill(at: moment, reached: .serverLaunch)
-        try await eventually("tuwunel to listen", timeout: .seconds(30)) {
-            server.logTail(lines: 400).contains("Listening on")
-        }
-        report(phase: "peers")
-        let nio = try python(script: "nio/peer.py", arguments: [], name: "nio-peer", in: folder)
-        scheduleKill(at: moment, reached: .peersLaunch)
-        let proxy = try python(
-            script: "proxy/fault_proxy.py",
-            arguments: [
-                "--upstream", "http://127.0.0.1:1", "--clock", "real", "--spec-dir",
-                environment.specDirectory.path(percentEncoded: false),
-            ],
-            name: "fault-proxy", in: folder)
-        try await eventually("the proxy to listen", timeout: .seconds(30)) {
-            proxy.output.lines.contains { $0.contains("\"listening\"") }
-        }
-        report(phase: "running")
-        return LaunchedProcesses(server: server, nio: nio, proxy: proxy)
     }
 
     /// Kills this process with `SIGKILL`.
@@ -151,15 +135,6 @@ enum CrashingChild {
         kill(getpid(), SIGKILL)
         while true {
             pause()
-        }
-    }
-
-    /// Waits for the kill that `launchServerAndPeers(in:killingAt:)` scheduled, holding `launched` so nothing
-    /// stops before the kill (a released process closes its lifeline).
-    static func waitForTheKill(holding launched: LaunchedProcesses) async -> Never {
-        while true {
-            withExtendedLifetime(launched) {}
-            try? await Task.sleep(for: .seconds(3600))
         }
     }
 
@@ -202,85 +177,189 @@ enum CrashingChild {
         """
     }
 
-    /// Kills this process with `SIGKILL` `moment.milliseconds` after `anchor`, from a thread of its own, when
-    /// `moment` counts from `anchor`.
-    private static func scheduleKill(at moment: KillMoment, reached anchor: KillAnchor) {
-        guard moment.anchor == anchor else {
-            return
-        }
-        Thread.detachNewThread {
-            Thread.sleep(forTimeInterval: Double(moment.milliseconds) / 1000)
-            killItselfNow()
-        }
-    }
-
-    /// Launches the Python counterpart `script` (below `Tests/Peers`) as `PythonPeer` does, logging to `folder`.
-    private static func python(
-        script: String, arguments: [String], name: String, in folder: URL
-    ) throws(HarnessFailure) -> ManagedProcess {
-        let environment = HarnessEnvironment.current
-        return try ManagedProcess.launch(
-            ProcessSpec(
-                name: name, executable: environment.python,
-                arguments: [environment.peersDirectory.appending(path: script).path(percentEncoded: false)] + arguments,
-                environment: [
-                    "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": folder.path(percentEncoded: false),
-                ],
-                logFile: folder.appending(path: "\(name).log", directoryHint: .notDirectory), input: .commands,
-                output: .lines))
-    }
-
-    /// Reports that the child begins `phase`.
-    private static func report(phase: String) {
-        write(phasePrefix + phase)
-    }
-
     /// Writes `line` to standard output at once, so it reaches the parent even if the child dies right after.
     private static func write(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
     }
 }
 
-/// What `CrashingChild.startServerPeerAndProxy()` started.
+/// What `CrashingChild.startServerAndPeers(standIn:directory:)` started.
 struct StartedProcesses: Sendable {
-    /// The server.
-    let instance: TuwunelInstance
-    /// The nio peer, signed in on the server.
-    let nio: NioPeer
-    /// The proxy in front of the server.
-    let proxy: FaultProxy
-}
-
-/// What `CrashingChild.launchServerAndPeers(in:killingAt:)` launched.
-struct LaunchedProcesses: Sendable {
-    /// tuwunel, under its lifeline.
+    /// The server, under its lifeline wrapper.
     let server: ManagedProcess
-    /// The nio peer, waiting for commands.
-    let nio: ManagedProcess
-    /// The fault proxy, waiting for commands.
-    let proxy: ManagedProcess
+    /// The peers, on their command pipes.
+    let peers: [JSONLinePeer]
 }
 
-/// When the child of `LifelineTests.killedTestLeavesNoProcessWhateverItWasDoing` dies: some milliseconds after
-/// one of the moments of its launch sequence.
-struct KillMoment: Codable, Sendable, CustomTestStringConvertible {
-    /// The moment the delay counts from.
-    let anchor: KillAnchor
-    /// The delay after `anchor`.
-    let milliseconds: Int
+/// A named pipe nobody writes to, which a lifeline self-test holds a process at: a shell that reads it blocks for as
+/// long as the process lives, so whatever the shell would do after the read never happens.
+struct NamedPipe: Sendable {
+    /// Where the pipe is.
+    let location: URL
 
-    /// The moment in test output, such as `serverLaunch+5ms`.
-    var testDescription: String {
-        "\(anchor.rawValue)+\(milliseconds)ms"
+    /// Creates a named pipe called `name` in `folder` with `mkfifo(1)` (the system call takes a C string, which this
+    /// target's strict memory safety keeps to the harness's islands).
+    static func make(named name: String, in folder: URL) async throws -> NamedPipe {
+        let location = folder.appending(path: name, directoryHint: .notDirectory)
+        let made = try await CommandRunner.run("/usr/bin/mkfifo", ["-m", "600", location.path(percentEncoded: false)])
+        guard made.status == 0 else {
+            throw LifelineStateFailure.pipeUnmade(made.text)
+        }
+        return NamedPipe(location: location)
+    }
+
+    /// The path, single-quoted for a shell line.
+    var quoted: String {
+        "'" + location.path(percentEncoded: false).replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
 
-/// A moment of the crashing child's launch sequence.
-enum KillAnchor: String, Codable, Sendable {
-    /// The child began the exit test's body.
-    case childStart
-    /// `ManagedProcess.launch` of tuwunel returned.
-    case serverLaunch
-    /// `ManagedProcess.launch` of the nio peer returned.
-    case peersLaunch
+/// Where a start of `TuwunelInstance` is stopped by `StartGate`.
+enum StartStop: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// Once the slot is taken.
+    case slotTaken
+    /// Once the database is cloned.
+    case cloned
+    /// Once the server process runs.
+    case launched
+    /// Once the server logged its address.
+    case listening
+    /// Once the server answered `/versions`.
+    case answered
+
+    /// The test case's name.
+    var testDescription: String { rawValue }
+
+    /// Whether the start already launched the server process when it reaches this stop.
+    var serverRuns: Bool {
+        switch self {
+        case .slotTaken, .cloned: false
+        case .launched, .listening, .answered: true
+        }
+    }
+}
+
+/// The observer of a start that a lifeline self-test stops at one `StartStop`: it records every step, suspends the
+/// start at the stop until the test resumes it, and notes how the server process had ended when the start gave its slot
+/// back.
+final class StartGate: Sendable {
+    /// What the start reached so far and the waits on it.
+    private let state = Mutex(StartGateState())
+    /// Where the start is held.
+    let stop: StartStop
+
+    /// A gate holding a start at `stop`.
+    init(stoppingAt stop: StartStop) {
+        self.stop = stop
+    }
+
+    /// The observer to hand the start.
+    var observer: StartPhaseObserver {
+        StartPhaseObserver { [self] phase in await reached(phase) }
+    }
+
+    /// The steps the start reported, in order.
+    var steps: [String] {
+        state.withLock { $0.steps }
+    }
+
+    /// How the server process had ended when the start gave its slot back; `nil` when it had not ended, or no server
+    /// was launched.
+    var serverExitAtSlotReturn: ProcessExit? {
+        state.withLock { $0.serverExitAtSlotReturn }
+    }
+
+    /// Returns once the start is held at the stop.
+    func held() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let reachedAlready = state.withLock { state -> Bool in
+                guard case .notYet = state.hold else {
+                    return true
+                }
+                state.hold = .notYet(testWaiting: continuation)
+                return false
+            }
+            if reachedAlready {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Lets the held start go on.
+    func resume() {
+        let held = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            defer { state.hold = .released }
+            if case .held(let start) = state.hold {
+                return start
+            }
+            return nil
+        }
+        held?.resume()
+    }
+
+    /// Records `phase` and holds the start when it is the stop.
+    private func reached(_ phase: StartPhase) async {
+        let name: String
+        switch phase {
+        case .slotTaken: name = "slotTaken"
+        case .cloned: name = "cloned"
+        case .launched(let process):
+            name = "launched"
+            state.withLock { $0.server = process }
+        case .listening: name = "listening"
+        case .answered: name = "answered"
+        case .slotReturned:
+            name = "slotReturned"
+            state.withLock { $0.serverExitAtSlotReturn = $0.server?.exit }
+        }
+        state.withLock { $0.steps.append(name) }
+        guard name == stop.rawValue else {
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let outcome = state.withLock { state -> HoldArrival in
+                switch state.hold {
+                case .notYet(let test):
+                    state.hold = .held(start: continuation)
+                    return .held(testWaiting: test)
+                case .held, .released:
+                    return .alreadyReleased
+                }
+            }
+            switch outcome {
+            case .held(let test): test?.resume()
+            case .alreadyReleased: continuation.resume()
+            }
+        }
+    }
+}
+
+/// Where a `StartGate`'s hold of the start is.
+private enum StartHold {
+    /// The start has not reached the stop; the test may be waiting for it.
+    case notYet(testWaiting: CheckedContinuation<Void, Never>?)
+    /// The start is held at the stop.
+    case held(start: CheckedContinuation<Void, Never>)
+    /// The test let the start go on.
+    case released
+}
+
+/// What the start found when it reached the stop.
+private enum HoldArrival {
+    /// It is held now; the test's wait, if any, is to be resumed.
+    case held(testWaiting: CheckedContinuation<Void, Never>?)
+    /// The test already let it go.
+    case alreadyReleased
+}
+
+/// The mutable part of a `StartGate`.
+private struct StartGateState {
+    /// The steps reported so far.
+    var steps: [String] = []
+    /// The server process once launched.
+    var server: ManagedProcess?
+    /// Its exit when the slot went back.
+    var serverExitAtSlotReturn: ProcessExit?
+    /// Where the hold of the start is.
+    var hold = StartHold.notYet(testWaiting: nil)
 }

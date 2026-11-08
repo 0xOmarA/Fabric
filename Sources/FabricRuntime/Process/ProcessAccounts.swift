@@ -73,7 +73,8 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
         let role = environment.role
         do {
             let pool = try ReaderPool(
-                store: store, connections: role.readerCount, profile: role.connectionProfile, sealing: environment.custodian.sealingKey(for: account))
+                store: store, connections: role.readerCount, profile: role.connectionProfile, sealing: environment.custodian.sealingKey(for: account),
+                census: environment.resources)
             pools[account] = pool
             return .readers(pool)
         } catch {

@@ -1,0 +1,2 @@
+L27 Sources/FabricRuntime/Accounts/Fresh.swift:6: StoreTemplateFailure: a test-only API of the test VFS, the store templates or a crash scope's test actions in a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
+L27 Sources/FabricRuntime/Accounts/Fresh.swift:7: StoreTemplates: a test-only API of the test VFS, the store templates or a crash scope's test actions in a production target; production code never reaches test-only machinery (docs/TESTING.md 2)

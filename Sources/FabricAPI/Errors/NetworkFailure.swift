@@ -96,6 +96,12 @@ package enum LocalFault: Sendable, Hashable {
     case unreadableStagedFile
     /// The transport reported an outcome the classifier has no rule for.
     case unclassifiedTransportOutcome
+    /// The endpoint and the scope disagree about the host (ES 1.2.8): an identity endpoint outside an `identityServer`
+    /// scope, or another endpoint inside one, or an identity endpoint that names a homeserver credential. Refused
+    /// before any byte is sent, so no request reaches the wrong server with the wrong token.
+    case misroutedRequest
+    /// An identity endpoint that requires the identity token was sent in an `identityServer` scope without one.
+    case missingIdentityToken
 }
 
 /// Authentication outcomes as the transport sees them; the credential layer (EI) decides the rest.
@@ -105,10 +111,15 @@ package enum AuthenticationFailure: Sendable, Hashable {
     case tokenRejected(generation: CredentialGeneration, softLogout: SoftLogout)
     /// The token endpoint answered `invalid_grant` for the refresh token.
     case refreshRejected
-    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`.
-    case accountRestricted(AccountRestriction)
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`, with the error's `error` text: the server's reason, which the locked
+    /// views and the suspended card quote and the registry stores with a lock (DESIGN 3.20.5, 3.20.6; CR-W12-72).
+    case accountRestricted(AccountRestriction, reason: ServerMessage?)
     /// No credentials can be attached: the account is soft logged out, retired or logging out (EI 1.10).
     case notSignedIn
+    /// An identity server answered 401 (`M_UNAUTHORIZED`, identity-service-api.md "Authentication"): the identity
+    /// token of the request's `identityServer` scope is missing, expired or unknown there. The identity session
+    /// registers again; the homeserver's credentials are never involved (ES 1.3.7, EI 1.37).
+    case identityTokenRejected
 
     /// The policy key of the failure.
     package var failureClass: FailureClass {
@@ -116,6 +127,7 @@ package enum AuthenticationFailure: Sendable, Hashable {
         case .tokenRejected: .credentialsRejected
         case .refreshRejected, .notSignedIn: .sessionEnded
         case .accountRestricted: .needsUser
+        case .identityTokenRejected: .permanent
         }
     }
 }

@@ -2,9 +2,10 @@ internal import FabricAccount
 package import FabricCore
 package import FabricE2EE
 package import FabricNotify
+package import FabricRichText
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricVoIP
 package import FabricWork
 
@@ -31,8 +32,22 @@ package struct AccountComposition: Sendable {
     /// The notification ledger as registered.
     package let ledger: NotificationLedger
 
-    /// The composition of `context`'s account.
-    package init(context: AccountContext) throws(CompositionFailure) {
+    /// The composition of `context`'s account, whose ledger meters its rankings in `census`: the process's
+    /// (`RuntimeEnvironment.resources`) when a runtime builds it.
+    package init(context: AccountContext, census: ResourceCensus = .standalone()) throws(CompositionFailure) {
+        try self.init(
+            device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
+            posting: context.posting, arrivals: context.arrivals, census: census)
+    }
+
+    /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
+    /// previews, the posting profile (agent access 2.4), the account's access profile (its Data Core variant and whether calls are offered) and its arrival journal (agent access 8.2). `init(context:)` passes its context's parts, so a test that builds
+    /// these parts registers exactly the projections a running account registers. The ledger meters its rankings in
+    /// `census`.
+    package init(
+        device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
+        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(), census: ResourceCensus = .standalone()
+    ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
         } catch {
@@ -41,20 +56,21 @@ package struct AccountComposition: Sendable {
         let plaintext = DecryptedRelationPlaintext()
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: context.user, accountKey: context.key, plaintext: plaintext,
-                homeserverClock: LedgerHomeserverClock(clock: context.homeserverClock), vocabulary: context.vocabulary,
-                profile: context.access.dataCore))
+                account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
+                homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
+                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census))
         self.ledger = ledger
         projections = [
-            RelationsIndex(ownUser: context.user, plaintext: plaintext),
-            RoomSummary(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary),
-            UnreadCounts(account: context.user, plaintext: plaintext),
-            CallStateProjection(ownUser: context.user, plaintext: DecryptedCallPlaintext()),
+            RelationsIndex(ownUser: device.user, plaintext: plaintext),
+            RoomSummary(ownUser: device.user, plaintext: plaintext, previewWords: vocabulary),
+            UnreadCounts(account: device.user, plaintext: plaintext),
+            CallStateProjection(ownUser: device.user, plaintext: DecryptedCallPlaintext()),
             ledger,
-            NotificationAlertSources(ledger: ledger, device: context.own),
+            NotificationAlertSources(ledger: ledger, device: device),
             RoomListOrder(),
             SpaceGraph(),
-            SearchIndex(ownUser: context.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)),
+            SearchIndex(ownUser: device.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: homeserverClock)),
+            ArrivalProjection(journal: arrivals),
         ]
         do {
             registry = try ProjectionRegistry(projections)

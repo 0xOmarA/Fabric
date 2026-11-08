@@ -17,9 +17,13 @@ ext_sync_release_held    {"session_ids": [s], "user_id": u, "device_id": d}
 ext_sync_verify_device   {"user_id": u, "device_id": d}
                          mark ``d`` of ``u`` verified in nio's store (querying keys first when nio does not know it),
                          so nio shares keys with it.
-ext_sync_answer_key_requests  {"expect": n, "timeout_ms": t}
+ext_sync_answer_key_requests  {"expect": n}
                          sync until ``n`` ``m.room_key_request`` requests from this user's other devices were
-                         answered with ``m.forwarded_room_key`` for sessions nio holds, or ``t`` passed. nio 0.25's
+                         answered with ``m.forwarded_room_key`` for sessions nio holds. Each sync is a long poll the
+                         server answers when the next request arrives (``LONG_POLL_MILLISECONDS`` is the server's
+                         timeout, never a deadline of the command): the command ends on the requests it answered,
+                         never on time, and a request that never comes leaves it to the runner's no-progress
+                         watchdog (docs/TESTING.md section 2, Waiting). nio 0.25's
                          own handler requires the ``sender_key`` the specification deprecated (v1.3) and Fabric
                          leaves out, so the requests are matched here by room and session ID and the forwards are
                          built by nio's ``_encrypt_forwarding_key``. The forwards share one Olm chain, so they are
@@ -28,10 +32,12 @@ ext_sync_answer_key_requests  {"expect": n, "timeout_ms": t}
                          ``{"answered": n}``.
 """
 
-import time
-
 import nio
 from nio.event_builders import ToDeviceMessage
+
+# The server timeout of each long poll of ``ext_sync_answer_key_requests``: the server answers as soon as a to-device
+# event arrives, so this only bounds how long one empty answer takes before the next long poll.
+LONG_POLL_MILLISECONDS = 30_000
 
 
 def held_keys(peer):
@@ -130,10 +136,9 @@ def key_requests(response, own_user):
 async def ext_sync_answer_key_requests(peer, args):
     client = peer.client
     expect = args["expect"]
-    deadline = time.monotonic() + args.get("timeout_ms", 120000) / 1000
     answered = 0
-    while answered < expect and time.monotonic() < deadline:
-        response = peer.require(await client.sync(timeout=1000))
+    while answered < expect:
+        response = peer.require(await client.sync(timeout=LONG_POLL_MILLISECONDS))
         messages = []
         for device_id, room_id, session_id in key_requests(response, client.user_id):
             group = next((s for s in client.olm.inbound_group_store if s.room_id == room_id and s.id == session_id), None)

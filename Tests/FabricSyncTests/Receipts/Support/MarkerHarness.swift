@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -10,6 +11,11 @@ import Synchronization
 /// The owner-side pieces that carry an own marker from a command to the server: the inbox and submitter, the
 /// importer with the marker handlers, and the intent engine with `sync.publishMarker` sending through a
 /// scripted server (backbone 4.2 to 4.4, DC 11.5).
+///
+/// Every clock of the importer and of the engines is the one manual time source `time`, which only a test moves, so
+/// no retry or backoff ever waits in real time. `publish()` runs an engine until everything it set in motion waits
+/// (`IntentEngine.runUntilQuiescent()`) and stops it: the requests and rows a test then reads are the engine's final
+/// word, with no polling and no deadline.
 struct MarkerHarness {
     /// The store with the counts registered.
     let fixture: UnreadFixture
@@ -21,6 +27,8 @@ struct MarkerHarness {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
+    /// The clocks of the importer and of every engine the harness runs.
+    let time: ManualTimeSource
 
     /// A harness over a fresh store whose rooms `room` and `others` are joined, its markers published or held as
     /// `publication` says.
@@ -38,8 +46,9 @@ struct MarkerHarness {
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers)
-        return MarkerHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer)
+        let time = ManualTimeSource()
+        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: time.timeSource)
+        return MarkerHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer, time: time)
     }
 
     /// Submits a command and imports it.
@@ -48,33 +57,49 @@ struct MarkerHarness {
         _ = try await importer.importPending()
     }
 
-    /// Runs the intent engine until `condition` holds, then stops it.
-    func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw MarkerHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        task.cancel()
-        _ = await task.result
+    /// Submits a command, imports it and returns the ID of the intent its import creates (the command's ID).
+    func submitImportingIntent<Payload: CommandPayload>(_ payload: Payload) async throws -> IntentID {
+        let command = try Command(payload, lane: .independent, origin: .ui)
+        _ = try await submitter.submit(command)
+        _ = try await importer.importPending()
+        return IntentID(command.id)
+    }
+
+    /// Runs an intent engine until everything it set in motion waits, then stops it, and returns the outcome of
+    /// `intent`: the outcome it settled with, or `engineStopped` when it still waited (a retry timer, a held request).
+    /// The watch is registered before the engine starts, so the outcome never races the engine.
+    func run(_ intent: IntentID) async throws -> IntentOutcome {
+        let engine = engine()
+        let watch = await engine.watch(intent)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+        return await watch.outcome()
+    }
+
+    /// Runs an intent engine until everything it set in motion waits (`IntentEngine.runUntilQuiescent()`), then stops
+    /// it: every marker intent that could be published has been, and its rows are final until the next command.
+    func publish() async throws {
+        let engine = engine()
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+    }
+
+    /// A new intent engine over the store on the harness's clock.
+    private func engine() -> IntentEngine {
+        IntentEngine(
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+    }
+
+    /// The room's stored `m.fully_read` marker events (zero or one).
+    func fullyReadEvents(_ room: RoomId) async throws -> [String] {
+        try await fixture.read { txn throws(StoreFailure) in try txn.query(FullyReadProbe.ofRoom, room.rawValue).map(\.event) }
     }
 
     /// Every live or terminal `sync.publishMarker` intent, with its state.
     func markerIntents() async throws -> [IntentState] {
         try await fixture.read { txn throws(StoreFailure) in try txn.query(MarkerIntentsProbe.all, NoBindings()).map(\.state) }
     }
-}
-
-/// Why the harness gave up.
-enum MarkerHarnessError: Error {
-    /// A condition never held.
-    case timedOut(String)
 }
 
 /// A homeserver that answers marker requests from a script and records every request it received.
@@ -100,10 +125,16 @@ final class ScriptedMarkerServer: RequestSender {
         state.withLock { $0.accountDataWrites }
     }
 
+    /// Every request received, in order, with its path decoded and its JSON body as sent.
+    var received: [ReceivedMarkerRequest] {
+        state.withLock { $0.received }
+    }
+
     /// Answers one request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer = state.withLock { state in
             state.requests.append(endpoint.target)
+            state.received.append(ReceivedMarkerRequest(endpoint))
             if let write = endpoint as? SetAccountDataPerRoom {
                 state.accountDataWrites.append(write.content)
             }
@@ -137,6 +168,32 @@ private struct ServerState {
     var requests: [String] = []
     /// Bodies of the room account-data writes received.
     var accountDataWrites: [JSONObject] = []
+    /// Every request with its body.
+    var received: [ReceivedMarkerRequest] = []
+}
+
+/// One request the scripted server received: the decoded path and the exact JSON body bytes, so a test can tell an
+/// `m.fully_read` from an `m.read` key or a missing `thread_id`.
+struct ReceivedMarkerRequest: Sendable, Equatable {
+    /// The target with percent-encoding removed.
+    let path: String
+    /// The compact JSON body, or `nil` for a request without one.
+    let body: String?
+
+    /// A record from its parts.
+    init(path: String, body: String?) {
+        self.path = path
+        self.body = body
+    }
+
+    /// The record of `endpoint`.
+    init<E: Endpoint>(_ endpoint: E) {
+        path = endpoint.target.removingPercentEncoding ?? endpoint.target
+        switch endpoint.body {
+        case .json(let json): body = String(decoding: json.bytes, as: UTF8.self)
+        case .none, .form, .file: body = nil
+        }
+    }
 }
 
 /// One scripted answer.
@@ -155,8 +212,8 @@ struct AlwaysOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }
 
@@ -166,8 +223,8 @@ struct NoSignals: ProcessSignals {
     func post(_ signal: ProcessSignal) {}
 
     /// No signals arrive.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
 

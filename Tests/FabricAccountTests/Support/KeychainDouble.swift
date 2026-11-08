@@ -1,14 +1,23 @@
 import FabricAccount
 import FabricCore
+import FabricTestTime
 import Foundation
 import Synchronization
 
 /// A Keychain in memory that answers each status class of EI 1.6, blocks like a pending ACL dialog (K2), and
 /// lets a test overwrite an item as a foreign process could (K5), counting every call by kind (EI 4.4
 /// `KeychainDouble`). Unit tests never touch the login keychain.
+///
+/// Calls run on the custodian's lane threads, so a test that must know a call reached the double (before it cancels
+/// the caller, or moves a deadline) waits for the count with `waitForReads(atLeast:)` or `waitForUpdates(atLeast:)`:
+/// the call itself resumes the wait, so it never returns early and never polls.
 final class KeychainDouble: KeychainBackend {
     /// Items, behaviour and counts.
     private let state = Mutex(DoubleState())
+    /// The reads so far, for `waitForReads(atLeast:)`.
+    private let readCount = CountWaiters()
+    /// The updates so far, for `waitForUpdates(atLeast:)`.
+    private let updateCount = CountWaiters()
 
     /// An empty keychain that answers normally.
     init() {}
@@ -64,10 +73,21 @@ final class KeychainDouble: KeychainBackend {
         state.withLock { $0.counts }
     }
 
+    /// Returns once `count` reads in all reached the double (before any of them blocks or answers).
+    func waitForReads(atLeast count: Int) async {
+        await readCount.wait(atLeast: count)
+    }
+
+    /// Returns once `count` updates in all reached the double (before any of them blocks or answers).
+    func waitForUpdates(atLeast count: Int) async {
+        await updateCount.wait(atLeast: count)
+    }
+
     /// Reads the item, blocking or failing as configured.
     func read(_ item: KeychainItemName) -> KeychainRead {
         let (behaviour, hook) = state.withLock { state in
             state.counts.reads += 1
+            readCount.update(to: state.counts.reads)
             return (state.behaviour, state.readHook)
         }
         hook?()
@@ -106,6 +126,7 @@ final class KeychainDouble: KeychainBackend {
         let bytes = value.withSecretBytes { $0 }
         let behaviour = state.withLock { state in
             state.counts.updates += 1
+            updateCount.update(to: state.counts.updates)
             return state.behaviour
         }
         if case .blocksUpdates(let release) = behaviour {

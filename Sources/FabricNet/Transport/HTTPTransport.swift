@@ -57,15 +57,16 @@ package struct TransportRequest: Sendable {
     package let body: TransportBody
     /// Which session carries it (ES 1.3.3).
     package let session: SessionKind
-    /// `URLRequest.timeoutInterval`: a backstop behind the coordinator's own first-byte and idle deadlines.
-    package let backstop: Duration
+    /// `URLRequest.timeoutInterval`: a backstop behind the coordinator's own first-byte and idle deadlines, or none
+    /// when the coordinator's clock is a manual one, whose deadlines the real time of a backstop must not overtake.
+    package let backstop: TransportBackstop
     /// Where the response body goes.
     package let destination: BodyDestination
 
     /// A request.
     package init(
         method: HTTPMethod, url: URL, headers: [RequestHeader], authorization: RequestAuthorization,
-        body: TransportBody, session: SessionKind, backstop: Duration, destination: BodyDestination
+        body: TransportBody, session: SessionKind, backstop: TransportBackstop, destination: BodyDestination
     ) {
         self.method = method
         self.url = url
@@ -76,6 +77,18 @@ package struct TransportRequest: Sendable {
         self.backstop = backstop
         self.destination = destination
     }
+}
+
+/// The real-time limit a transport puts on one request behind the coordinator's own deadlines (ES 1.3.3).
+///
+/// The coordinator times every request on its injected clock; the transport's own limit only catches a watch that could
+/// not run. On the system clock that limit is real time well behind the deadlines. On a manual clock the deadlines move
+/// only when a test advances it, so a real-time limit would end requests the test still holds: there is none.
+package enum TransportBackstop: Sendable, Hashable {
+    /// `URLRequest.timeoutInterval` of this duration.
+    case after(Duration)
+    /// No per-request limit; only the session's resource limit applies.
+    case none
 }
 
 /// One request header.
@@ -96,6 +109,9 @@ package struct RequestHeader: Sendable, Hashable {
 package enum RequestAuthorization: Sendable, Equatable {
     /// `Authorization: Bearer <token>`.
     case bearer(AccessToken)
+    /// `Authorization: Bearer <identity token>`: an identity server's own token, sent only to that identity server
+    /// (ES 1.2.8).
+    case identityBearer(IdentityAccessToken)
     /// No credential.
     case none
 }
@@ -161,20 +177,27 @@ package enum BodyStart: Sendable, Hashable {
     case continuing(fromOffset: Int64)
 }
 
-/// Where a large body spills.
+/// Where a large body spills: a file of the account's `staging/spill/` folder (backbone 2.1), which the collector
+/// creates through `AccountFolder` when it is missing, so a body that arrives after the logout journal's wipe retired
+/// the account directory fails instead of bringing it back (backbone 3.1, EI 1.11).
 package struct SpillPlan: Sendable, Hashable {
     /// The size above which the body moves to the file; a body whose head declares a larger length goes to the
     /// file from its first byte.
     package let threshold: Int
-    /// The file written while the body arrives.
-    package let partial: URL
-    /// The name the finished file gets.
-    package let complete: URL
+    /// The folder of both files.
+    package let folder: AccountFolder
+    /// The spill file's name.
+    package let name: SpillFileName
 
-    /// A plan.
-    package init(threshold: Int, partial: URL, complete: URL) {
+    /// A plan spilling to `name` in `folder`.
+    package init(threshold: Int, folder: AccountFolder, name: SpillFileName) {
         self.threshold = threshold
-        self.partial = partial
-        self.complete = complete
+        self.folder = folder
+        self.name = name
     }
+
+    /// The file written while the body arrives.
+    package var partial: URL { folder.url.appending(path: name.partialFileName, directoryHint: .notDirectory) }
+    /// The name the finished file gets.
+    package var complete: URL { folder.url.appending(path: name.fileName, directoryHint: .notDirectory) }
 }

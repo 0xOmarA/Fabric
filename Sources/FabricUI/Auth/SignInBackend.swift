@@ -3,8 +3,9 @@ package import FabricAccount
 package import FabricCore
 
 /// What the sign-in and registration sheets need from EI's sign-in executor (ES 1.4.3, EI 1.9): discovery, the
-/// four ways to obtain a session, and the sign-up form's checks. `SignInFlows` is the production conformance; tests
-/// script the answers, so every failure the executor can report is rendered without a server.
+/// ways to obtain a session (a code generated on another device among them), the sign-up form's checks, and the
+/// signed-out password reset ("Forgot Password?"). `SignInFlows` is the production conformance; tests script the
+/// answers, so every failure the executor can report is rendered without a server.
 ///
 /// ```swift
 /// let model = SignInModel(backend: flows, accounts: creation, deviceName: "Fabric on this Mac")
@@ -32,8 +33,10 @@ nonisolated package protocol SignInBackend: Sendable {
     /// Registers a guest (`POST /register?kind=guest` with only the device's display name, EI 1.36).
     func signInAsGuest(on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> GuestSession
 
-    /// Registers a legacy account through the UIA engine, answering its user stages through `responder`.
-    func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+    /// Registers a legacy account on the homeserver of `hosts` through the UIA engine, answering its user stages
+    /// through `responder`; the password passed the strength rule, and a phone stage's code goes only to a host
+    /// `hosts` admits.
+    func register(username: String, password: StrongPassword, on hosts: ValidationHosts, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
 
     /// Whether `username` is free on `homeserver`.
@@ -42,6 +45,32 @@ nonisolated package protocol SignInBackend: Sendable {
     /// Whether the server would accept `token` as a registration token (`GET .../validity`), so the sign-up form
     /// can ask for a mistyped token again before it spends a stage attempt on it.
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool
+
+    /// The reset probe of the methods page (DESIGN 3.22): whether `homeserver` offers "Forgot Password?" and by
+    /// which media. Never throws: a failure is a definitive or temporary answer.
+    func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer
+
+    /// The registration probe of the methods page (DESIGN 3.22.5, route 3): whether `homeserver` accepts new accounts
+    /// through the legacy form, and with which flows. Never throws: a failure is a definitive or temporary answer.
+    func probeRegistration(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> RegistrationProbeAnswer
+
+    /// The picture of an identity provider button (owner decision 16, answer 1): the `icon` of an `m.login.sso`
+    /// provider, read from `homeserver` without an access token. Never throws: a failure draws the name alone.
+    func identityProviderIcon(_ icon: MxcUri, on homeserver: HomeserverURL) async -> IdentityProviderIconFetch
+
+    /// "Forgot Password?": asks the homeserver of `hosts` to send a reset link or code to `contact`.
+    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest
+
+    /// Submits the reset code the user typed to the `submit_url` of `session`'s token request.
+    func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission
+
+    /// Sets the new password, which passed the strength rule, through the unauthenticated `POST /account/password`;
+    /// signs nothing in.
+    func resetPassword(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions) async throws(NetworkFailure)
+        -> PasswordResetOutcome
+
+    /// Signs in with a login token (`m.login.token`) generated on another signed-in device (`POST /login/get_token`).
+    func signIn(loginToken: String, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> SignedInSession
 }
 
 /// The production conformance: every requirement is a method of the same name and shape on the executor.

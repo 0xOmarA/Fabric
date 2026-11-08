@@ -25,6 +25,7 @@ enum OperationProgram {
         case .changeRecoveryKey(.currentDefault): changeToCurrentDefault
         case .adoptIdentity: adoptIdentity
         case .enableBackup: enableBackup
+        case .disableBackup: disableBackup
         case .resetBackup: resetBackup
         case .resetIdentity: resetIdentity
         case .removeOtherCopies: removeOtherCopies
@@ -92,8 +93,9 @@ enum OperationProgram {
         ProgramStep(3, .finish),
     ]
 
-    /// `adoptIdentity`: open the secrets with the entered key, keep the ones that derive the published keys,
-    /// sign this device, and sign the backup version when its key matched (EI 1.24, 1.27 trust by key match).
+    /// `adoptIdentity`: open the secrets with the entered key and read the backup version with them, keep the secrets
+    /// that derive the published keys and the backup key that opens the version read, sign this device, and sign the
+    /// backup version when its key matched (EI 1.24, 1.27 trust by key match).
     private static let adoptIdentity: [ProgramStep] = [
         ProgramStep(1, .check(.unlockSecrets)),
         ProgramStep(2, .signDevice),
@@ -119,6 +121,13 @@ enum OperationProgram {
         ProgramStep(9, .check(.backupKeyStored)),
         ProgramStep(10, .patches(.enableBackupPreference, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(11, .finish),
+    ]
+
+    /// `disableBackup` (EI 1.27, 1.28): `m.key_backup` set to `{enabled: false}`, nothing else. The patch carries its own
+    /// precondition (none can fail: the flag is set whatever it was), so a resume fetches the document again.
+    private static let disableBackup: [ProgramStep] = [
+        ProgramStep(1, .patches(.disableBackupPreference, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(2, .finish),
     ]
 
     /// `resetBackup` (EI 1.27): restore V afresh (or take the consent), check that this device now holds every key V
@@ -177,7 +186,7 @@ enum Phase: Sendable, Equatable {
     case check(CheckKind)
     /// A group of secret-storage patches.
     case patches(PatchGroup, resume: PatchResume, onPrecondition: PreconditionPolicy)
-    /// Sign this device with the self-signing key, then read it back.
+    /// Sign this device with the self-signing key once its keys are published (EI 1.12), then read it back.
     case signDevice
     /// Add this account's master signature to the backup version's `auth_data` (re-read, add, read back).
     case signBackup
@@ -259,6 +268,8 @@ enum PatchGroup: Sendable, Equatable {
     case storeBackupKey
     /// `m.key_backup` `enabled: true`.
     case enableBackupPreference
+    /// `m.key_backup` `enabled: false` (`disableBackup`).
+    case disableBackupPreference
 }
 
 /// Where a patch phase's writes resume after a failure, a restart or a handover.

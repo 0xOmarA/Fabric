@@ -27,6 +27,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private let environment: RoomListEnvironment
     /// The scroll view.
     private let scrollView = NSScrollView()
+    /// The observation of the clip view's scrolling, ended with the controller.
+    private var scrollObservation: NotificationObservation?
     /// The table.
     package let table = RoomListTableView(identifier: "rooms")
     /// The status line.
@@ -91,8 +93,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(status)
         container.addSubview(scrollView)
         view = container
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.scrolled()
+        }
     }
 
     /// Frames the status line and the list, and tracks the pointer over the list.
@@ -269,7 +274,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Loads more rows when the viewport nears the end.
-    @objc private func scrolled(_ notification: Notification) {
+    private func scrolled() {
         let visible = scrollView.contentView.documentVisibleRect
         if table.bounds.height - visible.maxY < visible.height {
             model?.loadMore()
@@ -280,11 +285,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func rowAccessibilityFocus(_ focus: RowFocus) {
         policy.accessibility = focus
         focusChanged()
-    }
-
-    /// Stops observing when the controller goes.
-    isolated deinit {
-        NotificationCenter.default.removeObserver(self)
     }
 }
 
