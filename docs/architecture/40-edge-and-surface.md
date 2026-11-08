@@ -5612,9 +5612,9 @@ tests whose own files changed and the self-tests `scripts/support-self-tests.txt
 changed test-support module, never its importers; a parallel pass that runs them once at the
 suite's normal width (`unit` a test process per bundle), judged on outcomes, and a serial pass
 with `--no-parallel` that runs each new test once more, alone, whose own duration is judged
-against its class target and every test against its ceiling; no pass repeats a test (owner,
-2026-11-08: determinism comes by construction, lint and the outcome history, never by running a
-test again); Budget and LongTests suites are refused before the build; judged by
+against its class target and every test against its ceiling; no pass repeats a test (the owner
+retired the repetition gate on 2026-11-08; determinism comes by construction, lint and the
+outcome history); Budget and LongTests suites are refused before the build; judged by
 `scripts/test-report.py --mode admit` into `build/admission-report.md`; CR-W13-47, CR-W13-172), `gate [--base REF]` (`scripts/lint.sh --gate`, then `admit`, then `all`'s suites,
 one exit status, stopping at the first failed step; CR-W13-47),
 `report flaky|slow|hang [--json]` (reads the outcome history of step
