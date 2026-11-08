@@ -183,7 +183,8 @@ struct ComposerRenders {
     }
 
     /// Renders `state` light and dark at `size`; a conversation without rows (an invite's) is rendered once the scene
-    /// rests, without waiting for rows it will never have.
+    /// rests, without waiting for rows it will never have (the scene's main-window render waits for the shown room's
+    /// rows, so it is drawn through the renderer directly).
     static func renderBoth(
         _ state: String, size: DesignSize = .standard, hasRows: Bool = true, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
     ) async throws -> [ComposerRender] {
@@ -195,11 +196,17 @@ struct ComposerRenders {
                 if hasRows {
                     try await scene.render(RenderRequest(key: key), into: folder)
                 } else {
-                    try await scene.render(RenderRequest(key: key), of: try #require(window.window), into: folder)
+                    try await Self.renderWithoutRows(RenderRequest(key: key), of: try #require(window.window), in: scene, into: folder)
                 }
             outputs.append(ComposerRender(state: state, output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
         }
         return outputs
+    }
+
+    /// Renders `window`, already in the request's appearance, once the scene rests.
+    static func renderWithoutRows(_ request: RenderRequest, of window: NSWindow, in scene: DesignScene, into folder: RenderRunFolder) async throws -> RenderOutput {
+        await scene.rest()
+        return try WindowRenderer.render(window, request, into: folder)
     }
 
     /// Types `text` at the end of the composer's text, as the keyboard would.
