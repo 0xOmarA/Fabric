@@ -23,11 +23,7 @@ extension PreparedLine {
             guard let start = glyphs.map(\.x).min(), let end = glyphs.map({ $0.x + $0.advance }).max() else {
                 return nil
             }
-            let attributes = CTRunGetAttributes(run) as NSDictionary
-            let colour = attributes[kCTForegroundColorAttributeName].flatMap { value -> CGColor? in
-                CFGetTypeID(value as CFTypeRef) == CGColor.typeID ? (value as! CGColor) : nil
-            }
-            return LineInkSegment(start: start, end: end, colour: colour)
+            return LineInkSegment(start: start, end: end, colour: CoreTextBridge.namedColor(of: run))
         }
         return pieces.sorted { $0.start < $1.start }.reduce(into: []) { merged, piece in
             guard let last = merged.last, Self.sameInk(last.colour, piece.colour) else {

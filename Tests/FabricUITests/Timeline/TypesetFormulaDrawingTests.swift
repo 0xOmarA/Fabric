@@ -117,7 +117,7 @@ struct TypesetFormulaDrawingTests {
     /// An underlined link draws its underline in the link's blue, as the words over it.
     @Test func underlinedLinkDrawsItsUnderlineInItsBlue() throws {
         // Arrange
-        let text = try Self.prepared(#"plain <u><a href="https://example.org">linked</a></u> plain"#)
+        let text = try Self.prepared(#"plain <u><a href="mailto:design@example.org">linked</a></u> plain"#)
         let link = try #require(text.interactiveRegions.first?.rects.first)
         let line = try #require(text.lines.first)
         let band = CGRect(x: link.x + 1, y: line.origin.y + 0.5, width: link.width - 2, height: line.metrics.descent)

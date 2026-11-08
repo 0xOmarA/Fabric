@@ -3,7 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
 package import FabricTextLayout
-internal import Observation
+internal import SwiftUI
 
 /// The text of timeline rows, measured and typeset off the main actor and cached on it (ES 1.7.8, 1.8.5).
 ///

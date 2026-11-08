@@ -41,6 +41,17 @@ enum CoreTextBridge {
         }
     }
 
+    /// The colour a run names in `kCTForegroundColorAttributeName`, nil when it names none (it draws in the context's
+    /// fill). The attribute holds a `CGColor`, which Swift reads out of the dictionary only by an unchecked downcast after
+    /// its type is checked.
+    static func namedColor(of run: CTRun) -> CGColor? {
+        let attributes = CTRunGetAttributes(run) as NSDictionary
+        guard let value = attributes[kCTForegroundColorAttributeName] as CFTypeRef?, CFGetTypeID(value) == CGColor.typeID else {
+            return nil
+        }
+        return unsafe unsafeDowncast(value, to: CGColor.self)
+    }
+
     /// A paragraph style with an explicit base writing direction and, when `tabStops` is not empty, tab stops
     /// aligned to the writing direction at those positions; `CTParagraphStyleCreate` reads its settings through
     /// raw value pointers.
