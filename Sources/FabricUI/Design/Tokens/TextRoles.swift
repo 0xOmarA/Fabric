@@ -146,7 +146,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case listCountTile
     /// standardRowName: 15 regular, one line; bold when unread, semibold when selected ([C34]).
     case standardRowName
-    /// standardRowPreview: 13 regular, two lines, line height 17 ([C34]).
+    /// standardRowPreview: 15 regular, two lines, line height 20 ([C34]).
     case standardRowPreview
     /// standardRowTime: 12 regular, monospaced digits, one line ([C34]).
     case standardRowTime
@@ -372,7 +372,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .listCount: TextStyle(11.5, .bold, design: .monospacedDigits, scaling: .list(small: 10.5, large: 13))
         case .listCountTile: TextStyle(11, .semibold, design: .monospacedDigits, scaling: .list(small: 10, large: 12.5))
         case .standardRowName: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
-        case .standardRowPreview: TextStyle(13, .regular, scaling: .list(small: 12, large: 15), lines: .atMost(2), lineHeight: .exact(17))
+        case .standardRowPreview: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(2), lineHeight: .exact(20))
         case .standardRowTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .list(small: 11, large: 13.5), lines: .atMost(1))
         case .mentionsRowContext: TextStyle(12, .regular, scaling: .list(small: 11, large: 13.5), lines: .atMost(1))
         case .mentionsRowName: TextStyle(15, .bold, scaling: .list(small: 14, large: 17), lines: .atMost(1))
