@@ -77,6 +77,11 @@ package final class SetupPageView: NSView {
         true
     }
 
+    /// The window's content size, which a hosting window or container fits.
+    override package var intrinsicContentSize: NSSize {
+        Self.contentSize
+    }
+
     /// Draws `page` in place of the one shown; typed text stays in its fields.
     package func show(_ page: SetupPage) {
         guard page != self.page else {
@@ -137,6 +142,7 @@ package final class SetupPageView: NSView {
         let view = ContentButton(title: button.title, style: style)
         view.contrast = contrast
         view.isEnabled = button.isEnabled
+        view.alphaValue = button.isEnabled ? 1 : 0.45
         bind(view, to: button.action)
         addSubview(view)
         return view
@@ -150,6 +156,19 @@ package final class SetupPageView: NSView {
         targets.append(target)
         control.target = target
         control.action = #selector(ClosureButtonTarget.run(_:))
+    }
+
+    /// Makes `button` pop `menu` up under itself.
+    func bindMenu(_ button: NSButton, menu: NSMenu) {
+        let target = ClosureButtonTarget { [weak button] in
+            guard let button else {
+                return
+            }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+        }
+        targets.append(target)
+        button.target = target
+        button.action = #selector(ClosureButtonTarget.run(_:))
     }
 
     /// Makes `item` perform `action`.
@@ -173,7 +192,20 @@ package final class SetupPageView: NSView {
         if let existing = fields[field.id] {
             return existing
         }
-        let view: NSTextField = field.kind == .secure ? NSSecureTextField() : NSTextField()
+        let view: NSTextField
+        if field.kind == .secure {
+            view = NSSecureTextField()
+            view.cell = SetupSecureFieldCell(textCell: "")
+        } else {
+            view = NSTextField()
+            view.cell = SetupFieldCell(textCell: "")
+        }
+        view.isEditable = true
+        view.isSelectable = true
+        view.isBezeled = true
+        view.usesSingleLineMode = true
+        view.cell?.isScrollable = true
+        view.cell?.wraps = false
         view.delegate = self
         fields[field.id] = view
         return view
@@ -333,5 +365,40 @@ package final class SetupLabel: NSTextField {
     /// The label's height at `width`.
     func height(forWidth width: CGFloat) -> CGFloat {
         cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height.rounded(.up) ?? 0
+    }
+}
+
+/// The setup window's text field cell: the system's rounded bezel at the field's 36 pt, with the text centred vertically
+/// in it and 12 pt from the leading edge, as Slack's sign-in fields and Apple's account fields draw it.
+final class SetupFieldCell: NSTextFieldCell {
+    /// The text's rectangle: one line high, centred in the bezel.
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        SetupFieldInset.centred(super.drawingRect(forBounds: rect), font: font)
+    }
+}
+
+/// The secure counterpart of `SetupFieldCell`, for passwords.
+final class SetupSecureFieldCell: NSSecureTextFieldCell {
+    /// The text's rectangle: one line high, centred in the bezel.
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        SetupFieldInset.centred(super.drawingRect(forBounds: rect), font: font)
+    }
+}
+
+/// Where a setup field's text sits in its bezel.
+enum SetupFieldInset {
+    /// The extra leading and trailing inset beyond the system's, so the text starts 12 pt from the bezel's edge.
+    static let horizontal: CGFloat = 5
+
+    /// `rect` narrowed to one line of `font`, centred vertically and inset horizontally.
+    static func centred(_ rect: NSRect, font: NSFont?) -> NSRect {
+        guard let font else {
+            return rect
+        }
+        let line = (font.ascender - font.descender + font.leading).rounded(.up)
+        guard rect.height > line else {
+            return rect.insetBy(dx: horizontal, dy: 0)
+        }
+        return NSRect(x: rect.minX + horizontal, y: rect.minY + ((rect.height - line) / 2).rounded(), width: rect.width - 2 * horizontal, height: line)
     }
 }

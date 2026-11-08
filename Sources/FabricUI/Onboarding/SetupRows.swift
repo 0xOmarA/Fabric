@@ -114,7 +114,13 @@ struct SetupRowBuilder {
         if let body = page.body {
             rows.append(textRow(.body, SetupText.body(body), lines: 3))
         }
-        rows += page.parts.map(row)
+        let centresStatus = page.parts.contains { if case .grantCode = $0 { true } else { false } }
+        rows += page.parts.map { part in
+            if case .notice(let notice) = part {
+                return SetupNoticeRow.row(notice, centred: centresStatus, host: host)
+            }
+            return row(part)
+        }
         var previous: SetupRowKind?
         for index in rows.indices {
             rows[index].gap = rows[index].kind.gap(after: previous)
@@ -141,17 +147,16 @@ struct SetupRowBuilder {
             side = 48
         case .symbol(let name):
             let image = NSImageView()
-            image.image = FabricSymbol.image(SymbolUse(name, 44, rendering: .hierarchical), hierarchicalColour: FabricColor.color(.accent))
+            image.image = SetupText.headerSymbol(name, colour: FabricColor.color(.accent))
             image.imageScaling = .scaleNone
             view = image
-            side = 56
+            side = SetupText.headerSymbolSide
         case .success:
             let image = NSImageView()
-            image.image = FabricSymbol.image(SymbolUse(.checkmarkCircleFill, 44))
-            image.contentTintColor = FabricColor.color(.primaryGreen)
+            image.image = SetupText.headerSymbol(.checkmarkCircleFill, colour: FabricColor.color(.primaryGreen))
             image.imageScaling = .scaleNone
             view = image
-            side = 56
+            side = SetupText.headerSymbolSide
         case .avatar(let user, let name):
             let avatar = AvatarView(side: 64, surface: .card, contrast: contrast)
             avatar.show(.personMonogram(userID: user, name: name))
@@ -191,7 +196,7 @@ struct SetupRowBuilder {
         case .otherOptions(let links): return otherOptionsRow(links)
         case .otherOption(let link): return linkRow(.other, link, alignment: .center)
         case .line(let line): return lineRow(line)
-        case .notice(let notice): return SetupNoticeRow.row(notice, appearance: appearance, contrast: contrast, host: host)
+        case .notice(let notice): return SetupNoticeRow.row(notice, centred: false, host: host)
         case .qrCode(let payload): return qrRow(payload)
         case .grantCode(let code): return textRow(.grantCode, SetupText.grantCode(code), lines: 1)
         case .spinner: return spinnerRow
@@ -214,6 +219,7 @@ struct SetupRowBuilder {
         case .code:
             view.font = FabricFont.font(.recoveryKey)
             view.alignment = .center
+            view.placeholderAttributedString = SetupText.plain(field.placeholder, font: SetupText.fieldFont, colour: .metaText, alignment: .center)
         case .text, .secure:
             view.font = SetupText.fieldFont
             view.alignment = .natural
@@ -319,29 +325,33 @@ struct SetupRowBuilder {
         }
     }
 
-    /// The "Other Sign-In Options" pull-down: 13 pt `link` with a 9 pt chevron, its items the uncommon ways in.
+    /// The "Other Sign-In Options" pull-down: 13 pt `link` with a 9 pt chevron, its menu the uncommon ways in. A
+    /// borderless button that pops its menu under itself, with the pop-up button's role.
     private func otherOptionsRow(_ links: [SetupLink]) -> SetupRow {
-        let popUp = NSPopUpButton(frame: .zero, pullsDown: true)
-        popUp.isBordered = false
-        (popUp.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
-        let title = NSMenuItem(title: SetupCopy.otherOptions, action: nil, keyEquivalent: "")
-        title.attributedTitle = SetupText.plain(SetupCopy.otherOptions, font: SetupText.linkFont, colour: .link, alignment: .center)
-        title.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
-        popUp.menu?.addItem(title)
+        let title = NSMutableAttributedString(attributedString: SetupText.plain(SetupCopy.otherOptions + " ", font: SetupText.linkFont, colour: .link, alignment: .center))
+        if let chevron = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold)) {
+            title.append(SetupText.glyphString(chevron, colour: .link, font: SetupText.linkFont))
+        }
+        let menu = NSMenu()
         for link in links {
             let item = NSMenuItem(title: link.title, action: nil, keyEquivalent: "")
             item.isEnabled = link.isEnabled
             host.bind(item, to: link.action)
-            popUp.menu?.addItem(item)
+            menu.addItem(item)
         }
-        popUp.imagePosition = .imageTrailing
-        popUp.contentTintColor = FabricColor.color(.link)
-        popUp.isEnabled = !page.isBusy
-        popUp.setAccessibilityLabel(SetupCopy.otherOptions)
-        popUp.sizeToFit()
-        let size = popUp.frame.size
-        return SetupRow(kind: .other, height: size.height, views: [popUp]) { frame in
-            popUp.frame = CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height)
+        let button = NSButton(title: SetupCopy.otherOptions, target: nil, action: nil)
+        button.isBordered = false
+        button.bezelStyle = .inline
+        button.attributedTitle = title
+        button.menu = menu
+        button.isEnabled = !page.isBusy
+        button.setAccessibilityRole(.popUpButton)
+        button.setAccessibilityLabel(SetupCopy.otherOptions)
+        host.bindMenu(button, menu: menu)
+        button.sizeToFit()
+        let size = button.frame.size
+        return SetupRow(kind: .other, height: size.height, views: [button]) { frame in
+            button.frame = CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height)
         }
     }
 
@@ -415,7 +425,7 @@ struct SetupRowBuilder {
 
     /// The recovery key in groups of four on a `tileFill` plate, with Copy and Save to File… centred under it.
     private func recoveryKeyRow(_ key: String) -> SetupRow {
-        let plate = NSView()
+        let plate = SetupColumnView()
         host.fill(plate, with: .tileFill)
         plate.layer?.cornerRadius = 8
         plate.layer?.cornerCurve = .continuous

@@ -21,6 +21,19 @@ enum SetupText {
     /// The line height of 13 pt lines.
     static let lineHeight: CGFloat = 18
 
+    /// The header symbol's point size: `fullPageSymbol`'s 48 pt (3.23).
+    static let headerSymbolSize: CGFloat = MetricToken.fullPageSymbol.numbers.last ?? 48
+    /// The square the header symbol is centred in.
+    static let headerSymbolSide: CGFloat = 56
+
+    /// A header symbol at `fullPageSymbol`'s size, hierarchical in `colour`.
+    @MainActor
+    static func headerSymbol(_ name: SymbolName, colour: NSColor) -> NSImage? {
+        let configuration = NSImage.SymbolConfiguration(pointSize: headerSymbolSize, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(hierarchicalColor: colour))
+        return FabricSymbol.image(SymbolUse(name, headerSymbolSize, rendering: .hierarchical))?.withSymbolConfiguration(configuration)
+    }
+
     /// `text` in `font` and `colour`, aligned.
     static func plain(_ text: String, font: NSFont, colour: ColourRole, alignment: NSTextAlignment, lineHeight: CGFloat? = nil) -> NSAttributedString {
         NSAttributedString(string: text, attributes: attributes(font: font, colour: colour, alignment: alignment, lineHeight: lineHeight))
@@ -96,31 +109,63 @@ enum SetupText {
 enum SetupNoticeRow {
     /// The row of `notice`.
     @MainActor
-    static func row(_ notice: SetupNotice, appearance: DesignAppearance, contrast: ContrastSetting, host: SetupPageView) -> SetupRow {
+    static func row(_ notice: SetupNotice, centred: Bool, host: SetupPageView) -> SetupRow {
         switch notice {
         case .status(let text):
-            return statusRow(text)
+            return statusRow(text, centred: centred)
         case .refusal(let text):
             return glyphLineRow(text, colour: .inputError, links: [], host: host)
         case .weather(let text, let links):
             return glyphLineRow(text, colour: .metaText, links: links, host: host)
         case .callout(let text, let links):
-            let actions = links.map { link in
-                StateAction(title: link.title) { [weak host] in
-                    host?.onAction(link.action)
-                }
-            }
-            let banner = BannerCardView(kind: .warning, text: BannerText(title: text, body: ""), actions: actions, close: nil, contrast: contrast, appearance: appearance)
-            let height = banner.height(forWidth: SetupPageView.columnWidth)
-            return SetupRow(kind: .notice, height: height, views: [banner]) { frame in
-                banner.frame = frame
+            return calloutRow(text, links: links, host: host)
+        }
+    }
+
+    /// The compact warning callout (a compact [C37]): `bannerWarningFill`, 8 pt radius, 12 pt padding, the 16 pt glyph in
+    /// `bannerWarningGlyph`, the sentence in 13 pt `bodyText`, and its buttons as regular push buttons on a row under it.
+    @MainActor
+    private static func calloutRow(_ text: String, links: [SetupLink], host: SetupPageView) -> SetupRow {
+        let plate = SetupColumnView()
+        host.fill(plate, with: .bannerWarningFill)
+        plate.layer?.cornerRadius = 8
+        plate.layer?.cornerCurve = .continuous
+        let glyph = NSImageView()
+        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 15))
+        glyph.contentTintColor = FabricColor.color(.bannerWarningGlyph)
+        glyph.imageScaling = .scaleNone
+        let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .bodyText, alignment: .left, lineHeight: SetupText.lineHeight))
+        let buttons: [NSButton] = links.map { link in
+            let button = NSButton(title: link.title, target: nil, action: nil)
+            button.bezelStyle = .push
+            button.controlSize = .regular
+            host.bind(button, to: link.action)
+            button.sizeToFit()
+            return button
+        }
+        [glyph, label].forEach(plate.addSubview)
+        buttons.forEach(plate.addSubview)
+        let textX: CGFloat = 12 + 16 + 8
+        let textWidth = SetupPageView.columnWidth - textX - 12
+        let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth))
+        let buttonHeight = buttons.map(\.frame.height).max() ?? 0
+        let height = 12 + textHeight + (buttons.isEmpty ? 0 : 8 + buttonHeight) + 12
+        return SetupRow(kind: .notice, height: height, views: [plate]) { frame in
+            plate.frame = frame
+            let size = glyph.image?.size ?? CGSize(width: 16, height: 16)
+            glyph.frame = CGRect(x: 12 + (16 - size.width) / 2, y: 12 + (SetupText.lineHeight - size.height) / 2, width: size.width, height: size.height)
+            label.frame = CGRect(x: textX, y: 12, width: textWidth, height: textHeight)
+            var x = textX - 6
+            for button in buttons {
+                button.frame.origin = CGPoint(x: x, y: 12 + textHeight + 8)
+                x += button.frame.width + 4
             }
         }
     }
 
     /// A 12 pt spinning indicator, 6 pt, then the words in 13 pt `metaText`, at the column's leading edge.
     @MainActor
-    private static func statusRow(_ text: String) -> SetupRow {
+    private static func statusRow(_ text: String, centred: Bool) -> SetupRow {
         let spinner = NSProgressIndicator()
         spinner.style = .spinning
         spinner.controlSize = .small
@@ -130,9 +175,11 @@ enum SetupNoticeRow {
         label.setAccessibilityRole(.staticText)
         let textWidth = SetupPageView.columnWidth - 18
         let height = max(SetupText.lineHeight, label.height(forWidth: textWidth))
+        let lineWidth = min(textWidth, label.fittingWidth)
         return SetupRow(kind: .notice, height: height, views: [spinner, label]) { frame in
-            spinner.frame = CGRect(x: frame.minX, y: frame.minY + 3, width: 12, height: 12)
-            label.frame = CGRect(x: frame.minX + 18, y: frame.minY, width: textWidth, height: height)
+            let x = centred ? (frame.midX - (18 + lineWidth) / 2).rounded() : frame.minX
+            spinner.frame = CGRect(x: x, y: frame.minY + 3, width: 12, height: 12)
+            label.frame = CGRect(x: x + 18, y: frame.minY, width: centred ? lineWidth : textWidth, height: height)
         }
     }
 
@@ -271,7 +318,18 @@ package final class SetupMethodButton: NSButton {
             string: method.title,
             attributes: [.font: FabricFont.font(size: 14, weight: .semibold, design: .standard), .foregroundColor: inkColour, .paragraphStyle: paragraph])
         contentTintColor = inkColour
-        image = methodImage(in: appearance)
+        image = methodImage(in: appearance).map(Self.spaced)
+    }
+
+    /// `image` with 8 pt of clear space after it, the gap between a method's image and its label.
+    private static func spaced(_ image: NSImage) -> NSImage {
+        let size = NSSize(width: image.size.width + 8, height: image.size.height)
+        let spaced = NSImage(size: size, flipped: false) { _ in
+            image.draw(in: NSRect(origin: .zero, size: image.size))
+            return true
+        }
+        spaced.isTemplate = image.isTemplate
+        return spaced
     }
 
     /// The image before the label at 16 pt.
