@@ -1943,6 +1943,11 @@ exemption for code.
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
 | `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
 | `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
+| `composerEditFill` | #FFFFFF | #222529 | #FFFFFF | #222529 | the card | decorative; Slack's composer white and dark grey | C61 edit box |
+| `composerEditBand` | #1D1C1D 5%, renders #F4F4F4 | white 0% | #1D1C1D 8% | white 0% | `composerEditFill` | decorative; Slack's band along the edit box's bottom (`composer/047`) | C61 edit band |
+| `composerEditEdge` | #1D1C1D 15%, renders #DDDDDD | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the card | decorative; Slack keeps it light while the box has the focus (`composer/047`) | C61 edit box edge |
+| `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
+| `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`

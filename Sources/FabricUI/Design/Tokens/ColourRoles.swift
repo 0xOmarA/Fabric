@@ -186,6 +186,17 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerFocusRing
     /// 2.6.10; used by C55: the 4 pt halo outside the message box's keyboard focus ring (Slack's)
     case composerFocusHalo
+    /// 2.6.10; used by C61: the edit box's fill, Slack's composer white and dark grey (`composer/047`, the owner's
+    /// `02-dm-composer-dark`)
+    case composerEditFill
+    /// 2.6.10; used by C61: the band along the edit box's bottom that holds its formatting cells, Aa and Emoji (`composer/047`)
+    case composerEditBand
+    /// 2.6.10; used by C61: the edit box's 1 pt edge, which Slack keeps light while the box has the focus (`composer/047`)
+    case composerEditEdge
+    /// 2.6.10; used by C61: Slack's faint neutral tint across a row edited in place (`composer/047`)
+    case composerEditRow
+    /// 2.6.10; used by C61: the pressed fill of a cell in the edit box's band, Aa while the formatting cells show (`composer/047`)
+    case composerCellPressed
     /// 2.6.10; used by 3.25 video area, the margins of a shared screen, the audio window
     case callStage
     /// 2.6.10; used by 3.25 call controls that are on: microphone, camera, screen share
@@ -293,6 +304,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerFocusRing: ColourDefinition(.hex(0x46CFE7), .hex(0x46CFE7), .hex(0x1D9BD1), .hex(0x6FDDF0))
         case .composerFocusHalo:
             ColourDefinition(.hex(0x46CFE7, alpha: 0.33), .hex(0x46CFE7, alpha: 0.33), .hex(0x1D9BD1, alpha: 0.45), .hex(0x6FDDF0, alpha: 0.45))
+        case .composerEditFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x222529), .hex(0xFFFFFF), .hex(0x222529))
+        case .composerEditBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .white(0), .hex(0x1D1C1D, alpha: 0.08), .white(0))
+        case .composerEditEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.15), .hex(0xE8E8E8, alpha: 0.2), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
+        case .composerEditRow: ColourDefinition(.hex(0x1D1C1D, alpha: 0.025), .white(0.035), .hex(0x1D1C1D, alpha: 0.05), .white(0.06))
+        case .composerCellPressed: ColourDefinition(.hex(0x1D1C1D, alpha: 0.1), .white(0.1), .hex(0x1D1C1D, alpha: 0.18), .white(0.18))
         case .callStage: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21))
         case .callControlOn: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .callControlOnGlyph: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x000000), .hex(0x000000))
