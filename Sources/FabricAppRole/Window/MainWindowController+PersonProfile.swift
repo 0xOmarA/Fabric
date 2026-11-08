@@ -166,16 +166,16 @@ extension MainWindowController {
         details.cardPhoto = nil
     }
 
-    /// Shows the person's photo `uri` on `card` once it is decoded at the card's photo size, from the account's media
-    /// repository as every avatar is (MEDIA-05); the default avatar shows until then.
+    /// Shows the person's photo `uri` on `card` once it is decoded at the card's photo size, from the media repository of
+    /// `session`, the account the card shows the person for, as every avatar is (MEDIA-05); the default avatar shows
+    /// until then.
     private func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) {
         statistics.profilePhotos.append(uri)
-        if let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
+        if details.owner === session, let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
             card.show(photo: image)
             return
         }
-        let photos = details.profilePhotos ?? ProfilePhotoImages(repository: session.surface.media.repository)
-        details.profilePhotos = photos
+        let photos = session.profilePhotos
         let pixels = Int((ProfileCardController.photoSide * (window?.backingScaleFactor ?? 2)).rounded(.up))
         let token = photos.subscribe(uri, pixels: pixels) { [weak card] image in
             card?.show(photo: image)

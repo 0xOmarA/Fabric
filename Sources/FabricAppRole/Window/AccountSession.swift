@@ -45,6 +45,10 @@ package final class AccountSession {
     package let listModel: RoomListModel
     /// The room list's avatar images, from the account's media repository.
     package let avatars: RepositoryRoomAvatars
+    /// The full-resolution photos of people the profile card, the person page and the profile panel show, from this
+    /// account's media repository: a person shown while this account is shown is fetched with this account's credential
+    /// from its homeserver and cached in its media store, never through another signed-in account.
+    package let profilePhotos: ProfilePhotoImages
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -146,6 +150,7 @@ package final class AccountSession {
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         avatars = RepositoryRoomAvatars(repository: surface.media.repository)
+        profilePhotos = ProfilePhotoImages(repository: surface.media.repository)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,

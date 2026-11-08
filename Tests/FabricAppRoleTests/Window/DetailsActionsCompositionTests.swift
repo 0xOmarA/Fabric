@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricNet
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -686,5 +687,50 @@ struct ProfileCardCompositionTests {
         #expect(byCard == [photo])
         #expect(byPage == [photo, photo])
         #expect(byOwnCard == [photo, photo])
+    }
+
+    /// Each account fetches the photos of the people it shows (3.13.3, MEDIA-05): once the first account's card of Alice
+    /// fetched her photo, the window switches to the second account, whose card of Bob and person page of Dana fetch
+    /// their photos with the second account's credential; the first account's credential carries only Alice's.
+    @Test func profilePhotosAreFetchedByTheAccountThatShowsThePerson() async throws {
+        // Arrange
+        let others = [try RoomId("!other0:fabric.test"), try RoomId("!other1:fabric.test")]
+        let bob = try UserId("@bob:fabric.test")
+        let dana = try UserId("@dana:fabric.test")
+        let secondToken = AccessToken("second-account-token")
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", avatar: "mxc://fabric.test/alice-face", in: try RoomId("!room0:fabric.test"), of: account.key)
+            let second = try await scene.signInSecondAccount(token: secondToken)
+            try await scene.join(others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
+            try await scene.name(bob, "Bob Baker", avatar: "mxc://fabric.test/bob-face", in: others[0], of: second.key)
+            try await scene.name(dana, "Dana Diaz", avatar: "mxc://fabric.test/dana-face", in: others[1], of: second.key)
+        }
+        let window = open.window
+        let transport = open.scene.transport
+        func credentials(of media: String) -> [RequestAuthorization] {
+            transport.requests(.get, "/_matrix/client/v1/media/download/fabric.test/\(media)").map(\.authorization)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { !credentials(of: "alice-face").isEmpty }
+
+        // Act
+        window.showProfile(bob, of: AppScene.secondAccount, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card?.content.userID == bob.rawValue && !credentials(of: "bob-face").isEmpty }
+        let shownByCard = window.session?.surface.key
+        window.closeProfileCard()
+        window.showProfile(dana, of: AppScene.secondAccount, click: nil)
+        await open.scene.settle { window.details.panel != nil && !credentials(of: "dana-face").isEmpty }
+        let fetched = (alice: credentials(of: "alice-face"), bob: credentials(of: "bob-face"), dana: credentials(of: "dana-face"))
+        await open.close()
+
+        // Assert
+        let first = RequestAuthorization.bearer(AppScene.accessToken)
+        let second = RequestAuthorization.bearer(secondToken)
+        #expect(shownByCard == AppScene.secondAccount)
+        #expect(fetched.alice.filter { $0 == first }.count == fetched.alice.count && !fetched.alice.isEmpty, "\(fetched.alice)")
+        #expect(fetched.bob.filter { $0 == second }.count == fetched.bob.count && !fetched.bob.isEmpty, "\(fetched.bob)")
+        #expect(fetched.dana.filter { $0 == second }.count == fetched.dana.count && !fetched.dana.isEmpty, "\(fetched.dana)")
+        #expect(fetched.bob.filter { $0 == first }.isEmpty && fetched.dana.filter { $0 == first }.isEmpty)
     }
 }

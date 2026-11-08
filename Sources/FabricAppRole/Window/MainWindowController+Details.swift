@@ -63,8 +63,6 @@ package final class WindowDetails {
     package internal(set) var addable: [DetailsConversationEntry] = []
     /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
     var presenceWatch: EphemeralWatch?
-    /// The full-resolution photos of the panel and the person page.
-    var profilePhotos: ProfilePhotoImages?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -415,11 +413,10 @@ extension MainWindowController {
         requestPhoto(DetailsPhotoKey(uri: uri, size: .crop), from: session.avatars, pixels: DetailsMetrics.identityAvatar)
     }
 
-    /// Asks for a person's full photo at the profile photo's size, unless it is already here.
+    /// Asks for a person's full photo at the profile photo's size, unless it is already here, through `session`'s own
+    /// photos: the account that shows the person fetches it.
     func requestProfilePhoto(_ uri: MxcUri, in session: AccountSession) {
-        let photos = details.profilePhotos ?? ProfilePhotoImages(repository: session.surface.media.repository)
-        details.profilePhotos = photos
-        requestPhoto(DetailsPhotoKey(uri: uri, size: .full), from: photos, pixels: DetailsMetrics.photoMaximum)
+        requestPhoto(DetailsPhotoKey(uri: uri, size: .full), from: session.profilePhotos, pixels: DetailsMetrics.photoMaximum)
     }
 
     /// Subscribes to `key`'s image at `side` points from `source`; each delivery is kept and shown in the details open,
