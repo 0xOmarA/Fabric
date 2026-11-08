@@ -204,7 +204,11 @@ package final class DetailsSheetController: NSViewController {
         let body = CGRect(x: 0, y: headerHeight, width: width, height: max(bounds.height - headerHeight, 0))
         aboutScroll.frame = body
         members.frame = body
-        settings?.view.frame = body
+        if let form = settings?.view {
+            // The form (W14.10's) sits at the top of the body as the About tab's cards do, at the height it fits.
+            let fitted = min(form.fittingSize.height, max(body.height - DetailsMetrics.bodyTop, 0))
+            form.frame = CGRect(x: 0, y: body.minY + DetailsMetrics.bodyTop, width: width, height: fitted > 0 ? fitted : body.height)
+        }
         for page in pages {
             page.body.frame = body
         }

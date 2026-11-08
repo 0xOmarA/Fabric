@@ -89,10 +89,31 @@ extension MainWindowController {
             let peer = self.directPeer(of: room, in: session)
             if let peer, !facts.isSpace {
                 self.openProfilePanel(of: peer, in: room, facts: facts, session: session)
-            } else {
-                self.openSheet(of: room, facts: facts, session: session)
+                return
             }
+            let settings = await self.settingsForm(of: room, facts: facts, session: session)
+            guard self.session === session, !shownOnly || session.shownRoom == room else {
+                return
+            }
+            self.openSheet(of: room, facts: facts, settings: settings, session: session)
         }
+    }
+
+    /// The Settings tab's form (3.13.9): [S18]'s Room Settings over the room's stored settings, where the user may change
+    /// something there; nil where the tab is absent or the settings cannot be read.
+    private func settingsForm(of room: RoomId, facts: DetailsRoomFacts, session: AccountSession) async -> NSViewController? {
+        guard DetailsPlan.settingsTab(facts: facts, account: session.capabilities.current) != nil else {
+            return nil
+        }
+        let forms = session.surface.forms
+        let reading = await forms.currentSettings(of: room)
+        let joinRules = await forms.joinRules(of: room)
+        guard case .settings(let settings) = reading else {
+            return nil
+        }
+        let model = RoomSettingsModel(
+            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time)
+        return FormHosting.roomSettings(model)
     }
 
     /// The other person of a one-to-one conversation: a direct conversation of the user and exactly one other member.
@@ -106,13 +127,13 @@ extension MainWindowController {
     }
 
     /// Opens the details sheet of `room`.
-    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, session: AccountSession) {
+    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, session: AccountSession) {
         let name = conversationName(of: room, in: session)
         let isGroup = session.list.displayed.first(where: { $0.id == room })?.directness == .direct
         let content = DetailsPlan.sheet(
             name: name, room: room, facts: facts, access: headerFacts?.access ?? .restricted, conversation: conversation, account: session.capabilities.current,
-            isGroup: isGroup, members: nil)
-        let sheet = DetailsSheetController(content: content, settings: nil) { [weak self] command in
+            isGroup: isGroup, members: nil, settingsForm: settings != nil)
+        let sheet = DetailsSheetController(content: content, settings: settings) { [weak self] command in
             self?.handleDetails(command, room: room)
         }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
@@ -134,7 +155,7 @@ extension MainWindowController {
                 sheet.show(
                     DetailsPlan.sheet(
                         name: name, room: room, facts: facts, access: self.headerFacts?.access ?? .restricted, conversation: self.conversation,
-                        account: session.capabilities.current, isGroup: isGroup, members: rows))
+                        account: session.capabilities.current, isGroup: isGroup, members: rows, settingsForm: settings != nil))
             }
         }
         guard case .onScreen = parts.presentation, let window else {
@@ -208,7 +229,9 @@ extension MainWindowController {
             }
         case .member(let user):
             pushPersonPage(of: user, in: session)
-        case .back, .editName, .editTopic, .copyLink, .encryption, .toggle, .forget, .removeFromList, .browseConversations, .addConversations,
+        case .editName, .editTopic:
+            details.sheet?.select(.settings)
+        case .back, .copyLink, .encryption, .toggle, .forget, .removeFromList, .browseConversations, .addConversations,
             .sharedConversations, .serverAdministration, .call:
             Log.ui.notice("a details control whose action is not wired yet was chosen")
         }
@@ -323,7 +346,7 @@ package enum DetailsPlan {
     /// The details sheet of `room`.
     package static func sheet(
         name: String, room: RoomId, facts: DetailsRoomFacts, access: StoredRoomAccess, conversation: MenuConversation, account: AccountCapabilities,
-        isGroup: Bool, members: DetailsMembersContent?
+        isGroup: Bool, members: DetailsMembersContent?, settingsForm: Bool = true
     ) -> DetailsSheetContent {
         let monogram = AvatarContent.roomMonogram(roomID: room.rawValue, name: name)
         let kind: DetailsSheetKind = facts.isSpace ? .space(monogram) : isGroup ? .group(monogram) : .room(isPublic: access == .anyone)
@@ -345,7 +368,7 @@ package enum DetailsPlan {
         let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? 0, requests: members?.requests ?? 0)
         return DetailsSheetContent(
             title: name, kind: kind, notEncrypted: !facts.isSpace && facts.encryption == .unencrypted, star: facts.isSpace ? .absent : star,
-            notifications: facts.isSpace ? nil : notifications, members: membersTab, settings: settingsTab(facts: facts, account: account),
+            notifications: facts.isSpace ? nil : notifications, members: membersTab, settings: settingsForm ? settingsTab(facts: facts, account: account) : nil,
             about: facts.isSpace ? spaceCards(name: name, room: room, facts: facts, account: account) : groupCards(name: name, room: room, facts: facts, joined: joined, account: account))
     }
 

@@ -1,7 +1,9 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -9,8 +11,9 @@ import Foundation
 import Testing
 
 /// The details (DESIGN.md 3.13) rendered over the design corpus through `DesignScene`, light and dark: design-review's
-/// details sheet on its About and Members tabs (with a member's hover) and Bob's person page pushed from its Members
-/// tab, the Fabric Team space's sheet, and Alice's one-to-one conversation with its profile panel in the right card.
+/// details sheet on its About and Members tabs (with a member's hover), Bob's person page pushed from its Members tab,
+/// and, once Ava makes Noor an admin, its About tab with the Edit links and its Settings tab; the Fabric Team space's
+/// sheet; and Alice's one-to-one conversation with its profile panel in the right card.
 /// The sheet renders in its own window at 560 pt, as the main window's sheet; the panel renders in the main window.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -31,7 +34,8 @@ struct DetailsRenders {
         // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+            let corpus = DesignCorpus(scene: scene, session: session)
+            let manifest = try await corpus.seed(parts: Self.parts)
             let window = try #require(scene.composition.window)
             let room = try #require(manifest.rooms[.designReview])
             await scene.show(room, in: session)
@@ -64,6 +68,32 @@ struct DetailsRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
             await scene.operate("scene.closeDetails") { window.perform(.toggleInspector) }
+            try await corpus.putState(
+                as: .ava, in: room, type: "m.room.power_levels",
+                content: [
+                    "users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(CorpusPerson.noor.userID), value: 100)])), "users_default": 0,
+                    "events_default": 0, "state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 0,
+                ])
+            let topic = try EventType("m.room.topic")
+            try await scene.settle("Noor's admin power in design-review") {
+                guard case .read(let capabilities) = window.timeline.shownRoomCapabilities else {
+                    return false
+                }
+                return capabilities.sendState(topic, stateKey: "") == .allowed
+            }
+            await scene.operate("scene.openAdminDetails") { window.perform(.toggleInspector) }
+            try await scene.settle("design-review's sheet with its Settings tab") { window.details.sheet?.content.tabs.contains(.settings) == true }
+            let adminSheet = try #require(window.details.sheet)
+            let adminWindow = try #require(window.details.sheetWindow)
+            tabs.append(adminSheet.content.tabs)
+            let aboutKey = try RenderKey(surface: "s13", state: "group-about-admin", appearance: .light, size: Self.sheetSize)
+            outputs.append(try await scene.render(RenderRequest(key: aboutKey), of: adminWindow, into: folder))
+            await scene.operate("scene.settingsTab") { adminSheet.select(.settings) }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-settings", appearance: appearance, size: Self.sheetSize)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
+            }
+            await scene.operate("scene.closeAdmin") { window.perform(.toggleInspector) }
             let space = try #require(manifest.rooms[.fabricTeam])
             await scene.operate("scene.spaceDetails") { window.showSpaceDetails(space) }
             try await scene.settle("the space's sheet") { window.details.sheet != nil }
@@ -88,11 +118,12 @@ struct DetailsRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 12)
+        #expect(run.value.outputs.count == 15)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
-        #expect(run.value.tabs.first == [.about, .members, .settings] || run.value.tabs.first == [.about, .members])
+        #expect(run.value.tabs.first == [.about, .members])
+        #expect(run.value.tabs.dropFirst().first == [.about, .members, .settings])
         #expect(run.value.tabs.last?.contains(.members) == false)
     }
 }
@@ -101,6 +132,6 @@ struct DetailsRenders {
 struct DetailsRun {
     /// The renders.
     let outputs: [RenderOutput]
-    /// The sheets' tabs, design-review's then the space's.
+    /// The sheets' tabs: design-review's as a member, then as an admin, then the space's.
     let tabs: [[DetailsTab]]
 }
