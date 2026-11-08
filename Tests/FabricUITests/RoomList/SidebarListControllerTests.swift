@@ -246,22 +246,23 @@ struct SidebarListControllerTests {
     /// With more rooms than the first page holds, the rows the sidebar shows past the page's end are listed without
     /// growing it (it stops growing at `PageLimit.maximum`): a Low Priority room's user tag section and the Filter
     /// menu's tag, the unread server notices room leading Direct Messages, the Low Priority section (collapsed, keeping
-    /// its unread row; expanded, every room) and under the Unread filter the unread rooms.
+    /// its unread row; expanded, every room), an unread room of Rooms that sorts after the page (joined last, so its
+    /// room integer is the highest) and under the Unread filter the unread rooms.
     @Test func sectionsAndFiltersReachRoomsPastTheFirstPage() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let plain = (0...RoomListModel.pageRows).map { Self.id("plain\($0)") }
-        let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later"), quiet = Self.id("quiet")
+        let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later"), quiet = Self.id("quiet"), stale = Self.id("stale")
         try await store.joinAll(
             plain.enumerated().map { ListsRoom(room: $1, name: "Plain \($0)") }
                 + [ListsRoom(room: archive, name: "Archive"), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: later, name: "Later")]
-                + [ListsRoom(room: quiet, name: "Quiet")])
+                + [ListsRoom(room: quiet, name: "Quiet"), ListsRoom(room: stale, name: "Stale")])
         try await store.syncRoomAccountData(archive, type: "m.tag", content: #"{"tags":{"u.archive":{},"m.lowpriority":{}}}"#)
         try await store.syncRoomAccountData(notices, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
         for room in [later, quiet] {
             try await store.syncRoomAccountData(room, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
         }
-        for room in [notices, later] {
+        for room in [notices, later, stale] {
             try await store.syncRoomAccountData(room, type: "m.marked_unread", content: #"{"unread":true}"#)
         }
         let window = RoomListWindow(store: store)
@@ -273,6 +274,7 @@ struct SidebarListControllerTests {
         let tags = list.filterMenu().items.last?.submenu?.items.map(\.title)
         let section = { list.rows.drop { $0.id != .header(.lowPriority) }.dropFirst().compactMap { $0.item?.id } }
         let collapsed = section()
+        let staleRow = Self.index(of: stale, in: .rooms, list)
 
         // Act
         list.toggle(.lowPriority)
@@ -290,8 +292,9 @@ struct SidebarListControllerTests {
         #expect(directMessages == notices)
         #expect(tags == ["archive"])
         #expect(collapsed == [later])
+        #expect(staleRow != nil)
         #expect(Set(expanded) == [archive, later, quiet])
-        #expect(Set(unread) == [notices, later])
+        #expect(Set(unread) == [notices, later, stale])
     }
 
     /// A space scope read from the store gives each direct subspace a section after Rooms, in the space's child
