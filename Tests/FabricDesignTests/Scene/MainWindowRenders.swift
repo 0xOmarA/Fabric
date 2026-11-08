@@ -23,9 +23,10 @@ struct MainWindowRenders {
             parts: [.row(.aliceDirect)], shown: .room(.aliceDirect, media: [.avatar(.alice), .alicePhoto], at: .around(.alicePhoto)), state: "alice-direct"),
         MainWindowConversation(parts: [.row(.bobDirect)], shown: .room(.bobDirect, media: []), state: "bob-direct"),
         // Shown at its first photo, the window reads the photos within two screens of the viewport (ES 1.8.5): the
-        // first six under the revision 3 shell's 78 pt header; the seventh lies further down.
+        // first five between the revision 3 shell's 78 pt header and Slack's message box with its formatting bar (118 pt
+        // with its margins, which takes the viewport 74 pt more than the one-row box did); the sixth lies further down.
         MainWindowConversation(
-            parts: [.designReview(.files)], shown: .room(.designReview, media: (0..<6).map(CorpusMedia.designReviewPhoto), at: .around(.designReviewPhoto(0))),
+            parts: [.designReview(.files)], shown: .room(.designReview, media: (0..<5).map(CorpusMedia.designReviewPhoto), at: .around(.designReviewPhoto(0))),
             state: "design-review"),
         MainWindowConversation(parts: [.row(.glassExperiments)], shown: .room(.glassExperiments, media: []), state: "glass-experiments"),
         MainWindowConversation(parts: [.row(.community)], shown: .room(.community, media: []), state: "community"),

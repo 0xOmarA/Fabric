@@ -1105,6 +1105,15 @@
 /* Button that cancels a composer prompt. */
 "composerCancel" = "Cancel";
 
+/* Button under a message edited in place that leaves the message as it was. */
+"composerEditCancel" = "Cancel";
+
+/* Button under a message edited in place that saves the edit. */
+"composerEditSave" = "Save Changes";
+
+/* VoiceOver label of the field that edits a message in place. */
+"composerEditLabel" = "Edit message";
+
 /* Title of the prompt shown when very long text is pasted into the composer. */
 "composerSendAsFileTitle" = "This text is too long to paste. Send it as a file?";
 
@@ -1174,12 +1183,16 @@
 /* The key that sends or breaks the line in the hint under the composer. */
 "composerKeyReturn" = "Return";
 
-/* The chord that sends or breaks the line in the hint under the composer. */
-"composerKeyShiftReturn" = "Shift-Return";
+/* The chord that sends or breaks the line in the hint under the composer, as Slack writes it. */
+"composerKeyShiftReturn" = "Shift + Return";
 
-/* The hint under the composer; the arguments are the key that sends and the key that breaks the line. */
-/* @args send:text, newLine:text */
-"composerReturnHint" = "%1$@ to send · %2$@ for a new line";
+/* The hint under the composer while Return sends, as Slack writes it; the argument is the key that breaks the line. */
+/* @args key:text */
+"composerNewLineHint" = "%1$@ to add a new line";
+
+/* The hint under the composer while Return breaks the line; the argument is the key that sends. */
+/* @args key:text */
+"composerSendHint" = "%1$@ to send";
 
 /* Accessibility label and tooltip of the composer's add button. */
 "composerAdd" = "Add";
@@ -2062,9 +2075,6 @@
 
 /* The thread card's more button, which opens the root's message menu (DESIGN.md C54). */
 "threadCardMore" = "Thread Actions";
-
-/* The thread card composer's placeholder (DESIGN.md C54). */
-"threadCardReplyPlaceholder" = "Reply…";
 
 /* The thread card's VoiceOver landmark label (DESIGN.md C54). */
 /* @args replies:text */

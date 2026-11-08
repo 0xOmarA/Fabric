@@ -6,7 +6,7 @@ internal import FabricTextLayout
 internal import FabricStrings
 
 /// The thread card (DESIGN.md C54, Slack's thread pane): a second card beside the conversation, holding one thread: its
-/// header (Slack's 45 pt title row: "Thread" and the ⋯ and close capsule) for the right card's header slot, the root and every
+/// header (Slack's title row: "Thread", the room's name after it, ⋮ and close) for the right card's header slot, the root and every
 /// reply in a timeline of their own, and a composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), so everything typed there
 /// goes into the thread. Nothing dims: both cards stay live.
 ///
@@ -16,7 +16,8 @@ internal import FabricStrings
 ///
 /// ```swift
 /// let card = ThreadCardController(makeTimeline: { actions, typing in TimelineViewController(environment: environment(actions, typing)) })
-/// card.show(ThreadCardContent(room: room, root: root, roomName: name, kind: .channel), model: model, history: pagination, composer: composer)
+/// let content = ThreadCardContent(room: room, root: root, roomName: name, kind: .channel, notEncrypted: false, repliesWords: words)
+/// card.show(content, root: nil, model: model, history: pagination, composer: composer)
 /// ```
 package final class ThreadCardController: NSViewController {
     /// The card's timeline.
@@ -25,12 +26,8 @@ package final class ThreadCardController: NSViewController {
     package let header = ThreadCardHeader()
     /// The header as the right card's header slot holds it, level with the conversation header (3.3.3).
     package let headerSlot = NSViewController()
-    /// The composer's scroll view.
-    private let composerScroll = NSScrollView()
-    /// The rounded box around the composer, with its placeholder.
-    private let composerBox = ThreadComposerBox()
-    /// The observation of the composer's text, which hides the placeholder while it holds any.
-    private var textObservation: NotificationObservation?
+    /// The thread's message box at the card's foot: the same surface as the conversation's ([C55]), with "Reply…".
+    package let composerSurface = ComposerSurfaceView()
     /// The thread's composer, while a thread is shown.
     package private(set) var composer: ComposerController?
     /// What the card shows.
@@ -51,9 +48,8 @@ package final class ThreadCardController: NSViewController {
     package var newestOwnMessage: (TimelineViewController) -> EditableMessageLookup = { _ in .none }
     /// The relay the timeline sends its actions through.
     private let relay: ThreadActionRelay
-
-    /// The composer area's height: the 48 pt box and its margins.
-    package static let composerHeight: CGFloat = 72
+    /// The reply edited in place in the card, if any (DESIGN.md C61).
+    package private(set) var inlineEditor: InlineEditor?
 
     /// A card whose timeline `makeTimeline` builds over the action handler and the typing handler it is given: keys
     /// typed while the card's timeline has focus go to the card's composer, never the conversation's.
@@ -82,12 +78,19 @@ package final class ThreadCardController: NSViewController {
         container.addSubview(timeline.view)
         headerSlot.view = header
         headerSlot.preferredContentSize = NSSize(width: 0, height: ThreadCardHeader.height)
-        composerScroll.hasVerticalScroller = true
-        composerScroll.autohidesScrollers = true
-        composerScroll.borderType = .noBorder
-        composerScroll.drawsBackground = false
-        composerBox.addSubview(composerScroll)
-        container.addSubview(composerBox)
+        composerSurface.replyPreview = { [weak self] event in
+            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+        }
+        composerSurface.heightChanged = { [weak self] in
+            self?.view.needsLayout = true
+        }
+        timeline.displayedChanged = { [weak self] in
+            self?.view.needsLayout = true
+        }
+        timeline.rowHeightsChanged = { [weak self] in
+            self?.view.needsLayout = true
+        }
+        container.addSubview(composerSurface)
         header.onClose = { [weak self] in
             self?.onClose()
         }
@@ -100,15 +103,39 @@ package final class ThreadCardController: NSViewController {
         view = container
     }
 
-    /// Frames the header at the top, the composer at the bottom and the timeline between them.
+    /// Frames the timeline at the top and the message box under it. As in Slack's thread pane, the box follows the last
+    /// reply while the thread is shorter than the card, and rests at the card's foot once the replies fill it.
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let composerHeight = composer == nil ? 0 : Self.composerHeight
-        composerBox.isHidden = composer == nil
-        composerBox.frame = CGRect(x: 16, y: 12, width: max(bounds.width - 32, 0), height: max(composerHeight - 24, 0))
-        composerScroll.frame = composerBox.bounds.insetBy(dx: 10, dy: 6)
-        timeline.view.frame = CGRect(x: 0, y: composerHeight, width: bounds.width, height: max(bounds.height - composerHeight, 0))
+        composerSurface.isHidden = composer == nil
+        guard composer != nil else {
+            timeline.view.frame = bounds
+            return
+        }
+        composerSurface.frame.size.width = bounds.width
+        let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
+        let room = max(bounds.height - height - ComposerLayout.listGap, 0)
+        let rows = Self.rowsHeight(of: timeline)
+        let list = rows > 0 ? min(rows, room) : room
+        let box = CGRect(x: 0, y: room - list, width: bounds.width, height: height)
+        if composerSurface.frame != box {
+            composerSurface.frame = box
+        }
+        let frame = CGRect(x: 0, y: box.maxY + ComposerLayout.listGap, width: bounds.width, height: list)
+        if timeline.view.frame != frame {
+            timeline.view.frame = frame
+        }
+    }
+
+    /// The height the timeline's rows take, their scroll view's top inset included; zero before any row shows.
+    private static func rowsHeight(of timeline: TimelineViewController) -> CGFloat {
+        let table = timeline.table
+        let count = table.numberOfRows
+        guard count > 0 else {
+            return 0
+        }
+        return table.rect(ofRow: count - 1).maxY + (table.enclosingScrollView?.contentInsets.top ?? 0)
     }
 
     /// Shows the thread of `content`: `model` (the thread's timeline) in the card's timeline, with `composer`, which
@@ -118,44 +145,92 @@ package final class ThreadCardController: NSViewController {
     ) {
         loadViewIfNeeded()
         self.content = content
+        header.show(content)
         timeline.threadRoot = root
         timeline.show(model, history: history)
         self.composer = composer
         composer.host = relay
         composer.prompts = composerPrompts
         composer.window = hostWindow
-        composer.textView.isVerticallyResizable = true
-        composer.textView.autoresizingMask = [.width]
-        composerScroll.documentView = composer.textView
-        composerBox.showsPlaceholder = composer.textView.string.isEmpty
-        textObservation = NotificationObservation(
-            center: .default, names: [NSText.didChangeNotification], object: composer.textView, delivery: .duringPost
-        ) { [weak self, weak composer] in
-            self?.composerBox.showsPlaceholder = composer?.textView.string.isEmpty ?? true
-        }
+        composerSurface.bind(composer)
+        composerSurface.show(subject: content.composerSubject)
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
         view.needsLayout = true
     }
 
-    /// Names the thread's room again in the header: its facts were read after the card opened, or they changed.
+    /// Names the thread's room again in the header and the reply box: its facts were read after the card opened, or
+    /// they changed.
     package func retitle(roomName: String, kind: ThreadRoomKind) {
         guard let content else {
             return
         }
-        let renamed = ThreadCardContent(room: content.room, root: content.root, roomName: roomName, kind: kind, repliesWords: content.repliesWords)
+        let renamed = ThreadCardContent(
+            room: content.room, root: content.root, roomName: roomName, kind: kind, notEncrypted: content.notEncrypted,
+            repliesWords: content.repliesWords)
         guard renamed != content else {
             return
         }
         self.content = renamed
         header.show(renamed)
+        composerSurface.show(subject: renamed.composerSubject)
+    }
+
+    /// The room's facts were read again (its encryption may have changed, or the thread opened before they were read):
+    /// the reply box's "(not encrypted)" follows the room, as the conversation's box does. Facts of another room are
+    /// ignored.
+    package func roomEncryptionChanged(notEncrypted: Bool, in room: RoomId) {
+        guard let content, content.room == room, content.notEncrypted != notEncrypted else {
+            return
+        }
+        let updated = ThreadCardContent(
+            room: content.room, root: content.root, roomName: content.roomName, kind: content.kind, notEncrypted: notEncrypted,
+            repliesWords: content.repliesWords)
+        self.content = updated
+        composerSurface.show(subject: updated.composerSubject)
+    }
+
+    /// Edits `message` in place in its row of the card (DESIGN.md C61), with focus in the editor; the card's box keeps
+    /// its draft and stays live. An edit already open ends first, with nothing saved.
+    package func editInPlace(_ message: EditableMessage) {
+        guard let composer else {
+            return
+        }
+        endInlineEdit()
+        let editor = InlineEditor(message: message, from: composer)
+        guard timeline.showInlineEditor(editor.view, for: message.event) else {
+            return
+        }
+        inlineEditor = editor
+        editor.composer.window = hostWindow
+        editor.onEnd = { [weak self, weak editor] in
+            guard let self, let editor, self.inlineEditor === editor else {
+                return
+            }
+            self.endInlineEdit()
+            self.focusComposer()
+        }
+        editor.onHeightChanged = { [weak self] in
+            self?.timeline.inlineEditorHeightChanged()
+            self?.view.needsLayout = true
+        }
+        hostWindow?.makeFirstResponder(editor.composer.textView)
+    }
+
+    /// Takes the edit in place away, if one is open.
+    private func endInlineEdit() {
+        guard inlineEditor != nil else {
+            return
+        }
+        inlineEditor = nil
+        timeline.hideInlineEditor()
     }
 
     /// Takes the thread away: the timeline lets go of its model and the composer of its view.
     package func clear() {
+        endInlineEdit()
         timeline.threadRoot = nil
         timeline.hide()
-        composerScroll.documentView = nil
-        textObservation = nil
+        composerSurface.bind(nil)
         composer = nil
         content = nil
     }
@@ -193,8 +268,7 @@ package final class ThreadCardController: NSViewController {
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
             }
-            composer.beginEdit(of: EditableMessage(event: event, document: message.document, mentions: message.mentions))
-            focusComposer()
+            editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .delete, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices,
             .sendAnyway, .deleteUnsent:
             fallback?.perform(action, on: item, in: key)
@@ -227,8 +301,8 @@ package final class ThreadCardController: NSViewController {
     }
 }
 
-/// What the thread card shows: the thread's room and root, and the room's name and kind (Slack's header names no room
-/// beside its open conversation, so the card's header shows neither).
+/// What the thread card shows: the thread's room and root, and the room's name and kind for the header's room after
+/// "Thread" and the reply box.
 nonisolated package struct ThreadCardContent: Sendable, Equatable {
     /// The room.
     package let room: RoomId
@@ -238,16 +312,25 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
     package let roomName: String
     /// Whether the room is a private one (a lock) or a channel (a number sign).
     package let kind: ThreadRoomKind
+    /// Whether the room has no `m.room.encryption`, read from the same state as the conversation header's badge, so the
+    /// reply box says "(not encrypted)" exactly when the conversation's box does.
+    package let notEncrypted: Bool
     /// The reply count's words ("4 replies"), for the card's VoiceOver label.
     package let repliesWords: String
 
     /// Content from its parts.
-    package init(room: RoomId, root: EventId, roomName: String, kind: ThreadRoomKind, repliesWords: String) {
+    package init(room: RoomId, root: EventId, roomName: String, kind: ThreadRoomKind, notEncrypted: Bool, repliesWords: String) {
         self.room = room
         self.root = root
         self.roomName = roomName
         self.kind = kind
+        self.notEncrypted = notEncrypted
         self.repliesWords = repliesWords
+    }
+
+    /// The reply box's subject: the room's name, its glyph and whether it lacks encryption.
+    var composerSubject: ComposerSubject {
+        ComposerSubject(name: roomName, glyph: kind == .channel ? .number : .lock, notEncrypted: notEncrypted)
     }
 }
 
@@ -257,66 +340,6 @@ nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     case channel
     /// A private room: `lock`.
     case privateRoom
-}
-
-/// The thread composer's box (DESIGN.md C54, Slack's reply field): a rounded field in `cardBackground` with a
-/// `hairline` edge, and the "Reply…" placeholder while the field is empty.
-final class ThreadComposerBox: NSView {
-    /// The placeholder, over the field and never taking its clicks.
-    private let placeholder = PassThroughLabel(labelWithString: L10n.threadCardReplyPlaceholder())
-    /// Whether the placeholder shows.
-    var showsPlaceholder = true {
-        didSet { placeholder.isHidden = !showsPlaceholder }
-    }
-
-    /// An empty box.
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        placeholder.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        placeholder.setAccessibilityElement(false)
-        addSubview(placeholder)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The placeholder at the field's first line, above the field.
-    override func layout() {
-        super.layout()
-        if subviews.last !== placeholder {
-            addSubview(placeholder, positioned: .above, relativeTo: nil)
-        }
-        let size = placeholder.fittingSize
-        placeholder.frame = CGRect(x: 14, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-    }
-
-    /// The box's fill and edge.
-    override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        FabricColor.color(.cardBackground).setFill()
-        shape.fill()
-        FabricColor.color(.hairline).setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        placeholder.textColor = FabricColor.color(.placeholder)
-    }
-
-    /// Redraws in the new appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-}
-
-/// A label that lets clicks through to the view under it.
-final class PassThroughLabel: NSTextField {
-    /// Never the target of a click.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }
 
 /// The card's view: Escape closes the card when nothing inside answered it.
@@ -388,5 +411,10 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
     /// A guest reached for an upload.
     func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
         card?.host?.composer(composer, needsFullAccountFor: action)
+    }
+
+    /// Up in the card's empty box: the reply is edited in place in the card.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        card?.editInPlace(message)
     }
 }

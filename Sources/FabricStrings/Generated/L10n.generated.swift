@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "5879c2f86e49308bb5585240b09b6af8e249a1416b828590ba3093361a8592ab"
+    package static let baseDigest = "832995655c2652737efc92d99ce002b7bd037ca4b12f507e7db24e3f609cd32f"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1049,6 +1049,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button that cancels a composer prompt.
     case composerCancel
 
+    /// Button under a message edited in place that leaves the message as it was.
+    case composerEditCancel
+
+    /// Button under a message edited in place that saves the edit.
+    case composerEditSave
+
+    /// VoiceOver label of the field that edits a message in place.
+    case composerEditLabel
+
     /// Title of the prompt shown when very long text is pasted into the composer.
     case composerSendAsFileTitle
 
@@ -1112,11 +1121,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key that sends or breaks the line in the hint under the composer.
     case composerKeyReturn
 
-    /// The chord that sends or breaks the line in the hint under the composer.
+    /// The chord that sends or breaks the line in the hint under the composer, as Slack writes it.
     case composerKeyShiftReturn
 
-    /// The hint under the composer; the arguments are the key that sends and the key that breaks the line.
-    case composerReturnHint
+    /// The hint under the composer while Return sends, as Slack writes it; the argument is the key that breaks the line.
+    case composerNewLineHint
+
+    /// The hint under the composer while Return breaks the line; the argument is the key that sends.
+    case composerSendHint
 
     /// Accessibility label and tooltip of the composer's add button.
     case composerAdd
@@ -1873,9 +1885,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The thread card's more button, which opens the root's message menu (DESIGN.md C54).
     case threadCardMore
-
-    /// The thread card composer's placeholder (DESIGN.md C54).
-    case threadCardReplyPlaceholder
 
     /// The thread card's VoiceOver landmark label (DESIGN.md C54).
     case threadCardLabel
@@ -3872,6 +3881,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
+        case .composerEditCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .composerEditSave:
+            L10nTemplate(segments: [
+                .literal("Save Changes"),
+            ])
+        case .composerEditLabel:
+            L10nTemplate(segments: [
+                .literal("Edit message"),
+            ])
         case .composerSendAsFileTitle:
             L10nTemplate(segments: [
                 .literal("This text is too long to paste. Send it as a file?"),
@@ -3965,14 +3986,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerKeyShiftReturn:
             L10nTemplate(segments: [
-                .literal("Shift-Return"),
+                .literal("Shift + Return"),
             ])
-        case .composerReturnHint:
+        case .composerNewLineHint:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" to send · "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" for a new line"),
+                .literal(" to add a new line"),
+            ])
+        case .composerSendHint:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to send"),
             ])
         case .composerAdd:
             L10nTemplate(segments: [
@@ -5175,10 +5199,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .threadCardMore:
             L10nTemplate(segments: [
                 .literal("Thread Actions"),
-            ])
-        case .threadCardReplyPlaceholder:
-            L10nTemplate(segments: [
-                .literal("Reply…"),
             ])
         case .threadCardLabel:
             L10nTemplate(segments: [
@@ -8771,6 +8791,30 @@ package enum L10n {
         resolver.render(.composerCancel, arguments: [])
     }
 
+    /// Button under a message edited in place that leaves the message as it was.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditCancel, arguments: [])
+    }
+
+    /// Button under a message edited in place that saves the edit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditSave, arguments: [])
+    }
+
+    /// VoiceOver label of the field that edits a message in place.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditLabel, arguments: [])
+    }
+
     /// Title of the prompt shown when very long text is pasted into the composer.
     ///
     /// - Parameters:
@@ -8945,7 +8989,7 @@ package enum L10n {
         resolver.render(.composerKeyReturn, arguments: [])
     }
 
-    /// The chord that sends or breaks the line in the hint under the composer.
+    /// The chord that sends or breaks the line in the hint under the composer, as Slack writes it.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -8953,14 +8997,22 @@ package enum L10n {
         resolver.render(.composerKeyShiftReturn, arguments: [])
     }
 
-    /// The hint under the composer; the arguments are the key that sends and the key that breaks the line.
+    /// The hint under the composer while Return sends, as Slack writes it; the argument is the key that breaks the line.
     ///
     /// - Parameters:
-    ///   - send: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - newLine: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func composerReturnHint(send: String, newLine: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.composerReturnHint, arguments: [.plain(send), .plain(newLine)])
+    package static func composerNewLineHint(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerNewLineHint, arguments: [.plain(key)])
+    }
+
+    /// The hint under the composer while Return breaks the line; the argument is the key that sends.
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendHint(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendHint, arguments: [.plain(key)])
     }
 
     /// Accessibility label and tooltip of the composer's add button.
@@ -11134,14 +11186,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadCardMore(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadCardMore, arguments: [])
-    }
-
-    /// The thread card composer's placeholder (DESIGN.md C54).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func threadCardReplyPlaceholder(resolver: L10nResolver = .main) -> String {
-        resolver.render(.threadCardReplyPlaceholder, arguments: [])
     }
 
     /// The thread card's VoiceOver landmark label (DESIGN.md C54).

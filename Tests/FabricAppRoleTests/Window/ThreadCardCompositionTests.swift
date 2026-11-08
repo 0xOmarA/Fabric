@@ -26,12 +26,12 @@ struct ThreadCardCompositionTests {
     /// The selector Escape sends.
     static let cancel = #selector(NSResponder.cancelOperation(_:))
 
-    /// Launches over two rooms, the first holding Alice's root and `replies` thread replies (the first `$reply`), placed in
-    /// the thread's order as the sync engine places live thread replies.
-    static func launch(replies: Int = 1) async throws -> OpenWindow {
+    /// Launches over two rooms, the first holding Alice's root (saying `rootBody`) and `replies` thread replies (the first
+    /// `$reply`), placed in the thread's order as the sync engine places live thread replies.
+    static func launch(replies: Int = 1, rootBody: String = "where should we meet?") async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
-        let thread = [SceneMessage.text(root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)]
+        let thread = [SceneMessage.text(root.rawValue, in: room, body: rootBody, at: 1_700_000_100_000)]
             + ids.enumerated().map { index, id in
                 SceneMessage(
                     room: room, id: id.rawValue, type: "m.room.message",

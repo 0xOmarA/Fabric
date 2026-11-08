@@ -129,6 +129,7 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         restore(before)
         viewportChanged()
+        rowHeightsChanged()
     }
 
     /// The width changed: during a live resize the visible rows are measured now, on the main actor; otherwise, and
@@ -143,7 +144,7 @@ extension TimelineViewController {
         }
         let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
         var changed = IndexSet()
-        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) {
+        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
             let item = displayed[index]
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 continue
@@ -154,6 +155,7 @@ extension TimelineViewController {
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
+        rowHeightsChanged()
     }
 
     /// Whether the viewport's bottom is within 2 pt of the last row.

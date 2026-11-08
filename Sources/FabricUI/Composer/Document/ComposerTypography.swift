@@ -29,7 +29,7 @@ package struct ComposerTypography {
         let font = font(for: format, in: block)
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: NSColor.textColor,
+            .foregroundColor: FabricColor.color(.composerText),
             .paragraphStyle: paragraphStyle(for: block),
             .baselineOffset: Self.centring(font, inLine: lineHeight(of: block)),
         ]

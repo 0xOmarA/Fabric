@@ -76,7 +76,7 @@ struct SlackReplicaRenders {
             try await world.reacts(arcadio, "\u{1F973}", to: thanks, in: direct)
             try await world.at(CorpusTime.tuesday(hour: 10, minute: 0))
             try await world.settle()
-            return (try await world.render(capture, showing: direct, appearance: .light, into: folder), arcadio.account.userId)
+            return (try await world.render(capture, showing: direct, appearance: .light, formatting: false, into: folder), arcadio.account.userId)
         }
 
         // Assert
@@ -367,11 +367,12 @@ final class ReplicaWorld {
         }
     }
 
-    /// Shows `room` (with `thread` open beside it, and the message box focused when `focusing`), renders the window in
-    /// `appearance` at the capture's size into `folder`, and writes the side-by-side PNG beside the render.
+    /// Shows `room` (with `thread` open beside it, the message box focused when `focusing`, and its formatting bar hidden
+    /// unless `formatting`, as the capture shows it), renders the window in `appearance` at the capture's size into
+    /// `folder`, and writes the side-by-side PNG beside the render.
     func render(
         _ capture: ReplicaCapture, showing room: RoomId, thread: EventId? = nil, appearance: FabricTestHarness.DesignAppearance, focusing: Bool = false,
-        into folder: RenderRunFolder
+        formatting: Bool = true, into folder: RenderRunFolder
     ) async throws -> ReplicaRender {
         let session = try signedIn().session
         guard let window = scene.composition.window else {
@@ -411,7 +412,10 @@ final class ReplicaWorld {
             try await scene.waitForRenderable()
             trace.append("at rest \(Self.responder(of: window))")
         }
+        await scene.operate("scene.formatting") { window.pane.composerSurface.setFormattingShown(formatting) }
         let output = try await scene.render(RenderRequest(key: key, set: .r), into: folder)
+        // The formatting bar is one choice for the whole process; the next scene starts with Slack's default.
+        await scene.operate("scene.formattingDefault") { window.pane.composerSurface.setFormattingShown(true) }
         _ = try DesignAudits.write([output], surface: "replica-\(capture.state)", context: .other, into: folder)
         let reference = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(capture.reference)")
         let sideBySide = output.png.deletingLastPathComponent().appending(path: "\(capture.state).side-by-side.png")

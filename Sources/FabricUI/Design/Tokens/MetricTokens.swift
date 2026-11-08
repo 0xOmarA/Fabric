@@ -143,15 +143,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case hoverBarInset
     /// 2.3: the header's hard edge to the jump pills and the sticky date pill; pills 8 apart
     case jumpPillTop
-    /// 2.3: the composer to both sides of its card
+    /// 2.3: the composer to both sides of its card, in line with the messages' avatars as Slack's box is (3.11.0)
     case composerSideInset
-    /// 2.3: the composer's bottom edge to the card's bottom edge
+    /// 2.3: the composer's bottom edge to the card's bottom edge, Slack's (3.11.0)
     case composerBottom
-    /// 2.3: the 18 pt typing strip's bottom edge to the card's bottom edge; the typing line 24 inside the card's leading edge, the Return hint ending 24 inside its trailing edge
+    /// 2.3: the typing strip's bottom edge on the card's bottom edge, the strip starting under the composer; the typing line from the composer's leading edge, the new-line hint ending at its trailing edge (3.11.0)
     case typingStripBottom
-    /// 2.3: the composer's edge to the + and to Send in the one-row layout
+    /// 2.3: the composer's edge to the + circle; Send ends 6 inside the trailing edge (3.11.0)
     case composerInset
-    /// 2.3: fill rows to the composer's top and sides, and between fill rows
+    /// 2.3: the bands at the composer's top run edge to edge, stacked with no gap, as Slack's toolbar band does (3.11.0)
     case composerFillInset
     /// 2.3: the newest message's bottom to the composer's top at the newest position
     case historyEndGap
@@ -187,7 +187,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case tabUnderlineRadius
     /// 2.4: the composer, the inline editor and the join and replacement bars, at every height
     case composerRadius
-    /// 2.4: fill rows inside the composer (14 − 6)
+    /// 2.4: the bands inside the composer, square, clipped by the box's corners
     case composerFillRadius
     /// 2.4: hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5)
     case hoverCellRadius
@@ -345,19 +345,19 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case hoverBar
     /// 2.5: 12 pt symbol, 13 pt label, 12 pt padding
     case jumpPill
-    /// 2.5:
+    /// 2.5: the composer with one line of text and the formatting bar hidden (Slack's `composer/039`)
     case composerOneRow
-    /// 2.5: when the text wraps, a fill row is present or Aa is on; always in a card narrower than `composerNarrow`
+    /// 2.5: Slack's `composer/018`; the text always sits over the tool row (3.11.0)
     case composerTwoRow
     /// 2.5:
     case composerNarrow
-    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    /// 2.5: the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half
     case composerPlus
-    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    /// 2.5: the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half
     case composerToolCell
-    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    /// 2.5: the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half
     case composerSend
-    /// 2.5: inside the glass
+    /// 2.5: Slack's attached bands and toolbar band, inside the glass
     case composerFillRows
     /// 2.5:
     case typingStrip
@@ -483,11 +483,11 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .hoverBarRise: [18]
         case .hoverBarInset: [18]
         case .jumpPillTop: [8]
-        case .composerSideInset: [16]
-        case .composerBottom: [28]
-        case .typingStripBottom: [6]
-        case .composerInset: [8]
-        case .composerFillInset: [6]
+        case .composerSideInset: [20]
+        case .composerBottom: [20]
+        case .typingStripBottom: [0]
+        case .composerInset: [9]
+        case .composerFillInset: [0]
         case .historyEndGap: [10]
         case .bannerInset: [8]
         case .searchContentInset: [18]
@@ -504,8 +504,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .dropTargetRadius: [8]
         case .headerButtonRadius: [6]
         case .tabUnderlineRadius: [1]
-        case .composerRadius: [14]
-        case .composerFillRadius: [8]
+        case .composerRadius: [8]
+        case .composerFillRadius: [0]
         case .hoverCellRadius: [15.5]
         case .mediaRadius: [8]
         case .codeRadius: [6]
@@ -584,14 +584,14 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .newLine: [1]
         case .hoverBar: [36, 31, 1, 16]
         case .jumpPill: [28]
-        case .composerOneRow: [44]
-        case .composerTwoRow: [84, 21, 40]
+        case .composerOneRow: [80]
+        case .composerTwoRow: [118, 22, 40]
         case .composerNarrow: [480]
         case .composerPlus: [28]
-        case .composerToolCell: [30, 30]
-        case .composerSend: [40, 28]
-        case .composerFillRows: [44, 28, 28, 32]
-        case .typingStrip: [18]
+        case .composerToolCell: [28, 28]
+        case .composerSend: [32, 28]
+        case .composerFillRows: [48, 36, 36, 39]
+        case .typingStrip: [16]
         case .localNoticeTile: [36]
         case .banner: [16, 20]
         case .inCallItem: [28]

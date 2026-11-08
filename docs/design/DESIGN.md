@@ -1203,7 +1203,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `composerFillRow` ("Replying to Ava Chen", notices, "Uploading …") | 12.5 regular, one line; names 12.5 semibold | yes | `glassLabel` | [C56] |
 | `composerFillQuote` | 13 regular, one line | yes | `glassSecondary` | [C56] |
 | `typingLine` | 12 regular, one line; names 12 semibold | yes | `metaText`; names `bodyText` | [C59]; [SM48] |
-| `returnHint` ("Return to send · Shift-Return for a new line") | 12 regular, one line; the key names 12 semibold | yes | `metaText` | [C55] |
+| `returnHint` ("Shift + Return to add a new line") | 10.5 regular, one line; the key names 10.5 bold (Slack's hint, 144.5 pt long in `composer/022` and `composer/034`) | yes | `composerGlyph` | [C55] |
 | `barText` (join and replacement bars) | 13 regular, two lines | yes | `metaText` | [C60] |
 | `introTitle` | 21 black, two lines, line height 28 | no | `nameText` | [Dir 7]; [SM57] |
 | `introBody` | 13 regular, three lines, line height 19 | no | `metaText` | [Dir 7] |
@@ -1390,11 +1390,11 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `tabGap` / `tabSymbolGap` | 20 / 6 | no | between sheet tabs; a header tab's symbol ink to its label's ink (Slack's 6); the tab dot or count 4 after the label. The header's tabs run 22 pt from one label's ink to the next symbol's, the first symbol's ink 25 pt in | [C35]; channel-header/009 |
 | `hoverBarRise` / `hoverBarInset` | 18 / 18 | no | the hover bar's top above the row's top (8 inside the row on the first row under the header); its trailing edge inside the card's trailing edge | [C51]; [SM37], [SM38] |
 | `jumpPillTop` | 8 | no | the header's hard edge to the jump pills and the sticky date pill; pills 8 apart | [C45], [C62] |
-| `composerSideInset` | 16 | no | the composer to both sides of its card | [C55]; [SM45] |
-| `composerBottom` | 28 | no | the composer's bottom edge to the card's bottom edge | [C55] |
-| `typingStripBottom` | 6 | no | the 18 pt typing strip's bottom edge to the card's bottom edge; the typing line 24 inside the card's leading edge, the Return hint ending 24 inside its trailing edge | [C55] |
-| `composerInset` | 8 | no | the composer's edge to the + and to Send in the one-row layout | [C55] |
-| `composerFillInset` | 6 | no | fill rows to the composer's top and sides, and between fill rows | [C56] |
+| `composerSideInset` | 20 | no | the composer to both sides of its card, in line with the messages' avatars as Slack's box is (3.11.0) | [C55]; [SM45] |
+| `composerBottom` | 20 | no | the composer's bottom edge to the card's bottom edge, Slack's (3.11.0) | [C55] |
+| `typingStripBottom` | 0 | no | the typing strip's bottom edge on the card's bottom edge, the strip starting under the composer; the typing line from the composer's leading edge, the new-line hint ending at Send's trailing edge (3.11.0) | [C55] |
+| `composerInset` | 9 | no | the composer's edge to the + circle; Send ends 6 inside the trailing edge (3.11.0) | [C55] |
+| `composerFillInset` | 0 | no | the bands at the composer's top run edge to edge, stacked with no gap, as Slack's toolbar band does (3.11.0) | [C56] |
 | `historyEndGap` | 10 | no | the newest message's bottom to the composer's top at the newest position | [C55]; [Dir 5.5] |
 | `bannerInset` | 8 | no | tier-3 banners to both card sides, below the header's hairline and above the message list | [C37] |
 | `searchContentInset` | 18 | no | the results card's group titles, rows and notes to its sides; result cards 6 apart, inset 14 | [C64]; [Dir 10] |
@@ -1432,8 +1432,8 @@ Density rules:
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
 | `headerButtonRadius` | 6 | the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle | [C35] |
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
-| `composerRadius` | 14 | the composer, the inline editor and the join and replacement bars, at every height | [C55], [C61] |
-| `composerFillRadius` | 8 | fill rows inside the composer (14 − 6) | [C56] |
+| `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box is Slack's smaller 6 (`composer/047`) | [C55], [C61] |
+| `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
 | `hoverCellRadius` | 15.5 | hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5) | [C51]; 2.5 `hoverBar` |
 | `mediaRadius` | 8 | images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge | [C42], [C43], [C44] |
 | `codeRadius` | 6 | code blocks; poll option rows; the replies bar's hover fill; picker cell fills | [C41], [C44], [C53], [C50] |
@@ -1612,12 +1612,12 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
 | `hoverBar` | 36; cells 31 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
-| `composerOneRow` | 44 | | [C55]; [SM43] |
-| `composerTwoRow` | 84 with one line of text; plus 21 per further line and each fill row, up to 40 percent of the card's height, then the field scrolls | when the text wraps, a fill row is present or Aa is on; always in a card narrower than `composerNarrow` | [C55]; [SM44] |
+| `composerOneRow` | 80 | the composer with one line of text and the formatting bar hidden (Slack's `composer/039`) | [C55]; [SM43] |
+| `composerTwoRow` | 118 with one line of text and the formatting bar; plus 22 per further line and each band, up to 40 percent of the card's height, then the field scrolls | Slack's `composer/018`; the text always sits over the tool row (3.11.0) | [C55]; [SM44] |
 | `composerNarrow` | 480 | | [C55] |
-| `composerPlus` / `composerToolCell` / `composerSend` | 28 / 30 × 30 / 40 × 28 | the + in a fill circle; tool cells with no gap; Send | [C55]; [SM46], [SM47] |
-| `composerFillRows` | reply 44, notice 28, upload 28, formatting 32 | inside the glass | [C56] |
-| `typingStrip` | 18 | | [C55], [C59]; [SM48] |
+| `composerPlus` / `composerToolCell` / `composerSend` | 28 / 28 × 28 / 32 × 28 | the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half | [C55]; [SM46], [SM47] |
+| `composerFillRows` | reply 48, notice 36, upload 36, formatting 39 | Slack's attached bands and toolbar band, inside the glass | [C56] |
+| `typingStrip` | 16 | | [C55], [C59]; [SM48] |
 | `localNoticeTile` | 36 | in the band's avatar column | [C47] |
 | `banner` | the card's width minus 16; glyph 20 | tier-3 banners under the header | [C37] |
 | `inCallItem` | 28 | the toolbar's one prominent item, during a call | 3.3.2 |
@@ -1943,6 +1943,21 @@ exemption for code.
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
 | `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
+| `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus | C55 message box edge |
+| `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
+| `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
+| `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
+| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
+| `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
+| `composerEdgeFocused` | #1D1C1D 32%, renders #B6B6B7 | #E8E8E8 38%, renders #63656A | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus | C55 message box edge with the focus |
+| `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
+| `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
+| `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
+| `composerEditFill` | #FFFFFF | #222529 | #FFFFFF | #222529 | the card | decorative; Slack's composer white and dark grey | C61 edit box |
+| `composerEditBand` | #1D1C1D 5%, renders #F4F4F4 | white 0% | #1D1C1D 8% | white 0% | `composerEditFill` | decorative; Slack's band along the edit box's bottom (`composer/047`) | C61 edit band |
+| `composerEditEdge` | #1D1C1D 15%, renders #DDDDDD | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the card | decorative; Slack keeps it light while the box has the focus (`composer/047`) | C61 edit box edge |
+| `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
+| `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
@@ -5712,7 +5727,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `sendTintFollowsSendability`; `returnHintMatchesKeyHandling`;
   `typingLineWinsOverReturnHint`; `formattingRowPreferencePersists`;
   `emojiButtonInsertsFromPicker`; `mentionButtonOpensPeoplePanel`;
-  `commandsButtonInsertsAtMessageStart`; `editDisablesComposerAndKeepsDraft`;
+  `commandsButtonInsertsAtMessageStart`; `editInPlaceKeepsTheDraftAndRecordsOneReplacement`;
   `composerFocusRingOnlyForKeyboardFocus`; ES 1.8.6 rule tests unchanged (ES
   C103); ES-B5, ES-B6; render of every layout and mode in the four
   appearances, inactive, and in the thread card.
@@ -6521,12 +6536,11 @@ Additions of CR-W14-22:
 #### C61 Edit in place and edit history (owner W14.6; replaces C26)
 
 ```
-      ╭────╮  Ben Ortiz  9:20 AM                                  row on rowHover
-      │ BO │  ╭──────────────────────────────────────────────╮
-      ╰────╯  │ Header against the aubergine field, light|    │    the composer's glass,
-              │                                   Aa  ☺      │    radius 14
-              ╰──────────────────────────────────────────────╯
-              ( Cancel )  ( ↵ Save )                              8 pt below, leading
+      ╭────╮ ╭──────────────────────────────────────────────╮    row on composerEditRow; the box
+      │ BO │ │ Header against the aubergine field, light|    │    2 pt above the avatar,
+      ╰────╯ │ B I U S </> 1. • ❝ ▢                [Aa]  ☺  │    radius 6, 33 pt band
+             ╰──────────────────────────────────────────────╯
+               ( Cancel )  ( ↵ Save Changes )                    12 pt below, just after the text
 ```
 
 - Start: Edit Message in the message menu [C65], ⌘E (Conversation > Edit
@@ -6534,18 +6548,29 @@ Additions of CR-W14-22:
   composer. Only the sender can edit, and [S8.5]'s gates for Edit apply
   (membership `join`, the send level of the type on the wire, not an
   upgraded room).
-- Look (`messages/049`, `composer/047`): the row keeps its avatar and name
-  row and takes `rowHover`; the body is replaced in place by an editor built
-  on the composer's recipe: an `NSGlassEffectView` (regular, radius 14)
-  holding a `ComposerTextView` with every ES 1.8.6 rule, as wide as the text
-  column, growing like the composer up to 40 percent of the card and then
-  scrolling, with a bottom row holding Aa and Emoji on the trailing side
-  (Aa adds the formatting row [C55] at the editor's top). 8 pt under it,
-  leading-aligned, Cancel and Save as two glass capsules (28 pt, 8 pt
-  apart); Save carries `arrow.turn.down.left` before its title and is the
-  only tinted control (`tintProminence = .primary`, `bezelColor`
-  `primaryGreen`). The composer stays visible and disabled [C55]. Nothing
-  else dims.
+- Look (Slack's `composer/047`): the row keeps its avatar and takes Slack's neutral
+  `composerEditRow`; its name row and body give way to a small message box (`InlineEditorView`),
+  as Slack's does: `composerEditFill` with a 1 pt `composerEditEdge` at radius 6 that
+  stays light while the box has the focus, its top 2 pt above the avatar's, from the
+  text column to the pane's trailing margin; a `ComposerTextView` with every ES 1.8.6
+  rule, the text 9 pt from the top and 9 pt from the sides, growing a line at a time up
+  to 40 percent of the card and then scrolling; a 33 pt `composerEditBand`, the one fill
+  under the cells, along the box's bottom with the formatting cells in Slack's order
+  there and without rules (Bold, Italic, Underline, Strikethrough, Inline Code,
+  Numbered List, Bulleted List, Quote, Code Block: 26 x 24 pt cells 2.5 pt apart from
+  6 pt in, glyphs two thirds of [C55]'s, dark `composerFormatGlyph` while the text has
+  the focus and `composerGlyphIdle` without it) and Aa and Emoji 8 pt apart at its
+  trailing end, Aa pressed on `composerCellPressed` while the cells show (Aa hides
+  them). 12 pt under the box, 10 pt in, Cancel (outlined, `composerEdgeFocused`) and
+  Save Changes (`primaryGreen`, `arrow.turn.down.left` before its title), Slack's
+  28 pt buttons with 13 pt bold titles, 10 pt apart. The row ends 10 pt under them.
+  The list scrolls the least that shows the whole edited row when the edit opens and
+  each time it grows, and a list following the newest message keeps following it; an
+  editor whose row leaves the list for a moment (the rows measured again at a new
+  width or for a new appearance) takes the focus back with it.
+  The edit has a composer of its own (`ComposerController.makeEditor(for:)`, a draft
+  store that keeps nothing): the conversation's box stays live and keeps its draft,
+  as Slack's does. Nothing else dims.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
   text saves nothing. Focus starts in the editor and returns to the composer
   field after saving or cancelling.
@@ -6559,18 +6584,16 @@ Additions of CR-W14-22:
 - An edit that is not decrypted yet keeps the old text and ends it with
   "(edited · waiting for the edit)" in `metaText`.
 - Emotes in the message survive the edit [C57].
-- Motion: started from Up in the composer, the editor's glass grows out of
-  the composer's frame into the row (`glassEffectID` matched geometry,
-  `standard`) and returns on save or cancel; started from the menu or ⌘E, it
-  materialises in the row. Reduce Motion: crossfade.
+- Motion: the editor appears in its row and goes on save or cancel, as
+  Slack's does.
 - VoiceOver: an edited message's label adds "edited"; the custom actions
   "Show Edits" and "Hide Edits"; the editor reads "Edit message, text
   field"; Save and Cancel are in the key-view loop.
 - Checks: `editFieldReplacesTheBodyInPlace` (replaces
   `editFieldReplacesTheBubbleInPlace`: the editor's frame within 2 pt of the
   body's top and leading edges); keys; IME rules inside the editor; history
-  expand and collapse; `unchangedEditSavesNothing`;
-  `composerIsDisabledWhileEditing`; `editedLabelShowsOnEverySendersMessages`;
+  expand and collapse; `unchangedSaveAndEscapeRecordNothing`;
+  `editInPlaceKeepsTheDraftAndRecordsOneReplacement`; `editedLabelShowsOnEverySendersMessages`;
   `customEmoteSurvivesEditRoundTrip`; Reduce Transparency render.
 
 #### C62 Jump pills (owner W14.5, built on W14.1's `NewMessagesCapsule` and `FloatingJump`; replaces C15's floating buttons)
@@ -7201,12 +7224,12 @@ cannot hide.
 | SM40 | `replyCount`, `lastReply` | 13 bold; 13 regular | 13 bold; 13 regular | threads/017, threads/001 | thread summaries | index | equal | 0.5 |
 | SM41 | `dateDivider` pill | 24; label 13 semibold | 24 to 28; about 13 bold | channel-header/002, visual-language/022, messages/001 | date pills | index | equal | 4; 0.5 |
 | SM42 | `newLabel` | 11.5 bold | 11 to 13 | messages/010, threads/014 | the "New" label | index | equal | 1.5 |
-| SM43 | `composerOneRow` | 44 | 40 to 44 | composer/040, composer/028 | the single-row composer and the read-only bar | index | equal | 4 |
-| SM44 | `composerTwoRow` | 84 | about 78 | composer/039, visual-language/002 | the two-row composer | index | equal | 6 |
-| SM45 | `composerSideInset` | 16 | 8 to 18 | composer/018, composer/013, composer/039, composer/053 | composer to pane sides | index 18, 12, 10, 8 | equal | within the range |
+| SM43 | `composerOneRow` | 80 | 80 | composer/039 (1x) | the box with one line and the formatting bar hidden | measured: edge y 143 to 222 px at x 500 | equal | 2 |
+| SM44 | `composerTwoRow` | 118 | 118 | composer/018 (1x) | the channel box with one line and the formatting bar | measured: edge y 662 to 779 px at x 300 | equal | 2 |
+| SM45 | `composerSideInset` | 20 | 18 to 20 | composer/018 (1x), composer/039 (1x) | the box to the pane's sides | measured: 018 pane edge x 0 to box edge x 18 px, box edge x 605 to the thread pane at x 625 px, at y 720; 039 pane edge x 4 to box edge x 23 px, box edge x 1000 to pane edge x 1019 px, at y 180 | equal | within the range |
 | SM46 | `composerPlus` | 28 | 22 to 28 | composer/001, composer/016, composer/040 | the + circle | index | equal | 6 |
-| SM47 | `composerSend` | 40 × 28 | about 48 × 24 to 30 | composer/010, composer/011, composer/023 | the send button | index | deviation: one segment, since the options chevron opens scheduled send, which Fabric does not have; 28 is the large glass control | exact |
-| SM48 | `typingStrip`, `typingLine` | 18; 12 | about 16; 12 to 13 | composer/045, composer/054 | the line under the composer | index | equal | 2; 1 |
+| SM47 | `composerSend` | 32 × 28 | 31 to 32 × 28 | composer/022 (1.36x, from the typed 15 pt text, x 40 to 201 px) | Send, the send half of Slack's split button | measured: fill x 1285 to 1327 px, y 152 to 190 px at x 1300 | equal; Fabric leaves out the options chevron, which opens scheduled send, which Fabric does not have | 1 |
+| SM48 | `typingStrip`, `typingLine` | 16; 12 | about 16; 12 to 13 | composer/045, composer/054 | the line under the composer | index | equal | 2; 1 |
 | SM49 | `rightCardWidth` | 400 | 270 to 500 | shell/020, messages/017, threads/002 | the thread pane | index | equal | within the range |
 | SM50 | `cardGutter` | 4 | 4 | visual-language/023 (2x), shell/002 (2x), owner/02 (1x) | card edge x 2550 to 2551 px, frame x 2552 to 2559 px, at y 1300 | measured; index shell/002, shell/020 "about 4"; shell/002 content x 2089 of 2098 px and y 1211 of 1220 px | equal | exact |
 | SM51 | `cardRadius` | 6 | 6 to 8 | shell/002, visual-language/007, visual-language/045 | the content pane's corner | index; shell/002 (2x) 12 px at the sidebar's top and bottom leading corners and the content's top trailing corner | equal: every outer corner of the container, the bottom trailing one included, as Slack's | exact |
@@ -7224,7 +7247,7 @@ cannot hide.
 | SM63 | account menu rows | C28's 28 pt avatars | about 56 pt rows with 40 pt icons | sidebar/025 | the workspace menu | index | deviation: a system menu with menu item views [S19] | exact |
 | SM64 | focus ring | the system's on controls; 2 pt `accent`, inset 2, on Fabric's rows | 2 pt solid with a soft halo | visual-language/029, composer/051 | focused rows and fields | index | deviation: system controls draw their own ring [Sys] | exact |
 | SM65 | `standardRow` | 64, avatar 36 | about 60 to 72, avatar 36 | sidebar/009, shell/014 | DM list rows | index | equal | within the range |
-| SM66 | `composerRadius` | 14 | about 8 to 10; a pill in 2026 | composer/040, composer/012, composer/038 | the composer's corners | index | deviation: glass rounded rectangle at 14 [C55]; Appendix C, C.1.1 | exact |
+| SM66 | `composerRadius` | 8 | 8 | composer/039 (1x), composer/018 (1x) | the box's corners | measured: 039's top leading corner curves over x 23 to 31 px and y 143 to 152 px | equal | 1 |
 | SM67 | `introPersonTitle`, `introButton` | 18 bold; 15 bold in a 36 pt button | 18 bold; 15 bold in a 36 pt button, radius 8 | owner/02 (1x: its 15 pt body and subtitle measure Lato 15 to the pixel) | the DM intro: "The colleague" 110 px of ink (Lato Bold 18: 110.6), "View Profile" 81 px (Lato Bold 15: 81.3), the button 109 x 36 px | measured | equal | 0.5 |
 
 Colour references. Section 2.6 owns every colour value and states each role's relation to these samples; this table
@@ -9390,7 +9413,7 @@ edit history; [C46] draws the removal row.
 |------|-------|
 | Edited | "(edited)" after the last word, on every sender's edited messages [C61]; a click expands the earlier versions inline, oldest first, each with its time, and the word becomes "(hide edits)". Any message edited by anyone can show its history; only the sender can edit, with no time limit (`event_replacements.md`) |
 | Edit not decrypted | the text so far and "(edited · waiting for the edit)" until the edit decrypts |
-| Editing | the inline editor in place of the body [C61], Cancel and Save under it; Return or Save sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays and is disabled [S11] |
+| Editing | the inline editor in place of the name row and body [C61], Cancel and Save Changes under it; Return or Save Changes sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
 | Removed | the removal row [C46] in place of the message: "You unsent a message", "Alice unsent a message" or "Bob removed a message", with the redaction's `reason` on its reason line when the redaction carries one; the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
@@ -10057,6 +10080,51 @@ What changed from revision 2:
   retired). Encryption footers use `shield.slash`, never a padlock: a padlock now means a room people must be
   invited to or ask to join [D40].
 
+#### 3.11.0 Slack's box (revision 4, 2026-11-08)
+
+The owner's bar for the composer is Slack's own box, identical but for Liquid Glass. Where 3.11.1 to 3.11.11 give other
+numbers, these win; they were measured from Slack at 1x (`composer/018`, `composer/039`, `composer/022`, the owner's
+`02-dm-composer-dark`) and are pinned by `composerHeightsAreSlacks`, `toolsStandWhereSlacksStand` and
+`composerGeometryMatchesSpec`.
+
+- Box: one glass rectangle, radius 8, with a 1 pt edge drawn inside it (`composerEdge`, `composerEdgeFocused` while the
+  field has the focus). Its sides are in line with the messages' avatars (`TimelineRowMetrics.leadingInset`, 20 pt);
+  its bottom is 20 pt above the card's. Keyboard focus (Tab, F6) adds Slack's ring: a 1 pt `composerFocusRing` line on the
+  edge and a 4 pt `composerFocusHalo` outside, Slack's own sky blue whatever the system accent (`composer/051`;
+  `keyboardFocusDrawsTheRingAndAClickOnlyTheEdge`).
+- Always two parts: the text over the tool row; the one-row layout of 3.11.4 is retired with its checks
+  (`composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`).
+  Heights: 80 pt with one line and no bar, 118 pt with the formatting bar, plus 22 pt per further line (15/22 text),
+  plus the context bands; capped at 40 percent of the card as before.
+- Top to bottom: the context bands (notice 36 pt or 52 pt, upload 36 pt, reply 48 pt), each Slack's attached band
+  (`composerBand`, none in dark) with a 1 pt `composerEdge` rule under it; the formatting bar (39 pt from the box's top,
+  Slack's 38 pt band, no rule under it); the text, 13 pt from the sides, 9 pt under the box's top or 8 pt under a band,
+  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt.
+- Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
+  4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
+  Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
+  `composerFormatGlyph` with the focus, `composerGlyphIdle` without. Quote and Code Block are Slack's drawn glyphs. In a
+  box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
+- Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
+  apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
+  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent.
+- Send: Slack's send half, 32 x 28 pt, radius 4, 6 pt from the trailing edge, its paper plane pointing right;
+  `primaryGreen` with a white glyph when Return would send, otherwise the glyph in `composerGlyphIdle` on no fill. Fabric
+  schedules nothing, so Slack's chevron is not drawn.
+- Placeholder in `composerPlaceholder` at the text's size: "Message #design-review" for a room anyone can join (the "#"
+  written as Slack writes it), the sidebar's lock against the name for one people must be invited to, the name alone
+  for a person, "(not encrypted)" kept at the end.
+- Hint: Slack's "**Shift + Return** to add a new line" (or "**Shift + Return** to send" while Return breaks the line),
+  only while there is text Return would send, as Slack draws it (`composer/022`, `composer/034`): 10.5 pt in one grey
+  (`composerGlyph`) with the key bold, its ink ending 1.5 pt inside Send's trailing edge, its baseline 16.5 pt under
+  the box (`newLineHintIsSlacksSizeGreyAndPlace`). The strip is 16 pt from 4 pt under the box to the card's bottom.
+- The thread card's box is the same box with "Reply…", and "(not encrypted)" exactly when the room's box says it
+  (`threadBoxSaysNotEncryptedAsTheConversationBoxDoes`); it follows the last reply while the thread is shorter than the
+  card, as Slack's thread pane does, and rests at the card's foot once the replies fill it
+  (`threadBoxFollowsTheRepliesThenRestsAtTheFoot`). The card sizes its list to its rows again whenever they are
+  measured at a new width, so a short thread's root never hides under the header
+  (`shortThreadKeepsEveryRowInViewWhenItsRowsGrow`).
+
 #### 3.11.1 Placement
 
 - One composer per card: the conversation card's composer (`FocusOwner.mainComposer`) and the thread card's
@@ -10223,7 +10291,7 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
 | New message | one row or two (3.11.4) | the text and the chips (3.11.8) | the send; the field clears at once (ES rule 9) |
 | Thread reply (thread card) | two rows below 480 pt | `m.thread` to the card's root | the send; the card stays open |
 | Rich reply | reply row (3.11.8) | `m.in_reply_to` to the chosen message; inside the thread card, `m.thread` with `m.in_reply_to` | the send, Escape or the row's ✕; the row goes, the text stays on Escape |
-| Editing a message | the composer stays in place and is disabled: the text view takes no input, the tools, + and Send are disabled, the draft stays and returns when the edit ends; the edit field is in the row [C61] | nothing (the edit field's Return saves) | the edit's save or cancel |
+| Editing a message | the composer stays live with its draft, as Slack's does; the edit has its own box in the row [C61] | a new message, as ever (the edit's own Return saves the edit) | nothing: the edit's save or cancel ends only the edit |
 | Attachments | chips in the band | each attachment, in order, then the text as its own message; with exactly one attachment on v1.10 or later, one media message with the text as its caption (3.11.8) | the send |
 | Formatting (Aa on) | the formatting row | as New message | Aa off |
 | Poll | the glass grows into [C44]'s poll editor: its option rows as fill rows, the question in the text area ("Ask a question"), + and the tools hidden, Send tinted once there is a question and two options | `m.poll.start` | the send, or the editor's ✕ |
@@ -10238,10 +10306,10 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
 - The reply row's relation applies to every message one Return sends (attachments and the text after them), as in
   revision 2.
 - Editing. Up in an empty field edits the last own message of that card (the thread card: the last own reply in the
-  thread) in place, as ⌘E and Edit Message do [D16]. Started from Up, the edit field's glass grows out of the
-  composer's frame into the row (`glassEffectID` matched geometry, `standard`); started from the menu or ⌘E, it
-  materialises in the row. Check: `editDisablesComposerAndKeepsDraft` (a draft "half a thought" stays, dimmed, while
-  editing; Return in the composer sends nothing; after Save the draft is editable again with the caret where it was).
+  thread) in place, as ⌘E and Edit Message do [D16]; the composer hands the message to its host and keeps what it
+  holds. Checks: `editInPlaceKeepsTheDraftAndRecordsOneReplacement` (a draft "half a thought" stays in the box, live,
+  while the message is edited in its row; Save Changes records one `m.replace`, the editor goes and the draft is
+  still there), `escapeInTheEditorRecordsNothingAndKeepsTheDraft`, `upInTheEmptyBoxHandsTheEditToTheHost`.
 
 #### 3.11.7 Tools: Add menu, Aa, Emoji, Mention, Commands, Send
 
@@ -10498,7 +10566,7 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
 | Draft restored | opening a conversation or thread restores its draft (ES rule 8, saved 2 s after the last change) with the caret at its end; the sidebar row shows its pencil [C34] |
 | Thread card | "Reply…"; two rows below 480 pt |
 | Rich reply | reply row; "Reply…" |
-| Editing a message | composer disabled, draft kept; the edit field in the row [C61] |
+| Editing a message | composer live, draft kept; the edit's own box in the row [C61] |
 | Formatting row on | Aa pressed; the formatting row |
 | Draft attachments | chips in the band; two rows |
 | One attachment, v1.10 or later | the text is its caption; "Add a caption" |

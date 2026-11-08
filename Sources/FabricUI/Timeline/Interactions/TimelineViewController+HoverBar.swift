@@ -22,7 +22,7 @@ extension TimelineViewController {
     /// The row the pointer entered or left, or that became or stopped being keyboard-selected.
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {
         if hovering {
-            guard let item = row.item else {
+            guard let item = row.item, inlineEdit?.item != item.id else {
                 return
             }
             let shown = HoverBarCells.cells(for: item, context: rowContext)

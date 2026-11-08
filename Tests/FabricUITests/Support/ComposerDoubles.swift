@@ -356,6 +356,14 @@ final class RecordingComposerHost: ComposerHost {
         sentAttachments.append(attachments)
         attachmentPlacements.append(placement)
     }
+
+    /// The messages the composer asked to edit in place, in order.
+    private(set) var editedInPlace: [EditableMessage] = []
+
+    /// Records the message to edit in place.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        editedInPlace.append(message)
+    }
 }
 
 /// Prompts answering as scripted and recording what was asked.

@@ -92,6 +92,8 @@ package final class RoomPaneController: NSViewController {
     package private(set) var callCapsule: CallCapsuleView?
     /// What the call capsule shows.
     private var capsuleContent: CallCapsuleContent?
+    /// The message edited in place in the conversation, if any (DESIGN.md C61).
+    package private(set) var inlineEditor: InlineEditor?
 
     /// A pane over the window's timeline controller.
     package init(timeline: TimelineViewController) {
@@ -285,8 +287,9 @@ package final class RoomPaneController: NSViewController {
         self.view.needsLayout = true
     }
 
-    /// Puts `content` on screen.
+    /// Puts `content` on screen; an edit in place of the room shown before ends with nothing saved.
     private func apply(_ content: PaneContent) {
+        endInlineEdit()
         self.content = content
         guard isViewLoaded else {
             return
@@ -378,8 +381,7 @@ extension RoomPaneController: TimelineActionHandling {
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
             }
-            composer?.beginEdit(of: EditableMessage(event: event, document: message.document, mentions: message.mentions))
-            focusComposer()
+            editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .copyLink:
             copyLink(to: event, in: timeline.room)
         case .react:
@@ -465,6 +467,41 @@ extension RoomPaneController: TimelineActionHandling {
         }
     }
 
+    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `composer/047`), with focus in the editor; the
+    /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
+    package func editInPlace(_ message: EditableMessage) {
+        guard let composer else {
+            return
+        }
+        endInlineEdit()
+        let editor = InlineEditor(message: message, from: composer)
+        guard timeline.showInlineEditor(editor.view, for: message.event) else {
+            return
+        }
+        inlineEditor = editor
+        editor.composer.window = hostWindow
+        editor.onEnd = { [weak self, weak editor] in
+            guard let self, let editor, self.inlineEditor === editor else {
+                return
+            }
+            self.endInlineEdit()
+            self.focusComposer()
+        }
+        editor.onHeightChanged = { [weak self] in
+            self?.timeline.inlineEditorHeightChanged()
+        }
+        hostWindow?.makeFirstResponder(editor.composer.textView)
+    }
+
+    /// Takes the edit in place away, if one is open.
+    private func endInlineEdit() {
+        guard inlineEditor != nil else {
+            return
+        }
+        inlineEditor = nil
+        timeline.hideInlineEditor()
+    }
+
     /// Moves keyboard focus into the composer.
     private func focusComposer() {
         guard let composer else {
@@ -528,6 +565,11 @@ extension RoomPaneController: ComposerHost {
     /// The attachment chips changed: the composer grows or shrinks around them.
     package func composerAttachmentsChanged(_ composer: ComposerController) {
         view.needsLayout = true
+    }
+
+    /// Up in the empty composer, or ⌘E: the message is edited in place in its row.
+    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        editInPlace(message)
     }
 }
 
