@@ -141,17 +141,20 @@ final class ReactionPill: NSControl {
         let own = reaction.own != .none
         let pending: Bool =
             if case .sending = reaction.own { true } else { false }
-        let alpha: CGFloat = pending ? 0.6 : 1
+        let context = NSGraphicsContext.current?.cgContext
+        context?.saveGState()
+        defer { context?.restoreGState() }
+        context?.setAlpha(pending ? 0.6 : 1)
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2 - 0.5, yRadius: bounds.height / 2 - 0.5)
-        FabricColor.color(own ? .ownReactionFill : .reactionFill).withAlphaComponent(alpha).setFill()
+        FabricColor.color(own ? .ownReactionFill : .reactionFill).setFill()
         shape.fill()
-        FabricColor.color(own ? .ownReactionEdge : .reactionEdge).withAlphaComponent(alpha).setStroke()
+        FabricColor.color(own ? .ownReactionEdge : .reactionEdge).setStroke()
         shape.lineWidth = 1
         shape.stroke()
         let emojiFont = FabricFont.font(.reactionEmoji)
         let countFont = FabricFont.font(.reactionCountLabel)
         let emoji = NSAttributedString(string: reaction.key, attributes: [.font: emojiFont])
-        let countColour = FabricColor.color(own ? .reactionCountOwn : .reactionCountOther).withAlphaComponent(alpha)
+        let countColour = FabricColor.color(own ? .reactionCountOwn : .reactionCountOther)
         let count = NSAttributedString(string: RowInteractionsLayout.countText(reaction.count), attributes: [.font: countFont, .foregroundColor: countColour])
         let emojiSize = emoji.size()
         let countSize = count.size()

@@ -39,9 +39,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The "new messages" pill.
     let newMessagesPill = NSButton()
     /// The card's one hover bar (DESIGN.md C51), over the hovered or keyboard-selected message.
-    let hoverBar = TimelineHoverBar()
-    /// The row the hover bar shows over.
-    weak var hoveredRow: TimelineRowView?
+    package let hoverBar = TimelineHoverBar()
+    /// The row the hover bar shows over, which survives a reload of the rows.
+    var hoveredItem: TimelineRowID?
+    /// The root a thread card shows first while the thread's own order does not hold it yet (DESIGN.md 3.9: "the root
+    /// when held"); nil in the conversation card.
+    package var threadRoot: TimelineItem? {
+        didSet { requestFrame() }
+    }
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -151,6 +156,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             requestFrame()
         }
         widthMayHaveChanged()
+        placeHoverBar()
     }
 
     /// Shows `model`'s timeline, replacing the one shown (whose media interest is released at once); a warm room's rows
@@ -255,7 +261,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
-            return model.rows
+            return ThreadCardRows.rows(model.rows, root: threadRoot)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()

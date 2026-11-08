@@ -382,6 +382,27 @@ package final class AccountSession {
         }
     }
 
+    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at the live end and a
+    /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
+    package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
+        let thread = ThreadSelection.thread(root: root)
+        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: .liveEnd)
+        let composerModel = ComposerModel(
+            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            capabilities: capabilities, rules: .live(model.roomCapabilities))
+        let composer = ComposerController(
+            configuration: ComposerConfiguration(
+                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                time: surface.time, presentation: services.presentation))
+        composer.signalSink = composing
+        tasks.spawn {
+            await composer.restoreDraft()
+        }
+        return (model, composer)
+    }
+
     /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
     /// server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as it was
     /// and a sheet says why.

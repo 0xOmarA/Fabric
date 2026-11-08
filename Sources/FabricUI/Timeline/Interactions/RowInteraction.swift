@@ -79,7 +79,10 @@ nonisolated package enum HoverBarCells {
 
     /// Whether `item`'s row has a hover bar: messages, media, locations, polls and placeholders of messages do; system
     /// rows, dividers, the New line, gaps and failed messages do not (their fixes are the failure glyph's menu).
-    package static func offersBar(_ item: TimelineItem) -> Bool {
+    package static func offersBar(_ item: TimelineItem?) -> Bool {
+        guard let item else {
+            return false
+        }
         switch item.content {
         case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable:
             return true

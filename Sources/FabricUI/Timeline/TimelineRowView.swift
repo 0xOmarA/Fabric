@@ -195,7 +195,15 @@ package final class TimelineRowView: NSTableRowView {
     /// Shows the keyboard focus ring and the selection as a layer background.
     package override func updateLayer() {
         let focused = isSelected && tableKeyboardFocus == .focused
-        layer?.backgroundColor = focused ? LegacyStyle.focusedRowFill.cgColor : NSColor.clear.cgColor
+        var fill = NSColor.clear.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if focused {
+                fill = LegacyStyle.focusedRowFill.cgColor
+            } else if hovering, HoverBarCells.offersBar(configuration?.item) {
+                fill = FabricColor.color(.rowHover).cgColor
+            }
+        }
+        layer?.backgroundColor = fill
         layer?.borderWidth = focused ? 2 : 0
         layer?.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
     }
@@ -267,6 +275,7 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         self.hovering = hovering
+        needsDisplay = true
         pills.showAddPill(hovering)
         configuration?.handler.hoverChanged(self, hovering: hovering)
     }
@@ -276,19 +285,14 @@ package final class TimelineRowView: NSTableRowView {
         messageMenu()
     }
 
-    /// The message menu: the row's actions, which the context menu and the hover bar's More open.
+    /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open.
     package func messageMenu() -> NSMenu? {
         guard let configuration else {
             return nil
         }
-        let menu = NSMenu()
-        for action in TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread) {
-            let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = TimelineMenuAction(action: action)
-            menu.addItem(entry)
-        }
-        return menu.items.isEmpty ? nil : menu
+        let actions = TimelineRowAction.available(
+            for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread)
+        return MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) }
     }
 
     /// The row's label, built when an assistive application asks.

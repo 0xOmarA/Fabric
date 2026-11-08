@@ -43,6 +43,10 @@ package final class RoomPaneController: NSViewController {
     package var navigate: (LinkResolution) -> Void = { _ in }
     /// Reacts to an event (the window asks which reaction, then sends it).
     package var react: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// A row's reactions, replies bar or reply context asked for something (DESIGN.md C49 to C54).
+    package var interaction: (RowInteraction, TimelineItem, TimelineKey, NSView?) -> Void = { _, _, _, _ in }
+    /// Opens the thread of a root in the thread card with focus in its composer (DESIGN.md C54).
+    package var openThread: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
@@ -266,10 +270,11 @@ extension RoomPaneController: TimelineActionHandling {
         case .replyInThread:
             switch TimelineRowAction.threadReply(on: item, in: timeline.thread) {
             case .withheld: return
-            case .newThread(let root): composer?.beginThread(root: root, rooting: TimelineRowHeader.header(of: item.content)?.rooting ?? .related)
-            case .withinThread(let root, let target): composer?.beginReply(to: target, thread: .thread(root: root))
+            case .newThread(let root): openThread(root, timeline)
+            case .withinThread(let root, let target):
+                composer?.beginReply(to: target, thread: .thread(root: root))
+                focusComposer()
             }
-            focusComposer()
         case .edit:
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
@@ -307,6 +312,11 @@ extension RoomPaneController: TimelineActionHandling {
     /// still being sent.
     private func copyText(of item: TimelineItem) {
         MessagePasteboard.copyText(of: item, to: pasteboard)
+    }
+
+    /// A row's interaction goes to the window, which toggles reactions, opens the picker, the thread card or the original.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        self.interaction(interaction, item, timeline, anchor)
     }
 
     /// A pill opens its destination in the timeline's account; a web link opens in the default browser.

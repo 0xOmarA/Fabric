@@ -58,6 +58,7 @@ extension MainWindowController: MenuBarFacts {
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
     func followShownConversation() {
         conversationWatch = nil
+        closeThreadOutsideShownRoom()
         guard let session, let room = session.shownRoom else {
             conversation = .none
             refreshShell()

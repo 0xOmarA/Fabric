@@ -44,6 +44,8 @@ package final class MainWindowController: NSWindowController {
     package let timeline: TimelineViewController
     /// The content pane.
     package let pane: RoomPaneController
+    /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
+    package let threadCard: ThreadCardController
     /// The sidebar.
     package let sidebar = SidebarController()
     /// The right card's content: a thread, a profile, members, room information or search results.
@@ -175,6 +177,16 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
+        let threadScheduler = scheduler
+        let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
+        threadCard = ThreadCardController { threadActions in
+            TimelineViewController(
+                environment: TimelineEnvironment(
+                    scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
+                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                    actions: threadActions, media: nil, locale: parts.locale,
+                    typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
+        }
         conversationCard = ConversationCardController(pane: pane)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: inspector, options: .shared)
         lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
@@ -183,6 +195,7 @@ package final class MainWindowController: NSWindowController {
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
+        threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
         window.setContentSize(Self.initialSize)
@@ -218,6 +231,13 @@ package final class MainWindowController: NSWindowController {
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }
+        pane.interaction = { [weak self] interaction, item, timeline, anchor in
+            self?.interact(interaction, on: item, in: timeline, anchor: anchor)
+        }
+        pane.openThread = { [weak self] root, timeline in
+            self?.openThread(root, in: timeline)
+        }
+        configureThreadCard()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
@@ -545,6 +565,18 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func open(_ target: RegionTarget, in timeline: TimelineKey) {
         self.target?.open(target, in: timeline)
     }
+
+    /// Forwards an interaction.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        target?.interact(interaction, on: item, in: timeline, anchor: anchor)
+    }
+}
+
+/// The thread card's attention sink: the card's rows publish no attention facts, so the conversation's read state
+/// follows the conversation card alone.
+private final class QuietAttention: AttentionSink {
+    /// Takes nothing.
+    func publish(_ facts: AttentionFacts) {}
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.

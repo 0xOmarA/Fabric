@@ -1336,6 +1336,15 @@
 /* @args replies:text */
 "threadCardLabel" = "Thread, %1$@";
 
+/* The message menu's item that opens the reaction picker (DESIGN.md C65). */
+"actionsMenuAddReaction" = "Add Reaction…";
+
+/* The message menu's item that edits the account's own message in place (DESIGN.md C65). */
+"actionsMenuEditMessage" = "Edit Message";
+
+/* The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65). */
+"actionsMenuUndoSend" = "Undo Send…";
+
 /* Message action: reply. */
 "actionReply" = "Reply";
 

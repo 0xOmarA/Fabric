@@ -30,33 +30,39 @@ extension TimelineViewController {
                 hideHoverBar()
                 return
             }
-            if hoveredRow !== row {
-                hoveredRow?.setHovering(false)
+            if let shown = hoveredRow, shown !== row {
+                shown.setHovering(false)
             }
-            hoveredRow = row
+            hoveredItem = item.id
             let selected = Set((TimelineRowHeader.header(of: item.content)?.reactions ?? []).filter { $0.own != .none }.map(\.key))
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: selected)
             placeHoverBar()
             hoverBar.isHidden = false
-        } else if hoveredRow === row, !pointerIsOverHoverBar(row.exitPoint) {
+        } else if hoveredItem == row.item?.id, !pointerIsOverHoverBar(row.exitPoint) {
             hideHoverBar()
         }
     }
 
-    /// Places the bar over the hovered row, or hides it when the row left the visible part of the list.
+    /// Places the bar over the hovered row, or hides it when the row left the list or its visible part. The row is found
+    /// by item and measured by the table, so a reload of the rows (a restyle, an update) keeps the bar over its message.
     func placeHoverBar() {
-        guard let row = hoveredRow, table.row(for: row) >= 0, !hoverBar.cells.isEmpty else {
+        guard let hoveredItem, !hoverBar.cells.isEmpty, let index = displayed.firstIndex(where: { $0.id == hoveredItem }) else {
             if !hoverBar.isHidden {
                 hideHoverBar()
             }
+            return
+        }
+        let rowInTable = table.rect(ofRow: index)
+        guard rowInTable.intersects(scrollView.contentView.documentVisibleRect) else {
+            hideHoverBar()
             return
         }
         let rise = FabricMetric[.hoverBarRise]
         let inset = FabricMetric[.hoverBarInset]
         let height = TimelineHoverBar.height
         let width = hoverBar.width
-        let rowRect = view.convert(row.bounds, from: row)
-        let visible = view.convert(scrollView.contentView.bounds, from: scrollView.contentView)
+        let rowRect = view.convert(rowInTable, from: table)
+        let visible = view.convert(scrollView.contentView.documentVisibleRect, from: table)
         let flipped = view.isFlipped
         let rowTop = flipped ? rowRect.minY : rowRect.maxY
         let visibleTop = flipped ? visible.minY : visible.maxY
@@ -72,7 +78,16 @@ extension TimelineViewController {
     /// Takes the bar away.
     func hideHoverBar() {
         hoverBar.isHidden = true
-        hoveredRow = nil
+        hoveredItem = nil
+    }
+
+    /// The row view the bar shows over, while its row is on screen: found by item, so the bar stays over its message
+    /// when the rows are reloaded (a restyle, an update).
+    var hoveredRow: TimelineRowView? {
+        guard let hoveredItem, let index = displayed.firstIndex(where: { $0.id == hoveredItem }) else {
+            return nil
+        }
+        return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
     /// Whether `point` (in window coordinates, where the pointer left its row) is over the bar.

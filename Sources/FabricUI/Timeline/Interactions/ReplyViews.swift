@@ -208,11 +208,17 @@ package final class RepliesBarView: NSView {
         true
     }
 
-    /// Shows the bar of `replies` with the repliers and last reply of `summary`.
-    package func show(replies: ThreadReplyCount, summary: RepliesSummary?) {
+    /// How the bar is drawn: the button under a root in the conversation, or the divider under the root in its own
+    /// thread card ("4 replies" and a hairline to the card's edge, C54), which is no button.
+    package private(set) var style = RepliesBarStyle.bar
+
+    /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`.
+    package func show(replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar) {
+        self.style = style
+        setAccessibilityRole(style == .bar ? .button : .staticText)
         countText = RowInteractionsLayout.repliesText(replies)
         lastReplyText = summary.map { L10n.actionsLastReply(day: $0.day, time: $0.time) } ?? ""
-        let repliers = summary?.repliers ?? []
+        let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }
             avatars = repliers.map { _ in AvatarView(side: RowInteractionsLayout.replierSide, surface: .card) }
@@ -246,8 +252,17 @@ package final class RepliesBarView: NSView {
         return 3 + CGFloat(avatars.count) * side + CGFloat(avatars.count - 1) * FabricMetric[.repliersGap] + FabricMetric[.repliesGap]
     }
 
-    /// The hover fill, the count, the last reply and, hovered, "View thread ›".
+    /// The hover fill, the count, the last reply and, hovered, "View thread ›"; or the thread card's divider.
     override package func draw(_ dirtyRect: NSRect) {
+        if style == .divider {
+            let words = NSAttributedString(
+                string: countText, attributes: [.font: FabricFont.font(.threadDivider), .foregroundColor: FabricColor.color(.metaText)])
+            let size = words.size()
+            words.draw(at: CGPoint(x: 3, y: (bounds.height - size.height) / 2))
+            FabricColor.color(.hairline).setFill()
+            CGRect(x: 3 + size.width + 10, y: floor(bounds.height / 2), width: max(bounds.width - size.width - 13, 0), height: 1).fill()
+            return
+        }
         if hovered {
             let fill = CGRect(x: 0, y: 0, width: min(bounds.width, Self.hoverLimit), height: bounds.height).insetBy(dx: 0.5, dy: 0.5)
             let shape = NSBezierPath(roundedRect: fill, xRadius: 6, yRadius: 6)
@@ -281,7 +296,7 @@ package final class RepliesBarView: NSView {
 
     /// Shows or hides the hover state (the row also calls this for a keyboard-selected root).
     package func setHovered(_ hovered: Bool) {
-        guard hovered != self.hovered else {
+        guard hovered != self.hovered, style == .bar || !hovered else {
             return
         }
         self.hovered = hovered
@@ -311,11 +326,17 @@ package final class RepliesBarView: NSView {
 
     /// A click opens the thread.
     override package func mouseDown(with event: NSEvent) {
+        guard style == .bar else {
+            return
+        }
         onActivate()
     }
 
     /// VoiceOver and Full Keyboard Access open the thread.
     override package func accessibilityPerformPress() -> Bool {
+        guard style == .bar else {
+            return false
+        }
         onActivate()
         return true
     }
@@ -325,4 +346,12 @@ package final class RepliesBarView: NSView {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
+}
+
+/// How the replies bar draws.
+nonisolated package enum RepliesBarStyle: Sendable, Hashable {
+    /// The button under a root in the conversation.
+    case bar
+    /// The divider under the root in its own thread card.
+    case divider
 }

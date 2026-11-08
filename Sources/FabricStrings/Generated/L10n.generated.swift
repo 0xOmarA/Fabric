@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "6d5e90f89ef142b37c6ec1e2c5666e2b596b38a5da98608579900fc25ccb717d"
+    package static let baseDigest = "86891a603dac81adf2a37625e4daf46d51875d9a0db977218aeb92875f53b3ce"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1225,6 +1225,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The thread card's VoiceOver landmark label (DESIGN.md C54).
     case threadCardLabel
+
+    /// The message menu's item that opens the reaction picker (DESIGN.md C65).
+    case actionsMenuAddReaction
+
+    /// The message menu's item that edits the account's own message in place (DESIGN.md C65).
+    case actionsMenuEditMessage
+
+    /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
+    case actionsMenuUndoSend
 
     /// Message action: reply.
     case actionReply
@@ -3153,6 +3162,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Thread, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsMenuAddReaction:
+            L10nTemplate(segments: [
+                .literal("Add Reaction…"),
+            ])
+        case .actionsMenuEditMessage:
+            L10nTemplate(segments: [
+                .literal("Edit Message"),
+            ])
+        case .actionsMenuUndoSend:
+            L10nTemplate(segments: [
+                .literal("Undo Send…"),
             ])
         case .actionReply:
             L10nTemplate(segments: [
@@ -6746,6 +6767,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadCardLabel(replies: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.threadCardLabel, arguments: [.plain(replies)])
+    }
+
+    /// The message menu's item that opens the reaction picker (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuAddReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuAddReaction, arguments: [])
+    }
+
+    /// The message menu's item that edits the account's own message in place (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuEditMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuEditMessage, arguments: [])
+    }
+
+    /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUndoSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUndoSend, arguments: [])
     }
 
     /// Message action: reply.
