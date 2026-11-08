@@ -27,8 +27,7 @@ package enum InputKind: Sendable, Hashable, CaseIterable {
     case decryption
     /// Device lists, cross-signing, trust and verification state (EI).
     case trust
-    /// Secret storage and backup configuration, and backup progress: uploads and restores marked, sessions stored
-    /// that no backup holds yet (EI).
+    /// Secret storage and backup configuration (EI).
     case keyBackup
     /// Room summaries: name, avatar, preview, activity key (derived, DC).
     case summary
