@@ -83,6 +83,9 @@ package final class AccountSession {
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
     package private(set) var callPeer = ShownCallPeer.unknown
+    /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
+    /// the user's return to Home (3.5.6).
+    package let listView = SessionListView()
     /// The migration progress of the account.
     private var migration: MigrationProgressModel?
     /// The banner of a running migration.
@@ -129,9 +132,13 @@ package final class AccountSession {
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
                 avatars: avatars, open: { room, origin in opener(room, origin) }))
         let filtered = listModel
+        let view = listView
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
-            choose: { filter in filtered.setFilter(filter) })
+            choose: { filter in
+                view.scoped(filter)
+                filtered.setFilter(filter)
+            })
         sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
@@ -303,6 +310,7 @@ package final class AccountSession {
             return false
         }
         rail.mark(rail.displayed[index].id)
+        listView.scoped(.space(rail.displayed[index].id))
         listModel.setFilter(.space(rail.displayed[index].id))
         return true
     }
@@ -676,6 +684,51 @@ package final class EventShownWatch: FrameClient {
             } else {
                 Log.ui.notice("a navigation's event is not among the rows the store holds around it")
             }
+        }
+    }
+}
+
+/// Which rail view a session's list shows and what its Home view was showing (DESIGN.md 3.5.1, 3.5.6).
+///
+/// The DMs and Mentions views are account-wide, so the Home view's scope and filter are put aside when another view is
+/// chosen and given back when Home is chosen again; choosing Home while it is shown returns the scope to the whole
+/// account and keeps the filter. A space chosen while another view is shown becomes the Home view's scope.
+///
+/// ```swift
+/// let filter = session.listView.choose(.home, showing: session.listModel.filter)
+/// ```
+package final class SessionListView {
+    /// The view shown.
+    package private(set) var tab = RailTab.home
+    /// The Home view's filter while another view is shown.
+    package private(set) var home = RoomListFilter.all
+
+    /// Home, showing every conversation.
+    package init() {}
+
+    /// A space tile or Go › Space chose `scope`, the Home view's scope.
+    package func scoped(_ scope: RoomListFilter) {
+        home = scope
+    }
+
+    /// Chooses `tab` while the list shows `current`, and returns the filter the list shows next.
+    package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
+        let leaving = self.tab
+        self.tab = tab
+        if leaving == .home, tab != .home {
+            home = current
+        }
+        switch tab {
+        case .home:
+            guard leaving == .home else {
+                return home
+            }
+            if case .space = current {
+                return .all
+            }
+            return current
+        case .directMessages: return .people
+        case .mentions: return current
         }
     }
 }

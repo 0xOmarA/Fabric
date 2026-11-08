@@ -60,8 +60,10 @@ nonisolated package struct DockAccountRead: Sendable, Equatable {
     package let undelivered: [DockConversation]
 }
 
-/// The badge's rooms: each listed room's section, its room-total notify and highlight counts and whether the list holds
-/// it after a removal or a ban. It reads the room list's own rows, the rows the window's badges come from.
+/// The badge's rooms: each listed room's section and the user's own membership, its room-total notify and highlight
+/// counts and whether the list holds it after a removal or a ban. It reads the room list's own rows, the rows the
+/// window's badges come from. The list's invitations section also holds the user's own knocks (DC 10.5), which are no
+/// invite: PN 1.11.2 counts pending invites only.
 nonisolated enum DockBadgeQuery: StoreQuery {
     /// Every listed room.
     case rooms
@@ -74,8 +76,9 @@ nonisolated enum DockBadgeQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT e.section, u.notify, u.highlight, h.kind
+        SELECT e.section, m.own_membership, u.notify, u.highlight, h.kind
         FROM room_list_entry AS e
+        JOIN room_meta AS m ON m.room_nid = e.room_nid
         LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
         LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
         """
@@ -89,16 +92,17 @@ nonisolated struct DockBadgeRow: Sendable, SQLRowDecodable {
     /// The room as the badge counts it.
     let room: BadgeRoom
 
-    /// Decodes one row: an invite counts (the list leaves out invites from ignored users), a held room never, and a
-    /// joined room by its room-total counts once the counts projection wrote them.
+    /// Decodes one row: an invite counts (the list leaves out invites from ignored users), a knock and a held room
+    /// never, and a joined room by its room-total counts once the counts projection wrote them.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let section = try row.code(ListSection.self, 0)
-        let notify = try row.optionalInt64(1)
-        let highlight = try row.optionalInt64(2)
-        let held = try row.optionalInt64(3) != nil
+        let membership = try row.code(OwnMembership.self, 1)
+        let notify = try row.optionalInt64(2)
+        let highlight = try row.optionalInt64(3)
+        let held = try row.optionalInt64(4) != nil
         switch (section, held, notify, highlight) {
         case (_, true, _, _): room = .other
-        case (.invites, false, _, _): room = .invited(.notIgnored)
+        case (.invites, false, _, _): room = membership == .invited ? .invited(.notIgnored) : .other
         case (_, false, let notify?, let highlight?):
             room = .joined(notifications: .exact(Int(clamping: notify)), highlights: .exact(Int(clamping: highlight)))
         default: room = .other

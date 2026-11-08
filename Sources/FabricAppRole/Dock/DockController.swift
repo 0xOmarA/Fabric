@@ -12,7 +12,8 @@ internal import os
 /// After every commit of an account store, every change of the registry and every lock or unlock, it reads each
 /// signed-in account's store in one snapshot (`DockReads`) and keeps what the menu lists; the badge is the sum over
 /// every account (`DockBadge.value`), set through `NSDockTile.badgeLabel`, and Fabric draws nothing else on the tile.
-/// Reads never overlap: a change during a read asks for one more read when it ends.
+/// Reads never overlap: a change during a read asks for one more read when it ends. The Not Delivered section is
+/// ordered across accounts by the read that first showed each failure (`DockFailureOrder`).
 ///
 /// `applicationDockMenu(_:)` asks for the menu synchronously, so `menu()` builds it from the last read, with New
 /// Message enabled exactly when File › New Message is now (3.29).
@@ -28,13 +29,15 @@ package final class DockController {
     /// The main window, which the items open.
     private weak var window: MainWindowController?
     /// Where the badge goes.
-    private let tile: any DockTileShowing
+    package let tile: any DockTileShowing
     /// The locale names are formatted in.
     private let locale: Locale
     /// The listeners.
     private let tasks = ModelTasks()
     /// Whether a read runs, and whether another was asked for meanwhile.
     private var reading = DockReadState.idle
+    /// The Not Delivered section's order across accounts.
+    private var failureOrder = DockFailureOrder()
     /// The accounts as last read, in the account menu's order.
     package private(set) var accounts: [DockAccount] = []
     /// The badge as last set.
@@ -114,7 +117,7 @@ package final class DockController {
             read.append(account)
             rooms += badgeRooms
         }
-        accounts = read
+        accounts = failureOrder.stamp(read)
         let value = DockBadge.value(rooms)
         if value != badge {
             badge = value

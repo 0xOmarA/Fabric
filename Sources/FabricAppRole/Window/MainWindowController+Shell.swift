@@ -198,16 +198,16 @@ extension MainWindowController: MenuBarFacts {
         toolbar.searchPlaceholder(server: user.server.rawValue)
     }
 
-    /// A rail tab chose the list's view (3.5.1): Home shows every conversation, DMs the people; Mentions has no view of
-    /// its own until W14.4's.
+    /// A rail tab chose the list's view (3.5.1): Home shows its scope and filter as they were when another view was
+    /// chosen (3.5.6), or every conversation when chosen while shown; DMs the people; Mentions has no view of its own
+    /// until W14.4's.
     private func chooseRailTab(_ tab: RailTab) {
         guard let session else {
             return
         }
-        switch tab {
-        case .home: session.listModel.setFilter(.all)
-        case .directMessages: session.listModel.setFilter(.people)
-        case .mentions: break
+        let next = session.listView.choose(tab, showing: session.listModel.filter)
+        if next != session.listModel.filter {
+            session.listModel.setFilter(next)
         }
     }
 

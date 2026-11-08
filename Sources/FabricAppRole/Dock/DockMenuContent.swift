@@ -13,7 +13,9 @@ internal import FabricPresentation
 ///
 /// An account whose store cannot be read or which is locked lists none of its conversations, and its Show All Mentions
 /// entry is disabled, not removed (owner decision 15). With several accounts each conversation carries its account's
-/// name as a subtitle.
+/// name as a subtitle. Each section merges the accounts' lists by recency; equal recencies take each account's list
+/// in turn (its first, then the next account's first, and so on), so one account's older conversations never push out
+/// another account's newest.
 ///
 /// ```swift
 /// let entries = DockMenuContent.entries(facts)
@@ -33,7 +35,7 @@ nonisolated package enum DockMenuContent {
         let names = Dictionary(facts.accounts.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
         let readable = facts.accounts.filter { $0.standing == .readable }
         var entries: [DockMenuEntry] = []
-        let undelivered = newestFirst(readable.flatMap(\.undelivered))
+        let undelivered = newestFirst(readable.map(\.undelivered))
         if !undelivered.isEmpty {
             entries.append(.header(.notDelivered))
             entries += undelivered.map { conversation in
@@ -42,7 +44,7 @@ nonisolated package enum DockMenuContent {
             entries.append(.separator)
         }
         entries.append(.header(.mentions))
-        entries += newestFirst(readable.flatMap(\.mentions)).map { conversation in
+        entries += newestFirst(readable.map(\.mentions)).map { conversation in
             .conversation(conversation, section: .mentions, subtitle: several ? names[conversation.account] : nil)
         }
         if several {
@@ -58,12 +60,16 @@ nonisolated package enum DockMenuContent {
         return entries
     }
 
-    /// The first `sectionLimit` of `conversations`, newest first; equal times keep the accounts' order.
-    private static func newestFirst(_ conversations: [DockConversation]) -> [DockConversation] {
-        let ordered = conversations.enumerated().sorted { left, right in
-            left.element.recency != right.element.recency ? left.element.recency > right.element.recency : left.offset < right.offset
+    /// The first `sectionLimit` of the accounts' lists (each newest first, in the account menu's order) merged newest
+    /// first; equal recencies go by place in their account's list, then by account.
+    private static func newestFirst(_ lists: [[DockConversation]]) -> [DockConversation] {
+        let placed = lists.enumerated().flatMap { account, list in
+            list.enumerated().map { rank, conversation in (conversation: conversation, rank: rank, account: account) }
         }
-        return Array(ordered.prefix(sectionLimit).map(\.element))
+        let ordered = placed.sorted { left, right in
+            (-left.conversation.recency, left.rank, left.account) < (-right.conversation.recency, right.rank, right.account)
+        }
+        return Array(ordered.prefix(sectionLimit).map(\.conversation))
     }
 }
 
@@ -125,8 +131,10 @@ nonisolated package struct DockConversation: Sendable, Equatable {
     package let room: RoomId
     /// Its name as the list shows it.
     package let name: String
-    /// The order key, larger is newer: the newest highlight's `origin_server_ts` for a mention, the newest failed
-    /// message's position for an undelivered one.
+    /// The order key, larger is newer: the newest highlight's `origin_server_ts` for a mention; for an undelivered one,
+    /// the commit that created its newest blocked or failed message as the store reads it, which `DockFailureOrder`
+    /// replaces with the Dock read that first showed that message, since a store's commit numbers mean nothing in
+    /// another account's store.
     package let recency: Int64
 
     /// A conversation from its parts.
@@ -186,4 +194,75 @@ nonisolated package struct DockAccountChoice: Sendable, Equatable {
         self.user = user
         self.enabled = enabled
     }
+}
+
+/// The order of the Not Delivered section across accounts (DESIGN.md 3.28.2: newest failure first).
+///
+/// A store numbers its own commits, so the commit that created a conversation's newest blocked or failed message orders
+/// that account's conversations but means nothing beside another account's, and no store keeps the time of a failure.
+/// The Dock reads every account after each commit of any of them, so it stamps each conversation with the number of the
+/// read that first showed its newest such message: a message that fails while Fabric runs is shown by the next read, so
+/// a later failure in any account sorts first. Conversations first shown by one read (the first read after launch, a
+/// store that opens or a lock that lifts) share its number and keep their store's own order, the accounts taking turns.
+/// A conversation keeps its number while its newest failure stays the same or an older one is left (Try Again sent the
+/// newest), and an account that cannot be read keeps the numbers of its conversations for when it can.
+///
+/// ```swift
+/// var order = DockFailureOrder()
+/// accounts = order.stamp(read)
+/// ```
+nonisolated package struct DockFailureOrder: Sendable {
+    /// When each conversation's newest failure was first shown.
+    private var seen: [DockFailureKey: DockFailureSighting] = [:]
+    /// The reads stamped so far.
+    private var reads: Int64 = 0
+
+    /// An order that has seen no read.
+    package init() {}
+
+    /// `accounts` as one read found them, each readable account's undelivered conversations carrying the number of the
+    /// read that first showed their newest failure as their recency.
+    package mutating func stamp(_ accounts: [DockAccount]) -> [DockAccount] {
+        reads += 1
+        var next: [DockFailureKey: DockFailureSighting] = [:]
+        let stamped = accounts.map { account -> DockAccount in
+            guard account.standing == .readable else {
+                for (key, sighting) in seen where key.account == account.key {
+                    next[key] = sighting
+                }
+                return account
+            }
+            let undelivered = account.undelivered.map { conversation -> DockConversation in
+                let key = DockFailureKey(account: account.key, room: conversation.room)
+                let read: Int64 =
+                    switch seen[key] {
+                    case .some(let known) where conversation.recency <= known.position: known.read
+                    default: reads
+                    }
+                next[key] = DockFailureSighting(position: conversation.recency, read: read)
+                return DockConversation(account: conversation.account, room: conversation.room, name: conversation.name, recency: read)
+            }
+            return DockAccount(
+                key: account.key, user: account.user, name: account.name, standing: account.standing, mentions: account.mentions,
+                undelivered: undelivered)
+        }
+        seen = next
+        return stamped
+    }
+}
+
+/// One account's conversation in `DockFailureOrder`.
+nonisolated private struct DockFailureKey: Sendable, Hashable {
+    /// The account.
+    let account: AccountKey
+    /// The conversation.
+    let room: RoomId
+}
+
+/// What `DockFailureOrder` last knew of a conversation.
+nonisolated private struct DockFailureSighting: Sendable {
+    /// The commit, in its account's store, that created its newest blocked or failed message.
+    let position: Int64
+    /// The read that first showed that message.
+    let read: Int64
 }
