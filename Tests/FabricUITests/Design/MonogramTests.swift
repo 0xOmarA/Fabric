@@ -7,8 +7,8 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Monograms (DESIGN.md C28, 2.6.11, D35): the hue from the full Matrix ID by FNV-1a's top three bits, eight hues clear
-/// of each other and of the status colours, and the initials rules.
+/// Room and space monograms (DESIGN.md C28, 2.6.11, D35): the hue from the full Matrix ID by FNV-1a's top three bits,
+/// eight hues clear of each other and of the status colours, and the letter rules.
 @Suite
 struct MonogramTests {
     /// The vectors of 2.1 and C28 (recomputed for the top-three-bits rule, Appendix C.1 item 3): each ID's FNV-1a 64
@@ -101,35 +101,22 @@ struct MonogramTests {
         return !(lch.hueDistance(to: 340) <= 15 && lch.chroma > 0.10)
     }
 
-    /// 30 names, emoji, right-to-left, CJK and bare user IDs: people take the formatter's abbreviation or the first
-    /// letters of two words, a bare ID its localpart's first letter, only the first initial below 28 pt, an emoji
-    /// alone, the figure when no character remains; rooms take one letter at every size.
-    @Test func monogramInitialsFollowTheRules() {
+    /// Rooms and spaces take one letter of the name at every size, uppercased, a leading emoji alone, and the room
+    /// ID's first letter when the name has none; people never get a monogram (Slack's default avatar,
+    /// `DefaultAvatarTests`).
+    @Test func roomMonogramLettersFollowTheRules() {
         // Arrange
         let locale = Locale(identifier: "en_US")
-        let people: [(String?, CGFloat, MonogramFace)] = [
-            ("Alice Chen", 36, .initials("AC")), ("Alice Chen", 20, .initials("A")), ("王小明", 36, .initials("王")), ("欧阳娜娜", 36, .initials("欧阳")),
-            ("Sam", 36, .initials("S")), ("김민준", 36, .initials("민준")), ("山田 太郎", 36, .initials("山田")), ("@bob:example.org", 36, .initials("B")),
-            ("@m01:example.org", 36, .initials("M")), ("@_irc_bridge:example.org", 36, .initials("I")), ("🧗 Climbers", 36, .emoji("🧗")),
-            ("…", 36, .personFigure), ("Mary-Jane Watson", 36, .initials("MW")), ("O'Brien", 36, .initials("O")),
-            ("élodie durand", 36, .initials("ÉD")), ("Dr. John Smith", 36, .initials("JS")), ("Иван Петров", 36, .initials("ИП")),
-            ("Νίκος Παπαδόπουλος", 36, .initials("ΝΠ")), ("שרה כהן", 36, .initials("שכ")), ("محمد علي", 36, .initials("مع")),
-            ("Иван Петров", 24, .initials("И")), (nil, 36, .initials("A")),
-        ]
         let rooms: [(String?, MonogramFace)] = [
             ("#general", .initials("G")), ("123 Club", .initials("C")), ("ドラえもん", .initials("ド")), ("Weekend Climbing", .initials("W")),
             ("👩‍💻 Dev Night", .emoji("👩‍💻")), ("Ångström Lab", .initials("Å")), (nil, .initials("D")), ("design-review", .initials("D")),
+            ("élodie's room", .initials("É")), ("Иван и друзья", .initials("И")), ("🧗 Climbers", .emoji("🧗")), ("…", .initials("D")),
         ]
 
         // Act
-        let personFaces = people.map { MonogramInitials.person(name: $0.0, userID: "@ava:example.org", side: $0.1, locale: locale) }
         let roomFaces = rooms.map { MonogramInitials.room(name: $0.0, roomID: "!design:example.org", locale: locale) }
 
         // Assert
-        #expect(people.count + rooms.count == 30)
-        for (index, item) in people.enumerated() {
-            #expect(personFaces[index] == item.2, "\(item.0 ?? "nil") at \(item.1)")
-        }
         for (index, item) in rooms.enumerated() {
             #expect(roomFaces[index] == item.1, "\(item.0 ?? "nil")")
         }
@@ -163,39 +150,19 @@ struct SplitMix {
     }
 }
 
-/// The initials and member rules C28 keeps from revision 2, and the avatar image request (CR-W14-9).
+/// The letter and member rules C28 keeps from revision 2, and the avatar image request (CR-W14-9).
 @Suite
 struct AvatarRuleTests {
-    /// CJK names keep their initials whatever the user's locale: in Chinese, Japanese and Korean locales, as in
-    /// English, a Chinese name gives its family name, a Korean name its given name, a spaced Japanese name its family
-    /// name, an unspaced Japanese name its first letter and a spaced kana name the first letter of each word.
-    @Test func monogramInitialsOfCJKNamesHoldInCJKLocales() {
-        // Arrange
-        let locales = ["zh_Hans_CN", "zh_Hant_TW", "ja_JP", "ko_KR"].map { Locale(identifier: $0) }
-        let cases: [(String, MonogramFace)] = [
-            ("王 小明", .initials("王")), ("김 민준", .initials("민준")), ("남궁민수", .initials("민수")), ("山田 太郎", .initials("山田")),
-            ("山田太郎", .initials("山")), ("やまだ たろう", .initials("やた")),
-        ]
-
-        // Act
-        let results = locales.map { locale in cases.map { MonogramInitials.person(name: $0.0, userID: "@x:example.org", side: 36, locale: locale) } }
-
-        // Assert
-        for (locale, faces) in zip(locales, results) {
-            #expect(faces == cases.map(\.1), "\(locale.identifier): \(faces)")
-        }
-    }
-
-    /// Initials are uppercased in the user's locale: a bare user ID's dotless i becomes a dotted capital in Turkish.
-    @Test func monogramInitialsUppercaseInTheUsersLocale() {
+    /// A room's letter is uppercased in the user's locale: a dotless-i name becomes a dotted capital in Turkish.
+    @Test func roomMonogramUppercasesInTheUsersLocale() {
         // Arrange
         let turkish = Locale(identifier: "tr_TR")
 
         // Act
-        let initials = MonogramInitials.person(name: "@ilker:example.org", userID: "@ilker:example.org", side: 36, locale: turkish)
+        let letter = MonogramInitials.room(name: "ilker's room", roomID: "!ilker:example.org", locale: turkish)
 
         // Assert
-        #expect(initials == .initials("İ"))
+        #expect(letter == .initials("İ"))
     }
 
     /// The member stack shows the two most recent speakers other than the user, topped up from the earliest joined
@@ -209,7 +176,7 @@ struct AvatarRuleTests {
         let two = MemberStackMembers.pick(recentSpeakers: [me, alice, alice, bob, sam], joinedMembers: [priya], ownUser: me)
         let topUp = MemberStackMembers.pick(recentSpeakers: [me, sam], joinedMembers: [me, sam, priya, bob], ownUser: me)
         let alone = MemberStackMembers.pick(recentSpeakers: [], joinedMembers: [me, alice], ownUser: me)
-        let stack = MemberStackView(side: 36, surface: .card, first: .personMonogram(userID: alice, name: "Alice"), second: .personMonogram(userID: bob, name: "Bob"))
+        let stack = MemberStackView(side: 36, surface: .card, first: .defaultAvatar(userID: alice), second: .defaultAvatar(userID: bob))
 
         // Assert
         #expect(two == [alice, bob])

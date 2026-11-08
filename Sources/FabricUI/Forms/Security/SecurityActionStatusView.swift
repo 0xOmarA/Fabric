@@ -64,7 +64,7 @@ struct SecurityActionStatusView: View {
                 Text(SecurityCopy.recoveryKeyOnce)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(key.revealForRecovery())
-                    .font(.system(.body, design: .monospaced))
+                    .font(Font(FabricFont.font(.recoveryKey) as CTFont))
                     .textSelection(.enabled)
             }
             HStack {

@@ -28,11 +28,11 @@ enum FontRegistryWarmUp {
     /// first time.
     static let ready: Void = warmUp()
 
-    /// Creates the system font, then typesets `mathsSample` in it so its fallback fonts are made too.
+    /// Registers Fabric's faces (`Typeface`), creates the body face, then typesets `mathsSample` in it so its fallback
+    /// fonts are made too.
     private static func warmUp() {
-        guard let font = CTFontCreateUIFontForLanguage(.system, 13, nil) else {
-            return
-        }
+        Typeface.registerBundledFaces()
+        let font = Typeface.font(weight: .regular, slant: .upright, size: 13)
         let string = NSMutableAttributedString(string: mathsSample)
         CFAttributedStringSetAttribute(
             string as CFMutableAttributedString, CFRange(location: 0, length: string.length), kCTFontAttributeName, font)

@@ -11,6 +11,7 @@ scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
 window AssembledWindowRenders
+replica SlackReplicaRenders
 sidebar SidebarRenders
 transcript TranscriptRenders
 composer ComposerRenders

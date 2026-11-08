@@ -133,7 +133,7 @@ nonisolated private enum PillDrawing {
 
     /// Sets the pill's image and bounds.
     static func configure(_ pill: PillAttachment) {
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let font = FabricFont.font(.mentionOther)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: LegacyStyle.pillText]
         let text = pill.displayText as NSString
         let textSize = text.size(withAttributes: attributes)

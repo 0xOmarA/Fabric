@@ -13,11 +13,11 @@ package protocol CallLabels {
 }
 
 extension CallLabels {
-    /// The counterpart's monogram: the hue from its user ID, the initials from its name (C28).
+    /// The counterpart's avatar: a person's default avatar from their user ID, the room's monogram for anyone in it
+    /// (C28).
     package func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent {
-        let name = self.name(of: counterpart, in: room).revealForDisplay()
         switch counterpart {
-        case .user(let user): return .personMonogram(userID: user.rawValue, name: name == user.rawValue ? nil : name)
+        case .user(let user): return .defaultAvatar(userID: user.rawValue)
         case .anyMember: return .roomMonogram(roomID: room.rawValue, name: nil)
         }
     }

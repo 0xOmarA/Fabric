@@ -325,7 +325,7 @@ struct DetailsPlanTests {
 
         // Assert
         #expect(panel == .photo(photo))
-        #expect(bare == .personMonogram(userID: Self.alice.rawValue, name: "Alice"))
+        #expect(bare == .defaultAvatar(userID: Self.alice.rawValue))
         #expect(page == .photo(photo))
         #expect(group.kind == .group(.photo(photo)))
         #expect(nameRow == .photo(photo))

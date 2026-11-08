@@ -12,7 +12,7 @@ struct ConversationHeaderViewTests {
         ConversationHeaderContent(
             name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true, topic: "Weekly critique of the shell",
             members: HeaderMembers(
-                faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { .personMonogram(userID: $0, name: nil) }, count: count),
+                faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { .defaultAvatar(userID: $0) }, count: count),
             alerts: .alerting, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
     }
 
@@ -38,7 +38,7 @@ struct ConversationHeaderViewTests {
         let room = Self.header(showing: Self.room("!room"))
         let person = Self.header(
             showing: ConversationHeaderContent(
-                name: "Ava Chen", kind: .person(.personMonogram(userID: "@ava:example.org", name: "Ava Chen")), star: .off, notEncrypted: false,
+                name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false,
                 topic: nil, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen"))
 
         // Act

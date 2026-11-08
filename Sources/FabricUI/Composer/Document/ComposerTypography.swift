@@ -47,23 +47,18 @@ package struct ComposerTypography {
         return attributes
     }
 
-    /// The font of `format` in `block`: monospaced for code, larger for headings, with bold and italic traits.
+    /// The font of `format` in `block`: Monaco for code, Lato otherwise, larger for headings, bold and italic as the
+    /// format asks (Monaco has one weight and no italic).
     func font(for format: InlineFormat, in block: ComposerBlock?) -> NSFont {
         let size = pointSize * Self.scale(of: block)
-        let base: NSFont =
+        let code: Bool =
             switch block {
-            case .codeBlock: .monospacedSystemFont(ofSize: size, weight: .regular)
-            case .bulletedItem, .numberedItem, .quote, .heading, .none:
-                format.styles.contains(.code) ? .monospacedSystemFont(ofSize: size, weight: .regular) : .systemFont(ofSize: size)
+            case .codeBlock: true
+            case .bulletedItem, .numberedItem, .quote, .heading, .none: format.styles.contains(.code)
             }
-        var traits: NSFontDescriptor.SymbolicTraits = []
-        if format.styles.contains(.bold) { traits.insert(.bold) }
-        if format.styles.contains(.italic) { traits.insert(.italic) }
-        guard !traits.isEmpty else {
-            return base
-        }
-        let descriptor = base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(traits))
-        return NSFont(descriptor: descriptor, size: size) ?? base
+        let weight: FontWeight = format.styles.contains(.bold) ? .bold : .regular
+        let slant: FontSlant = format.styles.contains(.italic) ? .italic : .upright
+        return FabricFont.font(size: size, weight: weight, design: code ? .monospaced : .standard, slant: slant)
     }
 
     /// The paragraph style of a block: indentation for lists, quotes and code.

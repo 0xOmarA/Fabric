@@ -1,10 +1,11 @@
-/// The monogram hue of a Matrix ID (DESIGN.md C28, D35, Appendix C.1 item 3): the top three bits of the 64-bit FNV-1a
-/// hash of the ID's UTF-8 bytes, as received.
+/// The colour index of a Matrix ID (DESIGN.md C28, D35, Appendix C.1 item 3), from the 64-bit FNV-1a hash of the ID's
+/// UTF-8 bytes, as received: a room's or space's monogram hue (one of eight, the hash's top three bits) and a person's
+/// default avatar pair (one of Slack's 26, the hash scaled to 26).
 ///
 /// People use their user ID and rooms and spaces their room ID, never a display name, so a rename never recolours
-/// anyone and a person has one hue on every Mac, account and appearance. Swift's seeded `Hasher` changes from one
-/// process to the next and is never used. The top bits, not the hash modulo 8, so IDs whose last letters differ by 8
-/// do not share a hue.
+/// anyone and a person has one colour on every Mac, account, launch and appearance. Swift's seeded `Hasher` changes
+/// from one process to the next and is never used. The index comes from the hash's top bits, not the hash modulo the
+/// count, so IDs whose last letters differ by the count do not share a colour.
 nonisolated package enum MonogramHue {
     /// How many hues the palette has.
     package static let count = 8
@@ -12,6 +13,12 @@ nonisolated package enum MonogramHue {
     /// The hue index, 0 to 7, of `id`.
     package static func index(for id: String) -> Int {
         Int(truncatingIfNeeded: fnv1a(id) >> 61)
+    }
+
+    /// The index, 0 to `count` - 1, of `id` among `count` colours: the hash times `count`, keeping the high word, so
+    /// the hash's top bits choose (for 8 this is `index(for:)`).
+    package static func index(for id: String, among count: Int) -> Int {
+        Int(truncatingIfNeeded: fnv1a(id).multipliedFullWidth(by: UInt64(max(1, count))).high)
     }
 
     /// The 64-bit FNV-1a hash of `text`'s UTF-8 bytes.

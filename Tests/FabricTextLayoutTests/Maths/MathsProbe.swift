@@ -74,24 +74,24 @@ enum MathsProbe {
         MathsGlyphRun.line(glyphs.text, attributes: LayoutResources.attributes(for: glyphs.attributes, metrics: StyleMetrics(sheet: .standard)))
     }
 
-    /// The maths axis of the system font at `size`, measured independently of the typesetter: the middle of the ink of
+    /// The maths axis of the body face at `size`, measured independently of the typesetter: the middle of the ink of
     /// U+2212 MINUS SIGN.
     static func axis(size: Double = size) -> Double {
         let bounds = CTLineGetBoundsWithOptions(line("\u{2212}", size: size), .useGlyphPathBounds)
         return Double(bounds.midY)
     }
 
-    /// The x-height of the system font at `size`.
+    /// The x-height of the body face at `size`.
     static func xHeight(size: Double = size) -> Double {
         Double(CTFontGetXHeight(systemFont(size: size)))
     }
 
-    /// The system font at `size`.
+    /// The body face at `size`: Lato Regular (`Typeface`), the face the typesetter sets text in.
     static func systemFont(size: Double) -> CTFont {
-        CTFontCreateUIFontForLanguage(.system, CGFloat(size), nil) ?? CTFontCreateWithName(".AppleSystemUIFont" as CFString, CGFloat(size), nil)
+        Typeface.font(weight: .regular, slant: .upright, size: CGFloat(size))
     }
 
-    /// A line of `text` in the system font at `size`.
+    /// A line of `text` in the body face at `size`.
     static func line(_ text: String, size: Double) -> CTLine {
         let string = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): systemFont(size: size)])
         return CTLineCreateWithAttributedString(string)

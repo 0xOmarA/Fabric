@@ -281,14 +281,13 @@ package final class ProfileBodyView: NSView {
         CATransaction.commit()
     }
 
-    /// The photo at `side`: the person's picture, or the colour monogram at that size (C28).
+    /// The photo at `side`: the person's picture, or Slack's default avatar at that size (C28).
     private static func photoImage(of content: AvatarContent, side: CGFloat) -> Any? {
         switch content {
         case .photo(let image):
             return image
-        case .personMonogram(let userID, let name):
-            return MonogramRenderer.image(
-                MonogramInitials.person(name: name, userID: userID, side: side, locale: .current), hue: MonogramPalette.hue(for: userID), side: side)
+        case .defaultAvatar(let userID):
+            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
         case .roomMonogram(let roomID, let name):
             return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: .current), hue: MonogramPalette.hue(for: roomID), side: side)
         }

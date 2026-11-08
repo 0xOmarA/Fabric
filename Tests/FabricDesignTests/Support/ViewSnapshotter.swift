@@ -330,11 +330,22 @@ private struct TreeWalk {
             let rect = field.cell?.titleRect(forBounds: field.bounds) ?? field.bounds
             return runs(of: field.attributedStringValue, defaultFont: field.font, defaultColour: field.textColor ?? .labelColor, frame: windowRect(of: rect, in: field), appearance: appearance)
         }
-        if let button = view as? NSButton, !button.title.isEmpty {
+        if let button = view as? NSButton, !button.title.isEmpty, Self.drawsTitle(button) {
             let rect = button.cell?.titleRect(forBounds: button.bounds) ?? button.bounds
             return runs(
                 of: button.attributedTitle, defaultFont: button.font, defaultColour: button.contentTintColor ?? .controlTextColor,
                 frame: windowRect(of: rect, in: button), appearance: appearance)
+        }
+        if let row = view as? RowTextView {
+            return row.shownLines.compactMap { line in
+                guard !line.text.isEmpty, let resolved = Resolved.record(line.style.color, slot: .fill, in: appearance) else {
+                    return nil
+                }
+                let font = line.style.font
+                return SidecarTextRun(
+                    text: line.text, font: font.fontName, size: Double(font.pointSize), weight: Self.weight(of: font), ink: .declared(resolved.colour),
+                    colourRole: resolved.role, frame: windowRect(of: line.frame, in: row))
+            }
         }
         if let message = view as? MessageTextView, let prepared = message.text {
             return runs(of: prepared.attributedString, defaultFont: nil, defaultColour: .black, frame: windowRect(of: message.bounds, in: message), appearance: appearance)
@@ -356,6 +367,12 @@ private struct TreeWalk {
                     colourRole: nil, frame: frame))
         }
         return layerRuns
+    }
+
+    /// Whether `button` draws its title: an image-only button (a toolbar glyph whose title AppKit keeps as "Button") and
+    /// the window's frame buttons draw none, so their titles are no text runs.
+    private static func drawsTitle(_ button: NSButton) -> Bool {
+        button.imagePosition != .imageOnly && !NSStringFromClass(type(of: button)).hasPrefix("_NSTheme")
     }
 
     /// The runs of `string`, each with its font and resolved colour, all placed at `frame`.

@@ -302,7 +302,7 @@ package final class RailView: NSView {
     /// Shows the window's account on the account tile and the own avatar.
     package func show(account: RailAccount) {
         accountTile.show(account: account)
-        profileTile.show(avatar: .personMonogram(userID: account.user, name: account.displayName), label: account.displayName ?? account.user)
+        profileTile.show(avatar: .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
     }
 
     /// Hosts `region`, the session's space tiles, between the hairline and the + circle. A scrolling region fades its

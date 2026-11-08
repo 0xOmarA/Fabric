@@ -3,14 +3,14 @@ import FabricUI
 import Foundation
 import Testing
 
-/// How `MonogramRenderer` draws a monogram's face (DESIGN.md C28, 2.2 `monogram`): the initials at 0.4 of the side
-/// for two and 0.5 for one, with the cap height's middle on the tile's middle; an emoji at 0.55 of the side; the
-/// `person.fill` figure at 70 percent with its lowest ink on the tile's bottom edge. Each monogram is drawn at four
-/// pixels per point and compared with the same tile drawn with no face, so the face's ink is every pixel that differs.
+/// How `MonogramRenderer` draws a room's or space's monogram face (DESIGN.md C28, 2.2 `monogram`): the initials at 0.4
+/// of the side for two and 0.5 for one, with the cap height's middle on the tile's middle; an emoji at 0.55 of the side.
+/// Each monogram is drawn at four pixels per point and compared with the same tile drawn with no face, so the face's
+/// ink is every pixel that differs.
 @Suite
 @MainActor
 struct MonogramDrawingTests {
-    /// Two initials draw capitals as tall as the cap height of Semibold at 0.4 of the side and one initial at 0.5, at
+    /// Two initials draw capitals as tall as the cap height of Lato Semibold at 0.4 of the side and one initial at 0.5, at
     /// 72 and 40 pt, each with the capitals' middle on the tile's middle and centred across it ("HI" and "H" have flat
     /// tops and bottoms, so their ink is exactly the cap height).
     @Test func monogramFaceDrawsTheInitialsAtTheirShareOfTheSideOnTheCapHeight() throws {
@@ -22,7 +22,7 @@ struct MonogramDrawingTests {
 
         // Assert
         for (sample, ink) in zip(cases, inks) {
-            let capHeight = NSFont.systemFont(ofSize: sample.side * sample.share, weight: .semibold).capHeight
+            let capHeight = FabricFont.font(size: sample.side * sample.share, weight: .semibold, design: .standard).capHeight
             #expect(abs(ink.height - capHeight) <= 0.5, "\(sample.face) at \(sample.side): ink \(ink), cap height \(capHeight)")
             #expect(abs(ink.midY - sample.side / 2) <= 0.5, "\(sample.face) at \(sample.side): ink \(ink)")
             #expect(abs(ink.midX - sample.side / 2) <= 1, "\(sample.face) at \(sample.side): ink \(ink)")
@@ -44,26 +44,6 @@ struct MonogramDrawingTests {
             #expect(abs(ink.midX - side / 2) <= 1, "at \(side): ink \(ink)")
         }
     }
-
-    /// The fallback figure draws `person.fill` at 70 percent of the side: its lowest ink lies on the tile's bottom edge,
-    /// its ink rises from there by the height of the symbol's own ink at that size (within 4 percent of the side: the
-    /// tile's continuous corners clip the shoulders' last rows, and the ink is read against the hue's gradient; 60
-    /// percent would be 14 percent shorter), and its head is centred across the tile, at 72 and 40 pt.
-    @Test func monogramFaceDrawsTheFigureAtSeventyPercentStandingOnTheBottomEdge() throws {
-        // Arrange
-        let sides: [CGFloat] = [72, 40]
-        let references = try sides.map { try MonogramInk.symbolAlone(size: $0 * 0.7) }
-
-        // Act
-        let inks = try sides.map { try MonogramInk.face(.personFigure, side: $0) }
-
-        // Assert
-        for (side, (ink, reference)) in zip(sides, zip(inks, references)) {
-            #expect(abs(ink.maxY - side) <= 0.75, "at \(side): ink \(ink)")
-            #expect(abs(ink.height - reference.height) <= 0.04 * side, "at \(side): ink \(ink), the symbol alone \(reference)")
-            #expect(abs(ink.topMidX - side / 2) <= 1, "at \(side): ink \(ink)")
-        }
-    }
 }
 
 /// The ink of a drawn face in points from the tile's top leading corner.
@@ -77,7 +57,7 @@ struct MonogramInk: CustomStringConvertible {
     let minY: CGFloat
     /// The bottom inked row's bottom edge.
     let maxY: CGFloat
-    /// The middle of the inked columns of the top inked row: the head's middle for the figure.
+    /// The middle of the inked columns of the top inked row.
     let topMidX: CGFloat
 
     /// The width.
@@ -118,14 +98,6 @@ struct MonogramInk: CustomStringConvertible {
             return true
         }
         return try transparentInk(of: image, pointsWide: side, pointsHigh: side)
-    }
-
-    /// The ink of `person.fill` alone at `size`.
-    static func symbolAlone(size: CGFloat) throws -> MonogramInk {
-        guard let image = FabricSymbol.image(SymbolUse(.personFill, size)) else {
-            throw PixelGridError.unreadable
-        }
-        return try transparentInk(of: image, pointsWide: image.size.width, pointsHigh: image.size.height)
     }
 
     /// The ink of `image` drawn on transparent pixels: every pixel more than a quarter opaque.

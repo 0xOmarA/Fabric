@@ -1,7 +1,7 @@
 package import QuartzCore
 
-/// The transcript's text size: seven steps with the 14 pt body in the middle (DESIGN.md 2.1, D36 revised for the
-/// 14 pt body).
+/// The transcript's text size: seven steps with Slack's 15 pt body in the middle (DESIGN.md 2.1, D36 revised for the
+/// 15 pt Lato body).
 ///
 /// Settings > General > Text size and View > Bigger (⌘+), Smaller (⌘−) and Actual Size set it. It scales the message
 /// rows of the conversation card, the right card, the Pins tab and the search preview, the composers, the inline
@@ -20,17 +20,17 @@ nonisolated package enum TranscriptScale: Int, CaseIterable, Sendable, Comparabl
     case size12
     /// Body text at 13 pt.
     case size13
-    /// Body text at 14 pt, the default.
-    case size14
+    /// Body text at 15 pt, Slack's, the default.
+    case size15
     /// Body text at 17 pt.
     case size17
     /// Body text at 21 pt.
     case size21
-    /// Body text at 28 pt: 200 percent, WCAG 1.4.4.
-    case size28
+    /// Body text at 30 pt: 200 percent, WCAG 1.4.4.
+    case size30
 
     /// The default step, the fourth of seven.
-    package static let standard = TranscriptScale.size14
+    package static let standard = TranscriptScale.size15
 
     /// The body text size of this step in points.
     package var bodyPointSize: CGFloat {
@@ -38,14 +38,14 @@ nonisolated package enum TranscriptScale: Int, CaseIterable, Sendable, Comparabl
         case .size11: 11
         case .size12: 12
         case .size13: 13
-        case .size14: 14
+        case .size15: 15
         case .size17: 17
         case .size21: 21
-        case .size28: 28
+        case .size30: 30
         }
     }
 
-    /// The factor every "× s" token is multiplied by: the body size over 14 (0.79 to exactly 2.0).
+    /// The factor every "× s" token is multiplied by: the body size over 15 (0.73 to exactly 2.0).
     package var factor: CGFloat {
         bodyPointSize / TranscriptScale.standard.bodyPointSize
     }

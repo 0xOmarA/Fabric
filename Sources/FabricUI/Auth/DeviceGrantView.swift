@@ -21,7 +21,7 @@ struct DeviceGrantView: View {
             Text(AuthCopy.deviceGrantInstruction)
                 .fixedSize(horizontal: false, vertical: true)
             Text(prompt.userCode)
-                .font(.system(.title, design: .monospaced))
+                .font(Font(FabricFont.font(.recoveryKey) as CTFont))
                 .textSelection(.enabled)
             Text(prompt.verificationURI)
                 .textSelection(.enabled)

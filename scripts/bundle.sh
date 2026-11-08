@@ -409,6 +409,8 @@ fi
 app_icon "$APP" || fail "the icon step failed"
 app_localisation "$APP" || fail "the localisation step failed"
 cp "$REPO_ROOT/Packaging/Sounds/fabric-ring.caf" "$APP/Contents/Resources/Sounds/" || fail "cannot copy the ring sound"
+# Lato with its licence (DESIGN.md principle 19), where FabricTextLayout's `Typeface` finds it in the assembled app.
+ditto "$REPO_ROOT/Sources/FabricTextLayout/Resources/Fonts" "$APP/Contents/Resources/Fonts" || fail "cannot copy the Lato faces"
 render_agent_plist "$APP/Contents/Library/LaunchAgents/$IDENTIFIER.agent.plist" "$IDENTIFIER"
 # Every bundle carries WebRTC, the platform suite's too: its probe links FabricUI for the glass probe shell, and FabricUI
 # links WebRTC through FabricCallMedia (CR-W14-56).

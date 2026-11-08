@@ -7,6 +7,7 @@ internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
+internal import FabricTextLayout
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
@@ -98,12 +99,14 @@ package final class AppComposition {
         helperStarts = pair.continuation
     }
 
-    /// The window shell, created once (`applicationWillFinishLaunching`).
+    /// The window shell, created once (`applicationWillFinishLaunching`), after Fabric's Lato faces are registered for
+    /// the process (`Typeface`, DESIGN.md principle 19), so no view measures text in a fallback face.
     @discardableResult
     package func prepareWindow() -> MainWindowController {
         if let window {
             return window
         }
+        Typeface.registerBundledFaces()
         let window = MainWindowController(parts: parts)
         window.openAccount = { [weak self] account in
             await self?.session(for: account)

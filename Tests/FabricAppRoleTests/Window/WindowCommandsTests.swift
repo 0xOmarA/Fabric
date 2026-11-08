@@ -585,8 +585,8 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(actualSizeAtLaunch == false)
-        #expect(bigger == 14)
-        #expect(actual == 13)
+        #expect(bigger == 16)
+        #expect(actual == 15)
         #expect(smallest == 9)
         #expect(smallerAtLimit == false)
     }

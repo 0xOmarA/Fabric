@@ -225,7 +225,7 @@ package final class RepliesBarView: NSView {
             avatars.forEach(addSubview)
         }
         for (avatar, replier) in zip(avatars, repliers) {
-            avatar.show(.personMonogram(userID: replier.user.rawValue, name: replier.name?.revealForDisplay()))
+            avatar.show(.defaultAvatar(userID: replier.user.rawValue))
         }
         setAccessibilityLabel(lastReplyText.isEmpty ? countText : "\(countText), \(lastReplyText)")
         needsLayout = true

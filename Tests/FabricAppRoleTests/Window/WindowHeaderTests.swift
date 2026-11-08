@@ -621,7 +621,7 @@ struct WindowHeaderTests {
         #expect(member.star == .off)
         #expect(member.alerts == .alerting)
         #expect(member.members?.count == 120)
-        #expect(member.members?.faces == others.map { AvatarContent.personMonogram(userID: $0.rawValue, name: nil) })
+        #expect(member.members?.faces == others.map { AvatarContent.defaultAvatar(userID: $0.rawValue) })
         #expect(member.tabs == .all && member.details == .offered && member.find)
         #expect(held.star == .absent && held.alerts == .absent)
         #expect(held.members?.count == 120)

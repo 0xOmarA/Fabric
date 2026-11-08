@@ -35,7 +35,7 @@ struct ComponentTests {
         let surfaceColour = background.colour(in: .dark)
         let host = SurfaceHost(colour: surfaceColour, size: CGSize(width: 60, height: 60))
         let avatar = AvatarView(side: 36, surface: background.avatarSurface)
-        avatar.show(.personMonogram(userID: "@ava:example.org", name: "Ava Chen"))
+        avatar.show(.defaultAvatar(userID: "@ava:example.org"))
         avatar.mark = .presence(.online)
         avatar.frame.origin = CGPoint(x: 12, y: 12)
         host.addSubview(avatar)

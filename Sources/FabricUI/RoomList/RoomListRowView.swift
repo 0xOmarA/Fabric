@@ -200,7 +200,7 @@ package final class RoomListRowView: NSTableRowView {
         if sideChanged || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title {
             releaseAvatar()
             let title = RoomListText.title(item.title, locale: locale)
-            avatar.show(item.directness == .direct ? .personMonogram(userID: item.id.rawValue, name: title) : .roomMonogram(roomID: item.id.rawValue, name: title))
+            avatar.show(item.directness == .direct ? .defaultAvatar(userID: item.id.rawValue) : .roomMonogram(roomID: item.id.rawValue, name: title))
             if case .media(let uri) = item.avatar, showsAvatar(of: item) {
                 let pixels = Int((avatar.side * Self.avatarScale).rounded())
                 let shown = item.id

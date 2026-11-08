@@ -221,17 +221,17 @@ extension MainWindowController: MenuBarFacts {
         let joinedMembers = stored?.joinedMembers ?? []
         let direct = directPeer(of: facts, me: me)
         let guest = capabilities.tokenAccess == .guest
-        func face(_ member: StoredHeaderMember, fallback: String?) -> AvatarContent {
+        func face(_ member: StoredHeaderMember) -> AvatarContent {
             if let uri = member.avatar, let image = images[uri] {
                 return .photo(image)
             }
-            return .personMonogram(userID: member.user.rawValue, name: member.name ?? fallback)
+            return .defaultAvatar(userID: member.user.rawValue)
         }
         let kind: HeaderKind
         var kindPresence: PresenceMark?
         let topic: String?
         if let direct {
-            kind = .person(face(direct, fallback: name))
+            kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
             topic = guest ? nil : presence?.status.flatMap { $0.isEmpty ? nil : $0 }
         } else {
@@ -263,7 +263,7 @@ extension MainWindowController: MenuBarFacts {
         if direct != nil || !present {
             members = nil
         } else if let stored {
-            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0), fallback: nil) }
+            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0)) }
             members = HeaderMembers(faces: faces, count: stored.joinedCount, asked: stored.asked)
         } else {
             members = nil
@@ -497,7 +497,7 @@ extension MainWindowController: MenuBarFacts {
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user, name: name)
+            item.image = menuAvatar(of: user)
             menu.addItem(item)
         }
         if !signedInAccounts.isEmpty {
@@ -523,10 +523,9 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A menu item's 28 pt monogram of the person `user` named `name` (3.19, C28).
-    private func menuAvatar(of user: String, name: String?) -> NSImage {
-        MonogramRenderer.image(
-            MonogramInitials.person(name: name, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    /// A menu item's 28 pt default avatar of the person `user` (3.19, C28).
+    private func menuAvatar(of user: String) -> NSImage {
+        DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
@@ -572,7 +571,7 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        head.image = menuAvatar(of: user, name: name)
+        head.image = menuAvatar(of: user)
         menu.addItem(head)
         menu.addItem(.separator())
         let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")

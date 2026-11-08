@@ -474,14 +474,19 @@ final class DesignCorpus {
 
     /// Lists `room` as Noor's direct chat with `person` in `m.direct`, through the account's shared-document edit.
     func markDirect(_ room: RoomId, with person: CorpusPerson) async throws {
-        let keyed = try KeyedDocumentEdit(.direct(.add(try user(person), room)))
+        try await markDirect(room, withUser: try user(person))
+    }
+
+    /// Lists `room` as Noor's direct chat with `user` in `m.direct`, through the account's shared-document edit.
+    func markDirect(_ room: RoomId, withUser user: UserId) async throws {
+        let keyed = try KeyedDocumentEdit(.direct(.add(user, room)))
         _ = try await session.surface.commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
     }
 
     /// Chooses the key-sharing policy that also shares with people who publish no cross-signing identity
     /// (`crossSignedOrIdentityless`, EI 1.18) through the setting's own command: the corpus's peers never cross-sign,
     /// and under the default (`crossSignedOnly`, owner decision 15) Fabric would withhold every room key from them.
-    private func shareKeysWithPeopleWithoutCrossSigning() async throws {
+    func shareKeysWithPeopleWithoutCrossSigning() async throws {
         let change = SharingPolicyCommand(.account(.crossSignedOrIdentityless))
         _ = try await session.surface.commands.submit(try Command(change, lane: .independent, origin: .ui))
         let readers = session.surface.readers
