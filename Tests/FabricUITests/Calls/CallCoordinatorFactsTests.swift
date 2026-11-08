@@ -12,12 +12,12 @@ import Testing
 @MainActor
 @Suite struct CallCoordinatorFactsTests {
     /// A coordinator over recording doubles with surfaces held off screen; it waits for each room's facts when `waits`.
-    private func makeCoordinator(waits: Bool = false, clock: OpenedClock? = nil) -> (CallSurfaceCoordinator, RecordingActions) {
+    private func makeCoordinator(waits: Bool = false, time: TimeSource? = nil) -> (CallSurfaceCoordinator, RecordingActions) {
         let actions = RecordingActions()
         let dependencies = CallSurfaceDependencies(
             actions: actions, surfaces: QuietSurfaces(),
             deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(),
-            labels: UserIdLabels(), activity: ManualActivity(.active), display: .held, clock: clock, waitsForRoomFacts: waits)
+            labels: UserIdLabels(), activity: ManualActivity(.active), display: .held, time: time, waitsForRoomFacts: waits)
         return (CallSurfaceCoordinator(dependencies), actions)
     }
 
@@ -114,7 +114,7 @@ import Testing
     @Test func durationCountsFromTheConnectionOnTheCoordinatorsClock() async throws {
         // Arrange
         let time = ManualTimeSource()
-        let (coordinator, _) = makeCoordinator(clock: OpenedClock.continuous(of: time.timeSource))
+        let (coordinator, _) = makeCoordinator(time: time.timeSource)
         let room = CallIDs.room("duration")
 
         // Act
@@ -133,6 +133,140 @@ import Testing
         #expect(coordinator.connectedFor(in: room) == .zero)
         #expect(counted == "1:05")
         #expect(restarted == "0:00")
+    }
+
+    /// The status line and the in-call item count each second on their own while the call's facts stay the same: no
+    /// new snapshot arrives between the clock's steps, yet the window and the item read the time since the connection.
+    @Test func durationTicksEachSecondWhileTheFactsStayTheSame() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let (coordinator, _) = makeCoordinator(time: time.timeSource)
+        let room = CallIDs.room("ticking")
+        var changes = 0
+        coordinator.changed = { changes += 1 }
+        coordinator.apply(CallFacts.test(.connected(.good), media: .voice, room: "ticking"))
+        await time.settle()
+        let controller = try #require(coordinator.window(for: room)?.callViewController)
+        let atConnection = controller.statusText
+        changes = 0
+
+        // Act
+        await time.advance(by: .seconds(1))
+        let afterASecond = (status: controller.statusText, item: coordinator.inCallItem?.title)
+        await time.advance(by: .seconds(60))
+        let afterAMinute = (status: controller.statusText, item: coordinator.inCallItem?.title)
+
+        // Assert
+        #expect(atConnection == "0:00")
+        #expect(afterASecond.status == "0:01" && afterASecond.item == "0:01")
+        #expect(afterAMinute.status == "1:01" && afterAMinute.item == "1:01")
+        #expect(changes == 61)
+    }
+
+    /// The in-call item follows each phase of the account's call: "Calling…" and `phone.fill` for a voice call ringing
+    /// for the peer, "Connecting…" and `video.fill` for a video call being answered, the duration once connected, "On
+    /// Hold" while held, "Join" for a call ringing for the user only where the room lets the user answer, and nothing
+    /// once the call ends. Join answers; every other label shows the call window.
+    @Test func inCallItemFollowsEachPhaseOfTheCall() async throws {
+        // Arrange
+        let (coordinator, actions) = makeCoordinator(waits: true)
+        let room = CallIDs.room("item")
+        let answering = CallRoomFacts(peerName: UserText("Ava Chen"), placing: true, answering: true, account: nil)
+        let refusing = CallRoomFacts(peerName: UserText("Ava Chen"), placing: true, answering: false, account: nil)
+
+        // Act
+        coordinator.apply(CallFacts.test(.incoming, media: .voice, room: "item"))
+        let beforeFacts = coordinator.inCallItem
+        coordinator.update(refusing, for: room)
+        let refused = coordinator.inCallItem
+        coordinator.update(answering, for: room)
+        let join = coordinator.inCallItem
+        coordinator.inCallItemPressed()
+        let pressed = await actions.next(1)
+        coordinator.apply(CallFacts.test(.calling, media: .voice, room: "item"))
+        let calling = coordinator.inCallItem
+        coordinator.apply(CallFacts.test(.connecting, media: .video, room: "item"))
+        let connecting = coordinator.inCallItem
+        coordinator.apply(CallFacts.test(.connected(.good), media: .video, room: "item", streams: CallMediaFacts(hold: .remote, cameraTrack: true)))
+        let held = coordinator.inCallItem
+        coordinator.apply(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .video, room: "item"))
+        let ended = coordinator.inCallItem
+
+        // Assert
+        #expect(beforeFacts == nil)
+        #expect(refused == nil)
+        #expect(join?.title == "Join" && join?.press == .answer && join?.symbol == .phoneFill)
+        #expect(join?.toolTip == "Answer the Call from \u{2068}Ava Chen\u{2069}")
+        #expect(pressed == [.answer(room)])
+        #expect(calling?.title == "Calling\u{2026}" && calling?.press == .showWindow && calling?.symbol == .phoneFill)
+        #expect(connecting?.title == "Connecting\u{2026}" && connecting?.symbol == .videoFill)
+        #expect(held?.title == "On Hold")
+        #expect(ended == nil)
+        #expect(coordinator.window(for: room) != nil)
+    }
+
+    /// The duration reads minutes and seconds under an hour, then hours, minutes and seconds.
+    @Test(arguments: [(59, "0:59"), (60, "1:00"), (3_599, "59:59"), (3_600, "1:00:00")])
+    func inCallItemDurationReadsMinutesThenHours(_ seconds: Int, _ text: String) {
+        // Arrange
+        let item = InCallItemContent(room: CallIDs.room("long"), label: .duration(.seconds(seconds)), picture: .audioOnly, peer: UserText("Ava Chen"))
+
+        // Act
+        let title = item.title
+
+        // Assert
+        #expect(title == text)
+    }
+
+    /// A room-facts reading that returns after its ring ended without a window is dropped: the room stays forgotten, so
+    /// the next call there shows no mirror until its own reading, which the coordinator asks for as it starts following
+    /// the call.
+    @Test func lateFactsOfAForgottenRingAreDropped() throws {
+        // Arrange
+        let (coordinator, _) = makeCoordinator(waits: true)
+        let room = CallIDs.room("late")
+        var asked: [RoomId] = []
+        coordinator.needsRoomFacts = { asked.append($0) }
+        let stale = CallRoomFacts(peerName: UserText("Ava Chen"), placing: true, answering: true, account: nil)
+        coordinator.apply(CallFacts.test(.incoming, media: .voice, room: "late"))
+        coordinator.update(stale, for: room)
+        coordinator.apply(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice, room: "late"))
+
+        // Act
+        coordinator.update(stale, for: room)
+        let kept = coordinator.roomFacts(of: room)
+        coordinator.apply(CallFacts.test(.incoming, media: .voice, room: "late"))
+        let ringingBeforeItsReading = coordinator.ringRooms
+
+        // Assert
+        #expect(kept == nil)
+        #expect(ringingBeforeItsReading.isEmpty)
+        #expect(asked == [room, room])
+    }
+
+    /// An ended window's Call Back is disabled with its reason while another call of the account rings, and enabled
+    /// again once that call is gone, since the registry would refuse the call it places meanwhile.
+    @Test func callBackWaitsWhileAnotherCallOfTheAccountRings() throws {
+        // Arrange
+        let (coordinator, _) = makeCoordinator()
+        let first = CallIDs.room("first")
+        coordinator.apply(CallFacts.test(.connected(.good), media: .voice, room: "first"))
+        coordinator.update(CallRoomFacts(peerName: nil, placing: true, answering: true, account: nil), for: first)
+        coordinator.apply(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice, room: "first"))
+        let window = try #require(coordinator.window(for: first)?.callViewController)
+
+        // Act
+        coordinator.apply(CallFacts.test(.incoming, media: .voice, room: "second"))
+        let whileRinging = window.content.state(of: .callBack)
+        let button = window.button(for: .callBack)?.isEnabled
+        coordinator.apply(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice, room: "second"))
+        let afterwards = window.content.state(of: .callBack)
+
+        // Assert
+        #expect(whileRinging?.availability == .unavailable(.anotherCall))
+        #expect(whileRinging?.help == "You're in another call")
+        #expect(button == false)
+        #expect(afterwards?.availability == .available)
     }
 
     /// The first video window opens centred on the main window's screen, the first audio window at the top trailing

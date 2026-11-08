@@ -19,12 +19,13 @@ package struct CallSurfaceDependencies {
     package let activity: any AppActivitySource
     /// Whether the surfaces are shown on screen.
     package let display: SurfaceDisplay
-    /// Where the ring mirror sits now: over the main window's list pane, or the screen's corner.
+    /// Where the ring mirror sits until the app hands the coordinator its own (`ringAnchor`): over the main window's list
+    /// pane, or the screen's corner.
     package let ringAnchor: () -> RingMirrorAnchor
     /// What the name capsule's press asks for until the app hands the coordinator its own (`showConversation`).
     package let showConversation: (RoomId) -> Void
-    /// The clock the duration of a call is read on, when the surfaces show one.
-    package let clock: OpenedClock?
+    /// The time a call's duration is read on and ticks on each second, when the surfaces show one.
+    package let time: TimeSource?
     /// Where the call windows' frames are kept.
     package let windowFrames: any CallWindowFrames
     /// Whether a surface waits for its room's facts (`CallSurfaceCoordinator.update(_:for:)`) before it shows, so its
@@ -36,7 +37,7 @@ package struct CallSurfaceDependencies {
     package init(
         actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu, menus: any MenuPresenting,
         labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay, ringAnchor: @escaping () -> RingMirrorAnchor = { .screen },
-        showConversation: @escaping (RoomId) -> Void = { _ in }, clock: OpenedClock? = nil, windowFrames: any CallWindowFrames = MemoryCallWindowFrames(),
+        showConversation: @escaping (RoomId) -> Void = { _ in }, time: TimeSource? = nil, windowFrames: any CallWindowFrames = MemoryCallWindowFrames(),
         waitsForRoomFacts: Bool = false
     ) {
         self.actions = actions
@@ -48,7 +49,7 @@ package struct CallSurfaceDependencies {
         self.display = display
         self.ringAnchor = ringAnchor
         self.showConversation = showConversation
-        self.clock = clock
+        self.time = time
         self.windowFrames = windowFrames
         self.waitsForRoomFacts = waitsForRoomFacts
     }
@@ -74,6 +75,13 @@ nonisolated package enum SurfaceDisplay: Sendable, Equatable {
 /// What the surfaces draw from the room's state (the peer's name, Accept, Call Back, the account's name on the mirror)
 /// comes from `CallRoomFacts` the app reads at every commit and hands to `update(_:for:)`; a change redraws the open
 /// window and mirror in place. A ring's kind follows the invite: a call placed by sharing rings as "Screen Sharing".
+/// Facts are kept only for the rooms whose calls the coordinator follows, so a reading that returns after its call was
+/// forgotten is dropped; a call the coordinator starts following asks for its room's facts (`needsRoomFacts`).
+///
+/// It also works out what the main window draws for the calls (3.25.2): the in-call item (`inCallItem`) and, while the
+/// call window is minimised or closed, the call capsule (`capsule`). While a call is connected the duration ticks each
+/// second on the dependencies' time, redrawing the window's status line and the item; `changed` tells the main window
+/// after every change.
 ///
 /// ```swift
 /// let coordinator = CallSurfaceCoordinator(dependencies)
@@ -98,6 +106,12 @@ package final class CallSurfaceCoordinator {
     private var rings: [RoomId: RingMirrorPanel] = [:]
     /// When each room's call connected, on the dependencies' clock.
     private var connectedAt: [RoomId: ClockReading] = [:]
+    /// The clock of the dependencies' time.
+    private let clock: OpenedClock?
+    /// Whether the duration's ticker runs.
+    private var ticking = false
+    /// The rooms whose call window the user minimised.
+    private var minimised: Set<RoomId> = []
     /// The subscription to activity changes.
     private var observation: ActivityObservation?
     /// The registry follower and the other tasks of the coordinator.
@@ -108,6 +122,12 @@ package final class CallSurfaceCoordinator {
     package var showConversation: (RoomId) -> Void
     /// The visible frame of the main window's screen, where call windows first open; `nil` without a main window.
     package var screen: () -> CGRect? = { nil }
+    /// Where the ring mirror sits now: the foot of the main window's list pane, or the screen's corner (3.25.3).
+    package var ringAnchor: () -> RingMirrorAnchor
+    /// Asks the app for the facts of a room whose call the coordinator starts following.
+    package var needsRoomFacts: (RoomId) -> Void = { _ in }
+    /// Told after every change of what the surfaces show, each second of a connected call's duration included.
+    package var changed: () -> Void = {}
 
     /// The names of the call surfaces: the peer's name from the room's facts, then the dependencies' labels.
     private var labels: any CallLabels {
@@ -118,6 +138,8 @@ package final class CallSurfaceCoordinator {
     package init(_ dependencies: CallSurfaceDependencies) {
         self.dependencies = dependencies
         showConversation = dependencies.showConversation
+        ringAnchor = dependencies.ringAnchor
+        clock = dependencies.time.map { OpenedClock.continuous(of: $0) }
         app = dependencies.activity.current
         observation = dependencies.activity.observe { [weak self] activity in
             self?.activityChanged(activity)
@@ -155,9 +177,11 @@ package final class CallSurfaceCoordinator {
         roomFacts[room]
     }
 
-    /// Takes what `room`'s state says now and redraws its surfaces when it changed.
+    /// Takes what `room`'s state says now and redraws its surfaces when it changed. Facts of a room whose call the
+    /// coordinator no longer follows are dropped: a reading that returns after a ring ended without a window would
+    /// otherwise make the next call there draw this one's name, Accept and Call Back before its own reading.
     package func update(_ next: CallRoomFacts, for room: RoomId) {
-        guard roomFacts[room] != next else {
+        guard facts[room] != nil, roomFacts[room] != next else {
             return
         }
         roomFacts[room] = next
@@ -185,6 +209,7 @@ package final class CallSurfaceCoordinator {
     /// Takes the facts of a session change: remembers them and applies the surfaces the plan wants.
     package func apply(_ next: CallFacts) {
         let room = next.room
+        let followed = facts[room] != nil
         switch next.stage {
         case .ended:
             if windows[room] != nil {
@@ -200,27 +225,138 @@ package final class CallSurfaceCoordinator {
         switch next.stage {
         case .connected, .reconnecting:
             if connectedAt[room] == nil {
-                connectedAt[room] = dependencies.clock?.now
+                connectedAt[room] = clock?.now
             }
         case .preparing, .calling, .incoming, .answering, .connecting, .ended:
             connectedAt[room] = nil
         }
+        if !followed, facts[room] != nil {
+            needsRoomFacts(room)
+        }
         reconcile()
+        tickWhileConnected()
     }
 
     /// The time since the call of `room` connected, on the dependencies' clock.
     package func connectedFor(in room: RoomId) -> Duration? {
-        guard let since = connectedAt[room], let now = dependencies.clock?.now else {
+        guard let since = connectedAt[room], let now = clock?.now else {
             return nil
         }
         return since.duration(to: now)
     }
 
-    /// Opens the call window of `room` again after the user closed it (the "Call Window" menu item, a
-    /// notification's open action).
+    /// Opens the call window of `room` again after the user closed it, or brings it back from the Dock (the "Call
+    /// Window" menu item, the in-call item, the call capsule's avatar, a notification's open action).
     package func reopen(_ room: RoomId) {
         closed.remove(room)
+        if minimised.contains(room), let window = windows[room] {
+            window.bringBack(dependencies.display)
+        }
         reconcile()
+    }
+
+    /// What the in-call item reads now (3.25.2): the account's call that rings for the peer, connects, is live or held,
+    /// else one that rings for the user where the room lets the user answer; `nil` with neither.
+    package var inCallItem: InCallItemContent? {
+        let sorted = facts.values.sorted { $0.room.rawValue < $1.room.rawValue }
+        if let call = sorted.first(where: \.isInCall) {
+            let held = call.streams.hold != .none
+            let label: InCallLabel =
+                switch call.stage {
+                case .preparing, .calling: .calling
+                case .answering, .connecting, .incoming: .connecting
+                case .connected, .reconnecting: held ? .onHold : .duration(connectedFor(in: call.room) ?? .zero)
+                case .ended: .connecting
+                }
+            return InCallItemContent(
+                room: call.room, label: label, picture: CallWindowContent.layout(of: call) == .video ? .video : .audioOnly,
+                peer: labels.name(of: call.counterpart, in: call.room))
+        }
+        let ringing = sorted.first { $0.isRinging && isReady($0.room) && roomFacts[$0.room]?.answering != false }
+        return ringing.map { call in
+            InCallItemContent(
+                room: call.room, label: .join, picture: CallWindowContent.layout(of: call) == .video ? .video : .audioOnly,
+                peer: labels.name(of: call.counterpart, in: call.room))
+        }
+    }
+
+    /// What the call capsule shows now (3.25.2): the call the in-call item follows with any label but Join, while its
+    /// window is minimised or closed; `nil` otherwise.
+    package var capsule: CallCapsuleContent? {
+        guard let item = inCallItem, item.press == .showWindow, let call = facts[item.room], closed.contains(item.room) || minimised.contains(item.room)
+        else {
+            return nil
+        }
+        return CallCapsuleContent(
+            room: item.room, name: item.peer, face: labels.avatar(of: call.counterpart, in: item.room), microphone: call.microphone,
+            held: call.streams.hold != .none, duration: item.title)
+    }
+
+    /// Carries out a press of the call capsule: the avatar (`.more`) shows the call window, mute toggles the microphone
+    /// as the window's control does, and End ends the call.
+    package func capsulePressed(_ control: CallControl) {
+        guard let content = capsule else {
+            return
+        }
+        let room = content.room
+        let actions = dependencies.actions
+        switch control {
+        case .more:
+            reopen(room)
+        case .microphone:
+            let next: MuteState = content.microphone == .muted ? .unmuted : .muted
+            tasks.spawn { await actions.setMute(.microphone, next, in: room) }
+        case .hangUp:
+            tasks.spawn { await actions.hangUp(in: room) }
+        case .camera, .screenShare, .answer, .decline, .close, .callBack:
+            return
+        }
+    }
+
+    /// Carries out a press of the in-call item: Join answers the ringing call, every other label shows the call window.
+    package func inCallItemPressed() {
+        guard let item = inCallItem else {
+            return
+        }
+        let room = item.room
+        switch item.press {
+        case .answer:
+            let actions = dependencies.actions
+            tasks.spawn { await actions.answer(in: room) }
+        case .showWindow:
+            reopen(room)
+        }
+    }
+
+    /// Runs the duration's ticker while a call is connected: at each whole second since a call connected, the window's
+    /// status line, the in-call item and the capsule are redrawn. It ends once no call is connected, and on a manual
+    /// clock it is a tracked task, so a test reads the redraw right after moving the clock.
+    private func tickWhileConnected() {
+        guard !ticking, let clock, let activity = dependencies.time?.activity, !connectedAt.isEmpty else {
+            return
+        }
+        ticking = true
+        tasks.spawn(tracked: activity, "calls.duration") { [weak self] in
+            while let next = self?.nextTick() {
+                do {
+                    try await clock.sleep(until: next)
+                } catch {
+                    break
+                }
+                self?.reconcile()
+            }
+            self?.ticking = false
+        }
+    }
+
+    /// The next whole second since a connected call connected, the earliest over the calls; `nil` with none connected.
+    private func nextTick() -> ClockReading? {
+        guard let now = clock?.now else {
+            return nil
+        }
+        return connectedAt.values.map { since in
+            since.advanced(by: .seconds(since.duration(to: now).components.seconds + 1))
+        }.min { $0 < $1 }
     }
 
     /// The app became active or inactive: a ring is mirrored only while it is active.
@@ -240,7 +376,8 @@ package final class CallSurfaceCoordinator {
             guard let current = facts[room], isReady(room) else {
                 continue
             }
-            show(CallWindowContent(current, connectedFor: connectedFor(in: room), callBack: roomFacts[room]?.placing ?? false))
+            let anotherCall = facts.values.contains { $0.room != room && ($0.isRinging || $0.isInCall) }
+            show(CallWindowContent(current, connectedFor: connectedFor(in: room), callBack: roomFacts[room]?.placing ?? false, anotherCall: anotherCall))
         }
         for room in rings.keys where !plan.rings.contains(room) {
             rings[room]?.dismiss()
@@ -253,6 +390,7 @@ package final class CallSurfaceCoordinator {
             let read = roomFacts[room]
             ring(RingMirrorContent(ringing, account: read?.account, answerable: read?.answering ?? true))
         }
+        changed()
     }
 
     /// Whether the surfaces of `room` can show: its facts are read, or the coordinator does not wait for them.
@@ -266,6 +404,7 @@ package final class CallSurfaceCoordinator {
         roomFacts[room] = nil
         retained.remove(room)
         closed.remove(room)
+        minimised.remove(room)
     }
 
     /// Opens the window of a call or updates it in place.
@@ -281,6 +420,9 @@ package final class CallSurfaceCoordinator {
         let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() })
         let window = CallWindowController(room: room, callViewController: controller, placement: placement) { [weak self] closedRoom in
             self?.windowClosed(closedRoom)
+        }
+        window.minimisedChanged = { [weak self] room, minimised in
+            self?.minimisedChanged(room, minimised)
         }
         windows[room] = window
         window.present(dependencies.display)
@@ -305,10 +447,7 @@ package final class CallSurfaceCoordinator {
             }
         }
         rings[room] = panel
-        switch dependencies.display {
-        case .onScreen: panel.place(dependencies.ringAnchor())
-        case .held: break
-        }
+        panel.place(ringAnchor(), display: dependencies.display)
         panel.present(dependencies.display)
     }
 
@@ -320,6 +459,20 @@ package final class CallSurfaceCoordinator {
         closing.insert(room)
         window.close()
         closing.remove(room)
+        minimised.remove(room)
+    }
+
+    /// The user minimised the window of `room`, or brought it back: the capsule follows.
+    private func minimisedChanged(_ room: RoomId, _ isMinimised: Bool) {
+        guard windows[room] != nil else {
+            return
+        }
+        if isMinimised {
+            minimised.insert(room)
+        } else {
+            minimised.remove(room)
+        }
+        reconcile()
     }
 
     /// The user closed a call window: an ended call is forgotten, a call in progress keeps going without a
@@ -329,6 +482,7 @@ package final class CallSurfaceCoordinator {
             return
         }
         windows[room] = nil
+        minimised.remove(room)
         if retained.contains(room) {
             forget(room)
         } else {

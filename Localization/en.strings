@@ -303,6 +303,9 @@
 /* Help text of a call control that is disabled until the call connects. */
 "callAvailableOnConnect" = "Available when the call connects";
 
+/* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
+"callAnotherCallReason" = "You're in another call";
+
 /* Tooltip of the call window's name capsule, which opens the call's conversation. */
 "callShowConversation" = "Show Conversation";
 

@@ -35,8 +35,8 @@ internal import os
 /// the microphone's audio and the screen's video.
 ///
 /// ```swift
-/// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, time: environment.time, sender: sender,
-///                          recording: recording, start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
+/// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, activity: parts.appActivity, time: environment.time,
+///                          sender: sender, recording: recording, start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
 /// group.addTask { await calls.runner.run() }
 /// try await calls.start(.voice, in: room)
 /// ```
@@ -60,6 +60,10 @@ package final class AccountCalls {
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
     /// Called after every session change, so the window's call items follow the calls (DESIGN.md 3.29).
     package var changed: () -> Void = {}
+    /// Called after every change of what the call surfaces show (a room's facts read, a window minimised or closed, each
+    /// second of a connected call), so the in-call item, the header's call button and the call capsule follow them
+    /// (3.25.1, 3.25.2).
+    package var surfacesChanged: () -> Void = {}
     /// How many accounts are signed in, which the composition keeps: with two or more the ring mirror names the called
     /// account (3.25.3).
     package var signedInAccounts = 1 {
@@ -76,6 +80,8 @@ package final class AccountCalls {
     private let user: UserId
     /// The screens and windows the user picked, which a screen-share plan names.
     private let screens: any ScreenContentChoices
+    /// The system's screen picker, which the call window's Share My Screen opens.
+    private let picker: any ScreenSharePicking
     /// The account's reader pool.
     private let readers: ReaderPool
     /// Where call phase changes are reported.
@@ -87,17 +93,20 @@ package final class AccountCalls {
     /// The number of the latest reading of each room's facts, so an older reading that returns late is dropped.
     private var readings: [RoomId: Int] = [:]
 
-    /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says, reporting phases to
+    /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
+    /// `activity` says Fabric is active), reporting phases to
     /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
     /// `capabilities` offer them; TURN credentials come through `sender`.
     package init(
-        surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, time: TimeSource, sender: any RequestSender,
+        surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, activity: any AppActivitySource, time: TimeSource,
+        sender: any RequestSender,
         recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities
     ) {
         tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
         self.capabilities = capabilities
         screens = media.screens
+        picker = media.picker
         readers = surface.readers
         self.recording = recording
         turnRequests =
@@ -112,7 +121,9 @@ package final class AccountCalls {
             readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
             admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
         let placer = CallBackPlacer()
-        actions = RegistryCallActions(registry: registry, devices: devices, placeCall: { room in await placer.place(room) })
+        actions = RegistryCallActions(
+            registry: registry, devices: devices, startSharing: { room in await placer.shareFromPicker(in: room) },
+            placeCall: { room in await placer.place(room) })
         let frames: any CallWindowFrames =
             switch display {
             case .onScreen: DefaultsCallWindowFrames()
@@ -121,12 +132,18 @@ package final class AccountCalls {
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
                 actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: SystemCameras(), choice: devices),
-                menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: ApplicationActivity(), display: display,
-                clock: OpenedClock.continuous(of: time), windowFrames: frames, waitsForRoomFacts: true))
+                menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: activity, display: display,
+                time: time, windowFrames: frames, waitsForRoomFacts: true))
         coordinator.follow(registry)
         follow()
         followRoomFacts(feed: surface.feed)
         placer.calls = self
+        coordinator.needsRoomFacts = { [weak self] room in
+            self?.readRoomFacts(of: [room])
+        }
+        coordinator.changed = { [weak self] in
+            self?.surfacesChanged()
+        }
     }
 
     /// What runs after the first frame: the registry's own work, the intake and the signalling follower.
@@ -225,6 +242,30 @@ package final class AccountCalls {
             return .belowInviteLevel
         }
         return await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
+    }
+
+    /// The call window's Share My Screen (3.25.6): shows the system's picker, then shares what the user chose in the
+    /// room's call. A call placed by sharing feeds the chosen content to its muted screen stream (the restart after Stop
+    /// Sharing, no renegotiation); any other call adds an `m.screenshare` stream through `m.call.negotiate`. Cancelling
+    /// the picker changes nothing; a picker that cannot be shown or a share that fails leaves the call as it was.
+    package func shareFromPicker(in room: RoomId) async -> ScreenShareRequest {
+        let selection: ScreenShareSelection
+        switch await picker.pick() {
+        case .picked(let picked): selection = picked
+        case .cancelled: return .cancelled
+        case .unavailable: return .failed
+        }
+        switch await shareScreen(selection, in: room) {
+        case .sharing:
+            return .shared
+        case .refused:
+            return .failed
+        case .noScreenStream:
+            switch await change(.startSharing(selection), in: room) {
+            case .changed: return .shared
+            case .unavailable, .failed: return .failed
+            }
+        }
     }
 
     /// Shares the screen or window `selection` names in the room's call placed by sharing: the restart from the
@@ -587,12 +628,15 @@ package struct CallMediaParts {
     package let surfaces: any CallVideoSurfaces
     /// The screens and windows the user picked, which a screen-share capture plan names.
     package let screens: any ScreenContentChoices
+    /// The system's screen picker.
+    package let picker: any ScreenSharePicking
 
     /// Parts from their values.
-    package init(engine: any CallMediaEngine, surfaces: any CallVideoSurfaces, screens: any ScreenContentChoices) {
+    package init(engine: any CallMediaEngine, surfaces: any CallVideoSurfaces, screens: any ScreenContentChoices, picker: any ScreenSharePicking) {
         self.engine = engine
         self.surfaces = surfaces
         self.screens = screens
+        self.picker = picker
     }
 }
 
@@ -645,6 +689,8 @@ package protocol CallMediaMaking: AnyObject {
 package final class WebRTCMedia: CallMediaMaking {
     /// The engine, once made.
     private var made: WebRTCCallEngine?
+    /// The screen picker over the engine, once made.
+    private var picker: SystemScreenPicker?
     /// The clocks the engine's statistics samples and synthetic frames tick on.
     private let time: TimeSource
 
@@ -657,7 +703,9 @@ package final class WebRTCMedia: CallMediaMaking {
     package func media() -> CallMediaParts {
         let engine = made ?? WebRTCCallEngine(configuration: .app, time: time)
         made = engine
-        return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine), screens: EngineScreenContent(engine: engine))
+        let picker = picker ?? SystemScreenPicker(engine: engine)
+        self.picker = picker
+        return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine), screens: EngineScreenContent(engine: engine), picker: picker)
     }
 }
 
@@ -672,4 +720,29 @@ private final class CallBackPlacer {
     func place(_ room: RoomId) async {
         _ = await calls?.start(.voice, in: room)
     }
+
+    /// The call window's Share My Screen: the system's picker, then the share (3.25.6).
+    func shareFromPicker(in room: RoomId) async {
+        _ = await calls?.shareFromPicker(in: room)
+    }
 }
+
+/// How the call window's Share My Screen ended.
+nonisolated package enum ScreenShareRequest: Sendable, Equatable {
+    /// The chosen content is shared.
+    case shared
+    /// The user closed the picker without choosing; nothing changed.
+    case cancelled
+    /// The picker could not be shown or the share did not start; the call is as it was.
+    case failed
+}
+
+/// The system's screen picker as the account's calls open it (ES 1.6.6): the app's `SystemScreenPicker` over
+/// `SCContentSharingPicker`, a scripted one in the tests, which never show the real picker.
+@MainActor
+package protocol ScreenSharePicking: AnyObject {
+    /// Shows the picker and returns once the user chose content (registered, named by the selection) or closed it.
+    func pick() async -> ScreenPick
+}
+
+extension SystemScreenPicker: ScreenSharePicking {}

@@ -22,6 +22,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package let toolbar: NSToolbar
     /// The search item, centred.
     package let search = NSSearchToolbarItem(itemIdentifier: MainToolbar.search)
+    /// The in-call item's button: its glyph and label (3.25.2).
+    package let inCallButton = InCallItemButton()
     /// What the toolbar shows.
     package private(set) var state = ToolbarState.shown(call: .none)
     /// Whether Back and Forward have somewhere to go.
@@ -76,7 +78,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             return []
         case .shown(.none):
             return [.toggleSidebar, .flexibleSpace, backForward, search, .flexibleSpace]
-        case .shown(.live):
+        case .shown(.shown):
             return [.toggleSidebar, .flexibleSpace, backForward, search, .flexibleSpace, inCall]
         }
     }
@@ -136,9 +138,10 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
                 toolbar.insertItem(withItemIdentifier: identifier, at: index)
             }
         }
-        if case .shown(.live(let title)) = state {
-            item(Self.inCall)?.title = title
-            item(Self.inCall)?.label = title
+        if case .shown(.shown(let content)) = state {
+            inCallButton.show(content)
+            item(Self.inCall)?.label = content.title
+            item(Self.inCall)?.toolTip = content.toolTip
         }
         applyNavigation()
     }
@@ -203,8 +206,9 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             call.isBordered = true
             call.style = .prominent
             call.backgroundTintColor = FabricColor.color(.callActive)
-            call.target = self
-            call.action = #selector(callPressed(_:))
+            inCallButton.target = self
+            inCallButton.action = #selector(callPressed(_:))
+            call.view = inCallButton
             call.autovalidates = false
             return call
         default:
@@ -239,12 +243,68 @@ nonisolated package enum ToolbarState: Sendable, Equatable {
     case shown(call: InCallItem)
 }
 
-/// The in-call item (3.3.2, [S25]).
+/// The in-call item (3.3.2, 3.25.2, [S25]).
 nonisolated package enum InCallItem: Sendable, Equatable {
-    /// No call runs: the item is absent.
+    /// No call rings for the user, rings for the peer, connects, is live or held: the item is absent.
     case none
-    /// A call runs; the item shows its title (the call's duration).
-    case live(String)
+    /// The item follows the call: its glyph, its label and what a press does.
+    case shown(InCallItemContent)
+}
+
+/// The in-call item's content (3.25.2): a 14 pt `phone.fill` or `video.fill` and, 6 pt after it, the label in 13 pt
+/// Semibold with tabular digits, 12 pt from each side of the 28 pt capsule the toolbar draws in `callActive` around it.
+/// The label is white, as on the system's prominent items. VoiceOver reads "Call with Ava Chen" and the label as its
+/// value, which changes each second without being announced.
+package final class InCallItemButton: NSButton {
+    /// The capsule's height.
+    package static let height: CGFloat = 28
+    /// The space from each side of the capsule to its glyph and label.
+    package static let padding: CGFloat = 12
+    /// The space between the glyph and the label.
+    package static let spacing: CGFloat = 6
+
+    /// The content shown.
+    package private(set) var content: InCallItemContent?
+
+    /// An empty item.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 80, height: Self.height))
+        isBordered = false
+        imagePosition = .imageLeading
+        imageHugsTitle = true
+        contentTintColor = .white
+        identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.inCall.button")
+        setButtonType(.momentaryPushIn)
+    }
+
+    /// Buttons are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `content`'s glyph, label, tooltip and accessibility.
+    package func show(_ content: InCallItemContent) {
+        guard content != self.content else {
+            return
+        }
+        self.content = content
+        let font = FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
+        image = FabricSymbol.image(SymbolUse(content.symbol, 14, .semibold))
+        attributedTitle = NSAttributedString(
+            string: " " + content.title, attributes: [.font: font, .foregroundColor: NSColor.white, .kern: 0])
+        toolTip = content.toolTip
+        setAccessibilityLabel(content.accessibilityLabel)
+        setAccessibilityValue(content.title)
+        invalidateIntrinsicContentSize()
+    }
+
+    /// The glyph, the label and the padding, 28 pt high.
+    override package var intrinsicContentSize: NSSize {
+        let font = FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
+        let label = ((content?.title ?? "") as NSString).size(withAttributes: [.font: font]).width
+        let glyph = image?.size.width ?? 14
+        return NSSize(width: (Self.padding * 2 + glyph + Self.spacing + label).rounded(.up), height: Self.height)
+    }
 }
 
 /// Whether Back and Forward have somewhere to go.

@@ -38,6 +38,21 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let table = TimelineTableView()
     /// The "new messages" pill.
     let newMessagesPill = NSButton()
+    /// The space kept free under the newest row, for what floats over the bottom of the card: the call capsule's 36 pt
+    /// and 8 pt (DESIGN.md 3.25.2). A view pinned to the newest row stays pinned when it changes.
+    package var bottomInset: CGFloat = 0 {
+        didSet {
+            guard bottomInset != oldValue, isViewLoaded else {
+                return
+            }
+            let pinned = isPinnedToLiveEdge
+            view.needsLayout = true
+            view.layoutSubtreeIfNeeded()
+            if pinned {
+                scrollToLiveEdge()
+            }
+        }
+    }
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -139,9 +154,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Frames the scroll view and the pill, and re-measures when the width changed.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        scrollView.frame = view.bounds
+        let bounds = view.bounds
+        let inset = min(bottomInset, bounds.height)
+        scrollView.frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
         let size = newMessagesPill.fittingSize
-        newMessagesPill.frame = NSRect(x: (view.bounds.width - size.width) / 2, y: 12, width: size.width, height: size.height)
+        newMessagesPill.frame = NSRect(x: (view.bounds.width - size.width) / 2, y: 12 + inset, width: size.width, height: size.height)
         if displayed.isEmpty, model != nil {
             requestFrame()
         }

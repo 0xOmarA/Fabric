@@ -175,7 +175,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts)
+            timeZone: macZone.parts, appActivity: ActiveApplication())
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones

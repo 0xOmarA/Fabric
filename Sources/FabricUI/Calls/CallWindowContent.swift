@@ -37,8 +37,9 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
     package let endedActions: [CallControlState]
 
     /// The content of a call with these facts, `connectedFor` since it connected, offering Call Back once ended when
-    /// `callBack` holds (the placing fact, 3.25.5's first row).
-    package init(_ facts: CallFacts, connectedFor: Duration? = nil, callBack: Bool = false) {
+    /// `callBack` holds (the placing fact, 3.25.5's first row), disabled while `anotherCall` (another call of the
+    /// account rings, connects or is under way, where 3.25.1's table disables every placing item).
+    package init(_ facts: CallFacts, connectedFor: Duration? = nil, callBack: Bool = false, anotherCall: Bool = false) {
         self.facts = facts
         let streams = facts.streams
         layout = Self.layout(of: facts)
@@ -58,7 +59,9 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         case .ended:
             endedActions =
                 [CallControlState(control: .close, availability: .available, reading: .notAToggle)]
-                + (callBack ? [CallControlState(control: .callBack, availability: .available, reading: .notAToggle)] : [])
+                + (callBack
+                    ? [CallControlState(control: .callBack, availability: anotherCall ? .unavailable(.anotherCall) : .available, reading: .notAToggle)]
+                    : [])
         case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting:
             endedActions = []
         }

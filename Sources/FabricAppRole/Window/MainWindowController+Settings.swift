@@ -73,6 +73,12 @@ extension MainWindowController {
         session.calls.coordinator.screen = { [weak self] in
             self?.window?.screen?.visibleFrame
         }
+        session.calls.coordinator.ringAnchor = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return .screen
+            }
+            return self.ringAnchor()
+        }
         session.settings.openPage = { [weak self] url in
             self?.openExternal(url)
         }

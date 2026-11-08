@@ -61,19 +61,26 @@ package final class RingMirrorPanel {
         panel.title = row.text
     }
 
-    /// Places the panel at `anchor`.
-    package func place(_ anchor: RingMirrorAnchor) {
+    /// The main window the panel sits over, while it is placed at the foot of its list pane.
+    package private(set) weak var host: NSWindow?
+
+    /// Places the panel at `anchor`. Over a main window it becomes that window's child panel (`addChildWindow`), so it
+    /// moves with it; a panel that is only built (`SurfaceDisplay.held`) takes its frame and its host without joining a
+    /// window on screen.
+    package func place(_ anchor: RingMirrorAnchor, display: SurfaceDisplay = .onScreen) {
         switch anchor {
         case .window(let parent, let origin):
             panel.appearance = NSAppearance(named: .darkAqua)
             let screenOrigin = parent.convertPoint(toScreen: origin)
             panel.setFrameOrigin(screenOrigin)
-            if panel.parent !== parent {
+            host = parent
+            if case .onScreen = display, panel.parent !== parent {
                 panel.parent?.removeChildWindow(panel)
                 parent.addChildWindow(panel, ordered: .above)
             }
         case .screen:
             panel.appearance = nil
+            host = nil
             panel.parent?.removeChildWindow(panel)
             guard let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
                 return

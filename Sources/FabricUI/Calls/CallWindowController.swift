@@ -25,6 +25,9 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     private var sizedFor: CallLayout?
     /// The layout whose frame the panel has: the video or the audio window's; the ended window keeps the one it ended in.
     private var framedAs: CallLayout?
+    /// Told when the user minimises the panel (`true`) or brings it back from the Dock (`false`): the call capsule shows
+    /// while the window is hidden (3.25.2).
+    package var minimisedChanged: (RoomId, Bool) -> Void = { _, _ in }
 
     /// A panel for the call of `room` showing `callViewController`, opened and kept as `placement` says; `onClose`
     /// hears about the user closing it.
@@ -125,6 +128,31 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         case .onScreen: window?.orderFrontRegardless()
         case .held: return
         }
+    }
+
+    /// Brings the panel back: out of the Dock when it is minimised, then in front, as Window › Call Window, the in-call
+    /// item and the call capsule's avatar do (3.25.2). A panel that is only built stays off screen and reports the
+    /// change at once.
+    package func bringBack(_ display: SurfaceDisplay) {
+        switch display {
+        case .onScreen:
+            if window?.isMiniaturized == true {
+                window?.deminiaturize(nil)
+            }
+            window?.orderFrontRegardless()
+        case .held:
+            minimisedChanged(room, false)
+        }
+    }
+
+    /// The user minimised the panel: the call goes on and the capsule shows.
+    package func windowDidMiniaturize(_ notification: Notification) {
+        minimisedChanged(room, true)
+    }
+
+    /// The panel came back from the Dock.
+    package func windowDidDeminiaturize(_ notification: Notification) {
+        minimisedChanged(room, false)
     }
 
     /// Saves the frame the user moved the panel to.

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "27b1d8336840cb76d1d8d551185538888b477730a88f0fad7d1c6bb589d9e6f3"
+    package static let baseDigest = "be8a63148a28aeb2c1105b030b85e60de813f51296f92375ea22ca4edce50a3b"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -271,6 +271,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Help text of a call control that is disabled until the call connects.
     case callAvailableOnConnect
+
+    /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
+    case callAnotherCallReason
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
     case callShowConversation
@@ -1866,6 +1869,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAvailableOnConnect:
             L10nTemplate(segments: [
                 .literal("Available when the call connects"),
+            ])
+        case .callAnotherCallReason:
+            L10nTemplate(segments: [
+                .literal("You're in another call"),
             ])
         case .callShowConversation:
             L10nTemplate(segments: [
@@ -4331,6 +4338,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAvailableOnConnect(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAvailableOnConnect, arguments: [])
+    }
+
+    /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callAnotherCallReason, arguments: [])
     }
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.

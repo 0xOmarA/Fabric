@@ -93,12 +93,15 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     case notConnected
     /// Either side holds the call.
     case held
+    /// Another call of the account rings, connects or is under way: the ended window's Call Back would place nothing.
+    case anotherCall
 
     /// The help text.
     package var help: String {
         switch self {
         case .notConnected: CallStrings.availableOnConnect
         case .held: CallStrings.heldReason
+        case .anotherCall: CallStrings.anotherCallReason
         }
     }
 }

@@ -85,6 +85,8 @@ nonisolated enum CallStrings {
     static var heldReason: String { L10n.callHeldReason() }
     /// The help text of a control disabled until the call connects.
     static var availableOnConnect: String { L10n.callAvailableOnConnect() }
+    /// The help text of Call Back while another call of the account rings or is under way.
+    static var anotherCallReason: String { L10n.callAnotherCallReason() }
     /// The name capsule's tooltip.
     static var showConversation: String { L10n.callShowConversation() }
     /// The tooltip of what brings the call window back.
