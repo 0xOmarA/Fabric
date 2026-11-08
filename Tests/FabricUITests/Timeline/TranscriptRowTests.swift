@@ -98,6 +98,37 @@ struct TranscriptRowTests {
         #expect(newYear == "Yesterday")
     }
 
+    /// On a Mac whose calendar is Persian or Buddhist, the formatter stamps each day in that calendar's time zone and
+    /// the divider names it in that calendar: the real month, day, weekday and year, "Yesterday" for the day before,
+    /// and the year only when the day lies in an earlier year of the user's calendar. Today is November 8, 2026 (Aban 17,
+    /// 1405; or January 5, 2026, Dey 15, 1404), and the days are November 7 and 6, March 1, 2026 and December 20, 2025.
+    @Test func dayDividersNameDaysInTheUsersCalendar() throws {
+        // Arrange
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let instants: [Int64] = [1_794_052_800_000, 1_793_966_400_000, 1_772_366_400_000, 1_766_232_000_000]
+        func labels(_ identifier: Calendar.Identifier, _ localeName: String, now: Int64, of days: [Int64]) throws -> [String] {
+            var calendar = Calendar(identifier: identifier)
+            calendar.timeZone = utc
+            let locale = Locale(identifier: localeName)
+            let formatter = TimeFormatter(calendar: calendar, locale: locale)
+            let today = TranscriptToday.known(try formatter.dayStamp(of: ServerInstant(milliseconds: now)))
+            return try days.map { milliseconds in
+                let separator = DaySeparatorItem(day: try formatter.dayStamp(of: ServerInstant(milliseconds: milliseconds)), text: "full")
+                return DayDividerLabel.text(of: separator, today: today, locale: locale)
+            }
+        }
+
+        // Act
+        let persian = try labels(.persian, "en_US@calendar=persian", now: 1_794_139_200_000, of: instants)
+        let persianNewYear = try labels(.persian, "en_US@calendar=persian", now: 1_767_614_400_000, of: [1_766_232_000_000])
+        let buddhist = try labels(.buddhist, "en_US@calendar=buddhist", now: 1_794_139_200_000, of: instants)
+
+        // Assert
+        #expect(persian == ["Yesterday", "Friday, Aban 15", "Esfand 10, 1404 AP", "Azar 29, 1404 AP"])
+        #expect(persianNewYear == ["Saturday, Azar 29"])
+        #expect(buddhist == ["Yesterday", "Friday, November 6", "Sunday, March 1", "December 20, 2568 BE"])
+    }
+
     /// The newest own message's status line says "Delivered" until another person's receipt reaches it, then names the
     /// readers: one, two, three, or the two newest and how many others; in a one-to-one conversation "Read" and the
     /// time. Other messages have no status line.
@@ -198,6 +229,27 @@ struct TranscriptRowTests {
                 "failure Not sent · 3 people have new devices", "failure Not sent · Too large", "failure Not delivered",
                 "failure Not sent · You left this conversation", "failure Not sent · Encryption not supported",
             ])
+    }
+
+    /// Every wait a send can be in (keys, membership, its own join, the keychain, its thread's root) stays quiet for its
+    /// first 2 s, like a send, so the first message of an encrypted room after a key rotation does not flash "Waiting
+    /// for encryption keys" before "Delivered"; after 2 s each shows its words.
+    @Test func waitsStayQuietForTheirFirstTwoSeconds() throws {
+        // Arrange
+        let waits: [Prerequisite] = try [.keyShares, .encryptionKnown, .completeMembership, .ownJoinObserved, .custodyMirrorWritable, .targetSent(TransactionId("root"))]
+        func state(_ wait: Prerequisite, _ look: PendingLook) throws -> SendingState {
+            var echo = OutgoingEchoItem(transaction: try TransactionId("w"), kind: .message, body: UserText("Hi"), phase: .waiting(wait), queue: .waiting)
+            echo.pendingLook = look
+            return SendingState(echo)
+        }
+
+        // Act
+        let early = try waits.map { try state($0, .notYet) }
+        let late = try waits.map { try state($0, .shown) }
+
+        // Assert
+        #expect(early.allSatisfy { $0 == .quiet })
+        #expect(late.allSatisfy { if case .status = $0 { true } else { false } })
     }
 
     /// Of three own messages on their way, the middle one rejected: it grows by the failure line (22 pt) though it is
