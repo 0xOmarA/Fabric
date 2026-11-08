@@ -30,6 +30,11 @@ nonisolated package struct PendingThirdPartyInvites: Sendable, Equatable {
         }
     }
 
+    /// The invitations `entries`, already pending.
+    package init(entries: [PendingThirdPartyInvite]) {
+        self.entries = entries
+    }
+
     /// Reads `room`'s pending invitations in one snapshot.
     package static func read(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PendingThirdPartyInvites {
         PendingThirdPartyInvites(try RoomThirdPartyInvites.read(of: room, in: snapshot))

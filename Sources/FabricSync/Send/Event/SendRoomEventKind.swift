@@ -46,8 +46,10 @@ package struct SendRoomEventKind: IntentKind {
     /// `direct` (`POST /upload` for a server that does not recognise `create`, CR-W7-13), which a version 2 build
     /// could not decode. Version 4 adds a reserved media ID's `unused_expires_at` (`"expires"`) and a part's renewal
     /// after an expired ID (`"renewal"`, R181): a version 3 payload reads with no expiry and its IDs original, and a
-    /// version 3 build never runs a version 4 payload, whose replaced ID it would not bound.
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 4)
+    /// version 3 build never runs a version 4 payload, whose replaced ID it would not bound. Version 5 adds a send's
+    /// confinement to unencrypted rooms (`"only"`, `SendConfinement`): a version 4 payload reads as going into any room,
+    /// and a version 4 build never runs a version 5 payload, which it would send into an encrypted room.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 5)
 
     /// The steps' dependencies.
     let context: SendContext
@@ -114,11 +116,16 @@ package struct SendRoomEventKind: IntentKind {
     /// `send_queue` and the "not sent" list say it failed; a phase a local step already wrote (`blocked`, or `failed`
     /// with its own reason such as `notJoined`) is kept. A verification item has neither an echo nor a preview to offer
     /// the user, so its failure goes to the flow's owner, EI, and leaves the lane (`VerificationLaneFailures`, CR-W7-9).
-    /// Either way the send's share watch ends (`ShareWaitWatches`, CR-W13-138): a failed send waits for no share.
+    /// Either way the send's share watch ends (`ShareWaitWatches`, CR-W13-138): a failed send waits for no share. A
+    /// confined send withheld from an encrypted room (`SendConfinement`, ended `preconditionFailed` with its row already
+    /// gone) has nothing for the user to retry: it leaves the lane, and the agent's operation reads how it ended.
     package func failing(_ payload: SendRoomEventPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
         throws(StoreFailure) -> FailureHandling
     {
         context.shareWatches.release(for: payload.transaction)
+        if case .preconditionFailed = reason, case .unencryptedRooms = payload.confinement {
+            return .handledByOwner(discarding: [])
+        }
         switch payload.lane {
         case .room, .call:
             if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {

@@ -53,7 +53,8 @@ struct WindowShellTests {
         #expect(toolbar.centeredItemIdentifiers == [MainToolbar.search])
         #expect(toolbar.allowsUserCustomization == false)
         #expect(toolbar.displayMode == .iconOnly)
-        #expect(MainToolbar.identifiers(for: .shown(call: .live("0:12"))).last == MainToolbar.inCall)
+        let live = InCallItemContent(room: try RoomId("!call:fabric.test"), label: .duration(.seconds(12)), picture: .audioOnly, peer: UserText("Alice"))
+        #expect(MainToolbar.identifiers(for: .shown(call: .shown(live))).last == MainToolbar.inCall)
         #expect(MainToolbar.identifiers(for: .hidden).isEmpty)
     }
 

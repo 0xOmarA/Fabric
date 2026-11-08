@@ -161,7 +161,7 @@ struct SendFixtureTests {
     }
 
     /// A media payload written before version 4 reads its reserved media ID with no expiry and as the original one, so
-    /// it is uploaded to as before and may still be replaced once; this build writes version 4 and reads from version 1.
+    /// it is uploaded to as before and may still be replaced once; this build writes version 5 and reads from version 1.
     @Test func mediaPayloadBeforeVersionFourReadsWithoutExpiryAsAnOriginalId() throws {
         // Arrange
         let fixture = try #require(Self.released.first { $0.name == "sendRoomEvent media" })
@@ -178,7 +178,27 @@ struct SendFixtureTests {
         }
         #expect(uploads.file.state == .created(ReservedMedia(uri: try MxcUri("mxc://x.test/m1"), expiry: .unstated)))
         #expect(uploads.file.renewal == .original)
-        #expect(versions == DeclaredPayloadVersions(oldestReadable: 1, current: 4))
+        #expect(versions == DeclaredPayloadVersions(oldestReadable: 1, current: 5))
+    }
+
+    /// A send confined to unencrypted rooms (version 5, agent access 4.10) keeps its `only` through a round trip, and a
+    /// version 4 payload, which has none, reads as going into any room and encodes back unchanged.
+    @Test func confinedPayloadKeepsItsConfinementAndAnOlderOneGoesAnywhere() throws {
+        // Arrange
+        let older = try #require(Self.released.first { $0.name == "sendRoomEvent fresh" })
+        let confined = older.json.replacingOccurrences(of: #""stage":{"stage":"fresh"}}"#, with: #""stage":{"stage":"fresh"},"only":"unencrypted"}"#)
+        let document = try JSONDocument.parse(Array(confined.utf8))
+        let olderDocument = try JSONDocument.parse(Array(older.json.utf8))
+
+        // Act
+        let payload = try SendRoomEventKind.decodePayload(document.root, version: try PayloadVersion(5))
+        let olderPayload = try SendRoomEventKind.decodePayload(olderDocument.root, version: try PayloadVersion(4))
+
+        // Assert
+        #expect(payload.confinement == .unencryptedRooms)
+        #expect(payload.jsonValue() == (try document.root.value()))
+        #expect(olderPayload.confinement == .anyRoom)
+        #expect(olderPayload.jsonValue() == (try olderDocument.root.value()))
     }
 
     /// A staged file whose name could leave the staging folder is refused when its payload is read.

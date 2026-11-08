@@ -18,7 +18,7 @@ struct TranscriptRenders {
     /// The conversations the transcript's renders show.
     nonisolated static let conversations: [TranscriptConversation] = [
         TranscriptConversation(parts: [.designReview(.conversation)], room: .designReview, anchor: .liveEnd, state: "design-review"),
-        TranscriptConversation(parts: [.designReview(.relations)], room: .designReview, anchor: .aroundReactions, state: "design-review-relations"),
+        TranscriptConversation(parts: [.designReview(.relations)], room: .designReview, anchor: .threadRoot, state: "design-review-relations"),
         TranscriptConversation(
             parts: [.designReview(.files)], room: .designReview, anchor: .around(.designReviewPhoto(0)), state: "design-review-media",
             media: [.designReviewPhoto(0)]),

@@ -44,16 +44,6 @@ nonisolated package enum TimelineRowMetrics {
     package static let fileNameHeight: CGFloat = 18
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
-    /// Space above the reactions line.
-    package static let reactionsAbove: CGFloat = 6
-    /// One line of 24 pt reaction pills.
-    package static let reactionsHeight: CGFloat = 24
-    /// Between two lines of reaction pills.
-    package static let reactionLineGap: CGFloat = 4
-    /// Space above the replies bar.
-    package static let threadAbove: CGFloat = 4
-    /// The replies bar.
-    package static let threadHeight: CGFloat = 26
     /// Space above the status line.
     package static let statusAbove: CGFloat = 4
     /// The status line.
@@ -128,18 +118,29 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
-    /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation.
+    /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation, and
+    /// below a rich reply's quote when it shows one.
     package static func contentTop(of item: TimelineItem) -> CGFloat {
+        let quote = drawsInteractions(item) ? RowInteractionsLayout.quoteHeight(of: item.content.reply) : 0
         switch item.placement.run {
-        case .first: runTop + headerHeight + headerToBody
-        case .continuation: continuationTop
+        case .first: return runTop + headerHeight + headerToBody + quote
+        case .continuation: return continuationTop + quote
         }
     }
 
-    /// The height of reaction pills on `lines` lines.
-    package static func reactionsHeight(lines: Int) -> CGFloat {
-        lines > 0 ? CGFloat(lines) * reactionsHeight + CGFloat(lines - 1) * reactionLineGap : 0
+    /// Whether `item`'s row draws its reply context and quote, reaction pills and replies bar (DESIGN.md C49, C52, C53):
+    /// messages and media, and the one-line rows that may answer, be reacted to or root a thread: locations and polls
+    /// (C52: replies of every content kind carry the context and quote), and a removed message, whose removal row keeps a
+    /// root's replies bar (3.9, "Root removed").
+    package static func drawsInteractions(_ item: TimelineItem) -> Bool {
+        switch item.content {
+        case .message, .media, .location, .poll, .redacted: true
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+            .boundary, .daySeparator, .readMarker:
+            false
+        }
     }
+
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
     /// (the reaction pills wrap at it).
@@ -159,7 +160,7 @@ nonisolated package enum TimelineRowMetrics {
             return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
-        case .compact: return compactHeight
+        case .compact: return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
         case .intro: return introHeight
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
@@ -192,16 +193,22 @@ nonisolated package enum TimelineRowMetrics {
     package static func blocksHeight(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
         let header = TimelineRowHeader.header(of: item.content)
         var height: CGFloat = 0
-        if case .root? = header?.thread {
-            height += threadAbove + threadHeight
-        }
-        if let header, !header.reactions.isEmpty {
-            height += reactionsAbove + reactionsHeight(lines: TimelineRowLines.reactionPills(header.reactions, textWidth: textWidth).lines)
+        if drawsInteractions(item), let header {
+            height += RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
         }
         if item.placement.statusLine == .reserved || failed(item) {
             height += statusAbove + statusHeight
         }
         return height
+    }
+
+    /// The height of a one-line row's reaction line and replies bar (a removed message that roots a thread keeps its
+    /// bar); a one-line row shows no quote.
+    private static func compactInteractions(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
+        guard let header = TimelineRowHeader.header(of: item.content) else {
+            return 0
+        }
+        return RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
     }
 }
 

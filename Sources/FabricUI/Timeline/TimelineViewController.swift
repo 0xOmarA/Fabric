@@ -54,6 +54,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether the rows shown reach the live end, so rows appended after them are messages that arrived, not a page of
     /// history loaded forward.
     var shownReachLiveEnd = false
+    /// The space kept free under the newest row, for what floats over the bottom of the card: the call capsule's 36 pt
+    /// and 8 pt (DESIGN.md 3.25.2). A view pinned to the newest row stays pinned when it changes.
+    package var bottomInset: CGFloat = 0 {
+        didSet {
+            guard bottomInset != oldValue, isViewLoaded else {
+                return
+            }
+            relayOutKeepingThePin()
+        }
+    }
+    /// The card's one hover bar (DESIGN.md C51), over the hovered or keyboard-selected message.
+    package let hoverBar = TimelineHoverBar()
+    /// The row the hover bar shows over, which survives a reload of the rows.
+    var hoveredItem: TimelineRowID?
+    /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
+    /// (DESIGN.md 3.9: "the root when held"); nil in the conversation card.
+    package var threadRoot: TimelineItem? {
+        didSet { requestFrame() }
+    }
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -89,6 +108,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
     var newerAsked = AskedAt.never
+    /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
+    /// looks for it again and asks for older rows until it shows or none are left.
+    package private(set) var pendingOriginal: EventId?
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for gaps inside the window, by gap.
@@ -147,6 +169,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
+        installHoverBar(in: container)
         view = container
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
@@ -158,12 +181,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Frames the scroll view and the pill, and re-measures when the width changed.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        scrollView.frame = view.bounds
+        let bounds = view.bounds
+        let inset = min(bottomInset, bounds.height)
+        scrollView.frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
         layoutJumpPill()
         if displayed.isEmpty, model != nil {
             requestFrame()
         }
         widthMayHaveChanged()
+        placeHoverBar()
+    }
+
+    /// Lays the scroll view out again for a new bottom inset; a view pinned to the newest row stays pinned.
+    private func relayOutKeepingThePin() {
+        let pinned = isPinnedToLiveEdge
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+        if pinned {
+            scrollToLiveEdge()
+        }
     }
 
     /// Shows `model`'s timeline, replacing the one shown (whose media interest is released at once); a warm room's rows
@@ -181,6 +217,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             heights = [:]
             visibility.reset()
             focus = .none
+            pendingOriginal = nil
             olderAsked = .never
             newerAsked = .never
             shownReachLiveEnd = false
@@ -201,6 +238,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         heights = [:]
         visibility.reset()
         focus = .none
+        pendingOriginal = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         table.reloadData()
@@ -276,7 +314,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.roomCapabilities.current
             _ = model.readers.summary
             _ = model.intro?.state
-            return (model.rows, environment.today.today())
+            let rows: [TimelineItem] =
+                switch model.thread {
+                case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
+                case .main: model.rows
+                }
+            return (ReplyAdjacency.marked(rows), environment.today.today())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -358,6 +401,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         intro.person = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }?.sender
         return .known(intro)
+    }
+
+    /// Scrolls to `event` and selects it, as Show Original does (DESIGN.md 3.9); while the rows do not hold it yet, it is
+    /// kept and the next updates look for it again, asking for older rows (a thread card opens at its newest replies)
+    /// until it shows or the timeline has none older.
+    package func showOriginal(_ event: EventId) {
+        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+            pendingOriginal = event
+            model?.loadOlder()
+            return
+        }
+        pendingOriginal = nil
+        table.scrollRowToVisible(index)
+        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
     }
 
     /// Shows the newest rows (the pill, Jump to Latest).
@@ -497,6 +554,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
+        placeHoverBar()
         viewportChanged()
     }
 }

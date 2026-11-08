@@ -277,26 +277,27 @@ struct TranscriptRowTests {
     }
 
     /// Reaction pills that do not fit one line wrap onto the next, as Slack wraps them: in a narrow column twelve
-    /// reactions take more than one line, every one of them is drawn, and the row's height grows by the extra lines.
+    /// reactions take more than one line, every pill stays inside the column, and the row's height grows by the extra
+    /// lines the pills take.
     @Test func reactionsWrapRatherThanDrop() throws {
         // Arrange
         let keys = ["👍", "❤️", "🎉", "👀", "😂", "🚀", "✅", "🔥", "💯", "🙏", "👏", "🤔"]
         let reactions = keys.enumerated().map { index, key in ReactionItem(key: key, count: Int64(index + 1), own: .none) }
         let row = try Self.message("$1", from: Self.alice, at: 0, reactions: reactions)
-        let narrow: CGFloat = 300
-        let narrowText = TimelineRowMetrics.textWidth(inTableOf: narrow)
+        let narrowText = TimelineRowMetrics.textWidth(inTableOf: 300)
 
         // Act
-        let pills = TimelineRowLines.reactionPills(reactions, textWidth: narrowText)
+        let frames = RowInteractionsLayout.pillFrames(of: reactions, textWidth: narrowText)
         let wide = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: 820)
         let tall = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: narrowText)
-        let drawing = TimelineRowLines.drawing(for: row, width: narrow, height: tall, context: Self.context(), reveal: .resting)
+        let wideReactions = RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: 820)
+        let tallReactions = RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: narrowText)
 
         // Assert
-        #expect(pills.lines > 1)
-        #expect(pills.pills.allSatisfy { $0.x + $0.width <= narrowText.rounded() })
-        #expect(keys.allSatisfy { key in drawing.lines.contains { $0.text == key } })
-        #expect(tall == wide + CGFloat(pills.lines - 1) * (TimelineRowMetrics.reactionsHeight + TimelineRowMetrics.reactionLineGap))
+        #expect(Set(frames.map(\.minY)).count > 1)
+        #expect(frames.count == keys.count + 1)
+        #expect(frames.allSatisfy { $0.maxX <= narrowText })
+        #expect(tall - wide == tallReactions - wideReactions)
     }
 
     /// An own echo of transaction `id` in `phase`, stamped `seconds` after the fixed instant at 9:00 AM and shown for

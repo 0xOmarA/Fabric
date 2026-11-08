@@ -66,7 +66,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(
             classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter),
-            formatter: parameters.formatter)
+            formatter: parameters.formatter, churn: parameters.churn)
         let items = builder.items(of: page)
         let diff: ListDiff =
             switch prior {
@@ -80,7 +80,8 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             }
         return TimelineOutput(
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
-            cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel))
+            cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel),
+            threadRoot: page.threadRoot.flatMap(builder.item(of:)))
     }
 
     /// What lies before the window's first row.
@@ -108,20 +109,40 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     package let rows: TimelineRows
     /// The formatter of times and days.
     package let formatter: TimeFormatter
+    /// How the joins, leaves and profile changes that fold into runs show.
+    package let churn: TimelineChurn
 
     /// Parameters from their parts.
-    package init(room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter) {
+    package init(
+        room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter, churn: TimelineChurn = .folded
+    ) {
         self.room = room
         self.thread = thread
         self.anchor = anchor
         self.rows = rows
         self.formatter = formatter
+        self.churn = churn
     }
 
     /// These parameters with another anchor and row count.
     func moved(to anchor: TimelineAnchor, rows: TimelineRows) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter)
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn)
     }
+
+    /// These parameters showing churn as `churn`.
+    func showing(_ churn: TimelineChurn) -> TimelineParameters {
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn)
+    }
+}
+
+/// How a timeline shows the membership changes that fold into runs: joins, a member's own leaves, declined and
+/// cancelled invitations, invites and profile changes (DESIGN.md 3.8.2, [C46]). Removals, bans, unbans, knocks and any
+/// change with a reason are never folded or hidden: they stand as rows of their own either way.
+nonisolated package enum TimelineChurn: Sendable, Equatable {
+    /// One change as itself, two or more in a row as one collapsed run.
+    case folded
+    /// Not shown: the conversation's Show Joins and Leaves is off.
+    case hidden
 }
 
 /// Where a window sits (DC `WindowRequest`).
@@ -174,6 +195,9 @@ nonisolated package struct TimelineOutput: Sendable {
     package let focused: EventId?
     /// The account as its echoes name it: its user and its label in the room now.
     package var own: OwnSender? = nil
+    /// A thread window's root as a row shows it, read in the window's snapshot (DESIGN.md C54); nil in the main timeline
+    /// and while the store does not hold the root.
+    package let threadRoot: TimelineItem?
 }
 
 /// What lies before a window's first row.

@@ -66,31 +66,6 @@ nonisolated package struct RowAvatar: Equatable {
     package let frame: NSRect
 }
 
-/// The reaction pills of a message laid out in its text column: each pill's line and offset, and how many lines they
-/// take, which the row's height reserves (DESIGN C49).
-nonisolated package struct ReactionPills: Equatable {
-    /// The pills in the message's order.
-    package let pills: [ReactionPill]
-    /// The lines they take.
-    package let lines: Int
-}
-
-/// One reaction pill's place: its line, its offset from the text column's leading edge, and its widths.
-nonisolated package struct ReactionPill: Equatable {
-    /// The reaction.
-    package let reaction: ReactionItem
-    /// The line, from 0.
-    package let line: Int
-    /// The offset from the text column's leading edge.
-    package let x: CGFloat
-    /// The pill's width.
-    package let width: CGFloat
-    /// The key's width.
-    let emojiWidth: CGFloat
-    /// The count's width.
-    let countWidth: CGFloat
-}
-
 /// Whether a row shows the states that hover or keyboard selection reveal: a continuation's time in the gutter.
 nonisolated package enum RowReveal: Sendable, Equatable {
     /// At rest.
@@ -105,10 +80,6 @@ nonisolated package enum TimelineRowLines {
     static let gutterTimeWidth: CGFloat = 48
     /// The name to the name row's time.
     static let nameToTime: CGFloat = 6
-    /// Inside a reaction pill, each side.
-    static let reactionPadding: CGFloat = 8
-    /// Between reaction pills.
-    static let reactionGap: CGFloat = 4
     /// Inside the date pill, each side.
     static let datePillPadding: CGFloat = 14
 
@@ -132,7 +103,7 @@ nonisolated package enum TimelineRowLines {
                 textWidth: textWidth, reveal: reveal, into: &drawing)
             shield(of: header, in: drawing, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, into: &drawing)
-            footer(of: item, header: header, rowHeight: height, textWidth: textWidth, status: statusText(of: item, header: header, context: context), into: &drawing)
+            footer(rowHeight: height, textWidth: textWidth, status: statusText(of: item, header: header, context: context), into: &drawing)
             return drawing
         case .echo:
             guard case .outgoing(let echo) = item.content else {
@@ -310,86 +281,16 @@ nonisolated package enum TimelineRowLines {
         return NSRect(x: TimelineRowMetrics.textLeading, y: top, width: box.width, height: box.height)
     }
 
-    /// The replies bar, the reaction pills and the status line under a message, placed from the row's bottom.
-    private static func footer(
-        of item: TimelineItem, header: EventHeader, rowHeight: CGFloat, textWidth: CGFloat, status: String?, into drawing: inout RowDrawing
-    ) {
-        let leading = TimelineRowMetrics.textLeading
-        var cursor = rowHeight - TimelineRowMetrics.runBottom
-        if let status {
-            cursor -= TimelineRowMetrics.statusHeight
-            drawing.lines.append(
-                RowLine(text: status, frame: NSRect(x: leading, y: cursor, width: textWidth, height: TimelineRowMetrics.statusHeight), style: .status))
-            cursor -= TimelineRowMetrics.statusAbove
+    /// The status line under a message, placed from the row's bottom (the reaction pills and the replies bar are views
+    /// the row lays out, `RowInteractionsLayout`).
+    private static func footer(rowHeight: CGFloat, textWidth: CGFloat, status: String?, into drawing: inout RowDrawing) {
+        guard let status else {
+            return
         }
-        if !header.reactions.isEmpty {
-            let pills = reactionPills(header.reactions, textWidth: textWidth)
-            cursor -= TimelineRowMetrics.reactionsHeight(lines: pills.lines)
-            reactions(pills, top: cursor, into: &drawing)
-            cursor -= TimelineRowMetrics.reactionsAbove
-        }
-        if case .root(let replies, _) = header.thread {
-            cursor -= TimelineRowMetrics.threadHeight
-            let count: Int64 =
-                switch replies {
-                case .exact(let value), .approximate(atLeast: let value): value
-                }
-            let text = L10n.a11yThreadReplies(count: Int(clamping: count))
-            let font = RowLineStyle.link.font
-            let top = cursor + (TimelineRowMetrics.threadHeight - ceil(font.ascender - font.descender)) / 2
-            drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: textWidth, height: 18), style: .link))
-        }
-    }
-
-    /// Where each reaction pill of `reactions` sits in a text column of `textWidth` (rounded to the whole point the
-    /// row's measured width is, so the row's height and its drawing agree): left to right, a pill that does not fit
-    /// starting the next line, as Slack wraps them, so none is dropped.
-    package static func reactionPills(_ reactions: [ReactionItem], textWidth: CGFloat) -> ReactionPills {
-        let limit = textWidth.rounded()
-        let emojiFont = FabricFont.font(.reactionEmoji)
-        let countFont = RowLineStyle.reaction.font
-        var pills: [ReactionPill] = []
-        var x: CGFloat = 0
-        var line = 0
-        for reaction in reactions {
-            let count = String(reaction.count)
-            let emojiWidth = ceil(measure(reaction.key, font: emojiFont))
-            let countWidth = ceil(measure(count, font: countFont))
-            let width = reactionPadding + emojiWidth + 4 + countWidth + reactionPadding
-            if x > 0, x + width > limit {
-                line += 1
-                x = 0
-            }
-            pills.append(ReactionPill(reaction: reaction, line: line, x: x, width: width, emojiWidth: emojiWidth, countWidth: countWidth))
-            x += width + reactionGap
-        }
-        return ReactionPills(pills: pills, lines: reactions.isEmpty ? 0 : line + 1)
-    }
-
-    /// The reaction pills from `top`: each key and count in a capsule, the account's own in its own fill and edge.
-    private static func reactions(_ layout: ReactionPills, top: CGFloat, into drawing: inout RowDrawing) {
-        let height = TimelineRowMetrics.reactionsHeight
-        let countFont = RowLineStyle.reaction.font
-        for placed in layout.pills {
-            let reaction = placed.reaction
-            let x = TimelineRowMetrics.textLeading + placed.x
-            let lineTop = top + CGFloat(placed.line) * (height + reactionGap)
-            let own: Bool = if case .none = reaction.own { false } else { true }
-            let pill = NSRect(x: x, y: lineTop, width: placed.width, height: height)
-            drawing.marks.append(
-                RowMark(
-                    frame: pill,
-                    shape: .rounded(radius: height / 2, fill: own ? .ownReactionFill : .reactionFill, edge: own ? .ownReactionEdge : .reactionEdge)))
-            drawing.lines.append(
-                RowLine(
-                    text: reaction.key, frame: NSRect(x: x + reactionPadding, y: lineTop + (height - 18) / 2, width: placed.emojiWidth + 1, height: 18),
-                    style: .notice))
-            let countTop = lineTop + (height - ceil(countFont.ascender - countFont.descender)) / 2
-            drawing.lines.append(
-                RowLine(
-                    text: String(reaction.count), frame: NSRect(x: x + reactionPadding + placed.emojiWidth + 4, y: countTop, width: placed.countWidth + 1, height: 16),
-                    style: own ? .ownReaction : .reaction))
-        }
+        let top = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.statusHeight
+        drawing.lines.append(
+            RowLine(
+                text: status, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top, width: textWidth, height: TimelineRowMetrics.statusHeight), style: .status))
     }
 
     /// The status line of an echo row, placed from the row's bottom: its words and, while it uploads, a 3 pt bar in

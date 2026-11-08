@@ -124,8 +124,8 @@ package final class TimelineModel: Observable {
     /// The store's readers, for the trust-policy read.
     private let reader: any SnapshotReading
 
-    /// The timeline of `room` in `context`'s account, starting at `anchor`.
-    package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
+    /// The timeline of `room` in `context`'s account, starting at `anchor`, its churn shown as `churn`.
+    package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, churn: TimelineChurn = .folded) {
         tasks = ModelTasks(census: context.feed.census)
         census = context.feed.census
         account = context.account
@@ -154,13 +154,13 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing])
-        let warmWindow = anchor == .liveEnd ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        let warmWindow = anchor == .liveEnd && churn == .folded ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
-            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter),
+            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter, churn: churn),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -271,6 +271,16 @@ package final class TimelineModel: Observable {
         intro?.start()
     }
 
+    /// The thread's root as the thread window's last read shows it (DESIGN.md C54: the card's first row, live with its
+    /// reactions, reply count, edits and removal): `.read(nil)` when the store does not hold it, `.notRead` before the
+    /// first read and after a first failure, and `.read(nil)` in the main timeline once read.
+    package var threadRoot: ThreadRootRead {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): .read(loaded.output.threadRoot)
+        case .loading, .failed: .notRead
+        }
+    }
+
     /// Whether an echo's event is already a row of the window (sent and placed, its row not yet reconciled).
     private static func isPlaced(_ echo: TimelineItem, among placed: Set<TimelineRowID>) -> Bool {
         guard case .outgoing(let item) = echo.content, case .sent(let event) = item.phase else {
@@ -370,6 +380,20 @@ package final class TimelineModel: Observable {
             return
         }
         query.update(query.parameters.moved(to: .after(cursor), rows: .maximum))
+    }
+
+    /// How the timeline shows the changes that fold into runs.
+    package var churn: TimelineChurn {
+        query.parameters.churn
+    }
+
+    /// Shows the changes that fold into runs as `churn` (the conversation's Show Joins and Leaves turned), reading the
+    /// window again where that changes it.
+    package func showChurn(_ churn: TimelineChurn) {
+        guard query.parameters.churn != churn else {
+            return
+        }
+        query.update(query.parameters.showing(churn))
     }
 
     /// Shows the newest rows again (Jump to Latest).
@@ -1152,6 +1176,14 @@ package enum TimelineContent {
         case .loading, .failed: []
         }
     }
+}
+
+/// A thread window's root as the window's reads give it.
+package enum ThreadRootRead: Equatable {
+    /// No read has given a window yet.
+    case notRead
+    /// The last read's root, nil when the store does not hold it.
+    case read(TimelineItem?)
 }
 
 /// A window with the store version it reflects.

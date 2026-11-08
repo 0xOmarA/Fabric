@@ -144,6 +144,8 @@ package struct RegisteredKinds: Sendable {
         switch try registration.reading(afterIntentOf: id, payload: kept.payload.root, after: after, in: snapshot) {
         case .succeeded(let success): return .found(.succeeded(success.success))
         case .notYetVisible: return .found(.running(.unmeasured))
+        case .needsUser(let reason): return .found(.needsUser(reason))
+        case .failed(let reason): return .found(.failed(.registered(reason)))
         case .unknown: return .unknown
         }
     }
@@ -183,17 +185,28 @@ package struct RegisteredKinds: Sendable {
             }
             return .failed(try registration.failure(of: reason, payload: kept.payload.root, in: snapshot))
         case .succeeded:
-            if case .succeeded(let success) = reading {
-                return .succeeded(success.success)
+            switch reading {
+            case .succeeded(let success): return .succeeded(success.success)
+            case .running(let progress): return .running(progress)
+            case .waiting(let reason): return .waiting(reason)
+            case .needsUser(let reason): return .needsUser(reason)
+            case .failed(let reason): return .failed(.registered(reason))
+            case .followIntent: break
             }
-            if let registration = byIntentKind[header.kind], case .succeeded(let success) = try finished(command, kind: registration.commandKind, in: snapshot) {
-                return .succeeded(success.success)
+            if let registration = byIntentKind[header.kind] {
+                switch try finished(command, kind: registration.commandKind, in: snapshot) {
+                case .succeeded(let success): return .succeeded(success.success)
+                case .notYetVisible: return .running(.unmeasured)
+                case .needsUser(let reason): return .needsUser(reason)
+                case .failed(let reason): return .failed(.registered(reason))
+                case .unknown: break
+                }
             }
             Log.intents.fault("a succeeded intent of kind \(header.kind.rawValue, privacy: .public) has no registered success value")
             return .running(.unmeasured)
         case .parked:
             switch header.parkReason {
-            case .known(let reason): return Self.parked(reason, command: command)
+            case .known(let reason): return .parked(reason, opening: command)
             case .absent, .unreadable: return .waiting(.forOwner)
             }
         case .pending, .awaitingObservation:
@@ -207,8 +220,14 @@ package struct RegisteredKinds: Sendable {
         }
     }
 
-    /// The status of an intent parked for `reason`.
-    private static func parked(_ reason: ParkReason, command: CommandID) -> KindStatus {
+}
+
+extension KindStatus {
+    /// The status of work parked for `reason` whose park sheet opens the intent of `command` (agent access 4.7): the
+    /// user's password, the identity gate or the unverified devices, and a conflicting change, need the user in Fabric;
+    /// a signed-out account waits for its sign-in; anything else waits for the owner. A kind whose dependent send is
+    /// parked (a direct chat's first message) names that send's intent here.
+    package static func parked(_ reason: ParkReason, opening command: CommandID) -> KindStatus {
         switch reason {
         case .interactiveAuthRequired:
             .needsUser(
@@ -348,6 +367,8 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         switch try Payload.reading(afterIntentOf: command, payload: decoded, after: after, in: snapshot) {
         case .succeeded(let success): return .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .notYetVisible: return .notYetVisible
+        case .needsUser(let reason): return .needsUser(reason)
+        case .failed(let reason): return .failed(reason)
         case .unknown: return .unknown
         }
     }

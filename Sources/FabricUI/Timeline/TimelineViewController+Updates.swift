@@ -59,6 +59,9 @@ extension TimelineViewController {
             showJumpPill(adding: arrivals.count)
         }
         announce(arrivals)
+        if let pendingOriginal {
+            showOriginal(pendingOriginal)
+        }
         viewportChanged()
     }
 
