@@ -13,8 +13,9 @@ corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
 window AssembledWindowRenders
 replica SlackReplicaRenders
 health HealthRenders
-sidebar SidebarRenders
 transcript TranscriptRenders
+settings SettingsRenders
+sidebar SidebarRenders
 composer ComposerRenders
 security SecuritySettingsRenders
 details DetailsRenders

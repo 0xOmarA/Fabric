@@ -1,0 +1,222 @@
+internal import AppKit
+internal import SwiftUI
+
+/// A capture permission as Settings › Calls reads it, without ever asking (E5).
+nonisolated package enum CapturePermissionState: Sendable, Hashable {
+    /// Allowed.
+    case allowed
+    /// Refused or restricted.
+    case notAllowed
+    /// Not asked yet: macOS asks when a call first needs it.
+    case notAsked
+}
+
+/// The media cache's use on this Mac (3.24.7).
+nonisolated package enum MediaCacheUse: Sendable, Hashable {
+    /// Being measured.
+    case measuring
+    /// Measured, in bytes.
+    case measured(Int64)
+    /// The size could not be read.
+    case unreadable
+}
+
+/// The app-wide rows of Settings that live on this Mac and work today (3.24.7, 3.24.9, 3.24.10): their values, kept in
+/// the app's user defaults by the composition. The rows of the documents that nothing in the app follows yet (read
+/// receipts, link previews, joins and leaves, the Return key, formatting, View Source, the list density) are left out
+/// until they work, by the window's own rule (owner decision 15).
+nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
+    /// Appearance › Text size: the step nearest the window's text size.
+    package var textScale: TranscriptScale
+    /// Messages & Media › Download encrypted pictures automatically, in bytes (0: never).
+    package var downloadLimit: Int64
+    /// Calls › Camera: the pinned camera's `uniqueID`, or nil for System Default.
+    package var camera: String?
+
+    /// Every row at its default.
+    package static let standard = SettingsPreferenceValues(textScale: .standard, downloadLimit: AutomaticDownloadLimit.standardBytes, camera: nil)
+
+    /// Values of their parts.
+    package init(textScale: TranscriptScale, downloadLimit: Int64, camera: String?) {
+        self.textScale = textScale
+        self.downloadLimit = downloadLimit
+        self.camera = camera
+    }
+}
+
+/// What this Mac reports that Settings shows and never writes: the cameras, the capture permissions and the media
+/// cache's use.
+nonisolated package struct SettingsMachineFacts: Sendable, Equatable {
+    /// The connected cameras, in the system's order.
+    package var cameras: [CameraDescription]
+    /// The camera permission.
+    package var camera: CapturePermissionState
+    /// The microphone permission.
+    package var microphone: CapturePermissionState
+    /// The media cache's use.
+    package var mediaCache: MediaCacheUse
+
+    /// No camera, nothing asked yet, the cache being measured.
+    package static let unread = SettingsMachineFacts(cameras: [], camera: .notAsked, microphone: .notAsked, mediaCache: .measuring)
+
+    /// Facts of their parts.
+    package init(cameras: [CameraDescription], camera: CapturePermissionState, microphone: CapturePermissionState, mediaCache: MediaCacheUse) {
+        self.cameras = cameras
+        self.camera = camera
+        self.microphone = microphone
+        self.mediaCache = mediaCache
+    }
+}
+
+/// A capture permission's pane in System Settings › Privacy & Security.
+nonisolated package enum CapturePrivacyPane: Sendable, Hashable {
+    /// Camera.
+    case camera
+    /// Microphone.
+    case microphone
+}
+
+/// What the app-wide panes do beyond writing a value: the composition supplies each.
+@MainActor
+package struct SettingsLocalActions {
+    /// Writes a change, from the values before it to the values after it; every change is applied when it is made (3.24,
+    /// `settingsWritesApplyAtOnce`), and only the rows that changed are applied.
+    package let write: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
+    /// Clear Media Cache…: asks first, then clears.
+    package let clearMediaCache: () -> Void
+    /// Open Privacy Settings… for a capture permission.
+    package let openPrivacySettings: (CapturePrivacyPane) -> Void
+
+    /// Actions of their parts.
+    package init(
+        write: @escaping (SettingsPreferenceValues, SettingsPreferenceValues) -> Void, clearMediaCache: @escaping () -> Void,
+        openPrivacySettings: @escaping (CapturePrivacyPane) -> Void
+    ) {
+        self.write = write
+        self.clearMediaCache = clearMediaCache
+        self.openPrivacySettings = openPrivacySettings
+    }
+
+    /// Actions that write nothing and open nothing, for a window without a composition.
+    package static let inert = SettingsLocalActions(write: { _, _ in }, clearMediaCache: {}, openPrivacySettings: { _ in })
+}
+
+/// The app-wide rows' model: the values the panes show and the facts of this Mac. A change writes through the
+/// composition at once and shows at once; the composition reports new facts as it reads them.
+///
+/// ```swift
+/// let local = SettingsLocalModel(values: stored, actions: actions)
+/// local.change { $0.downloadLimit = 5_242_880 }
+/// ```
+package final class SettingsLocalModel: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The values.
+    private var storedValues: SettingsPreferenceValues
+    /// The facts.
+    private var storedFacts: SettingsMachineFacts
+    /// The actions.
+    package let actions: SettingsLocalActions
+
+    /// A model over `values` acting through `actions`.
+    package init(values: SettingsPreferenceValues, facts: SettingsMachineFacts = .unread, actions: SettingsLocalActions) {
+        storedValues = values
+        storedFacts = facts
+        self.actions = actions
+    }
+
+    /// The values the panes show.
+    package var values: SettingsPreferenceValues {
+        registrar.access(self, keyPath: \.values)
+        return storedValues
+    }
+
+    /// This Mac's facts.
+    package var facts: SettingsMachineFacts {
+        registrar.access(self, keyPath: \.facts)
+        return storedFacts
+    }
+
+    /// Changes the values with `edit` and writes them when they changed.
+    package func change(_ edit: (inout SettingsPreferenceValues) -> Void) {
+        let previous = storedValues
+        var next = previous
+        edit(&next)
+        guard next != previous else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.values) {
+            storedValues = next
+        }
+        actions.write(previous, next)
+    }
+
+    /// The values changed elsewhere (View › Bigger, View › Use Compact Rows): the panes follow without writing.
+    package func show(_ values: SettingsPreferenceValues) {
+        guard values != storedValues else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.values) {
+            storedValues = values
+        }
+    }
+
+    /// The composition read new facts.
+    package func show(_ facts: SettingsMachineFacts) {
+        guard facts != storedFacts else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.facts) {
+            storedFacts = facts
+        }
+    }
+}
+
+/// The inline error line (2.11 part 1) under a Settings row whose read or write failed: an outline
+/// `exclamationmark.triangle` in `metaText`, one sentence in `prefsDescription` ending with a period, and Try Again where
+/// asking again can help.
+struct PrefsErrorLine: View {
+    /// The sentence.
+    let sentence: String
+    /// Try Again's action, where the failure can be retried.
+    let retry: (() -> Void)?
+    /// The display options' contrast, for the glyph.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// A line saying `sentence`, with Try Again when `retry` is given.
+    init(_ sentence: String, retry: (() -> Void)? = nil) {
+        self.sentence = sentence
+        self.retry = retry
+    }
+
+    /// The line; Try Again moves under the sentence when both do not fit the measure.
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                line
+                button
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                line
+                button
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The glyph and the sentence.
+    private var line: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(nsImage: FabricSymbol.image(PrefsFieldRow.errorSymbol) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
+        }
+    }
+
+    /// Try Again, when the failure can be retried.
+    @ViewBuilder private var button: some View {
+        if let retry {
+            Button(AccountFormCopy.tryAgain, action: retry).controlSize(.large).accessibilityLabel(AccountFormCopy.tryAgain)
+        }
+    }
+}

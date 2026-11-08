@@ -27,7 +27,12 @@ package struct ProcessArrivalJournals: ArrivalJournalSource {
         try await read(account) { snapshot throws(StoreFailure) in
             let watermark = try ArrivalJournalRead.settledWatermark(in: snapshot)
             let rows = try ArrivalJournalRead.rows(after: seq, upTo: watermark, limit: Int64(limit), in: snapshot)
-            return ArrivalPage(arrivals: rows.map { JournalArrival(account: account, record: $0) }, watermark: watermark)
+            var arrivals: [JournalArrival] = []
+            for row in rows {
+                let parts = try row.event.flatMap { event throws(StoreFailure) in try ArrivalEventReading.event(event, account: account, in: snapshot) }
+                arrivals.append(JournalArrival(account: account, record: row, facts: ArrivalFacts.of(parts, source: row.source)))
+            }
+            return ArrivalPage(arrivals: arrivals, watermark: watermark)
         }
     }
 
@@ -76,15 +81,31 @@ package struct ProcessIgnoredSenders: IgnoredSenders {
     }
 }
 
-/// The store reads an event kind's derivation may make (agent access 8.3): the account it belongs to. The initial kinds
-/// derive from the journal row's own facts; a kind that needs a store read adds it here with its tool (W12.8).
+/// The store reads an event kind's derivation may make (agent access 8.3): the account it belongs to, and a stored
+/// event's readable parts through `ProcessAccess`'s readers, whoever owns the account.
 package struct AccountDerivationReads: DerivationReads {
     /// The account the arrival belongs to.
     package let account: AccountKey
+    /// The process's accounts.
+    private let access: ProcessAccess
 
-    /// The reads of `account`.
-    package init(account: AccountKey) {
+    /// The reads of `account` over `access`.
+    package init(account: AccountKey, access: ProcessAccess) {
         self.account = account
+        self.access = access
+    }
+
+    /// The stored event's parts; a store that cannot be read gives none, so the arrival is not this kind.
+    package func event(_ id: EventId) async -> ArrivalEventParts? {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            return nil
+        }
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }.value
+        } catch {
+            Log.agentAccess.error("an arrival's event could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 }
 

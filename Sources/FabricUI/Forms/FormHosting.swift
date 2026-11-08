@@ -34,14 +34,9 @@ package enum FormHosting {
         NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
     }
 
-    /// The Settings window's content.
-    package static func settings(_ model: SettingsModel, content: @escaping (SettingsPane) -> NSViewController) -> NSViewController {
-        NSHostingController(rootView: SettingsRootView(model: model) { pane in AnyView(ControllerView(controller: content(pane))) })
-    }
-
     /// Settings → Notifications.
     package static func notificationSettings(_ model: NotificationSettingsModel, actions: any BannerActions) -> NSViewController {
-        NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions))
+        NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions, accountPicker: nil).padding(32))
     }
 
     /// Settings → Security.
@@ -56,17 +51,17 @@ package enum FormHosting {
 
     /// Settings → Accounts → Sessions.
     package static func sessions(_ model: SessionsModel, open: @escaping (URL) -> Void) -> NSViewController {
-        NSHostingController(rootView: SessionsView(model: model, open: open))
+        NSHostingController(rootView: SessionsView(model: model, open: open).frame(width: PreferencesRows.measure).padding(32))
     }
 
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StorageSettingsView(model: model))
+        NSHostingController(rootView: StoragePane(model: model, accounts: []).padding(32))
     }
 
     /// Settings → Advanced.
     package static func logExport(_ model: LogExportModel, chooser: any FileChoosing) -> NSViewController {
-        NSHostingController(rootView: LogExportView(model: model, chooser: chooser))
+        NSHostingController(rootView: LogExportRows(model: model, chooser: chooser).frame(width: PreferencesRows.measure, alignment: .leading).padding(20))
     }
 
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
@@ -240,18 +235,4 @@ extension FormHosting {
         controller.sizingOptions = [.preferredContentSize]
         return controller
     }
-}
-
-/// Shows a view controller inside a SwiftUI hierarchy, for panes the composition root builds as AppKit surfaces.
-private struct ControllerView: NSViewControllerRepresentable {
-    /// The controller shown.
-    let controller: NSViewController
-
-    /// The controller itself.
-    func makeNSViewController(context: Context) -> NSViewController {
-        controller
-    }
-
-    /// Nothing changes while it is shown.
-    func updateNSViewController(_ controller: NSViewController, context: Context) {}
 }

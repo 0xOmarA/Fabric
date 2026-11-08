@@ -4,6 +4,7 @@ package import FabricRuntime
 internal import FabricStore
 package import FabricWork
 internal import os
+internal import Synchronization
 
 /// Carries out plans, query submissions and cancellations (agent access 6.3, 4.2 rules 2 to 6). Every command an agent
 /// makes goes through it, so the class that counts is always the payload's, never the tool's, and nothing reaches
@@ -47,6 +48,8 @@ package struct CommandGateway: Sendable {
     let reads: any AccountReadSource
     /// Where a newly stored step's `fab1.a.step` notice goes (2.7, 4.7), whatever background delivery says.
     let notices: any AgentAccessNotices
+    /// The query submissions made once per key that may still be running (6.4: one history fill per gap).
+    let onceSubmissions = OnceSubmissions()
 
     /// A gateway.
     package init(
@@ -167,6 +170,50 @@ package struct CommandGateway: Sendable {
     /// at random and carries the call's origin.
     func submitFromQuery(_ prepared: PreparedCommand, rule: QuerySubmissionRule, call: QuerySubmissionCall) async throws(ToolError) -> CommandID {
         let account = try await operations.operations(for: call.grant.account)
+        return try await submitQuery(prepared, rule: rule, call: call, on: account).command
+    }
+
+    /// Query submissions made once per key (6.4: `read_messages` submits one `sync.fillHistory` per gap): each of
+    /// `submissions` is submitted as `submitFromQuery(_:rule:call:)` submits it unless the command this process last
+    /// submitted under its key on the call's account is still running, which it joins instead; then every one of them
+    /// is followed on the account's change feed until it ends or `wait` of the injected clock passes, all within that
+    /// one wait and outside the call's activity assertion `assertion` (a wait, 12.2). Answers whether every one ended
+    /// within it. A command the account no longer names, or one that ended,
+    /// leaves its key free for the next submission; two calls racing on a key may each submit one, which the owner's
+    /// pagination controller joins (it keeps one request per room and direction).
+    func submitOnceFromQuery(
+        _ submissions: [OnceSubmission], rule: QuerySubmissionRule, call: QuerySubmissionCall, wait: Duration, progress: CallProgress,
+        outside assertion: CallAssertion
+    ) async throws(ToolError) -> Bool {
+        let account = try await operations.operations(for: call.grant.account)
+        var records: [OperationRecord] = []
+        for submission in submissions {
+            let key = OnceSubmissions.Key(account: call.grant.account, value: submission.key)
+            if let running = onceSubmissions.command(for: key), case .found(let record) = try await lookup(running, on: account), !record.status.settles {
+                records.append(record)
+                continue
+            }
+            let record = try await submitQuery(submission.prepared, rule: rule, call: call, on: account)
+            onceSubmissions.record(record.command, for: key)
+            records.append(record)
+        }
+        let time = time
+        return try await assertion.outside { () async throws(ToolError) -> Bool in
+            let deadline = time.continuousNow.advanced(by: wait)
+            var ended = true
+            for record in records {
+                let left = time.continuousNow.duration(to: deadline)
+                let followed = try await follow(record, on: account, as: FollowUp(wait: max(left, .zero), progress: progress))
+                ended = ended && followed.status.settles
+            }
+            return ended
+        }
+    }
+
+    /// Checks and submits one query body's value on `account`, answering it as queued.
+    private func submitQuery(
+        _ prepared: PreparedCommand, rule: QuerySubmissionRule, call: QuerySubmissionCall, on account: any AccountOperations
+    ) async throws(ToolError) -> OperationRecord {
         let resolved = try await resolvedClass(of: prepared, under: call.grant, on: account)
         switch rule {
         case .local:
@@ -188,7 +235,7 @@ package struct CommandGateway: Sendable {
         } catch {
             throw ToolError(submitting: error)
         }
-        return id
+        return OperationRecord(command: id, kind: prepared.kind, origin: .agentAccess(origin), payload: prepared.payload, status: .queued)
     }
 
     /// The cancel route (4.2 rule 5, 7.3): no class check and no step. The operation must be the caller's own. An
@@ -526,6 +573,49 @@ extension KindStatus {
         switch self {
         case .succeeded, .failed, .cancelled, .needsUser: true
         case .queued, .running, .waiting: false
+        }
+    }
+}
+
+/// One query submission made once per key (6.4).
+struct OnceSubmission: Sendable {
+    /// What names it among the account's submissions: one per gap for a history fill.
+    let key: String
+    /// The value.
+    let prepared: PreparedCommand
+}
+
+/// The commands the gateway submitted once per key, by account and key, that may still be running: the newest
+/// `capacity` of them, so keys no call reads again never grow it.
+final class OnceSubmissions: Sendable {
+    /// An account's key.
+    struct Key: Hashable, Sendable {
+        /// The account.
+        let account: AccountKey
+        /// The key.
+        let value: String
+    }
+
+    /// The most keys kept.
+    static let capacity = 64
+
+    /// The commands by key, and the keys oldest first.
+    private let state = Mutex<(commands: [Key: CommandID], order: [Key])>(([:], []))
+
+    /// The command last submitted under `key`.
+    func command(for key: Key) -> CommandID? {
+        state.withLock { $0.commands[key] }
+    }
+
+    /// Records `command` as the one submitted under `key`, forgetting the oldest key past the capacity.
+    func record(_ command: CommandID, for key: Key) {
+        state.withLock { state in
+            if state.commands.updateValue(command, forKey: key) == nil {
+                state.order.append(key)
+            }
+            while state.order.count > Self.capacity {
+                state.commands[state.order.removeFirst()] = nil
+            }
         }
     }
 }

@@ -70,6 +70,37 @@ struct ComposerPaneCompositionTests {
         #expect(afterSent == nil)
     }
 
+    /// A file the conversation card's composer sends into a thread after Reply in Thread shows in the card's upload row
+    /// while it uploads, though its echo is no row of the main timeline, and the row goes once the server took the file.
+    @Test func uploadRowShowsAFileSentIntoAThreadFromTheCard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let surface = open.window.pane.composerSurface
+        let composer = try #require(open.window.pane.composer)
+        let inThread = composer.beginThread(root: try EventId("$m0-0:fabric.test"), rooting: .mayRoot)
+        composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
+
+        // Act
+        composer.send()
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        await open.scene.settle { surface.uploads != nil }
+        let uploading = surface.uploads
+        let mainEchoes = open.window.timeline.model?.echoes.count
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.scene.settle { surface.uploads == nil }
+        let afterSent = surface.uploads
+        await open.close()
+
+        // Assert
+        #expect(inThread)
+        #expect(uploading != nil)
+        #expect(mainEchoes == 0)
+        #expect(afterSent == nil)
+    }
+
     /// Whether the window's timeline shows `far` placed, in a window that does not reach the live end.
     static func showsIslandOfFar(_ open: OpenWindow) -> Bool {
         guard let model = open.window.timeline.model, model.focus == .placed(far), case .loaded(let loaded) = model.content else {

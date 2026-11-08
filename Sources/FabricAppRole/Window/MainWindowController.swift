@@ -143,8 +143,8 @@ package final class MainWindowController: NSWindowController {
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
     package internal(set) var settings: SettingsWindowController?
-    /// The settings model the Settings window shows.
-    package let settingsModel = SettingsModel()
+    /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
+    package let settingsModel: SettingsModel
     /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
     /// for before then opens now.
     package var processParts: WindowProcessParts? {
@@ -153,7 +153,7 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             settingsPending = false
-            openSettings(settingsModel.pane)
+            showSettingsWindow(on: settingsModel.pane)
         }
     }
     /// Whether Settings was asked for before the process was open.
@@ -184,6 +184,7 @@ package final class MainWindowController: NSWindowController {
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
+        settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false
@@ -396,7 +397,7 @@ package final class MainWindowController: NSWindowController {
             focus.register(session.list.table, as: .roomList, in: window)
         }
         windowHealth.show(session)
-        settings?.show(account: session.settings)
+        settings?.showAccounts()
         if restoring, let room = session.shownRoom {
             session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
         } else {
@@ -411,7 +412,7 @@ package final class MainWindowController: NSWindowController {
     package func showStatus(_ text: String) {
         session = nil
         shell.rail.showSpaces(nil)
-        settings?.show(account: nil)
+        settings?.showAccounts()
         clearInspector()
         sidebar.showStatus(text)
         pane.showStatus(text)
@@ -461,7 +462,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `controller` (the sign-in form) in place of an account.
     package func showForm(_ controller: NSViewController) {
         session = nil
-        settings?.show(account: nil)
+        settings?.showAccounts()
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
@@ -537,8 +538,8 @@ extension MainWindowController: DestinationNavigating {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
             }
-        case .settings(let pane):
-            openSettings(pane)
+        case .settings(let pane, let account):
+            openSettings(pane, account: account)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
         case .room(let account, .alias(let alias), let via):
             openLink(RoomLink(room: .alias(alias), event: nil, via: via, intent: .open), of: account)
@@ -711,6 +712,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var exportSheetsPresented = 0
     /// Times Settings was opened.
     package var settingsOpened = 0
+    /// Times the account menu asked for the sign-in of another account.
+    package var addAccountRequests = 0
+    /// Sign Out… or Remove Guest Account… confirmed in Settings.
+    package var departuresConfirmed = 0
     /// Times Help was opened.
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).

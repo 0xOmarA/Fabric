@@ -10,45 +10,68 @@ package import FabricRuntime
 nonisolated package enum NotificationCopy {
     /// Title of the pane.
     package static let title = "Notifications"
+    /// The app-wide section.
+    package static let onThisMacSection = "On this Mac"
+    /// The section of how the chosen account notifies.
+    package static let howToNotify = "How to notify you"
+    /// The section of the push-rule rows.
+    package static let whatToNotify = "What to notify you about"
     /// Label of the switch for this Mac.
     package static let onThisMac = "Notifications on this Mac"
     /// Label of the background switch.
-    package static let background = "Deliver notifications while Fabric is closed"
+    package static let background = "Receive messages while Fabric is closed"
     /// Explanation of the background switch.
-    package static let backgroundExplanation = "Fabric keeps a small helper running in the background so new messages can notify you after you quit the app. You can switch it off; Fabric then never runs in the background."
-    /// Label of the privacy picker.
-    package static let privacy = "Notification content"
-    /// Label of the group rooms picker.
-    package static let groupRooms = "Group rooms notify for"
-    /// Label of the direct chats switch.
-    package static let directChats = "Direct chats"
+    package static let backgroundExplanation = "Fabric keeps a small helper running so messages reach you after you quit."
+    /// Label of the preview choice.
+    package static let privacy = "Notification previews"
+    /// Label of the group conversations choice.
+    package static let groupRooms = "Messages in group conversations"
+    /// Label of the direct messages switch.
+    package static let directChats = "Direct messages"
     /// Label of the calls switch.
     package static let calls = "Calls"
     /// Label of the invites switch.
     package static let invites = "Invitations"
     /// Label of the keywords section.
     package static let keywords = "Keywords"
-    /// Label of the new keyword field.
-    package static let newKeyword = "Add a keyword"
-    /// The add button.
-    package static let add = "Add"
-    /// The remove button of one keyword.
-    package static let remove = "Remove"
+    /// The keywords section's description.
+    package static let keywordsDescription = "Messages with these words notify you like a mention."
+    /// The keywords field's help.
+    package static let keywordsHelp = "Separate keywords with commas."
     /// The button that undoes another client's "everything off".
     package static let turnEverythingBackOn = "Turn Notifications Back On"
     /// The text of another client's "everything off".
-    package static let everythingOff = "Notifications are switched off for your whole account, possibly from another app."
+    package static let everythingOff = "Notifications are switched off for this account on every device, possibly by another app."
     /// The button that opens Login Items.
     package static let openLoginItems = "Open Login Items"
-    /// Title of the rooms section.
-    package static let rooms = "Rooms with their own setting"
+    /// Title of the exceptions section.
+    package static let rooms = "Conversations with their own setting"
+    /// The exceptions card's empty line.
+    package static let noRooms = "No conversation has its own setting."
+    /// An exception row's remove button.
+    package static let useAccountDefault = "Use Account Default"
     /// Label of the status line.
     package static let helper = "Background helper"
+    /// The sounds and banners line.
+    package static let soundsAndBanners = "Sounds and banners follow System Settings › Notifications › Fabric."
+    /// Its button.
+    package static let openNotificationSettings = "Open Notification Settings…"
+    /// The guest line of the pane.
+    package static let guestLine = "With a full account you can also choose keywords and which messages notify you."
+
+    /// The help line of a preview choice.
+    package static func privacyHelp(_ privacy: NotificationPrivacy) -> String? {
+        switch privacy {
+        case .full: nil
+        case .senderOnly: "Notifications read \u{201C}New message\u{201D}."
+        case .hidden: "Notifications read \u{201C}New activity\u{201D} and name no one."
+        }
+    }
 
     /// What the account's notifications are like, in words.
     package static func state(_ state: EffectiveNotificationState) -> String {
         switch state {
-        case .on: "Notifications arrive while Fabric is open and while it is closed."
+        case .on: "Notifications arrive while Fabric is open and while it's closed."
         case .onlyWhileOpen(let problem): "Notifications arrive only while Fabric is open. " + BannerCopy.delivery(problem)
         case .off(.masterRule): "Notifications are switched off for your account."
         case .off(.deviceDeliveryOff): "Notifications are switched off on this Mac."
@@ -72,7 +95,7 @@ nonisolated package enum NotificationCopy {
         switch privacy {
         case .full: "Sender and message"
         case .senderOnly: "Sender only"
-        case .hidden: "Nothing"
+        case .hidden: "No details"
         }
     }
 

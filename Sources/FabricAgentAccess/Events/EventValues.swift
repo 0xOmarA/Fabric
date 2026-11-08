@@ -34,14 +34,17 @@ package struct EventKindName: Sendable, Hashable, Comparable, ExpressibleByStrin
     }
 }
 
-/// What changed in an `m.room.member` event (agent access 8.3): the closed set two member kinds discriminate on.
+/// What changed in an `m.room.member` event (agent access 8.3): the closed set the member kinds discriminate on.
 package enum MemberChange: String, Sendable, Hashable, CaseIterable {
     /// The display name changed and the membership stayed `join`.
     case displayName
-    /// The membership changed.
+    /// The membership changed, other than to an invitation of the user.
     case membership
     /// The avatar changed.
     case avatar
+    /// The user's own membership became an invitation: established only for an own membership row, so `invite` and
+    /// `membership_changed` (the user's own leave, kick or ban) read that source with disjoint discriminators.
+    case invitation
 }
 
 /// An event's relation (agent access 8.3): `m.relates_to.rel_type`, or none.
@@ -203,6 +206,46 @@ package struct ArrivalFacts: Sendable, Hashable {
 
     /// Nothing established.
     package static let unknown = ArrivalFacts()
+
+    /// The facts of a journal row of `source` whose stored event read as `parts`: the event's facts, an own
+    /// membership row's change to `invite` being an `invitation`; for an own membership row with no event (an
+    /// invitation the ledger recorded from its stripped state, 8.2) an invitation; nothing for any other row.
+    package static func of(_ parts: ArrivalEventParts?, source: ArrivalSource?) -> ArrivalFacts {
+        guard let parts else {
+            return source == .ownMembership ? ArrivalFacts(memberChange: .invitation) : .unknown
+        }
+        let facts = ArrivalFacts(parts: parts)
+        guard source == .ownMembership, facts.memberChange == .membership, parts.contentText("membership") == "invite" else {
+            return facts
+        }
+        return ArrivalFacts(memberChange: .invitation, relation: facts.relation, msgtype: facts.msgtype)
+    }
+
+    /// The facts of a stored event's parts: what an `m.room.member` event changed against the content it replaced
+    /// (the membership, else the display name, else the avatar; a first member event changes the membership), the
+    /// relation (`none` without `m.relates_to`, `nil` for a relation the closed set does not name) and the `msgtype`.
+    package init(parts: ArrivalEventParts) {
+        var change: MemberChange?
+        if parts.type == "m.room.member" {
+            if parts.previousText("membership") == nil || parts.previousText("membership") != parts.contentText("membership") {
+                change = .membership
+            } else if parts.previousText("displayname") != parts.contentText("displayname") {
+                change = .displayName
+            } else if parts.previousText("avatar_url") != parts.contentText("avatar_url") {
+                change = .avatar
+            }
+        }
+        let relation: EventRelation? =
+            switch parts.relation {
+            case .none: EventRelation.none
+            case "m.replace": .replace
+            case "m.annotation": .annotation
+            case "m.thread": .thread
+            case "m.reference": .reference
+            case .some: nil
+            }
+        self.init(memberChange: change, relation: relation, msgtype: parts.msgtype)
+    }
 }
 
 /// One journal row as the hub hands it to the kinds (agent access 8.4): its account, the row's columns and the facts

@@ -30,7 +30,7 @@ struct LoginTokenCompositionTests {
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
         }
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
         let offered = tokens.offered
@@ -64,7 +64,7 @@ struct LoginTokenCompositionTests {
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: capability))
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
         }
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
 
@@ -93,7 +93,7 @@ struct LoginTokenCompositionTests {
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
         }
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
 
@@ -126,7 +126,7 @@ struct LoginTokenCompositionTests {
             }
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
         }
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
 
@@ -161,7 +161,7 @@ struct LoginTokenCompositionTests {
         let issuer = AccountLoginTokens(
             account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
             feed: surface.feed, flows: flows)
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
         let offered = tokens.offered

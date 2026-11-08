@@ -97,13 +97,11 @@ struct FormHostingTests {
         let storage = StorageSettingsModel(access: EmptyDamagedStateAccess(), drafts: EagerDraftRestorer())
         let sessions = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
         let logs = LogExportModel(exporter: ScriptedLogExporter { .failed(.readFailed) }, time: ManualTimeSource().timeSource)
-        let settings = SettingsModel(pane: .notifications)
 
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.notificationSettings(notifications, actions: actions)), Self.fittingSize(FormHosting.storage(storage)),
             Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(FormHosting.logExport(logs, chooser: PanelFileChooser())),
-            Self.fittingSize(FormHosting.settings(settings) { _ in FormHosting.storage(storage) }),
         ]
 
         // Assert
