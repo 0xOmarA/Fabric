@@ -70,7 +70,7 @@ struct DockCompositionTests {
         // Assert
         #expect(shown?.last == "2")
         #expect(DockSeeds.titles(menu) == ["[Mentions]", "Room 1", "Room 0", "Show All Mentions", "---", "New Message"])
-        #expect(showAll.isEnabled && menu.items[5].isEnabled == newMessage && newMessage)
+        #expect(showAll.isEnabled && menu.items.last?.isEnabled == newMessage && newMessage)
         #expect(dock.accounts.map(\.standing) == [.readable])
         #expect(sent && chosen == .mentions && chosenAgain == .mentions)
         #expect(open.scene.activations.count == activations + 2)
