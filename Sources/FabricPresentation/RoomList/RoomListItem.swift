@@ -67,18 +67,20 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     }
 }
 
-/// Who may join a room, as the compact row's glyph shows it (DESIGN.md 3.4.4, `m.room.join_rules`).
+/// Who may join a room, as the compact row's glyph shows it (DESIGN.md 3.4.4, C34, `m.room.join_rules`).
 nonisolated package enum RoomAccessGlyph: Sendable, Hashable {
-    /// `public` or `restricted`: anyone, or any member of an allowed space, can join: `number`.
+    /// `public` or `restricted`: anyone, or any member of an allowed space, can join; or a rule not known yet (an
+    /// invitation whose stripped state leaves it out): `number`.
     case open
-    /// `invite`, `knock`, `knock_restricted`, or no readable rule: people must be invited or ask: `lock`.
+    /// `invite`, `knock`, `knock_restricted`, `private`, a rule Fabric does not know, or a room whose state holds no
+    /// readable rule: people must be invited or ask: `lock`.
     case closed
 
-    /// The glyph of a join rule's wire value.
-    package init(joinRule: String?) {
+    /// The glyph of what the room's join rule is known to be.
+    package init(joinRule: JoinRuleReading) {
         switch joinRule {
-        case "public", "restricted": self = .open
-        default: self = .closed
+        case .rule("public"), .rule("restricted"), .notKnown: self = .open
+        case .rule, .absent: self = .closed
         }
     }
 }
@@ -131,6 +133,8 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case media
     /// The user's own message that is still on its way or failed.
     case outgoing(TransactionId)
+    /// A pending invitation: "Sam Taylor invited you", with the inviter's name (DESIGN.md C34).
+    case invitation(from: UserText)
     /// Nothing to preview.
     case none
 }

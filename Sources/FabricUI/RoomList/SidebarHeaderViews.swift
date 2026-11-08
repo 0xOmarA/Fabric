@@ -184,6 +184,10 @@ package final class SidebarSectionHeaderView: NSTableRowView {
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
 package final class ListHeaderView: NSView {
+    /// In a space scope, the button the name and its chevron make, which opens the space menu (C32).
+    package let scopeButton = ListScopeButton()
+    /// The space menu's chevron after the name, in a space scope.
+    private let chevron = NSImageView()
     /// The scope's name.
     private let name = RowLabel()
     /// A space's topic.
@@ -207,9 +211,12 @@ package final class ListHeaderView: NSView {
     /// An empty header.
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        for view in [name, topic, filter, newMessage, switchLabel, unreadSwitch] as [NSView] {
+        for view in [scopeButton, name, chevron, topic, filter, newMessage, switchLabel, unreadSwitch] as [NSView] {
             addSubview(view)
         }
+        scopeButton.isHidden = true
+        chevron.isHidden = true
+        chevron.setAccessibilityElement(false)
         unreadSwitch.controlSize = .mini
         unreadSwitch.setAccessibilityLabel(L10n.a11yUnreadOnly())
         switchLabel.stringValue = L10n.menuUnreadFilter()
@@ -231,10 +238,29 @@ package final class ListHeaderView: NSView {
         true
     }
 
-    /// The header's height: 62 pt with a second line (a space's topic, the DMs view's Unread switch), 46 pt without.
+    /// The header's height: 62 pt with a space's topic on a second line, 46 pt without (the DMs view's Unread switch
+    /// sits on the title's line).
     package var height: CGFloat {
         let heights = MetricToken.listHeader.numbers
-        return content.topic == nil && content.kind == .home ? heights[1] : heights[0]
+        return content.topic == nil ? heights[1] : heights[0]
+    }
+
+    /// Whether the space menu's chevron shows after the name (tests read it back).
+    package var chevronShown: Bool {
+        !chevron.isHidden
+    }
+
+    /// The chevron's frame as laid out (tests read it back).
+    package var chevronFrame: NSRect {
+        chevron.frame
+    }
+
+    /// In a space scope, a click on the name or its chevron goes to the space menu's button, whatever lies on top.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        if !scopeButton.isHidden, scopeButton.frame.contains(convert(point, from: unsafe superview)) {
+            return scopeButton
+        }
+        return super.hitTest(point)
     }
 
     /// The name as drawn (tests read it back).
@@ -256,6 +282,10 @@ package final class ListHeaderView: NSView {
     package func show(_ content: ListHeaderContent) {
         self.content = content
         name.stringValue = content.title
+        scopeButton.isHidden = content.kind != .space
+        chevron.isHidden = scopeButton.isHidden
+        name.setAccessibilityElement(scopeButton.isHidden)
+        scopeButton.setAccessibilityLabel(L10n.a11ySpaceMenu(space: content.title))
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
         filter.isHidden = content.kind == .directMessages
@@ -278,6 +308,8 @@ package final class ListHeaderView: NSView {
             attributes: FabricFont.attributes(.listScopeName).merging([.foregroundColor: FabricColor.resolved(.listTextUnread, in: appearance).color]) { _, new in new })
         topic.font = FabricFont.font(.listScopeTopic)
         topic.textColor = FabricColor.resolved(.listMeta, in: appearance).color
+        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 11, .semibold))
+        chevron.contentTintColor = FabricColor.resolved(.listTextUnread, in: appearance).color
         switchLabel.font = FabricFont.font(.listSwitchLabel)
         switchLabel.textColor = FabricColor.resolved(.listText, in: appearance).color
         unreadSwitch.appearance = PaneTone.listPane(in: appearance).controlAppearance(contrast: appearance)
@@ -307,14 +339,22 @@ package final class ListHeaderView: NSView {
         }
         if !unreadSwitch.isHidden {
             let size = unreadSwitch.fittingSize
-            let lineCentre = baseline + 20 - (FabricFont.font(.listSwitchLabel).ascender / 2).rounded()
-            unreadSwitch.frame = NSRect(
-                x: bounds.width - FabricMetric[.listTrailingInset] - size.width, y: (lineCentre - size.height / 2).rounded(),
-                width: size.width, height: size.height)
+            unreadSwitch.frame = NSRect(x: x - size.width, y: (nameCentre - size.height / 2).rounded(), width: size.width, height: size.height)
             switchLabel.sizeToFit()
-            switchLabel.frame.origin = NSPoint(x: unreadSwitch.frame.minX - 6 - switchLabel.frame.width, y: (lineCentre - switchLabel.frame.height / 2).rounded())
+            switchLabel.frame.origin = NSPoint(x: unreadSwitch.frame.minX - 6 - switchLabel.frame.width, y: (nameCentre - switchLabel.frame.height / 2).rounded())
+            x = switchLabel.frame.minX - 4
         }
-        name.frame = NSRect(x: leading, y: nameTop, width: min(name.frame.width, max(x - 4 - leading, 0)), height: name.frame.height)
+        let chevronSide: CGFloat = chevron.isHidden ? 0 : 6 + (chevron.image?.size.width ?? 0)
+        let nameWidth = min(name.frame.width, max(x - 8 - leading - chevronSide, 0))
+        name.frame = NSRect(x: leading, y: nameTop, width: nameWidth, height: name.frame.height)
+        if !chevron.isHidden, let image = chevron.image {
+            chevron.frame = NSRect(
+                x: name.frame.maxX + 6, y: (nameCentre - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
+            let padding: CGFloat = 4
+            scopeButton.frame = NSRect(
+                x: leading - padding, y: (nameCentre - button[1] / 2).rounded(), width: chevron.frame.maxX + padding - (leading - padding),
+                height: button[1])
+        }
         topic.sizeToFit()
         let topicFont = FabricFont.font(.listScopeTopic)
         topic.frame = NSRect(
@@ -348,10 +388,90 @@ package struct ListHeaderContent: Equatable {
 
 /// The view a list header heads (DESIGN.md 3.4.2, 3.5.5).
 package enum ListHeaderKind: Equatable {
-    /// The Home view: Filter and New Message.
+    /// The Home view of the whole account: Filter and New Message.
     case home
+    /// The Home view of a space: the name and a chevron open the space menu; Filter and New Message.
+    case space
     /// The DMs view: the Unread switch and New Message.
     case directMessages
+}
+
+/// The list header's space name and chevron in a space scope (C32): one button with 4 pt of padding, a `listHover`
+/// fill on hover (radius 6), that opens the space menu below itself.
+package final class ListScopeButton: NSView {
+    /// The space menu, built when the button is clicked; nil leaves the click without a menu.
+    package var spaceMenu: () -> NSMenu? = { nil }
+    /// Whether the pointer is over the button.
+    private var hovered = false
+    /// The hover tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// A button with no menu.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.menuButton)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The hover fill lives on the layer.
+    package override var wantsUpdateLayer: Bool {
+        true
+    }
+
+    /// Draws the hover fill.
+    package override func updateLayer() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        layer?.cornerRadius = RoomListRowView.pillRadius(.compact)
+        layer?.backgroundColor = hovered ? FabricColor.resolved(.listHover, in: appearance).color.cgColor : nil
+    }
+
+    /// Opens the space menu under the button.
+    package override func mouseDown(with event: NSEvent) {
+        _ = accessibilityPerformPress()
+    }
+
+    /// Opens the space menu under the button (a click, or VoiceOver's press).
+    package override func accessibilityPerformPress() -> Bool {
+        guard let menu = spaceMenu() else {
+            return false
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 2), in: self)
+        return true
+    }
+
+    /// Tracks the pointer for the hover fill.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer entered.
+    package override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        needsDisplay = true
+    }
+
+    /// The pointer left.
+    package override func mouseExited(with event: NSEvent) {
+        hovered = false
+        needsDisplay = true
+    }
+
+    /// The header lays it out with its name.
+    package override var isFlipped: Bool {
+        true
+    }
 }
 
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a

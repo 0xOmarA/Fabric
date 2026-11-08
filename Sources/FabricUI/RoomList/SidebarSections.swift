@@ -3,7 +3,7 @@ package import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
-internal import Foundation
+package import Foundation
 
 /// A section of the Home list (DESIGN.md 3.4.3), in the order the list shows them.
 nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
@@ -13,31 +13,37 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
     case favourites
     /// One user tag's rooms, keyed by the tag's display name (a bare `work` and `u.work` are one section).
     case userTag(String)
-    /// Joined rooms that are not direct conversations and sit in no section above or below.
+    /// Joined rooms that are not direct conversations and sit in no section above or below; in a space scope, the
+    /// space's own joined children.
     case rooms
+    /// In a space scope, one direct subspace's rooms and those of all its descendants (3.5.4).
+    case subspace(SidebarSubspace)
     /// Joined direct conversations that sit in no tag section.
     case directMessages
     /// Rooms carrying `m.lowpriority`.
     case lowPriority
 
-    /// The section's place: tag sections sort among themselves by display name.
+    /// The section's place: tag sections sort among themselves by display name, subspace sections in their space's
+    /// order.
     private var rank: Int {
         switch self {
         case .invitations: 0
         case .favourites: 1
         case .userTag: 2
         case .rooms: 3
-        case .directMessages: 4
-        case .lowPriority: 5
+        case .subspace: 4
+        case .directMessages: 5
+        case .lowPriority: 6
         }
     }
 
-    /// Sections order by rank, tag sections by display name.
+    /// Sections order by rank, tag sections by display name, subspace sections by their place in the space.
     package static func < (lhs: SidebarSectionID, rhs: SidebarSectionID) -> Bool {
-        if case .userTag(let left) = lhs, case .userTag(let right) = rhs {
-            return left.localizedStandardCompare(right) == .orderedAscending
+        switch (lhs, rhs) {
+        case (.userTag(let left), .userTag(let right)): left.localizedStandardCompare(right) == .orderedAscending
+        case (.subspace(let left), .subspace(let right)): left.position < right.position
+        default: lhs.rank < rhs.rank
         }
-        return lhs.rank < rhs.rank
     }
 
     /// The section's name.
@@ -47,6 +53,7 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
         case .favourites: L10n.listSectionFavourites()
         case .userTag(let name): name
         case .rooms: L10n.listSectionRooms()
+        case .subspace(let subspace): subspace.name
         case .directMessages: L10n.listSectionDirectMessages()
         case .lowPriority: L10n.listSectionLowPriority()
         }
@@ -55,6 +62,71 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
     /// Whether the section starts collapsed (Low Priority, 3.4.3).
     package var collapsedByDefault: Bool {
         self == .lowPriority
+    }
+}
+
+/// A subspace section's identity (3.5.4): the subspace, its place among its parent's children and the name its
+/// header shows.
+nonisolated package struct SidebarSubspace: Sendable, Hashable {
+    /// Its place in the parent's `m.space.child` order.
+    package let position: Int
+    /// The subspace.
+    package let space: RoomId
+    /// The name its header shows.
+    package let name: String
+
+    /// A subspace section from its parts.
+    package init(position: Int, space: RoomId, name: String) {
+        self.position = position
+        self.space = space
+        self.name = name
+    }
+}
+
+/// The sections of a space scope as the list lays them out (3.4.3 item 5, 3.5.4): Rooms for the children the space
+/// lists itself and one section per direct subspace for the rooms below it. Outside a space scope (`none`) every room
+/// that sits in no other section is in Rooms.
+nonisolated package struct SidebarSpace: Sendable, Equatable {
+    /// No space scope.
+    package static let none = SidebarSpace(children: nil, subspaces: [])
+
+    /// The children the space lists itself; nil outside a space scope.
+    private let children: Set<RoomId>?
+    /// Each subspace section with its rooms, in the space's order.
+    private let subspaces: [(section: SidebarSubspace, rooms: Set<RoomId>)]
+
+    /// The list's form of `sections`, its subspaces named in `locale`; `.none` without a subspace, since every room is
+    /// then in Rooms.
+    package init(_ sections: SpaceSections, locale: Locale) {
+        self.init(
+            children: sections.subspaces.isEmpty ? nil : sections.children,
+            subspaces: sections.subspaces.enumerated().map { index, subspace in
+                let name = subspace.name.map { RoomListText.title($0, locale: locale) } ?? subspace.space.rawValue
+                return (SidebarSubspace(position: index, space: subspace.space, name: name), subspace.rooms)
+            })
+    }
+
+    /// Sections from their parts.
+    private init(children: Set<RoomId>?, subspaces: [(section: SidebarSubspace, rooms: Set<RoomId>)]) {
+        self.children = children
+        self.subspaces = subspaces
+    }
+
+    /// The sections a room that would be in Rooms shows in: Rooms when the scope is no space or the space lists it
+    /// itself, and the section of each subspace that holds it (a room two subspaces list is in both); Rooms when none
+    /// does.
+    package func sections(of room: RoomId) -> [SidebarSectionID] {
+        guard let children else {
+            return [.rooms]
+        }
+        let below = subspaces.filter { $0.rooms.contains(room) }.map { SidebarSectionID.subspace($0.section) }
+        return children.contains(room) || below.isEmpty ? [.rooms] + below : below
+    }
+
+    /// Spaces are equal when they lay rooms out alike.
+    package static func == (lhs: SidebarSpace, rhs: SidebarSpace) -> Bool {
+        lhs.children == rhs.children && lhs.subspaces.map(\.section) == rhs.subspaces.map(\.section)
+            && lhs.subspaces.map(\.rooms) == rhs.subspaces.map(\.rooms)
     }
 }
 
@@ -140,11 +212,11 @@ nonisolated package enum SidebarLayout {
     /// order already keeps favourites and Low Priority in their tags' order); a tag section in its tag's `order`, rooms
     /// without one after those with one, then by recent activity (3.5.7, `tags.md`), whatever DC section each room is
     /// in. Under a tag filter (`tagFilter`), a held row that carries the tag is listed in the tag's section (3.4.6).
-    package static func sections(of items: [RoomListItem], tagFilter: String? = nil) -> [(SidebarSectionID, [RoomListItem])] {
+    package static func sections(of items: [RoomListItem], tagFilter: String? = nil, space: SidebarSpace = .none) -> [(SidebarSectionID, [RoomListItem])] {
         var sections: [SidebarSectionID: [RoomListItem]] = [:]
         var tagOrders: [SidebarSectionID: [RoomId: Double]] = [:]
         for item in items {
-            for (section, order) in placements(of: item, tagFilter: tagFilter) {
+            for (section, order) in placements(of: item, tagFilter: tagFilter, space: space) {
                 sections[section, default: []].append(item)
                 if let order {
                     tagOrders[section, default: [:]][item.id] = order
@@ -184,9 +256,10 @@ nonisolated package enum SidebarLayout {
 
     /// The sections a room shows in, with its order under a tag section's tag: an invitation in Invitations; a held
     /// row in Rooms or Direct Messages only, or in the filtered tag's section when it carries the tag; a room with
-    /// user tags in each of their sections and in Favourites when a favourite, never in Rooms or Direct Messages;
-    /// otherwise its list section. A space shows only as an invitation.
-    package static func placements(of item: RoomListItem, tagFilter: String? = nil) -> [(SidebarSectionID, Double?)] {
+    /// user tags in each of their sections and in Favourites when a favourite, never in Rooms, a subspace's section or
+    /// Direct Messages; otherwise its list section, where a space scope's Rooms gives way to its subspace sections
+    /// (`space`). A space shows only as an invitation.
+    package static func placements(of item: RoomListItem, tagFilter: String? = nil, space: SidebarSpace = .none) -> [(SidebarSectionID, Double?)] {
         if item.section == .invites {
             return [(.invitations, nil)]
         }
@@ -212,7 +285,7 @@ nonisolated package enum SidebarLayout {
         case .lowPriority: placements.append((.lowPriority, nil))
         case .rooms, .serverNotices, .invites:
             if placements.isEmpty {
-                placements.append((plain, nil))
+                placements += plain == .rooms ? space.sections(of: item.id).map { ($0, nil) } : [(plain, nil)]
             }
         }
         return placements
@@ -224,10 +297,11 @@ nonisolated package enum SidebarLayout {
     /// shown. The selected row is `selected`'s copy in `selectedIn` (a room in two sections is selected in one of
     /// them), or every copy of it while the section is not known.
     package static func rows(
-        of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter
+        of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
+        space: SidebarSpace = .none
     ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
-        for (section, rooms) in sections(of: items, tagFilter: filter.tag) {
+        for (section, rooms) in sections(of: items, tagFilter: filter.tag, space: space) {
             if let tag = filter.tag, section != .userTag(tag) {
                 continue
             }

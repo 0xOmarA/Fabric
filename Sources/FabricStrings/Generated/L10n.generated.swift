@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "9a968426baa06208b23aeed40b8be651ee7eee0f7cc56796483f161f7ad4d9fa"
+    package static let baseDigest = "3579df6a862ff07aa3f76078b28f7b41b4f6ee4b7d73ff3eb1e8b7bcf7479597"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1310,6 +1310,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of the DMs view's Unread switch.
     case a11yUnreadOnly
 
+    /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
+    case spaceMenuBrowse
+
+    /// VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu").
+    case a11ySpaceMenu
+
     /// Part of a room's VoiceOver label: its alerts are hidden.
     case a11yAlertsHidden
 
@@ -1333,6 +1339,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     case roomPreviewFromUnverifiedDevice
+
+    /// Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you").
+    case roomPreviewInvitation
 
     /// Part of a room's VoiceOver label: how many mentions are unread.
     case a11yMentionCount
@@ -3317,6 +3326,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unread only"),
             ])
+        case .spaceMenuBrowse:
+            L10nTemplate(segments: [
+                .literal("Browse Conversations"),
+            ])
+        case .a11ySpaceMenu:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", space menu"),
+            ])
         case .a11yAlertsHidden:
             L10nTemplate(segments: [
                 .literal("alerts hidden"),
@@ -3349,6 +3367,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message from an unverified device"),
+            ])
+        case .roomPreviewInvitation:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" invited you"),
             ])
         case .a11yMentionCount:
             L10nTemplate(segments: [
@@ -7091,6 +7114,23 @@ package enum L10n {
         resolver.render(.a11yUnreadOnly, arguments: [])
     }
 
+    /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceMenuBrowse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceMenuBrowse, arguments: [])
+    }
+
+    /// VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu").
+    ///
+    /// - Parameters:
+    ///   - space: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySpaceMenu(space: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySpaceMenu, arguments: [.plain(space)])
+    }
+
     /// Part of a room's VoiceOver label: its alerts are hidden.
     ///
     /// - Parameters:
@@ -7154,6 +7194,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewFromUnverifiedDevice(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewFromUnverifiedDevice, arguments: [.user(sender)])
+    }
+
+    /// Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you").
+    ///
+    /// - Parameters:
+    ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewInvitation(inviter: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewInvitation, arguments: [.user(inviter)])
     }
 
     /// Part of a room's VoiceOver label: how many mentions are unread.

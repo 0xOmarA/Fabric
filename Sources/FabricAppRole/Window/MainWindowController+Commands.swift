@@ -132,19 +132,23 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Navigation
 
-    /// The room one `step` from the shown room in the list as drawn.
+    /// The row one `step` from the shown room's row in the list as drawn.
     private func traversal(_ step: TraversalStep, rooms: TraversalRooms) -> TraversalTarget {
         guard let session else {
             return .none
         }
-        return RoomTraversal.target(from: session.shownRoom, in: session.list.traversalItems, step: step, rooms: rooms)
+        let list = session.list
+        return RoomTraversal.target(from: session.shownRoom.flatMap(list.rowID(of:)), in: list.rows, step: step, rooms: rooms)
     }
 
-    /// Go › Previous/Next (Unread) Room: opens the room as the keyboard in the list would, keeping focus there.
+    /// Go › Previous/Next (Unread) Room: selects the row reached and opens its room as the keyboard in the list would,
+    /// keeping focus there. The row is selected first, so a room listed in two sections keeps the copy the step reached
+    /// (also when it is the room already shown, whose other copy lies one step on).
     private func traverse(_ step: TraversalStep, rooms: TraversalRooms) {
-        guard let session, case .room(let room) = traversal(step, rooms: rooms) else {
+        guard let session, case .room(let room, let section) = traversal(step, rooms: rooms) else {
             return
         }
+        session.list.select(room, in: section)
         session.open(room, origin: .keyboard)
     }
 

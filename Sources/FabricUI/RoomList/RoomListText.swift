@@ -33,6 +33,7 @@ nonisolated package enum RoomListText {
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
+        case .invitation(let inviter): L10n.roomPreviewInvitation(inviter: inviter)
         case .none: ""
         }
     }

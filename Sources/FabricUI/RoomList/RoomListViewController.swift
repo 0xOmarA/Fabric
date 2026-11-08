@@ -60,6 +60,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
+    /// A space scope's own children and subspace sections (3.5.4).
+    package private(set) var space = SidebarSpace.none
+    /// The space menu of a space (3.5.2), which the list header's name and chevron open in its scope; the window sets it.
+    package var spaceMenu: (RoomId) -> NSMenu? = { _ in nil }
     /// The selected room.
     package private(set) var selectedRoom: RoomId?
     /// The section of the selected room's row: a room listed in two sections is selected in one of them; nil until the
@@ -136,6 +140,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.unreadSwitch.target = self
         header.unreadSwitch.action = #selector(toggleUnreadFilter(_:))
         header.show(headerContent)
+        header.scopeButton.spaceMenu = { [weak self] in
+            guard let self, case .space(let space, _, _) = self.scope else {
+                return nil
+            }
+            return self.spaceMenu(space)
+        }
         let container = ListPaneView()
         container.onWindow = { [weak self] window in
             self?.observeKeyState(of: window)
@@ -200,7 +210,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let (target, scope) = observedItems(of: model)
+        let (target, scope, sections) = observedItems(of: model)
         showStatus(RoomListText.status(model.freshness))
         if scope != self.scope {
             let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
@@ -210,6 +220,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
             if viewChanged {
                 rows = []
                 table.reloadData()
+                reloadRows()
+            }
+        }
+        let space = SidebarSpace(sections, locale: environment.locale)
+        if space != self.space {
+            self.space = space
+            if target == displayed {
                 reloadRows()
             }
         }
@@ -283,21 +300,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return rows.firstIndex { $0.item?.id == room }
     }
 
-    /// The conversations as drawn, top to bottom, for Go › Previous and Next Room and Unread (ES 1.8.8): only the rows
-    /// the list shows, under its filter and with its collapsed sections, never a space. A room listed in two sections
-    /// is listed at each of its rows, except that the selected room is listed only from its selected row on, so a step
-    /// leaves from the row the user sees selected.
-    package var traversalItems: [RoomListItem] {
-        let selectedIndex = selectedRoom.flatMap(row(of:))
-        return rows.indices.compactMap { index in
-            guard let item = rows[index].item else {
-                return nil
-            }
-            if item.id == selectedRoom, let selectedIndex, index < selectedIndex {
-                return nil
-            }
-            return item
-        }
+    /// The identity of `room`'s row as `row(of:)` finds it: the selected copy when `room` is selected (where Go ›
+    /// Previous and Next Room step from, ES 1.8.8), otherwise its first.
+    package func rowID(of room: RoomId) -> SidebarRowID? {
+        row(of: room).map { rows[$0].id }
     }
 
     /// The room at table row `row`, if that row is a conversation.
@@ -311,16 +317,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
-    /// selected, and stays the selection when it appears. A room listed in two sections keeps the copy the user chose;
-    /// chosen from outside the list, it takes the copy nearest the row selected before (the row a step of Go › Next
-    /// Room reached), otherwise its first. The rows are laid out again, so a collapsed section or a filter lists the
-    /// new selection and lets the old one go.
-    package func select(_ room: RoomId?) {
-        if room != selectedRoom {
-            let from = table.selectedRow
-            let copies = rows.indices.filter { rows[$0].item?.id == room && room != nil }
-            let nearest = from >= 0 ? copies.min { abs($0 - from) < abs($1 - from) } : copies.first
-            selectedSection = nearest.flatMap { index in if case .room(_, let section) = rows[index] { section } else { nil } }
+    /// selected, and stays the selection when it appears. A room listed in two sections takes the copy in `section`
+    /// when one is named (the row a step of Go › Next Room reached); otherwise it keeps the copy the user chose, and
+    /// chosen from outside the list it takes its first. The rows are laid out again, so a collapsed section or a filter
+    /// lists the new selection and lets the old one go.
+    package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
+        if room != nil, let section {
+            selectedSection = section
+        } else if room != selectedRoom {
+            selectedSection = nil
         }
         selectedRoom = room
         reloadRows()
@@ -380,17 +385,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
-    /// The items and scope of the model, read under observation so the next change asks for a frame.
-    private func observedItems(of model: RoomListModel) -> ([RoomListItem], ListScopeTitle) {
+    /// The items, scope and space sections of the model, read under observation so the next change asks for a frame.
+    private func observedItems(of model: RoomListModel) -> ([RoomListItem], ListScopeTitle, SpaceSections) {
         withObservationTracking {
             _ = model.freshness
             let content = model.content
-            let scope: ListScopeTitle =
-                switch content {
-                case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.scope
-                case .loading, .failed: .account
-                }
-            return (content.items, scope)
+            switch content {
+            case .loaded(let loaded), .failedKeeping(let loaded, _): return (content.items, loaded.output.scope, loaded.output.sections)
+            case .loading, .failed: return (content.items, .account, .none)
+            }
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -452,7 +455,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
                 ? SidebarLayout.directMessageRows(of: self.displayed, selected: self.selectedRoom, filter: self.filter)
-                : SidebarLayout.rows(of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter)
+                : SidebarLayout.rows(
+                    of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space)
         }
         var next = layout(selectedSection)
         guard let room = selectedRoom else {
@@ -595,7 +599,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return ListHeaderContent(title: L10n.listSectionDirectMessages(), topic: nil, filter: nil, kind: .directMessages, unread: filter.unread)
         case .space(_, let name, let topic):
             return ListHeaderContent(
-                title: name.map { RoomListText.title($0, locale: environment.locale) } ?? L10n.railHome(), topic: topic, filter: filterName, unread: filter.unread)
+                title: name.map { RoomListText.title($0, locale: environment.locale) } ?? L10n.railHome(), topic: topic, filter: filterName, kind: .space,
+                unread: filter.unread)
         }
     }
 

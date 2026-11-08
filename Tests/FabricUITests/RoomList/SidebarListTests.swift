@@ -266,17 +266,21 @@ struct SidebarListTests {
         #expect(marks.map(\.1) == [nil, .hollow, nil, .invitation])
     }
 
-    /// The compact glyph follows the join rule, never encryption: `public` and `restricted` give `number`;
-    /// `invite`, `knock`, `knock_restricted` and a room with no readable rule give `lock`.
+    /// The compact glyph follows the join rule, never encryption (C34): `public` and `restricted` give `number`, and
+    /// so does a rule not known yet (an invitation whose stripped state leaves it out); `invite`, `knock`,
+    /// `knock_restricted`, `private`, a rule Fabric does not know and a room whose state holds no rule give `lock`.
     @Test func rowGlyphFollowsTheJoinRule() {
         // Arrange
-        let rules: [String?] = ["public", "restricted", "invite", "knock", "knock_restricted", "private", nil]
+        let rules: [JoinRuleReading] = [
+            .rule("public"), .rule("restricted"), .notKnown, .rule("invite"), .rule("knock"), .rule("knock_restricted"), .rule("private"),
+            .rule("org.example.custom"), .absent,
+        ]
 
         // Act
         let glyphs = rules.map(RoomAccessGlyph.init(joinRule:))
 
         // Assert
-        #expect(glyphs == [.open, .open, .closed, .closed, .closed, .closed, .closed])
+        #expect(glyphs == [.open, .open, .open, .closed, .closed, .closed, .closed, .closed, .closed])
     }
 
     /// A row with every trailing glyph keeps them in slot order (degraded, not delivered, alerts hidden) at 260 pt; at
@@ -375,27 +379,152 @@ struct SidebarListTests {
         #expect(lines == [2, 1])
     }
 
-    /// The header names the scope: "Home" at 46 pt; a space with a topic by its name and the topic's first line at
-    /// 62 pt; a space without one at 46 pt; the DMs view "Direct Messages" with its Unread switch and no Filter, 62 pt.
+    /// The standard row's first preview line ends short of the trailing slot and its second runs to the trailing edge
+    /// (C34): beside a count pill the first line ends 8 pt before the pill and the second line's frame reaches 16 pt
+    /// from the row's trailing edge, past the pill; with no slot, a preview that fits takes one line.
+    @Test func standardRowPreviewSecondLineRunsToTheTrailingEdge() throws {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let text = "Sam: bring the extra rope for the second pitch, and the long slings too"
+        let counted = try Self.item("Weekend Climbing", badge: .notify(.exact(3)), preview: .text(UserText(text)))
+        let quiet = try Self.item("Bob Martinez", direct: true, preview: .text(UserText("Sounds good, talk soon")))
+
+        // Act
+        let rows = [counted, quiet].map { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 64))
+            row.configure(item, density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            return row
+        }
+        let lines = rows[0].previewLineFrames
+        let pill = try #require(rows[0].partFrames.pill)
+
+        // Assert
+        #expect(lines.count == 2)
+        #expect(lines.first.map { $0.frame.maxX <= pill.minX - 8 } == true)
+        #expect(lines.last.map { $0.frame.maxX == 260 - 16 && $0.frame.maxX > pill.minX } == true)
+        #expect(lines.map(\.text).joined(separator: " ") == text)
+        #expect(rows[1].previewLineFrames.map(\.text) == ["Sounds good, talk soon"])
+    }
+
+    /// An invitation's standard row previews who sent it: "Sam Taylor invited you" (C34).
+    @Test func invitationRowPreviewsItsInviter() throws {
+        // Arrange
+        let invite = try Self.item("Book Club", section: .invites, preview: .invitation(from: UserText("Sam Taylor")))
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 64))
+
+        // Act
+        row.configure(invite, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "", avatars: RecordingRoomAvatars())
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(row.previewLineFrames.map(\.text) == [L10n.roomPreviewInvitation(inviter: UserText("Sam Taylor"))])
+        #expect(L10n.roomPreviewInvitation(inviter: UserText("Sam Taylor")).filter(\.isLetter) == "SamTaylorinvitedyou")
+    }
+
+    /// The compact row's leading slot follows the conversation's kind (C34): a room its join rule's glyph; a one-to-one
+    /// direct conversation the person's avatar; an unnamed direct conversation with two or more others the count tile
+    /// with their number and no glyph or avatar; the server notices room its monogram with the seal badge; a space
+    /// invitation the space's avatar.
+    @Test func compactLeadingSlotFollowsTheConversationsKind() throws {
+        // Arrange
+        let group = RoomListItem(
+            id: try RoomId("!group:example.org"), section: .rooms, title: .sentence(.heroesAndOthers([UserText("Ava Chen"), UserText("Ben Ortiz")], others: 1)),
+            avatar: .none, preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy)
+        let space = RoomListItem(
+            id: try RoomId("!guild:example.org"), section: .invites, title: .plain(UserText("Guild")), avatar: .none, preview: .none, badge: .none,
+            directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy, kind: .space)
+        let items = [
+            try Self.item("Design", access: .open), try Self.item("Ava", direct: true), group, try Self.item("Notices", section: .serverNotices), space,
+        ]
+
+        // Act
+        let rows = items.map { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            return row
+        }
+
+        // Assert
+        #expect(rows.map(\.leadingSlot) == [.glyph(.open), .person, .countTile(3), .serverNotices, .space])
+        #expect(rows.map(\.shownCountTile) == [nil, nil, 3, nil, nil])
+        #expect(rows.map { $0.partFrames.glyph != nil } == [true, false, false, false, false])
+        #expect(rows.map { $0.partFrames.avatar != nil } == [false, true, false, true, true])
+        #expect(rows.map(\.avatarMark) == [.none, .none, .none, .badge(.seal), .none])
+    }
+
+    /// A space scope lists its own children in Rooms and each direct subspace in a section after it, in the space's
+    /// order, holding the subspace's rooms and those of its descendants; a room two subspaces list shows in both; a
+    /// tagged room stays in its tag's section only; the account's scope has no subspace section.
+    @Test func subspacesBecomeSectionsAndDeeperLevelsFlatten() throws {
+        // Arrange
+        let own = try Self.item("Own"), interviews = try Self.item("Interviews"), prototypes = try Self.item("Prototypes")
+        let shared = try Self.item("Shared"), tagged = try Self.item("Tagged", tags: [Self.tag("work")])
+        let research = try RoomId("!research:example.org"), studio = try RoomId("!studio:example.org")
+        let sections = SpaceSections(
+            children: [own.id, research, studio],
+            subspaces: [
+                SubspaceSection(space: research, name: .plain(UserText("Research")), rooms: [interviews.id, prototypes.id, shared.id, tagged.id]),
+                SubspaceSection(space: studio, name: .plain(UserText("Studio")), rooms: [shared.id]),
+            ])
+        let items = [own, interviews, prototypes, shared, tagged]
+
+        // Act
+        let scoped = SidebarLayout.rows(
+            of: items, collapsed: [], selected: nil, filter: SidebarFilter(), space: SidebarSpace(sections, locale: Locale(identifier: "en_US_POSIX")))
+        let account = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter())
+
+        // Assert
+        #expect(
+            Self.outline(scoped) == [
+                "[work]", "Tagged", "[Rooms]", "Own", "[Research]", "Interviews", "Prototypes", "Shared", "[Studio]", "Shared",
+            ])
+        #expect(Self.outline(account) == ["[work]", "Tagged", "[Rooms]", "Own", "Interviews", "Prototypes", "Shared"])
+    }
+
+    /// The header names the scope (C32): "Home" at 46 pt with no chevron; a space with a topic by its name, an 11 pt
+    /// `chevron.down` 6 pt after it that opens the space menu and the topic's first line, at 62 pt; a space without one
+    /// at 46 pt, chevron included; the DMs view "Direct Messages" at 46 pt with no chevron and no Filter, its Unread
+    /// switch on the title's line before New Message.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 62))
+        let pane = NSView(frame: header.frame)
+        pane.addSubview(header)
+        var opened = 0
+        header.scopeButton.spaceMenu = {
+            opened += 1
+            return nil
+        }
+        let read = { () -> (title: String, topic: String?, height: CGFloat, chevron: Bool) in
+            header.layoutSubtreeIfNeeded()
+            return (header.title, header.topicText, header.height, header.chevronShown)
+        }
 
         // Act
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: nil))
-        let home = (header.title, header.topicText, header.height)
-        header.show(ListHeaderContent(title: "Climbing Club", topic: "Weekend trips", filter: nil))
-        let space = (header.title, header.topicText, header.height)
-        header.show(ListHeaderContent(title: "Book Club", topic: nil, filter: nil))
-        let bare = (header.title, header.topicText, header.height)
+        let home = read()
+        header.show(ListHeaderContent(title: "Climbing Club", topic: "Weekend trips", filter: nil, kind: .space))
+        let space = read()
+        let chevronGap = header.chevronFrame.minX - header.titleFrame.maxX
+        let pressed = header.scopeButton.accessibilityPerformPress()
+        let hit = header.hitTest(pane.convert(NSPoint(x: header.titleFrame.midX, y: header.titleFrame.midY), from: header)) === header.scopeButton
+        header.show(ListHeaderContent(title: "Book Club", topic: nil, filter: nil, kind: .space))
+        let bare = read()
         header.show(ListHeaderContent(title: "Direct Messages", topic: nil, filter: nil, kind: .directMessages))
-        let dms = (header.title, header.unreadSwitchShown, header.filter.isHidden, header.height)
+        let dms = read()
+        let switchFrame = header.unreadSwitch.frame
+        let newMessage = header.newMessage.frame
 
         // Assert
-        #expect(home.0 == "Home" && home.1 == nil && home.2 == 46)
-        #expect(space.0 == "Climbing Club" && space.1 == "Weekend trips" && space.2 == 62)
-        #expect(bare.0 == "Book Club" && bare.1 == nil && bare.2 == 46)
-        #expect(dms.0 == "Direct Messages" && dms.1 && dms.2 && dms.3 == 62)
+        #expect(home.title == "Home" && home.topic == nil && home.height == 46 && !home.chevron)
+        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 62 && space.chevron)
+        #expect(chevronGap == 6)
+        #expect(!pressed && opened == 1 && hit)
+        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 46 && bare.chevron)
+        #expect(dms.title == "Direct Messages" && dms.height == 46 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(switchFrame.maxX <= newMessage.minX && abs(switchFrame.midY - newMessage.midY) <= 1)
     }
 
     /// With no filter, Filter is `line.3.horizontal.decrease` labelled "Filter"; with Unread on it is

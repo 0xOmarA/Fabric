@@ -18,14 +18,18 @@ package final class RoomListRowView: NSTableRowView {
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
     private var avatar = AvatarView(side: 20, surface: .listPane)
+    /// The compact row's count tile, for a direct conversation with two or more others (C28, C34).
+    private var countTile: CountTileView?
     /// The name.
     private let name = RowLabel()
     /// The grey suffix after the name ("removed", "banned").
     private let suffix = RowLabel()
     /// The standard row's time.
     private let time = RowLabel()
-    /// The standard row's preview, up to two lines.
+    /// The standard row's first preview line, which ends short of the trailing slot.
     private let preview = RowLabel()
+    /// The standard row's second preview line, which runs to the trailing edge past the first line's trailing slot.
+    private let previewTail = RowLabel()
     /// The trailing glyphs, in slot order.
     private var trailing: [TrailingMark] = []
     /// The trailing glyphs' views.
@@ -45,6 +49,8 @@ package final class RoomListRowView: NSTableRowView {
     private var listSize = ListSize.medium
     /// The time shown on standard rows, formatted by the list.
     private var timeText = ""
+    /// The standard row's preview text, which layout splits over its two lines.
+    private var previewText = ""
     /// Whether the window is key, which picks the selected pill's colours.
     package var windowKey = WindowKeyState.key {
         didSet { if windowKey != oldValue { restyle() } }
@@ -64,16 +70,13 @@ package final class RoomListRowView: NSTableRowView {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        for view in [glyph, avatar, name, suffix, time, preview] as [NSView] {
+        for view in [glyph, avatar, name, suffix, time, preview, previewTail] as [NSView] {
             addSubview(view)
         }
-        // C34: a truncating break mode lays a field out as one line whatever its line limit, so the preview wraps by
-        // word and truncates its last visible line.
-        preview.usesSingleLineMode = false
-        preview.cell?.wraps = true
-        preview.lineBreakMode = .byWordWrapping
-        preview.maximumNumberOfLines = 2
-        preview.cell?.truncatesLastVisibleLine = true
+        // C34: the preview wraps by word onto a second line that runs to the trailing edge and truncates at its tail;
+        // the first line ends short of the trailing slot. The break is the row's own (`PreviewLines`), so the first
+        // line is clipped, never truncated.
+        preview.lineBreakMode = .byClipping
         identifier = RoomListRowView.reuseIdentifier
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
@@ -136,13 +139,14 @@ package final class RoomListRowView: NSTableRowView {
         (name.alphaValue * alphaValue, pill.flatMap { $0.isHidden ? nil : $0.alphaValue * alphaValue })
     }
 
-    /// The number of preview lines the standard row's preview lays out at its width, at most two (tests read it back).
+    /// The number of preview lines the standard row lays out at its width, at most two (tests read it back).
     package var previewLines: Int {
-        guard !preview.isHidden, let cell = preview.cell, let font = preview.font else {
-            return 0
-        }
-        let height = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: preview.frame.width, height: .greatestFiniteMagnitude)).height
-        return min(Int((height / NSLayoutManager().defaultLineHeight(for: font)).rounded()), preview.maximumNumberOfLines)
+        [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.count
+    }
+
+    /// The preview's lines as laid out, each with its frame (tests read them back).
+    package var previewLineFrames: [(text: String, frame: NSRect)] {
+        [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.map { ($0.stringValue, $0.frame) }
     }
 
     /// The colour the name draws in (tests read it back).
@@ -179,6 +183,20 @@ package final class RoomListRowView: NSTableRowView {
             avatar = AvatarView(side: Self.avatarSide(density: density, listSize: listSize), surface: .listPane)
             addSubview(avatar)
         }
+        let leading = RowLeading(item)
+        if case .countTile(let count) = leading, density == .compact {
+            if countTile?.listSize != listSize {
+                countTile?.removeFromSuperview()
+                let tile = CountTileView(count: count, listSize: listSize)
+                addSubview(tile)
+                countTile = tile
+            }
+            countTile?.update(count: count)
+            countTile?.isHidden = false
+        } else {
+            countTile?.isHidden = true
+        }
+        avatar.mark = leading == .serverNotices ? .badge(.seal) : .none
         if sideChanged || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title {
             releaseAvatar()
             let title = RoomListText.title(item.title, locale: locale)
@@ -206,10 +224,29 @@ package final class RoomListRowView: NSTableRowView {
         }
     }
 
-    /// Whether the row draws an avatar: always on standard rows; on compact rows a direct conversation's only (rooms
-    /// keep their glyph even with a photo, 3.4.4).
+    /// Whether the row draws an avatar: always on standard rows; on compact rows a one-to-one direct conversation's,
+    /// the server notices room's and a space invitation's (rooms keep their glyph even with a photo, and a direct
+    /// conversation with two or more others shows its count tile, 3.4.4, C34).
     private func showsAvatar(of item: RoomListItem) -> Bool {
-        density == .standard || item.directness == .direct
+        switch RowLeading(item) {
+        case .person, .serverNotices, .space: true
+        case .glyph, .countTile: density == .standard
+        }
+    }
+
+    /// What the compact row's leading slot shows (tests read it back): the glyph, an avatar, or the count tile.
+    package var leadingSlot: RowLeading? {
+        item.map(RowLeading.init)
+    }
+
+    /// Whether the compact row shows its count tile, and the number it holds (tests read it back).
+    package var shownCountTile: Int? {
+        countTile.flatMap { $0.isHidden ? nil : $0.count }
+    }
+
+    /// The mark drawn on the avatar's corner (tests read it back).
+    package var avatarMark: AvatarMark {
+        avatar.mark
     }
 
     /// Gives the avatar subscription back, to its source while that source is alive: a source that went has cancelled
@@ -252,15 +289,19 @@ package final class RoomListRowView: NSTableRowView {
         time.isHidden = time.stringValue.isEmpty
         time.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
         time.textColor = meta
-        preview.stringValue = density == .standard ? RoomListText.preview(item.preview) : ""
-        preview.isHidden = preview.stringValue.isEmpty
-        preview.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        preview.textColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
+        previewText = density == .standard ? RoomListText.preview(item.preview) : ""
+        preview.isHidden = previewText.isEmpty
+        previewTail.isHidden = true
+        for line in [preview, previewTail] {
+            line.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+            line.textColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
+        }
         let glyphRole: ThemeColourRole = row == .unselected ? (weight == .unread ? .listTextUnread : .listMeta) : Self.selectedTextRole(row)
         glyph.image = FabricSymbol.image(SymbolUse(item.access == .open ? .number : .lock, FabricMetric.listValue(.listRoomGlyph, listSize), weight == .read ? .regular : .semibold))
         glyph.contentTintColor = FabricColor.resolved(glyphRole, in: appearance).color
         let avatarShown = showsAvatar(of: item)
-        glyph.isHidden = avatarShown
+        let tileShown = countTile.map { !$0.isHidden } ?? false
+        glyph.isHidden = avatarShown || tileShown
         avatar.isHidden = !avatarShown
         avatar.surface =
             switch row {
@@ -295,7 +336,7 @@ package final class RoomListRowView: NSTableRowView {
         // C34: a muted or held row dims everything but its count pill, and draws at full opacity while selected; the
         // row view itself stays opaque, so the selection and hover pills keep their colours.
         let dimmed = Self.muted(item) && row == .unselected ? CGFloat(FabricTheme.current.listMuted.value(in: appearance)) : 1
-        for view in [glyph, avatar, name, suffix, time, preview] as [NSView] + trailingViews + [dot].compactMap({ $0 }) {
+        for view in [glyph, avatar, name, suffix, time, preview, previewTail] as [NSView] + trailingViews + [dot, countTile].compactMap({ $0 }) {
             view.alphaValue = dimmed
         }
         pill?.alphaValue = 1
@@ -441,6 +482,10 @@ package final class RoomListRowView: NSTableRowView {
         let columnWidth = column[1] - column[0]
         let side = avatar.side
         avatar.frame = NSRect(x: column[0] + (columnWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side)
+        if let countTile {
+            let tileSide = countTile.frame.width
+            countTile.frame = NSRect(x: column[0] + (columnWidth - tileSide) / 2, y: ((height - tileSide) / 2).rounded(), width: tileSide, height: tileSide)
+        }
         if let image = glyph.image {
             let size = image.size
             glyph.frame = NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
@@ -475,9 +520,25 @@ package final class RoomListRowView: NSTableRowView {
         name.frame = NSRect(x: textX, y: 9, width: min(name.frame.width, max(nameEnd - textX - suffixWidth, 0)), height: name.frame.height)
         time.frame.origin.y = name.frame.maxY - time.frame.height - 1
         suffix.frame.origin = NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5)
-        let trailingEnd = layoutTrailing(centreY: 40)
-        preview.frame = NSRect(x: textX, y: name.frame.maxY + 1, width: max(trailingEnd - 8 - textX, 0), height: 34)
+        let slotStart = layoutTrailing(centreY: 40)
+        let edge = bounds.width - trailingInset
+        let firstEnd = slotStart < edge ? slotStart - 8 : edge
+        let font = preview.font ?? FabricFont.font(size: 13, weight: .regular, design: .standard)
+        let inset = 2 * Self.labelPadding
+        let lines = PreviewLines.split(previewText, font: font, firstWidth: max(firstEnd - textX - inset, 0))
+        preview.stringValue = lines.first
+        previewTail.stringValue = lines.second ?? ""
+        preview.isHidden = lines.first.isEmpty
+        previewTail.isHidden = lines.second == nil
+        let top = name.frame.maxY + 1
+        preview.frame = NSRect(x: textX, y: top, width: max(firstEnd - textX, 0), height: Self.previewLineHeight)
+        previewTail.frame = NSRect(x: textX, y: top + Self.previewLineHeight, width: max(edge - textX, 0), height: Self.previewLineHeight)
     }
+
+    /// The preview's line height (C34: 13/17).
+    private static let previewLineHeight: CGFloat = 17
+    /// The padding a label's cell keeps on each side of its text.
+    private static let labelPadding: CGFloat = 2
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart), dropping droppable glyphs while the name would get less than 80 pt; returns the
@@ -676,6 +737,63 @@ final class RowLabel: NSTextField {
     /// Labels are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+}
+
+/// What a compact row's leading slot shows (C34): the join rule's glyph for a room; the person's avatar for a
+/// one-to-one direct conversation; the count tile for an unnamed direct conversation with two or more others (its
+/// title lists them); the server notices room's monogram with the seal badge; a space invitation's avatar.
+nonisolated package enum RowLeading: Sendable, Equatable {
+    /// `number` or `lock`.
+    case glyph(RoomAccessGlyph)
+    /// The person's avatar.
+    case person
+    /// The count tile with the number of other members.
+    case countTile(Int)
+    /// The monogram with the `checkmark.seal.fill` badge.
+    case serverNotices
+    /// The space's avatar or monogram.
+    case space
+}
+
+extension RowLeading {
+    /// The leading slot of `item`.
+    package init(_ item: RoomListItem) {
+        if item.section == .serverNotices {
+            self = .serverNotices
+        } else if item.kind == .space {
+            self = .space
+        } else if item.directness == .direct {
+            if case .sentence(.heroesAndOthers(let names, let others)) = item.title, names.count + others >= 2 {
+                self = .countTile(names.count + others)
+            } else {
+                self = .person
+            }
+        } else {
+            self = .glyph(item.access)
+        }
+    }
+}
+
+/// The standard row's two preview lines (C34): the first breaks by word to fit the width left of the trailing slot,
+/// and the second takes the rest, on one line that runs to the trailing edge and truncates at its tail.
+nonisolated enum PreviewLines {
+    /// `text` split at the word break that fits `firstWidth` in `font`: the first line, and the rest when any is left.
+    static func split(_ text: String, font: NSFont, firstWidth: CGFloat) -> (first: String, second: String?) {
+        let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        guard !flat.isEmpty else {
+            return ("", nil)
+        }
+        let attributed = NSAttributedString(string: flat, attributes: [.font: font])
+        let typesetter = CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
+        let utf16 = flat.utf16
+        let fits = max(CTTypesetterSuggestLineBreak(typesetter, 0, Double(firstWidth)), 1)
+        guard fits < utf16.count, let index = String.Index(utf16.index(utf16.startIndex, offsetBy: fits), within: flat) else {
+            return (flat, nil)
+        }
+        let first = String(flat[..<index]).trimmingCharacters(in: .whitespaces)
+        let second = String(flat[index...]).trimmingCharacters(in: .whitespaces)
+        return (first, second.isEmpty ? nil : second)
     }
 }
 

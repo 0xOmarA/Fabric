@@ -124,6 +124,39 @@ package struct RoomFacts: Sendable {
         return StrippedState(bytes: invite.stripped).content(type: StateTypes.encryption) != nil
     }
 
+    /// What the room's `m.room.join_rules` says (DESIGN.md C34's row glyph): its current state's rule, or for an invite
+    /// or knock, which has no current state yet, its stripped state's. `.notKnown` while neither tells: an invitation
+    /// whose stripped state leaves the rule out, or a room whose state has not loaded; `.absent` when the room's state
+    /// is known to hold no readable rule.
+    package func joinRule<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
+        let current = try state(StateTypes.joinRules, of: room, in: txn)
+        if case .content(let content) = current {
+            return (try? content["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .absent
+        }
+        if case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first {
+            let stripped = StrippedState(bytes: invite.stripped).content(type: StateTypes.joinRules)
+            return (try? stripped?["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .notKnown
+        }
+        if case .absent(.confirmed) = current {
+            return .absent
+        }
+        return .notKnown
+    }
+
+    /// The name of whoever invited the account to `room`, as an invitation's row previews it ("Sam Taylor invited you",
+    /// DESIGN.md C34): the display name the stripped state's member event gives them, else their user ID (DC 9.2's
+    /// fallbacks); nil for a room that is no pending invitation or whose invite names no inviter.
+    package func inviterName<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> String? {
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first, invite.kind == .invite,
+            let inviter = try txn.query(InviterQuery.byRoom, Parameters(nid)).first?.inviter
+        else {
+            return nil
+        }
+        let member = StrippedState(bytes: invite.stripped).content(type: StateTypes.member, stateKey: inviter.rawValue)
+        let name = member.flatMap { try? MemberContent(json: $0) }?.displayName.map { String($0.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed()) }
+        return name.flatMap { $0.isEmpty ? nil : $0 } ?? inviter.rawValue
+    }
+
     /// The user's own membership, with the inviter of an invite (DC 9.1, 9.2).
     package func ownMembership<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<OwnMembershipFact>
@@ -265,6 +298,16 @@ package enum StateKeyReading: Sendable {
     case content(JSONView)
     /// No row, or a row whose content is invalid.
     case absent(StateKeyAbsence)
+}
+
+/// What a room's join rule is known to be (`RoomFacts.joinRule(of:in:)`).
+package enum JoinRuleReading: Sendable, Hashable {
+    /// The rule's wire value, a rule Fabric does not know included.
+    case rule(String)
+    /// The room's state is known to hold no readable rule.
+    case absent
+    /// Nothing tells the rule yet: an invitation whose stripped state leaves it out, or state not loaded.
+    case notKnown
 }
 
 /// Member keys are covered by the member list's completeness, not by the state coverage: a lazy-loaded

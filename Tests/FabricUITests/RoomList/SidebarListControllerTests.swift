@@ -243,32 +243,41 @@ struct SidebarListControllerTests {
         #expect(shown == [ava, notices])
     }
 
-    /// With more rooms than the first page holds, the rows the sidebar places above the page's end still show: a
-    /// Low Priority room's user tag section and the Filter menu's tag, the unread server notices room leading Direct
-    /// Messages, and under the Unread filter an unread Low Priority room past the page.
+    /// With more rooms than the first page holds, the rows the sidebar shows past the page's end are listed without
+    /// growing it (it stops growing at `PageLimit.maximum`): a Low Priority room's user tag section and the Filter
+    /// menu's tag, the unread server notices room leading Direct Messages, the Low Priority section (collapsed, keeping
+    /// its unread row; expanded, every room) and under the Unread filter the unread rooms.
     @Test func sectionsAndFiltersReachRoomsPastTheFirstPage() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let plain = (0...RoomListModel.pageRows).map { Self.id("plain\($0)") }
-        let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later")
+        let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later"), quiet = Self.id("quiet")
         try await store.joinAll(
             plain.enumerated().map { ListsRoom(room: $1, name: "Plain \($0)") }
-                + [ListsRoom(room: archive, name: "Archive"), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: later, name: "Later")])
+                + [ListsRoom(room: archive, name: "Archive"), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: later, name: "Later")]
+                + [ListsRoom(room: quiet, name: "Quiet")])
         try await store.syncRoomAccountData(archive, type: "m.tag", content: #"{"tags":{"u.archive":{},"m.lowpriority":{}}}"#)
         try await store.syncRoomAccountData(notices, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
-        try await store.syncRoomAccountData(later, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
+        for room in [later, quiet] {
+            try await store.syncRoomAccountData(room, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
+        }
         for room in [notices, later] {
             try await store.syncRoomAccountData(room, type: "m.marked_unread", content: #"{"unread":true}"#)
         }
         let window = RoomListWindow(store: store)
         let list = window.list
         await window.run { Self.drawn(list).contains(plain[0]) && window.scheduler.state == .paused }
-        let pageHoldsLater = list.displayed.contains { $0.id == later }
+        let listedPlain = plain.filter { room in list.displayed.contains { $0.id == room } }.count
         let archiveRow = Self.index(of: archive, in: .userTag("archive"), list)
         let directMessages = list.rows.drop { $0.id != .header(.directMessages) }.dropFirst().first?.item?.id
         let tags = list.filterMenu().items.last?.submenu?.items.map(\.title)
+        let section = { list.rows.drop { $0.id != .header(.lowPriority) }.dropFirst().compactMap { $0.item?.id } }
+        let collapsed = section()
 
         // Act
+        list.toggle(.lowPriority)
+        let expanded = section()
+        list.toggle(.lowPriority)
         list.setFilter(SidebarFilter(unread: true))
         await window.run { Self.drawn(list).contains(later) && window.scheduler.state == .paused }
         let unread = Self.drawn(list)
@@ -276,11 +285,53 @@ struct SidebarListControllerTests {
         await store.release()
 
         // Assert
-        #expect(!pageHoldsLater)
+        #expect(listedPlain == RoomListModel.pageRows)
         #expect(archiveRow != nil)
         #expect(directMessages == notices)
         #expect(tags == ["archive"])
+        #expect(collapsed == [later])
+        #expect(Set(expanded) == [archive, later, quiet])
         #expect(Set(unread) == [notices, later])
+    }
+
+    /// A space scope read from the store gives each direct subspace a section after Rooms, in the space's child
+    /// order, holding the subspace's joined rooms and those of its own subspaces; a room two subspaces list shows in
+    /// both; Rooms holds the space's own children; the header shows the space menu's chevron.
+    @Test func spaceScopeListsSubspaceSectionsFromTheStore() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), research = Self.id("research"), studio = Self.id("studio"), deep = Self.id("deep")
+        let own = Self.id("own"), interviews = Self.id("interviews"), prototypes = Self.id("prototypes"), shared = Self.id("shared")
+        try await store.joinAll(
+            [own, interviews, prototypes, shared].map { ListsRoom(room: $0, name: Self.name(of: $0)) } + [
+                ListsRoom(room: club, name: "Club", kind: .space, children: [own, research, studio]),
+                ListsRoom(room: research, name: "Research", kind: .space, children: [interviews, deep, shared]),
+                ListsRoom(room: deep, name: "Deep", kind: .space, children: [prototypes]),
+                ListsRoom(room: studio, name: "Studio", kind: .space, children: [shared]),
+            ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 8 && window.scheduler.state == .paused }
+        let homeHasChevron = list.header.chevronShown
+
+        // Act
+        window.model.setFilter(.space(club))
+        await window.run { list.header.title == "Club" && list.displayed.count == 7 && window.scheduler.state == .paused }
+        var sections: [(String, Set<RoomId>)] = []
+        for row in list.rows {
+            switch row {
+            case .header(let header): sections.append((header.section.title, []))
+            case .room(let item, _): sections[sections.count - 1].1.insert(item.id)
+            }
+        }
+        let chevron = list.header.chevronShown
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(sections.map(\.0) == ["Rooms", "Research", "Studio"])
+        #expect(sections.map(\.1) == [[own], [interviews, prototypes, shared], [shared]])
+        #expect(!homeHasChevron && chevron)
     }
 
     /// The table's height delegate is a lookup: over every row the table asks for, each row kind's height is computed
