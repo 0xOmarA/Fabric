@@ -1,48 +1,155 @@
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
-internal import FabricCore
+package import FabricAccount
+package import FabricCore
 internal import FabricMedia
+internal import FabricVoIP
 package import FabricPresentation
-internal import FabricRuntime
+package import FabricRuntime
 package import FabricUI
 internal import os
+package import Foundation
 
 /// The window's Settings window, health banner and authentication sheet (ES 1.8.11): Settings shows the shown account's
 /// panes over the process's parts the composition handed over (`WindowProcessParts`), and each account's
 /// authentication sheet is the window's form window while an operation waits for the user.
 extension MainWindowController {
-    /// Opens Settings on `pane`, showing the shown account's panes; asked before the process is open (during the launch),
-    /// it opens as soon as the composition handed the process's parts over.
-    package func openSettings(_ pane: SettingsPane) {
-        settingsModel.open(pane)
+    /// Opens Settings on `pane`, for `account` when the opener names one and else for the account this window shows, so
+    /// Notifications and Privacy & Security show that account (3.24); asked before the process is open (during the
+    /// launch), it opens as soon as the composition handed the process's parts over.
+    package func openSettings(_ pane: SettingsPane, account: AccountKey? = nil, focus: SettingsFocus? = nil) {
+        settingsModel.open(pane, focus: focus, account: account ?? session?.surface.key)
+        showSettingsWindow(on: pane)
+    }
+
+    /// Opens Settings on the row of the account this window shows, on the tab it showed last (the account menu's and the
+    /// profile menu's Settings…); Notifications while the window shows no account.
+    func openShownAccountSettings() {
+        settingsModel.openAccounts(preferring: session?.surface.key)
+        showSettingsWindow(on: settingsModel.pane)
+    }
+
+    /// Builds the Settings window once and shows it on `pane`, or waits for the process's parts.
+    func showSettingsWindow(on pane: SettingsPane) {
         guard let process = processParts else {
             settingsPending = true
             return
         }
-        let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process)))
+        let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel))
         settings = controller
-        controller.show(account: session?.settings)
+        controller.showAccounts()
+        controller.opened(pane)
         statistics.settingsOpened += 1
         if case .onScreen = parts.presentation {
             controller.showWindow(nil)
         }
     }
 
+    /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
+    /// signs the account out of this Mac (or removes the guest) through the process; a departure that could not start
+    /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys
+    /// the sign-out loses, which the question names (EI 1.11): the wipe deletes every key this Mac holds.
+    func askToLeave(_ account: AccountKey, guest: Bool) {
+        guard let process = processParts else {
+            return
+        }
+        let user = signedInAccounts.first { $0.key == account }?.userId.rawValue ?? account.rawValue
+        guard !guest else {
+            ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process)
+            return
+        }
+        let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
+        tasks.spawn { [weak self] in
+            var risk: SignOutRisk?
+            if let readers {
+                risk = await SignOutRisk.read(from: readers)
+            }
+            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, guest: false, user: user, process: process)
+        }
+    }
+
+    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac.
+    private func ask(_ question: Confirmation, toLeave account: AccountKey, guest: Bool, user: String, process: WindowProcessParts) {
+        let shown = settings?.window
+        parts.prompts.confirm(question, on: shown) { [weak self] answer in
+            guard case .confirmed = answer, let self else {
+                return
+            }
+            statistics.departuresConfirmed += 1
+            let leave = process.leaveAccount
+            tasks.spawn { [weak self] in
+                guard await !leave(account, guest) else {
+                    return
+                }
+                self?.parts.prompts.inform(guest ? AppCopy.removeGuestFailed : AppCopy.signOutFailed(user), on: self?.settings?.window)
+            }
+        }
+    }
+
+    /// The window's text size, download limit or camera changed outside Settings: its app-wide rows follow.
+    func settingsValuesChanged() {
+        settings?.panes.preferencesChanged()
+    }
+
     /// What the Settings panes act through.
     private func settingsParts(_ process: WindowProcessParts) -> SettingsWindowParts {
         SettingsWindowParts(
-            textSize: { [weak self] in self?.textLayout.style.textSize ?? .standard },
-            applyTextSize: { [weak self] size in self?.applyTextSize(size) },
-            mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] }, downloadLimit: downloadLimit,
-            keepDownloadLimit: { [weak self] bytes in self?.parts.preferences.automaticDownloadLimit = bytes },
-            callDevices: { [weak self] in self?.session?.calls.devices },
+            sessions: { [weak self] in self?.openedSessions() ?? [] },
+            accounts: process.accounts,
+            openSession: process.openSession,
+            preferences: { [weak self] in self?.settingsValues ?? .standard },
+            keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
+            mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
+            accountFolder: process.accountFolder,
             cameras: SystemCameras(), captureAccess: SystemCaptureAccess(), systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
-            time: parts.time)
+            time: parts.time,
+            agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps),
+            helperPath: parts.agentHelperPath,
+            copyText: { [weak self] text in
+                guard let pasteboard = self?.pane.pasteboard else {
+                    return
+                }
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            },
+            addAccount: process.addAccount,
+            leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
+            departures: process.departures, guestUpgrades: process.guestUpgrades)
+    }
+
+    /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
+    private var settingsValues: SettingsPreferenceValues {
+        let points = textLayout.style.textSize.points
+        let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
+        return SettingsPreferenceValues(textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera)
+    }
+
+    /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
+    /// of another row never moves a text size set by View › Bigger to Settings' nearest step.
+    private func keepSettingsValues(from previous: SettingsPreferenceValues, to next: SettingsPreferenceValues) {
+        if previous.textScale != next.textScale, let size = try? TextSize(points: Double(next.textScale.bodyPointSize)) {
+            applyTextSize(size)
+        }
+        if previous.downloadLimit != next.downloadLimit {
+            downloadLimit.bytes = next.downloadLimit
+            parts.preferences.automaticDownloadLimit = next.downloadLimit
+        }
+        if previous.camera != next.camera {
+            parts.preferences.pinnedCamera = next.camera
+            for session in openedSessions() {
+                session.calls.devices.select(Self.cameraChoice(next.camera))
+            }
+        }
+    }
+
+    /// The camera choice of a pinned camera's `uniqueID`.
+    static func cameraChoice(_ pinned: String?) -> CameraChoice {
+        pinned.map { .pinned(uniqueID: $0) } ?? .systemDefault
     }
 
     /// The media caches of the accounts the window opened.
@@ -112,14 +219,47 @@ package struct WindowProcessParts {
     package let drafts: any DraftRestoring
     /// What re-authentication runs through.
     package let reauthentication: ReauthenticationParts
+    /// This Mac's preferences (agent access), when the process opened them.
+    package let devicePreferences: DevicePreferences?
+    /// The apps that use Fabric, when the process can read them (Settings › Agents).
+    package let agentApps: AgentAppsReader?
+    /// The registry's signed-in accounts, in its order.
+    package let accounts: () async -> [RegisteredAccount]
+    /// Opens an account's session without showing it (Settings' panes of an account the window has not shown).
+    package let openSession: (AccountKey) async -> AccountSession?
+    /// Opens the sign-in for another account (Settings' Add Account…).
+    package let addAccount: () -> Void
+    /// Signs an account out of this Mac (a guest: removes it), once the user confirmed; whether the departure started.
+    package let leaveAccount: (AccountKey, Bool) async -> Bool
+    /// W14.13's departure consent, which Account Information's account-ending buttons open.
+    package let departures: AccountDepartureSlot
+    /// W14.11's Create an Account sheet, which a guest's Account Information opens.
+    package let guestUpgrades: GuestUpgradeSlot
+    /// An account's folder on this Mac, which Storage measures.
+    package let accountFolder: (AccountKey) -> URL?
+    /// The tasks Settings' writes run in.
+    package let tasks = ModelTasks()
 
     /// Parts of their values.
     package init(
-        bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts
+        bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
+        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> [RegisteredAccount] = { [] },
+        openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
+        leaveAccount: @escaping (AccountKey, Bool) async -> Bool = { _, _ in false }, departures: AccountDepartureSlot = AccountDepartureSlot(),
+        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
         self.drafts = drafts
         self.reauthentication = reauthentication
+        self.devicePreferences = devicePreferences
+        self.agentApps = agentApps
+        self.accounts = accounts
+        self.openSession = openSession
+        self.addAccount = addAccount
+        self.leaveAccount = leaveAccount
+        self.departures = departures
+        self.guestUpgrades = guestUpgrades
+        self.accountFolder = accountFolder
     }
 }

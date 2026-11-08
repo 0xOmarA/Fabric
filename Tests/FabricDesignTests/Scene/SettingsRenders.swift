@@ -1,0 +1,159 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricTestServer
+import FabricUI
+import Foundation
+import Testing
+
+/// The Settings window (DESIGN.md 3.24) rendered through `DesignScene` after Noor signs in: every pane of the list and
+/// each of her account's three tabs, in light and dark, at the window's 780 by 640 pt. Each render draws the system
+/// sidebar with the account row and the eight panes, the pane's header and its sections.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SettingsRenders {
+    /// The Settings window's size.
+    static let size = DesignSize(width: 780, height: 640)
+    /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons.
+    static let wholeForm = DesignSize(width: 780, height: 1_480)
+
+    /// Every pane and tab with one account, light and dark: the window is 780 pt wide in every pane, and its title is
+    /// the chosen pane's name.
+    @Test func settingsRendersEveryPaneWithOneAccount() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let key = session.surface.key
+            await Self.answerAccountReads(of: session, in: scene)
+            let panes: [(String, SettingsPane)] =
+                SettingsPaneKind.allCases.map { (Self.state(of: $0), $0.pane) } + [
+                    ("account-information", .account(key, tab: .accountInformation)), ("devices", .account(key, tab: .devices)),
+                    ("server-settings", .account(key, tab: .serverSettings)),
+                ]
+            var outputs: [SettingsRender] = []
+            for (state, pane) in panes {
+                let window = try await Self.open(pane, in: scene)
+                switch pane {
+                case .notifications:
+                    try await scene.settle("the notification pane's facts") {
+                        if case .ready = session.settings.notifications { true } else { false }
+                    }
+                case .account(_, .devices):
+                    let sessions = session.settings.sessions
+                    await Self.answerAccountReads(of: session, in: scene)
+                    try await scene.settle("the devices list") { sessions.state.listing != .loading }
+                case .account(_, .accountInformation):
+                    let panes = scene.composition.window?.settings?.panes
+                    _ = panes?.view(for: pane)
+                    await Self.answerAccountReads(of: session, in: scene)
+                    try await scene.settle("the email and phone list") { panes?.accountModels(key)?.form.facts.contacts != .loading }
+                default:
+                    break
+                }
+                for appearance in RenderSet.a.appearances {
+                    let key = try RenderKey(surface: "s24", state: state, appearance: appearance, size: Self.size)
+                    let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
+                    outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
+                }
+                if case .account(_, .accountInformation) = pane {
+                    for appearance in RenderSet.a.appearances {
+                        let key = try RenderKey(surface: "s24", state: state + "-whole", appearance: appearance, size: Self.wholeForm)
+                        let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
+                        outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
+                    }
+                }
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 11 * 2 + 2)
+        for render in run.value {
+            #expect(FileManager.default.fileExists(atPath: render.output.png.path))
+            #expect(render.width == 780, "\(render.output.sidecar.render)")
+        }
+        #expect(run.value.first?.title == "Notifications")
+        #expect(run.value.last?.title == "Accounts")
+    }
+
+    /// The Privacy & Security row's dot follows the open account's security overview (`settingsNavBadgesFollowTheirFacts`):
+    /// once Fabric reads an identity that has not verified this Mac (Noor's first device published it before Fabric
+    /// signed in), the row carries the dot; the render shows it, light and dark.
+    @Test func privacyDotFollowsTheOpenAccountsVerification() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            try await DesignCorpus.publishNoorsIdentity(in: scene)
+            let session = try await scene.signIn()
+            await Self.answerAccountReads(of: session, in: scene)
+            let window = try await Self.open(.privacyAndSecurity, in: scene)
+            let model = try #require(scene.composition.window?.settings?.model)
+            try await scene.settle("the Privacy & Security dot") { model.badges.macUnverified }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s24", state: "privacy-and-security-unverified-mac", appearance: appearance, size: Self.size)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
+            }
+            return (model.badges.badge(of: .privacyAndSecurity), outputs)
+        }
+
+        // Assert
+        #expect(run.value.0 == .dot)
+        #expect(run.value.1.count == 2)
+    }
+
+    /// Opens Settings on `pane` through the window inside a scene operation; the Settings window, never shown.
+    static func open(_ pane: SettingsPane, in scene: DesignScene) async throws -> NSWindow {
+        let controller = try #require(scene.composition.window)
+        await scene.operate("scene.openSettings") {
+            controller.openSettings(pane)
+        }
+        await scene.rest()
+        return try #require(controller.settings?.window)
+    }
+
+    /// Answers the account reads the design worlds hold no route for, as example.org would, before any account pane opens:
+    /// `GET /devices` lists this Mac and Element on Pixel 8, and `GET /account/3pid` lists no address.
+    static func answerAccountReads(of session: AccountSession, in scene: DesignScene) async {
+        let server = scene.worlds.org.server
+        let mac: JSONValue = ["device_id": .string(session.surface.account.deviceId.rawValue), "display_name": "Noor's MacBook Pro"]
+        let pixel: JSONValue = ["device_id": "PIXEL8", "display_name": "Element on Pixel 8", "last_seen_ts": 1_767_000_000_000]
+        server.answer(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/devices"), with: .ok(["devices": [mac, pixel]]))
+        server.answer(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/account/3pid"), with: .ok(["threepids": []]))
+        await scene.rest()
+    }
+
+    /// A pane's state name in the render's file name.
+    static func state(of kind: SettingsPaneKind) -> String {
+        switch kind {
+        case .notifications: "notifications"
+        case .appearance: "appearance"
+        case .messagesAndMedia: "messages-and-media"
+        case .calls: "calls"
+        case .privacyAndSecurity: "privacy-and-security"
+        case .agents: "agents"
+        case .storage: "storage"
+        case .advanced: "advanced"
+        }
+    }
+}
+
+/// One Settings render with the window's title and width at the render.
+struct SettingsRender {
+    /// The render.
+    let output: RenderOutput
+    /// The window's title.
+    let title: String
+    /// The window's width.
+    let width: CGFloat
+}

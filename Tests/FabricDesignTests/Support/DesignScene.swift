@@ -129,7 +129,7 @@ final class DesignScene {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication())
+            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath)
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
         else {
@@ -137,6 +137,9 @@ final class DesignScene {
         }
         noorAccount = registered
     }
+
+    /// The installed app's helper, which Settings › Agents names in renders (agent access 3.9), never the test bundle's.
+    static let agentHelperPath = "/Applications/Fabric.app/Contents/Helpers/fabric-mcp"
 
     /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;
     /// the body's value and how the scene ended.

@@ -63,7 +63,9 @@ package final class WindowBannerActions: BannerActions {
         case .reauthenticate:
             window?.presentReauthentication()
         case .reviewRetiredSession:
-            window?.openSettings(.accounts)
+            if let window, let key = window.session?.surface.key {
+                window.openSettings(.account(key, tab: .devices))
+            }
         }
     }
 }

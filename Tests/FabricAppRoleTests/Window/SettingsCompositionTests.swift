@@ -28,8 +28,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsCompositionTests {
-    /// No pane of an account's Settings says that it is not available: every pane shows its form (the notification pane
-    /// once the account's facts were read, as `notificationsRead(_:)` waits for them).
+    /// No pane of an account's Settings says that one must sign in: every pane draws its rows for the shown account (the
+    /// notification pane once the account's facts were read, as `notificationsRead(_:)` waits for them), and the pane
+    /// list holds the account's row, Add Account…, the hairline and the eight panes in their fixed order.
     @Test func everySettingsPaneShowsItsFormForTheShownAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -37,19 +38,20 @@ struct SettingsCompositionTests {
 
         // Act
         open.window.openSettings(.notifications)
-        let panes = try #require(open.window.settings?.panes)
-        let controllers = SettingsPane.allCases.map { panes.controller(for: $0) }
-        let slot = try #require(controllers[SettingsPane.allCases.firstIndex(of: .notifications) ?? 0] as? PaneSlotController)
+        let controller = try #require(open.window.settings)
         let settings = open.session.settings
+        _ = controller.panes.view(for: .notifications)
         await open.scene.settle { Self.notificationsRead(settings.notifications) }
+        let models = try #require(controller.panes.accountModels(open.account.key))
+        let rows = SettingsListRow.rows(accounts: controller.model.accounts)
+        let width = controller.window?.frame.width
         await open.close()
 
         // Assert
-        #expect(controllers.allSatisfy { ($0 as? PaneSlotController)?.line.stringValue != AppCopy.paneNeedsAccount })
-        #expect(controllers[SettingsPane.allCases.firstIndex(of: .appearance) ?? 0] is AppearancePaneController)
-        #expect(controllers[SettingsPane.allCases.firstIndex(of: .media) ?? 0] is MediaPaneController)
-        #expect(controllers[SettingsPane.allCases.firstIndex(of: .calls) ?? 0] is CallsPaneController)
-        #expect(slot.form != nil)
+        #expect(models.notifications != nil)
+        #expect(controller.model.accounts.map(\.key) == [open.account.key])
+        #expect(rows == [.account(open.account.key), .addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) })
+        #expect(width == 780)
     }
 
     /// Settings › Accounts lists the account's sessions as `GET /devices` answers, this device first.
@@ -59,7 +61,7 @@ struct SettingsCompositionTests {
         open.scene.transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
 
         // Act
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(open.account.key, tab: .devices))
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         let listing = sessions.state.listing
@@ -97,27 +99,27 @@ struct SettingsCompositionTests {
         #expect(kinds.contains("sync.sharedDocumentEdit"))
     }
 
-    /// Settings › Appearance changes the timeline's text size, as View › Bigger does.
+    /// Settings › Appearance's text size slider changes the timeline's text size at once, as View › Bigger does, and keeps
+    /// it.
     @Test func appearancePaneChangesTheTimelinesTextSize() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.appearance)
-        let pane = try #require(open.window.settings?.panes.controller(for: .appearance) as? AppearancePaneController)
-        _ = pane.view
+        let local = try #require(open.window.settings?.panes.local)
 
         // Act
-        pane.sizes.selectItem(at: TextSizeSteps.points.firstIndex(of: 18) ?? 0)
-        pane.chooseSize(nil)
+        local.change { $0.textScale = .size17 }
         let size = open.window.textLayout.style.textSize.points
         let stored = open.scene.preferences.textSize.points
         await open.close()
 
         // Assert
-        #expect(size == 18)
-        #expect(stored == 18)
+        #expect(size == 17)
+        #expect(stored == 17)
     }
 
-    /// Settings › Media's Clear Media Cache asks first and, confirmed, deletes the opened accounts' cached files.
+    /// Settings › Messages & Media's Clear Media Cache… asks first and, confirmed, deletes the opened accounts' cached
+    /// files, then measures the cache again.
     @Test func clearMediaCacheAsksAndDeletesTheCachedFiles() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -125,13 +127,13 @@ struct SettingsCompositionTests {
         try FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
         try Data([1, 2, 3]).write(to: cacheFolder.appending(path: "leftover"))
         open.scene.prompts.confirmation = .confirmed
-        open.window.openSettings(.media)
-        let pane = try #require(open.window.settings?.panes.controller(for: .media) as? MediaPaneController)
-        _ = pane.view
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
 
         // Act
-        pane.clearCache(nil)
-        await open.scene.settle { pane.cleared == 1 }
+        local.actions.clearMediaCache()
+        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
         let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
         await open.close()
 
@@ -140,18 +142,16 @@ struct SettingsCompositionTests {
         #expect(remains == false)
     }
 
-    /// Settings › Media's automatic download limit is the limit the window's rows and galleries fetch under, and it is
-    /// kept in the window's preferences.
+    /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,
+    /// and it is kept in the window's preferences.
     @Test func automaticDownloadLimitAppliesToTheWindowAndIsKept() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.window.openSettings(.media)
-        let pane = try #require(open.window.settings?.panes.controller(for: .media) as? MediaPaneController)
-        _ = pane.view
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
 
         // Act
-        pane.limitPopUp.selectItem(at: MediaPaneController.limits.firstIndex(of: 5_242_880) ?? 0)
-        pane.chooseLimit(nil)
+        local.change { $0.downloadLimit = 5_242_880 }
         let applied = open.window.downloadLimit.bytes
         let kept = open.scene.preferences.automaticDownloadLimit
         await open.close()
@@ -161,26 +161,21 @@ struct SettingsCompositionTests {
         #expect(kept == 5_242_880)
     }
 
-    /// Settings › Calls pins the camera the account's next call uses, and the privacy buttons open the camera's and the
-    /// microphone's panes in System Settings.
-    @Test func callsPanePinsTheNextCallsCameraAndOpensThePrivacyPanes() async throws {
+    /// Settings › Calls' Open Privacy Settings… opens the camera's and the microphone's panes in System Settings.
+    @Test func callsPaneOpensThePrivacyPanes() async throws {
         // Arrange
-        let devices = CallDeviceChoice()
-        let opener = RecordedSettingsPanes()
-        let pane = CallsPaneController(
-            devices: devices, cameras: [CameraDescription(uniqueID: "cam-1", name: "Desk Camera")], access: GrantedCapture(), systemSettings: opener)
-        _ = pane.view
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.calls)
+        let local = try #require(open.window.settings?.panes.local)
 
         // Act
-        pane.cameraPopUp.selectItem(at: 1)
-        pane.chooseCamera(nil)
-        pane.openCameraSettings(nil)
-        pane.openMicrophoneSettings(nil)
+        local.actions.openPrivacySettings(.camera)
+        local.actions.openPrivacySettings(.microphone)
+        let opened = open.scene.systemSettings.opened
+        await open.close()
 
         // Assert
-        #expect(devices.camera == .pinned(uniqueID: "cam-1"))
-        #expect(opener.opened == [.cameraPrivacy, .microphonePrivacy])
-        #expect(pane.cameraAccess.stringValue == AppCopy.access(.camera, .authorized))
+        #expect(opened == [.cameraPrivacy, .microphonePrivacy])
     }
 
     /// Settings › Storage lists the damaged `ui.sqlite` copies kept in the data root.
@@ -190,8 +185,7 @@ struct SettingsCompositionTests {
         let root = open.scene.paths.uiStore.deletingLastPathComponent()
         try Data("not a database".utf8).write(to: root.appending(path: "ui.sqlite.corrupt-1"))
         open.window.openSettings(.storage)
-        let pane = try #require(open.window.settings?.panes.controller(for: .storage))
-        _ = pane.view
+        _ = try #require(open.window.settings?.panes.view(for: .storage))
 
         // Act
         let storage = try #require(open.window.settings?.panes.storageModel)
@@ -215,7 +209,7 @@ struct SettingsCompositionTests {
         transport.answer(.get, Self.authMetadataPath, status: 404, body: Self.noOAuth)
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(open.account.key, tab: .devices))
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         let offered = sessions.state.listing
@@ -254,7 +248,7 @@ struct SettingsCompositionTests {
         let open = try await Self.launchWithAnOldSession()
         let transport = open.scene.transport
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(open.account.key, tab: .devices))
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         let offered = sessions.state.listing
@@ -360,7 +354,7 @@ struct SettingsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.post, ParkedAuthenticationCompositionTests.uploadPath, status: 401, body: Self.passwordChallenge)
-        open.window.openSettings(.security)
+        open.window.openSettings(.privacyAndSecurity)
         let actions = open.session.settings.securityActions
         let stages = open.session.settings.stages
         await open.scene.settled { actions.begin(.bootstrapCrossSigning) }
@@ -393,7 +387,7 @@ struct SettingsCompositionTests {
         await open.waitUntilOwned()
         let destination = try TestScratch.newFolder(named: "keys").appending(path: "fabric-keys.txt")
         let passphrase = Passphrase("an export passphrase")
-        open.window.openSettings(.security)
+        open.window.openSettings(.privacyAndSecurity)
         let actions = open.session.settings.securityActions
 
         // Act
@@ -457,7 +451,7 @@ struct SettingsCompositionTests {
         transport.answer(.put, path, status: 200, body: "{}")
         transport.answer(.get, path, status: 200, body: #"{"device_id":"OLDLAPTOP","display_name":"Old laptop"}"#)
         transport.answerOnce(.put, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"not yours"}"#)
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(open.account.key, tab: .devices))
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
@@ -602,24 +596,6 @@ struct SettingsCompositionTests {
     static let passwordChallenge = #"{"flows":[{"stages":["m.login.password"]}],"params":{},"session":"uia-session"}"#
 }
 
-/// Capture permissions that are all granted.
-private struct GrantedCapture: CaptureAccessProvider {
-    /// Every device is connected.
-    func presence(of device: CaptureDevice) -> DevicePresence {
-        .present
-    }
-
-    /// Granted.
-    func authorization(for device: CaptureDevice) -> CaptureAuthorization {
-        .authorized
-    }
-
-    /// Granted without asking.
-    func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
-        .granted
-    }
-}
-
 /// Why the old-session scene could not be set up.
 enum OldSessionSetupError: Error {
     /// A registry transition was refused.
@@ -703,7 +679,7 @@ private struct HeldAcquisition {
         await scene.settle(untilAsync: { await coordinator.state(of: account) == .observing(.waitingForYield) })
         let window = try #require(composition.window)
         _ = try #require(window.session)
-        window.openSettings(.security)
+        window.openSettings(.privacyAndSecurity)
         return HeldAcquisition(
             scene: scene, composition: composition, run: run, account: account, coordinator: coordinator, holder: HeldHolderBox(holder), window: window)
     }
