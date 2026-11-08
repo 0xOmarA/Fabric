@@ -371,6 +371,16 @@ struct NoStoreReads: AccountReadSource {
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         throw .eventNotFound
     }
+
+    /// No alias.
+    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
+        throw .conversationNotFound
+    }
+
+    /// No profile.
+    func personExists(_ person: UserId, under grant: AccessGrant) async throws(ToolError) -> Bool {
+        false
+    }
 }
 
 /// The demanded sets published, in order.

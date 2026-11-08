@@ -3,9 +3,10 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 internal import FabricNet
+internal import FabricSearch
 package import FabricRuntime
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 internal import os
 
 /// The production facts and reads of agent access (agent access 4.10, 5.6, 6.0, 6.1): every account's capabilities
@@ -67,7 +68,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         let room: RoomId
         switch reference {
         case .room(let id): room = id
-        case .alias(let alias): room = try await resolve(alias, on: grant)
+        case .alias(let alias): room = try await resolve(alias, under: grant).room
         }
         let readers = try await readers(of: grant.account)
         let reading: RoomVisibilityReading
@@ -119,9 +120,21 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
-    /// The room an alias names, as `grant`'s homeserver answers (6.2); an alias it does not know is
-    /// `conversation_not_found`, an unreachable server `server_unreachable`.
-    private func resolve(_ alias: RoomAlias, on grant: AccessGrant) async throws(ToolError) -> RoomId {
+    /// Whether `person` exists (6.2): `M_NOT_FOUND` from `GET /profile` says no; any other answer, a profile the
+    /// server will not show or a server that cannot be reached, does not say the person is unknown.
+    package func personExists(_ person: UserId, under grant: AccessGrant) async throws(ToolError) -> Bool {
+        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
+            throw .waitingForOwner
+        }
+        switch await ServerPeopleDirectory(account: grant.account, user: grant.user, sender: sender).profile(of: person) {
+        case .notFound: return false
+        case .found, .failed, .cancelled: return true
+        }
+    }
+
+    /// The room an alias names and the servers it names for joining, as `grant`'s homeserver answers (6.2); an alias it
+    /// does not know is `conversation_not_found`, an unreachable server `server_unreachable`.
+    package func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
         let registered: RegisteredAccount?
         do {
             registered = try await access.registry.accounts().first { $0.key == grant.account }
@@ -136,7 +149,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
         let reader = DirectoryReader(device: OwnDevice(user: registered.userId, device: registered.deviceId, account: grant.account), sender: sender)
         do throws(NetworkFailure) {
-            return try await reader.resolve(alias).room
+            return try await reader.resolve(alias)
         } catch {
             throw ToolError(directory: error, server: alias.server, notFound: .conversationNotFound)
         }

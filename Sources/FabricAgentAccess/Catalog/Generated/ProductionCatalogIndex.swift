@@ -8,6 +8,12 @@ enum ProductionCatalogIndex {
     static let entries: [AccessCatalogEntry] = [
         .tool(CancelOperation.self),
         .tool(GetOperation.self),
+        .tool(JoinConversation.self),
+        .tool(MessagePerson.self),
+        .tool(RenameConversation.self),
+        .tool(RespondToInvite.self),
+        .tool(SendMessage.self),
+        .tool(SetDisplayName.self),
         .eventKind(MessagesMissingEvent.self),
     ]
 }

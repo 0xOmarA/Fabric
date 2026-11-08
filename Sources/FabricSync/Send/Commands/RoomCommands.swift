@@ -202,28 +202,73 @@ package enum CreationPlace: Sendable, Hashable {
 }
 
 /// Opens a direct chat with a user that has none yet (DC 9.5 `sync.openDM`): an encrypted trusted private chat
-/// with the user invited, then `m.direct` lists it.
+/// with the user invited, then `m.direct` lists it. Version 2 (agent access 15.8) may carry the chat's first message,
+/// which the creation queues as a dependent send in the transaction that records the room, so the message is sent once
+/// the room exists even when the process stops in between, and never when the room is never made.
 package struct OpenDMCommand: CommandPayload {
     /// `sync.openDM`.
     package static let kind = CommandKindID("sync.openDM")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds the first message; version 1 payloads read unchanged, and a build that knows only version 1 never
+    /// creates the chat without its message (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The other user.
     package let user: UserId
+    /// The message sent once the chat exists, if any.
+    package let firstMessage: FirstMessage?
 
-    /// A command for `user`.
-    package init(user: UserId) {
+    /// A command for `user`, sending `firstMessage` into the new chat when given.
+    package init(user: UserId, firstMessage: FirstMessage? = nil) {
         self.user = user
+        self.firstMessage = firstMessage
     }
 
-    /// Decodes `{"user"}`.
+    /// Decodes `{"user", "message"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         user = try json.decode(UserId.self, at: "user")
+        firstMessage = try json["message"].map { message throws(JSONDecodingError) in try FirstMessage(json: message) }
     }
 
-    /// Encodes `{"user"}`.
+    /// Encodes `{"user", "message"?}`.
     package func jsonValue() -> JSONValue {
-        ["user": user.jsonValue()]
+        guard let firstMessage else {
+            return ["user": user.jsonValue()]
+        }
+        return ["user": user.jsonValue(), "message": firstMessage.jsonValue()]
+    }
+}
+
+/// The first message of a direct chat Fabric creates (`OpenDMCommand` version 2): an `m.room.message` content built
+/// before the room exists (`ComposerContent.messageContent`) and the transaction its send keeps for life, chosen when
+/// the command is made, so its outgoing row and its event are found by that transaction after any restart.
+package struct FirstMessage: Sendable, Hashable, JSONCodable {
+    /// The send's transaction.
+    package let transaction: TransactionId
+    /// The `m.room.message` content, without a relation.
+    package let content: JSONObject
+
+    /// A first message of `content` with a fresh transaction.
+    package init(content: JSONObject) {
+        self.init(transaction: .generate(), content: content)
+    }
+
+    /// A first message from its parts.
+    package init(transaction: TransactionId, content: JSONObject) {
+        self.transaction = transaction
+        self.content = content
+    }
+
+    /// Decodes `{"txn", "content"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        transaction = try json.decode(TransactionId.self, at: "txn")
+        guard case .object(let object) = try json.member("content").value() else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.openDM.message.content")))
+        }
+        content = object
+    }
+
+    /// Encodes `{"txn", "content"}`.
+    package func jsonValue() -> JSONValue {
+        ["txn": transaction.jsonValue(), "content": .object(content)]
     }
 }

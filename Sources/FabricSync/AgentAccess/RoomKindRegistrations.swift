@@ -14,7 +14,7 @@ package import FabricWork
 /// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget` | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room) |
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
-/// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) | `not_permitted` (403) |
+/// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event or has failed | `not_permitted` (403) |
 /// | `sync.cancelOutgoing` | `.cancellation` | it is imported: the import cancels the item | none |
 /// | `sync.fillHistory` | `read` (`.localOnly`) | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
 ///
@@ -78,6 +78,35 @@ package struct RoomSuccess: KindSuccess {
     /// Encodes `{"room"}`.
     package func jsonValue() -> JSONValue {
         ["room": room.jsonValue()]
+    }
+}
+
+/// A direct chat Fabric created (agent access 15.8): its room and, when it was created with a first message, the event
+/// that message became; no event when it had none or its send failed.
+package struct DirectChatSuccess: KindSuccess {
+    /// The room.
+    package let room: RoomId
+    /// The first message's event.
+    package let event: EventId?
+
+    /// A success from its parts.
+    package init(room: RoomId, event: EventId?) {
+        self.room = room
+        self.event = event
+    }
+
+    /// Decodes `{"room", "event"?}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        room = try json.decode(RoomId.self, at: "room")
+        event = try json["event"].map { member throws(JSONDecodingError) in try EventId(json: member) }
+    }
+
+    /// Encodes `{"room", "event"?}`; a chat with no first message encodes as `RoomSuccess` does.
+    package func jsonValue() -> JSONValue {
+        guard let event else {
+            return ["room": room.jsonValue()]
+        }
+        return ["room": room.jsonValue(), "event": event.jsonValue()]
     }
 }
 
@@ -543,16 +572,20 @@ extension MarkReadCommand: RegisteredCommandPayload {
 
 extension OpenDMCommand: RegisteredCommandPayload {
     /// The new room.
-    package typealias Success = RoomSuccess
+    package typealias Success = DirectChatSuccess
 
     /// Starting a chat with one person is `converse` (agent access 4.2).
     package var actionClass: PayloadActionClass {
         .is(.converse)
     }
 
-    /// The person.
+    /// The person, and the first message when there is one, so a step sheet shows what will be sent.
     package var preview: CommandPreview {
-        CommandPreview(rows: [PreviewRow(label: "Person", value: .person(user)), PreviewRow(label: "Change", value: .fabric("Start a direct chat"))], stepLine: .none)
+        let rows = [PreviewRow(label: "Person", value: .person(user)), PreviewRow(label: "Change", value: .fabric("Start a direct chat"))]
+        guard firstMessage != nil else {
+            return CommandPreview(rows: rows, stepLine: .none)
+        }
+        return CommandPreview(rows: rows + [PreviewRow(label: "Message", value: .messageContent)], stepLine: .none)
     }
 
     /// Any context.
@@ -566,22 +599,57 @@ extension OpenDMCommand: RegisteredCommandPayload {
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
 
-    /// Succeeded once the kept intent names the created room (`RoomCreations`); otherwise the intent's state decides.
-    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
+    /// Succeeded once the kept intent names the created room and, for a chat created with a first message (version 2),
+    /// that message's send has an event: the outgoing row is `sent`, or the store placed the event its transaction made.
+    /// A first message whose send failed or is blocked ends the operation with the room and no event, since the chat
+    /// exists and the app shows the unsent message for the user to retry or delete.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<DirectChatSuccess> {
         guard intent.state == .succeeded, case .known(let room) = try RoomCreations.room(of: intent.id, in: snapshot) else {
             return .followIntent
         }
-        return .succeeded(RoomSuccess(room: room))
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: OpenDMKind.self, in: snapshot), let message = payload.firstMessage else {
+            return .succeeded(DirectChatSuccess(room: room, event: nil))
+        }
+        switch try firstMessage(message, in: room, snapshot: snapshot) {
+        case .succeeded(let success): return .succeeded(success)
+        case .notYetVisible, .unknown: return .followIntent
+        }
     }
 
-    /// The kind keeps its succeeded rows, which `reading(of:in:)` reads, so a command with no intent row names nothing.
+    /// The created room and its first message's event from the kept intent's final state, once the message has one.
     package static func reading(afterIntentOf command: CommandID, payload: OpenDMCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+        throws(StoreFailure) -> FinishedReading<DirectChatSuccess>
     {
-        .unknown
+        guard case .succeeded(let final) = after, case .found(let creation) = final.payload(as: OpenDMKind.self), case .created(let room) = creation.stage
+        else {
+            return .unknown
+        }
+        guard let message = payload.firstMessage else {
+            return .succeeded(DirectChatSuccess(room: room, event: nil))
+        }
+        return try firstMessage(message, in: room, snapshot: snapshot)
     }
 
-    /// The server's 403 is `not_permitted`.
+    /// The reading of a first message in `room`: its event once sent, none once its send failed or is blocked, and not
+    /// yet visible while it is queued or sending.
+    private static func firstMessage(_ message: FirstMessage, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FinishedReading<DirectChatSuccess>
+    {
+        if case .found(let record) = try OutgoingRows.record(of: message.transaction, in: snapshot) {
+            switch record.phase {
+            case .sent(let event): return .succeeded(DirectChatSuccess(room: room, event: event))
+            case .failed, .blocked: return .succeeded(DirectChatSuccess(room: room, event: nil))
+            case .queued, .waiting, .sending, .uploading: return .notYetVisible
+            }
+        }
+        guard let nid = try snapshot.query(EventTransactionQuery.byTransaction, message.transaction.rawValue).first,
+            case .interned(let event) = try snapshot.identifier(of: nid)
+        else {
+            return .notYetVisible
+        }
+        return .succeeded(DirectChatSuccess(room: room, event: event))
+    }
+
     package static func failure(of reason: TerminalReason, payload: OpenDMCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureMeaning
     {
@@ -595,7 +663,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
             return .unavailable
         }
         switch payload.purpose {
-        case .direct(let user): return .preview(OpenDMCommand(user: user).preview)
+        case .direct(let user): return .preview(OpenDMCommand(user: user, firstMessage: payload.firstMessage).preview)
         case .room, .roomInSpace, .verificationRequest: return .unavailable
         }
     }
