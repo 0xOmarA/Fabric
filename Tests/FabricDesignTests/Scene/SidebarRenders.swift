@@ -10,8 +10,8 @@ import Testing
 
 /// The list pane's Home list (DESIGN.md 3.4, 3.5, C32 to C34) rendered over the design corpus through `DesignScene`,
 /// in light and dark: the sections with design-review selected, the Unread filter on, Rooms collapsed with Low
-/// Priority open, the small window with the "Unread mentions" capsule, standard rows, and a space's scope. Each
-/// render shows the list header and the conversations in Slack's sections.
+/// Priority open, the small window with the "Unread mentions" capsule, standard rows, a space's scope, and the DMs
+/// view. Each render shows the list header and the conversations.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarRenders {
@@ -24,8 +24,9 @@ struct SidebarRenders {
 
     /// The Home list in light and dark: as seeded with design-review shown, with the Unread filter on, with Rooms
     /// collapsed and Low Priority expanded, at 760 x 480 where Trail Planning's mention is below the visible rows (the
-    /// capsule shows), with standard rows, and in the Fabric Design space's scope (its name in the header); every
-    /// render's list pane shows its conversation rows, and the sections follow 3.4.3's order.
+    /// capsule shows), with standard rows, in the Fabric Design space's scope (its name in the header), and in the DMs
+    /// view ("Direct Messages", no sections); every render's list pane shows its conversation rows, and the sections
+    /// follow 3.4.3's order.
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -39,6 +40,7 @@ struct SidebarRenders {
             var outputs: [RenderOutput] = []
             var sections: [[SidebarSectionID]] = []
             let space = try #require(manifest.rooms[.fabricDesign])
+            let rail = try #require(scene.composition.window).shell.rail
             let states: [(String, DesignSize, @MainActor () -> Void)] = [
                 ("home", .standard, {}),
                 ("home-unread", .standard, { list.setFilter(SidebarFilter(unread: true)) }),
@@ -65,8 +67,16 @@ struct SidebarRenders {
                         session.listModel.setFilter(.space(space))
                     }
                 ),
+                (
+                    "dms", .standard,
+                    {
+                        rail.choose(.directMessages)
+                        rail.onTab(.directMessages)
+                    }
+                ),
             ]
             var capsule: [String: Bool] = [:]
+            var headers: [String] = []
             for (state, size, change) in states {
                 await scene.operate("scene.\(state)", change)
                 for appearance in RenderSet.a.appearances {
@@ -76,18 +86,20 @@ struct SidebarRenders {
                 }
                 sections.append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 capsule[state] = !list.mentionsCapsule.isHidden
+                headers.append(list.header.title)
             }
             _ = try DesignAudits.write(outputs, surface: "s4-home", context: .other, into: folder)
-            return SidebarRun(outputs: outputs, sections: sections, headers: [list.header.title], capsule: capsule)
+            return SidebarRun(outputs: outputs, sections: sections, headers: headers, capsule: capsule)
         }
 
         // Assert
-        #expect(run.value.outputs.count == 12)
+        #expect(run.value.outputs.count == 14)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(!RenderedTranscript.listRows(in: output.sidecar).isEmpty, "\(output.sidecar.render)")
         }
-        #expect(run.value.headers == ["Fabric Design"])
+        #expect(run.value.headers.suffix(2) == ["Fabric Design", "Direct Messages"])
+        #expect(run.value.sections.last == [])
         #expect(run.value.capsule["home-small"] == true)
         #expect(run.value.capsule["home"] == false)
         let home = try #require(run.value.sections.first)
@@ -103,7 +115,7 @@ struct SidebarRun {
     let outputs: [RenderOutput]
     /// The sections each state listed, top to bottom.
     let sections: [[SidebarSectionID]]
-    /// The list header's name at the end.
+    /// The list header's name after each state.
     let headers: [String]
     /// Whether the "Unread mentions" capsule showed after each state's renders.
     let capsule: [String: Bool]

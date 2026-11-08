@@ -115,9 +115,9 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
 
     /// The capsule's natural size: the arrow, the spacing and the words, with the padding on both sides.
     override package var intrinsicContentSize: NSSize {
-        let words = title.attributedStringValue.size().width.rounded(.up)
-        let arrowWidth = arrow.image?.size.width ?? 0
-        return NSSize(width: words + Self.arrowSpacing + arrowWidth + 2 * Self.padding, height: Self.height)
+        NSSize(
+            width: title.attributedStringValue.size().width.rounded(.up) + Self.arrowSpacing + (arrow.image?.size.width ?? 0) + 2 * Self.padding,
+            height: Self.height)
     }
 
     /// Centres the arrow and the words as one line under the button.

@@ -84,6 +84,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// What the list header names for `filter` (DESIGN.md 3.4.2): the whole account, or a space with its name and
     /// the first line of its topic.
     private static func scope(of filter: RoomListFilter, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ListScope {
+        if case .people = filter {
+            return .directMessages
+        }
         guard case .space(let space) = filter else {
             return .account
         }
@@ -114,6 +117,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let scope: ListScopeTitle =
             switch page.scope {
             case .account: .account
+            case .directMessages: .directMessages
             case .space(let space, let name, let topic): .space(space, name: name.map { RoomTitle($0, locale: parameters.locale) }, topic: topic)
             }
         return RoomListOutput(items: items, diff: diff, more: more, scope: scope)
@@ -214,6 +218,8 @@ nonisolated package struct RoomListPage: Sendable {
 nonisolated package enum ListScope: Sendable {
     /// The whole account.
     case account
+    /// The DMs view: the account's direct conversations.
+    case directMessages
     /// A space, its name when summarised and the first line of its topic.
     case space(RoomId, name: RoomDisplayName?, topic: String?)
 }
@@ -222,6 +228,8 @@ nonisolated package enum ListScope: Sendable {
 nonisolated package enum ListScopeTitle: Sendable, Equatable {
     /// The whole account: "Home".
     case account
+    /// The DMs view: "Direct Messages" (DESIGN.md 3.5.5).
+    case directMessages
     /// A space: its title when known, and the first line of its topic.
     case space(RoomId, name: RoomTitle?, topic: String?)
 }

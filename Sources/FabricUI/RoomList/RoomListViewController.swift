@@ -121,6 +121,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.filter.action = #selector(showFilterMenu(_:))
         header.newMessage.target = self
         header.newMessage.action = #selector(newMessage(_:))
+        header.unreadSwitch.target = self
+        header.unreadSwitch.action = #selector(toggleUnreadFilter(_:))
         header.show(headerContent)
         let container = NSView()
         container.addSubview(header)
@@ -178,9 +180,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let (target, scope) = observedItems(of: model)
         showStatus(RoomListText.status(model.freshness))
         if scope != self.scope {
+            let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
             self.scope = scope
             header.show(headerContent)
             view.needsLayout = true
+            if viewChanged {
+                rows = []
+                table.reloadData()
+                reloadRows()
+            }
         }
         guard target != displayed else {
             pending = .none
@@ -346,7 +354,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected room selected.
     private func reloadRows() {
-        let next = SidebarLayout.rows(of: displayed, collapsed: collapsed, selected: selectedRoom, filter: filter)
+        let next =
+            scope == .directMessages
+            ? SidebarLayout.directMessageRows(of: displayed, selected: selectedRoom, filter: filter)
+            : SidebarLayout.rows(of: displayed, collapsed: collapsed, selected: selectedRoom, filter: filter)
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
         rows = next
@@ -448,6 +459,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Configures a room row view.
     private func configure(_ view: RoomListRowView, with item: RoomListItem) {
+        let density = rowDensity
         let time: String
         switch density {
         case .standard: time = RoomListText.time(of: item, style: environment.timeStyle, now: environment.now())
@@ -457,12 +469,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.configure(item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars)
     }
 
+    /// The density conversation rows draw at: the DMs view's rows are standard at every density (3.5.5).
+    private var rowDensity: RoomListDensity {
+        scope == .directMessages ? .standard : density
+    }
+
     /// What the header shows: the scope's name and topic, and the filter that is on.
     private var headerContent: ListHeaderContent {
         let filterName = filter.tag ?? (filter.unread ? L10n.menuUnreadFilter() : nil)
         switch scope {
         case .account:
             return ListHeaderContent(title: L10n.railHome(), topic: nil, filter: filterName)
+        case .directMessages:
+            return ListHeaderContent(title: L10n.listSectionDirectMessages(), topic: nil, filter: nil, kind: .directMessages, unread: filter.unread)
         case .space(_, let name, let topic):
             return ListHeaderContent(title: name.map { RoomListText.title($0, locale: environment.locale) } ?? L10n.railHome(), topic: topic, filter: filterName)
         }
@@ -603,14 +622,14 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         statistics.heightLookups += 1
         guard rows.indices.contains(row) else {
-            return density.rowHeight(environment.listSize)
+            return rowDensity.rowHeight(environment.listSize)
         }
         let kind: RowHeightKind =
             switch rows[row] {
             case .header(let header): header.first ? .firstHeader : .header
             case .room: .room
             }
-        return heights.height(of: kind, density: density, listSize: environment.listSize)
+        return heights.height(of: kind, density: rowDensity, listSize: environment.listSize)
     }
 
     /// Section headers are never selected: a click collapses them, and the keyboard moves past them.

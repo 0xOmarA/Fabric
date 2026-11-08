@@ -1332,6 +1332,9 @@
 /* @args section:text, count:int */
 "a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
 
+/* VoiceOver label of the DMs view's Unread switch. */
+"a11yUnreadOnly" = "Unread only";
+
 /* Part of a room's VoiceOver label: its alerts are hidden. */
 "a11yAlertsHidden" = "alerts hidden";
 

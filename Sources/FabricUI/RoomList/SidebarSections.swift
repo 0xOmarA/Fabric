@@ -224,6 +224,19 @@ nonisolated package enum SidebarLayout {
         return rows
     }
 
+    /// The DMs view's rows (DESIGN.md 3.5.5): every direct conversation of the page with no section headers,
+    /// invitations to direct conversations first, the server notices room leading while unread, then the room list's
+    /// order; under the Unread filter only the unread ones and the selected one.
+    package static func directMessageRows(of items: [RoomListItem], selected: RoomId?, filter: SidebarFilter) -> [SidebarRow] {
+        let direct = items.filter { $0.directness == .direct || $0.section == .serverNotices }
+        let invites = direct.filter { $0.section == .invites }
+        let notices = direct.filter { $0.section == .serverNotices && isUnread($0) }
+        let rest = direct.filter { item in item.section != .invites && !notices.contains { $0.id == item.id } }
+        let ordered = invites + notices + rest
+        let listed = filter.unread ? ordered.filter { $0.id == selected || isUnread($0) } : ordered
+        return listed.map { .room($0, in: .directMessages) }
+    }
+
     /// Whether a row is unread in any of the marks table's states (3.4.4): a count, a quiet unread, a marked room, or
     /// an invitation; a held row never is.
     package static func isUnread(_ item: RoomListItem) -> Bool {

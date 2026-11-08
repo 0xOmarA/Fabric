@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "31992359b303ef6c7f623c1455f4b0bcde10ee5af343336bd047927422f0f90d"
+    package static let baseDigest = "57c877f4bb04d1ce50c6d40f613f568aa67b3fff3ad7b89c4aa8baef1942fbd5"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1228,6 +1228,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
+
+    /// VoiceOver label of the DMs view's Unread switch.
+    case a11yUnreadOnly
 
     /// Part of a room's VoiceOver label: its alerts are hidden.
     case a11yAlertsHidden
@@ -3121,6 +3124,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" conversations, collapsed"),
+            ])
+        case .a11yUnreadOnly:
+            L10nTemplate(segments: [
+                .literal("Unread only"),
             ])
         case .a11yAlertsHidden:
             L10nTemplate(segments: [
@@ -6673,6 +6680,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yListSectionCollapsed(section: String, count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
+    }
+
+    /// VoiceOver label of the DMs view's Unread switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadOnly, arguments: [])
     }
 
     /// Part of a room's VoiceOver label: its alerts are hidden.

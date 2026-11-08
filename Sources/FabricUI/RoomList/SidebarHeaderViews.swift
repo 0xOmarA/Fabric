@@ -177,8 +177,9 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     }
 }
 
-/// The list header ([C32 List header], DESIGN.md 3.4.2): the scope's name in 18 pt Heavy `listTextUnread` 16 pt from
-/// the pane's leading edge, a space's topic under it, and Filter and New Message trailing, 26 x 24 pt plain symbols
+/// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Heavy `listTextUnread` 16 pt
+/// from the pane's leading edge, a space's topic under it (in the DMs view, the Unread switch with its label on that
+/// line, trailing), and Filter and New Message trailing, 26 x 24 pt plain symbols
 /// in `listText`, 4 pt apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
@@ -191,15 +192,27 @@ package final class ListHeaderView: NSView {
     package let filter = ListHeaderButton()
     /// The New Message button.
     package let newMessage = ListHeaderButton()
+    /// The DMs view's Unread switch (3.5.5), bound to the window's Unread filter.
+    package let unreadSwitch = NSSwitch()
+    /// The switch's label.
+    private let switchLabel = RowLabel()
     /// What the header shows.
     package private(set) var content = ListHeaderContent(title: "", topic: nil, filter: nil)
+
+    /// Whether the DMs view's Unread switch shows (tests read it back).
+    package var unreadSwitchShown: Bool {
+        !unreadSwitch.isHidden
+    }
 
     /// An empty header.
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        for view in [name, topic, filter, newMessage] as [NSView] {
+        for view in [name, topic, filter, newMessage, switchLabel, unreadSwitch] as [NSView] {
             addSubview(view)
         }
+        unreadSwitch.controlSize = .mini
+        unreadSwitch.setAccessibilityLabel(L10n.a11yUnreadOnly())
+        switchLabel.stringValue = L10n.menuUnreadFilter()
         name.setAccessibilityElement(true)
         name.setAccessibilityRole(.staticText)
         newMessage.symbol = .squareAndPencil
@@ -218,10 +231,10 @@ package final class ListHeaderView: NSView {
         true
     }
 
-    /// The header's height: 62 pt with a topic line, 46 pt without.
+    /// The header's height: 62 pt with a second line (a space's topic, the DMs view's Unread switch), 46 pt without.
     package var height: CGFloat {
         let heights = MetricToken.listHeader.numbers
-        return content.topic == nil ? heights[1] : heights[0]
+        return content.topic == nil && content.kind == .home ? heights[1] : heights[0]
     }
 
     /// The name as drawn (tests read it back).
@@ -245,6 +258,10 @@ package final class ListHeaderView: NSView {
         name.stringValue = content.title
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
+        filter.isHidden = content.kind == .directMessages
+        unreadSwitch.isHidden = content.kind != .directMessages
+        switchLabel.isHidden = unreadSwitch.isHidden
+        unreadSwitch.state = content.unread ? .on : .off
         filter.symbol = content.filter == nil ? .line3HorizontalDecrease : .line3HorizontalDecreaseCircleFill
         filter.emphasised = content.filter != nil
         let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
@@ -261,6 +278,9 @@ package final class ListHeaderView: NSView {
             attributes: FabricFont.attributes(.listScopeName).merging([.foregroundColor: FabricColor.resolved(.listTextUnread, in: appearance).color]) { _, new in new })
         topic.font = FabricFont.font(.listScopeTopic)
         topic.textColor = FabricColor.resolved(.listMeta, in: appearance).color
+        switchLabel.font = FabricFont.font(.listSwitchLabel)
+        switchLabel.textColor = FabricColor.resolved(.listText, in: appearance).color
+        unreadSwitch.appearance = PaneTone.listPane(in: appearance).controlAppearance(contrast: appearance)
         needsLayout = true
     }
 
@@ -281,9 +301,18 @@ package final class ListHeaderView: NSView {
         let nameTop = (baseline - font.ascender).rounded()
         let nameCentre = nameTop + name.frame.height / 2
         var x = bounds.width - FabricMetric[.listHeaderTrailing]
-        for view in [newMessage, filter] {
+        for view in [newMessage, filter] where !view.isHidden {
             view.frame = NSRect(x: x - button[0], y: (nameCentre - button[1] / 2).rounded(), width: button[0], height: button[1])
             x = view.frame.minX - 4
+        }
+        if !unreadSwitch.isHidden {
+            let size = unreadSwitch.fittingSize
+            let lineCentre = baseline + 20 - (FabricFont.font(.listSwitchLabel).ascender / 2).rounded()
+            unreadSwitch.frame = NSRect(
+                x: bounds.width - FabricMetric[.listTrailingInset] - size.width, y: (lineCentre - size.height / 2).rounded(),
+                width: size.width, height: size.height)
+            switchLabel.sizeToFit()
+            switchLabel.frame.origin = NSPoint(x: unreadSwitch.frame.minX - 6 - switchLabel.frame.width, y: (lineCentre - switchLabel.frame.height / 2).rounded())
         }
         name.frame = NSRect(x: leading, y: nameTop, width: min(name.frame.width, max(x - 4 - leading, 0)), height: name.frame.height)
         topic.sizeToFit()
@@ -302,13 +331,27 @@ package struct ListHeaderContent: Equatable {
     package let topic: String?
     /// The filter that is on, by name ("Unread", a tag's name); nil when none is.
     package let filter: String?
+    /// Which view the header heads.
+    package let kind: ListHeaderKind
+    /// Whether the Unread filter is on (the DMs view's switch).
+    package let unread: Bool
 
     /// Content from its parts.
-    package init(title: String, topic: String?, filter: String?) {
+    package init(title: String, topic: String?, filter: String?, kind: ListHeaderKind = .home, unread: Bool = false) {
         self.title = title
         self.topic = topic
         self.filter = filter
+        self.kind = kind
+        self.unread = unread
     }
+}
+
+/// The view a list header heads (DESIGN.md 3.4.2, 3.5.5).
+package enum ListHeaderKind: Equatable {
+    /// The Home view: Filter and New Message.
+    case home
+    /// The DMs view: the Unread switch and New Message.
+    case directMessages
 }
 
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
