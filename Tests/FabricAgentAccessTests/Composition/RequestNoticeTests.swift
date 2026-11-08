@@ -33,6 +33,28 @@ struct RequestNoticeTests {
         return NoticeWorld(store: store, notices: notices, sink: NoticedRequests(requests: requests, notices: notices, time: time.timeSource) { on })
     }
 
+    /// Each request row written tells the app (`recorded`, which the composition turns into `agentStatusChanged`), also
+    /// while agent access is off and no notice is posted, so an open Settings window counts the request at once (3.24).
+    @Test func eachRecordedRequestTellsTheApp() async throws {
+        // Arrange
+        let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "told")), profile: .host)
+        let notices = RecordedNotices()
+        let told = Mutex(0)
+        let sink = NoticedRequests(
+            requests: AgentStoreRequests(store: store) { [] }, notices: notices, time: ManualTimeSource().timeSource,
+            recorded: { told.withLock { $0 += 1 } }) { false }
+
+        // Act
+        await sink.record(try Self.fields("Claude Code"), activationToken: Array(repeating: 5, count: 16))
+        await sink.record(try Self.fields("Codex"), activationToken: Array(repeating: 6, count: 16))
+        let rows = try await store.accessRequests()
+
+        // Assert
+        #expect(rows.count == 2)
+        #expect(told.withLock { $0 } == 2)
+        #expect(notices.posted.isEmpty)
+    }
+
     /// While agent access is off the request is written but no notice is posted (2.7).
     @Test func noNoticeWhileAgentAccessIsOff() async throws {
         // Arrange
