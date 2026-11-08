@@ -125,20 +125,9 @@ package final class ComposerTextView: NSTextView {
         react(toInserted: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
     }
 
-    /// Marks text for an input method's composition, and says the storage changed.
-    override package func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
-        contentChanged()
-    }
-
-    /// Ends the composition, and says the storage changed.
-    override package func unmarkText() {
-        super.unmarkText()
-        contentChanged()
-    }
-
-    /// Reacts to a committed change that is not an insertion (a deletion, an autocorrection, a paste); nothing
-    /// happens while text is marked or while the composer applies its own edit.
+    /// Says the storage changed, an input method's marked text included; then reacts to a committed change that is
+    /// not an insertion (a deletion, an autocorrection, a paste): nothing happens while text is marked or while the
+    /// composer applies its own edit.
     override package func didChangeText() {
         super.didChangeText()
         contentChanged()
