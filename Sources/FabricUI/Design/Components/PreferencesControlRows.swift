@@ -17,7 +17,7 @@ package struct PrefsRadioOption: Hashable, Sendable {
 
 /// A radio group (C69): Slack's 13 pt radios (`PrefsChoiceMark`), titles in `prefsBody`, rows 26 pt apart as Slack's
 /// (`preferences/040`: each 22 pt line and 4 pt under the row), each with an optional help line under its title in
-/// 15/22 `prefsDescriptionText`, indented to it (`preferences/057`); the group's label is the section title or, given
+/// 15/22 `metaText`, indented to it (`preferences/057`); the group's label is the section title or, given
 /// here, a `prefsLabel` line 6 pt above the radios.
 package struct PrefsRadioGroup: View {
     /// The label line, when the section title does not already name the group.
@@ -49,7 +49,7 @@ package struct PrefsRadioGroup: View {
                 ForEach(Array(options.enumerated()), id: \.offset) { index, option in
                     PrefsChoiceLine(
                         kind: .radio, title: option.title, help: option.help, isOn: selection == index, titleColour: .fixed(.bodyText),
-                        helpColour: .fixed(.prefsDescriptionText)
+                        helpColour: .fixed(.metaText)
                     ) { selection = index }
                 }
             }

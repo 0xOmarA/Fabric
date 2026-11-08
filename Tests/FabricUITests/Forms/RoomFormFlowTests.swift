@@ -399,6 +399,70 @@ struct RoomFormFlowTests {
         #expect(model.state.knocked == [try RoomId("!knock:example.org")])
     }
 
+    /// Allowed rooms are checked against the rooms the account is in ([C60], 3.16.3): a restricted child whose allowed
+    /// rooms are neither the browsed space nor a room the account is in says only members of that room can join and has
+    /// no button, so Join All sends no /join for it; the same child offers Join when the account is in an allowed room;
+    /// a knock_restricted child that allows a room the account is in offers Join instead of Ask to Join; a child the
+    /// account already asked to join (its stored membership is `knock`) shows "Request sent" and sends no second knock;
+    /// the space without a topic shows its main address, from its own chunk, under the title.
+    @Test func spaceBrowserOffersFollowTheRoomsTheAccountIsIn() async throws {
+        // Arrange
+        let other = try RoomId("!other:example.org")
+        let children = [
+            SpaceChild(
+                id: try RoomId("!outside:example.org"), name: UserText("outside"), topic: nil, memberCount: 3, isSpace: false, joined: false,
+                joinRule: .restricted, allowedRooms: [other], inAllowedRoom: false, allowedName: UserText("Design Team")),
+            SpaceChild(
+                id: try RoomId("!inside:example.org"), name: UserText("inside"), topic: nil, memberCount: 3, isSpace: false, joined: false,
+                joinRule: .restricted, allowedRooms: [other], inAllowedRoom: true),
+            SpaceChild(
+                id: try RoomId("!either:example.org"), name: UserText("either"), topic: nil, memberCount: 3, isSpace: false, joined: false,
+                joinRule: .knockRestricted, allowedRooms: [other], inAllowedRoom: true),
+            SpaceChild(
+                id: try RoomId("!asked:example.org"), name: UserText("asked"), topic: nil, memberCount: 3, isSpace: false, joined: false, joinRule: .knock,
+                knocked: true),
+        ]
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: children, nextBatch: nil, spaceAddress: "#fabric:example.org")) }
+        let gateways = ScriptedRoomGateways(script)
+        let model = SpaceExplorerModel(space: Self.space, browser: gateways, time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Fabric", topic: nil)
+        page.view.frame = CGRect(x: 0, y: 0, width: 820, height: 640)
+        await model.settled()
+        Self.apply(page)
+        let titled = { (title: String) in Self.views(of: FormButton.self, in: page.view).filter { $0.title == title } }
+
+        // Act
+        let offers = children.map { $0.offer(in: Self.space) }
+        let words = Self.words(in: page.view)
+        let asks = titled(FormsCopy.askToJoin).count
+        model.knock(children[3], message: "Again")
+        Self.press(titled(FormsCopy.joinAll).first)
+        await model.settled()
+
+        // Assert
+        #expect(offers == [.membersOnly(UserText("Design Team")), .join, .join, .askToJoin])
+        #expect(words.contains(FormsCopy.membersOnly("Design Team")))
+        #expect(words.contains(FormsCopy.requestSent))
+        #expect(words.contains("#fabric:example.org"))
+        #expect(asks == 0)
+        #expect(gateways.asked == ["children after -", "join !inside:example.org", "join !either:example.org"])
+    }
+
+    /// The space browser's second header row (3.16.3) shows the space's topic, and its main address when it has none.
+    @Test func spaceBrowserHeaderShowsTheAddressWithoutATopic() {
+        // Act
+        let withTopic = SpaceBrowserPageController.secondRow(topic: "Everything about design", address: "#design:example.org")
+        let withoutTopic = SpaceBrowserPageController.secondRow(topic: nil, address: "#design:example.org")
+        let emptyTopic = SpaceBrowserPageController.secondRow(topic: "", address: "#design:example.org")
+        let neither = SpaceBrowserPageController.secondRow(topic: nil, address: nil)
+
+        // Assert
+        #expect(withTopic == "Everything about design")
+        #expect(withoutTopic == "#design:example.org" && emptyTopic == "#design:example.org")
+        #expect(neither.isEmpty)
+    }
+
     /// Name and Photo's Edit over the avatar (3.18.2) opens its menu; Choose Photo… takes the file the panel gives, which
     /// enables Save Changes, and saving sends the photo.
     @Test func namePhotoEditChoosesAPhotoAndSavesIt() async throws {
@@ -426,6 +490,7 @@ struct RoomFormFlowTests {
         let items = menus.first?.items.map(\.title)
         let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
         _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
+        await sheet.photoSettled()
         let enabledAfterChoosing = save()?.isEnabled
         Self.press(save())
         await model.settled()
@@ -462,6 +527,7 @@ struct RoomFormFlowTests {
         Self.press(sheet.editPhotoButton)
         let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
         _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
+        await sheet.photoSettled()
         let words = Self.words(in: sheet.view)
 
         // Assert
@@ -469,6 +535,40 @@ struct RoomFormFlowTests {
         #expect(save()?.isEnabled == false)
         #expect(words.contains(FormsCopy.notAPicture("notes.txt")))
         #expect(reads.values == [file])
+    }
+
+    /// Choosing a photo never holds the sheet (3.18.2): Choose Photo… returns while the chosen file is still being read
+    /// (the test, on the main actor, runs on while the read waits), the photo is not taken yet, and it is taken when the
+    /// read ends.
+    @Test func namePhotoReadsTheChosenFileWithoutHoldingTheSheet() async throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        var menus: [NSMenu] = []
+        sheet.showMenu = { menu, _ in menus.append(menu) }
+        let file = URL(filePath: "large.png")
+        sheet.choosePhotoFile = { file }
+        let picture = try #require(Self.picture())
+        let gate = PhotoGate()
+        sheet.readPhoto = { _ in
+            await gate.wait()
+            return picture
+        }
+        _ = NSWindow(contentViewController: sheet)
+
+        // Act
+        Self.press(sheet.editPhotoButton)
+        let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
+        _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
+        await gate.started()
+        let photoWhileReading = sheet.photo
+        await gate.open()
+        await sheet.photoSettled()
+
+        // Assert
+        #expect(photoWhileReading == .unchanged)
+        #expect(sheet.photo == .choose(RoomPhotoChoice(file: file)))
     }
 
     /// A one-pixel picture.
@@ -544,5 +644,43 @@ private final class Recorded<Value: Sendable>: Sendable {
     /// The values so far.
     var values: [Value] {
         stored.withLock { $0 }
+    }
+}
+
+/// Holds a photo read until the test opens it, and tells the test when the read has begun.
+private actor PhotoGate {
+    /// The read waiting to go on.
+    private var waiting: CheckedContinuation<Void, Never>?
+    /// The test waiting for the read to begin.
+    private var watching: CheckedContinuation<Void, Never>?
+    /// Whether the read has begun.
+    private var begun = false
+    /// Whether the gate is open.
+    private var opened = false
+
+    /// The read: waits until the gate opens.
+    func wait() async {
+        begun = true
+        watching?.resume()
+        watching = nil
+        guard !opened else {
+            return
+        }
+        await withCheckedContinuation { waiting = $0 }
+    }
+
+    /// The test: waits until the read has begun.
+    func started() async {
+        guard !begun else {
+            return
+        }
+        await withCheckedContinuation { watching = $0 }
+    }
+
+    /// Lets the read go on.
+    func open() {
+        opened = true
+        waiting?.resume()
+        waiting = nil
     }
 }

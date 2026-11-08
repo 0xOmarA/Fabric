@@ -161,7 +161,7 @@ struct IncreaseContrastAndPrefsRowTests {
 
         // Assert
         try #require(radios.count == 3)
-        #expect(radios.map(\.title) == ["Compact", "Standard", "Roomy"])
+        #expect(radios.map { $0.accessibilityLabel() } == ["Compact", "Standard", "Roomy"] && radios.allSatisfy(\.title.isEmpty))
         #expect(radios.map(\.state) == [.off, .on, .off])
         #expect(
             radios.allSatisfy { $0.image?.size == NSSize(width: 13, height: 13) && $0.alternateImage?.size == NSSize(width: 13, height: 13) },
@@ -194,9 +194,9 @@ struct IncreaseContrastAndPrefsRowTests {
         // Assert
         try #require(boxes.count == 2)
         #expect(boxes.map(\.state) == [.on, .off])
-        #expect(boxes.map(\.title) == ["Desktop notifications", "Mobile notifications"])
+        #expect(boxes.map { $0.accessibilityLabel() } == ["Desktop notifications", "Mobile notifications"] && boxes.allSatisfy(\.title.isEmpty))
         #expect(abs(frames[1].minY - frames[0].minY - PrefsCheckboxRow.pitch) < 0.5, "\(frames)")
-        #expect(PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.prefsDescriptionText))
+        #expect(PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.metaText))
         #expect(corner.map { Self.near($0, FabricColor.resolved(.prefsChoiceFill, in: .light).hex) } == true, "\(String(describing: corner))")
     }
 

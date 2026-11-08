@@ -184,6 +184,10 @@ nonisolated package enum FormsCopy {
     package static let guestsCantAsk = "Guest accounts can't ask to join"
     /// The needs-an-invitation caption.
     package static let needsInvitation = "You need an invitation to join this conversation"
+    /// A restricted child whose allowed rooms the account is in none of ([C60]).
+    package static func membersOnly(_ name: String?) -> String {
+        "Only members of \(name ?? "another space") can join this conversation"
+    }
 
     /// The server chip, "on example.org".
     package static func onServer(_ server: String) -> String {

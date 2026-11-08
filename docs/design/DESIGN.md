@@ -1858,7 +1858,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `prefsChoiceFill` | #E0038C | #E0038C | #B0006C | #F04BAE | card | white check and dot 3:1: L 4.60, D 4.60, L IC 6.86, D IC 3.32 | C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's Preferences choices in its default theme (`preferences/003`, `004`, `040`) |
 | `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
 | `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
-| `prefsDescriptionText` | #393839 | #C4C7CC | #1D1A20 | #E3E4E5 | card | 4.5:1. L 11.67, D 9.98, L IC 17.20, D IC 13.28 | C69 section descriptions, status lines and help under a choice: Slack's Preferences descriptions measure #383838 and #C4C7CC at their darkest and brightest (`preferences/003`, `004`) |
+| `prefsDescriptionText` | #393839 | #C4C7CC | #1D1A20 | #E3E4E5 | card | 4.5:1. L 11.67, D 9.98, L IC 17.20, D IC 13.28 | C69 section descriptions and status lines: Slack's Preferences descriptions measure #383838 and #C4C7CC at their darkest and brightest (`preferences/003`, `004`) |
 | `prefsEmptyFill` | #EAEAEA | #2C2F33 | #E0E0E0 | #34373B | card | `bodyText` on it 7:1: L 14.30, D 8.88, L IC 15.91, D IC 9.40 | C69 an empty list card's well, Slack's empty-state box (`preferences/057`) |
 
 The accent follows the person's system accent. `accent` resolves to `NSColor.controlAccentColor`, and Fabric's asset
@@ -14946,37 +14946,52 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   so the measure is 496 pt; 20 pt above the first section and 32 pt below the last. The scroll view's top edge is the
   header's hard edge, so rows that scroll under it are cut cleanly.
 - A section, built from [C69] Preferences rows: its title in `prefsSectionTitle` (15/20 Bold, `bodyText`); an optional
-  description 4 pt under it in `prefsDescription` (13/18 Regular, `metaText`); 12 pt to the first control. Sections are
+  description 4 pt under it in `prefsDescription` (15/22 Regular, `prefsDescriptionText`, Slack's description ink);
+  12 pt to the first control. Sections are
   separated by a 1 pt `hairline` across the measure with 24 pt above and below. A section whose every row is absent
   (owner decision 15) is absent with its title and its hairline. Labels are sentence case without colons; buttons and
   menu items are title case (HIG). Check: `everyPaneUsesThePreferencesLayout` (no right-aligned label column, no
   label ending in a colon, every section title in `prefsSectionTitle`); `emptySectionsLeaveNoHeadingOrHairline`.
-- Rows, all system controls (content layer), from [C69]:
-  - Checkbox row: an `NSButton` checkbox at regular size, its title in `prefsBody` (14/20 Regular, `bodyText`), help
-    text 2 pt under the title in `prefsHelp` (12.5/17 Regular, `metaText`), indented to the title. 10 pt between
-    rows. A dependent row is indented 20 pt under its parent and disabled while the parent is off (the only use of
-    disabled for something other than a temporary state, as Slack's nested options are, `preferences/045`).
-  - Radio group: `NSButton` radios at regular size, titles in `prefsBody`, 8 pt apart, each with an optional help
-    line; the group's label is the section title or a `prefsLabel` line (14/20 Semibold, `bodyText`) above it. Used
-    for two or three short choices that read better side by side.
-  - Pop-up row: a `prefsLabel` line, 6 pt, then an `NSPopUpButton` at `controlSize = .large` (28 pt), as wide as its
-    widest fixed item (its fitting width), at least 240 pt and at most the measure; then help 4 pt under it. A SwiftUI
-    menu `Picker` sizes itself to its content on macOS and ignores a wider frame, so pop-ups are `NSPopUpButton`s (in
-    SwiftUI through an `NSViewRepresentable` whose `sizeThatFits` returns the width above). Used for longer lists.
-  - Field row: a `prefsLabel` line, 6 pt, an `NSTextField` at `.large` (28 pt) as wide as the measure (or the width a
-    row states), help under it. Fields commit on Return or when they lose focus and revert on Escape.
+- Rows, from [C69], drawn in Slack's Preferences controls on AppKit controls underneath (VoiceOver, the keyboard and
+  the disabled look stay the system's; content layer):
+  - Checkbox row: Slack's 13 pt checkbox (radius 2; checked, `prefsChoiceFill` under a white check; unchecked, a 1 pt
+    `prefsChoiceEdge` around `prefsChoiceWell`; `preferences/003`, `004`), its title 13 pt after it in `prefsBody`
+    (15/22 Regular, `bodyText`), help under the title in 15/22 Regular `metaText` indented to the title, as Slack's
+    "Includes external people…" (`preferences/057`). Rows are 26 pt apart (each 22 pt line and 4 pt under the row,
+    `preferences/003`'s 52 px). A dependent row is indented 24 pt under its parent and disabled while the parent is off
+    (the only use of disabled for something other than a temporary state, as Slack's nested options are,
+    `preferences/045`).
+  - Radio group: Slack's 13 pt radio (chosen, a 1 pt `prefsChoiceFill` ring around a 7 pt dot of it; unchosen, a 1 pt
+    `prefsChoiceEdge` ring; `preferences/040`), titles in `prefsBody`, 26 pt apart, each with an optional help line as
+    a checkbox's; the group's label is the section title or a `prefsLabel` line (15/22 Semibold, `bodyText`) above it.
+    Slack draws its choices in the workspace theme's accent; Fabric's theme is Aubergine, whose captures
+    (`preferences/003`, `040`) show the magenta of `prefsChoiceFill`.
+  - Pop-up row: a `prefsLabel` line, 6 pt, then Slack's select (`preferences/003`'s "Everything"): 36 pt tall, radius
+    8, a 1 pt `controlEdge` on `cardBackground` (`link` while focused), the chosen item in `prefsBody` 12 pt in and an
+    11 pt semibold `chevron.down` 12 pt from the trailing edge, as wide as its widest item with those insets, at least
+    240 pt and at most the measure; then help 4 pt under it. It is an `NSPopUpButton` that draws itself, so the menu
+    is the system's.
+  - Field row: a `prefsLabel` line, 6 pt, a field in Slack's input (`preferences/003`'s keyword field): 36 pt tall,
+    radius 8, a 1 pt `controlEdge` on `cardBackground`, the text in 15 pt `prefsBody` 12 pt in; focused, a 1 pt `link`
+    edge with a 3 pt `link` halo at 30%, never the system focus ring. As wide as the measure (or the width a row
+    states), help under it. Fields commit on Return or when they lose focus and revert on Escape. Settings' sheets
+    (Change Password, Block Someone, the recovery key) use the same inputs in Slack's dialog: 520 pt wide, the title in
+    22/28 Black, the footer's 36 pt bordered button and its green (or, for Block, red) primary.
   - Value row: a `prefsLabel` line over a read-only value in `prefsBody`, selectable.
   - Button row: Slack's Preferences buttons (`preferences/045`): 36 pt tall, 12 pt padding, radius 8, a 1 pt
     `controlEdge` on `cardBackground`, the title in 15 pt Bold `bodyText` (`PrefsButtonStyle`), natural width, 8 pt
-    apart; never full width.
+    apart; never full width. Every push button in Settings' panes and cards is this button.
   - List card: a bordered list as wide as the measure (or the width a row states), `cardBackground` fill, 1 pt
     `hairline` edge, radius 12, rows separated by hairlines inset to the row's text; each row may end with a remove
     button (`xmark` at 13 pt in `metaText`, 24 pt hit target, a tooltip naming the action) that is always visible.
-    The list's add button sits 8 pt under it at the leading edge. Empty: one centred line in `prefsDescription` inside
-    the card, 64 pt tall. Loading: two [C38 Empty, loading and locked states] rows. Delete on a selected row does what its remove button does.
-  - Status line: one sentence in `prefsDescription` ending with a period, with at most one push button trailing on
-    the same line when both fit in the measure, under it otherwise.
-  - Quiet link: `accent` text with no border, as Slack's Edit links (`channel-management/021`), with the link role.
+    The list's add button sits 8 pt under it at the leading edge. Empty: Slack's empty-state well in the card's place
+    (`preferences/057`): 48 pt tall on `prefsEmptyFill`, radius 8, an 18 pt `info.circle` 18 pt in and the sentence 13
+    pt after it in 15/22 `bodyText`, left-aligned. Loading: two [C38 Empty, loading and locked states] rows. Delete on
+    a selected row does what its remove button does.
+  - Status line: one sentence in `prefsDescription` (`prefsDescriptionText`) ending with a period, with at most one
+    push button trailing on the same line when both fit in the measure, under it otherwise.
+  - Quiet link: `link` text (#1264A3 in light) with no border, as Slack's Edit and Learn more links
+    (`channel-management/021`, `preferences/056`), with the link role.
   - Banner: a [C37 Banner] (warning, error or info) as wide as the measure, at the top of the section it concerns;
     one sentence and at most one button, as Slack's in-pane banners (`states/036`, `preferences/056`). Content, never
     glass.
@@ -15680,8 +15695,8 @@ empty list. The encryption card has no Slack pattern [R].
   card, "Block Someone…" opens a [C67] sheet "Block Someone" with one field ("@name:example.org", checked as a Matrix
   user ID before Block is enabled), Cancel and Block (destructive style, since it hides a person). Each change is one
   `m.ignored_user_list` edit through DC's shared-document editor, which keeps the other entries. The card follows
-  changes from other devices. States: loading (two [C38 Empty, loading and locked states] rows); empty ("No Blocked People" centred in the
-  card, as Slack's well, `preferences/057`). A guest has no section (3.24, "Guests"). VoiceOver: rows read "Name, user
+  changes from other devices. States: loading (two [C38 Empty, loading and locked states] rows); empty (Slack's empty-state well, `preferences/057`: "You haven't blocked
+  anyone yet." after an `info.circle`, left-aligned on `prefsEmptyFill`). A guest has no section (3.24, "Guests"). VoiceOver: rows read "Name, user
   ID"; Delete unblocks the selected row. Checks: `blockedPeopleListsTheIgnoreListAndUnblocks`,
   `addingABlockedPersonWritesTheIgnoreList`, `blockedPeopleFollowsOtherDevices`.
 - Encryption section: one list card as wide as the measure holding five rows separated by hairlines, top to bottom:

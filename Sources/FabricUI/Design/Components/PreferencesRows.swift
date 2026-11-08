@@ -119,7 +119,7 @@ nonisolated package enum PrefsParentState: Sendable, Hashable {
 }
 
 /// A checkbox row (C69): Slack's 13 pt checkbox (`PrefsChoiceMark`), its title 13 pt after it in 15/22 `prefsBody`,
-/// help under the title in 15/22 `prefsDescriptionText` indented to it, rows 26 pt apart as Slack's (`preferences/003`:
+/// help under the title in 15/22 `metaText` indented to it, rows 26 pt apart as Slack's (`preferences/003`:
 /// each 22 pt line and 4 pt under the row); a dependent row is indented 24 pt, as Slack's nested options are
 /// (`preferences/045`), and disabled while its parent is off, its mark dimmed and its title and help in the system's
 /// disabled ink.
@@ -163,7 +163,7 @@ package struct PrefsCheckboxRow: View {
 
     /// The help line's colour role when the row is `enabled`.
     package static func helpColour(enabled: Bool) -> PaintRole {
-        enabled ? .fixed(.prefsDescriptionText) : .fixed(.disabledGlyph)
+        enabled ? .fixed(.metaText) : .fixed(.disabledGlyph)
     }
 
     /// A dependent row's indent under its parent (C69; Slack's nested checkbox sits 24 pt in, `preferences/045`).

@@ -80,8 +80,9 @@ package enum PrefsChoiceMark {
     }
 }
 
-/// A choice's mark as an `NSButton` (`.switch` or `.radio`) that draws Slack's mark and no title; the title is the
-/// button's accessibility title, so VoiceOver reads "Desktop notifications, checkbox, checked".
+/// A choice's mark as an `NSButton` (`.switch` or `.radio`) that draws Slack's mark and no title (a title would draw
+/// as an ellipsis in the 13 pt mark); the title is the button's accessibility label, so VoiceOver reads "Desktop
+/// notifications, checkbox, checked".
 struct PrefsChoiceButton: NSViewRepresentable {
     /// Checkbox or radio.
     let kind: PrefsChoiceKind
@@ -94,7 +95,7 @@ struct PrefsChoiceButton: NSViewRepresentable {
 
     /// The button.
     func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.pressed(_:)))
+        let button = NSButton(title: "", target: context.coordinator, action: #selector(Coordinator.pressed(_:)))
         button.setButtonType(kind == .checkbox ? .switch : .radio)
         button.imagePosition = .imageOnly
         button.isBordered = false
@@ -105,7 +106,7 @@ struct PrefsChoiceButton: NSViewRepresentable {
     /// Updates the title, the marks in the environment's contrast and the state.
     func updateNSView(_ button: NSButton, context: Context) {
         let contrast = context.environment.fabricContrast
-        button.title = title
+        button.setAccessibilityLabel(title)
         button.image = PrefsChoiceMark.image(kind, on: false, contrast: contrast)
         button.alternateImage = PrefsChoiceMark.image(kind, on: true, contrast: contrast)
         button.state = isOn ? .on : .off
@@ -141,7 +142,8 @@ struct PrefsChoiceButton: NSViewRepresentable {
 }
 
 /// One choice line (C69): Slack's mark, its title in `prefsBody` 13 pt after it, and an optional help line under the
-/// title in 15/22 `prefsDescriptionText`, as Slack's "Includes external people…" is (`preferences/057`). Each text line
+/// title in 15/22 `metaText`, as Slack's "Includes external people…" is (`preferences/057`: 15 pt, the label's cap
+/// height, in Slack's secondary ink, which measures #515151 at its darkest). Each text line
 /// is 22 pt tall; clicking the title presses the mark.
 struct PrefsChoiceLine: View {
     /// Checkbox or radio.

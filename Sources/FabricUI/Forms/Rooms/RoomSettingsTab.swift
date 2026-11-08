@@ -575,9 +575,11 @@ package final class SettingsEditSheet: FormSheetController {
     /// Chooses the photo's file: the system's open panel for one file, nil when cancelled (FabricUI does not import
     /// UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by type); tests answer with a file.
     package var choosePhotoFile: @MainActor () -> URL? = SettingsEditSheet.photoFromPanel
-    /// Decodes a chosen file's picture once, when it is chosen; nil when the file is not a picture AppKit can read.
-    /// Tests answer with a picture or with none.
-    package var readPhoto: @MainActor (URL) -> CGImage? = SettingsEditSheet.picture(at:)
+    /// Decodes a chosen file's picture once, when it is chosen, away from the main actor, so a large file never stalls
+    /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
+    package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
+    /// The read of the chosen file while it runs.
+    private var photoRead: Task<Void, Never>?
     /// The chosen file's picture, decoded once when it was chosen, so drawing the sheet again reads nothing.
     private var chosenPicture: CGImage?
     /// Why the last chosen file was not taken, shown under the photo until another file is chosen.
@@ -703,12 +705,19 @@ package final class SettingsEditSheet: FormSheetController {
         return panel.url
     }
 
-    /// The picture of the file at `url`, nil when it is not a picture AppKit can read.
-    private static func picture(at url: URL) -> CGImage? {
+    /// The picture of the file at `url`, read and decoded on the concurrent pool, nil when it is not a picture AppKit
+    /// can read.
+    @concurrent
+    package nonisolated static func picture(at url: URL) async -> CGImage? {
         guard let data = try? Data(contentsOf: url) else {
             return nil
         }
         return NSBitmapImageRep(data: data)?.cgImage
+    }
+
+    /// Waits for the chosen file's read, when one runs.
+    package func photoSettled() async {
+        await photoRead?.value
     }
 
     /// The picture of the chosen photo, nil while none is chosen.
@@ -739,7 +748,22 @@ package final class SettingsEditSheet: FormSheetController {
             return
         }
         keepTypedName()
-        guard let picture = readPhoto(file) else {
+        photoRead?.cancel()
+        let read = readPhoto
+        photoRead = Task { [weak self] in
+            let picture = await read(file)
+            guard !Task.isCancelled else {
+                return
+            }
+            self?.take(picture, from: file)
+        }
+    }
+
+    /// The chosen file's read ended: its picture shows in the avatar and Save Changes saves it, or the sheet says why it
+    /// was not taken.
+    private func take(_ picture: CGImage?, from file: URL) {
+        keepTypedName()
+        guard let picture else {
             photoProblem = FormsCopy.notAPicture(file.lastPathComponent)
             build()
             return

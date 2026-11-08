@@ -334,22 +334,29 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         let earlier: Set<RoomId> = after == nil ? [] : Set(pages.pages.dropLast().flatMap(\.response.rooms).map(\.roomId))
         let fresh: Set<RoomId> = after == nil ? Set(pages.rooms.map(\.roomId)) : Set((pages.pages.last?.response.rooms ?? []).map(\.roomId))
         let shown = walk.ordered.filter { fresh.contains($0.room.roomId) && !earlier.contains($0.room.roomId) && $0.room.roomId != space }
-        let joined = await joinedRooms(among: shown.map(\.room.roomId))
+        let allowed = shown.flatMap { Self.rooms(in: $0.room.allowedRoomIds) }
+        let memberships = await ownMemberships(among: shown.map(\.room.roomId) + allowed)
         let stored = await storedVia(of: shown.filter { $0.via.isEmpty }, below: space)
+        let names = Dictionary(pages.rooms.compactMap { room in room.name.map { (room.roomId, UserText($0)) } }, uniquingKeysWith: { first, _ in first })
         let children = shown.map { entry in
             let room = entry.room
+            let allowedRooms = Self.rooms(in: room.allowedRoomIds)
+            let others = allowedRooms.filter { $0 != space }
             return SpaceChild(
                 id: room.roomId, name: room.name.map(UserText.init), topic: room.topic.map(UserText.init),
-                memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"), joined: joined.contains(room.roomId),
-                via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via, joinRule: room.joinRule.map(JoinRule.init(wireValue:)),
-                allowedRooms: Self.rooms(in: room.allowedRoomIds))
+                memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"),
+                joined: memberships.joined.contains(room.roomId), via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via,
+                joinRule: room.joinRule.map(JoinRule.init(wireValue:)), allowedRooms: allowedRooms,
+                inAllowedRoom: others.contains { memberships.joined.contains($0) }, allowedName: others.lazy.compactMap { names[$0] }.first,
+                knocked: memberships.knocked.contains(room.roomId))
         }
         let next: String? =
             switch pages.continuation {
             case .more(let token): token.rawValue
             case .complete: nil
             }
-        return .page(SpaceChildrenPage(children: children, nextBatch: next))
+        let own = pages.rooms.first { $0.roomId == space }
+        return .page(SpaceChildrenPage(children: children, nextBatch: next, spaceAddress: own?.canonicalAlias?.rawValue))
     }
 
     /// The room IDs of a chunk's `allowed_room_ids` (v1.15), skipping entries that are not room IDs; none when absent.
@@ -417,19 +424,29 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
     }
 
     /// The rooms of `rooms` the store shows the account joined to.
-    private func joinedRooms(among rooms: [RoomId]) async -> Set<RoomId> {
+    private func ownMemberships(among rooms: [RoomId]) async -> (joined: Set<RoomId>, knocked: Set<RoomId>) {
         let facts = RoomFacts(account: user)
-        let joined = try? await readers.read { snapshot throws(StoreFailure) -> Set<RoomId> in
-            var joined: Set<RoomId> = []
-            for room in rooms {
-                if case .known(.joined) = try facts.ownMembership(of: room, in: snapshot) {
-                    joined.insert(room)
+        let found = try? await readers.read { snapshot throws(StoreFailure) -> OwnMemberships in
+            var found = OwnMemberships()
+            for room in Set(rooms) {
+                switch try facts.ownMembership(of: room, in: snapshot) {
+                case .known(.joined): found.joined.insert(room)
+                case .known(.knocked): found.knocked.insert(room)
+                default: break
                 }
             }
-            return joined
+            return found
         }.value
-        return joined ?? []
+        return (found?.joined ?? [], found?.knocked ?? [])
     }
+}
+
+/// The account's own memberships the space browser reads for a page's children and their allowed rooms.
+nonisolated struct OwnMemberships: Sendable {
+    /// Rooms the account is joined to.
+    var joined: Set<RoomId> = []
+    /// Rooms the account asked to join and has no answer for yet.
+    var knocked: Set<RoomId> = []
 }
 
 /// One room of a hierarchy walk with the edge that reached it.

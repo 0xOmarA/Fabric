@@ -16,7 +16,7 @@ nonisolated package enum PrivacyCopy {
     /// Its description.
     package static let blockedDescription = "You don't see messages, invitations or calls from people you block."
     /// The empty well.
-    package static let noBlocked = "No Blocked People"
+    package static let noBlocked = "You haven't blocked anyone yet."
     /// Block Someone….
     package static let blockSomeone = "Block Someone…"
     /// The block sheet's title.

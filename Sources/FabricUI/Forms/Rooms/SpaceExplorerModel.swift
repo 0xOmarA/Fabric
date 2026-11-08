@@ -25,11 +25,18 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
     package let joinRule: JoinRule?
     /// The chunk's `allowed_room_ids` (v1.15), empty when the chunk does not state them.
     package let allowedRooms: [RoomId]
+    /// Whether the account is joined to one of `allowedRooms` other than the browsed space.
+    package let inAllowedRoom: Bool
+    /// The name of an allowed room the account is not in, for the "Only members of …" caption, when one is known.
+    package let allowedName: UserText?
+    /// Whether the account's own membership of the child is `knock` in the store: a request sent before this browser
+    /// opened (or from another device), which the row shows as sent.
+    package let knocked: Bool
 
     /// A child of its parts.
     package init(
         id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool, via: [ServerName] = [], joinRule: JoinRule? = nil,
-        allowedRooms: [RoomId] = []
+        allowedRooms: [RoomId] = [], inAllowedRoom: Bool = false, allowedName: UserText? = nil, knocked: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -40,16 +47,22 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
         self.via = via
         self.joinRule = joinRule
         self.allowedRooms = allowedRooms
+        self.inAllowedRoom = inAllowedRoom
+        self.allowedName = allowedName
+        self.knocked = knocked
     }
 
     /// What the child's row offers a member of `space` (DESIGN.md 3.16.3, [C60]): the rule `DirectoryJoinAction` reads
-    /// from its join rule and allowed rooms. A `restricted` child is joined (the server checks the restriction); a
-    /// `knock_restricted` child whose allowed rooms name the browsed space is joined, any other asks; a `knock` child
-    /// asks; an invite-only one needs an invitation.
+    /// from its join rule and allowed rooms, against the rooms the account is in. A `restricted` child is joined when its
+    /// allowed rooms are not stated (the server checks), name the browsed space or name a room the account is in;
+    /// otherwise the row says only members of an allowed room can join, and Join All leaves it. A `knock_restricted`
+    /// child is joined on the same terms and asks otherwise; a `knock` child asks; an invite-only one needs an
+    /// invitation.
     package func offer(in space: RoomId) -> SpaceChildOffer {
         switch DirectoryJoinAction(joinRule: joinRule, allowedRooms: allowedRooms) {
-        case .join, .joinRestricted: .join
-        case .joinRestrictedOrKnock(let allowed): allowed.contains(space) ? .join : .askToJoin
+        case .join: .join
+        case .joinRestricted(let allowed): allowed.isEmpty || allowed.contains(space) || inAllowedRoom ? .join : .membersOnly(allowedName)
+        case .joinRestrictedOrKnock(let allowed): allowed.contains(space) || inAllowedRoom ? .join : .askToJoin
         case .knock: .askToJoin
         case .needsInvitation: .needsInvitation
         }
@@ -64,6 +77,9 @@ nonisolated package enum SpaceChildOffer: Sendable, Equatable {
     case askToJoin
     /// Only an invitation lets the account in: the caption, no button.
     case needsInvitation
+    /// A restricted child whose allowed rooms the account is in none of: "Only members of Fabric Team can join this
+    /// conversation", naming an allowed room when its name is known, no button.
+    case membersOnly(UserText?)
 }
 
 /// One page of a space's children.
@@ -72,11 +88,14 @@ nonisolated package struct SpaceChildrenPage: Sendable, Equatable {
     package let children: [SpaceChild]
     /// The token of the next page, absent on the last page.
     package let nextBatch: String?
+    /// The browsed space's own main address, from its own chunk of the hierarchy, when the page carries it.
+    package let spaceAddress: String?
 
     /// A page of its parts.
-    package init(children: [SpaceChild], nextBatch: String?) {
+    package init(children: [SpaceChild], nextBatch: String?, spaceAddress: String? = nil) {
         self.children = children
         self.nextBatch = nextBatch
+        self.spaceAddress = spaceAddress
     }
 }
 
@@ -163,6 +182,9 @@ nonisolated package struct SpaceExplorerState: Sendable, Equatable {
 package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     /// How long a request may take before the explorer says so.
     package static let limit = Duration.seconds(60)
+    /// The space's main address, read from the space's own chunk of the hierarchy, which the header shows when the
+    /// space has no topic (DESIGN.md 3.16.3).
+    package private(set) var spaceAddress: String?
 
     /// The space explored.
     package let space: RoomId
@@ -214,7 +236,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
 
     /// Whether `child` is joined or asked for from this list, or was joined before.
     private func entered(_ child: SpaceChild) -> Bool {
-        child.joined || state.joined.contains(child.id) || state.knocked.contains(child.id)
+        child.joined || child.knocked || state.joined.contains(child.id) || state.knocked.contains(child.id)
     }
 
     /// Joins one child whose row offers Join.
@@ -329,6 +351,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             switch end {
             case .finished(.page(let page)):
                 nextBatch = page.nextBatch
+                spaceAddress = page.spaceAddress ?? spaceAddress
                 move(
                     to: SpaceExplorerState(
                         children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, knocked: state.knocked,
