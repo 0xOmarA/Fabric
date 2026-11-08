@@ -260,8 +260,9 @@ package final class AccountSession {
     }
 
     /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner,
-    /// its active server notices, the Show When I'm Online choice the profile menu shows, and the user's own display
-    /// name), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// its active server notices, the receipt choice its typing notifications follow, the Show When I'm Online choice
+    /// the profile menu shows, and the user's own display name), once the first frame is drawn: nothing of it may delay
+    /// the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -270,6 +271,7 @@ package final class AccountSession {
         verifications.start()
         health.start()
         serverNotices.start()
+        receiptChoice.start()
         _ = settings.presence
         readOwnName()
     }
@@ -558,7 +560,7 @@ package final class AccountSession {
 
     /// Whether `room` of `account` sends typing notifications: as its Send Read Receipts switch reads, the conversation's
     /// own value where it was turned, else the account's receipt choice, which covers typing notifications too ([D17]).
-    /// Before the choice is read, none is sent.
+    /// Before the choice is read (the session reads it once the first frame is drawn), none is sent.
     static func sendsTyping(in room: RoomId, of account: AccountKey, conversations: ConversationPreferences, choice: AccountReceiptChoice) -> Bool {
         conversations.value(.readReceipts, of: room, account: account) ?? choice.sendsPublic ?? false
     }
