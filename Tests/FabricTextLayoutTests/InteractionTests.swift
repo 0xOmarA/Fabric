@@ -26,7 +26,7 @@ struct InteractionTests {
         }
         #expect(user.rawValue == "@alice:example.org")
         #expect(link.url.rawValue == "https://ci.example.org/runs/1234")
-        #expect(regions.map { prepared.text(in: $0.range) } == ["Alice Liddell", "run 1234"])
+        #expect(regions.map { prepared.text(in: $0.range) } == ["@Alice Liddell", "run 1234"])
         #expect(regions.allSatisfy { !$0.rects.isEmpty && $0.rects.allSatisfy { $0.width > 0 } })
     }
 
@@ -51,7 +51,8 @@ struct InteractionTests {
     private static let actionPills = #"<a href="matrix:u/alice:x.org?action=chat">chat</a> <a href="matrix:r/plans:x.org?action=join">join</a> "#
         + #"<a href="matrix:u/bob:x.org?action=join">Bob</a> <a href="https://matrix.to/#/@carol:x.org">Carol</a>"#
 
-    /// A pill whose member is unknown shows its link text, and one with neither a name nor text shows the user ID.
+    /// A pill whose member is unknown shows its link text, and one with neither a name nor text shows the user ID; a
+    /// person's pill reads "@" before the name, once.
     @Test func unknownPillFallsBackToLinkTextThenIdentifier() throws {
         // Arrange
         let html = "<a href=\"https://matrix.to/#/@bob:x.org\">Bobby</a> <a href=\"https://matrix.to/#/@carol:x.org\"></a>"
@@ -60,7 +61,7 @@ struct InteractionTests {
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
         // Assert
-        #expect(prepared.interactiveRegions.map { prepared.text(in: $0.range) } == ["Bobby", "@carol:x.org"])
+        #expect(prepared.interactiveRegions.map { prepared.text(in: $0.range) } == ["@Bobby", "@carol:x.org"])
     }
 
     /// The point at the middle of a region's rectangle finds that region; a point in plain text finds none.
@@ -152,7 +153,7 @@ struct InteractionTests {
         }
         #expect(pills.map(\.kind) == [.pill(.user(alice))])
         #expect(pills.first?.rects == mention.rects)
-        #expect(prepared.text(in: mention.range) == "Alice Liddell")
+        #expect(prepared.text(in: mention.range) == "@Alice Liddell")
         #expect(prepared.text(in: link.range) == "run 1234")
         #expect(overLink.isEmpty, "\(overLink.map(\.kind))")
     }
@@ -197,8 +198,8 @@ struct InteractionTests {
         let unnamedPill = try #require(unnamed.decorations.first { if case .pill = $0.kind { true } else { false } })
         let namedRegion = try #require(named.interactiveRegions.first)
         let unnamedRegion = try #require(unnamed.interactiveRegions.first)
-        #expect(named.text(in: namedRegion.range) == "Alice Pleasance Liddell")
-        #expect(unnamed.text(in: unnamedRegion.range) == "Alice")
+        #expect(named.text(in: namedRegion.range) == "@Alice Pleasance Liddell")
+        #expect(unnamed.text(in: unnamedRegion.range) == "@Alice")
         #expect(namedPill.rects == namedRegion.rects)
         #expect(unnamedPill.rects == unnamedRegion.rects)
         #expect(namedPill.rects.map(\.width).reduce(0, +) > unnamedPill.rects.map(\.width).reduce(0, +) + 20)
