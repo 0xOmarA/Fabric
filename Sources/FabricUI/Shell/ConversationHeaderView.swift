@@ -903,16 +903,22 @@ final class HeaderTabButton: NSButton {
     /// The tab's symbol: setting it sets the image and the ink the cell lays out by.
     var symbol: SymbolUse? {
         didSet {
-            guard let symbol, symbol != oldValue else {
-                return
-            }
-            let picture = FabricSymbol.image(symbol)
-            let measured = picture.flatMap(SymbolInk.bounds(of:)).map { InkSpan(start: $0.minX, width: $0.width) }
-            let ink = Self.inks[symbol] ?? measured ?? InkSpan(start: 0, width: picture?.size.width ?? 0)
-            Self.inks[symbol] = ink
-            (cell as? HeaderTabCell)?.ink = ink
-            image = picture
+            show(symbol, after: oldValue)
         }
+    }
+
+    /// Shows `symbol`, when it is another than `previous`, and gives the cell its ink, measured the first time a tab
+    /// shows it.
+    private func show(_ symbol: SymbolUse?, after previous: SymbolUse?) {
+        guard let symbol, symbol != previous else {
+            return
+        }
+        let picture = FabricSymbol.image(symbol)
+        let ink = Self.inks[symbol] ?? picture.flatMap(SymbolInk.bounds(of:)).map { InkSpan(start: $0.minX, width: $0.width) }
+            ?? InkSpan(start: 0, width: picture?.size.width ?? 0)
+        Self.inks[symbol] = ink
+        (cell as? HeaderTabCell)?.ink = ink
+        image = picture
     }
 
     /// A tab with no symbol or title yet.
@@ -958,8 +964,7 @@ final class HeaderTabCell: NSButtonCell {
 
     /// The symbol's ink, the gap and the label's ink, and the taller of the symbol and the label.
     override var cellSize: NSSize {
-        let height = max(image?.size.height ?? 0, attributedTitle.size().height)
-        return NSSize(width: ink.width + Self.gap + labelInk.width, height: height.rounded(.up))
+        NSSize(width: ink.width + Self.gap + labelInk.width, height: max(image?.size.height ?? 0, attributedTitle.size().height).rounded(.up))
     }
 
     /// The symbol, its ink at the leading edge, centred on the height.
@@ -979,7 +984,7 @@ final class HeaderTabCell: NSButtonCell {
     /// The symbol in the button's tint and the title.
     override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
         if let image {
-            let tint = (controlView as? NSButton)?.contentTintColor ?? .labelColor
+            let tint = (controlView as? NSButton)?.contentTintColor ?? FabricColor.color(.nameText)
             BandSearchField.tinted(image, tint).draw(in: imageRect(forBounds: cellFrame), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         attributedTitle.draw(in: titleRect(forBounds: cellFrame))

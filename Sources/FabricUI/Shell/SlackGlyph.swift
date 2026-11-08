@@ -59,14 +59,13 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         return image
     }
 
-    /// Draws the glyph in black into `context`, whose y grows down, scaled to `rect`.
+    /// Draws the glyph into `context`, whose y grows down, scaled to `rect`, in the context's own fill and stroke colour
+    /// (black in an image's context, which a template image takes only the coverage of).
     package func draw(in context: CGContext, rect: CGRect) {
         context.saveGState()
         defer { context.restoreGState() }
         context.translateBy(x: rect.minX, y: rect.minY)
         context.scaleBy(x: rect.width / size.width, y: rect.height / size.height)
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
-        context.setStrokeColor(CGColor(gray: 0, alpha: 1))
         context.setLineWidth(Self.stroke)
         context.setLineCap(.round)
         context.setLineJoin(.round)
