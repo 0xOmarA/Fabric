@@ -40,8 +40,10 @@ extension MainWindowController: MenuCommandHandling {
             timeline.model != nil
         case .newMessage, .newRoom, .joinRoom:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search:
+        case .searchAllRooms, .search, .home, .directMessages:
             session != nil && lockedSlots.state == .active
+        case .findInConversation:
+            session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
             session != nil
         case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
@@ -97,6 +99,9 @@ extension MainWindowController: MenuCommandHandling {
         case .search:
             focus.focus(.searchField)
             searchField.noteFocus()
+        case .findInConversation: findInConversation()
+        case .home: session?.chooseFilter(.all)
+        case .directMessages: session?.chooseFilter(.people)
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -322,8 +327,8 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// View › Members: the shown room's members.
-    private func showMembers() {
+    /// View › Members, and the header's facepile: the shown room's members in the right card, which stays open.
+    func showMembers() {
         guard let session, let room = session.shownRoom else {
             return
         }
@@ -380,6 +385,15 @@ extension MainWindowController: MenuCommandHandling {
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
             self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions))
+        }
+    }
+
+    /// Whether the shown conversation's messages can be searched: it is joined or held (an invite or a preview has none
+    /// stored).
+    private var conversationHasMessages: Bool {
+        switch conversation {
+        case .joined, .held: true
+        case .invited, .none: false
         }
     }
 

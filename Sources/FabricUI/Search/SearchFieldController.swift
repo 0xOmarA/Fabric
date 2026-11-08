@@ -89,6 +89,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         tasks = ModelTasks(census: census)
         super.init()
         field.delegate = self
+        // The controller answers the field's action itself: Return reaches it through `doCommand(by:)`, and the clear
+        // button's action (an empty field) changes nothing the text change did not.
+        field.target = self
+        field.action = #selector(fieldAction(_:))
         scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
         scopeLabel.textColor = FabricColor.color(.glassSecondary)
         scopeLabel.alignment = .right
@@ -251,6 +255,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return false
         }
     }
+
+    /// The field's action, sent by its clear button: the text change already cleared the panel's rows.
+    @objc private func fieldAction(_ sender: NSSearchField) {}
 
     /// Returns once every read the field started has handed its answer back (tests).
     package func settled() async {

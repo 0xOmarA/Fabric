@@ -213,6 +213,7 @@ package final class AppComposition {
     /// account exists, or the unreadable state.
     private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
         let accounts = await process.ownableAccounts()
+        window.signedInAccounts = accounts
         let selection: StoredSelection
         do {
             selection = try await SelectionStore(database: process.uiState.database).selection()
@@ -230,7 +231,7 @@ package final class AppComposition {
             return
         }
         guard let session = await session(for: shown) else {
-            window.showStatus(AppCopy.storeUnavailable)
+            window.showStoreUnavailable(AppCopy.storeUnavailable)
             return
         }
         window.show(session: session)
@@ -257,8 +258,11 @@ package final class AppComposition {
             return
         }
         signIn = nil
+        if let process {
+            window.signedInAccounts = await process.ownableAccounts()
+        }
         guard let session = await session(for: account) else {
-            window.showStatus(AppCopy.storeUnavailable)
+            window.showStoreUnavailable(AppCopy.storeUnavailable)
             return
         }
         window.show(session: session)
@@ -499,7 +503,9 @@ package final class AppComposition {
     /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
     /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row).
     private func accountsChanged(_ process: AppProcess) async {
-        for row in await process.ownableAccounts() {
+        let rows = await process.ownableAccounts()
+        window?.signedInAccounts = rows
+        for row in rows {
             sessions[row.key]?.accountChanged(row)
         }
         window?.accountsChanged()
