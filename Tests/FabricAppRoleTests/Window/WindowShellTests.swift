@@ -152,7 +152,8 @@ struct WindowShellTests {
 
     /// Nothing is drawn at a divider: the split view's pixels just after the list pane's divider and the cards' divider
     /// are clear in light and dark, so the field shows in the gutters (3.3.3's `dividersAreInvisibleAndDraggable`, its
-    /// render half). The system's sidebar glass around the list pane would otherwise draw a 1 pt edge there.
+    /// render half), read at each divider's first pixel of gutter. The system's sidebar glass around the list pane would
+    /// otherwise draw a 1 pt edge there.
     @Test func dividersDrawNothing() throws {
         // Arrange
         let scene = try AppScene()
@@ -172,7 +173,6 @@ struct WindowShellTests {
             let rep = try #require(splitView.bitmapImageRepForCachingDisplay(in: splitView.bounds))
             splitView.cacheDisplay(in: splitView.bounds, to: rep)
             let scale = CGFloat(rep.pixelsWide) / splitView.bounds.width
-            // The pixel just after each divider: the gutter's first, in front of the card's 4 or 8 pt inset.
             for x in dividers {
                 alphas.append(rep.colorAt(x: Int((x + 0.25) * scale), y: rep.pixelsHigh / 2)?.alphaComponent ?? 1)
             }
