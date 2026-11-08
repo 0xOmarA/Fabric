@@ -5609,12 +5609,13 @@ of `all`, run serially with `--no-parallel` so each test's own duration is measu
 CR-W13-25), `admit [--base REF]` (admission of the change's new and changed tests,
 docs/TESTING.md section 5: `scripts/affected.py --admit` selects the enclosing suites of the
 tests whose own files changed and the self-tests `scripts/support-self-tests.txt` declares for a
-changed test-support module, never its importers; a repetition pass of 20 iterations
-`--repeat-until fail`, a contention pass of 5 at 4x the CPU count judged on outcomes only, and a
-serial pass of 3 with `--no-parallel` whose own durations judge each new test's median against its
-class target and every test against its ceiling; Budget and LongTests suites are refused before
-the build; judged by `scripts/test-report.py --mode admit` into `build/admission-report.md`;
-CR-W13-47), `gate [--base REF]` (`scripts/lint.sh --gate`, then `admit`, then `all`'s suites,
+changed test-support module, never its importers; a parallel pass that runs them once at the
+suite's normal width (`unit` a test process per bundle), judged on outcomes, and a serial pass
+with `--no-parallel` that runs each new test once more, alone, whose own duration is judged
+against its class target and every test against its ceiling; no pass repeats a test (owner,
+2026-11-08: determinism comes by construction, lint and the outcome history, never by running a
+test again); Budget and LongTests suites are refused before the build; judged by
+`scripts/test-report.py --mode admit` into `build/admission-report.md`; CR-W13-47, CR-W13-172), `gate [--base REF]` (`scripts/lint.sh --gate`, then `admit`, then `all`'s suites,
 one exit status, stopping at the first failed step; CR-W13-47),
 `report flaky|slow|hang [--json]` (reads the outcome history of step
 4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
@@ -5679,7 +5680,7 @@ one fault-proxy profile.
    bundle's call gets the suite's one selection and the extra arguments in the
    helper's spelling (`--repeat-until` and `--skip` as they are,
    `--maximum-repetitions` as `--repetitions`: the helper ignores an argument
-   it does not know, so `--maximum-repetitions 20` repeated a bundle without
+   it does not know, so `--maximum-repetitions N` repeated a bundle without
    end; any other extra argument keeps `unit` one `swift test` call, which
    checks it), its own log, stream and xUnit
    report (label `unit-<Bundle>`, recorded in the history under the `unit`
@@ -5687,8 +5688,9 @@ one fault-proxy profile.
    into `swift-test-unit.log`. A bundle whose selection matched none of its
    tests exits 69 (Swift Testing's `EXIT_NO_TESTS_FOUND`, which `swift test`
    does not pass on) and passes when its stream started no test. `cost`,
-   admission's passes, `--coverage` and `FABRIC_UNIT_BUNDLE_WIDTH=1` keep one
-   `swift test` call for `unit` (CR-W13-153).
+   admission's serial pass, `--coverage` and `FABRIC_UNIT_BUNDLE_WIDTH=1` keep one
+   `swift test` call for `unit` (CR-W13-153); admission's parallel pass runs the
+   bundles as `unit` does (CR-W13-172).
    The dispatch-only subcommands (`profile`, `gui-automation`, `gui-notify`)
    run no `swift test` of the runner's, so they refuse a `--filter` instead of
    dropping it and running everything (CR-W0-15). Every `swift test` call also
