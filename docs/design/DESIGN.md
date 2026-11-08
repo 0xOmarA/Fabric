@@ -10888,7 +10888,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   it. The person's 72 pt photo, or Slack's default avatar without one (radius 12), 16 pt in; 12 pt after it the name in
   15 pt Black with the seal and Slack's 9 pt presence dot 6 pt after it, the user ID in 12 pt `metaText` under it, the
   two centred on the photo; a hairline across 21 pt under the photo; the status message (one line, truncated, after
-  Slack's default 💬) and the Local Time line (after Slack's clock) in 15 pt, their baselines 33 pt under the hairline
+  Slack's default speech balloon emoji) and the Local Time line (after Slack's clock) in 15 pt, their baselines 33 pt under the hairline
   and 26 pt apart, their words 45 pt in; then Message (Slack's round bubble) and View Profile as two equal 28 pt
   outlined buttons titled in 13 pt Bold, 18 pt in and 8 pt apart, 17.5 pt under the last baseline, 16 pt above the
   foot. The card shows the presence, profile and time zone Fabric already holds and asks the server nothing but the
