@@ -94,10 +94,10 @@ struct HealthBoardTests {
 
         // Act
         await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: account)
-        await board.reportCatchUp(.catchingUp(.slowLink), account: account)
         await board.forget(marker)
         let published = await changes.first { _ in true }
         let announced = await details.first { _ in true }
+        await board.reportCatchUp(.catchingUp(.slowLink), account: account)
         let problems = await board.problems(of: account)
         let catchUp = await board.catchUp(of: account)
         let health = await board.health(of: account)
