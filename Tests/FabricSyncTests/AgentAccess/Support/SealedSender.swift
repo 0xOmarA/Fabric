@@ -53,20 +53,25 @@ struct SealedSender {
 
     /// Decrypts the stored encrypted events `events` of the room, as the commit that stores them does.
     func decrypt(_ events: [EventId], harness: SendHarness) async throws {
-        let decryption = Self.decryption(of: harness)
         let room = room
         try await harness.write { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
-                var nids: [EventNid] = []
-                for event in events {
-                    if case .interned(let reference) = try txn.lookup(event) {
-                        nids.append(reference.nid)
-                    }
-                }
-                let refs = try StoredEncryptedEvents().encryptedEvents(nids, in: txn).map(\.event)
-                _ = try decryption.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
+                try decrypt(events, harness: harness, in: &txn)
             }
         }
+    }
+
+    /// Decrypts the stored encrypted events `events` of the room in `txn`, the room's isolated transaction that placed
+    /// them, so the projections its commit runs read their decryption.
+    func decrypt(_ events: [EventId], harness: SendHarness, in txn: inout WriteTransaction) throws(StoreFailure) {
+        var nids: [EventNid] = []
+        for event in events {
+            if case .interned(let reference) = try txn.lookup(event) {
+                nids.append(reference.nid)
+            }
+        }
+        let refs = try StoredEncryptedEvents().encryptedEvents(nids, in: txn).map(\.event)
+        _ = try Self.decryption(of: harness).decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
     }
 
     /// EI's decryption for the harness's device, which creates no intent.

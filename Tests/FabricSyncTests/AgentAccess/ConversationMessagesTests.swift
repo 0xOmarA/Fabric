@@ -242,7 +242,7 @@ struct ConversationMessagesTests {
     /// only the original's device was read, so `list_conversations` previewed the edit's text).
     @Test func anEditFromAnUnverifiedDeviceHidesTheLatestPreview() async throws {
         // Arrange
-        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let harness = try await SendHarness.make(projections: .relationsAndSummariesOfStoredDecryptions, binding: .bound)
         let trusted = try await SealedSender.crossSignedDevice(of: UnreadFixture.alice, in: SendHarness.room, verified: true, harness: harness)
         let untrusted = try await SealedSender.pendingDevice(of: UnreadFixture.alice, in: SendHarness.room, harness: harness)
         let original = try EventId("$original")
@@ -252,9 +252,11 @@ struct ConversationMessagesTests {
             [
                 try trusted.message("$original", body: "first words", from: UnreadFixture.alice),
                 try untrusted.edit("$edit", of: original, body: "changed words", from: UnreadFixture.alice),
-            ], edges: try UnreadEdges.first(), in: harness)
-        try await trusted.decrypt([original], harness: harness)
-        try await untrusted.decrypt([edit], harness: harness)
+            ], edges: try UnreadEdges.first(), in: harness
+        ) { txn throws(StoreFailure) in
+            try trusted.decrypt([original], harness: harness, in: &txn)
+            try untrusted.decrypt([edit], harness: harness, in: &txn)
+        }
         let account = harness.schema.store.account
 
         // Act
@@ -278,9 +280,9 @@ struct ConversationMessagesTests {
 
     /// m1, a gap the server cannot fill (its history purged), m2, m3: the latest page is m2 and m3 with `older: more`
     /// and nothing to fill, and its older cursor reads past the gap to m1 and the start; a page after m1 is empty with
-    /// `newer: more`, its newer cursor past the gap, and the page after that holds m2 and m3 with `newer: latest` (the
-    /// breach: the page after m1 kept its cursor at m1 and said more for ever, and the latest page said
-    /// `start_of_conversation` with m1 stored beyond the gap).
+    /// `newer: more`, its newer cursor past the gap, and the page after that holds m2 and m3 with `newer: latest`; the
+    /// page around m1 hands the same cursor past the gap (the breach: the page after m1 kept its cursor at m1 and said
+    /// more for ever, and the latest page said `start_of_conversation` with m1 stored beyond the gap).
     @Test func aGapTheServerCannotFillIsReadPast() async throws {
         // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
@@ -296,11 +298,11 @@ struct ConversationMessagesTests {
         let latest = try #require(try await messages.window(.latest, limit: 3, events: false))
         let pastTheGap = try #require(latest.olderCursor)
         let older = try #require(try await messages.window(.before(pastTheGap), limit: 3, events: false))
-        let first = try #require(try await messages.window(.around(try EventId("$m1")), limit: 1, events: false))
-        let afterFirst = try #require(first.newerCursor)
+        let afterFirst = try #require(older.newerCursor)
         let forward = try #require(try await messages.window(.after(afterFirst), limit: 3, events: false))
         let afterTheGap = try #require(forward.newerCursor)
         let beyond = try #require(try await messages.window(.after(afterTheGap), limit: 3, events: false))
+        let first = try #require(try await messages.window(.around(try EventId("$m1")), limit: 1, events: false))
 
         // Assert
         #expect(latest.messages.map(\.id) == [try EventId("$m2"), try EventId("$m3")])
@@ -313,6 +315,9 @@ struct ConversationMessagesTests {
         #expect(forward.fillable.isEmpty)
         #expect(beyond.messages.map(\.id) == [try EventId("$m2"), try EventId("$m3")])
         #expect(beyond.newer == .latest)
+        #expect(first.messages.map(\.id) == [try EventId("$m1")])
+        #expect(first.newer == .more)
+        #expect(first.newerCursor == afterTheGap)
     }
 
     /// m1, then a limited sync with no events leaves a gap at the live end, which the server cannot fill: the page after
@@ -406,13 +411,18 @@ struct ConversationMessagesTests {
         }
     }
 
-    /// Merges `events` at `room`'s live end as one sync batch with `edges`.
-    static func place(_ room: RoomId, _ events: [UnreadEvent], edges: SyncTimelineEdges, in harness: SendHarness) async throws {
+    /// Merges `events` at `room`'s live end as one sync batch with `edges`, then runs `after` in the same transaction
+    /// (the decryption the placing commit does).
+    static func place(
+        _ room: RoomId, _ events: [UnreadEvent], edges: SyncTimelineEdges, in harness: SendHarness,
+        after: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void = { _ throws(StoreFailure) in }
+    ) async throws {
         let batch = try ServerOrderedBatch(room: room, events: events.map(\.batchEvent), arrival: .liveSync, edges: .sync(edges))
         try await harness.write { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
                 _ = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+                try after(&txn)
             }
         }
     }
