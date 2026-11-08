@@ -43,7 +43,7 @@ nonisolated package enum MessageMenu {
             Entry(action: action, title: L10n.actionViewSource(), symbol: .chevronLeftForwardslashChevronRight, key: "", modifiers: [], destructive: false)
         case .delete: Entry(action: action, title: L10n.actionsMenuUndoSend(), symbol: .trash, key: "", modifiers: [], destructive: true)
         case .loadMissing: Entry(action: action, title: L10n.timelineGapLoad(), symbol: .arrowDown, key: "", modifiers: [], destructive: false)
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
             Entry(action: action, title: action.title, symbol: .exclamationmarkCircle, key: "", modifiers: [], destructive: action == .deleteUnsent)
         }

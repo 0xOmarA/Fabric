@@ -1454,6 +1454,12 @@
 /* The fix menu's item that writes to the administrator the server's limit error named (DESIGN 3.12.2). */
 "timelineFixContactAdministrator" = "Contact Administrator…";
 
+/* The failure line's inline fix and the fix menu's item that shows the person whose new device holds a message back (DESIGN 3.12.2). */
+"timelineFixReviewDevices" = "Review Devices…";
+
+/* The fix menu's item that accepts the changed identities holding a message back, so it is sent (DESIGN 3.12.2). */
+"timelineFixSendAnyway" = "Send Anyway";
+
 /* The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5). */
 "timelineFixOptions" = "Options";
 

@@ -68,13 +68,36 @@ struct TranscriptSendingTests {
             fixes.map(\.actions) == [
                 [.tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy], [.learnMore, .tryAgain, .deleteUnsent, .copy],
                 [.tryAgain, .deleteUnsent, .copy], [.contactAdministrator, .tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy],
-                [.deleteUnsent, .copy], [.deleteUnsent, .copy], [.tryAgain, .deleteUnsent], [.sendAsFile, .deleteUnsent, .copy], [.deleteUnsent],
+                [.deleteUnsent, .copy], [.deleteUnsent, .copy], [.tryAgain, .deleteUnsent], [.sendAsFile, .deleteUnsent, .copy], [.sendAnyway, .deleteUnsent],
             ])
         #expect(fixes[0].reasons == ["Your server didn't respond, so this message wasn't sent."])
         #expect(fixes[2].reasons.map(Self.withoutIsolates) == ["You've reached a limit on your account at example.org.", "Your server says this limit can be raised."])
         #expect(fixes[5].reasons.map(Self.withoutIsolates) == ["example.org has reached a usage limit.", "Administrator: call Sam"])
         #expect(SendingFixes(try Self.echoItem("sent", phase: .sent(try EventId("$sent"))), server: "example.org") == nil)
         #expect(SendingFixes(try Self.echoItem("queued", phase: .queued), server: "example.org") == nil)
+    }
+
+    /// A message the trust policy holds back offers what 3.12.2 lists for it: with the people holding it known, Review
+    /// Devices… inline and first in the menu, then Send Anyway and Delete Message; while they are not known, no inline fix
+    /// (Send Anyway accepts a changed identity, so it is never a one-click fix on the line) and Send Anyway and Delete
+    /// Message in the menu. The items carry their names.
+    @Test func heldMessageOffersReviewDevicesSendAnywayAndDelete() throws {
+        // Arrange
+        var named = try Self.echoItem("held-named", phase: .blocked(.trustPolicy))
+        named.heldBy = [UserText("Ava Chen")]
+        let unnamed = try Self.echoItem("held-unnamed", phase: .blocked(.trustPolicy))
+
+        // Act
+        let withNames = try #require(SendingFixes(named, server: "example.org"))
+        let withoutNames = try #require(SendingFixes(unnamed, server: "example.org"))
+
+        // Assert
+        #expect(withNames.inline == .reviewDevices)
+        #expect(withNames.actions == [.reviewDevices, .sendAnyway, .deleteUnsent])
+        #expect(withNames.reasons.map(Self.withoutIsolates) == ["Ava Chen has a new device, so Fabric paused this message until you review their devices."])
+        #expect(withoutNames.inline == nil)
+        #expect(withoutNames.actions == [.sendAnyway, .deleteUnsent])
+        #expect([TimelineRowAction.reviewDevices, .sendAnyway].map(\.title) == ["Review Devices…", "Send Anyway"])
     }
 
     /// The failure glyph sits centred in the 36 pt avatar column on the failure line's centre, under a run's first row's
