@@ -219,6 +219,7 @@ package final class ListHeaderView: NSView {
         chevron.setAccessibilityElement(false)
         unreadSwitch.controlSize = .mini
         unreadSwitch.setAccessibilityLabel(L10n.a11yUnreadOnly())
+        unreadSwitch.toolTip = L10n.menuUnreadFilter()
         switchLabel.stringValue = L10n.menuUnreadFilter()
         name.setAccessibilityElement(true)
         name.setAccessibilityRole(.staticText)
@@ -243,6 +244,14 @@ package final class ListHeaderView: NSView {
     package var height: CGFloat {
         let heights = MetricToken.listHeader.numbers
         return content.topic == nil ? heights[1] : heights[0]
+    }
+
+    /// Whether the title was cut short to leave room for the controls (tests read it back).
+    package private(set) var titleTruncated = false
+
+    /// Whether the DMs view's Unread switch shows its label (tests read it back).
+    package var switchLabelShown: Bool {
+        !switchLabel.isHidden
     }
 
     /// Whether the space menu's chevron shows after the name (tests read it back).
@@ -333,19 +342,27 @@ package final class ListHeaderView: NSView {
         let nameTop = (baseline - font.ascender).rounded()
         let nameCentre = nameTop + name.frame.height / 2
         var x = bounds.width - FabricMetric[.listHeaderTrailing]
+        var controls = x
         for view in [newMessage, filter] where !view.isHidden {
             view.frame = NSRect(x: x - button[0], y: (nameCentre - button[1] / 2).rounded(), width: button[0], height: button[1])
-            x = view.frame.minX - 4
+            controls = view.frame.minX
+            x = controls - 4
         }
+        let chevronSide: CGFloat = chevron.isHidden ? 0 : 6 + (chevron.image?.size.width ?? 0)
+        let titleEnd = leading + name.frame.width + chevronSide + 8
         if !unreadSwitch.isHidden {
+            // The DMs view's switch sits on the title's line before New Message; its label shows while the title still
+            // fits beside it, and gives way to the title in a narrow pane (the switch keeps the label as its tooltip).
             let size = unreadSwitch.fittingSize
             unreadSwitch.frame = NSRect(x: x - size.width, y: (nameCentre - size.height / 2).rounded(), width: size.width, height: size.height)
             switchLabel.sizeToFit()
-            switchLabel.frame.origin = NSPoint(x: unreadSwitch.frame.minX - 6 - switchLabel.frame.width, y: (nameCentre - switchLabel.frame.height / 2).rounded())
-            x = switchLabel.frame.minX - 4
+            let labelStart = unreadSwitch.frame.minX - 6 - switchLabel.frame.width
+            switchLabel.frame.origin = NSPoint(x: labelStart, y: (nameCentre - switchLabel.frame.height / 2).rounded())
+            switchLabel.isHidden = titleEnd > labelStart
+            controls = switchLabel.isHidden ? unreadSwitch.frame.minX : labelStart
         }
-        let chevronSide: CGFloat = chevron.isHidden ? 0 : 6 + (chevron.image?.size.width ?? 0)
-        let nameWidth = min(name.frame.width, max(x - 8 - leading - chevronSide, 0))
+        titleTruncated = titleEnd > controls
+        let nameWidth = min(name.frame.width, max(controls - 8 - leading - chevronSide, 0))
         name.frame = NSRect(x: leading, y: nameTop, width: nameWidth, height: name.frame.height)
         if !chevron.isHidden, let image = chevron.image {
             chevron.frame = NSRect(

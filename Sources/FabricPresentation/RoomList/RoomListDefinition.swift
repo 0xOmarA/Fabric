@@ -187,7 +187,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary, latest: entry.latest, inviter: entry.inviter),
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
-                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: row.standing)
+                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: row.standing,
+                otherMembers: otherMembers(named: summary.displayName))
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -198,6 +199,14 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
                 access: entry.access, alerts: entry.alerts, standing: row.standing)
         }
+    }
+
+    /// How many other members a room's title lists when it has no name (DC 10.2's heroes and the count after them).
+    private static func otherMembers(named name: RoomDisplayName) -> Int? {
+        if case .heroes(let names, let others) = name {
+            return names.count + others
+        }
+        return nil
     }
 
     /// The user tags of a room's `m.tag` (`tags.md`): `u.*` and bare tags, never `m.*` or another client's

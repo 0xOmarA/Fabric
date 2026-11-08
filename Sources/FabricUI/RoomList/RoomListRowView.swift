@@ -742,7 +742,8 @@ final class RowLabel: NSTextField {
 
 /// What a compact row's leading slot shows (C34): the join rule's glyph for a room; the person's avatar for a
 /// one-to-one direct conversation; the count tile for an unnamed direct conversation with two or more others (its
-/// title lists them); the server notices room's monogram with the seal badge; a space invitation's avatar.
+/// title lists them, `otherMembers`); the server notices room's monogram with the seal badge; a space invitation's
+/// avatar.
 nonisolated package enum RowLeading: Sendable, Equatable {
     /// `number` or `lock`.
     case glyph(RoomAccessGlyph)
@@ -764,8 +765,8 @@ extension RowLeading {
         } else if item.kind == .space {
             self = .space
         } else if item.directness == .direct {
-            if case .sentence(.heroesAndOthers(let names, let others)) = item.title, names.count + others >= 2 {
-                self = .countTile(names.count + others)
+            if let others = item.otherMembers, others >= 2 {
+                self = .countTile(others)
             } else {
                 self = .person
             }

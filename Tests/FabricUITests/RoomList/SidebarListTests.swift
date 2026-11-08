@@ -429,8 +429,8 @@ struct SidebarListTests {
     @Test func compactLeadingSlotFollowsTheConversationsKind() throws {
         // Arrange
         let group = RoomListItem(
-            id: try RoomId("!group:example.org"), section: .rooms, title: .sentence(.heroesAndOthers([UserText("Ava Chen"), UserText("Ben Ortiz")], others: 1)),
-            avatar: .none, preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy)
+            id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ava Chen, Ben Ortiz, and Maya Lindqvist")), avatar: .none,
+            preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3)
         let space = RoomListItem(
             id: try RoomId("!guild:example.org"), section: .invites, title: .plain(UserText("Guild")), avatar: .none, preview: .none, badge: .none,
             directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy, kind: .space)
@@ -486,7 +486,8 @@ struct SidebarListTests {
     /// The header names the scope (C32): "Home" at 46 pt with no chevron; a space with a topic by its name, an 11 pt
     /// `chevron.down` 6 pt after it that opens the space menu and the topic's first line, at 62 pt; a space without one
     /// at 46 pt, chevron included; the DMs view "Direct Messages" at 46 pt with no chevron and no Filter, its Unread
-    /// switch on the title's line before New Message.
+    /// switch on the title's line before New Message, its label giving way to the whole title in a 260 pt pane and
+    /// shown in a 340 pt one.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 62))
@@ -516,6 +517,10 @@ struct SidebarListTests {
         let dms = read()
         let switchFrame = header.unreadSwitch.frame
         let newMessage = header.newMessage.frame
+        let narrow = (header.titleTruncated, header.switchLabelShown)
+        header.frame.size.width = 340
+        header.layoutSubtreeIfNeeded()
+        let wide = (header.titleTruncated, header.switchLabelShown)
 
         // Assert
         #expect(home.title == "Home" && home.topic == nil && home.height == 46 && !home.chevron)
@@ -525,6 +530,7 @@ struct SidebarListTests {
         #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 46 && bare.chevron)
         #expect(dms.title == "Direct Messages" && dms.height == 46 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
         #expect(switchFrame.maxX <= newMessage.minX && abs(switchFrame.midY - newMessage.midY) <= 1)
+        #expect(narrow == (false, false) && wide == (false, true))
     }
 
     /// With no filter, Filter is `line.3.horizontal.decrease` labelled "Filter"; with Unread on it is

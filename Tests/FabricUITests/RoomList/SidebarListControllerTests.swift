@@ -337,6 +337,28 @@ struct SidebarListControllerTests {
         #expect(!homeHasChevron && chevron)
     }
 
+    /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
+    /// the account, Alice and Bob; a named room counts none.
+    @Test func unnamedRoomCountsTheOtherMembersItsTitleLists() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let group = Self.id("group"), named = Self.id("named")
+        try await store.joinAll([
+            ListsRoom(room: group, name: "", members: [ListsStore.alice, ListsStore.bob]), ListsRoom(room: named, name: "Named", members: [ListsStore.alice]),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+
+        // Act
+        let counts = [group, named].map { room in list.displayed.first { $0.id == room }?.otherMembers }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(counts == [2, nil])
+    }
+
     /// The table's height delegate is a lookup: over every row the table asks for, each row kind's height is computed
     /// once, and the rows take C33's and C34's heights.
     @Test func heightOfRowIsALookupThroughTheTable() async throws {
