@@ -110,7 +110,7 @@ package final class SearchResultsHeaderView: NSView {
         scope.segmentCount = labels.count
         for (index, label) in labels.enumerated() {
             if index == 1, let conversation, conversation.isPrivate {
-                let font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: scope.controlSize))
+                let font = scope.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize(for: scope.controlSize))
                 scope.setImage(SearchLockText.segmentImage(label, name: conversation.name, font: font, maximumWidth: 140), forSegment: index)
                 scope.setLabel("", forSegment: index)
             } else {

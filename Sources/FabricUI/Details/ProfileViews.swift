@@ -56,7 +56,7 @@ package final class ProfileBodyView: NSView {
         photo.layer?.contentsGravity = .resizeAspectFill
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
-        clock.image = FabricSymbol.image(SymbolUse(.clock, 14))
+        clock.image = DetailsGlyphs.clock()
         for view in [photo, name, userID, presence, status, clock, localTime] {
             addSubview(view)
         }
@@ -201,9 +201,10 @@ package final class ProfileBodyView: NSView {
         localTime.isHidden = localTime.stringValue.isEmpty
         clock.isHidden = localTime.isHidden
         if !localTime.isHidden {
-            let top = place(localTime, lead: 20)
+            // Slack's pane: its 18 pt clock at the inset, the words 27 pt in (`people/024`).
+            let top = place(localTime, lead: 27)
             if apply {
-                clock.frame = CGRect(x: inset, y: top + (line - 16) / 2, width: 16, height: 16)
+                clock.frame = CGRect(x: inset, y: top + (line - 18) / 2, width: 18, height: 18)
             }
         }
         if !buttons.isEmpty {

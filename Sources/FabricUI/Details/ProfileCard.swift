@@ -265,9 +265,9 @@ final class ProfileCardView: NSView {
         wantsLayer = true
         layer?.addSublayer(hairline)
         photo.show(content.avatar)
-        clock.image = FabricSymbol.image(SymbolUse(.clock, 16))
+        clock.image = DetailsGlyphs.clock()
         clock.isHidden = localTime == nil
-        statusEmoji.font = FabricFont.emoji(size: 15)
+        statusEmoji.font = FabricFont.emoji(size: 17)
         statusEmoji.isHidden = status == nil
         statusEmoji.setAccessibilityElement(false)
         for view in [photo, name, userID, statusEmoji, status, localTime, clock] as [NSView?] {

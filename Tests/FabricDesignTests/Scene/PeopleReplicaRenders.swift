@@ -27,7 +27,8 @@ import UniformTypeIdentifiers
 /// 4. The 2026 gallery's search: a query with nothing found, against Fabric's results for the same query.
 /// 5. `channel-header/043`: a private channel's details on their Settings tab (2x), against the details sheet's Settings
 ///    tab of a private room of the same name, at 580 by 640 pt.
-/// 6. `people/023`: Slack's profile card of a member, against Fabric's profile card of a person of the same name.
+/// 6. `people/024`: Slack's current profile card (2x, the card cropped out of the capture), against Fabric's profile
+///    card of a person of the same name, status and local time, rendered at the crop's size with the card at its top.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PeopleReplicaRenders {
@@ -78,7 +79,7 @@ struct PeopleReplicaRenders {
         #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
     }
 
-    /// The profile card a click on a person opens against Slack's hover card (`people/023`).
+    /// The profile card a click on a person opens against Slack's current card (`people/024`).
     @Test func profileCardAgainstSlacksProfileCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "people-replica")
@@ -88,12 +89,12 @@ struct PeopleReplicaRenders {
         let run = try await DesignScene.run { scene in
             let world = ReplicaWorld(scene: scene, ownName: "Carmen Vega")
             try await world.signIn()
-            try await world.at(CorpusTime.monday(hour: 11, minute: 23))
-            let zoe = try await world.person("zoe", "Zoe Maxwell")
+            try await world.at(CorpusTime.monday(hour: 10, minute: 24))
+            let sieun = try await world.person("sieun", "sieun")
             let room = try await world.ownRoom("channel")
-            try await PeopleReplica.join(zoe, room, in: scene)
+            try await PeopleReplica.join(sieun, room, in: scene)
             try await world.settle()
-            return try await PeopleReplica.renderCard(capture, of: zoe.account.userId, showing: room, in: scene, into: folder)
+            return try await PeopleReplica.renderCard(capture, of: sieun.account.userId, showing: room, in: scene, into: folder)
         }
 
         // Assert
@@ -193,10 +194,11 @@ struct PeopleCapture {
     static let settingsTab = PeopleCapture(
         state: "slack-043-settings", reference: "channel-header/043-channel-details-settings-tab-private-light.png",
         crop: CGRect(x: 0, y: 0, width: 1152, height: 1280), size: DesignSize(width: 580, height: 640))
-    /// `people/023`, the hover card at 2x cropped out of the transcript.
+    /// `people/024`, the current card at 2x cropped out of the capture: 684 pixels between its edges (340 pt and its
+    /// 1 pt border each side), 536 pixels down to under its foot.
     static let profileCard = PeopleCapture(
-        state: "slack-023-profile-card", reference: "people/023-profile-card-other-member-hover-card-light.jpg",
-        crop: CGRect(x: 106, y: 418, width: 766, height: 556), size: DesignSize(width: 382, height: 278))
+        state: "slack-024-profile-card", reference: "people/024-profile-card-card-vs-pane-truncation-light.png",
+        crop: CGRect(x: 106, y: 0, width: 684, height: 536), size: DesignSize(width: 342, height: 268))
     /// `channel-header/041`, the modal at about 1.17x inside a window.
     static let membersTab = PeopleCapture(
         state: "slack-041-members", reference: "channel-header/041-channel-details-members-tab-light.png",
@@ -371,7 +373,7 @@ enum PeopleReplica {
         let card = ProfileCardController(
             content: ProfileCardContent(
                 name: opened.name, userID: opened.userID, avatar: opened.avatar, isVerified: false, presence: .online,
-                status: "In a meeting \u{2022} Google Calendar", localTime: "11:23 PM", offersMessage: opened.offersMessage)
+                status: "In my 6th meeting about reducing meetings. Back when the agenda is.", localTime: "10:24 AM", offersMessage: opened.offersMessage)
         ) { _ in }
         // A titled window with no visible title, as the details sheet's, which the renderer can mark.
         let cardWindow = NSWindow(
@@ -384,8 +386,13 @@ enum PeopleReplica {
             for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 cardWindow.standardWindowButton(button)?.isHidden = true
             }
-            cardWindow.contentViewController = card
+            // The card at its own size inside the capture's frame, 1 pt in as Slack's card sits inside its border.
+            let frame = NSView(frame: CGRect(x: 0, y: 0, width: capture.size.width, height: capture.size.height))
+            cardWindow.contentView = frame
             cardWindow.setContentSize(NSSize(width: capture.size.width, height: capture.size.height))
+            let size = card.view.frame.size
+            card.view.frame = CGRect(x: 1, y: CGFloat(capture.size.height) - 1 - size.height, width: size.width, height: size.height)
+            frame.addSubview(card.view)
             cardWindow.layoutIfNeeded()
         }
         var outputs: [RenderOutput] = []

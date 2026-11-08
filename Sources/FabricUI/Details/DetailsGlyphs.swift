@@ -115,6 +115,31 @@ package enum DetailsGlyphs {
         return image
     }
 
+    /// Slack's local-time clock, `side` pt square, as its profile card and pane draw it (`people/022`, `people/024`): a ring
+    /// stroked at a tenth of the side, its hands at three o'clock, the hour hand along the radius to the right and the
+    /// minute hand up, with round ends.
+    package static func clock(side: CGFloat = 18) -> NSImage {
+        let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
+            let ring = side * 0.097
+            let centre = CGPoint(x: side / 2, y: side / 2)
+            FabricColor.color(.bodyText).setStroke()
+            let face = NSBezierPath(ovalIn: CGRect(x: ring / 2, y: ring / 2, width: side - ring, height: side - ring))
+            face.lineWidth = ring
+            face.stroke()
+            let hands = NSBezierPath()
+            hands.lineWidth = side / 12
+            hands.lineCapStyle = .round
+            hands.lineJoinStyle = .round
+            hands.move(to: CGPoint(x: centre.x, y: centre.y - side * 0.264))
+            hands.line(to: centre)
+            hands.line(to: CGPoint(x: centre.x + side * 0.25, y: centre.y))
+            hands.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// Slack's add-people glyph, 20 x 18 pt: the outline person (a round head over rounded shoulders) with a plain plus,
     /// no badge circle, at its lower trailing corner, every line 1.6 pt.
     package static func personPlus() -> NSImage {
