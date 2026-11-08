@@ -1,6 +1,6 @@
 package import AppKit
 internal import AVKit
-internal import ImageIO
+internal import FabricMedia
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -48,7 +48,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// `replyPreviewMayHaveChanged()` whenever the transcript changes. Once the row named its original, a later
     /// `.waiting` for the same message (the original left the transcript's window) keeps what the row shows.
     package var replyPreview: (EventId) -> ComposerReplyPreview = { _ in .waiting }
-    /// A visual chip's thumbnail (a photo's or pasted image's, within 180 pt, or a video's first frame), read off the
+    /// A visual chip's thumbnail (a photo's or pasted image's, within 180 pixels, or a video's first frame), read off the
     /// main actor while the chip shows the photo or video glyph.
     package var thumbnail: @Sendable (ComposerAttachment) async -> CGImage? = ComposerSurfaceView.readThumbnail
     /// The byte count of a file chip, as the host reads it; read once when the chip is made, never on a keystroke.
@@ -947,10 +947,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// A visual chip's thumbnail within 180 pixels, read on the concurrent executor so a large photo never stalls the
-    /// main actor: a photo file's or pasted image's through ImageIO (only the thumbnail is decoded, with the image's
-    /// orientation applied), a video's first frame with its track's transform applied; `nil` when it can't be read.
+    /// main actor: a photo file's or pasted image's through the media decoder (only the thumbnail is decoded, with the
+    /// image's orientation applied, and an image of too many pixels is refused unread), a video's first frame with its
+    /// track's transform applied; `nil` when it can't be read.
     @concurrent nonisolated private static func readThumbnail(_ attachment: ComposerAttachment) async -> CGImage? {
-        let source: CGImageSource?
+        let input: ImageInput
         switch attachment {
         case .file(let url) where ComposerChipContent.isVideo(url):
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
@@ -958,17 +959,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             generator.maximumSize = CGSize(width: 180, height: 180)
             return try? await generator.image(at: .zero).image
         case .file(let url):
-            source = CGImageSourceCreateWithURL(url as CFURL, nil)
+            input = .file(url)
         case .image(let data, _):
-            source = CGImageSourceCreateWithData(data as CFData, nil)
+            input = .data(data)
         }
-        guard let source else {
+        guard let target = try? TargetPixels(180), let decoded = try? await ImageDecoder.decode(input, target: target) else {
             return nil
         }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 180,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        switch decoded {
+        case .still(let image): return image.image
+        case .animated(let frames): return frames.first.image
+        }
     }
 
     /// The key state of `window` on screen, or `nil` while it is not on screen.
