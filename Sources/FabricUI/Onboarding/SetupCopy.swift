@@ -1,0 +1,250 @@
+package import FabricAccount
+internal import Foundation
+
+/// The words of the setup window's revision 3 pages (DESIGN 3.22, 3.23) that `AuthCopy` does not already hold: page
+/// titles and bodies, the method page's links, the notice slot's sentences and the first-run pages.
+///
+/// Every sentence is chosen by a typed value, and user text (a server name, an address, a Matrix ID) is only ever an
+/// argument, which the page's body emphasises (`SetupCopy.runs(_:emphasising:)`).
+///
+/// ```swift
+/// SetupCopy.signInTo("example.org")   // "Sign in to example.org"
+/// ```
+nonisolated package enum SetupCopy {
+    /// Step 1's title.
+    package static let signInTitle = "Sign in to Matrix"
+    /// Step 1's body.
+    package static let serverBody = "Use your Matrix ID, or the address of your server."
+    /// Step 1's field.
+    package static let serverPlaceholder = "@you:example.org or example.org"
+    /// The footer's primary on most pages.
+    package static let continueButton = "Continue"
+    /// The footer's leading button on later pages.
+    package static let backButton = "Back"
+    /// The footer's leading button while a request runs, and on step 1 opened by Add Account….
+    package static let cancelButton = "Cancel"
+    /// The callout's Use Anyway.
+    package static let useAnyway = "Use Anyway"
+    /// The callout's Change.
+    package static let change = "Change"
+    /// Try Again, where the same request can work.
+    package static let tryAgain = "Try Again"
+    /// The user limit's link: it opens a page and asks nothing more, so no ellipsis (3.22.13).
+    package static let learnMore = "Learn More"
+    /// The status line while the server is looked up.
+    package static func lookingUp(_ server: String) -> String {
+        "Looking up \(server)…"
+    }
+    /// Discovery failed: Fabric cannot tell a typo from a server that is down, so a weather line.
+    package static func noServer(_ server: String) -> String {
+        "Couldn't find a Matrix server at \(server)."
+    }
+    /// Offline on step 1.
+    package static let offline = "You're offline. Connect to the internet to sign in."
+    /// The `confirmingServer` callout for a `.well-known` FAIL_PROMPT.
+    package static func settingsUnavailable(_ server: String) -> String {
+        "\(server) couldn't share its server settings right now."
+    }
+    /// The callout for an identity server Fabric cannot use; the spec stops the sign-in, so Change only.
+    package static func identityServerUnusable(_ server: String) -> String {
+        "\(server) recommends an identity server Fabric can't use."
+    }
+
+    /// The method page's title.
+    package static func signInTo(_ server: String) -> String {
+        "Sign in to \(server)"
+    }
+    /// The account field (Apple Account's "Email or Phone Number").
+    package static let accountPlaceholder = "Matrix ID, Email or Phone Number"
+    /// The password field.
+    package static let passwordPlaceholder = "Password"
+    /// Forgot Password?.
+    package static let forgotPassword = "Forgot Password?"
+    /// The divider's word, lowercase (2.2: no all-caps).
+    package static let or = "or"
+    /// The OAuth method's label.
+    package static func continueWith(_ server: String) -> String {
+        "Continue with \(server)"
+    }
+    /// The SSO redirect's label on an `oauth_aware_preferred` server without OAuth metadata (the spec's MAY).
+    package static let continueInBrowser = "Continue"
+    /// The device grant method.
+    package static let anotherDevice = "Sign In with Another Device…"
+    /// Create Account…'s lead-in, static text before the link.
+    package static func newTo(_ server: String) -> String {
+        "New to \(server)?"
+    }
+    /// Create Account…, the link.
+    package static let createAccount = "Create Account…"
+    /// The pull-down holding the uncommon ways in.
+    package static let otherOptions = "Other Sign-In Options"
+    /// Use a Sign-In Code….
+    package static let useSignInCode = "Use a Sign-In Code…"
+    /// Continue as Guest….
+    package static let continueAsGuest = "Continue as Guest…"
+    /// A probe waits: the line under the disabled link, also its VoiceOver hint.
+    package static func checking(_ server: String) -> String {
+        "Checking with \(server)…"
+    }
+    /// A probe gave up after three retries: a weather line.
+    package static func didNotAnswer(_ server: String) -> String {
+        "\(server) didn't answer. Go back and continue to try again."
+    }
+    /// The wrong password, on a page whose step 1 gave a Matrix ID.
+    package static let wrongPassword = "The password is incorrect."
+    /// The wrong password, on a page with the account field.
+    package static let wrongAccountOrPassword = "The account or password is incorrect."
+    /// The hint after a refused number without "+": a user name of digits is typed as a full Matrix ID.
+    package static func numericNameHint(_ hint: UserNameHint) -> String {
+        "If \(hint.entry) is your user name, enter \(hint.matrixID) instead."
+    }
+    /// The line in Forgot Password?'s place after a refused password on a server without a reset.
+    package static func resetContact(_ server: String) -> String {
+        "To reset your password, contact \(server)'s administrator."
+    }
+    /// `M_USER_LIMIT_EXCEEDED` refusing a sign-in.
+    package static func userLimit(_ server: String) -> String {
+        "Your account on \(server) has reached a limit."
+    }
+    /// The limit's second sentence when `can_upgrade` is true.
+    package static func userLimitUpgrade(_ server: String) -> String {
+        "\(server) may let you raise this limit."
+    }
+    /// `M_USER_LIMIT_EXCEEDED` refusing a registration: no account exists yet.
+    package static func cannotCreateAccounts(_ server: String) -> String {
+        "\(server) can't create more accounts right now."
+    }
+    /// The browser sheet is open.
+    package static let continueInTheBrowser = "Continue in the browser."
+
+    /// Use a Sign-In Code…'s title.
+    package static let signInCodeTitle = "Enter Sign-In Code"
+    /// Its body, the server emphasised.
+    package static func signInCodeBody(_ server: String) -> String {
+        "Enter the code from a device where you're signed in to \(server)."
+    }
+    /// A refused code.
+    package static let signInCodeRefused = "This code is incorrect or has expired."
+
+    /// The guest page's title.
+    package static let guestTitle = "Join as a Guest"
+    /// The guest page's two sentences.
+    package static let guestBody =
+        "A guest can read and join rooms that allow guests, without a password. It lives only on this Mac and can't be signed into again once removed."
+    /// The guest page's field.
+    package static let guestNamePlaceholder = "Name (optional)"
+    /// A server that refuses guests.
+    package static func guestsRefused(_ server: String) -> String {
+        "\(server) doesn't allow guests."
+    }
+
+    /// The device grant page's title.
+    package static let deviceGrantTitle = "Sign In with Another Device"
+    /// The device grant page's body.
+    package static let deviceGrantBody = "Scan with a device where you're signed in"
+    /// The device grant's status line.
+    package static let waiting = "Waiting…"
+    /// The QR code's VoiceOver label.
+    package static let qrLabel = "Sign-in QR code"
+    /// The account exists and its store is being written.
+    package static let settingUp = "Setting up your account…"
+
+    /// The Create Account page's title.
+    package static let createAccountTitle = "Create Account"
+    /// The Create Account page's body.
+    package static func createAccountBody(_ server: String) -> String {
+        "Choose a name and password for your account on \(server)."
+    }
+    /// The user name field.
+    package static let userNamePlaceholder = "User Name"
+    /// The second new-password field.
+    package static let verifyPasswordPlaceholder = "Verify Password"
+    /// The help line under a new password (the spec's SHOULD).
+    package static let passwordHelp = "Use at least 8 characters with upper- and lower-case letters, a number and a symbol."
+    /// Verify Password differs.
+    package static let passwordsDiffer = "The passwords don't match."
+    /// The server's `M_WEAK_PASSWORD`.
+    package static func weakPassword(_ server: String) -> String {
+        "\(server) says this password is too weak."
+    }
+
+    /// The parts a new password misses, as one or two sentences: "Use at least 8 characters." and "Add a number and a
+    /// symbol."
+    package static func unmet(_ shortfall: PasswordShortfall) -> String {
+        let unmet = shortfall.unmet
+        var sentences: [String] = []
+        if unmet.contains(.minimumLength) {
+            sentences.append("Use at least \(PasswordStrength.minimumLength) characters.")
+        }
+        let kinds = unmet.compactMap { requirement -> String? in
+            switch requirement {
+            case .minimumLength: nil
+            case .uppercaseLetter: "an upper-case letter"
+            case .lowercaseLetter: "a lower-case letter"
+            case .digit: "a number"
+            case .symbol: "a symbol"
+            }
+        }
+        if let last = kinds.last {
+            let list = kinds.count > 1 ? "\(kinds.dropLast().joined(separator: ", ")) and \(last)" : last
+            sentences.append("Add \(list).")
+        }
+        return sentences.joined(separator: " ")
+    }
+
+    /// "Step 1 of 3" (3.23), read after the title by VoiceOver.
+    package static func step(_ number: Int, of count: Int) -> String {
+        "Step \(number) of \(count)"
+    }
+    /// Verify This Mac's title.
+    package static let verifyTitle = "Verify This Mac"
+    /// Verify This Mac's body.
+    package static let verifyBody = "Confirm it's you so this Mac can read your encrypted messages."
+    /// Verify This Mac's first method.
+    package static let useAnotherDevice = "Use Another Device"
+    /// Verify This Mac's second method.
+    package static let useRecoveryKey = "Use Recovery Key"
+    /// Verify This Mac's leading footer button.
+    package static let skipForNow = "Skip for Now"
+    /// Keep Your Messages Safe's title.
+    package static let keepSafeTitle = "Keep Your Messages Safe"
+    /// Keep Your Messages Safe's body.
+    package static let keepSafeBody = "Save your recovery key. It lets you read your messages on a new device if you lose this Mac."
+    /// Keep Your Messages Safe's leading footer button.
+    package static let later = "Later"
+    /// Get Notified's title.
+    package static let notifyTitle = "Get Notified"
+    /// Get Notified's body.
+    package static let notifyBody = "Fabric can notify you about new messages, even when it's closed."
+    /// The Login Items step's body, explaining the system's prompt before it appears.
+    package static let loginItemsBody =
+        "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items."
+    /// Get Notified's leading footer button.
+    package static let notNow = "Not Now"
+    /// Get Notified's primary.
+    package static let turnOnNotifications = "Turn On Notifications"
+    /// Done's title.
+    package static let doneTitle = "You're Signed In"
+    /// Done's body, the Matrix ID emphasised.
+    package static func doneBody(_ user: String) -> String {
+        "\(user) is ready on this Mac."
+    }
+    /// Done's primary.
+    package static let done = "Done"
+
+    /// `text` as body runs, each occurrence of `emphasised` (a server name, an address, a Matrix ID) in Semibold
+    /// `labelColor` (3.22.2).
+    package static func runs(_ text: String, emphasising emphasised: String?) -> [SetupRun] {
+        guard let emphasised, !emphasised.isEmpty, let range = text.range(of: emphasised) else {
+            return [SetupRun(text)]
+        }
+        var runs: [SetupRun] = []
+        let before = String(text[..<range.lowerBound])
+        if !before.isEmpty {
+            runs.append(SetupRun(before))
+        }
+        runs.append(SetupRun(emphasised, emphasised: true))
+        runs += Self.runs(String(text[range.upperBound...]), emphasising: emphasised)
+        return runs.filter { !$0.text.isEmpty }
+    }
+}

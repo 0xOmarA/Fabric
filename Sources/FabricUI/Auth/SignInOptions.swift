@@ -31,6 +31,10 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let acceptsSignInCode: Bool
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
+    /// Whether the server's `m.login.sso` flow carries `oauth_aware_preferred: true` (v1.18, "OAuth 2.0 aware clients"):
+    /// the setup window then offers that one flow as one prominent method button and nothing else but Create Account…
+    /// and, with the device grant, Sign In with Another Device… (DESIGN 3.22.5).
+    package let prefersOAuth: Bool
     /// How the sheet offers to create an account; absent when it offers no way.
     package let accountCreation: AccountCreationRoute?
     /// Whether "Continue as Guest" is offered: the legacy registration API may be used and the server advertises v1.2 or
@@ -61,18 +65,24 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         homeserver = profile.baseURL
         guest = profile.offersGuestAccounts
         let methods: LegacyMethods
+        let flows: LoginFlows?
         switch profile.auth {
         case .oauth(let metadata, let legacy):
             oauth = OAuthOffer(metadata)
             methods = LegacyMethods(beside: legacy.flows)
-        case .legacy(let flows):
+            flows = legacy.flows
+        case .legacy(let legacyFlows):
             oauth = nil
-            methods = LegacyMethods(alone: flows)
+            methods = LegacyMethods(alone: legacyFlows)
+            flows = legacyFlows
         }
+        prefersOAuth = flows?.prefersOAuth ?? false
         password = methods.password
         singleSignOn = methods.singleSignOn
         acceptsSignInCode = methods.signInCode
-        accountCreation = AccountCreationRoute(oauth: oauth, password: methods.password)
+        accountCreation = AccountCreationRoute(
+            oauth: oauth, password: methods.password,
+            singleSignOnRegisters: SingleSignOnRegistration.applies(flows: flows, versions: profile.versions))
         passwordReset = password ? .checking : .notOffered
         registration = accountCreation == .legacyRegistration ? .checking : .notOffered
         validationHosts = ValidationHosts(profile)
@@ -222,18 +232,41 @@ nonisolated package enum AccountCreationRoute: Sendable, Equatable {
     case oauth
     /// The legacy registration form (`POST /register`, `RegistrationModel`), through `SignInModel.requestRegistration()`.
     case legacyRegistration
+    /// The browser sheet on `/login/sso/redirect` with `action=register` (DESIGN 3.22.5, route 2), through
+    /// `SignInModel.createAccountInBrowser()`; `POST /register` is never sent.
+    case singleSignOn
 
-    /// The route of a server with `oauth` that offers the password method when `password` holds: the authorisation
-    /// server's sign-up page when it supports `prompt=create`, otherwise the legacy form beside a password sign-in (which
-    /// is only offered where `POST /register` may be used), otherwise none.
-    init?(oauth: OAuthOffer?, password: Bool) {
+    /// The route of a server with `oauth` that offers the password method when `password` holds, the first of DESIGN
+    /// 3.22.5's routes that applies: the authorisation server's sign-up page when it supports `prompt=create` (route 1);
+    /// the single sign-on redirect with `action=register` when `singleSignOnRegisters` (route 2,
+    /// `SingleSignOnRegistration`); otherwise the legacy form beside a password sign-in (route 3, only offered where
+    /// `POST /register` may be used); otherwise none.
+    init?(oauth: OAuthOffer?, password: Bool, singleSignOnRegisters: Bool) {
         if oauth?.createsAccounts == true {
             self = .oauth
+        } else if singleSignOnRegisters {
+            self = .singleSignOn
         } else if password {
             self = .legacyRegistration
         } else {
             return nil
         }
+    }
+}
+
+/// Whether Create Account… takes DESIGN 3.22.5's route 2, the single sign-on redirect with `action=register`
+/// (`registration.yaml`; v1.18 added `action`): the server's `m.login.sso` flow carries `oauth_aware_preferred: true`, or a
+/// server that lists `m.login.sso` without `m.login.password` advertises v1.18 or later.
+nonisolated package enum SingleSignOnRegistration {
+    /// v1.18, the version that added the redirect's `action` parameter.
+    package static let minimumVersion = MatrixVersion(major: 1, minor: 18)
+
+    /// Whether route 2 applies to a server listing `flows` (none for an OAuth-only server) and advertising `versions`.
+    package static func applies(flows: LoginFlows?, versions: SupportedVersions) -> Bool {
+        guard let flows, flows.flow(of: .sso) != nil else {
+            return false
+        }
+        return flows.prefersOAuth || (flows.flow(of: .password) == nil && versions.advertises(atLeast: minimumVersion))
     }
 }
 
@@ -262,10 +295,14 @@ nonisolated private struct LegacyMethods {
 
     /// The legacy methods of a server without the OAuth API: only the single sign-on when its `m.login.sso` sets
     /// `oauth_aware_preferred` (an OAuth 2.0 aware client offers only that flow, spec v1.18), otherwise every one.
+    /// A flow that prefers OAuth is offered as the server's own redirect, with no per-provider buttons (DESIGN 3.22.5).
     init(alone flows: LoginFlows) {
-        let password = !flows.prefersOAuth && flows.flow(of: .password) != nil
+        guard !flows.prefersOAuth else {
+            self.init(password: false, singleSignOn: flows.flow(of: .sso) == nil ? [] : [.homeserverChoice], signInCode: false, icons: [:])
+            return
+        }
         self.init(
-            password: password, singleSignOn: Self.singleSignOn(of: flows), signInCode: !flows.prefersOAuth && Self.signInCode(of: flows),
+            password: flows.flow(of: .password) != nil, singleSignOn: Self.singleSignOn(of: flows), signInCode: Self.signInCode(of: flows),
             icons: Self.icons(of: flows))
     }
 

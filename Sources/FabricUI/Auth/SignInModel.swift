@@ -51,8 +51,11 @@ package final class SignInModel: StateModel<SignInState> {
     /// methods page is drawn once and complete (DESIGN 3.22.5).
     private var awaitedProbes: Set<PageProbe> = []
     /// The name of the server the user typed, which the user-name hint of a refused digits-only entry completes a
-    /// Matrix ID with.
-    private var serverName: String?
+    /// Matrix ID with, and which the setup window's pages name ("Looking up example.org…", "Sign in to example.org").
+    package private(set) var serverName: String?
+    /// The Matrix ID step 1 gave, when it gave one rather than a server address: the method page then names it in its
+    /// body and has no account field (DESIGN 3.22.5).
+    package private(set) var enteredUser: UserId?
     /// The definitive reset probe answer of each server, kept while the sheet is open so going back and continuing
     /// with the same server sends no second probe (DESIGN 3.22).
     private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
@@ -107,6 +110,7 @@ package final class SignInModel: StateModel<SignInState> {
         let mine = beginAttempt()
         leaveMethods()
         serverName = Self.serverName(of: input)
+        enteredUser = Self.user(of: input)
         show(.discovering)
         let backend = backend
         tasks.spawn { [weak self] in
@@ -183,6 +187,25 @@ package final class SignInModel: StateModel<SignInState> {
                     .member(
                         try await backend.signInWithSSO(
                             on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName)))
+            } catch {
+                return .failed(SignInNotice(error))
+            }
+        }
+    }
+
+    /// Create Account… by DESIGN 3.22.5's route 2: the browser sheet on `/login/sso/redirect` with `action=register`,
+    /// the server's own page, so `POST /register` is never sent. Does nothing unless route 2 is the options' way to
+    /// create an account.
+    package func createAccountInBrowser() {
+        guard let options = currentOptions, options.accountCreation == .singleSignOn else {
+            return
+        }
+        let backend = backend
+        let deviceName = deviceName
+        run(.singleSignOn, options: options) {
+            do throws(SignInFailure) {
+                return .granted(
+                    .member(try await backend.signInWithSSO(on: options.homeserver, provider: .homeserverChoice, intent: .signUp, deviceName: deviceName)))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -576,6 +599,14 @@ package final class SignInModel: StateModel<SignInState> {
             }
             return timeout
         }
+    }
+
+    /// The Matrix ID of a typed Matrix ID; none for a server name or address.
+    private static func user(of input: DiscoveryInput) -> UserId? {
+        if case .userId(let user) = input {
+            return user
+        }
+        return nil
     }
 
     /// The server name the user-name hint completes a Matrix ID with: the name typed, the server of a typed Matrix
