@@ -157,7 +157,7 @@ struct SessionsView: View {
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 if renaming == session.id {
-                    TextField(SessionsCopy.nameField, text: $newName).textFieldStyle(.roundedBorder).accessibilityLabel(SessionsCopy.nameField)
+                    TextField(SessionsCopy.nameField, text: $newName).prefsField(focused: true).accessibilityLabel(SessionsCopy.nameField)
                         .onSubmit { commitRename(session.id) }.onExitCommand { renaming = nil }
                 } else {
                     PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
@@ -185,12 +185,12 @@ struct SessionsView: View {
                     newName = session.name?.revealForDisplay() ?? ""
                     renaming = session.id
                 }
-                .controlSize(.large).accessibilityLabel(SessionsCopy.rename)
+                .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
                 if !session.isCurrent {
                     signOut(session)
                 }
                 if case .oldSessionOfThisMac = session.origin {
-                    Button(SessionsCopy.notNow) { model.declineOldSessions() }.controlSize(.large).accessibilityLabel(SessionsCopy.notNow)
+                    Button(SessionsCopy.notNow) { model.declineOldSessions() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.notNow)
                 }
             }
         }
@@ -200,13 +200,13 @@ struct SessionsView: View {
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
         switch model.signOutRoute(for: session.id) {
         case .native:
-            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.controlSize(.large).accessibilityLabel(SessionsCopy.signOut)
+            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.signOut)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
-            Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.controlSize(.large).accessibilityLabel(SessionsCopy.pageLink(link.action))
+            Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.pageLink(link.action))
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .unknown:
-            Button(SessionsCopy.signOut) {}.controlSize(.large).disabled(true).accessibilityLabel(SessionsCopy.signOut)
+            Button(SessionsCopy.signOut) {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true).accessibilityLabel(SessionsCopy.signOut)
         case .unavailable:
             EmptyView()
         }

@@ -142,8 +142,8 @@ struct StoragePane: View {
                         PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
                         PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.metaText))
                         Spacer(minLength: 8)
-                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.accessibilityLabel(StorageCopy.recover)
-                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.accessibilityLabel(StorageCopy.remove)
+                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
+                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
                     }
                 }
             }

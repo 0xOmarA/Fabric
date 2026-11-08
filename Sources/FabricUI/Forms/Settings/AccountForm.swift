@@ -544,8 +544,8 @@ private struct StatusFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
-                .frame(width: PreferencesRows.measure).padding(.top, 6).focused($focused)
+            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
+                .frame(width: PreferencesRows.measure).padding(.top, 6)
                 .onSubmit(save)
                 .onExitCommand { draft.revert() }
                 .onChange(of: focused) { _, isFocused in
@@ -603,22 +603,34 @@ private struct ChangePasswordSheet: View {
     /// The sheet.
     var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(AccountFormCopy.changePasswordTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+        let sending = state == .sending
+        PrefsSheet(AccountFormCopy.changePasswordTitle) {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
-                HStack {
-                    Spacer()
-                    Button(AccountFormCopy.done) { model.perform(.closePasswordSheet) }.keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
-                }
             } else {
                 fields(state)
             }
+        } footer: {
+            if case .changed = state {
+                Button(AccountFormCopy.done) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
+            } else {
+                if sending {
+                    ProgressView().controlSize(.small)
+                }
+                Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(sending)
+                Button(AccountFormCopy.continueTitle) {
+                    model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
+                }
+                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
+                .disabled(sending || new.isEmpty || new != verify)
+            }
         }
-        .padding(20).frame(width: 420)
     }
 
-    /// The fields, the checkbox and the buttons.
+    /// The fields and the checkbox.
     @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
         let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
@@ -632,31 +644,17 @@ private struct ChangePasswordSheet: View {
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
-        Toggle(AccountFormCopy.signOutOthers, isOn: $signOutOthers).toggleStyle(.checkbox).accessibilityLabel(AccountFormCopy.signOutOthers)
+        PrefsCheckbox(AccountFormCopy.signOutOthers, isOn: $signOutOthers).disabled(sending)
         if case .editing(_, .some(let other)) = state {
             PrefsErrorLine(other)
         }
-        HStack {
-            if sending {
-                ProgressView().controlSize(.small)
-            }
-            Spacer()
-            Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
-            Button(AccountFormCopy.continueTitle) {
-                model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
-            }
-            .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
-            .disabled(sending || new.isEmpty || new != verify)
-        }
-        .disabled(sending)
     }
 
     /// A secure field with its label; New and Verify are new passwords, so the system offers a strong one (3.24.2).
     private func secure(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            SecureField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).textContentType(content)
-                .accessibilityLabel(label)
+            PrefsSecureInput(label, text: text, content: content)
         }
     }
 }

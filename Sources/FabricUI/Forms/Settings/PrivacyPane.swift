@@ -379,17 +379,14 @@ private struct BlockSheet: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(PrivacyCopy.blockTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-            TextField(PrivacyCopy.blockField, text: $text).textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(PrivacyCopy.blockField)
-            HStack {
-                Spacer()
-                Button(PrivacyCopy.cancel) { finish(nil) }.keyboardShortcut(.cancelAction).accessibilityLabel(PrivacyCopy.cancel)
-                Button(PrivacyCopy.block) { finish(text) }.keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block)
-                    .disabled(!(text.hasPrefix("@") && text.contains(":")))
-            }
+        PrefsSheet(PrivacyCopy.blockTitle) {
+            PrefsTextInput(PrivacyCopy.blockField, text: $text)
+        } footer: {
+            Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(PrivacyCopy.cancel)
+            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
         }
-        .padding(20).frame(width: 420)
     }
 }
 
@@ -741,7 +738,7 @@ private struct EncryptionCard: View {
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
     private func control(_ control: EncryptionControl) -> some View {
-        Button(control.title) { run(control) }.accessibilityLabel(control.title)
+        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(control.title)
             .gated(availability(of: control.accountAction), control.accountAction)
     }
 
@@ -833,23 +830,19 @@ private struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(SecurityCopy.enterRecovery, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-            SecureField(SecurityCopy.recoveryKeyField, text: $secret).textFieldStyle(.roundedBorder).controlSize(.large)
-                .accessibilityLabel(SecurityCopy.recoveryKeyField)
-            HStack {
-                Spacer()
-                Button(SecurityCopy.decline) { close() }.keyboardShortcut(.cancelAction).accessibilityLabel(SecurityCopy.decline)
-                Button(SecurityCopy.confirm) {
-                    if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
-                        actions.begin(action)
-                    }
-                    close()
+        PrefsSheet(SecurityCopy.enterRecovery) {
+            PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
+        } footer: {
+            Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(SecurityCopy.decline)
+            Button(SecurityCopy.confirm) {
+                if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
+                    actions.begin(action)
                 }
-                .keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
+                close()
             }
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
         }
-        .padding(20).frame(width: 420)
     }
 }
 

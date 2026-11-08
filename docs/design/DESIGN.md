@@ -1853,20 +1853,24 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `tabUnderlineNotKey` | #8F8796 | #8A8B8E | #6E6874 | #A9AAAD | card | L 3.46, D 4.96 m, L IC 5.39, D IC 7.28 | C35 |
 | `favouriteStar` [Design] | #9A6A00 | #F2C94C | #7A5400 | #FFD866 | card | 3:1. L 4.73, D 10.66, L IC 6.78, D IC 12.30 | C35 `star.fill` |
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
-| `prefsNavSelected` [Sys], `prefsNavSelectedText` [Sys] | `selectedContentBackgroundColor`, text `alternateSelectedControlTextColor` [#1264A3, #FFFFFF] | same [#004E76, #FFFFFF] | same | same | the Settings window's system sidebar | system; the stand-ins give L 6.22, D 8.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15) |
+| `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's sidebar | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
+| `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, and the IC inner edge (new role, 2.6.15) |
+| `prefsChoiceFill` | #E0038C | #E0038C | #B0006C | #F04BAE | card | white check and dot 3:1: L 4.60, D 4.60, L IC 6.86, D IC 3.32 | C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's Preferences choices in its default theme (`preferences/003`, `004`, `040`) |
+| `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
+| `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
+| `prefsDescriptionText` | #393839 | #C4C7CC | #1D1A20 | #E3E4E5 | card | 4.5:1. L 11.67, D 9.98, L IC 17.20, D IC 13.28 | C69 section descriptions, status lines and help under a choice: Slack's Preferences descriptions measure #383838 and #C4C7CC at their darkest and brightest (`preferences/003`, `004`) |
+| `prefsEmptyFill` | #EAEAEA | #2C2F33 | #E0E0E0 | #34373B | card | `bodyText` on it 7:1: L 14.30, D 8.88, L IC 15.91, D IC 9.40 | C69 an empty list card's well, Slack's empty-state box (`preferences/057`) |
 
 The accent follows the person's system accent. `accent` resolves to `NSColor.controlAccentColor`, and Fabric's asset
 catalogue colour named by the `NSAccentColorName` key holds the four values above, which macOS returns while the
 person's accent is Multicolor [Sys]. With any other accent the system's colour applies to every `accent` use.
 
-`prefsNavSelected` is the accent family, never the theme's plum. The Settings sidebar's selection follows the
-system accent through `selectedContentBackgroundColor`, which macOS derives from the accent (Fabric's asset accent
-above while the person's accent is Multicolor) and deepens in dark mode for white text, as Slack's dark Preferences
-row is a deep blue (#004E76 in `preferences/004`, #014D77 in `measured-new-dark.md` capture 002) rather than its dark
-link blue. They are system roles because no public API reports which accent the person chose, so Fabric could not
-know when to swap its own values for the system's. `accent` itself would not do: white text gives 3.15:1 on the dark
-accent #1D9BD1 and 2.07:1 on its IC value #5CC0E6, under 4.5:1. While the window is not key the row takes
-`unemphasizedSelectedContentBackgroundColor` with `labelColor` text (3.24).
+`prefsNavSelected` is Slack's Preferences selection, never the theme's plum and never the system accent: #1264A3 in
+light and the deep #004E76 in dark (`preferences/004`; #014D77 in `measured-new-dark.md` capture 002), whatever accent
+the person chose, as Slack's is. `accent` itself would not do: white text gives 3.15:1 on the dark accent #1D9BD1 and
+2.07:1 on its IC value #5CC0E6, under 4.5:1. While the window is not key the row takes
+`unemphasizedSelectedContentBackgroundColor` with `labelColor` text (3.24). Settings' links and its fields' focus
+edge are `link` (#1264A3 in light), Slack's link and focus blue, not `accent`.
 
 Links stay Fabric's blue whatever the system accent is. A yellow, orange or graphite accent would put link text under
 4.5:1 on a white card, and no public API reports which accent the person chose. The own reaction pill keeps its blue
@@ -14907,11 +14911,11 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   Agents symbol is revision 2's, confirmed by the render audit (AA 16). Agents sits right after Privacy & Security
   because approving apps is a privacy decision (owner decision 17, CR-W14-28). Check: `SymbolAudit` (each symbol is in
   2.8's table and exists on this Mac); `settingsPaneListOrderIsFixed`.
-- Selection: the chosen row is a rounded rectangle (radius 6) in `prefsNavSelected`, the accent family (Slack's blue
+- Selection: the chosen row is a rounded rectangle (radius 6) in `prefsNavSelected` (Slack's blue
   Preferences selection, `preferences/003` and `preferences/004`), never the theme's plum; its symbol and text turn
   `prefsNavSelectedText` and the label keeps its regular weight, as Slack's does. While the window is not key the fill is the system's
-  `unemphasizedSelectedContentBackgroundColor` with `labelColor` text. Hover is `rowHover` with the same radius. When
-  the person picks a system accent colour, `prefsNavSelected` follows it (2.6). Check: `ColourAudit` (the selection
+  `unemphasizedSelectedContentBackgroundColor` with `labelColor` text. Hover is `rowHover` with the same radius. The
+  selection keeps Slack's blue whatever system accent the person picks (2.6). Check: `ColourAudit` (the selection
   resolves to `prefsNavSelected` in a key window and to the unemphasised fill in a non-key one, in all four
   appearances); rubric 3.24.b.
 - Badges sit at the row's trailing end, 8 pt inside the selection: Agents carries a [C29 Marks: unread, counts and presence] with the number of

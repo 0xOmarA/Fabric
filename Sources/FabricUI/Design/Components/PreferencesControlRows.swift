@@ -15,9 +15,10 @@ package struct PrefsRadioOption: Hashable, Sendable {
     }
 }
 
-/// A radio group (C69): `NSButton` radios at regular size, titles in `prefsBody`, 8 pt apart, each with an optional help
-/// line 2 pt under its title, indented to it; the group's label is the section title or, given here, a `prefsLabel`
-/// line 6 pt above the radios.
+/// A radio group (C69): Slack's 13 pt radios (`PrefsChoiceMark`), titles in `prefsBody`, rows 26 pt apart as Slack's
+/// (`preferences/040`: each 22 pt line and 4 pt under the row), each with an optional help line under its title in
+/// 15/22 `prefsDescriptionText`, indented to it (`preferences/057`); the group's label is the section title or, given
+/// here, a `prefsLabel` line 6 pt above the radios.
 package struct PrefsRadioGroup: View {
     /// The label line, when the section title does not already name the group.
     let label: String?
@@ -33,10 +34,10 @@ package struct PrefsRadioGroup: View {
         _selection = selection
     }
 
-    /// The gap between radios (C69).
-    package static let spacing: CGFloat = 8
-    /// The help line's indent: a regular radio's button and the gap to its title.
-    package static let helpIndent: CGFloat = 20
+    /// The gap between one radio's last line and the next radio (C69).
+    package static let spacing: CGFloat = 4
+    /// The help line's indent: the radio and the gap to its title.
+    package static var helpIndent: CGFloat { PrefsChoiceMark.titleIndent }
 
     /// The group.
     package var body: some View {
@@ -46,65 +47,15 @@ package struct PrefsRadioGroup: View {
             }
             VStack(alignment: .leading, spacing: Self.spacing) {
                 ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                    VStack(alignment: .leading, spacing: 2) {
-                        RadioButton(title: option.title, isOn: selection == index) { selection = index }.fixedSize()
-                        if let help = option.help {
-                            PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.leading, Self.helpIndent)
-                        }
-                    }
+                    PrefsChoiceLine(
+                        kind: .radio, title: option.title, help: option.help, isOn: selection == index, titleColour: .fixed(.bodyText),
+                        helpColour: .fixed(.prefsDescriptionText)
+                    ) { selection = index }
                 }
             }
             .accessibilityElement(children: .contain)
         }
         .padding(.bottom, 10)
-    }
-}
-
-/// An `NSButton` radio at regular size whose title is Fabric's `prefsBody` in `bodyText`, in SwiftUI.
-struct RadioButton: NSViewRepresentable {
-    /// The title.
-    let title: String
-    /// Whether this radio is the chosen one.
-    let isOn: Bool
-    /// Chooses this radio.
-    let choose: () -> Void
-
-    /// The radio.
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(radioButtonWithTitle: title, target: context.coordinator, action: #selector(Coordinator.chosen(_:)))
-        button.controlSize = .regular
-        return button
-    }
-
-    /// Updates the title in the environment's contrast and the state.
-    func updateNSView(_ button: NSButton, context: Context) {
-        var attributes = FabricFont.attributes(.prefsBody)
-        attributes[.foregroundColor] = FabricColor.color(.fixed(.bodyText), contrast: context.environment.fabricContrast)
-        button.attributedTitle = NSAttributedString(string: title, attributes: attributes)
-        button.state = isOn ? .on : .off
-        context.coordinator.choose = choose
-    }
-
-    /// The coordinator that reports the choice.
-    func makeCoordinator() -> Coordinator {
-        Coordinator(choose: choose)
-    }
-
-    /// Reports the person's choice.
-    @MainActor
-    final class Coordinator: NSObject {
-        /// Chooses the radio.
-        var choose: () -> Void
-
-        /// A coordinator running `choose`.
-        init(choose: @escaping () -> Void) {
-            self.choose = choose
-        }
-
-        /// The person clicked the radio.
-        @objc func chosen(_ sender: NSButton) {
-            choose()
-        }
     }
 }
 
@@ -158,8 +109,8 @@ package struct PrefsFieldNotes {
     }
 }
 
-/// A field row (C69): a `prefsLabel` line, 6 pt, an `NSTextField` at `.large` (28 pt) as wide as the measure or the
-/// width the row states, then an entry error and the help under it. It commits on Return or when it loses focus and
+/// A field row (C69): a `prefsLabel` line, 6 pt, a field in Slack's 36 pt input chrome (`PrefsFieldChrome`) as wide as
+/// the measure or the width the row states, then an entry error and the help under it. It commits on Return or when it loses focus and
 /// reverts on Escape (`PrefsFieldDraft`).
 package struct PrefsFieldRow: View {
     /// The label line, also the field's accessibility label.
@@ -193,8 +144,8 @@ package struct PrefsFieldRow: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(label, text: $draft.text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
-                .frame(width: width).padding(.top, 6).focused($focused)
+            TextField(label, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
+                .frame(width: width).padding(.top, 6)
                 .onSubmit(commit)
                 .onExitCommand { draft.revert() }
                 .onChange(of: focused) { _, isFocused in
@@ -212,7 +163,7 @@ package struct PrefsFieldRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(nsImage: FabricSymbol.image(Self.errorSymbol) ?? NSImage()).renderingMode(.template)
                         .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
-                    PrefsText(error, role: .prefsDescription, colour: .fixed(.metaText))
+                    PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
                 .padding(.top, 4)
             }
@@ -255,9 +206,19 @@ package struct PrefsButtonRow: View {
     }
 }
 
-/// Slack's Preferences button (`preferences/045`'s Get a Forwarding Address): 36 pt tall, 12 pt padding, radius 8, a
-/// 1 pt `controlEdge` on `cardBackground`, the title in 15 pt Bold `bodyText`; `rowHover` while pressed, dimmed while
-/// disabled. Content, never glass.
+/// Which of Slack's buttons a `PrefsButtonStyle` draws.
+nonisolated package enum PrefsButtonKind: Sendable, Hashable {
+    /// The bordered button: a 1 pt `controlEdge` on `cardBackground`, the title in `bodyText`.
+    case standard
+    /// The primary button of a sheet: `primaryGreen` with an `onPrimary` title, no edge (Slack's Save and Next).
+    case primary
+    /// A destructive confirmation: `destructiveFill` with an `onPrimary` title, no edge (Slack's Delete).
+    case destructive
+}
+
+/// Slack's button (`preferences/045`'s Get a Forwarding Address, its dialogs' footers): 36 pt tall, 12 pt padding,
+/// radius 8, the title in 15 pt Bold; bordered (`standard`), green (`primary`) or red (`destructive`); `rowHover` over the
+/// bordered fill or 10% darker while pressed, dimmed while disabled. Content, never glass.
 package struct PrefsButtonStyle: ButtonStyle {
     /// The button's height.
     package static let height: CGFloat = 36
@@ -265,27 +226,40 @@ package struct PrefsButtonStyle: ButtonStyle {
     package static let padding: CGFloat = 12
     /// The corner radius.
     package static let radius: CGFloat = 8
+    /// The kind.
+    let kind: PrefsButtonKind
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
     /// Whether the button can be pressed.
     @Environment(\.isEnabled) private var isEnabled
 
-    /// The style.
-    package init() {}
+    /// The style of `kind`.
+    package init(_ kind: PrefsButtonKind = .standard) {
+        self.kind = kind
+    }
 
-    /// The bordered button.
+    /// The button.
     package func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
         configuration.label
             .font(Font(FabricFont.font(.prefsSectionTitle)))
-            .foregroundStyle(colour(.bodyText))
+            .foregroundStyle(colour(kind == .standard ? .bodyText : .onPrimary))
             .lineLimit(1)
             .padding(.horizontal, Self.padding)
             .frame(height: Self.height)
-            .background(shape.fill(colour(configuration.isPressed ? .rowHover : .cardBackground)))
-            .overlay(shape.strokeBorder(colour(.controlEdge), lineWidth: 1))
+            .background(shape.fill(fill(pressed: configuration.isPressed)))
+            .overlay(shape.strokeBorder(kind == .standard ? colour(.controlEdge) : .clear, lineWidth: 1))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.5)
+    }
+
+    /// The fill, darker while pressed.
+    private func fill(pressed: Bool) -> Color {
+        switch kind {
+        case .standard: colour(pressed ? .rowHover : .cardBackground)
+        case .primary: colour(.primaryGreen).opacity(pressed ? 0.85 : 1)
+        case .destructive: colour(.destructiveFill).opacity(pressed ? 0.85 : 1)
+        }
     }
 
     /// `role` in the display options' contrast.
