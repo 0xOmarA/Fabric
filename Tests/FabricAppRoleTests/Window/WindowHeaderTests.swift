@@ -296,36 +296,39 @@ struct WindowHeaderTests {
         #expect(keys == ["[", "]"])
     }
 
-    /// The toolbar's search field searches: Return shows the results of its text over every conversation in the right
-    /// card; Find in Conversation (the header's magnifying glass) scopes it to the shown conversation, which the
-    /// placeholder names, and Return then searches that conversation only.
+    /// The toolbar's search field searches: Return on its query row opens the results card over every conversation;
+    /// Find in Conversation (the header's magnifying glass) scopes it to the shown conversation, which the placeholder
+    /// names, and Return then searches that conversation only.
     @Test func toolbarSearchFieldShowsResults() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showHeader(of: open.rooms[0])
-        let field = open.window.toolbar.search.searchField
+        let field = open.window.searchField
+        let search = try #require(open.window.search)
 
         // Act
-        field.stringValue = "message"
-        await open.scene.settled { _ = field.sendAction(field.action, to: field.target) }
-        let pane = try #require(open.window.inspector.shown as? SearchPaneController)
-        await open.scene.settle { !pane.results.displayed.isEmpty }
-        let accountScope = pane.scope
-        let hits = pane.results.displayed.map(\.hit.event)
+        open.window.perform(.search)
+        SearchWindowTests.type("message", into: field)
+        await open.scene.settled { field.act(on: 0) }
+        await open.scene.settle { !search.results.displayed.isEmpty }
+        let accountScope = search.results.scope
+        let hits = search.results.displayed.map(\.hit.event)
         open.window.header.find.performClick(nil)
-        let scoped = open.window.toolbar.searchScope
-        let placeholder = field.placeholderString
-        await open.scene.settled { _ = field.sendAction(field.action, to: field.target) }
-        let roomScope = pane.scope
+        let scoped = field.scope
+        let placeholder = field.field.placeholderString
+        SearchWindowTests.type("message", into: field)
+        await open.scene.settled { field.act(on: 0) }
+        let roomScope = search.results.scope
+        let isOpen = search.isOpen
         await open.close()
 
         // Assert
-        #expect(open.window.inspector.content == .search)
-        #expect(accountScope == .account)
+        #expect(isOpen)
+        #expect(accountScope == .everywhere)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
-        #expect(scoped == .conversation(open.rooms[0].rawValue, name: "Room 0"))
-        #expect(placeholder == "Search in \u{2068}Room 0\u{2069}")
-        #expect(roomScope == .rooms(SearchRooms(single: open.rooms[0])))
+        #expect(scoped == .conversation(open.rooms[0]))
+        #expect(placeholder == "Search in \u{2068}#Room 0\u{2069}")
+        #expect(roomScope == .conversation(open.rooms[0]))
     }
 
     /// The rail's tabs follow the list's view: DMs shows the direct messages and marks DMs; choosing a space marks no

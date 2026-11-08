@@ -57,11 +57,11 @@ struct WindowAccountSwitchTests {
         try await open.showHeader(of: open.rooms[1])
         open.session.chooseFilter(.people)
         window.header.find.performClick(nil)
-        let scopedInFirst = window.toolbar.searchScope
+        let scopedInFirst = window.searchField.scope
 
         // Act
         try await Self.choose(second, in: open)
-        let inSecond = (window.session?.surface.key, open.session.shownRoom, window.toolbar.searchScope, window.canPerform(.back))
+        let inSecond = (window.session?.surface.key, open.session.shownRoom, window.searchField.scope, window.canPerform(.back))
         try await open.showHeader(of: Self.others[0])
         try await open.showHeader(of: Self.others[1])
         window.router.perform(.goBack, sender: nil)
@@ -69,7 +69,7 @@ struct WindowAccountSwitchTests {
         try await Self.choose(first, in: open)
         await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
         let backInFirst = (
-            open.session.shownRoom, open.session.listModel.filter, window.canPerform(.back), window.canPerform(.forward), window.toolbar.searchScope
+            open.session.shownRoom, open.session.listModel.filter, window.canPerform(.back), window.canPerform(.forward), window.searchField.scope
         )
         window.router.perform(.goBack, sender: nil)
         try await open.showHeader(of: open.rooms[0])
@@ -80,15 +80,15 @@ struct WindowAccountSwitchTests {
         await open.close()
 
         // Assert
-        #expect(scopedInFirst == .conversation(open.rooms[1].rawValue, name: "Room 1"))
+        #expect(scopedInFirst == .conversation(open.rooms[1]))
         #expect(inSecond.0 == second)
         #expect(inSecond.1 == nil)
-        #expect(inSecond.2 == .account)
+        #expect(inSecond.2 == .everywhere)
         #expect(inSecond.3 == false)
         #expect(backInFirst.0 == open.rooms[1])
         #expect(backInFirst.1 == .people)
         #expect(backInFirst.2 && !backInFirst.3)
-        #expect(backInFirst.4 == .account)
+        #expect(backInFirst.4 == .everywhere)
         #expect(afterBack.0 == first)
         #expect(afterBack.1 == open.rooms[0])
         #expect(backInSecond.0 == Self.others[0])

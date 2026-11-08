@@ -71,6 +71,10 @@ package final class MainWindowController: NSWindowController {
     package let header = ConversationHeaderView()
     /// The toolbar of 3.3.2.
     package let toolbar = MainToolbar()
+    /// The toolbar's search field, its scope and its suggestions panel (3.6.1, 3.6.2).
+    package let searchField: SearchFieldController
+    /// The shown account's search: the model and the results card (3.6.3).
+    package internal(set) var search: WindowSearch?
     /// Hands the menu bar's actions to their registered responders (the window's delegate).
     package let router = FabricMenuRouter()
     /// The menu bar, whose Conversation and Help menus ask this window what to show.
@@ -156,6 +160,9 @@ package final class MainWindowController: NSWindowController {
     var settingsPending = false
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
+    /// The users of every account signed in on this Mac (the registry's ownable accounts), opened or not, which the
+    /// search field's placeholder reads (3.6.1).
+    package var signedInUsers: () async -> [UserId] = { [] }
     /// Opens the session of another account for a navigation.
     package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
     /// Window-tracking and input monitors of the attention publisher.
@@ -225,6 +232,7 @@ package final class MainWindowController: NSWindowController {
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
         lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
+        searchField = SearchFieldController(field: toolbar.search.searchField, census: census)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -247,6 +255,14 @@ package final class MainWindowController: NSWindowController {
         }
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        searchField.attach(to: window, host: shell.field)
+        // The one hook of the split view's layout the results card follows; each account's presenter is reached through
+        // `search`, so switching accounts adds nothing to the hook.
+        let placeCards = split.layoutChanged
+        split.layoutChanged = { [weak self] in
+            placeCards()
+            self?.search?.presenter.followLayout()
+        }
         toolbar.onCall = { [weak self] in
             self?.session?.calls.coordinator.inCallItemPressed()
         }
@@ -346,17 +362,17 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
     /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
-    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
+    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19);
+    /// a search result the account showed beside its results is not restored, as it was never a visit.
     package func show(session: AccountSession, restoring: Bool = true) {
         self.session = session
         dismissStorePage()
-        toolbar.scopeSearch(.account)
         if case .hidden = toolbar.state {
             toolbar.apply(.shown(call: .none))
         }
@@ -382,6 +398,7 @@ package final class MainWindowController: NSWindowController {
             self?.spaceMenu(of: space)
         }
         showRail(of: session)
+        configureSearch(for: session)
         clearInspector()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
@@ -389,7 +406,13 @@ package final class MainWindowController: NSWindowController {
         pane.showBanner(session.banner)
         settings?.show(account: session.settings)
         if restoring, let room = session.shownRoom {
-            session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
+            // A search result shown beside the results is no visit (3.6.5): the account comes back to its history's
+            // conversation, not to the old search's preview.
+            if let committed = history.current?.room, committed != room {
+                session.show(committed, anchor: .liveEnd, thread: .main)
+            } else {
+                session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
+            }
         } else {
             session.showNoRoom()
         }

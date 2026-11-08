@@ -123,6 +123,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = TimelineViewStatistics()
+    /// The search result this timeline was opened at (3.6.5): its row flashes, then rests, its matched words marked.
+    package internal(set) var searchJump: TimelineSearchJump?
+    /// The number of the jump shown, so a flash that ends after another result was chosen changes nothing.
+    var jumpNumber: UInt64 = 0
 
     /// A controller over the window's services.
     package init(environment: TimelineEnvironment) {
@@ -237,6 +241,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             hideJumpPill()
             jumpTracker = JumpPillTracker()
             showAbovePills(.none)
+            searchJump = nil
             table.reloadData()
         }
         requestFrame()
@@ -598,6 +603,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
         view.tableKeyboardFocus = table.keyboardFocus
+        showJump(in: view, item: configuration.item)
         statistics.rowConfigurations += 1
         return view
     }

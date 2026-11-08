@@ -195,25 +195,27 @@ struct WindowHeaderPeopleTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
-        let field = window.toolbar.search.searchField
+        let search = try #require(window.search)
+        let field = window.searchField.field
         let accountPlaceholder = field.placeholderString
         window.header.find.performClick(nil)
-        let scoped = window.toolbar.searchScope
+        let scoped = window.searchField.scope
 
         // Act
         open.session.showNoRoom()
-        let afterNone = (window.toolbar.searchScope, field.placeholderString)
+        let afterNone = (window.searchField.scope, field.placeholderString)
         field.stringValue = "message"
-        await open.scene.settled { _ = field.sendAction(field.action, to: field.target) }
-        let pane = try #require(window.inspector.shown as? SearchPaneController)
-        let searched = pane.scope
+        window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        await open.scene.settled { window.searchField.act(on: 0) }
+        await open.scene.settle { search.results.content != nil }
+        let searched = search.results.scope
         await open.close()
 
         // Assert
-        #expect(scoped == .conversation(open.rooms[0].rawValue, name: "Room 0"))
-        #expect(afterNone.0 == .account)
+        #expect(scoped == .conversation(open.rooms[0]))
+        #expect(afterNone.0 == .everywhere)
         #expect(afterNone.1 == accountPlaceholder)
-        #expect(searched == .account)
+        #expect(searched == .everywhere)
     }
 
     /// The profile menu's presence line and Show When I'm Online follow the choice as read: shown is "Online" and

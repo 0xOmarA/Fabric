@@ -118,15 +118,16 @@ extension MainWindowController: MenuBarFacts {
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
     /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
     /// and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
-    /// lasts only while its conversation is shown: another conversation, none, or another account (whose session
-    /// `show(session:)` starts at the account's scope) puts the search field back on the whole account (3.6.1).
+    /// lasts only while its conversation is shown: another conversation or none puts the search field back on the whole
+    /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
+    /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         conversationWatch = nil
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none
-        if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
-            toolbar.scopeSearch(.account)
+        if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
+            searchField.choose(.everywhere, name: nil)
         }
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
@@ -151,8 +152,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         applyCallSurfaces()
-        toolbar.history(
-            ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
+        refreshNavigation()
         guard let session, let room = session.shownRoom else {
             window.title = AppCopy.windowTitle
             conversationCard.showsHeader = false
@@ -316,8 +316,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items
     /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile their Members tab and its
-    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
-    /// field searches.
+    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus. The toolbar's search
+    /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
         for button in [header.star, header.bell, header.find] {
             button.target = router
@@ -339,9 +339,6 @@ extension MainWindowController: MenuBarFacts {
         }
         headerImages.delivered = { [weak self] in
             self?.refreshShell()
-        }
-        toolbar.onSearch = { [weak self] text, scope in
-            self?.runSearch(text, scope: scope)
         }
         let rail = shell.rail
         rail.onTab = { [weak self] tab in
@@ -666,7 +663,6 @@ extension MainWindowController: MenuBarFacts {
         }
         followLock(session.health.presentation)
         followListScope()
-        toolbar.searchPlaceholder(server: user.server.rawValue)
     }
 
     /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for

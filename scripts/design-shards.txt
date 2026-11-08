@@ -18,5 +18,6 @@ composer ComposerRenders
 security SecuritySettingsRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
+search SearchRenders
 setup SetupWindowRenders
 forms FormsRenders

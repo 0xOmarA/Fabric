@@ -326,6 +326,9 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        window.signedInUsers = {
+            await process.ownableAccounts().map(\.userId)
+        }
         window.processParts = WindowProcessParts(
             bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
             drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication)
@@ -524,6 +527,7 @@ package final class AppComposition {
         for session in sessions.values {
             session.calls.signedInAccounts = rows.count
         }
+        window?.accountsChanged()
     }
 
     /// The agent registrar of `process`, unless registration is skipped.

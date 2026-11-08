@@ -62,6 +62,22 @@ package final class TimelineRowView: NSTableRowView {
     package var tableKeyboardFocus = RowFocus.unfocused {
         didSet { needsDisplay = true }
     }
+    /// The jump flash of a search result opened at this row (3.6.5), if it is that row.
+    package private(set) var jumpFlash: JumpFlashPhase?
+    /// The flash's tint behind the row's content: a view of its own, which the table's handling of the row's own
+    /// background never touches.
+    private let jumpTint = NSView()
+    /// The flash's 3 pt bar on the row's leading edge.
+    private let jumpBar = NSView()
+
+    /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
+    package var jumpTintColour: CGColor? {
+        jumpTint.isHidden ? nil : jumpTint.layer?.backgroundColor
+    }
+    /// Whether the flash's bar shows (tests and diagnostics).
+    package var showsJumpBar: Bool {
+        !jumpBar.isHidden
+    }
 
     /// An empty row; `configure` fills it.
     package override init(frame frameRect: NSRect) {
@@ -126,6 +142,55 @@ package final class TimelineRowView: NSTableRowView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        jumpTint.wantsLayer = true
+        jumpBar.wantsLayer = true
+        jumpTint.isHidden = true
+        jumpBar.isHidden = true
+        addSubview(jumpTint, positioned: .below, relativeTo: lines)
+        addSubview(jumpBar)
+    }
+
+    /// Shows the jump flash in `phase` (nil: none), the matched words on `searchMatchFill`: a phase change after the
+    /// first fades over `quick`, at once under Reduce Motion.
+    package func showJump(_ phase: JumpFlashPhase?, marks: [String], options: DisplayOptions) {
+        messageText.matches = phase == nil ? [] : marks
+        guard phase != jumpFlash else {
+            return
+        }
+        let fades = jumpFlash != nil && phase != nil && options.motion != .reduced
+        jumpFlash = phase
+        CATransaction.begin()
+        CATransaction.setDisableActions(!fades)
+        CATransaction.setAnimationDuration(MotionToken.quick.seconds)
+        applyJump()
+        CATransaction.commit()
+    }
+
+    /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
+    /// flashing, at its resting share without the bar after.
+    private func applyJump() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let tint = FabricColor.color(.jumpFlashTint)
+            switch jumpFlash {
+            case .flashing:
+                jumpTint.layer?.backgroundColor = tint.cgColor
+            case .resting:
+                jumpTint.layer?.backgroundColor = tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare).cgColor
+            case .waiting, nil:
+                jumpTint.layer?.backgroundColor = nil
+            }
+            jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
+        }
+        jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
+        jumpBar.isHidden = jumpFlash != .flashing
+        jumpTint.frame = bounds
+        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
+    }
+
+    /// The flash follows the appearance.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyJump()
     }
 
     /// Views are built in code only.
@@ -297,6 +362,8 @@ package final class TimelineRowView: NSTableRowView {
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, bodyBottom: bodyBottom, textWidth: textWidth, configuration: configuration)
+        jumpTint.frame = bounds
+        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
     }
 
     /// Draws hover and selection as `rowHover` across the row, and the keyboard focus ring (DESIGN C40).
@@ -372,6 +439,10 @@ package final class TimelineRowView: NSTableRowView {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        jumpFlash = nil
+        messageText.matches = []
+        jumpTint.isHidden = true
+        jumpBar.isHidden = true
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue

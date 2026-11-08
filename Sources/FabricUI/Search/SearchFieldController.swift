@@ -1,0 +1,527 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+internal import FabricMedia
+internal import FabricStrings
+
+/// The toolbar's search field ([C63], DESIGN.md 3.6.1, 3.6.2): its placeholder naming the account, its scope (Find in
+/// Conversation), the label at its trailing side saying what is searched, and the suggestions panel under it.
+///
+/// Focus shows the recents; each keystroke recomputes the typed rows off the main actor, the newest text's answer alone
+/// applying; ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)`, so the field keeps focus.
+/// Return on the query row submits the search; on a conversation it opens it and clears the field; Escape clears the
+/// field and closes the panel and the results.
+///
+/// ```swift
+/// let search = SearchFieldController(field: toolbar.search.searchField)
+/// search.attach(to: window, host: window.contentView!)
+/// search.onSubmit = { text, scope in results.search(text, scope: scope) }
+/// ```
+package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
+    /// The field.
+    package let field: NSSearchField
+    /// The suggestions panel.
+    package let suggestions = SearchSuggestionsView()
+    /// The label at the field's trailing side while it holds text.
+    package let scopeLabel = NSTextField(labelWithString: "")
+    /// Where the field searches.
+    package private(set) var scope = SearchScopeChoice.everywhere
+    /// The scoped conversation's name, while scoped.
+    package private(set) var scopeName: String?
+    /// The placeholder of an unscoped field: "Search all of example.org".
+    package private(set) var basePlaceholder = ""
+    /// The server the account is on, which the trailing label names while unscoped.
+    package private(set) var serverName = ""
+    /// Where the typed rows' conversations come from.
+    package var describer: (any SearchResultsDescribing)?
+    /// The account's most recently opened conversations, newest first.
+    package var recents: () -> [RoomId] = { [] }
+    /// Whether "Message @user:server" is offered for any user: the account can start a direct conversation (a guest
+    /// cannot, DC 9.10).
+    package var canMessage: (UserId) -> Bool = { _ in true }
+    /// Whether the account has a direct conversation with a user, read off the main actor when `canMessage` refuses the
+    /// user: a guest is offered "Message @user:server" only for a person it already has a direct conversation with
+    /// (3.6.2, 3.13.3).
+    package var directConversationExists: ((UserId) async -> Bool)?
+    /// Return on the query row: search `text` in the scope.
+    package var onSubmit: (String, SearchScopeChoice) -> Void = { _, _ in }
+    /// A conversation suggestion was chosen.
+    package var onOpenConversation: (RoomId) -> Void = { _ in }
+    /// "Open #room:server" was chosen.
+    package var onOpenAddress: (RoomAlias) -> Void = { _ in }
+    /// "Message @user:server" was chosen.
+    package var onMessage: (UserId) -> Void = { _ in }
+    /// Escape: the field is cleared; the results close.
+    package var onEscape: () -> Void = {}
+    /// Where Recent Photos come from: the gallery query over the recent conversations.
+    package var recentPhotos: SearchRecentPhotos?
+    /// Where the photos' thumbnails come from.
+    package var files: (any MediaFiles)?
+    /// The automatic download limit a thumbnail is fetched under.
+    package var downloadLimit = AutomaticDownloadLimit.standardBytes
+    /// A photo was clicked: Quick Look opens it.
+    package var onOpenPhoto: (SearchPhoto) -> Void = { _ in }
+    /// Focus entered the field from this responder (nil when unknown), which Escape gives focus back to.
+    package var focusEntered: (NSResponder?) -> Void = { _ in }
+    /// The texts the typed rows were asked for, in order (tests read that each keystroke asked).
+    package private(set) var matchRequests: [String] = []
+    /// What the panel shows.
+    package var content: SearchSuggestionsContent {
+        suggestions.content
+    }
+    /// Whether the field has focus.
+    package private(set) var focused = false
+    /// The responder that held focus before the field took it, which Escape gives focus back to (3.6.6).
+    package private(set) weak var returnResponder: NSResponder?
+    /// The answers of `directConversationExists`, by user.
+    private var directAnswers: [UserId: Bool] = [:]
+    /// The users whose direct conversation is being looked up.
+    private var directAsked: Set<UserId> = []
+    /// The view the panel sits in.
+    private weak var host: NSView?
+    /// The window the field is in.
+    private weak var window: NSWindow?
+    /// Follows the window's first responder.
+    private var responderObservation: NSKeyValueObservation?
+    /// The newest text's matches.
+    private var matches: (text: String, value: [SearchConversation]) = ("", [])
+    /// The recents' conversations, once read.
+    private var recentConversations: [SearchConversation] = []
+    /// The recent photos, once read, newest first (up to the grown section's 24).
+    package private(set) var recentPhotoList: [SearchPhoto] = []
+    /// Whether Show More grew Recent Photos to four rows.
+    package private(set) var photosExpanded = false
+    /// The decoded thumbnails, by event.
+    private var pictures: [EventId: CGImage] = [:]
+    /// The thumbnails asked for.
+    private var picturesAsked: Set<EventId> = []
+    /// Whether the field held text at the last change.
+    private var hadText = false
+    /// The off-main reads.
+    private let tasks: ModelTasks
+
+    /// A controller of `field`.
+    package init(field: NSSearchField, census: ResourceCensus = .standalone()) {
+        self.field = field
+        tasks = ModelTasks(census: census)
+        super.init()
+        field.delegate = self
+        // The controller answers the field's action itself: Return reaches it through `doCommand(by:)`, and the clear
+        // button's action (an empty field) changes nothing the text change did not.
+        field.target = self
+        field.action = #selector(fieldAction(_:))
+        scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        scopeLabel.textColor = FabricColor.color(.glassSecondary)
+        scopeLabel.alignment = .right
+        scopeLabel.isHidden = true
+        scopeLabel.setAccessibilityElement(false)
+        field.addSubview(scopeLabel)
+        suggestions.clicked = { [weak self] index in
+            self?.act(on: index)
+        }
+        suggestions.showMore = { [weak self] in
+            self?.showMorePhotos()
+        }
+        suggestions.photoClicked = { [weak self] photo in
+            self?.onOpenPhoto(photo)
+        }
+    }
+
+    /// Places the panel over `host` and follows `window`'s focus: the field's focus shows the recents, its loss closes
+    /// the panel and keeps the text.
+    package func attach(to window: NSWindow, host: NSView) {
+        self.host = host
+        self.window = window
+        responderObservation = window.observe(\.firstResponder, options: [.old, .new]) { [weak self] window, change in
+            let previous = change.oldValue.flatMap { $0 }
+            MainActor.assumeIsolated {
+                self?.firstResponderChanged(window.firstResponder, from: previous)
+            }
+        }
+    }
+
+    /// Names the account in the placeholder: "Search all of example.org", or the full user ID when two signed-in
+    /// accounts share the server.
+    package func name(server: String, user: String?) {
+        serverName = server
+        basePlaceholder = user.map { L10n.toolbarSearchPlaceholderUser(user: $0) } ?? L10n.toolbarSearchPlaceholder(server: server)
+        applyPlaceholder()
+    }
+
+    /// Find in Conversation: scopes the field to `room`, named `name` as the composer's placeholder writes it, and
+    /// focuses it.
+    package func scope(to room: RoomId, name: String) {
+        scope = .conversation(room)
+        scopeName = name
+        applyPlaceholder()
+        window?.makeFirstResponder(field)
+        noteFocus()
+        refresh()
+    }
+
+    /// Reads whether the field has focus now: a command that focused it calls this, as the window's own focus changes
+    /// do.
+    package func noteFocus(from previous: NSResponder? = nil) {
+        firstResponderChanged(window?.firstResponder, from: previous)
+    }
+
+    /// Forgets the account's answers: another account's search starts with none.
+    package func forgetAccount() {
+        directAnswers = [:]
+        directAsked = []
+        returnResponder = nil
+        recentConversations = []
+        recentPhotoList = []
+        photosExpanded = false
+        pictures = [:]
+        picturesAsked = []
+    }
+
+    /// Show More: Recent Photos grows in place to four rows.
+    package func showMorePhotos() {
+        photosExpanded = true
+        refresh()
+    }
+
+    /// The results card's scope control chose `choice`.
+    package func choose(_ choice: SearchScopeChoice, name: String?) {
+        scope = choice
+        scopeName = choice == .everywhere ? nil : name
+        applyPlaceholder()
+        applyScopeLabel()
+    }
+
+    /// Shows `text` in the field as if typed, the caret after it.
+    package func show(text: String) {
+        field.stringValue = text
+        hadText = !text.isEmpty
+        (window?.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        applyScopeLabel()
+    }
+
+    /// Clears the field, ends the scope and closes the panel.
+    package func clear() {
+        field.stringValue = ""
+        hadText = false
+        scope = .everywhere
+        scopeName = nil
+        applyPlaceholder()
+        applyScopeLabel()
+        hidePanel()
+    }
+
+    /// Shows the panel for the field's text and focus.
+    package func refresh() {
+        let text = field.stringValue
+        applyScopeLabel()
+        guard focused else {
+            hidePanel()
+            return
+        }
+        let matched = matches.text == text ? matches.value : []
+        let content = SearchSuggestionRules.content(
+            text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
+            matches: matched,
+            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false })
+        show(content)
+    }
+
+    /// Whether "Message `user`" is offered now: always when the account can start a direct conversation, else only once
+    /// the lookup found one with them (asked here the first time).
+    private func offersMessage(to user: UserId) -> Bool {
+        if canMessage(user) {
+            return true
+        }
+        guard let directConversationExists else {
+            return false
+        }
+        if let answer = directAnswers[user] {
+            return answer
+        }
+        if directAsked.insert(user).inserted {
+            tasks.spawn { [weak self] in
+                let exists = await directConversationExists(user)
+                self?.directAnswered(exists, for: user)
+            }
+        }
+        return false
+    }
+
+    /// Takes whether the account has a direct conversation with `user`.
+    private func directAnswered(_ exists: Bool, for user: UserId) {
+        directAsked.remove(user)
+        directAnswers[user] = exists
+        refresh()
+    }
+
+    // MARK: NSSearchFieldDelegate
+
+    /// The text changed: the first row is selected, the typed rows are asked for again, and clearing the text ends the
+    /// scope.
+    package func controlTextDidChange(_ obj: Notification) {
+        let text = field.stringValue
+        focused = true
+        if text.isEmpty, hadText, scope != .everywhere {
+            scope = .everywhere
+            scopeName = nil
+            applyPlaceholder()
+        }
+        hadText = !text.isEmpty
+        askForMatches(text)
+        refresh()
+    }
+
+    /// ↑ and ↓ move the selection, Return acts on it, Escape clears the field and closes the panel and the results.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(NSResponder.moveDown(_:)):
+            move(by: 1)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            move(by: -1)
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            act(on: suggestions.selection)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            escape()
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The field's action, sent by its clear button: the text change already cleared the panel's rows.
+    @objc private func fieldAction(_ sender: NSSearchField) {}
+
+    /// Returns once every read the field started has handed its answer back (tests).
+    package func settled() async {
+        await tasks.settled()
+    }
+
+    /// Escape: clears the field and closes the panel and the results.
+    package func escape() {
+        clear()
+        onEscape()
+    }
+
+    /// Moves the selection by `step`, within the selectable rows.
+    package func move(by step: Int) {
+        let count = suggestions.content.selectableCount
+        guard count > 0 else {
+            return
+        }
+        suggestions.select(min(max(suggestions.selection + step, 0), count - 1))
+        if suggestions.selection < 0 {
+            suggestions.select(0)
+        }
+    }
+
+    /// Acts on the selectable row at `index`.
+    package func act(on index: Int) {
+        switch suggestions.content {
+        case .hidden:
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty {
+                submit(text)
+            }
+        case .recents(let recents, _, _):
+            guard recents.indices.contains(index) else {
+                return
+            }
+            let room = recents[index].room
+            clear()
+            onOpenConversation(room)
+        case .typing(let rows):
+            guard rows.indices.contains(index) else {
+                return
+            }
+            switch rows[index] {
+            case .query(let text):
+                submit(text)
+            case .conversation(let conversation):
+                clear()
+                onOpenConversation(conversation.room)
+            case .openAddress(let alias):
+                clear()
+                onOpenAddress(alias)
+            case .messagePerson(let user):
+                clear()
+                onMessage(user)
+            }
+        }
+    }
+
+    /// Submits `text`: the panel closes and the field keeps the text.
+    private func submit(_ text: String) {
+        hidePanel()
+        onSubmit(text, scope)
+    }
+
+    /// Asks for the conversations matching `text`; only the newest text's answer applies.
+    private func askForMatches(_ text: String) {
+        guard let describer, !text.isEmpty, scope == .everywhere else {
+            return
+        }
+        matchRequests.append(text)
+        tasks.spawn { [weak self] in
+            let found = await describer.conversations(matching: text)
+            self?.matched(found, for: text)
+        }
+    }
+
+    /// Takes the conversations matching `text`.
+    private func matched(_ found: [SearchConversation], for text: String) {
+        guard text == field.stringValue else {
+            return
+        }
+        matches = (text, found)
+        refresh()
+    }
+
+    /// The first responder changed from `previous`: the field's focus shows the recents and remembers where focus was;
+    /// any other responder closes the panel.
+    private func firstResponderChanged(_ responder: NSResponder?, from previous: NSResponder?) {
+        let now = isField(responder)
+        guard now != focused else {
+            return
+        }
+        focused = now
+        if now {
+            if let previous, !isField(previous) {
+                returnResponder = previous
+                focusEntered(previous)
+            }
+            readRecents()
+        }
+        refresh()
+    }
+
+    /// Whether `responder` is the field or its field editor.
+    private func isField(_ responder: NSResponder?) -> Bool {
+        responder === field || ((responder as? NSTextView).map { $0.delegate === field } ?? false)
+    }
+
+    /// Reads the recents' conversations and the recent photos of the conversations opened last.
+    private func readRecents() {
+        let opened = recents()
+        if let describer {
+            let rooms = Array(opened.prefix(SearchSuggestionRules.recentLimit))
+            tasks.spawn { [weak self] in
+                let found = await describer.conversations(of: rooms)
+                self?.recentsRead(found.filter { $0.membership != .other })
+            }
+        }
+        if let recentPhotos {
+            let rooms = Array(opened.prefix(Self.photoRooms))
+            tasks.spawn { [weak self] in
+                let photos = await recentPhotos.photos(in: rooms, limit: SearchSuggestionRules.photoLimit)
+                self?.photosRead(photos)
+            }
+        }
+    }
+
+    /// The recently opened conversations Recent Photos are read from.
+    static let photoRooms = 12
+
+    /// Takes the recent photos and asks for their thumbnails.
+    private func photosRead(_ photos: [SearchPhoto]) {
+        recentPhotoList = photos
+        photos.forEach(askForPicture)
+        refresh()
+    }
+
+    /// Asks the media repository for `photo`'s thumbnail once; a decoded one shows on its tile.
+    private func askForPicture(_ photo: SearchPhoto) {
+        guard let files, let media = photo.media, !picturesAsked.contains(photo.event), let pixels = try? TargetPixels(144),
+            case .request(let request) = GalleryMediaRequests.thumbnail(of: GalleryEntry(media), pixels: pixels, automaticLimit: downloadLimit)
+        else {
+            return
+        }
+        picturesAsked.insert(photo.event)
+        let event = photo.event
+        tasks.spawn { [weak self] in
+            let subscription = await files.subscribe(request, for: MediaConsumer())
+            for await state in subscription.states {
+                if case .ready(.still(let decoded)) = state {
+                    self?.pictureDecoded(decoded.image, for: event)
+                    break
+                }
+                if case .failed = state {
+                    break
+                }
+            }
+            await files.release(subscription)
+        }
+    }
+
+    /// Shows a decoded thumbnail on its tile.
+    private func pictureDecoded(_ picture: CGImage, for event: EventId) {
+        pictures[event] = picture
+        suggestions.show(picture, for: event)
+    }
+
+    /// Takes the recents.
+    private func recentsRead(_ found: [SearchConversation]) {
+        recentConversations = found
+        refresh()
+    }
+
+    /// Shows `content` under the field.
+    private func show(_ content: SearchSuggestionsContent) {
+        let first: Int = if case .recents = content { -1 } else { 0 }
+        let selection = content == suggestions.content ? suggestions.selection : first
+        suggestions.pictures = pictures
+        suggestions.photosAvailable = recentPhotoList.count
+        suggestions.show(content, selection: min(selection, content.selectableCount - 1))
+        guard !suggestions.isHidden, let host else {
+            return
+        }
+        if host.subviews.last !== suggestions {
+            host.addSubview(suggestions, positioned: .above, relativeTo: nil)
+        }
+        suggestions.frame = Self.frame(of: field.convert(field.bounds, to: host), height: suggestions.contentHeight, in: host)
+        suggestions.layoutSubtreeIfNeeded()
+    }
+
+    /// Hides the panel.
+    private func hidePanel() {
+        suggestions.show(.hidden, selection: 0)
+    }
+
+    /// The panel's frame in `host` for a field at `field`: its leading edge on the field's, 6 pt below it, as wide as the
+    /// field but at least 560 pt, kept 8 pt inside the host.
+    package static func frame(of field: CGRect, height: CGFloat, in host: NSView) -> CGRect {
+        let width = min(max(field.width, SearchSuggestionsView.minimumWidth), max(host.bounds.width - 16, 0))
+        let x = min(max(field.minX, 8), max(host.bounds.width - 8 - width, 8))
+        let y = host.isFlipped ? field.maxY + SearchSuggestionsView.gap : field.minY - SearchSuggestionsView.gap - height
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// The placeholder: the account's, or "Search in #name" while scoped.
+    private func applyPlaceholder() {
+        if let scopeName {
+            field.placeholderString = L10n.searchScopedPlaceholder(conversation: UserText(scopeName))
+        } else {
+            field.placeholderString = basePlaceholder
+        }
+    }
+
+    /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
+    /// one conversation.
+    private func applyScopeLabel() {
+        let text = field.stringValue
+        scopeLabel.isHidden = text.isEmpty
+        guard !text.isEmpty else {
+            return
+        }
+        scopeLabel.stringValue = scopeName.map { L10n.searchScopedLabel(conversation: UserText($0)) } ?? serverName
+        scopeLabel.sizeToFit()
+        let width = min(scopeLabel.frame.width, field.bounds.width / 2)
+        let typed = (text as NSString).size(withAttributes: [.font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard)]).width
+        // The label gives way to the text: it shows only while both fit between the magnifier and the clear button.
+        scopeLabel.isHidden = 26 + typed + 12 + width + 26 > field.bounds.width
+        scopeLabel.frame = CGRect(
+            x: field.bounds.width - 26 - width, y: (field.bounds.height - scopeLabel.frame.height) / 2, width: width, height: scopeLabel.frame.height)
+    }
+}

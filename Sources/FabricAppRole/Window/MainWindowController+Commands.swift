@@ -58,9 +58,9 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             textLayout.style.textSize != .standard
         case .back:
-            history.canStep(.back)
+            history.canStep(.back) || searchCanStep(.back)
         case .forward:
-            history.canStep(.forward)
+            history.canStep(.forward) || searchCanStep(.forward)
         case .previousRoom:
             traversal(.previous, rooms: .any) != .none
         case .nextRoom:
@@ -101,8 +101,8 @@ extension MainWindowController: MenuCommandHandling {
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
         case .search:
-            toolbar.scopeSearch(.account)
             focus.focus(.searchField)
+            searchField.noteFocus()
         case .findInConversation: findInConversation()
         case .home: session?.chooseView(.home)
         case .directMessages: session?.chooseView(.directMessages)
@@ -119,7 +119,9 @@ extension MainWindowController: MenuCommandHandling {
         case .bigger: stepTextSize(.bigger)
         case .smaller: stepTextSize(.smaller)
         case .actualSize: applyTextSize(.standard)
+        case .back where stepSearch(.back): break
         case .back: step(.back)
+        case .forward where stepSearch(.forward): break
         case .forward: step(.forward)
         case .previousRoom: traverse(.previous, rooms: .any)
         case .nextRoom: traverse(.next, rooms: .any)
@@ -414,16 +416,6 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Edit › Find › Find in Conversation and the header's Find: the toolbar's search field scoped to the shown
-    /// conversation, focused (3.6.1).
-    private func findInConversation() {
-        guard let room = session?.shownRoom else {
-            return
-        }
-        toolbar.scopeSearch(.conversation(room.rawValue, name: header.content?.name ?? room.rawValue))
-        focus.focus(.searchField)
-    }
-
     /// Whether the shown conversation's messages can be searched: it is joined or held (an invite or a preview has none
     /// stored).
     private var conversationHasMessages: Bool {
@@ -433,49 +425,14 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// The toolbar's search field was submitted: the results of `text` in `scope` in the right card.
-    func runSearch(_ text: String, scope: ToolbarSearchScope) {
-        guard canPerform(.searchAllRooms) else {
-            return
-        }
-        let searched: SearchScope
-        switch scope {
-        case .account:
-            searched = .account
-        case .conversation(let id, _):
-            guard let room = try? RoomId(id) else {
-                return
-            }
-            searched = .rooms(SearchRooms(single: room))
-        }
-        showSearch()
-        (inspector.shown as? SearchPaneController)?.search(for: text, scope: searched)
-    }
-
-    /// The search pane in the right card, focus in its field (the results of the toolbar's search field).
+    /// Search All Rooms: the toolbar's field takes focus, unscoped, showing its recents (3.6.1).
     private func showSearch() {
-        guard let session else {
+        guard session != nil else {
             return
         }
-        if case .search = inspector.content, let pane = inspector.shown as? SearchPaneController {
-            split.showRightCard(true)
-            pane.focusField(in: window)
-            return
-        }
-        let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
-            self?.navigate(to: destination)
-        }
-        let readers = session.surface.readers
-        let server: SearchServerSide =
-            switch session.capabilities.availability(of: .serverSearch) {
-            case .offered:
-                .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
-            case .needsFullAccount, .notOfferedByServer: .localOnly
-            }
-        let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
-        let pane = SearchPaneController(model: model, results: results)
-        inspect(.search, controller: pane)
-        pane.focusField(in: window)
+        searchField.choose(.everywhere, name: nil)
+        focus.focus(.searchField)
+        searchField.noteFocus()
     }
 
     // MARK: Forms
@@ -596,8 +553,10 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, let session else {
             return
         }
+        let jump = timeline.searchJump
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
+        timeline.restoreSearchJump(jump)
     }
 
     /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
@@ -608,8 +567,10 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, let session else {
             return
         }
+        let jump = timeline.searchJump
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
+        timeline.restoreSearchJump(jump)
     }
 
     // MARK: Help
