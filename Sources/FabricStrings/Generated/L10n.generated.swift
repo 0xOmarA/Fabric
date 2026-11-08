@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "788a22cd022704f59868f8b67bae29be235f1f1bfbfdc33bb640fc6a53ca7086"
+    package static let baseDigest = "8f002a03c7c23d06edec1b9cac95559919094ba54c966f0473411d1ed8833ffe"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1093,6 +1093,123 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Notice above the composer when /topic is refused because the user can't send the room's topic.
     case composerRefusedTopic
+
+    /// The composer's placeholder before the conversation's glyph and name ("Message ⟨#⟩ design-review").
+    case composerPlaceholderMessage
+
+    /// The composer's placeholder in a thread card and while a rich reply is being written.
+    case composerPlaceholderReply
+
+    /// The composer's placeholder when exactly one attachment waits and its text is the attachment's caption.
+    case composerPlaceholderCaption
+
+    /// The end of the composer's placeholder in a conversation without encryption.
+    case composerPlaceholderNotEncrypted
+
+    /// The composer's placeholder as VoiceOver reads it in a conversation without encryption; the argument is the placeholder without its suffix.
+    case composerPlaceholderSpokenNotEncrypted
+
+    /// The key that sends or breaks the line in the hint under the composer.
+    case composerKeyReturn
+
+    /// The chord that sends or breaks the line in the hint under the composer.
+    case composerKeyShiftReturn
+
+    /// The hint under the composer; the arguments are the key that sends and the key that breaks the line.
+    case composerReturnHint
+
+    /// Accessibility label and tooltip of the composer's add button.
+    case composerAdd
+
+    /// Accessibility label of the composer's formatting button; its tooltip says what a click does.
+    case composerFormatting
+
+    /// Tooltip of the composer's formatting button while the formatting row is hidden.
+    case composerShowFormatting
+
+    /// Tooltip of the composer's formatting button while the formatting row is shown.
+    case composerHideFormatting
+
+    /// Accessibility label and tooltip of the composer's emoji button.
+    case composerEmoji
+
+    /// Accessibility label and tooltip of the composer's mention button.
+    case composerMention
+
+    /// Accessibility label and tooltip of the composer's commands button.
+    case composerCommands
+
+    /// Accessibility label of the composer's Send button.
+    case composerSend
+
+    /// Tooltip of the composer's Send button; the argument is the key that sends.
+    case composerSendTooltip
+
+    /// The add menu's item that attaches photos and videos.
+    case composerAddPhotos
+
+    /// The add menu's item that attaches files.
+    case composerAddFiles
+
+    /// The reply row inside the composer; the argument is the name of the person replied to.
+    case composerReplyingTo
+
+    /// The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message.
+    case composerReplyingInThread
+
+    /// The quote of the reply row when the original is a photo.
+    case composerReplyPhoto
+
+    /// The quote of the reply row when the original is a video.
+    case composerReplyVideo
+
+    /// The quote of the reply row when the original is not loaded yet.
+    case composerReplyWaiting
+
+    /// Accessibility label and tooltip of the reply row's close button.
+    case composerCancelReply
+
+    /// Accessibility label of an attachment chip's remove button.
+    case composerRemoveAttachment
+
+    /// The detail line of an image attachment chip pasted without a file name.
+    case composerPastedImage
+
+    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    case composerUploadingOne
+
+    /// The composer's upload row while several own files upload; the argument is how many.
+    case composerUploadingMany
+
+    /// The formatting row's Bold cell.
+    case composerFormatBold
+
+    /// The formatting row's Italic cell.
+    case composerFormatItalic
+
+    /// The formatting row's Underline cell.
+    case composerFormatUnderline
+
+    /// The formatting row's Strikethrough cell.
+    case composerFormatStrikethrough
+
+    /// The formatting row's Add Link cell.
+    case composerFormatLink
+
+    /// The formatting row's Bulleted List cell.
+    case composerFormatBulleted
+
+    /// The formatting row's Numbered List cell.
+    case composerFormatNumbered
+
+    /// The formatting row's Quote cell.
+    case composerFormatQuote
+
+    /// The formatting row's Inline Code cell.
+    case composerFormatInlineCode
+
+    /// The formatting row's Code Block cell.
+    case composerFormatCodeBlock
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
     case composerUnknownCommandTitle
@@ -3643,6 +3760,172 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerRefusedTopic:
             L10nTemplate(segments: [
                 .literal("You can't change the topic of this conversation."),
+            ])
+        case .composerPlaceholderMessage:
+            L10nTemplate(segments: [
+                .literal("Message"),
+            ])
+        case .composerPlaceholderReply:
+            L10nTemplate(segments: [
+                .literal("Reply…"),
+            ])
+        case .composerPlaceholderCaption:
+            L10nTemplate(segments: [
+                .literal("Add a caption"),
+            ])
+        case .composerPlaceholderNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("(not encrypted)"),
+            ])
+        case .composerPlaceholderSpokenNotEncrypted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", not encrypted"),
+            ])
+        case .composerKeyReturn:
+            L10nTemplate(segments: [
+                .literal("Return"),
+            ])
+        case .composerKeyShiftReturn:
+            L10nTemplate(segments: [
+                .literal("Shift-Return"),
+            ])
+        case .composerReturnHint:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to send · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" for a new line"),
+            ])
+        case .composerAdd:
+            L10nTemplate(segments: [
+                .literal("Add"),
+            ])
+        case .composerFormatting:
+            L10nTemplate(segments: [
+                .literal("Formatting"),
+            ])
+        case .composerShowFormatting:
+            L10nTemplate(segments: [
+                .literal("Show Formatting"),
+            ])
+        case .composerHideFormatting:
+            L10nTemplate(segments: [
+                .literal("Hide Formatting"),
+            ])
+        case .composerEmoji:
+            L10nTemplate(segments: [
+                .literal("Emoji"),
+            ])
+        case .composerMention:
+            L10nTemplate(segments: [
+                .literal("Mention someone"),
+            ])
+        case .composerCommands:
+            L10nTemplate(segments: [
+                .literal("Commands"),
+            ])
+        case .composerSend:
+            L10nTemplate(segments: [
+                .literal("Send"),
+            ])
+        case .composerSendTooltip:
+            L10nTemplate(segments: [
+                .literal("Send · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerAddPhotos:
+            L10nTemplate(segments: [
+                .literal("Photos…"),
+            ])
+        case .composerAddFiles:
+            L10nTemplate(segments: [
+                .literal("Files…"),
+            ])
+        case .composerReplyingTo:
+            L10nTemplate(segments: [
+                .literal("Replying to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerReplyingInThread:
+            L10nTemplate(segments: [
+                .literal("Replying in thread to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerReplyPhoto:
+            L10nTemplate(segments: [
+                .literal("Photo"),
+            ])
+        case .composerReplyVideo:
+            L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .composerReplyWaiting:
+            L10nTemplate(segments: [
+                .literal("Waiting for this message…"),
+            ])
+        case .composerCancelReply:
+            L10nTemplate(segments: [
+                .literal("Cancel Reply"),
+            ])
+        case .composerRemoveAttachment:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .composerPastedImage:
+            L10nTemplate(segments: [
+                .literal("Pasted image"),
+            ])
+        case .composerUploadingOne:
+            L10nTemplate(segments: [
+                .literal("Uploading "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerUploadingMany:
+            L10nTemplate(segments: [
+                .literal("Uploading "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" files"),
+            ])
+        case .composerFormatBold:
+            L10nTemplate(segments: [
+                .literal("Bold ⌘B"),
+            ])
+        case .composerFormatItalic:
+            L10nTemplate(segments: [
+                .literal("Italic ⌘I"),
+            ])
+        case .composerFormatUnderline:
+            L10nTemplate(segments: [
+                .literal("Underline ⌘U"),
+            ])
+        case .composerFormatStrikethrough:
+            L10nTemplate(segments: [
+                .literal("Strikethrough ⇧⌘X"),
+            ])
+        case .composerFormatLink:
+            L10nTemplate(segments: [
+                .literal("Add Link… ⌘K"),
+            ])
+        case .composerFormatBulleted:
+            L10nTemplate(segments: [
+                .literal("Bulleted List"),
+            ])
+        case .composerFormatNumbered:
+            L10nTemplate(segments: [
+                .literal("Numbered List"),
+            ])
+        case .composerFormatQuote:
+            L10nTemplate(segments: [
+                .literal("Quote"),
+            ])
+        case .composerFormatInlineCode:
+            L10nTemplate(segments: [
+                .literal("Inline Code ⌥⌘K"),
+            ])
+        case .composerFormatCodeBlock:
+            L10nTemplate(segments: [
+                .literal("Code Block"),
             ])
         case .composerUnknownCommandTitle:
             L10nTemplate(segments: [
@@ -8157,6 +8440,326 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerRefusedTopic(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerRefusedTopic, arguments: [])
+    }
+
+    /// The composer's placeholder before the conversation's glyph and name ("Message ⟨#⟩ design-review").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPlaceholderMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPlaceholderMessage, arguments: [])
+    }
+
+    /// The composer's placeholder in a thread card and while a rich reply is being written.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPlaceholderReply(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPlaceholderReply, arguments: [])
+    }
+
+    /// The composer's placeholder when exactly one attachment waits and its text is the attachment's caption.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPlaceholderCaption(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPlaceholderCaption, arguments: [])
+    }
+
+    /// The end of the composer's placeholder in a conversation without encryption.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPlaceholderNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPlaceholderNotEncrypted, arguments: [])
+    }
+
+    /// The composer's placeholder as VoiceOver reads it in a conversation without encryption; the argument is the placeholder without its suffix.
+    ///
+    /// - Parameters:
+    ///   - placeholder: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPlaceholderSpokenNotEncrypted(placeholder: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPlaceholderSpokenNotEncrypted, arguments: [.plain(placeholder)])
+    }
+
+    /// The key that sends or breaks the line in the hint under the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerKeyReturn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerKeyReturn, arguments: [])
+    }
+
+    /// The chord that sends or breaks the line in the hint under the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerKeyShiftReturn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerKeyShiftReturn, arguments: [])
+    }
+
+    /// The hint under the composer; the arguments are the key that sends and the key that breaks the line.
+    ///
+    /// - Parameters:
+    ///   - send: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - newLine: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReturnHint(send: String, newLine: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReturnHint, arguments: [.plain(send), .plain(newLine)])
+    }
+
+    /// Accessibility label and tooltip of the composer's add button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAdd(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAdd, arguments: [])
+    }
+
+    /// Accessibility label of the composer's formatting button; its tooltip says what a click does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatting, arguments: [])
+    }
+
+    /// Tooltip of the composer's formatting button while the formatting row is hidden.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShowFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShowFormatting, arguments: [])
+    }
+
+    /// Tooltip of the composer's formatting button while the formatting row is shown.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerHideFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerHideFormatting, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the composer's emoji button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEmoji, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the composer's mention button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMention, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the composer's commands button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerCommands(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerCommands, arguments: [])
+    }
+
+    /// Accessibility label of the composer's Send button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSend, arguments: [])
+    }
+
+    /// Tooltip of the composer's Send button; the argument is the key that sends.
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendTooltip(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendTooltip, arguments: [.plain(key)])
+    }
+
+    /// The add menu's item that attaches photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddPhotos, arguments: [])
+    }
+
+    /// The add menu's item that attaches files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddFiles, arguments: [])
+    }
+
+    /// The reply row inside the composer; the argument is the name of the person replied to.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyingTo(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyingTo, arguments: [.user(name)])
+    }
+
+    /// The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyingInThread(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyingInThread, arguments: [.user(name)])
+    }
+
+    /// The quote of the reply row when the original is a photo.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyPhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyPhoto, arguments: [])
+    }
+
+    /// The quote of the reply row when the original is a video.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyVideo, arguments: [])
+    }
+
+    /// The quote of the reply row when the original is not loaded yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyWaiting, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the reply row's close button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerCancelReply(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerCancelReply, arguments: [])
+    }
+
+    /// Accessibility label of an attachment chip's remove button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRemoveAttachment(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRemoveAttachment, arguments: [])
+    }
+
+    /// The detail line of an image attachment chip pasted without a file name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPastedImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPastedImage, arguments: [])
+    }
+
+    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUploadingOne(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUploadingOne, arguments: [.plain(name)])
+    }
+
+    /// The composer's upload row while several own files upload; the argument is how many.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUploadingMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUploadingMany, arguments: [.integer(count)])
+    }
+
+    /// The formatting row's Bold cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatBold(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatBold, arguments: [])
+    }
+
+    /// The formatting row's Italic cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatItalic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatItalic, arguments: [])
+    }
+
+    /// The formatting row's Underline cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatUnderline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatUnderline, arguments: [])
+    }
+
+    /// The formatting row's Strikethrough cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatStrikethrough(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatStrikethrough, arguments: [])
+    }
+
+    /// The formatting row's Add Link cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatLink, arguments: [])
+    }
+
+    /// The formatting row's Bulleted List cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatBulleted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatBulleted, arguments: [])
+    }
+
+    /// The formatting row's Numbered List cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatNumbered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatNumbered, arguments: [])
+    }
+
+    /// The formatting row's Quote cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatQuote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatQuote, arguments: [])
+    }
+
+    /// The formatting row's Inline Code cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatInlineCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatInlineCode, arguments: [])
+    }
+
+    /// The formatting row's Code Block cell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatCodeBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatCodeBlock, arguments: [])
     }
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.

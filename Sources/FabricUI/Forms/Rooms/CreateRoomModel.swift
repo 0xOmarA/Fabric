@@ -123,8 +123,6 @@ nonisolated package protocol RoomCreating: Sendable {
 
 /// What is wrong with the create-room form.
 nonisolated package enum CreateRoomProblem: Sendable, Equatable {
-    /// A room needs a name.
-    case nameEmpty
     /// A public room needs an address.
     case addressMissing
     /// The address has characters an address cannot have.
@@ -217,18 +215,14 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         let address = fields.address
         let invitees = fields.invitees
         var problems: [CreateRoomProblem] = []
+        /* The name may stay empty (DESIGN.md 3.17.2): the room is then named from its members or its address. */
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedName.isEmpty {
-            problems.append(.nameEmpty)
-        }
         let trimmedAddress = address.trimmingCharacters(in: .whitespaces)
-        switch (visibility, trimmedAddress.isEmpty) {
-        case (.publicRoom, true): problems.append(.addressMissing)
-        case (_, false) where !isValidAddress(trimmedAddress): problems.append(.addressInvalid)
-        case (.publicRoom, false), (.privateRoom, _): break
+        if let problem = addressProblem(address, visibility: visibility) {
+            problems.append(problem)
         }
         var people: [UserId] = []
-        for entry in invitees.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init) {
+        for entry in PeopleEntries.split(invitees) {
             if let user = try? UserId(entry) {
                 people.append(user)
             } else {
@@ -243,7 +237,7 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
             problems.append(.restrictionNotOffered)
         }
         var coCreators: [UserId] = []
-        for entry in fields.coCreators.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init) {
+        for entry in PeopleEntries.split(fields.coCreators) {
             if let user = try? UserId(entry) {
                 coCreators.append(user)
             } else {
@@ -299,6 +293,17 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     package func reset() {
         runner.cancel()
         move(to: .editing([], nil))
+    }
+
+    /// What is wrong with `address` (the local part) for a room of `visibility`: a public room needs one, and none may
+    /// hold `#`, `:`, spaces or control characters; nil when it will do. New Group or Room's step 2 asks this before Next.
+    package static func addressProblem(_ address: String, visibility: RoomVisibility) -> CreateRoomProblem? {
+        let trimmed = address.trimmingCharacters(in: .whitespaces)
+        switch (visibility, trimmed.isEmpty) {
+        case (.publicRoom, true): return .addressMissing
+        case (_, false) where !isValidAddress(trimmed): return .addressInvalid
+        case (.publicRoom, false), (.privateRoom, _): return nil
+        }
     }
 
     /// Whether `text` can be the local part of an alias: no `#`, `:`, spaces or control characters.

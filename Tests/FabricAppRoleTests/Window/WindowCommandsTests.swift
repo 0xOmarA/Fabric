@@ -491,15 +491,18 @@ struct WindowCommandsTests {
         #expect(kinds.contains("sync.openDM"))
     }
 
-    /// File › Join Room shows the directory; joining a room from it queues the join on the room's lane.
+    /// File › Join Room shows the directory, which lists the server's rooms as it opens; joining a room from it queues
+    /// the join on the room's lane.
     @Test func joinRoomFormQueuesTheJoin() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         open.window.perform(.joinRoom)
         guard case .directory(let model) = open.window.form?.kind else {
             Issue.record("the directory is not shown")
             return
         }
+        await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
         let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
 
         // Act

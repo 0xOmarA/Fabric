@@ -66,6 +66,7 @@ extension ComposerController {
             return
         }
         textView.setDocument(document)
+        stateChanged()
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
@@ -104,6 +105,7 @@ extension ComposerController {
         setNotice(nil)
         textView.clear()
         deliver(signals.ended(at: time.continuousNow))
+        stateChanged()
     }
 
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
@@ -120,6 +122,7 @@ extension ComposerController {
                 await self.deleteDraft()
             }
             self.handle(outcome, written: document)
+            self.stateChanged()
             self.sendSettled()
         }
     }
@@ -210,6 +213,7 @@ extension ComposerController {
         let typedSince = textView.document
         textView.setDocument(RichDocument(blocks: document.blocks + typedSince.blocks))
         scheduleDraftSave()
+        stateChanged()
     }
 }
 

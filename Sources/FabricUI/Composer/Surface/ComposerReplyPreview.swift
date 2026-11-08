@@ -1,0 +1,80 @@
+package import FabricCore
+package import FabricPresentation
+internal import FabricRichText
+internal import FabricStrings
+internal import FabricSync
+
+/// What the composer's reply row shows of the message replied to (DESIGN.md 3.11.8): "Replying to Ava Chen" over a
+/// one-line quote in the preview projection the conversation list uses (a spoiler stays hidden behind its word, and no
+/// Markdown markers such as a code fence, "> " or "- " are written), or "Photo", "Video" or the file's name for media, "Location", "Poll: <question>", the transcript's
+/// words for a message it can't show ("Message deleted", "Unable to decrypt this message"), or the waiting state when
+/// the original is not shown.
+///
+/// ```swift
+/// let preview = ComposerReplyPreview.of(event, in: timeline.displayed)
+/// ```
+nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
+    /// The sender's name as the transcript shows it, if known.
+    package let sender: UserText?
+    /// The one-line quote.
+    package let quote: String
+
+    /// A preview from its parts.
+    package init(sender: UserText?, quote: String) {
+        self.sender = sender
+        self.quote = quote
+    }
+
+    /// The preview of a message the transcript does not show yet.
+    package static let waiting = ComposerReplyPreview(sender: nil, quote: L10n.composerReplyWaiting())
+
+    /// The preview of a transcript row, or `nil` for a row that is not a message.
+    package init?(item: TimelineItem) {
+        switch item.content {
+        case .message(let message):
+            self.init(
+                sender: TimelineText.sender(message.header.senderLabel),
+                quote: Self.oneLine(PlainProjection.text(of: message.document, for: .preview(Self.words), names: NoMentionNames()).revealForDisplay()))
+        case .media(let media):
+            let quote: String =
+                switch media.kind {
+                case .image, .sticker: L10n.composerReplyPhoto()
+                case .video: L10n.composerReplyVideo()
+                case .audio, .file: Self.oneLine(media.body.revealForDisplay())
+                }
+            self.init(sender: TimelineText.sender(media.header.senderLabel), quote: quote)
+        case .location(let location):
+            self.init(sender: TimelineText.sender(location.header.senderLabel), quote: L10n.previewLocation())
+        case .poll(let poll):
+            self.init(sender: TimelineText.sender(poll.header.senderLabel), quote: Self.oneLine(L10n.previewPoll(question: poll.question)))
+        case .redacted(let header):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineRedacted())
+        case .awaitingDecryption(let header):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineAwaitingDecryption())
+        case .undecryptable(let header, _):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineUndecryptable())
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+            return nil
+        }
+    }
+
+    /// The preview of `event` as `items` (the card's transcript) show it, or the waiting state while they don't.
+    package static func of(_ event: EventId, in items: [TimelineItem]) -> ComposerReplyPreview {
+        guard let item = items.first(where: { $0.id == .item(.event(event)) }) else {
+            return .waiting
+        }
+        return ComposerReplyPreview(item: item) ?? .waiting
+    }
+
+    /// The words the preview projection writes for a spoiler and for structure, as the conversation list's previews.
+    private static var words: ProjectionVocabulary {
+        ProjectionVocabulary(
+            spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
+            listItem: L10n.a11yListItem())
+    }
+
+    /// The first line of `text`.
+    private static func oneLine(_ text: String) -> String {
+        String(text.split(whereSeparator: \.isNewline).first ?? "")
+    }
+}

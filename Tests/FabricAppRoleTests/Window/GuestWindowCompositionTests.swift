@@ -232,10 +232,15 @@ struct GuestWindowCompositionTests {
             return
         }
 
+        await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
+
         // Act
+        let opened = model.state.notice
+        let listedAtOpen = open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
         model.search(text: "swift", server: nil)
         let terms = model.state.notice
-        let asked = open.scene.transport.count(.post, "/_matrix/client/v3/publicRooms") + open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
+        let asked =
+            open.scene.transport.count(.post, "/_matrix/client/v3/publicRooms") + open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms") - listedAtOpen
         model.search(text: "", server: nil)
         await open.scene.settle { model.state.activity == .idle }
         let listed = model.state.notice
@@ -244,6 +249,8 @@ struct GuestWindowCompositionTests {
         await open.close()
 
         // Assert
+        #expect(opened == .hiddenFromGuests(try ServerName("fabric.test")))
+        #expect(listedAtOpen == 1)
         #expect(terms == .needsFullAccount(.searchDirectory))
         #expect(asked == 0)
         #expect(listed == .hiddenFromGuests(try ServerName("fabric.test")))

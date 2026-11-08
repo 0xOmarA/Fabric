@@ -29,8 +29,10 @@ final class AutocompleteController {
     private(set) var selection = 0
     /// The number of the latest query, so a late answer to an earlier one is dropped.
     private var generation: UInt64 = 0
-    /// The screen rectangle the popup hangs below (the caret's line), supplied by the window's owner.
+    /// The screen rectangle of the caret's line, supplied by the window's owner.
     var anchor: () -> NSRect? = { nil }
+    /// The composer's glass on screen, which the panel sits above (DESIGN.md 3.11.9), once the composer is drawn.
+    var composerFrame: () -> NSRect? = { nil }
     /// Requests whose answer has not been applied or dropped yet.
     private var requestsInFlight = 0
     /// Waiters for every request to settle.
@@ -138,7 +140,9 @@ final class AutocompleteController {
             popup.close()
             return
         }
-        popup.show(results.map(\.title), selected: selection, below: anchor())
+        let commands = results.first?.title.hasPrefix("/") == true
+        let placement = SuggestionPlacement(caret: anchor(), composer: composerFrame(), rows: results.count, commands: commands)
+        popup.show(results.map(\.title), selected: selection, at: placement)
     }
 
     /// Moves the selection, wrapping around.

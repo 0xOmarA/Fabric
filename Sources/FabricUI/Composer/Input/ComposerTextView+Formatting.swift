@@ -1,9 +1,10 @@
 package import AppKit
 package import FabricRichText
 
-/// The Format menu's composer actions (ES 1.8.8): the ones the text system has no standard action for. Bold,
-/// italic and underline are the text system's own `addFontTrait:` and `underline:`, which edit the same attributes
-/// the serializer reads. Each action is one undoable edit; with an empty selection the inline ones change the
+/// The Format menu's composer actions (ES 1.8.8): the ones the text system has no standard action for. The menu's
+/// Bold, Italic and Underline are the text system's own `addFontTrait:` and `underline:`, which edit the same
+/// attributes the serializer reads; the formatting row's cells toggle the same styles directly, so they never depend
+/// on which responder the font manager reaches. Each action is one undoable edit; with an empty selection the inline ones change the
 /// typing attributes instead. Every edit of the text is one the controller hears of, as after a keystroke.
 extension ComposerTextView {
     /// Strikethrough on or off.
@@ -39,6 +40,57 @@ extension ComposerTextView {
     /// A code block on or off for the selected paragraphs.
     @objc package func toggleComposerCodeBlock(_ sender: Any?) {
         toggleBlock(.codeBlock(.unspecified))
+    }
+
+    /// Bold on or off, as ⌘B: one undoable edit of the selection, or the typing attributes with nothing selected.
+    @objc package func toggleComposerBold(_ sender: Any?) {
+        toggleInline(.bold)
+    }
+
+    /// Italic on or off, as ⌘I.
+    @objc package func toggleComposerItalic(_ sender: Any?) {
+        toggleInline(.italic)
+    }
+
+    /// Underline on or off, as ⌘U.
+    @objc package func toggleComposerUnderline(_ sender: Any?) {
+        toggleInline(.underline)
+    }
+
+    /// The formats covering the selection, which the formatting row shows pressed: each inline style and the link
+    /// that every selected run of text has (with nothing selected, the typing attributes'), and the block every
+    /// selected paragraph has.
+    package func formatsCoveringSelection() -> Set<ComposerFormat> {
+        let range = selectedRange()
+        var styles: Set<InlineStyle>
+        let linked: Bool
+        if range.length > 0, let storage {
+            let runs = ComposerRuns.runs(of: storage, in: range).filter { run in
+                if case .none = run.attachment { true } else { false }
+            }
+            styles = runs.first?.format.styles ?? []
+            for run in runs.dropFirst() {
+                styles.formIntersection(run.format.styles)
+            }
+            linked = !runs.isEmpty && runs.allSatisfy { $0.format.link != nil }
+        } else {
+            let format = InlineFormat(attributes: typingAttributes)
+            styles = format.styles
+            linked = format.link != nil
+        }
+        var formats: Set<ComposerFormat> = linked ? [.link] : []
+        let inline: [(InlineStyle, ComposerFormat)] = [(.bold, .bold), (.italic, .italic), (.underline, .underline), (.strikethrough, .strikethrough), (.code, .inlineCode)]
+        for (style, format) in inline where styles.contains(style) {
+            formats.insert(format)
+        }
+        let blocks = paragraphs(in: range).map { paragraphBlock(at: $0.location) }
+        let kinds: [(ComposerBlock, ComposerFormat)] = [
+            (.bulletedItem, .bulletedList), (.numberedItem(.one), .numberedList), (.quote, .quote), (.codeBlock(.unspecified), .codeBlock),
+        ]
+        for (block, format) in kinds where blocks.allSatisfy({ $0.map { Self.sameKind($0, block) } ?? false }) {
+            formats.insert(format)
+        }
+        return formats
     }
 
     /// Makes `range` a link to `url`, as one undoable edit.
