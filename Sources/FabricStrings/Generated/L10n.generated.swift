@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "20a9cce03d6ef8ef27f15af929116257167e88783838e4e6811d89c477cc56d7"
+    package static let baseDigest = "2ce25b327aa349312474e3890380730dc4aac35ccf5d81d744c967fb0cf98d00"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -985,6 +985,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The detail line of an image attachment chip pasted without a file name.
     case composerPastedImage
+
+    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    case composerUploadingOne
+
+    /// The composer's upload row while several own files upload; the argument is how many.
+    case composerUploadingMany
 
     /// The formatting row's Bold cell.
     case composerFormatBold
@@ -2776,6 +2782,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerPastedImage:
             L10nTemplate(segments: [
                 .literal("Pasted image"),
+            ])
+        case .composerUploadingOne:
+            L10nTemplate(segments: [
+                .literal("Uploading "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerUploadingMany:
+            L10nTemplate(segments: [
+                .literal("Uploading "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" files"),
             ])
         case .composerFormatBold:
             L10nTemplate(segments: [
@@ -6087,6 +6104,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerPastedImage(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerPastedImage, arguments: [])
+    }
+
+    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUploadingOne(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUploadingOne, arguments: [.plain(name)])
+    }
+
+    /// The composer's upload row while several own files upload; the argument is how many.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUploadingMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUploadingMany, arguments: [.integer(count)])
     }
 
     /// The formatting row's Bold cell.

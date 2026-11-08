@@ -97,6 +97,12 @@ package final class RoomPaneController: NSViewController {
                 return ComposerReplyPreview(item: item)
             }.first ?? .waiting
         }
+        timeline.displayedChanged = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.composerSurface.uploads = ComposerUploads(items: self.timeline.displayed)
+        }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
         }

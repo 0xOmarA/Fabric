@@ -1035,6 +1035,14 @@
 /* The detail line of an image attachment chip pasted without a file name. */
 "composerPastedImage" = "Pasted image";
 
+/* The composer's upload row while one own file uploads; the argument is the file's name. */
+/* @args name:text */
+"composerUploadingOne" = "Uploading %1$@";
+
+/* The composer's upload row while several own files upload; the argument is how many. */
+/* @args count:int */
+"composerUploadingMany" = "Uploading %1$d files";
+
 /* The formatting row's Bold cell. */
 "composerFormatBold" = "Bold ⌘B";
 

@@ -77,6 +77,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let sendButton = ComposerSendButton()
     /// The notice row.
     package let noticeRow = ComposerNoticeRow()
+    /// The upload row.
+    package let uploadRow = ComposerUploadRow()
     /// The reply row.
     package let replyRow = ComposerReplyRow()
     /// The formatting row.
@@ -93,6 +95,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let typingLine = NSTextField(labelWithString: "")
     /// The Return hint, on the strip's trailing side.
     package let returnHint = NSTextField(labelWithString: "")
+    /// The card's own uploads running, which the upload row shows.
+    package var uploads: ComposerUploads? {
+        didSet {
+            guard uploads != oldValue else {
+                return
+            }
+            refresh()
+        }
+    }
     /// The bar in the composer's place, if any.
     package private(set) var replacement: (any ComposerReplacementBar)?
     /// The card's height the composer was last sized for, which caps its growth.
@@ -157,7 +168,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         sendButton.setAccessibilityLabel(L10n.composerSend())
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
-        for view in [noticeRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
+        for view in [noticeRow, uploadRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
             mentionButton, commandsButton, hairline, sendButton] as [NSView]
         {
             content.addSubview(view)
@@ -260,6 +271,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if composer.notice != nil {
             rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset - 2 * ComposerLayout.fillInset, 1))))
         }
+        if uploads != nil {
+            rows.append(.upload)
+        }
         if case .reply = composer.model.mode {
             rows.append(.reply)
         }
@@ -301,6 +315,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if let notice = composer.notice {
             noticeRow.show(notice.text)
+        }
+        if let uploads {
+            uploadRow.show(uploads)
         }
         if case .reply(let event, _) = composer.model.mode {
             replyRow.show(replyPreview(event))
@@ -399,7 +416,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
         let composerParts: [NSView] = [
-            noticeRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton,
+            noticeRow, uploadRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton,
             commandsButton, hairline, sendButton,
         ]
         if let replacement {
@@ -443,7 +460,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let fills = fillRows
         var y = ComposerLayout.fillInset
         let rowWidth = max(glassWidth - 2 * ComposerLayout.fillInset, 0)
-        for (row, view) in [(ComposerFillRow.notice(lines: 1), noticeRow as NSView), (.reply, replyRow), (.formatting, formattingRow)] {
+        for (row, view) in [(ComposerFillRow.notice(lines: 1), noticeRow as NSView), (.upload, uploadRow), (.reply, replyRow), (.formatting, formattingRow)] {
             guard let present = fills.first(where: { Self.sameKind($0, row) }) else {
                 view.isHidden = true
                 continue
@@ -745,6 +762,14 @@ extension ComposerSurfaceView: ComposerStateObserving {
             return
         }
         refresh()
+    }
+
+    /// The glass on screen, through the composer's window.
+    package func composerFrameOnScreen() -> NSRect? {
+        guard let window = composer?.window, !glass.isHiddenOrHasHiddenAncestor else {
+            return nil
+        }
+        return window.convertToScreen(glass.convert(glass.bounds, to: nil))
     }
 }
 

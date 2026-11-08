@@ -124,6 +124,46 @@ struct ComposerRenders {
         }
     }
 
+    /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): the composer's upload row reads "Uploading" with the
+    /// file's name and the percentage the transfer board counts, in light and dark.
+    @Test func composerRendersTheUploadRow() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+
+        // Act
+        let run = try await DesignScene.run(storage: .needed(by: [.row(.delays)])) { scene in
+            let session = try await scene.signIn()
+            let corpus = DesignCorpus(scene: scene, session: session)
+            _ = try await corpus.seed(parts: [.row(.delays)], entering: false)
+            let entry = try await corpus.enter(.pacedUpload)
+            let window = try #require(scene.composition.window)
+            try await scene.settle("the upload row") { (window.pane.composerSurface.uploads?.fraction ?? 0) > 0 }
+            var outputs: [ComposerRender] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s11", state: "upload", appearance: appearance)
+                let output = try await scene.render(RenderRequest(key: key), of: entry.window, into: folder)
+                outputs.append(ComposerRender(state: "upload", output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
+            }
+            let uploads = window.pane.composerSurface.uploads
+            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-upload", context: .other, into: folder)
+            try await entry.withdraw()
+            return (outputs, uploads)
+        }
+
+        // Assert
+        let (renders, uploads) = run.value
+        #expect(uploads?.percentage == "40%")
+        #expect(uploads.map { $0.label.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }.hasPrefix("Uploading ") } == true)
+        #expect(renders.count == 2)
+        for render in renders {
+            let glass = render.output.sidecar.views.filter { $0.part == .composer && $0.visibility == .shown }
+            #expect(glass.first.map { $0.frame.height >= 84 } == true, "\(render.output.sidecar.render)")
+            let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
+            #expect(drawn.contains { $0.contains("40%") }, "\(drawn)")
+        }
+    }
+
     /// Renders `state` light and dark at `size`; a conversation without rows (an invite's) is rendered once the scene
     /// rests, without waiting for rows it will never have.
     static func renderBoth(

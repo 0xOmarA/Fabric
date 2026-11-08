@@ -79,6 +79,7 @@ package final class ComposerController: NSObject {
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
+        autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
@@ -360,6 +361,8 @@ extension ComposerController: NSTextViewDelegate {
 package protocol ComposerStateObserving: AnyObject {
     /// The composer's text, mode, notice or chips changed.
     func composerStateChanged(_ composer: ComposerController)
+    /// The composer's glass on screen, which the autocomplete panel sits above; `nil` while it is not in a window.
+    func composerFrameOnScreen() -> NSRect?
 }
 
 /// A document waiting to be put back into the composer.

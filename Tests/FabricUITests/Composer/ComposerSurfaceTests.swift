@@ -120,6 +120,35 @@ struct ComposerLayoutTests {
     }
 }
 
+/// Where the autocomplete panel sits (DESIGN.md 3.11.9).
+struct SuggestionPlacementTests {
+    /// For a trigger at the start, the middle and the end of a long line, in the conversation's composer and the
+    /// thread's narrow one, the panel's bottom edge is 6 pt above the glass, it stays inside the composer's width, and
+    /// it is never wider than the composer.
+    @Test func autocompletePanelNeverCoversComposer() {
+        // Arrange
+        let composers = [CGRect(x: 300, y: 100, width: 868, height: 44), CGRect(x: 1100, y: 100, width: 288, height: 84)]
+
+        for composer in composers {
+            for caretX in [composer.minX + 46, composer.midX, composer.maxX - 60] {
+                // Act
+                let caret = CGRect(x: caretX, y: composer.minY + 12, width: 1, height: 21)
+                let people = SuggestionPlacement(caret: caret, composer: composer, rows: 12, commands: false).frame
+                let commands = SuggestionPlacement(caret: caret, composer: composer, rows: 3, commands: true).frame
+
+                // Assert
+                for frame in [people, commands] {
+                    #expect(frame.map { $0.minY >= composer.maxY + 6 } == true, "\(composer) \(caretX)")
+                    #expect(frame.map { $0.minX >= composer.minX && $0.maxX <= composer.maxX } == true, "\(composer) \(caretX)")
+                }
+                #expect(people?.height == 8 * 32 + 12 as CGFloat)
+                #expect(people?.width == min(320, composer.width))
+                #expect(commands?.width == min(380, composer.width))
+            }
+        }
+    }
+}
+
 /// The placeholder (DESIGN.md 3.11.5): it names the conversation with the room row's glyph and carries "(not
 /// encrypted)", which is never cut.
 struct ComposerPlaceholderTests {

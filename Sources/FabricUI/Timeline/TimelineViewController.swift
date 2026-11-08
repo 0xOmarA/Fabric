@@ -45,7 +45,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The timeline shown.
     package private(set) var model: TimelineModel?
     /// The rows the table shows.
-    package internal(set) var displayed: [TimelineItem] = []
+    package internal(set) var displayed: [TimelineItem] = [] {
+        didSet { displayedChanged() }
+    }
+    /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
+    package var displayedChanged: @MainActor () -> Void = {}
     /// The height of each shown row.
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.

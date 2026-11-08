@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 
 /// The autocomplete popup: a borderless, non-activating panel with a list that never becomes key, so every key
 /// keeps going to the composer, which forwards the popup's keys through `doCommand(by:)` (I18N-03). Off screen
@@ -16,7 +16,9 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
     /// A hidden popup, shown as `presentation` says.
     init(presentation: SurfacePresentation) {
         self.presentation = presentation
-        panel = SuggestionPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel = SuggestionPanel(
+            contentRect: NSRect(x: 0, y: 0, width: SuggestionPlacement.width, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+            defer: true)
         super.init()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title"))
         table.addTableColumn(column)
@@ -24,25 +26,37 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.dataSource = self
         table.delegate = self
         table.refusesFirstResponder = true
+        table.rowHeight = SuggestionPlacement.rowHeight
+        table.style = .plain
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
         let scroll = NSScrollView(frame: panel.contentLayoutRect)
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
         scroll.autoresizingMask = [.width, .height]
-        panel.contentView = scroll
+        let surface = ComposerFillView(fill: .floatingPillOpaque, radius: SuggestionPlacement.radius, edge: .hairline)
+        surface.layer?.masksToBounds = true
+        scroll.frame = surface.bounds.insetBy(dx: 0, dy: SuggestionPlacement.padding)
+        surface.addSubview(scroll)
+        panel.contentView = surface
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.hidesOnDeactivate = true
         panel.level = .popUpMenu
     }
 
-    /// Shows `titles` with `selected` highlighted, its top edge at the bottom of `anchor` (screen coordinates) when
-    /// one is known.
-    func show(_ titles: [String], selected: Int, below anchor: NSRect?) {
+    /// Shows `titles` with `selected` highlighted, at `placement` (screen coordinates) when one is known.
+    func show(_ titles: [String], selected: Int, at placement: SuggestionPlacement) {
         self.titles = titles
         table.reloadData()
         select(selected)
         switch presentation {
         case .onScreen:
-            if let anchor {
-                panel.setFrameTopLeftPoint(NSPoint(x: anchor.minX, y: anchor.minY))
+            if let frame = placement.frame {
+                panel.setFrame(frame, display: true)
             }
             panel.orderFront(nil)
         case .offscreen(let recorder):
@@ -79,9 +93,55 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
     /// A suggestion's cell.
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell = ComposerFlippedView()
         let label = NSTextField(labelWithString: titles.indices.contains(row) ? titles[row] : "")
         label.lineBreakMode = .byTruncatingTail
-        return label
+        label.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
+        label.frame = CGRect(x: 12, y: (SuggestionPlacement.rowHeight - 18) / 2, width: max(tableView.bounds.width - 24, 0), height: 18)
+        label.autoresizingMask = [.width]
+        cell.addSubview(label)
+        return cell
+    }
+}
+
+/// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
+/// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
+/// 380 pt for commands, never wider than the composer; up to eight 32 pt rows before it scrolls. Without the composer's
+/// frame it hangs below the caret's line.
+nonisolated package struct SuggestionPlacement: Sendable, Equatable {
+    /// The panel's frame on screen, when the caret or the composer is known.
+    package let frame: CGRect?
+
+    /// The panel's width for people, conversations and emoji.
+    package static let width: CGFloat = 320
+    /// The panel's width for commands.
+    package static let commandWidth: CGFloat = 380
+    /// A row's height.
+    package static let rowHeight: CGFloat = 32
+    /// The rows shown before the list scrolls.
+    package static let visibleRows = 8
+    /// The panel's corner radius.
+    package static let radius: CGFloat = 12
+    /// The list's inset at the panel's top and bottom.
+    package static let padding: CGFloat = 6
+    /// The panel's bottom edge above the composer's top edge.
+    package static let gap: CGFloat = 6
+
+    /// The placement for `rows` results with the caret at `caret` over a composer at `composer` (screen coordinates,
+    /// y up).
+    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool) {
+        let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding
+        let wanted = commands ? Self.commandWidth : Self.width
+        if let composer {
+            let width = min(wanted, composer.width)
+            let leading = (caret?.minX ?? composer.minX + 12) - 12
+            let x = min(max(leading, composer.minX), composer.maxX - width)
+            frame = CGRect(x: x, y: composer.maxY + Self.gap, width: width, height: height)
+        } else if let caret {
+            frame = CGRect(x: caret.minX, y: caret.minY - height, width: wanted, height: height)
+        } else {
+            frame = nil
+        }
     }
 }
 
