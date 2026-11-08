@@ -182,6 +182,14 @@ nonisolated package enum FormsCopy {
     package static let requestSent = "Request sent"
     /// A guest's caption on a row that would ask to join (3.16.2).
     package static let guestsCantAsk = "Guest accounts can't ask to join"
+    /// A guest's row in a room whose `guest_can_join` is false (3.16.2).
+    package static let guestsNotAllowed = "This conversation doesn't allow guests"
+    /// A row of a room the account is banned from (3.16.2).
+    package static let banned = "You're banned from this conversation"
+    /// A pending request's button (3.16.2).
+    package static let cancelRequest = "Cancel Request"
+    /// A guest caption's button (3.16.2).
+    package static let createAccount = "Create Account…"
     /// The needs-an-invitation caption.
     package static let needsInvitation = "You need an invitation to join this conversation"
     /// A restricted child whose allowed rooms the account is in none of ([C60]).

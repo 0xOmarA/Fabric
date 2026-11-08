@@ -360,8 +360,10 @@ package class FormSurfaceView: NSView {
         haloOutset = SlackFocus.halo
         fillLayer.zPosition = -2
         fillLayer.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        layer?.addSublayer(fillLayer)
-        layer?.addSublayer(haloLayer)
+        /* First in the layer's list: captures draw sublayers in list order, whatever their `zPosition`, so the fill
+           stays under the edge and the field. */
+        layer?.insertSublayer(haloLayer, at: 0)
+        layer?.insertSublayer(fillLayer, at: 0)
         layer?.masksToBounds = false
         invalidateIntrinsicContentSize()
         needsDisplay = true

@@ -46,7 +46,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         split = SettingsSplitController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
+        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         let modal = SettingsModalController(split: split) { [weak window] in window?.close() }
         window.contentViewController = modal
@@ -104,11 +104,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         window.standardWindowButton(.zoomButton)?.isEnabled = false
     }
 
-    /// Hides the close, minimise and zoom buttons: the modal header's × stands for them, as in Slack's Preferences.
+    /// Takes the close, minimise and zoom buttons out of the titlebar: the modal header's × stands for them, as in
+    /// Slack's Preferences, and ⌘W and Escape close the window (`SettingsWindow`).
     static func hideWindowButtons(of window: NSWindow) {
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            if let shown = window.standardWindowButton(button), !shown.isHidden {
+            if let shown = window.standardWindowButton(button) {
                 shown.isHidden = true
+                shown.removeFromSuperview()
             }
         }
     }
@@ -139,6 +141,18 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         } else {
             panes.readAgents()
         }
+    }
+}
+
+/// The Settings window: a titled window whose titlebar draws no buttons (the content's modal header has Slack's
+/// close ×), so File › Close (⌘W) closes it directly rather than through the close button it no longer shows.
+final class SettingsWindow: NSWindow {
+    /// Closes the window, asking its delegate first as the close button would.
+    override func performClose(_ sender: Any?) {
+        if let delegate, delegate.windowShouldClose?(self) == false {
+            return
+        }
+        close()
     }
 }
 

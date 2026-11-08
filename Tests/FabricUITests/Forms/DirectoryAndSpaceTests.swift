@@ -265,6 +265,70 @@ struct DirectoryAndSpaceTests {
         #expect(model.offer(for: worded) == .requestSent)
     }
 
+    /// The rows start from the account's own standing as its store holds it (DESIGN.md 3.16.2): a request made
+    /// elsewhere reads "Request sent" with Cancel Request, a ban reads as such with no button, and a room the account is
+    /// in reads joined. Cancel Request withdraws the request through the directory and the row offers Ask to Join again.
+    @Test func rowsFollowTheStoredStandingAndCancelRequestWithdrawsIt() async {
+        // Arrange
+        let asked = Self.room("asked", rule: .knock)
+        let banned = Self.room("banned", rule: nil)
+        let member = Self.room("member", rule: nil)
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in .page(DirectoryPage(rooms: [asked, banned, member], nextBatch: nil)) }
+        script.standing = { _ in [asked.id: .requestPending, banned.id: .banned, member.id: .joined] }
+        let gateways = ScriptedRoomGateways(script)
+        let model = await Self.listed([asked, banned, member], through: gateways)
+        let before = [asked, banned, member].map(model.offer(for:))
+        let page = DirectoryPageController(model: model, server: "example.org")
+        let buttons = [asked, banned].map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
+
+        // Act
+        model.cancelRequest(asked)
+        await model.settled()
+        let after = model.offer(for: asked)
+        model.cancelRequest(banned)
+        await model.settled()
+
+        // Assert
+        #expect(before == [.requestSent, .banned, .joined])
+        #expect(buttons == [[FormsCopy.cancelRequest], []])
+        #expect(DirectoryRowsText.caption(.banned) == FormsCopy.banned)
+        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["cancel !asked:example.org"])
+        #expect(after == .askToJoin)
+    }
+
+    /// A guest's rows (3.16.2): a knock row reads "Guest accounts can't ask to join" and a room whose chunk says
+    /// `guest_can_join` false "This conversation doesn't allow guests", each with Create Account… when the page can open
+    /// it; a room that admits guests still offers Join.
+    @Test func guestRowsOfferCreateAccountWithTheirCaptions() async {
+        // Arrange
+        let knock = Self.room("knock", rule: .knock)
+        let closed = PublicRoomSummary(
+            id: Self.id("!closed:example.org"), name: UserText("closed"), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: nil,
+            guestsCanJoin: false)
+        let open = PublicRoomSummary(
+            id: Self.id("!open:example.org"), name: UserText("open"), topic: nil, alias: nil, memberCount: 2, worldReadable: false, joinRule: nil,
+            guestAccess: .canJoin, guestsCanJoin: true)
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in .page(DirectoryPage(rooms: [knock, closed, open], nextBatch: nil)) }
+        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
+        let model = await Self.listed([knock, closed, open], through: ScriptedRoomGateways(script), capabilities: guest)
+
+        // Act
+        let offers = [knock, closed, open].map(model.offer(for:))
+        let page = DirectoryPageController(model: model, server: "example.org")
+        page.createAccount = {}
+        let titles = [knock, closed, open].map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
+        page.createAccount = nil
+        let withoutSheet = DirectoryRowsText.buttons(of: knock, offer: model.offer(for: knock), page: page)
+
+        // Assert
+        #expect(offers == [.needsFullAccount(.knock), .guestsNotAllowed, .join])
+        #expect(offers.map(DirectoryRowsText.caption) == [FormsCopy.guestsCantAsk, FormsCopy.guestsNotAllowed, nil])
+        #expect(titles == [[FormsCopy.createAccount], [FormsCopy.createAccount], [FormsCopy.join]])
+        #expect(withoutSheet.isEmpty)
+    }
+
     /// A room that needs an invitation is handed to the backend as such, which sends nothing and answers so; the form
     /// says an invitation is needed. Knocking is never offered for it, so asking to join it asks nothing.
     @Test func inviteOnlyRoomsSayAnInvitationIsNeeded() async {

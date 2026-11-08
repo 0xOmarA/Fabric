@@ -562,6 +562,13 @@ extension MainWindowController: MenuCommandHandling {
                 self?.closeForm()
                 self?.navigate(to: .link(account, link))
             },
+            createAccount: processParts.flatMap { parts in
+                parts.guestUpgrades.isFilled
+                    ? { [weak self] in
+                        self?.closeForm()
+                        parts.guestUpgrades.present(for: account)
+                    } : nil
+            },
             close: { [weak self] in self?.closeForm() })
         present(.directory(model), controller: controller)
     }
