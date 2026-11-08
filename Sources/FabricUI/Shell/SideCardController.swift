@@ -1,8 +1,8 @@
 package import AppKit
 internal import FabricStrings
 
-/// The right card's content (DESIGN.md 3.3.3, C30): the header slot at the top, Slack's side pane header (the title
-/// row and its hairline, 51 pt, its title level with the conversation's), the body (a thread [S9] or a person's
+/// The right card's content (DESIGN.md 3.3.3, C30): the header slot at the top, Slack's side pane header (a 51 pt
+/// title row with no rule under it, its title level with the conversation's), the body (a thread [S9] or a person's
 /// profile [S13] once W14.6 and W14.8 fill it; until then whatever the window shows there), and the composer slot at
 /// the bottom (a thread's composer).
 ///
@@ -130,14 +130,14 @@ package final class SideCardSlots {
 
 /// A slot of the right card.
 nonisolated package enum SideCardSlot: Sendable, Hashable, CaseIterable {
-    /// The header: Slack's side pane title row and its hairline.
+    /// The header: Slack's side pane title row.
     case header
     /// The composer at the card's foot (a thread's).
     case composer
 }
 
-/// The right card's own header (DESIGN.md 3.3.3, Slack's side panel): the title row and its 1 pt `hairline`, 51 pt,
-/// the title in 18 pt Black `nameText` at the header's leading inset and centred where the conversation's title is, and
+/// The right card's own header (DESIGN.md 3.3.3, Slack's side panel): a 51 pt title row with no rule under it, as
+/// Slack's (threads/002, /006, /009), the title in 18 pt Black `nameText` at the header's leading inset and centred where the conversation's title is, and
 /// a plain close button whose glyph is centred 25 pt from the trailing edge, as Slack's bare ×. Not glass. Escape
 /// closes the card as the button does (3.3.6).
 ///
@@ -154,8 +154,6 @@ package final class SideCardHeaderView: NSView {
     private let titleField = NSTextField(labelWithString: "")
     /// The close button.
     package let close = NSButton()
-    /// The hairline.
-    private let hairline = NSView()
 
     /// An empty header.
     package init() {
@@ -173,9 +171,7 @@ package final class SideCardHeaderView: NSView {
         close.setAccessibilityLabel(L10n.sideCardClose())
         close.target = self
         close.action = #selector(closeClicked(_:))
-        hairline.wantsLayer = true
-        hairline.identifier = ShellIdentifier.headerHairline
-        for view in [titleField, close, hairline] {
+        for view in [titleField, close] {
             addSubview(view)
         }
         refreshColours()
@@ -210,7 +206,6 @@ package final class SideCardHeaderView: NSView {
         titleField.sizeToFit()
         let titleWidth = min(titleField.frame.width, max(close.frame.minX - 8 - leading, 0))
         titleField.frame = CGRect(x: leading, y: ((row - titleField.frame.height) / 2).rounded(), width: titleWidth, height: titleField.frame.height)
-        hairline.frame = CGRect(x: 0, y: row, width: width, height: 1)
     }
 
     /// Colours follow the new appearance.
@@ -224,7 +219,6 @@ package final class SideCardHeaderView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             titleField.textColor = FabricColor.color(.nameText)
             close.contentTintColor = FabricColor.color(.headerGlyph)
-            hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
         }
     }
 

@@ -2,13 +2,13 @@ package import AppKit
 internal import FabricStrings
 package import FabricPresentation
 
-/// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it: the title row and its 1 pt `hairline`,
-/// 51 pt with a hard edge, "Thread" in 18 pt Black at the header's leading inset, centred where the conversation's title
-/// is; trailing, ⋮ and close as plain glyphs, close centred 25 pt from the trailing edge and ⋮ 36 pt before it. Slack
-/// names the room only in the composer's "Also send to" line, so the header does not draw it; VoiceOver reads it as
-/// the header's value.
+/// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it (threads/002, /006, /009): a 51 pt title
+/// row with a hard edge and no rule under it, "Thread" in 18 pt Black at the header's leading inset, centred where the
+/// conversation's title is, then the thread's room in 13 pt `headerSecondary` on the title's baseline, its ink 11 pt
+/// after the title's: "# name" for a channel, Slack's padlock and the name for a private room, truncated before the
+/// buttons. Trailing, ⋮ and close as plain glyphs, close centred 25 pt from the trailing edge and ⋮ 36 pt before it.
 package final class ThreadCardHeader: NSView {
-    /// The header's height: the title row and the hairline.
+    /// The header's height: the title row, and the point under it the conversation's header gives its hairline.
     package static let height = ConversationHeaderView.titleOnlyHeight
     /// The title row's height.
     package static let titleRow = ConversationHeaderView.titleRow
@@ -16,19 +16,27 @@ package final class ThreadCardHeader: NSView {
     package static let buttonSide = ConversationHeaderView.buttonSide
     /// The space between ⋮ and close.
     package static let buttonGap: CGFloat = 8
+    /// The title's ink to the room's (threads/009).
+    package static let titleToRoom: CGFloat = 11
+    /// The private room's padlock: Slack's, at the room name's size.
+    package static let padlockSize = CGSize(width: 9.5, height: 11)
+    /// The padlock's ink to the name's.
+    package static let padlockToName: CGFloat = 4
 
     /// Where the close button goes.
     package var onClose: () -> Void = {}
     /// Where ⋮ goes, with the button.
     package var onMore: (NSView) -> Void = { _ in }
     /// "Thread".
-    private let title = NSTextField(labelWithString: L10n.threadCardTitle())
+    package let title = NSTextField(labelWithString: L10n.threadCardTitle())
+    /// The thread's room: "# name" for a channel, the name after the padlock for a private room.
+    package let room = NSTextField(labelWithString: "")
+    /// A private room's padlock.
+    package let padlock = NSImageView()
     /// ⋮.
     private let more = NSButton()
     /// Close.
     private let close = NSButton()
-    /// The hairline.
-    private let hairline = NSView()
 
     /// An empty header.
     package init() {
@@ -36,6 +44,13 @@ package final class ThreadCardHeader: NSView {
         wantsLayer = true
         title.font = FabricFont.font(.headerTitle)
         title.setAccessibilityRole(.staticText)
+        room.font = FabricFont.font(.headerSubtitle)
+        room.lineBreakMode = .byTruncatingTail
+        room.maximumNumberOfLines = 1
+        padlock.image = SlackGlyph.padlock.image(label: "")
+        padlock.imageScaling = .scaleProportionallyUpOrDown
+        padlock.setAccessibilityElement(false)
+        padlock.isHidden = true
         for (button, label) in [(more, L10n.threadCardMore()), (close, L10n.threadCardClose())] {
             button.isBordered = false
             button.imagePosition = .imageOnly
@@ -48,8 +63,7 @@ package final class ThreadCardHeader: NSView {
         close.image = FabricSymbol.image(SymbolUse(.xmark, 16))
         more.action = #selector(morePressed(_:))
         close.action = #selector(closePressed(_:))
-        hairline.wantsLayer = true
-        for view in [title, more, close, hairline] as [NSView] {
+        for view in [title, padlock, room, more, close] as [NSView] {
             addSubview(view)
         }
         refreshColours()
@@ -65,13 +79,22 @@ package final class ThreadCardHeader: NSView {
         true
     }
 
-    /// Shows the room of `content`, for VoiceOver: the header draws only "Thread", as Slack's.
+    /// Shows the room of `content` after the title, and gives it to VoiceOver as the header's value.
     package func show(_ content: ThreadCardContent) {
+        switch content.kind {
+        case .channel:
+            room.stringValue = "# " + content.roomName
+            padlock.isHidden = true
+        case .privateRoom:
+            room.stringValue = content.roomName
+            padlock.isHidden = false
+        }
+        room.toolTip = content.roomName
         setAccessibilityValue(content.roomName)
         needsLayout = true
     }
 
-    /// The title row, the buttons and the hairline.
+    /// The title row: the title, the room after it on its baseline, and the buttons.
     override package func layout() {
         super.layout()
         let width = bounds.width
@@ -79,11 +102,25 @@ package final class ThreadCardHeader: NSView {
         let top = ((Self.titleRow - side) / 2).rounded()
         close.frame = CGRect(x: width - FabricMetric[.headerTrailing] - side, y: top, width: side, height: side)
         more.frame = CGRect(x: close.frame.minX - Self.buttonGap - side, y: top, width: side, height: side)
+        let end = more.frame.minX - 8
         let titleSize = title.fittingSize
         title.frame = CGRect(
             x: FabricMetric[.headerLeading], y: ((Self.titleRow - titleSize.height) / 2).rounded(),
-            width: min(titleSize.width, max(more.frame.minX - 8 - FabricMetric[.headerLeading], 0)), height: titleSize.height)
-        hairline.frame = CGRect(x: 0, y: Self.titleRow, width: width, height: 1)
+            width: min(titleSize.width, max(end - FabricMetric[.headerLeading], 0)), height: titleSize.height)
+        let titleInk = HeaderTabCell.ink(of: title.attributedStringValue)
+        var x = title.frame.minX + 2 + titleInk.start + titleInk.width + Self.titleToRoom
+        let baseline = title.frame.minY + title.firstBaselineOffsetFromTop
+        if !padlock.isHidden {
+            padlock.frame = CGRect(x: x, y: baseline - Self.padlockSize.height, width: Self.padlockSize.width, height: Self.padlockSize.height)
+            x = padlock.frame.maxX + Self.padlockToName
+        }
+        room.sizeToFit()
+        let roomInk = room.stringValue.isEmpty ? 0 : 2 + max(HeaderTabCell.ink(of: room.attributedStringValue).start, 0)
+        let leading = x - roomInk
+        room.isHidden = end - leading < 24
+        room.frame = CGRect(
+            x: leading, y: (baseline - room.firstBaselineOffsetFromTop).rounded(), width: max(min(room.frame.width, end - leading), 0),
+            height: room.frame.height)
     }
 
     /// Colours follow the appearance.
@@ -96,9 +133,10 @@ package final class ThreadCardHeader: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             title.textColor = FabricColor.color(.nameText)
+            room.textColor = FabricColor.color(.headerSecondary)
+            padlock.contentTintColor = FabricColor.color(.headerSecondary)
             more.contentTintColor = FabricColor.color(.headerGlyph)
             close.contentTintColor = FabricColor.color(.headerGlyph)
-            hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
         }
     }
 
