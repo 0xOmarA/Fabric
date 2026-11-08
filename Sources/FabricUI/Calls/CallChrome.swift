@@ -589,6 +589,8 @@ package final class CallParticipantTile: NSView {
             avatar = made
         }
         avatar?.frame = CGRect(x: ((bounds.width - side) / 2).rounded(), y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
+        // The picture covers the avatar while it shows; the avatar stands in for a camera that is off.
+        avatar?.isHidden = showsPicture
         picture?.frame = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
