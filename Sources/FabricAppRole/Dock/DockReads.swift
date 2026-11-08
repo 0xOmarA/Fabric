@@ -39,6 +39,15 @@ nonisolated package enum DockReads {
         }.value
     }
 
+    /// The oldest message of `room` that is blocked or failed, in queue order: the one holding back any queued behind
+    /// it (DESIGN.md 3.28.2, failure catalogue C54), with the timeline its row shows in. Absent when no message is
+    /// (only a reaction or an edit failed, which has no row of its own, or nothing is left to deliver).
+    package static func oldestUndelivered(in room: RoomId, readers: ReaderPool) async throws(StoreFailure) -> DockUndeliveredMessage? {
+        try await readers.read { snapshot throws(StoreFailure) -> DockUndeliveredMessage? in
+            try snapshot.query(DockOldestUndeliveredQuery.oldest, DockOldestUndeliveredQuery.bindings(room)).first?.message
+        }.value
+    }
+
     /// The name the list shows for `room`, or its ID while it has no summary.
     static func name(of room: RoomId, locale: Locale, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String {
         guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
@@ -111,7 +120,9 @@ nonisolated struct DockBadgeRow: Sendable, SQLRowDecodable {
 }
 
 /// The conversations whose summary says a message is blocked or failed (`send_queue` 3), newest failure first by the
-/// commit that created the newest such message.
+/// commit that created the newest such message. The order counts the items `SendQueueQuery` counts for the red state:
+/// never an in-room verification item (kind 11), whose flow is what the user sees, nor a refused redaction (kind 5,
+/// failed), which the window's alert reports; either would otherwise move its conversation up as a new failure.
 nonisolated enum DockUndeliveredQuery: StoreQuery {
     /// The newest first, at most a count.
     case newest
@@ -126,7 +137,7 @@ nonisolated enum DockUndeliveredQuery: StoreQuery {
         """
         SELECT r.room_id, max(o.created_commit) AS newest
         FROM room_summary AS s
-        JOIN outgoing AS o ON o.room_nid = s.room_nid AND o.phase IN (?1, ?2)
+        JOIN outgoing AS o ON o.room_nid = s.room_nid AND o.phase IN (?1, ?2) AND o.kind <> 11 AND NOT (o.kind = 5 AND o.phase = ?2)
         JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE s.send_queue = 3
         GROUP BY s.room_nid
@@ -159,5 +170,74 @@ nonisolated struct DockUndeliveredRow: Sendable, SQLRowDecodable {
             throw row.failure(0, .outOfRange)
         }
         position = try row.int64(1)
+    }
+}
+
+/// A message the Dock's Not Delivered item scrolls to.
+nonisolated package struct DockUndeliveredMessage: Sendable, Equatable {
+    /// The outgoing item, whose echo row shows the red state.
+    package let transaction: TransactionId
+    /// The timeline the row shows in: the main timeline, or the thread the message was sent into.
+    package let thread: ThreadSelection
+}
+
+/// A room's oldest blocked or failed message, in queue order (`lane_seq`): the kinds that show an echo row (messages,
+/// media, stickers, polls and locations), with the thread root's event ID when it was sent into a thread.
+nonisolated enum DockOldestUndeliveredQuery: StoreQuery {
+    /// The oldest.
+    case oldest
+
+    /// The room ID and the blocked and failed phase codes.
+    typealias Bindings = Parameters<String, Int64, Int64>
+    /// The message.
+    typealias Row = DockOldestUndeliveredRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT o.txn_id, t.event_id
+        FROM room_ref AS r
+        JOIN outgoing AS o ON o.room_nid = r.room_nid AND o.phase IN (?2, ?3) AND o.kind IN (1, 2, 6, 7, 10)
+        LEFT JOIN event_ref AS t ON t.event_nid = o.thread_root_nid
+        WHERE r.room_id = ?1
+        ORDER BY o.lane_seq
+        LIMIT 1
+        """
+    }
+    /// The sync module.
+    var module: SchemaModuleID { .sync }
+
+    /// The bindings for `room`: `OutgoingPhase`'s blocked (6) and failed (7).
+    static func bindings(_ room: RoomId) -> Bindings {
+        Parameters(room.rawValue, 6, 7)
+    }
+}
+
+/// One message of `DockOldestUndeliveredQuery`.
+nonisolated struct DockOldestUndeliveredRow: Sendable, SQLRowDecodable {
+    /// The message.
+    let message: DockUndeliveredMessage
+
+    /// Decodes one row.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let text = try row.text(0)
+        let root = try row.optionalText(1)
+        let transaction: TransactionId
+        do {
+            transaction = try TransactionId(text)
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+        let thread: ThreadSelection
+        if let root {
+            do {
+                thread = .thread(root: try EventId(root))
+            } catch {
+                throw row.failure(1, .outOfRange)
+            }
+        } else {
+            thread = .main
+        }
+        message = DockUndeliveredMessage(transaction: transaction, thread: thread)
     }
 }

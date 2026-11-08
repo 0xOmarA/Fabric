@@ -207,6 +207,11 @@ nonisolated package struct DockAccountChoice: Sendable, Equatable {
 /// A conversation keeps its number while its newest failure stays the same or an older one is left (Try Again sent the
 /// newest), and an account that cannot be read keeps the numbers of its conversations for when it can.
 ///
+/// A store lists only its five newest such conversations, so a conversation a read shows for the first time may have
+/// failed long before and been below the five, coming back when Try Again sent a newer one. When the store's last read
+/// was full and every conversation it showed is newer, the newcomer takes the oldest number among them, never a new
+/// one, so it stays below them as the store orders it; otherwise it was not red at that read, and it takes this read's.
+///
 /// ```swift
 /// var order = DockFailureOrder()
 /// accounts = order.stamp(read)
@@ -232,13 +237,10 @@ nonisolated package struct DockFailureOrder: Sendable {
                 }
                 return account
             }
+            let listed = seen.filter { $0.key.account == account.key }.map(\.value)
             let undelivered = account.undelivered.map { conversation -> DockConversation in
                 let key = DockFailureKey(account: account.key, room: conversation.room)
-                let read: Int64 =
-                    switch seen[key] {
-                    case .some(let known) where conversation.recency <= known.position: known.read
-                    default: reads
-                    }
+                let read = Self.read(of: conversation.recency, known: seen[key], listed: listed, now: reads)
                 next[key] = DockFailureSighting(position: conversation.recency, read: read)
                 return DockConversation(account: conversation.account, room: conversation.room, name: conversation.name, recency: read)
             }
@@ -248,6 +250,20 @@ nonisolated package struct DockFailureOrder: Sendable {
         }
         seen = next
         return stamped
+    }
+
+    /// The number of the read that first showed the failure at `position`: the one it was known by while its newest
+    /// failure is no newer; for a conversation the account's last read (`listed`) did not show, the oldest number of
+    /// that read's conversations when the read was full and all of them are newer (it may have been below the five);
+    /// else `now`.
+    private static func read(of position: Int64, known: DockFailureSighting?, listed: [DockFailureSighting], now: Int64) -> Int64 {
+        if let known {
+            return position <= known.position ? known.read : now
+        }
+        guard listed.count >= DockMenuContent.sectionLimit, listed.allSatisfy({ $0.position > position }) else {
+            return now
+        }
+        return listed.map(\.read).min() ?? now
     }
 }
 

@@ -90,7 +90,7 @@ package final class DockController {
     package func menu() -> NSMenu {
         let facts = DockMenuFacts(accounts: accounts, newMessageEnabled: window?.canPerform(.newMessage) ?? false)
         let actions = DockMenuActions(
-            open: { [weak self] account, room, _ in self?.open(room, of: account) },
+            open: { [weak self] account, room, section in self?.open(room, of: account, from: section) },
             showMentions: { [weak self] account in self?.showMentions(of: account) },
             newMessage: { [weak self] in self?.newMessage() })
         return DockMenuBuilder.menu(DockMenuContent.entries(facts), actions: actions, locale: locale)
@@ -146,11 +146,34 @@ package final class DockController {
         }
     }
 
-    /// Activates Fabric and opens `room` of `account` in the main window, switching its account first when needed.
-    private func open(_ room: RoomId, of account: AccountKey) {
+    /// Activates Fabric and opens `room` of `account` in the main window, switching its account first when needed; from
+    /// Not Delivered, at the conversation's oldest message still not delivered, read from the account's store.
+    private func open(_ room: RoomId, of account: AccountKey, from section: DockSection) {
         window?.parts.activator.activateForDestination()
-        window?.showWindow(nil)
-        window?.navigate(to: .room(account, .room(room), via: []))
+        window?.bringForward()
+        switch section {
+        case .mentions:
+            window?.navigate(to: .room(account, .room(room), via: []))
+        case .notDelivered:
+            let process = self.process
+            tasks.spawn { [weak self] in
+                let message = await Self.oldestUndelivered(in: room, of: account, process: process)
+                self?.window?.showUndelivered(room, of: account, message: message)
+            }
+        }
+    }
+
+    /// The oldest message of `room` still not delivered, none while the account's store cannot be read.
+    private static func oldestUndelivered(in room: RoomId, of account: AccountKey, process: AppProcess) async -> DockUndeliveredMessage? {
+        guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
+            return nil
+        }
+        do {
+            return try await DockReads.oldestUndelivered(in: room, readers: readers)
+        } catch {
+            Log.ui.error("the Dock could not read a conversation's undelivered messages: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     /// Activates Fabric, brings the main window forward and opens `account`'s Mentions view.
@@ -162,7 +185,7 @@ package final class DockController {
     /// Starts a new message in the main window, as File › New Message does.
     private func newMessage() {
         window?.parts.activator.activateForDestination()
-        window?.showWindow(nil)
+        window?.bringForward()
         window?.perform(.newMessage)
     }
 }

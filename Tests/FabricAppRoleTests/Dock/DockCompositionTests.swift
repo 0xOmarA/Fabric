@@ -32,8 +32,9 @@ struct DockCompositionTests {
 
     /// Two of three conversations hold a message that notifies, so the badge reads 2 and is set on the tile. The menu
     /// lists the conversations with highlight records newest first, one outside the window's space scope included, and
-    /// not the newer record of a room whose rule only notifies. Show All Mentions activates Fabric and chooses the rail's
-    /// Mentions tab; on return to Home the space scope is as it was, and so is Unread when it was on.
+    /// not the newer record of a room whose rule only notifies. With the window closed, Show All Mentions activates
+    /// Fabric, brings the window forward and chooses the rail's Mentions tab; on return to Home the space scope is as it
+    /// was, and so is Unread when it was on.
     @Test func dockShowAllMentionsOpensTheMentionsList() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [0, 1], space: "Design", spaceChildren: [0]) { scene, account in
@@ -51,6 +52,12 @@ struct DockCompositionTests {
         let newMessage = open.window.canPerform(.newMessage)
         let menu = dock.menu()
         let showAll = try #require(menu.items.first { $0.title == "Show All Mentions" })
+        guard case .offscreen(let surfaces) = open.window.parts.presentation else {
+            Issue.record("the scene's window is on screen")
+            await open.close()
+            return
+        }
+        open.window.window?.close()
 
         // Act
         let sent = NSApplication.shared.sendAction(try #require(showAll.action), to: showAll.target, from: showAll)
@@ -65,6 +72,7 @@ struct DockCompositionTests {
         let chosenAgain = open.window.shell.rail.chosenTab
         Self.chooseHome(in: open)
         let backUnread = session.listModel.filter
+        let broughtForward = surfaces.events.filter { $0 == .shown(.mainWindow) }.count
         await open.close()
 
         // Assert
@@ -74,9 +82,57 @@ struct DockCompositionTests {
         #expect(dock.accounts.map(\.standing) == [.readable])
         #expect(sent && chosen == .mentions && chosenAgain == .mentions)
         #expect(open.scene.activations.count == activations + 2)
+        #expect(broughtForward == 2)
         #expect(scoped == .space(Self.space))
         #expect(backInSpace == .space(Self.space))
         #expect(backUnread == .unread)
+    }
+
+    /// The rail's views keep the Home view's scope (3.5.1, 3.5.6). DMs shows the people and marks DMs; a space chosen
+    /// there becomes Home's scope and shows the Home view, no tab marked; Mentions keeps the list; Home gives the space
+    /// back, and Home chosen while shown returns to every conversation. Unread stays when Home is chosen while shown and
+    /// comes back after DMs, and Go › Space while Mentions is shown scopes Home as a tile does.
+    @Test func homeKeepsItsScopeAcrossTheRailsViews() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
+        let session = open.session
+        let rail = open.window.shell.rail
+        await open.scene.settle { !session.rail.displayed.isEmpty }
+        var steps: [RailStep] = []
+        let step = { steps.append(RailStep(filter: session.listModel.filter, tab: rail.chosenTab)) }
+
+        // Act
+        rail.onTab(.directMessages)
+        step()
+        session.rail.click(Self.space)
+        step()
+        rail.onTab(.mentions)
+        step()
+        rail.onTab(.home)
+        step()
+        rail.onTab(.home)
+        step()
+        session.listModel.setFilter(.unread)
+        rail.onTab(.home)
+        step()
+        rail.onTab(.directMessages)
+        rail.onTab(.home)
+        step()
+        rail.onTab(.mentions)
+        session.selectSpace(.one)
+        rail.onTab(.directMessages)
+        rail.onTab(.home)
+        step()
+        await open.close()
+
+        // Assert
+        let space = RoomListFilter.space(Self.space)
+        #expect(
+            steps == [
+                RailStep(filter: .people, tab: .directMessages), RailStep(filter: space, tab: nil), RailStep(filter: space, tab: .mentions),
+                RailStep(filter: space, tab: nil), RailStep(filter: .all, tab: .home), RailStep(filter: .unread, tab: nil),
+                RailStep(filter: .unread, tab: nil), RailStep(filter: space, tab: nil),
+            ])
     }
 
     /// A pending invite counts on the badge and the user's own knock does not, though the list holds both in its
@@ -105,11 +161,16 @@ struct DockCompositionTests {
 
     /// The Not Delivered section lists the conversations whose newest message failed or is blocked, newest failure
     /// first: a refused message in Room 1, then one in Room 0, then a message too large to send in Room 3. A refused
-    /// removal in Room 2, which the summary keeps as a refusal and never shows red, lists nothing. Choosing a
-    /// conversation opens it.
+    /// removal in Room 2, which the summary keeps as a refusal and never shows red, lists nothing. Room 1 also keeps a
+    /// refused removal and a failed in-room verification item created after every send, which the red state leaves out
+    /// too, so neither moves Room 1 up as a newer failure. Choosing a conversation opens it.
     @Test func dockMenuListsConversationsWithUndeliveredMessages() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 4, messages: 1, syncJitter: .none)
+        let open = try await OpenWindow.launch(rooms: 4, messages: 1, syncJitter: .none) { scene, account in
+            let room = try RoomId("!room1:fabric.test")
+            try await DockSeeds.leftOut(.verification, in: room, createdAt: 1_000_000_000, scene: scene, account: account.key)
+            try await DockSeeds.leftOut(.refusedRemoval(of: try EventId("$m1-0:fabric.test")), in: room, createdAt: 1_000_000_001, scene: scene, account: account.key)
+        }
         await open.waitUntilOwned()
         let rooms = open.rooms
         let transport = open.scene.transport
@@ -148,6 +209,41 @@ struct DockCompositionTests {
             DockSeeds.titles(menu) == ["[Not Delivered]", "Room 3", "Room 0", "Room 1", "---", "[Mentions]", "Show All Mentions", "---", "New Message"])
         #expect(menu.items[2].subtitle == nil)
         #expect(opened == rooms[0])
+    }
+
+    /// Choosing a Not Delivered conversation opens it at its oldest message still not delivered, the one holding back
+    /// the rest, with that row's header (its send state) in view, though a long message after it fills the viewport at
+    /// the live end.
+    @Test func dockNotDeliveredOpensTheOldestUndeliveredMessage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, syncJitter: .none)
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        open.scene.transport.answer(
+            .put, pathPrefix: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not now"}"#)
+        let sends = open.session.surface.sends
+        let first = DockSeeds.message("first", in: room)
+        let behind = DockSeeds.message(String(repeating: "queued behind the first ", count: 500), in: room)
+        _ = try await sends.submit(first, origin: .ui)
+        await DockSeeds.waitForPhase(in: room, of: open) { if case .failed = $0 { true } else { false } }
+        _ = try await sends.submit(behind, origin: .ui)
+        await DockSeeds.waitForItem(behind.transaction, in: room, of: open)
+        let dock = try #require(open.composition.dock)
+        await open.scene.settle { dock.accounts.first?.undelivered.map(\.room) == [room] }
+        let item = try #require(dock.menu().items.first { $0.title == "Room 0" })
+        let timeline = open.window.timeline
+        let oldest = TimelineRowID.item(.outgoing(first.transaction))
+
+        // Act
+        _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        await open.scene.settle { open.session.shownRoom == room && timeline.showsTop(of: oldest) }
+        let shown = timeline.showsTop(of: oldest)
+        let last = timeline.displayed.last?.id
+        await open.close()
+
+        // Assert
+        #expect(shown)
+        #expect(last == .item(.outgoing(behind.transaction)))
     }
 
     /// A lock stored before the launch (a relaunch while locked) applies from the first menu: the account's highlight
@@ -249,6 +345,30 @@ enum DockSeeds {
         })
     }
 
+    /// Returns once `room` holds the outgoing item `transaction`; the scene fails the wait at rest.
+    static func waitForItem(_ transaction: TransactionId, in room: RoomId, of open: OpenWindow) async {
+        let repository = OutgoingRepository(readers: open.session.surface.readers, submissions: OutgoingSubmissions(), inbox: .none)
+        await open.scene.settle(untilAsync: {
+            ((try? await repository.items(in: room)) ?? []).contains { $0.transaction == transaction }
+        })
+    }
+
+    /// Stores a failed outgoing item of `room` that the red state never counts, created at `commit`: an in-room
+    /// verification item as EI's lane leaves one, or a removal the server refused as `sync.redact` leaves it.
+    static func leftOut(_ item: LeftOutItem, in room: RoomId, createdAt commit: Int64, scene: AppScene, account: AccountKey) async throws {
+        let transaction = TransactionId.generate()
+        try await scene.writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+            let sealed = try txn.seal(Array("{}".utf8), column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(transaction))
+            switch item {
+            case .verification:
+                try txn.execute(LeftOutVerificationWrite.insert, Parameters(transaction.rawValue, room.rawValue, sealed, commit), effect: .bookkeeping)
+            case .refusedRemoval(let target):
+                try txn.execute(
+                    LeftOutRemovalWrite.insert, Parameters(transaction.rawValue, room.rawValue, sealed, commit, target.rawValue), effect: .bookkeeping)
+            }
+        }
+    }
+
     /// Returns once the store keeps a refused redaction of `room`; the scene fails the wait at rest.
     static func waitForRefusal(in room: RoomId, of open: OpenWindow) async {
         let readers = open.session.surface.readers
@@ -269,6 +389,63 @@ enum DockSeeds {
             return item.isSectionHeader ? "[\(item.title)]" : item.title
         }
     }
+}
+
+/// What one view of the rail shows: the list's filter and the tab marked.
+private struct RailStep: Equatable {
+    /// The list's filter.
+    let filter: RoomListFilter
+    /// The tab marked, none while a space or a filter narrows the Home view.
+    let tab: RailTab?
+}
+
+/// A failed outgoing item the red state leaves out.
+enum LeftOutItem {
+    /// An in-room verification item (kind 11).
+    case verification
+    /// A refused removal (kind 5) of an event.
+    case refusedRemoval(of: EventId)
+}
+
+/// Writes a failed in-room verification item: the transaction ID, the room ID, the sealed content and the creating
+/// commit.
+private enum LeftOutVerificationWrite: StoreStatement {
+    /// Inserts the item.
+    case insert
+
+    /// The columns.
+    typealias Bindings = Parameters<String, String, SealedBlob, Int64>
+
+    /// The SQL: kind 11 (`verification`), phase 7 (`failed`).
+    var sql: StaticString {
+        """
+        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, failure, created_commit)
+        SELECT ?1, randomblob(16), r.room_nid, 0, 11, 1, ?3, 7, '{"failure":"noAnswer"}', ?4 FROM room_ref AS r WHERE r.room_id = ?2
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes a refused removal: the transaction ID, the room ID, the sealed content, the creating commit and the removed
+/// event's ID.
+private enum LeftOutRemovalWrite: StoreStatement {
+    /// Inserts the item.
+    case insert
+
+    /// The columns.
+    typealias Bindings = Parameters<String, String, SealedBlob, Int64, String>
+
+    /// The SQL: kind 5 (`redaction`) of a stored event, phase 7 (`failed`).
+    var sql: StaticString {
+        """
+        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, content, phase, failure, created_commit)
+        SELECT ?1, randomblob(16), r.room_nid, 0, 5, 2, e.event_nid, ?3, 7, '{"failure":"rejected","code":"M_FORBIDDEN"}', ?4
+        FROM room_ref AS r JOIN event_ref AS e ON e.event_id = ?5 WHERE r.room_id = ?2
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Writes one `notify_history` record of a room's main timeline: the room, the event, the kind and the event's time.

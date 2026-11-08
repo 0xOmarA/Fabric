@@ -102,6 +102,8 @@ package final class AccountSession {
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
     private var eventWatch: EventShownWatch?
+    /// Watches the timeline for the undelivered message the Dock's Not Delivered item asked for.
+    private var revealWatch: UndeliveredRevealWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
     /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
@@ -401,6 +403,7 @@ package final class AccountSession {
         }
         selectRow(of: room)
         watchForEvent(of: anchor, in: room)
+        revealWatch = nil
         services.visited(HistoryEntry(account: surface.key, room: room))
         readCallPeer(of: room)
         let selection = services.selection
@@ -528,6 +531,16 @@ package final class AccountSession {
             self?.eventWatch = nil
         }
         eventWatch = watch
+        watch.arm()
+    }
+
+    /// Scrolls the shown timeline of `room` to `transaction`'s row once it shows it: the Dock's Not Delivered item
+    /// (DESIGN.md 3.28.2). Showing another room ends the watch.
+    package func reveal(undelivered transaction: TransactionId, in room: RoomId) {
+        let watch = UndeliveredRevealWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, transaction: transaction) { [weak self] in
+            self?.revealWatch = nil
+        }
+        revealWatch = watch
         watch.arm()
     }
 

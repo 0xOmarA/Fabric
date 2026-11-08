@@ -122,6 +122,36 @@ struct DockMenuTests {
         #expect(Self.notDelivered(readableAgain) == ["Old 0", "Fresh", "Old 4", "Old 3", "Old 2"])
     }
 
+    /// A store lists its five newest conversations with a failure, so an older one comes back when Try Again sends a
+    /// newer one, or when a sixth, newer failure that pushed it out is sent; it stays below the conversations whose
+    /// failures are newer (newest failure first). A conversation the last read could not have left out (the store
+    /// listed fewer than five) failed since, and leads, though its message was created before a listed one.
+    @Test func aConversationBackFromBelowTheFiveStaysBelowNewerFailures() {
+        // Arrange
+        let six = (1...6).map { index in Self.conversation(Self.personal, "C\(index)", recency: Int64(index * 10)) }
+        let read = { (numbers: [Int]) in [Self.account(Self.personal, Self.me, "Omar", undelivered: numbers.map { six[$0 - 1] })] }
+        let listed = Self.conversation(Self.personal, "Listed", recency: 50)
+        let late = Self.conversation(Self.personal, "Late", recency: 40)
+        var sent = DockFailureOrder()
+        var pushed = DockFailureOrder()
+        var fresh = DockFailureOrder()
+
+        // Act
+        _ = sent.stamp(read([6, 5, 4, 3, 2]))
+        let afterTryAgain = sent.stamp(read([5, 4, 3, 2, 1]))
+        _ = pushed.stamp(read([5, 4, 3, 2, 1]))
+        let afterSixth = pushed.stamp(read([6, 5, 4, 3, 2]))
+        let afterSixthSent = pushed.stamp(read([5, 4, 3, 2, 1]))
+        _ = fresh.stamp([Self.account(Self.personal, Self.me, "Omar", undelivered: [listed])])
+        let failedSince = fresh.stamp([Self.account(Self.personal, Self.me, "Omar", undelivered: [listed, late])])
+
+        // Assert
+        #expect(Self.notDelivered(afterTryAgain) == ["C5", "C4", "C3", "C2", "C1"])
+        #expect(Self.notDelivered(afterSixth) == ["C6", "C5", "C4", "C3", "C2"])
+        #expect(Self.notDelivered(afterSixthSent) == ["C5", "C4", "C3", "C2", "C1"])
+        #expect(Self.notDelivered(failedSince) == ["Late", "Listed"])
+    }
+
     /// Conversations of several accounts first read together keep their stores' order and take turns: each account's
     /// first, then each account's second, so one account's older conversations never push out another's newest.
     @Test func equalRecenciesTakeEachAccountInTurn() {
