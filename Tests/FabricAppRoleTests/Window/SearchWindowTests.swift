@@ -159,8 +159,10 @@ struct SearchWindowTests {
         #expect(selected == 1)
     }
 
-    /// A thread reply found by search opens in its thread's view, as a notification of it does: choosing its card shows
-    /// the thread beside the results, and Return makes that thread the window's conversation.
+    /// A thread reply found by search opens in its thread: choosing its card shows the thread beside the results (the
+    /// thread card is closed while they are open), and Return opens it as a notification of it does, the conversation's
+    /// main timeline with the thread card on the thread (3.8); `ThreadCardNavigationCompositionTests` pins the card's
+    /// selection of the reply on that path.
     @Test func threadReplyResultOpensInItsThread() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -181,14 +183,18 @@ struct SearchWindowTests {
         await open.scene.settle { open.session.shownRoom == room }
         let chosen = open.session.shownThread
         await open.scene.settled { search.results.insertNewline(nil) }
-        let committed = open.session.shownThread
+        let window = open.window
+        await open.scene.settle { window.inspector.content == .thread(room, root: root) }
+        let committed = (open.session.shownThread, window.inspector.content, window.split.isRightCardShown)
         let isOpen = search.isOpen
         await open.close()
 
         // Assert
         #expect(card.thread == .thread(root: root))
         #expect(chosen == .thread(root: root))
-        #expect(committed == .thread(root: root))
+        #expect(committed.0 == .main)
+        #expect(committed.1 == .thread(room, root: root))
+        #expect(committed.2)
         #expect(!isOpen)
     }
 

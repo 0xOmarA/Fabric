@@ -667,7 +667,7 @@ extension MainWindowController {
         search.origin?.navigated = true
         search.previewing = true
         session?.showsPreview = true
-        navigate(to: destination)
+        showSearchResult(destination, beside: true)
         session?.showsPreview = false
         search.previewing = false
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
@@ -675,6 +675,25 @@ extension MainWindowController {
             timeline.flashSearchResult(event, marks: search.results.marks(of: event))
         }
         refreshNavigation()
+    }
+
+    /// Shows a result's `destination` at once. A result knows its thread, so nothing is looked up in the store, as
+    /// `showEvent` does for an event whose thread its sender did not know: a result in the main timeline shows its
+    /// conversation around it. A thread reply shows its thread beside the results (`beside`), since the thread card is
+    /// closed while they are open (3.6.6); once chosen with Return it opens as every jump to a thread reply does, the
+    /// conversation around the root with the thread card at the reply (3.8). Each shows before this returns, so the
+    /// preview's flags, the flash and the history entry Back parks the results at all see the result shown.
+    private func showSearchResult(_ destination: Destination, beside: Bool) {
+        guard case .event(let account, let room, let event, let thread) = destination else {
+            navigate(to: destination)
+            return
+        }
+        if case .thread = thread, !beside {
+            navigate(to: destination)
+            return
+        }
+        statistics.navigations += 1
+        show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event))
     }
 
     /// Return or a double-click on a result: it becomes the window's conversation and search closes; Back shows the
@@ -686,7 +705,7 @@ extension MainWindowController {
         let parked = park(search, way: .back, committed: destination, account: session.surface.key)
         searchField.clear()
         closeSearch(restore: false)
-        navigate(to: destination)
+        showSearchResult(destination, beside: false)
         search.parked = parked(history.current)
         refreshNavigation()
     }
