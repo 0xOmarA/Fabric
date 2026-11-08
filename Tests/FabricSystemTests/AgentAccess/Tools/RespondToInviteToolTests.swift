@@ -90,17 +90,30 @@ struct RespondToInviteToolTests {
         }
     }
 
-    /// With no invitation pending the answer says so: accepting the plain room alice joined, and declining it, are both
-    /// `no_pending_invite`, while a room ID her store does not hold is `conversation_not_found`, as is a scratch room she
-    /// left (the grant's resolver shows no room the user left, to any tool); alice's hosts send nothing.
+    /// With no invitation pending the answer says so, also for the usual reasons there is none: accepting the plain room
+    /// alice joined, and declining it, a scratch room she left, and a room whose invitation bob withdrew (he removed her
+    /// before she answered) are all `no_pending_invite`, since the grant's resolver names a room the user left (4.10),
+    /// while a room ID her store does not hold is `conversation_not_found`; alice's hosts send nothing.
     @Test func respondingToAMissingInvitationSaysSo() async throws {
         try await MCPScenario.with { kit in
             // Arrange
             let client = try await kit.client(.readAndSend)
+            let alice = kit.world.alice.user.userID
             let left = try kit.scratchRoom()
             try await kit.atServer {
                 _ = try await kit.rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(left.rawValue)/leave", body: [:]), as: kit.world.alice.user)
                     .requiring(status: 200..<300, path: "leave")
+            }
+            var invited: RoomId?
+            try await kit.atServer {
+                invited = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
+            }
+            let withdrawn = try #require(invited)
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(withdrawn.rawValue)/kick", body: ["user_id": .string(alice.rawValue)]),
+                    as: kit.world.bob
+                ).requiring(status: 200..<300, path: "kick")
             }
             let unknown = "!\(kit.rig.tenant.name("nowhere")):\(kit.rig.tenant.serverName)"
             let mark = try await kit.requestMark()
@@ -111,6 +124,8 @@ struct RespondToInviteToolTests {
             let declinedJoined = try await client.callTool(
                 "respond_to_invite", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "response": "decline", "wait_seconds": 0])
             let wasLeft = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(left.rawValue), "response": "decline", "wait_seconds": 0])
+            let wasWithdrawn = try await client.callTool(
+                "respond_to_invite", arguments: ["conversation": .string(withdrawn.rawValue), "response": "accept", "wait_seconds": 0])
             let never = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(unknown), "response": "accept", "wait_seconds": 0])
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
@@ -120,7 +135,8 @@ struct RespondToInviteToolTests {
             // Assert
             #expect(ToolCallAnswer(joined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
             #expect(ToolCallAnswer(declinedJoined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
-            #expect(ToolCallAnswer(wasLeft) == ToolCallAnswer(isError: true, leadingCode: "conversation_not_found"))
+            #expect(ToolCallAnswer(wasLeft) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
+            #expect(ToolCallAnswer(wasWithdrawn) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
             #expect(ToolCallAnswer(never) == ToolCallAnswer(isError: true, leadingCode: "conversation_not_found"))
             #expect(requests.isEmpty)
         }

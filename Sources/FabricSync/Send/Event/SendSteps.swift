@@ -47,10 +47,6 @@ struct SendSteps {
         guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return .failed(.localFault)
         }
-        if case .unencryptedRooms = payload.confinement, case .encrypted = try context.facts.encryption(of: payload.room, in: txn) {
-            try OutgoingRows.delete(record, in: &txn)
-            return .failed(.preconditionFailed)
-        }
         switch try SendGate(context: context).evaluate(payload, in: txn) {
         case .ready(let form):
             if case .files(let uploads) = payload.media, uploads.mode != form.uploadMode || !uploads.complete {
@@ -78,6 +74,9 @@ struct SendSteps {
         case .refuse(let algorithm):
             try OutgoingRows.setPhase(.failed(.encryptionUnsupported(algorithm: algorithm)), of: record, in: &txn)
             return .failed(SendCodes.terminal(SendCodes.unsupportedAlgorithm))
+        case .withhold:
+            try OutgoingRows.delete(record, in: &txn)
+            return .failed(.preconditionFailed)
         }
     }
 

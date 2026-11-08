@@ -358,6 +358,115 @@ struct MessagePersonToolTests {
             #expect(bobSees == "join")
         }
     }
+
+    /// The same chat that turned encrypted before alice answered, with a message this time: with "Include encrypted
+    /// conversations" off, the invitation is accepted but the message, confined to an unencrypted room, is withheld
+    /// once the room is known encrypted. The operation ends `failed` with `first_message_withheld`, naming no
+    /// conversation; bob reads alice joined and no message of hers in the room. The call waits for its operation's end
+    /// (`callWaitingForItsEnd`), which comes after the join's news, once the send learnt the room's encryption.
+    @Test func messagePersonWithholdsItsMessageFromAnInvitationThatTurnedEncrypted() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let room = try await kit.directChat(from: kit.world.bob, encrypted: false, accepted: false)
+            _ = try await kit.rig.tenant.request(
+                RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/", body: ["algorithm": "m.megolm.v1.aes-sha2"]),
+                as: kit.world.bob
+            ).requiring(status: 200..<300, path: "encryption")
+            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+
+            // Act
+            let call = try await kit.callWaitingForItsEnd(
+                "message_person", ["person": .string(kit.world.bob.userID.rawValue), "markdown": "Running late, start without me"], through: client)
+            let report = try await kit.report(of: call, through: client)
+            let bobSees = try await kit.membership(of: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            let messages = try await kit.roomEvents(sentBy: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try report.decode(String.self, at: "state") == "failed")
+            #expect(try report.member("failure").decode(String.self, at: "code") == "first_message_withheld")
+            #expect(!String(decoding: report.raw.bytes, as: UTF8.self).contains(room.rawValue))
+            #expect(bobSees == "join")
+            #expect(messages.isEmpty)
+        }
+    }
+
+    /// With "Ask before joining conversations" on, a message to bob, whose direct invitation is pending, waits for the
+    /// user before accepting it: the call answers `waiting`, one `joining` step is posted naming the chat and bob as the
+    /// one who invited, its sheet shows the join and the message, and nothing reaches the server. Once the user allows
+    /// it, alice joins and the message follows: the operation succeeds, `accepted_invite`, with the event bob reads as
+    /// her one message.
+    @Test func messagePersonAcceptingAnInvitationWaitsForTheUserWhenAskIsOn() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let room = try await kit.directChat(from: kit.world.bob, encrypted: false, accepted: false)
+            let client = try await kit.client(.readAndSend, joining: .ask)
+            let bob = kit.world.bob.userID
+            let mark = try await kit.requestMark()
+
+            // Act
+            let call = try await client.callTool("message_person", arguments: ["person": .string(bob.rawValue), "markdown": "Hello bob", "wait_seconds": 0])
+                .member("structured")
+            try await kit.settle()
+            let beforeAllow = try await kit.stateChangingRequests(since: mark)
+            let steps = try kit.postedSteps()
+            let sheets = try await kit.stepSheets()
+            let rows = try await kit.stepRows()
+            for step in steps {
+                try await kit.answerStepAndReadItsNews(step)
+            }
+            try await kit.settle()
+            let report = try await kit.report(of: call, through: client)
+            let bobSees = try await kit.membership(of: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            let messages = try await kit.roomEvents(sentBy: kit.world.alice.user.userID, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try call.decode(String.self, at: "state") == "waiting")
+            #expect(beforeAllow.isEmpty)
+            #expect(steps.count == 1)
+            #expect(rows == [["conversation": room.rawValue, "invitedBy": bob.rawValue]])
+            #expect(sheets.map(\.rows) == [["Conversation": room.rawValue, "Change": "Join", "Message": "message"]])
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(try report.member("outcome").decode(String.self, at: "chat") == "accepted_invite")
+            #expect(bobSees == "join")
+            #expect(messages == [try report.member("outcome").decode(String.self, at: "event_id")])
+        }
+    }
+
+    /// The operation's answer names the chat it acted in whatever alice's membership is now: under a grant that leaves
+    /// encrypted conversations out, a message into her unencrypted chat with bob succeeds, and once she has left the chat
+    /// the report still names it and the message's event, with no `hidden_by_grant`, since the grant's resolver names a
+    /// room the user left and its filter hides only encrypted ones.
+    @Test func messagePersonStillNamesTheChatOnceTheUserLeftIt() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let room = try await kit.directChat(from: kit.world.bob, encrypted: false, accepted: true)
+            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+            let call = try await kit.callWaitingForItsEnd(
+                "message_person", ["person": .string(kit.world.bob.userID.rawValue), "markdown": "See you tomorrow"], through: client)
+            let sent = try await kit.report(of: call, through: client)
+
+            // Act
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/leave", body: [:]), as: kit.world.alice.user)
+                    .requiring(status: 200..<300, path: "leave")
+            }
+            let afterLeaving = try await kit.report(of: call, through: client)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try sent.decode(String.self, at: "state") == "succeeded")
+            #expect(try afterLeaving.decode(String.self, at: "state") == "succeeded")
+            #expect(try afterLeaving.member("outcome").decode(String.self, at: "chat") == "existing")
+            #expect(try afterLeaving.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
+            #expect(try afterLeaving.member("outcome").decode(String.self, at: "event_id") == (try sent.member("outcome").decode(String.self, at: "event_id")))
+            #expect((try? afterLeaving.member("outcome").decode(Bool.self, at: "hidden_by_grant")) == nil)
+        }
+    }
 }
 
 extension MCPScenario {
