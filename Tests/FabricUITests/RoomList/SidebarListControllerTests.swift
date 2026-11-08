@@ -527,6 +527,41 @@ struct SidebarListControllerTests {
         #expect(changed.room?.minY == changed.expected.maxY)
     }
 
+    /// The list header's scope name opens the scope's menu: the account menu in the whole account, as Slack's workspace
+    /// name opens its workspace menu; the space's own menu in a space; nothing in the DMs view.
+    @Test func scopeNameOpensTheScopesMenu() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), own = Self.id("own")
+        try await store.joinAll([ListsRoom(room: own, name: "Own"), ListsRoom(room: club, name: "Club", kind: .space, children: [own])])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        let account = NSMenu(title: "account")
+        var asked: [RoomId] = []
+        list.accountMenu = { account }
+        list.spaceMenu = { space in
+            asked.append(space)
+            return NSMenu(title: "space \(space.rawValue)")
+        }
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+
+        // Act
+        let home = list.header.scopeButton.scopeMenu()
+        window.model.setFilter(.space(club))
+        await window.run { list.scope != .account && window.scheduler.state == .paused }
+        let space = list.header.scopeButton.scopeMenu()
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        let dms = list.header.scopeButton.scopeMenu()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(home === account)
+        #expect(space?.title == "space \(club.rawValue)" && asked == [club])
+        #expect(dms == nil)
+    }
+
     /// `color` as `0xRRGGBB` in `appearance`.
     static func hex(_ color: NSColor?, in appearance: NSAppearance) -> UInt32? {
         var value: UInt32?

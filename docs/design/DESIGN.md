@@ -7689,7 +7689,8 @@ specified here; the DMs and Mentions views and the scope are [S5].
   (3.19), as Slack's opens its workspace menu. In a space scope the space's
   name with the same chevron opens the space menu [S5]. In the DMs and
   Mentions views it reads "Direct Messages" or "Mentions" [S5], with no
-  chevron.
+  chevron and no menu. Check: `scopeNameOpensTheScopesMenu`;
+  `listHeadersScopeNameOpensTheAccountMenu` through the composition.
 - Topic row (space scope only): the first line of the space's topic in
   12.5 pt `listMeta`, its baseline 20 pt under the name's, truncating.
 - Trailing, in the Home view (the DMs and Mentions headers are [S5]'s):
