@@ -29,7 +29,7 @@ struct PresenceSettingTests {
             store: StoreLocation(root: scene.paths, account: account), connections: ReaderCount(1), profile: .host,
             sealing: scene.custodian.sealingKey(for: account))
         let inbox = PresenceInbox(holding: 0)
-        let presence = PresenceSetting(readers: readers, feed: ChangeFeed(), commands: inbox)
+        let presence = PresenceSetting(readers: readers, feed: Self.feed(in: scene), commands: inbox)
         let work = Activity.tracked()
         let turningOff: @MainActor () async -> PresenceChoiceOutcome = { await presence.setShowOnline(false) }
         let saving: @MainActor () async -> PresenceChoiceOutcome = { await presence.setStatus("In a meeting") }
@@ -62,7 +62,7 @@ struct PresenceSettingTests {
             store: StoreLocation(root: scene.paths, account: account), connections: ReaderCount(1), profile: .host,
             sealing: scene.custodian.sealingKey(for: account))
         let inbox = PresenceInbox(holding: 1)
-        let presence = PresenceSetting(readers: readers, feed: ChangeFeed(), commands: inbox)
+        let presence = PresenceSetting(readers: readers, feed: Self.feed(in: scene), commands: inbox)
         let work = Activity.tracked()
         let saving: @MainActor () async -> PresenceChoiceOutcome = { await presence.setStatus("In a meeting") }
         let turningOn: @MainActor () async -> PresenceChoiceOutcome = { await presence.setShowOnline(true) }
@@ -91,7 +91,7 @@ struct PresenceSettingTests {
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let inbox = PresenceInbox(holding: -1)
-        let setting = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: ChangeFeed(), commands: inbox)
+        let setting = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: Self.feed(in: scene), commands: inbox)
 
         // Act
         let set = await setting.setStatus("In a meeting")
@@ -114,7 +114,7 @@ struct PresenceSettingTests {
         // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
-        let feed = ChangeFeed()
+        let feed = Self.feed(in: scene)
         try await Self.owner(of: account, in: scene, feed: feed) { txn throws(StoreFailure) in try PresenceOutbox.desire(.offline, status: .unchanged, in: &txn) }
         let presence = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: feed, commands: PresenceInbox(holding: -1))
         presence.startFollowing()
@@ -152,7 +152,7 @@ struct PresenceSettingTests {
         // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
-        let feed = ChangeFeed()
+        let feed = Self.feed(in: scene)
         let inbox = PresenceInbox(holding: -1, failingFrom: 1)
         let presence = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: feed, commands: inbox)
         presence.startFollowing()
@@ -175,6 +175,13 @@ struct PresenceSettingTests {
         #expect(on == .notRecorded(.diskFull))
         #expect(beforeImport == .hidden)
         #expect(afterImport == .hidden)
+    }
+
+    /// A feed whose subscribers count in the scene's census, over the scene's clock: the setting's follower is a tracked
+    /// task of the scene, busy from a commit until its read of the store returns, so the scene does not come to rest
+    /// while that read runs. A feed over a standalone census would leave the follower untracked.
+    private static func feed(in scene: AppScene) -> ChangeFeed {
+        ChangeFeed(census: scene.system.census)
     }
 
     /// A reader pool over `account`'s store.
