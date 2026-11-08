@@ -748,3 +748,4 @@ FabricUITests.MainMenuTests/everyCommandIsPresentOnceAndPerforms | reversed-beha
 FabricUITests.MainMenuTests/textSystemShortcutsKeepTheirStandardActions | reversed-behaviour | ec06aaa9 | pending W14.3 (admission of FabricUITests.MainMenuTests/textSystemShortcutsKeepTheirStandardActionsExceptSearchAndEdit)
 FabricUITests.SurfacePresentationTests/quickSwitcherShownOffscreenTakesFocusAndIsNeverOrdered | reversed-behaviour | ec06aaa9 | retired
 FabricUITests.SideListsTests/spacesRailShowsHomeAndTopLevelSpacesOnly | reversed-behaviour | ec06aaa9 | pending W14.3 (admission of FabricUITests.SideListsTests/spacesRegionShowsTopLevelSpacesAndTheChosenTileTogglesTheScope)
+FabricAppRoleTests.WindowCommandsTests/membersThreadsAndToggleDriveTheInspector | reversed-behaviour | 406030d9 | replaced-by FabricAppRoleTests.WindowCommandsTests/membersAndThreadsDriveTheInspector, FabricAppRoleTests.DetailsCompositionTests/detailsOpenInTheirFormPerKind

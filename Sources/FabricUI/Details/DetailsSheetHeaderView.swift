@@ -380,7 +380,8 @@ package final class DetailsPillButton: NSButton {
         if hasTitle {
             words.stringValue = label ?? ""
             words.sizeToFit()
-            glyph.frame = CGRect(x: 10, y: (bounds.height - 16) / 2, width: 16, height: 16)
+            let lead = max(10, ((bounds.width - fittingWidth) / 2).rounded() + 10)
+            glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: 16, height: 16)
             words.frame = CGRect(x: glyph.frame.maxX + 6, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
             chevronGlyph.frame = CGRect(x: words.frame.maxX + 6, y: (bounds.height - 10) / 2, width: 9, height: 10)
         } else {

@@ -473,9 +473,9 @@ struct WindowCommandsTests {
         #expect(collapsed == false)
     }
 
-    /// View › Members and Threads fill the inspector with the shown room's members and threads and show it; Toggle
-    /// Inspector hides it and shows it again.
-    @Test func membersThreadsAndToggleDriveTheInspector() async throws {
+    /// View › Members and Threads fill the inspector with the shown room's members and threads and show it. (⌥⌘I is
+    /// View › Show Details since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
+    @Test func membersAndThreadsDriveTheInspector() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -488,10 +488,7 @@ struct WindowCommandsTests {
         let membersContent = open.window.inspector.content
         open.window.perform(.threads)
         let threadsContent = open.window.inspector.content
-        open.window.perform(.toggleInspector)
-        let collapsedAfterToggle = open.window.inspectorItem.isCollapsed
-        open.window.perform(.toggleInspector)
-        let collapsedAfterSecondToggle = open.window.inspectorItem.isCollapsed
+        let collapsedAfterThreads = open.window.inspectorItem.isCollapsed
         await open.close()
 
         // Assert
@@ -499,8 +496,7 @@ struct WindowCommandsTests {
         #expect(membersContent == .members(open.rooms[0]))
         #expect(Set(members?.displayed.map(\.id) ?? []) == [AppScene.me, AppScene.alice])
         #expect(threadsContent == .threads(open.rooms[0]))
-        #expect(collapsedAfterToggle)
-        #expect(collapsedAfterSecondToggle == false)
+        #expect(collapsedAfterThreads == false)
     }
 
     /// View › Bigger, Smaller and Actual Size step the timeline's text size, keep it in the window's preferences, and

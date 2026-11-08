@@ -79,7 +79,7 @@ struct ShellRenders {
             }
             let window = try #require(scene.composition.window)
             await scene.operate("scene.openRightCard") {
-                window.perform(.toggleInspector)
+                window.split.showRightCard(true)
             }
             for size in [DesignSize.standard, DesignSize(width: 1099, height: 800)] {
                 for appearance in RenderSet.a.appearances {

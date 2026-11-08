@@ -68,13 +68,22 @@ extension MainWindowController {
         }
     }
 
-    /// Reads `room`'s facts and opens its details in their form.
-    func openDetails(of room: RoomId, in session: AccountSession) {
+    /// Space Details… on a space of the shown account (the space menu, [S5]): the space's details sheet.
+    package func showSpaceDetails(_ space: RoomId) {
+        guard let session else {
+            return
+        }
+        closeDetails()
+        openDetails(of: space, in: session, shownOnly: false)
+    }
+
+    /// Reads `room`'s facts and opens its details in their form; with `shownOnly`, only while `room` is still shown.
+    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true) {
         let readers = session.surface.readers
         let user = session.surface.account.userId
         tasks.spawn { [weak self, weak session] in
             let facts = await Self.readDetails(of: room, for: user, readers: readers)
-            guard let self, let session, self.session === session, session.shownRoom == room, let facts else {
+            guard let self, let session, self.session === session, !shownOnly || session.shownRoom == room, let facts else {
                 return
             }
             let peer = self.directPeer(of: room, in: session)
@@ -168,7 +177,7 @@ extension MainWindowController {
 
     /// Does what a control of the details asks.
     func handleDetails(_ command: DetailsCommand, room: RoomId) {
-        guard let session, session.shownRoom == room else {
+        guard let session, details.room == room else {
             closeDetails()
             return
         }
@@ -237,7 +246,7 @@ extension MainWindowController {
                 }
                 return DetailsRoomFacts(
                     topic: topic, alias: alias.isEmpty ? nil : alias, encryption: encryption, capabilities: try facts.capabilities(of: room, in: snapshot),
-                    isSpace: type == "m.space", membership: membership)
+                    isSpace: type == "m.space", membership: membership, joinedCount: try facts.members(of: room, in: snapshot).members.filter { $0.membership == .join }.count)
             }.value
         } catch {
             Log.ui.error("a conversation's details could not be read: \(String(describing: error), privacy: .public)")
@@ -270,15 +279,21 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     package let isSpace: Bool
     /// The user's own membership.
     package let membership: DetailsMembership
+    /// The joined members the store knows.
+    package let joinedCount: Int
 
     /// Facts as read.
-    package init(topic: String, alias: String?, encryption: DetailsEncryption, capabilities: RoomCapabilities, isSpace: Bool, membership: DetailsMembership) {
+    package init(
+        topic: String, alias: String?, encryption: DetailsEncryption, capabilities: RoomCapabilities, isSpace: Bool, membership: DetailsMembership,
+        joinedCount: Int
+    ) {
         self.topic = topic
         self.alias = alias
         self.encryption = encryption
         self.capabilities = capabilities
         self.isSpace = isSpace
         self.membership = membership
+        self.joinedCount = joinedCount
     }
 }
 
@@ -329,7 +344,7 @@ package enum DetailsPlan {
         }
         let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? 0, requests: members?.requests ?? 0)
         return DetailsSheetContent(
-            title: name, kind: kind, notEncrypted: facts.encryption == .unencrypted, star: facts.isSpace ? .absent : star,
+            title: name, kind: kind, notEncrypted: !facts.isSpace && facts.encryption == .unencrypted, star: facts.isSpace ? .absent : star,
             notifications: facts.isSpace ? nil : notifications, members: membersTab, settings: settingsTab(facts: facts, account: account),
             about: facts.isSpace ? spaceCards(name: name, room: room, facts: facts, account: account) : groupCards(name: name, room: room, facts: facts, joined: joined, account: account))
     }
@@ -385,7 +400,8 @@ package enum DetailsPlan {
     /// The About tab of a space (3.13.2).
     static func spaceCards(name: String, room: RoomId, facts: DetailsRoomFacts, account: AccountCapabilities) -> [DetailsCard] {
         let joined = facts.membership == .joined
-        var cards = [DetailsCard(rows: identityRows(name: name, room: room, facts: facts, joined: joined, account: account))]
+        let members = DetailsRow.staticValue(symbol: nil, title: L10n.detailsMembersRow(), value: facts.joinedCount.formatted())
+        var cards = [DetailsCard(rows: identityRows(name: name, room: room, facts: facts, joined: joined, account: account) + [members])]
         var actions: [DetailsRow] = []
         if account.availability(of: .browseSpace) == .offered {
             actions.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsBrowseConversations(), command: .browseConversations)))

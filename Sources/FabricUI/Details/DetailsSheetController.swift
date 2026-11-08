@@ -202,6 +202,7 @@ package final class DetailsSheetController: NSViewController {
         for page in pages {
             page.body.frame = body
         }
+        (view as? DetailsSheetView)?.tinted = pages.isEmpty
         let cardWidth = width - 2 * DetailsMetrics.sideInset
         var y = DetailsMetrics.bodyTop
         for (index, card) in aboutCards.enumerated() {
@@ -231,7 +232,7 @@ package struct DetailsPage {
     package static func person(_ profile: ProfileContent, command: @escaping @MainActor (DetailsCommand) -> Void) -> DetailsPage {
         let body = ProfileBodyView(content: profile, inset: DetailsMetrics.sideInset, command: command)
         let scroll = DetailsPageScrollView(body: body)
-        return DetailsPage(title: profile.name, body: scroll)
+        return DetailsPage(title: L10n.detailsProfile(), body: scroll)
     }
 }
 
@@ -269,6 +270,15 @@ final class DetailsSheetView: NSView {
     var onLayout: (@MainActor () -> Void)?
     /// The body's tint over the card colour.
     private let tint = CALayer()
+    /// Whether the body's ground is tinted: the tabs' cards stand on it; a page's body sits on the card colour, as a
+    /// profile does.
+    var tinted = true {
+        didSet {
+            if tinted != oldValue {
+                needsLayout = true
+            }
+        }
+    }
 
     /// A sheet view.
     override init(frame: NSRect) {
@@ -299,6 +309,7 @@ final class DetailsSheetView: NSView {
         tint.frame = CGRect(x: 0, y: headerBottom, width: bounds.width, height: max(bounds.height - headerBottom, 0))
         tint.backgroundColor = FabricColor.resolved(.localNoticeFill, in: appearance).color.cgColor
         tint.zPosition = -1
+        tint.isHidden = !tinted
         CATransaction.commit()
     }
 

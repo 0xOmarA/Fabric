@@ -303,8 +303,10 @@ package final class ProfilePanelController: NSViewController {
     package private(set) var content: ProfileContent
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
-    /// The close glass circle.
+    /// The close button inside its glass circle.
     package let close = NSButton()
+    /// The 28 pt glass circle the close button sits in (2.9).
+    private let closeGlass = NSGlassEffectView()
     /// The context row's symbol.
     private let contextGlyph = NSImageView()
     /// The context row's words.
@@ -335,8 +337,7 @@ package final class ProfilePanelController: NSViewController {
     override package func loadView() {
         let container = ProfilePanelView(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
         container.wantsLayer = true
-        close.bezelStyle = .glass
-        close.borderShape = .circle
+        close.isBordered = false
         close.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
         close.imagePosition = .imageOnly
         close.title = ""
@@ -347,7 +348,11 @@ package final class ProfilePanelController: NSViewController {
         scrollView.documentView = body
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
-        for view in [scrollView, titleLabel, close, contextGlyph, contextLabel] {
+        closeGlass.cornerRadius = DetailsMetrics.closeSide / 2
+        let closeContent = NSView()
+        closeContent.addSubview(close)
+        closeGlass.contentView = closeContent
+        for view in [scrollView, titleLabel, closeGlass, contextGlyph, contextLabel] {
             container.addSubview(view)
         }
         container.layer?.addSublayer(edge)
@@ -384,7 +389,9 @@ package final class ProfilePanelController: NSViewController {
         let titleCentre = DetailsMetrics.panelTitleRow / 2
         titleLabel.sizeToFit()
         titleLabel.frame = CGRect(x: 16, y: titleCentre - titleLabel.frame.height / 2, width: width - 16 - 56, height: titleLabel.frame.height)
-        close.frame = CGRect(x: width - 12 - DetailsMetrics.closeSide, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
+        closeGlass.frame = CGRect(
+            x: width - 12 - DetailsMetrics.closeSide, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
+        close.frame = CGRect(x: 0, y: 0, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
         let contextCentre = DetailsMetrics.panelTitleRow + (DetailsMetrics.panelHeader - DetailsMetrics.panelTitleRow) / 2
         contextGlyph.frame = CGRect(x: 16, y: contextCentre - 7, width: 14, height: 14)
         contextLabel.sizeToFit()

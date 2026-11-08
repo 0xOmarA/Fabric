@@ -237,7 +237,7 @@ final class DetailsAddPeopleCell: NSView {
         let appearance = DesignAppearance(effectiveAppearance)
         tile.layer?.backgroundColor = FabricColor.resolved(.tileFill, in: appearance).color.cgColor
         glyph.contentTintColor = FabricColor.resolved(.accent, in: appearance).color
-        words.textColor = FabricColor.resolved(.bodyText, in: appearance).color
+        words.textColor = FabricColor.resolved(.nameText, in: appearance).color
     }
 
     /// Colours follow the appearance.
