@@ -32,19 +32,31 @@ enum GlassEmulation {
     /// glass emulated and the window controls painted active.
     static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
         let contentGlass = glassViews(in: contentView, excluding: nil)
+        let bezelButtons = glassBezels(in: contentView)
         for glass in contentGlass {
             glass.isHidden = true
+        }
+        for button in bezelButtons {
+            button.isHidden = true
         }
         contentView.needsDisplay = true
         let backdropRep = try WindowRenderer.snapshot(contentView, scale: scale)
         for glass in contentGlass {
             glass.isHidden = false
         }
+        for button in bezelButtons {
+            button.isHidden = false
+        }
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
         let systemGlass = glassViews(in: frameView, excluding: contentView)
         let platters = (contentGlass + systemGlass).map { glass in
             Platter(glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, scale: scale), inToolbar: systemGlass.contains(glass))
+        }
+        let bezels = bezelButtons.map { button in
+            BezelPlatter(
+                button: button, rect: button.convert(button.bounds, to: nil),
+                part: (try? WindowRenderer.snapshot(button, scale: scale)).map { PlatterPart(image: $0, rect: button.convert(button.bounds, to: nil)) })
         }
         let final = try WindowRenderer.snapshot(frameView, scale: scale)
         guard let plain = final.copy() as? NSBitmapImageRep else {
@@ -63,19 +75,54 @@ enum GlassEmulation {
                 y: (contentView.isFlipped ? contentView.bounds.height - backdropRect.maxY : backdropRect.minY) * CGFloat(scale),
                 width: backdropRect.width * CGFloat(scale), height: backdropRect.height * CGFloat(scale)
             ).integral
+            let glassDark = platter.inToolbar ? dark : isDark(platter.glass)
             if preference && platter.inToolbar {
                 Platters.paintFlat(rect: platter.rect, radius: platter.glass.cornerRadius, dark: dark)
             } else {
-                Platters.paint(rect: platter.rect, radius: platter.glass.cornerRadius, backdrop: backdrop, backdropPixels: pixels, dark: dark, tint: platter.glass.tintColor)
+                Platters.paint(rect: platter.rect, radius: platter.glass.cornerRadius, backdrop: backdrop, backdropPixels: pixels, dark: glassDark, tint: platter.glass.tintColor)
             }
             for part in platter.parts {
                 let ink: NSColor? = platter.inToolbar ? .labelColor : nil
-                Platters.draw(part, ink: ink, dark: dark)
+                Platters.draw(part, ink: ink, dark: glassDark)
+            }
+        }
+        for bezel in bezels {
+            let backdropRect = contentView.convert(bezel.rect, from: nil)
+            let pixels = CGRect(
+                x: backdropRect.minX * CGFloat(scale),
+                y: (contentView.isFlipped ? contentView.bounds.height - backdropRect.maxY : backdropRect.minY) * CGFloat(scale),
+                width: backdropRect.width * CGFloat(scale), height: backdropRect.height * CGFloat(scale)
+            ).integral
+            let glassDark = isDark(bezel.button)
+            Platters.paint(rect: bezel.rect, radius: bezel.radius, backdrop: backdrop, backdropPixels: pixels, dark: glassDark, tint: bezel.tint)
+            if let part = bezel.part {
+                Platters.draw(part, ink: nil, dark: glassDark)
             }
         }
         WindowControls.paintActive(in: frameView, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
         return RenderPasses(plain: plain, critic: final)
+    }
+
+    /// Whether `view` draws in a dark appearance: a view that sets its own appearance (the call window, dark in both
+    /// appearances) keeps it whatever the render's appearance.
+    static func isDark(_ view: NSView) -> Bool {
+        view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    /// The shown glass bezel buttons (`bezelStyle = .glass`) under `root`: offscreen they draw no bezel at all, so the
+    /// critic pass paints each as glass, filled with its `bezelColor` at the primary prominence (DESIGN.md 5.4).
+    static func glassBezels(in root: NSView) -> [NSButton] {
+        var found: [NSButton] = []
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton, button.bezelStyle == .glass, button.isBordered, !button.isHiddenOrHasHiddenAncestor, button.bounds.width > 0 {
+                found.append(button)
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found
     }
 
     /// The shown glass views under `root`, skipping the subtree of `excluded`.
@@ -132,6 +179,33 @@ enum GlassEmulation {
         let parts: [PlatterPart]
         /// Whether it belongs to the toolbar rather than the content.
         let inToolbar: Bool
+    }
+}
+
+/// One glass bezel button to paint.
+private struct BezelPlatter {
+    /// The button.
+    let button: NSButton
+    /// Its rect in window coordinates.
+    let rect: NSRect
+    /// Its glyph and words, snapshotted before the final pass.
+    let part: PlatterPart?
+
+    /// The bezel's corner: a capsule or a circle.
+    var radius: CGFloat {
+        rect.height / 2
+    }
+
+    /// The fill of a primary tint, resolved in the button's appearance.
+    @MainActor var tint: NSColor? {
+        guard button.tintProminence == .primary, let colour = button.bezelColor else {
+            return nil
+        }
+        var resolved = colour
+        button.effectiveAppearance.performAsCurrentDrawingAppearance {
+            resolved = NSColor(cgColor: colour.cgColor) ?? colour
+        }
+        return resolved
     }
 }
 
