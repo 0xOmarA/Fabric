@@ -19,6 +19,8 @@ import Testing
 struct SettingsRenders {
     /// The Settings window's size.
     static let size = DesignSize(width: 780, height: 640)
+    /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons.
+    static let wholeForm = DesignSize(width: 780, height: 1_480)
 
     /// Every pane and tab with one account, light and dark: the window is 780 pt wide in every pane, and its title is
     /// the chosen pane's name.
@@ -61,12 +63,19 @@ struct SettingsRenders {
                     let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
                     outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
                 }
+                if case .account(_, .accountInformation) = pane {
+                    for appearance in RenderSet.a.appearances {
+                        let key = try RenderKey(surface: "s24", state: state + "-whole", appearance: appearance, size: Self.wholeForm)
+                        let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
+                        outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
+                    }
+                }
             }
             return outputs
         }
 
         // Assert
-        #expect(run.value.count == 11 * 2)
+        #expect(run.value.count == 11 * 2 + 2)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")

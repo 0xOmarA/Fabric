@@ -113,9 +113,11 @@ package final class SettingsAccountModels {
         followNotifications()
         followBlocked()
         tasks.spawn { [weak self] in
+            await self?.readBlocked()
+        }
+        tasks.spawn {
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
-            await self?.readBlocked()
         }
     }
 
