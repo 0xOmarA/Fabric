@@ -25,7 +25,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         self.room = room
         self.callViewController = callViewController
         self.onClose = onClose
-        let panel = NSPanel(
+        let panel = CallPanel(
             contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         panel.isFloatingPanel = true
@@ -74,8 +74,13 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
             window.styleMask.remove(.resizable)
             window.contentMinSize = size
         case .ended:
-            sizedFor = layout
-            return
+            guard sizedFor == nil else {
+                sizedFor = layout
+                return
+            }
+            size = CallWindowLayout.audioSize
+            window.styleMask.remove(.resizable)
+            window.contentMinSize = size
         }
         sizedFor = layout
         let titlebar = window.frame.height - window.contentLayoutRect.height
@@ -98,5 +103,22 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// Reports the close.
     package func windowWillClose(_ notification: Notification) {
         onClose(room)
+    }
+}
+
+/// The call window's panel: dark in both appearances (3.25.4). Whatever appearance it is given keeps its contrast and
+/// takes its dark form, so the window stays dark when the system's appearance is light, and Increase Contrast still
+/// reaches it.
+final class CallPanel: NSPanel {
+    /// The appearance, always a dark one.
+    override var appearance: NSAppearance? {
+        get { super.appearance }
+        set { super.appearance = NSAppearance(named: Self.dark(newValue)) }
+    }
+
+    /// The dark form of `appearance`: the high-contrast dark appearance for a high-contrast one, dark Aqua otherwise.
+    static func dark(_ appearance: NSAppearance?) -> NSAppearance.Name {
+        let name = appearance?.name
+        return name == .accessibilityHighContrastAqua || name == .accessibilityHighContrastDarkAqua ? .accessibilityHighContrastDarkAqua : .darkAqua
     }
 }

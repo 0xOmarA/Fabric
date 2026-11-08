@@ -89,6 +89,14 @@ package final class CallSurfaceCoordinator {
     private var observation: ActivityObservation?
     /// The registry follower and the other tasks of the coordinator.
     private let tasks = ModelTasks()
+    /// The name the window shows for a one-to-one room (the list's title, its other member's display name), when it
+    /// knows one; the dependencies' labels name the rest.
+    package var roomNames: (RoomId) -> UserText? = { _ in nil }
+
+    /// The names of the call surfaces: the room's name first, then the dependencies' labels.
+    private var labels: any CallLabels {
+        RoomNameLabels(names: roomNames, fallback: dependencies.labels)
+    }
 
     /// A coordinator that reads the app's activity from `dependencies`.
     package init(_ dependencies: CallSurfaceDependencies) {
@@ -220,7 +228,7 @@ package final class CallSurfaceCoordinator {
         }
         let controller = CallViewController(
             content: content, actions: dependencies.actions, surfaces: dependencies.surfaces, deviceMenu: dependencies.deviceMenu,
-            menus: dependencies.menus, labels: dependencies.labels, showConversation: dependencies.showConversation)
+            menus: dependencies.menus, labels: labels, showConversation: dependencies.showConversation)
         let window = CallWindowController(room: room, callViewController: controller) { [weak self] closedRoom in
             self?.windowClosed(closedRoom)
         }
@@ -231,8 +239,8 @@ package final class CallSurfaceCoordinator {
     /// Opens the ring panel of a call.
     private func ring(_ content: RingMirrorContent) {
         let room = content.facts.room
-        let name = dependencies.labels.name(of: content.facts.counterpart, in: room)
-        let face = dependencies.labels.avatar(of: content.facts.counterpart, in: room)
+        let name = labels.name(of: content.facts.counterpart, in: room)
+        let face = labels.avatar(of: content.facts.counterpart, in: room)
         let actions = dependencies.actions
         let tasks = tasks
         let panel = RingMirrorPanel(content: content, name: name, face: face) { control in

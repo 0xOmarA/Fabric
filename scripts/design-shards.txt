@@ -9,3 +9,4 @@
 harness CriticPacketTests,DesignAuditsWriteTests,GlassRulesAuditTests,HostedFormRenderTests,RenderAuditTests,RenderMatrixTests,RevisionThreeAuditTests,StructureAuditTests
 scene DesignSceneTests,DesignCorpusTests
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders
+calls CallWindowRenders,CallCorpusRenders

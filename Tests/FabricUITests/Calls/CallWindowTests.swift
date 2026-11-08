@@ -22,42 +22,46 @@ struct CallWindowTests {
         return CallWindowFixture(controller: controller, actions: actions, surfaces: surfaces, menus: menus)
     }
 
-    /// In a connected video call the five controls exist with their spoken labels, identifiers and the button role;
-    /// the four that act are enabled, and screen share, which the session machine cannot start mid-call, is labelled
-    /// and disabled. Pressing mute, camera and hang up sends those three requests in order, and the device button
-    /// opens the camera menu with the system default checked.
+    /// Every negotiated control offered and enabled.
+    static let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
+
+    /// In a connected video call whose facts offer every control, the row holds microphone, camera, screen share,
+    /// more and End with their spoken labels, identifiers and the button role, all enabled. Pressing the microphone,
+    /// the camera, the screen share control and End sends those four requests in order, and more opens Hold Call, a
+    /// separator, then the device menu with the system default checked.
     @Test func callWindowControlsAreLabelledAndActionable() async throws {
         // Arrange
-        let facts = CallFacts.test(.connected(.good))
+        let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let cameras = [CameraDescription(uniqueID: "cam-1", name: "Studio Display Camera")]
         let window = makeWindow(facts, cameras: cameras)
-        let controls = CallControl.allCases.filter { $0 != .answer && $0 != .decline }
-        let buttons = controls.compactMap { window.controller.button(for: $0) }
+        let controls: [CallControl] = [.microphone, .camera, .screenShare, .more, .hangUp]
+        let buttons = controls.map { window.controller.button(for: $0) }
 
         // Act
         let described = buttons.map(ControlReading.init(reading:))
-        for control in [CallControl.microphone, .camera, .hangUp, .devices] {
+        for control in [CallControl.microphone, .camera, .screenShare, .hangUp, .more] {
             window.controller.button(for: control)?.performClick(nil)
         }
-        let requests = await window.actions.next(3)
+        let requests = await window.actions.next(4)
 
         // Assert
-        #expect(buttons.count == 5)
         #expect(
             described == [
-                ControlReading(identifier: "microphone", label: "Mute microphone", role: .button, enabled: true, tooltip: "Mute microphone"),
-                ControlReading(identifier: "camera", label: "Turn camera off", role: .button, enabled: true, tooltip: "Turn camera off"),
-                ControlReading(identifier: "screenShare", label: "Share screen", role: .button, enabled: false, tooltip: "Share screen"),
-                ControlReading(identifier: "devices", label: "Call devices", role: .button, enabled: true, tooltip: "Call devices"),
-                ControlReading(identifier: "hangUp", label: "Hang up", role: .button, enabled: true, tooltip: "Hang up"),
+                ControlReading(identifier: "microphone", label: "Mute", role: .button, enabled: true, tooltip: "Mute"),
+                ControlReading(identifier: "camera", label: "Turn Off Camera", role: .button, enabled: true, tooltip: "Turn Off Camera"),
+                ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: true, tooltip: "Share My Screen"),
+                ControlReading(identifier: "more", label: "More", role: .button, enabled: true, tooltip: "More"),
+                ControlReading(identifier: "hangUp", label: "End Call", role: .button, enabled: true, tooltip: "End Call"),
             ])
         #expect(
             requests == [
-                .setMute(.microphone, .muted, facts.room), .setMute(.camera, .muted, facts.room), .hangUp(facts.room),
+                .setMute(.microphone, .muted, facts.room), .setMute(.camera, .muted, facts.room), .setSharing(true, facts.room), .hangUp(facts.room),
             ])
         #expect(
             window.menus.shown == [
                 [
+                    MenuEntry(title: "Hold Call", isChecked: false, isEnabled: true),
+                    MenuEntry(title: "", isChecked: false, isEnabled: true),
                     MenuEntry(title: "Camera", isChecked: false, isEnabled: false),
                     MenuEntry(title: "System default camera", isChecked: true, isEnabled: true),
                     MenuEntry(title: "Studio Display Camera", isChecked: false, isEnabled: true),
@@ -65,7 +69,7 @@ struct CallWindowTests {
             ])
     }
 
-    /// A muted microphone reads "Unmute microphone", and pressing it asks for the microphone to send again.
+    /// A muted microphone reads "Unmute", and pressing it asks for the microphone to send again.
     @Test func mutedMicrophoneOffersUnmuteAndAsksForSending() async throws {
         // Arrange
         let facts = CallFacts.test(.connected(.good), microphone: .muted)
@@ -77,43 +81,53 @@ struct CallWindowTests {
         let requests = await window.actions.next(1)
 
         // Assert
-        #expect(label == "Unmute microphone")
+        #expect(label == "Unmute")
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
-    /// New content changes the same buttons in place: a call that connects enables the mute button, and the button
-    /// object the user may have focused stays the same.
-    @Test func connectingEnablesTheMuteButtonWithoutReplacingIt() throws {
+    /// New content changes the same buttons in place: a hold disables the microphone with its reason as help text,
+    /// a resume enables it again, and the button object the user may have focused stays the same.
+    @Test func holdDisablesTheMuteButtonWithItsReasonWithoutReplacingIt() throws {
         // Arrange
-        let window = makeWindow(.test(.calling))
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let before = window.controller.button(for: .microphone)
-        let enabledBefore = before?.isEnabled
 
         // Act
-        window.controller.apply(CallWindowContent(.test(.connected(.good))), waiting: [])
+        window.controller.apply(
+            CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .local, negotiated: Self.offered, cameraTrack: true))))
+        let held = window.controller.button(for: .microphone)
+        let heldReading = (enabled: held?.isEnabled, help: held?.accessibilityHelp(), tooltip: held?.toolTip)
+        window.controller.apply(CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))))
         let after = window.controller.button(for: .microphone)
 
         // Assert
-        #expect(enabledBefore == false)
+        #expect(heldReading.enabled == false)
+        #expect(heldReading.help == "The call is on hold")
+        #expect(heldReading.tooltip == "The call is on hold")
         #expect(after?.isEnabled == true)
         #expect(after === before)
     }
 
-    /// The status line follows the stage, the name shown is the other side's, and an ended call says how it ended.
+    /// The status line follows the stage, the name shown is the other side's, a connected call reads its duration,
+    /// a held one who holds it, and an ended call says how it ended.
     @Test func statusLineNamesTheStageAndHowACallEnded() throws {
         // Arrange
-        let window = makeWindow(.test(.calling))
+        let window = makeWindow(.test(.calling, media: .voice))
 
         // Act
         let calling = window.controller.statusText
-        window.controller.apply(CallWindowContent(.test(.connected(.degraded))), waiting: [])
-        let degraded = window.controller.statusText
-        window.controller.apply(CallWindowContent(.test(.ended(.iceTimeout))), waiting: [])
+        window.controller.apply(CallWindowContent(.test(.connected(.good), media: .voice), connectedFor: .seconds(724)))
+        let connected = window.controller.statusText
+        window.controller.apply(
+            CallWindowContent(.test(.connected(.good), media: .voice, streams: CallMediaFacts(hold: .both, negotiated: Self.offered))))
+        let held = window.controller.statusText
+        window.controller.apply(CallWindowContent(.test(.ended(.iceTimeout))))
         let ended = window.controller.statusText
 
         // Assert
-        #expect(calling == "Calling")
-        #expect(degraded == "Connected, poor connection")
+        #expect(calling == "Calling\u{2026}")
+        #expect(connected == "12:04")
+        #expect(held == "\u{2068}@alice:example.org\u{2069} put the call on hold")
         #expect(ended == "The connection failed")
         #expect(window.controller.nameText == "@alice:example.org")
     }

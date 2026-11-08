@@ -20,10 +20,9 @@ struct CallSurfaceTests {
         return CoordinatorFixture(coordinator: CallSurfaceCoordinator(dependencies), actions: actions, activity: activity)
     }
 
-    /// A ringing call is mirrored in its own panel only while the app is active; during a call it becomes an entry
-    /// of the call window instead, in any app state; and a call that ends leaves its window until it is closed. The plan
-    /// is a value, so the test runs off the main actor.
-    @Test nonisolated func ringMirrorAppearsOnlyWhileTheAppIsActiveAndFoldsIntoAnOpenCall() throws {
+    /// A ringing call is mirrored in the ring mirror only while the app is active, alone or during another call; and a
+    /// call that ends leaves its window until it is closed. The plan is a value, so the test runs off the main actor.
+    @Test nonisolated func ringMirrorAppearsOnlyWhileTheAppIsActiveAlsoDuringACall() throws {
         // Arrange
         let ringing = CallFacts.test(.incoming, room: "ringing", session: nil)
         let inCall = CallFacts.test(.connected(.good), room: "active")
@@ -32,22 +31,24 @@ struct CallSurfaceTests {
         // Act
         let activeAlone = CallSurfacePlan(sessions: [ringing], retained: [], hidden: [], app: .active)
         let inactiveAlone = CallSurfacePlan(sessions: [ringing], retained: [], hidden: [], app: .inactive)
-        let duringCall = CallSurfacePlan(sessions: [ringing, inCall], retained: [], hidden: [], app: .inactive)
+        let duringCall = CallSurfacePlan(sessions: [ringing, inCall], retained: [], hidden: [], app: .active)
+        let duringCallInactive = CallSurfacePlan(sessions: [ringing, inCall], retained: [], hidden: [], app: .inactive)
         let closedWindow = CallSurfacePlan(sessions: [ringing, inCall], retained: [], hidden: [inCall.room], app: .active)
         let endedKept = CallSurfacePlan(sessions: [ended], retained: [ended.room], hidden: [], app: .active)
         let endedClosed = CallSurfacePlan(sessions: [ended], retained: [], hidden: [], app: .active)
 
         // Assert
-        #expect(activeAlone.rings == [ringing.room] && activeAlone.windows.isEmpty && activeAlone.waiting.isEmpty)
-        #expect(inactiveAlone.rings.isEmpty && inactiveAlone.waiting.isEmpty && inactiveAlone.windows.isEmpty)
-        #expect(duringCall.windows == [inCall.room] && duringCall.waiting == [ringing.room] && duringCall.rings.isEmpty)
-        #expect(closedWindow.windows.isEmpty && closedWindow.rings == [ringing.room] && closedWindow.waiting.isEmpty)
+        #expect(activeAlone.rings == [ringing.room] && activeAlone.windows.isEmpty)
+        #expect(inactiveAlone.rings.isEmpty && inactiveAlone.windows.isEmpty)
+        #expect(duringCall.windows == [inCall.room] && duringCall.rings == [ringing.room])
+        #expect(duringCallInactive.windows == [inCall.room] && duringCallInactive.rings.isEmpty)
+        #expect(closedWindow.windows.isEmpty && closedWindow.rings == [ringing.room])
         #expect(endedKept.windows == [ended.room])
         #expect(endedClosed.windows.isEmpty)
     }
 
     /// A ring that arrives while another application is in front is mirrored the moment the app becomes active, and
-    /// the panel's Answer and Decline buttons are labelled and ask for those two requests in the ringing room.
+    /// the mirror's Decline and Accept are labelled and ask for those two requests in the ringing room.
     @Test func ringArrivingInTheBackgroundIsMirroredOnActivationAndItsButtonsAct() async throws {
         // Arrange
         let fixture = makeCoordinator(app: .inactive)
@@ -66,11 +67,11 @@ struct CallSurfaceTests {
         // Assert
         #expect(before.isEmpty)
         #expect(fixture.coordinator.ringRooms == [ringing.room])
-        #expect(panel?.row.text == "\u{2068}@alice:example.org\u{2069} is calling")
+        #expect(panel?.row.text == "Voice call from \u{2068}@alice:example.org\u{2069}")
         #expect(
             readings == [
                 ControlReading(identifier: "decline", label: "Decline", role: .button, enabled: true, tooltip: "Decline"),
-                ControlReading(identifier: "answer", label: "Answer", role: .button, enabled: true, tooltip: "Answer"),
+                ControlReading(identifier: "answer", label: "Accept", role: .button, enabled: true, tooltip: "Accept"),
             ])
         #expect(requests == [.decline(ringing.room), .answer(ringing.room)])
     }
@@ -97,10 +98,9 @@ struct CallSurfaceTests {
         #expect(fixture.coordinator.windowRooms == [ringing.room])
     }
 
-    /// While a call is in progress a second invite is shown inside the call window as a call waiting entry with its
-    /// own Answer and Decline; when the call ends its window stays open with the reason and the invite moves to
-    /// a ring panel of its own.
-    @Test func secondInviteDuringACallIsAWaitingEntryOfTheCallWindow() async throws {
+    /// While a call is in progress a second invite rings in the ring mirror with its own Accept and Decline, beside
+    /// the call's window; when the call ends its window stays open with the reason and the invite still rings.
+    @Test func secondInviteDuringACallRingsInTheRingMirror() async throws {
         // Arrange
         let fixture = makeCoordinator(app: .active)
         let inCall = CallFacts.test(.connected(.good), room: "active")
@@ -109,9 +109,8 @@ struct CallSurfaceTests {
         // Act
         fixture.coordinator.apply(inCall)
         fixture.coordinator.apply(waiting)
-        let window = fixture.coordinator.window(for: inCall.room)
-        let rows = window?.callViewController.waitingRows ?? []
-        rows.first?.button(for: .answer)?.performClick(nil)
+        let mirror = fixture.coordinator.ringPanel(for: waiting.room)?.row
+        mirror?.button(for: .answer)?.performClick(nil)
         let requests = await fixture.actions.next(1)
         let ringsWhileInCall = fixture.coordinator.ringRooms
         let windowsWhileInCall = fixture.coordinator.windowRooms
@@ -119,10 +118,9 @@ struct CallSurfaceTests {
 
         // Assert
         #expect(windowsWhileInCall == [inCall.room])
-        #expect(ringsWhileInCall.isEmpty)
+        #expect(ringsWhileInCall == [waiting.room])
         #expect(fixture.coordinator.ringRooms == [waiting.room])
-        #expect(rows.count == 1)
-        #expect(rows.first?.text == "\u{2068}@alice:example.org\u{2069} is calling while you are on another call")
+        #expect(mirror?.text == "Voice call from \u{2068}@alice:example.org\u{2069}")
         #expect(requests == [.answer(waiting.room)])
         #expect(fixture.coordinator.window(for: inCall.room)?.callViewController.statusText == "Call ended")
     }

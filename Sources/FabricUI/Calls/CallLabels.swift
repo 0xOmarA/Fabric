@@ -36,3 +36,16 @@ package struct UserIdLabels: CallLabels {
         }
     }
 }
+
+/// Names from the room's title, the other member's display name in a one-to-one room, falling back to `fallback`.
+struct RoomNameLabels: CallLabels {
+    /// The room's name, when known.
+    let names: (RoomId) -> UserText?
+    /// The labels of the rest.
+    let fallback: any CallLabels
+
+    /// The room's name for a call with one user, else the fallback's name.
+    func name(of counterpart: CallCounterpart, in room: RoomId) -> UserText {
+        names(room) ?? fallback.name(of: counterpart, in: room)
+    }
+}

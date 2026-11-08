@@ -161,6 +161,13 @@ package final class AccountSession {
             self?.open(room, origin: origin)
         }
         list.show(listModel)
+        let names = listModel
+        calls.coordinator.roomNames = { room in
+            guard case .plain(let name)? = names.content.items.first(where: { $0.id == room })?.title else {
+                return nil
+            }
+            return name
+        }
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
         }

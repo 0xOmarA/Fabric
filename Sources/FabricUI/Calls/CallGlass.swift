@@ -1,6 +1,26 @@
 package import AppKit
 internal import QuartzCore
 
+/// Glass views inside a glass container are drawn by the container whatever their `isHidden` says, so the call
+/// surfaces add and remove them instead of hiding them.
+@MainActor
+enum GlassPresence {
+    /// Puts `view` in `parent` when `shown`, at the top of its siblings, and takes it out otherwise.
+    static func set(_ view: NSView, shown: Bool, in parent: NSView) {
+        let present = parent.subviews.contains(view)
+        if shown && !present {
+            parent.addSubview(view)
+        } else if !shown && present {
+            view.removeFromSuperview()
+        }
+    }
+
+    /// Whether `view` is in `parent`.
+    static func isShown(_ view: NSView, in parent: NSView) -> Bool {
+        parent.subviews.contains(view)
+    }
+}
+
 /// The type sizes of the call surfaces (DESIGN.md 3.25.2 to 3.25.6).
 nonisolated enum CallType {
     /// The name capsule's name and the in-call item's label: 13 pt Semibold.
@@ -116,19 +136,23 @@ package final class CallControlCircle: NSGlassEffectView {
         paint()
     }
 
-    /// The disc's and the glyph's colours.
+    /// The disc's and the glyph's colours. A disabled control keeps the look of its state, so the row shows what a
+    /// resume restores: on, the disc and its dark glyph at half strength; off, the glyph in `disabledGlyph`.
     private func paint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             disc.layer?.backgroundColor = FabricColor.color(.callControlOn).cgColor
         }
         glyph.contentTintColor =
-            if !state.isEnabled {
-                FabricColor.color(.disabledGlyph)
-            } else if state.isOn {
+            if state.isOn {
                 FabricColor.color(.callControlOnGlyph)
+            } else if !state.isEnabled {
+                FabricColor.color(.disabledGlyph)
             } else {
                 FabricColor.color(.glassLabel)
             }
+        let strength: CGFloat = state.isOn && !state.isEnabled ? 0.5 : 1
+        disc.alphaValue = strength
+        glyph.alphaValue = strength
     }
 }
 
@@ -233,14 +257,19 @@ package final class CallGlassButton: CallControlButton {
         guard showsWords else {
             return glyphWidth
         }
-        return glyphWidth + spacing + ceil(words.attributedStringValue.size().width)
+        return glyphWidth + spacing + wordsWidth
+    }
+
+    /// The words' width as the label draws them, its own padding included.
+    private var wordsWidth: CGFloat {
+        showsWords ? ceil(words.fittingSize.width) : 0
     }
 
     /// Centres the glyph and the words as one line.
     override package func layout() {
         super.layout()
         let glyphSize = glyph.image?.size ?? .zero
-        let wordsWidth = showsWords ? ceil(words.attributedStringValue.size().width) : 0
+        let wordsWidth = wordsWidth
         let wordsHeight = showsWords ? ceil(words.fittingSize.height) : 0
         let total = contentWidth
         var x = ((bounds.width - total) / 2).rounded()
@@ -335,7 +364,7 @@ package final class NameCapsule: NSGlassEffectView {
 
     /// The capsule's width: the padding, the avatar, the gap and the words up to 320 pt.
     package var fittingWidth: CGFloat {
-        Self.leading + Self.avatarSide + Self.gap + min(ceil(words.attributedStringValue.size().width), Self.maxWords) + Self.trailing
+        Self.leading + Self.avatarSide + Self.gap + min(ceil(words.fittingSize.width), Self.maxWords) + Self.trailing
     }
 
     /// Lays the avatar, the words and the button out.
@@ -453,7 +482,7 @@ package final class CallTileView: NSView {
         guard let sharingCapsule, let sharingFill else {
             return
         }
-        let width = ceil(sharingCapsule.attributedStringValue.size().width) + 16
+        let width = ceil(sharingCapsule.fittingSize.width) + 16
         let height: CGFloat = 20
         let frame = CGRect(x: ((bounds.width - width) / 2).rounded(), y: bounds.height - 6 - height, width: width, height: height)
         sharingFill.frame = frame

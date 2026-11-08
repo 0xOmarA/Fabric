@@ -38,8 +38,6 @@ package final class CallViewController: NSViewController {
     private let stage = CallStageView()
     /// The holder of the full-bleed remote picture.
     private let remoteHolder = NSView()
-    /// The still, blurred last frame while the call is held.
-    private let heldStill = NSImageView()
     /// The `mediaDim` over the held frame.
     private let heldDim = NSView()
     /// The held label.
@@ -131,10 +129,13 @@ package final class CallViewController: NSViewController {
         loadViewIfNeeded()
         stage.layoutSubtreeIfNeeded()
         let shown = content.controls.compactMap { state -> (CallControl, CGRect)? in
-            if state.control == .hangUp {
-                return endButton.isHidden ? nil : (.hangUp, endButton.convert(endButton.bounds, to: stage))
+            guard GlassPresence.isShown(rowHost, in: stage) else {
+                return nil
             }
-            guard let circle = circles[state.control], !circle.isHidden else {
+            if state.control == .hangUp {
+                return GlassPresence.isShown(endButton, in: rowContent) ? (.hangUp, endButton.convert(endButton.bounds, to: stage)) : nil
+            }
+            guard let circle = circles[state.control], GlassPresence.isShown(circle, in: rowContent) else {
                 return nil
             }
             return (state.control, circle.convert(circle.bounds, to: stage))
@@ -201,8 +202,7 @@ package final class CallViewController: NSViewController {
         remoteHolder.wantsLayer = true
         remoteHolder.setAccessibilityElement(true)
         remoteHolder.setAccessibilityRole(.image)
-        heldStill.imageScaling = .scaleAxesIndependently
-        heldStill.setAccessibilityElement(false)
+        remoteHolder.layerUsesCoreImageFilters = true
         heldDim.wantsLayer = true
         heldLabel.font = CallType.held
         heldLabel.alignment = .center
@@ -254,7 +254,7 @@ package final class CallViewController: NSViewController {
             tile.isHidden = true
             tiles[kind] = tile
         }
-        [remoteHolder, heldStill, heldDim, avatar, heldLabel, nameLabel, statusLabel].forEach(stage.addSubview)
+        [remoteHolder, heldDim, avatar, heldLabel, nameLabel, statusLabel].forEach(stage.addSubview)
         tiles.values.forEach(stage.addSubview)
         [topScrim, bottomScrim, nameHost, rowHost, endedHost].forEach(stage.addSubview)
         view = stage
@@ -358,28 +358,33 @@ package final class CallViewController: NSViewController {
         nameLabel.stringValue = name.revealForDisplay()
         statusLabel.stringValue = content.statusLine.text(name: name)
         nameCapsule.show(content.nameCapsule.text(name: name), face: face)
-        for (control, circle) in circles {
-            if let state = content.state(of: control) {
+        for control in [CallControl.microphone, .camera, .screenShare, .more] {
+            guard let circle = circles[control] else {
+                continue
+            }
+            let state = content.state(of: control)
+            if let state {
                 circle.apply(state)
-                circle.isHidden = false
                 circle.style = video ? .clear : .regular
-            } else {
-                circle.isHidden = true
             }
+            GlassPresence.set(circle, shown: state != nil, in: rowContent)
         }
-        endButton.isHidden = content.state(of: .hangUp) == nil
-        for (control, button) in endedButtons {
-            if let state = content.endedActions.first(where: { $0.control == control }) {
-                button.apply(state)
-                button.isHidden = false
-            } else {
-                button.isHidden = true
+        GlassPresence.set(endButton, shown: content.state(of: .hangUp) != nil, in: rowContent)
+        for control in [CallControl.close, .callBack] {
+            guard let button = endedButtons[control] else {
+                continue
             }
+            let state = content.endedActions.first { $0.control == control }
+            if let state {
+                button.apply(state)
+            }
+            button.isHidden = state == nil
+            GlassPresence.set(button, shown: state != nil, in: endedContent)
         }
         rowHost.identifier = video ? CallRegion.controls : CallRegion.audioControls
-        rowHost.isHidden = layout == .ended || (video && !controlsShown)
-        endedHost.isHidden = layout != .ended
-        nameHost.isHidden = !video || !controlsShown
+        GlassPresence.set(rowHost, shown: layout != .ended && (!video || controlsShown), in: stage)
+        GlassPresence.set(endedHost, shown: layout == .ended, in: stage)
+        GlassPresence.set(nameHost, shown: video && controlsShown, in: stage)
         topScrim.isHidden = !video || !controlsShown
         bottomScrim.isHidden = !video || !controlsShown
         nameLabel.isHidden = video
@@ -418,11 +423,8 @@ package final class CallViewController: NSViewController {
         heldLabel.stringValue = held ?? ""
         heldLabel.isHidden = !video || held == nil
         let blurred = picture && held != nil
-        heldStill.isHidden = !blurred
         heldDim.isHidden = !blurred
-        if blurred {
-            heldStill.image = Self.blurredStill(of: remoteHolder)
-        }
+        remoteHolder.layer?.filters = blurred ? [Self.heldBlur].compactMap(\.self) : nil
         for (kind, tile) in tiles {
             let shown = video && content.tiles.contains(kind)
             tile.isHidden = !shown
@@ -460,7 +462,6 @@ package final class CallViewController: NSViewController {
         rowHost.frame = stage.bounds
         rowContent.frame = rowHost.bounds
         remoteHolder.frame = stage.bounds
-        heldStill.frame = stage.bounds
         heldDim.frame = stage.bounds
         topScrim.frame = CGRect(x: 0, y: size.height - CallWindowLayout.topScrim, width: size.width, height: CallWindowLayout.topScrim)
         bottomScrim.frame = CGRect(x: 0, y: 0, width: size.width, height: CallWindowLayout.bottomScrim)
@@ -480,7 +481,9 @@ package final class CallViewController: NSViewController {
             height: NameCapsule.height)
         nameHost.contentView?.frame = nameHost.bounds
         nameCapsule.frame = nameHost.bounds
-        let ended = [CallControl.close, .callBack].compactMap { control in endedButtons[control].flatMap { $0.isHidden ? nil : $0 } }
+        let ended = [CallControl.close, .callBack].compactMap { control in
+            endedButtons[control].flatMap { GlassPresence.isShown($0, in: endedContent) ? $0 : nil }
+        }
         let widths = ended.map { ceil($0.contentWidth) + 32 }
         let frames = CallWindowLayout.endedActions(widths: widths, size: size)
         endedHost.frame = stage.bounds
@@ -531,22 +534,12 @@ package final class CallViewController: NSViewController {
         surfaces.setQualitySampling(visibility, for: session)
     }
 
-    /// The remote picture as it is now, held still and blurred (a Gaussian blur of the image, not a material), for the
-    /// held state (3.25.8).
-    private static func blurredStill(of view: NSView) -> NSImage? {
-        guard view.bounds.width > 0, view.bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            return nil
-        }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        guard let image = rep.cgImage else {
-            return nil
-        }
-        let input = CIImage(cgImage: image)
-        let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: 24).cropped(to: input.extent)
-        guard let output = CIContext().createCGImage(blurred, from: input.extent) else {
-            return nil
-        }
-        return NSImage(cgImage: output, size: view.bounds.size)
+    /// The blur of the held picture: a Gaussian blur of the image, not a material (3.25.8). The engine stops drawing new
+    /// frames while the call is held, so the view keeps its last frame, blurred.
+    private static var heldBlur: CIFilter? {
+        let blur = CIFilter(name: "CIGaussianBlur")
+        blur?.setValue(24, forKey: kCIInputRadiusKey)
+        return blur
     }
 }
 

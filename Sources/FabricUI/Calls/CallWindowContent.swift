@@ -316,6 +316,12 @@ nonisolated package struct HoldItem: Sendable, Equatable {
     /// Whether the item can be chosen now.
     package let enabled: Bool
 
+    /// An item that resumes (`resumes`) or holds the call, `enabled` or not.
+    package init(resumes: Bool, enabled: Bool) {
+        self.resumes = resumes
+        self.enabled = enabled
+    }
+
     /// The item's title.
     package var title: String {
         resumes ? CallStrings.resumeCall : CallStrings.holdCall

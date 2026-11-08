@@ -23,7 +23,8 @@ package enum RingMirrorAnchor {
 /// A borderless, non-activating panel whose content is the glass card, so it never takes the keyboard from the message
 /// the user is typing and never makes Fabric active. It can become key only when needed, so Full Keyboard Access reaches
 /// Decline and Accept. It is silent: the system ring is the only ringing sound (PN 1.9). Declining or answering from it
-/// is the same request as from the notification's actions.
+/// is the same request as from the notification's actions. Over the list pane, which is dark in both appearances, its
+/// glass takes the dark look of what lies under it [D43]; in the screen's corner it follows the system.
 package final class RingMirrorPanel {
     /// The room that rings.
     package let room: RoomId
@@ -54,6 +55,7 @@ package final class RingMirrorPanel {
     package func place(_ anchor: RingMirrorAnchor) {
         switch anchor {
         case .window(let parent, let origin):
+            panel.appearance = NSAppearance(named: .darkAqua)
             let screenOrigin = parent.convertPoint(toScreen: origin)
             panel.setFrameOrigin(screenOrigin)
             if panel.parent !== parent {
@@ -61,6 +63,7 @@ package final class RingMirrorPanel {
                 parent.addChildWindow(panel, ordered: .above)
             }
         case .screen:
+            panel.appearance = nil
             panel.parent?.removeChildWindow(panel)
             guard let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
                 return

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricVoIP
 
 /// The ring mirror: Slack's incoming call invitation card at the foot of the list pane, rebuilt in Liquid Glass
@@ -43,7 +43,7 @@ package final class RingMirrorView: NSView {
     package private(set) var content: RingMirrorContent
 
     /// A mirror for `content` naming the caller `name` with `face`; presses go to `onPress`.
-    init(content: RingMirrorContent, name: UserText, face: AvatarContent, onPress: @escaping (CallControl) -> Void) {
+    package init(content: RingMirrorContent, name: UserText, face: AvatarContent, onPress: @escaping (CallControl) -> Void) {
         self.content = content
         super.init(frame: CGRect(origin: .zero, size: Self.size))
         card.style = .regular
@@ -89,7 +89,7 @@ package final class RingMirrorView: NSView {
 
     /// The button of `control`, when the mirror draws it.
     package func button(for control: CallControl) -> CallControlButton? {
-        guard let button = buttons[control], !button.isHidden else {
+        guard let button = buttons[control], let holder = container.contentView, GlassPresence.isShown(button, in: holder) else {
             return nil
         }
         return button
@@ -108,7 +108,9 @@ package final class RingMirrorView: NSView {
         nameLabel.stringValue = name.revealForDisplay()
         kindLabel.stringValue = content.account.map { "\(content.kind.line) \u{00B7} \($0.revealForDisplay())" } ?? content.kind.line
         let answerable = content.controls.contains { $0.control == .answer }
-        buttons[.answer]?.isHidden = !answerable
+        if let accept = buttons[.answer], let holder = container.contentView {
+            GlassPresence.set(accept, shown: answerable, in: holder)
+        }
         if let accept = buttons[.answer] {
             accept.apply(accept.controlState, symbol: content.kind.acceptSymbol)
         }
