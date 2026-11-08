@@ -2,9 +2,10 @@ import AppKit
 import FabricUI
 import Testing
 
-/// The conversation header's view (DESIGN.md C35, 3.7): its glass is exactly its capsules in one container, every
-/// capsule lands on whole points, the tabs go back to Messages for another conversation, the call split button follows
-/// its state, and a preview shows its name as plain text.
+/// The conversation header's view (DESIGN.md C35, 3.7) as Slack's channel header: its glass is exactly its buttons, the
+/// trailing ones in one container, every shape lands on whole points, the tabs go back to Messages for another
+/// conversation with Slack's overhanging underline, the call split button follows its state, and a preview shows its
+/// name as plain text.
 @MainActor
 struct ConversationHeaderViewTests {
     /// A room's header content with a facepile of `count` members, for the conversation `id`.
@@ -19,7 +20,7 @@ struct ConversationHeaderViewTests {
     /// A header 1,000 pt wide showing `content`, laid out.
     static func header(showing content: ConversationHeaderContent) -> ConversationHeaderView {
         let header = ConversationHeaderView()
-        header.frame = CGRect(x: 0, y: 0, width: 1_000, height: 78)
+        header.frame = CGRect(x: 0, y: 0, width: 1_000, height: ConversationHeaderView.height)
         header.show(content)
         header.layoutSubtreeIfNeeded()
         return header
@@ -30,9 +31,10 @@ struct ConversationHeaderViewTests {
         view.subviews.flatMap { sub in (sub as? NSGlassEffectView).map { [$0] + glass(in: $0) } ?? glass(in: sub) }
     }
 
-    /// The header's glass is its capsules and nothing else, each its own shape, all inside the one container with spacing
-    /// 0 (3.7.2): a room shows the facepile and the actions, a one-to-one conversation offering a call the call split
-    /// button and the actions; the title, badge, topic and tabs are never glass.
+    /// The header's glass is its buttons and nothing else, each its own shape (3.7.2): a room shows the star, the
+    /// facepile, the bell and Find, a one-to-one conversation offering a call the call split button, the bell and Find
+    /// and no star, as Slack's DM header; the trailing ones sit in the one container with spacing 0, and More, the title,
+    /// the badge and the tabs are never glass.
     @Test func headerGlassIsOnlyTheCapsules() throws {
         // Arrange
         let room = Self.header(showing: Self.room("!room"))
@@ -48,12 +50,15 @@ struct ConversationHeaderViewTests {
         let container = try #require(containers.first)
 
         // Assert
-        #expect(roomGlass.map(ObjectIdentifier.init) == [room.facepileCapsule, room.actionsCapsule].map(ObjectIdentifier.init))
-        #expect(personGlass.map(ObjectIdentifier.init) == [person.callCapsule, person.actionsCapsule].map(ObjectIdentifier.init))
-        #expect(room.glassShapes.count == 2)
+        #expect(
+            roomGlass.map(ObjectIdentifier.init)
+                == [room.starCapsule, room.facepileCapsule, room.bellCapsule, room.findCapsule].map(ObjectIdentifier.init))
+        #expect(personGlass.map(ObjectIdentifier.init) == [person.callCapsule, person.bellCapsule, person.findCapsule].map(ObjectIdentifier.init))
+        #expect(room.glassShapes.count == 4)
         #expect(containers.count == 1)
         #expect(containers.first?.spacing == 0)
-        #expect(roomGlass.allSatisfy { $0.isDescendant(of: container) })
+        #expect(roomGlass.dropFirst().allSatisfy { $0.isDescendant(of: container) })
+        #expect(roomGlass.contains { room.more.isDescendant(of: $0) } == false)
     }
 
     /// Each capsule is a whole number of points wide at whole points in the header, so the glass and its text land on
@@ -69,7 +74,7 @@ struct ConversationHeaderViewTests {
         }
 
         // Assert
-        #expect(frames.count == counts.count * 2)
+        #expect(frames.count == counts.count * 4)
         for frame in frames {
             #expect(frame.minX == frame.minX.rounded() && frame.width == frame.width.rounded() && frame.minY == frame.minY.rounded(), "\(frame)")
         }
@@ -99,12 +104,14 @@ struct ConversationHeaderViewTests {
         #expect(otherConversation == .messages)
         #expect(invite == .messages)
         #expect(header.underline.isHidden == false)
-        #expect(header.underline.frame.minX == messages.frame.minX)
+        #expect(header.underline.frame.minX == messages.frame.minX - ConversationHeaderView.underlineOverhang)
+        #expect(header.underline.frame.maxX == messages.frame.maxX + ConversationHeaderView.underlineOverhang)
         #expect(header.tabs.dropFirst().allSatisfy { $0.isHidden })
     }
 
-    /// The call split button shows only with a call to offer: ready with the phone segment and the chevron, Join with a
-    /// single segment, and nothing where no call can be placed; its segment calls the window's call action.
+    /// The call split button shows only with a call to offer: ready with Slack's headphones segment, a divider and the
+    /// chevron (58 pt, as Slack's huddle button), Join with a single segment, and nothing where no call can be placed;
+    /// its segment calls the window's call action.
     @Test func callSplitButtonFollowsItsState() {
         // Arrange
         let ready = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
@@ -120,7 +127,7 @@ struct ConversationHeaderViewTests {
         #expect(ready.callCapsule.isHidden == false)
         #expect(ready.callChevron.isHidden == false)
         #expect(ready.callButton.image?.accessibilityDescription?.isEmpty == false)
-        #expect(ready.callCapsule.frame.width == 52)
+        #expect(ready.callCapsule.frame.width == 58)
         #expect(join.callChevron.isHidden)
         #expect(join.callButton.title == "Join")
         #expect(none.callCapsule.isHidden)
@@ -154,9 +161,9 @@ struct ConversationHeaderViewTests {
     }
 }
 
-/// The rail's places (DESIGN.md 3.3.4): every tile 36 pt and centred on x 36, the account tile at y 50, the tabs on a 60
-/// pt pitch from y 102, the hairline at y 282, + 108 pt and the own avatar 60 pt above the window's bottom, read in
-/// window coordinates (the rail starts at the band's foot, y 40).
+/// The rail's places (DESIGN.md 3.3.4, as Slack's rail): every tile 36 pt and centred on x 36, the account tile at y 48,
+/// the tabs on a 68 pt pitch from y 106, + 108 pt and the own avatar 60 pt above the window's bottom, read in window
+/// coordinates (the rail starts at the band's foot, y 40).
 @MainActor
 struct RailGeometryTests {
     /// The rail of a window `height` tall, laid out.
@@ -179,8 +186,8 @@ struct RailGeometryTests {
             let tabs = rail.tabTiles.map { window($0.frame) }
 
             // Assert
-            #expect(window(rail.accountTile.frame) == CGRect(x: 18, y: 50, width: 36, height: 36))
-            #expect(tabs == [102, 162, 222].map { CGRect(x: 18, y: $0, width: 36, height: 36) })
+            #expect(window(rail.accountTile.frame) == CGRect(x: 18, y: 48, width: 36, height: 36))
+            #expect(tabs == [106, 174, 242].map { CGRect(x: 18, y: $0, width: 36, height: 36) })
             #expect(window(rail.createTile.frame) == CGRect(x: 18, y: height - 108, width: 36, height: 36))
             #expect(window(rail.profileTile.frame) == CGRect(x: 18, y: height - 60, width: 36, height: 36))
             #expect((rail.tabTiles + [rail.accountTile, rail.createTile, rail.profileTile]).allSatisfy { $0.frame.midX == 36 })
@@ -210,10 +217,12 @@ struct RailGeometryTests {
 }
 
 /// The list pane clips its content to its corners (2.4), so the selected first row's fill never draws square over the
-/// field at the pane's top corners: all four corners while floating, the top leading one alone edge to edge.
+/// field at the pane's leading corners: the two leading ones in Slack's container (its trailing side meets the
+/// conversation), the top leading one alone edge to edge.
 @MainActor
 struct ListPaneClipTests {
-    /// The clip rounds 12 pt corners and masks what it holds, all four floating and the top leading one edge to edge.
+    /// The clip rounds 6 pt corners and masks what it holds, the two leading ones in the container and the top leading one
+    /// edge to edge.
     @Test func listPaneClipsItsContentToItsCorners() throws {
         // Arrange
         let options = DisplayOptionsSource.shared
@@ -233,8 +242,8 @@ struct ListPaneClipTests {
         // Assert
         #expect(content.view.isDescendant(of: pane.clip))
         #expect(layer.masksToBounds)
-        #expect(layer.cornerRadius == 12)
-        #expect(floating == [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner])
+        #expect(layer.cornerRadius == 6)
+        #expect(floating == [.layerMinXMinYCorner, .layerMinXMaxYCorner])
         #expect(edgeToEdge == .layerMinXMaxYCorner)
     }
 }

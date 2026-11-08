@@ -87,12 +87,21 @@ extension MainWindowController {
             } else {
                 ""
             }
+        // The header names the thread's room only once it shows that room: while another room's header is still up
+        // (the room was chosen and its facts are not read yet) its name and kind belong to the other room.
+        let shown = header.content.flatMap { $0.conversation == timeline.room.rawValue ? $0 : nil }
+        let roomName: String =
+            if let facts = shownFacts, facts.room == timeline.room {
+                conversationName(of: timeline.room, facts: facts, in: session)
+            } else {
+                shown?.name ?? ""
+            }
         let kind: ThreadRoomKind =
-            switch header.content?.kind {
+            switch shown?.kind {
             case .publicRoom?: .channel
             case .privateRoom?, .person?, nil: .privateRoom
             }
-        let content = ThreadCardContent(room: timeline.room, root: root, roomName: header.content?.name ?? "", kind: kind, repliesWords: replies)
+        let content = ThreadCardContent(room: timeline.room, root: root, roomName: roomName, kind: kind, repliesWords: replies)
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)

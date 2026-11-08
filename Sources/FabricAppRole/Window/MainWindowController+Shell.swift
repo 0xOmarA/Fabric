@@ -304,7 +304,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
-    private func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
+    func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
         if let name = facts.name {
             return RoomListText.title(RoomTitle(name, locale: parts.locale), locale: parts.locale)
         }
@@ -629,6 +629,36 @@ extension MainWindowController: MenuBarFacts {
         showProfile(session.surface.account.userId, of: session.surface.key)
     }
 
+    /// Shows the account's presence on the rail's own avatar and follows the Show When I'm Online choice (3.3.4). A guest
+    /// receives no presence and shows none.
+    private func followOwnPresence(of session: AccountSession) {
+        guard session.capabilities.current.tokenAccess != .guest else {
+            shell.rail.showOwnPresence(nil)
+            return
+        }
+        let setting = session.settings.presence
+        setting.changed = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.showOwnPresence(Self.ownPresence(of: session))
+        }
+        shell.rail.showOwnPresence(Self.ownPresence(of: session))
+    }
+
+    /// The own avatar's presence mark: what the server last said of the account, or online while none was said (the
+    /// app runs), shown only while the account shows its presence.
+    static func ownPresence(of session: AccountSession) -> PresenceMark? {
+        let sharing: PresenceSharing
+        switch session.settings.presence.showOnline {
+        case .shown: sharing = .shown
+        case .hidden, .notRead, .unreadable: sharing = .hidden
+        }
+        let me = session.surface.account.userId
+        let said = session.surface.ephemeral.snapshot().presence[me]?.state.map(PresenceState.init(wireValue:))
+        return PresenceMark(.ownAccount(said ?? .online, sharing))
+    }
+
     /// Shows `session`'s account on the rail, its spaces in the rail's space region, and the tabs and the locked state
     /// the session reads.
     func showRail(of session: AccountSession) {
@@ -643,6 +673,7 @@ extension MainWindowController: MenuBarFacts {
                 account: RailAccount(
                     user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: self.parts.locale))
         }
+        followOwnPresence(of: session)
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty
