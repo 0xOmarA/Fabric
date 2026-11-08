@@ -10,7 +10,7 @@ import Foundation
 import Testing
 
 /// Search (DESIGN.md 3.6, C63, C64) rendered over the design corpus through `DesignScene`, light and dark: the field
-/// idle, focused with the recents, typing with the conversations and with an address row, scoped by Find in
+/// idle, focused with the recents and Recent Photos (one row, then grown by Show More), typing with the conversations and with an address row, scoped by Find in
 /// Conversation; the results card beside its conversation per tab, with no results, and the stack at 960 pt.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -40,8 +40,15 @@ struct SearchRenders {
             await scene.operate("scene.focusSearch") {
                 window.perform(.search)
             }
-            try await scene.settle("the recents") { window.searchField.content.selectableCount >= 2 }
+            try await scene.settle("the recents and their photos") {
+                window.searchField.content.selectableCount >= 2 && Self.drawsEveryPhoto(window.searchField.suggestions) && window.searchField.suggestions.showMoreLink != nil
+            }
             outputs += try await Self.render("field-focused", in: scene, into: folder)
+            await scene.operate("scene.showMorePhotos") {
+                window.searchField.suggestions.showMoreLink?.performClick(nil)
+            }
+            try await scene.settle("every recent photo") { (window.searchField.suggestions.photosRow?.photos.count ?? 0) > SearchSuggestionRules.photoRow && Self.drawsEveryPhoto(window.searchField.suggestions) }
+            outputs += try await Self.render("field-photos-more", in: scene, into: folder)
 
             try await Self.type("glass", in: window, scene: scene)
             try await scene.settle("the conversations matching glass") {
@@ -71,6 +78,7 @@ struct SearchRenders {
                 results.choose(first)
             }
             try await scene.settle("the chosen result's conversation") { session.shownRoom == results.content?.cards.first?.hit.room }
+            try await scene.settle("the chosen result's flash on its row") { Self.flashes(first, in: window.timeline) }
             outputs += try await Self.render("results-chosen", in: scene, into: folder)
             for tab in [SearchTab.messages, .conversations] {
                 await scene.operate("scene.chooseTab") {
@@ -108,11 +116,32 @@ struct SearchRenders {
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 28)
+        #expect(outputs.count == 30)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(ShellRenders.regions(of: output.sidecar).isSuperset(of: [.field, .card]), "\(output.sidecar.render)")
         }
+    }
+
+    /// Whether the row of `event` the table shows draws the jump flash and marks the matched words: the corpus's
+    /// chosen result is the account's own message, whose row keeps its echo's identity.
+    static func flashes(_ event: EventId, in timeline: TimelineViewController) -> Bool {
+        timeline.displayed.indices.contains { index in
+            guard TimelineViewController.shows(event, timeline.displayed[index]),
+                let view = timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+            else {
+                return false
+            }
+            return view.jumpFlash != nil && !view.textView.matchedRanges.isEmpty
+        }
+    }
+
+    /// Whether the panel shows Recent Photos with every thumbnail decoded.
+    static func drawsEveryPhoto(_ panel: SearchSuggestionsView) -> Bool {
+        guard let row = panel.photosRow, !row.photos.isEmpty else {
+            return false
+        }
+        return row.photos.allSatisfy { row.drawsPicture(for: $0.event) }
     }
 
     /// The narrow window of the stack (3.6.3: below 980 pt the results card replaces the conversation card).

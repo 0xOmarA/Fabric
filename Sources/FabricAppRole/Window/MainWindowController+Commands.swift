@@ -490,8 +490,10 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, let session else {
             return
         }
+        let jump = timeline.searchJump
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
+        timeline.restoreSearchJump(jump)
     }
 
     /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
@@ -502,8 +504,10 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, let session else {
             return
         }
+        let jump = timeline.searchJump
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
+        timeline.restoreSearchJump(jump)
     }
 
     // MARK: Help

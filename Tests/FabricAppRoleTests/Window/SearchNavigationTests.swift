@@ -144,8 +144,8 @@ struct SearchNavigationTests {
 
     /// A message result opens its conversation beside the results on a window centred on the event; once its row
     /// shows it flashes `jumpFlashTint` with its bar for 1 s on the window's clock (still flashing a millisecond
-    /// before, resting after), the matched words marked throughout; choosing another result (in the other conversation)
-    /// moves the jump to it.
+    /// before, resting after), the matched words marked throughout, and still so once the window's appearance restyles
+    /// the timeline; choosing another result (in the other conversation) moves the jump to it.
     @Test func openingAResultFlashesTheEventBesideTheResults() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -158,22 +158,28 @@ struct SearchNavigationTests {
         let other = try EventId("$m0-20:fabric.test")
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message 20") }
-        await open.scene.settle { search.results.displayed.map(\.hit.event).sorted { $0.rawValue < $1.rawValue } == [other, target] }
+        await open.scene.settle { search.results.content?.cards.map(\.hit.event).sorted { $0.rawValue < $1.rawValue } == [other, target] }
 
         // Act
         await open.scene.settled { search.results.choose(target) }
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] && controller.timeline.displayed.contains { $0.id == .item(.event(target)) } }
-        let index = try #require(controller.timeline.displayed.firstIndex { $0.id == .item(.event(target)) })
-        let view = try #require(controller.timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && Self.rowView(of: target, in: controller.timeline)?.textView.text != nil }
+        let view = try #require(Self.rowView(of: target, in: controller.timeline))
         let middle = SearchWindowTests.middleRow(of: controller)
         let flash = try #require(controller.timeline.searchJump?.flash)
         let now = TimeSourceInstantClock(time.timeSource).now()
-        let flashing = (controller.timeline.searchJump?.phase, view.jumpFlash, view.textView.matches)
+        let flashing = (
+            controller.timeline.searchJump?.phase, view.jumpFlash, view.textView.matches, view.textView.matchedRanges.count, view.jumpTintColour?.alpha ?? 0,
+            view.showsJumpBar
+        )
         await time.advance(by: now.duration(to: flash.upperBound) - .milliseconds(1))
         let almost = (controller.timeline.searchJump?.phase, view.jumpFlash)
         await time.advance(by: .milliseconds(1))
         await open.scene.settle { controller.timeline.searchJump?.phase == .resting }
-        let rested = (view.jumpFlash, view.textView.matches)
+        let rested = (view.jumpFlash, view.textView.matches, view.jumpTintColour?.alpha ?? 0, view.showsJumpBar)
+        let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        window.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+        await open.scene.settle { Self.rowView(of: target, in: controller.timeline)?.textView.text != nil }
+        let restyled = Self.rowView(of: target, in: controller.timeline).map { ($0.jumpFlash, $0.textView.matchedRanges.count) }
         await open.scene.settled { search.results.choose(other) }
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(other)) } }
         let moved = controller.timeline.searchJump?.event
@@ -185,11 +191,26 @@ struct SearchNavigationTests {
         #expect(flashing.0 == .flashing)
         #expect(flashing.1 == .flashing)
         #expect(flashing.2 == ["message", "20"])
+        #expect(flashing.3 == 2, "\(flashing.3) marked ranges")
+        #expect(flashing.4 > 0)
+        #expect(flashing.5)
         #expect(almost.0 == .flashing)
         #expect(almost.1 == .flashing)
         #expect(rested.0 == .resting)
         #expect(rested.1 == ["message", "20"])
+        #expect(rested.2 > 0 && rested.2 < flashing.4)
+        #expect(!rested.3)
+        #expect(restyled?.0 == .resting)
+        #expect(restyled?.1 == 2)
         #expect(moved == other)
+    }
+
+    /// The row view the timeline shows for `event`, if the table made one.
+    static func rowView(of event: EventId, in timeline: TimelineViewController) -> TimelineRowView? {
+        guard let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+            return nil
+        }
+        return timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
     /// Focus in the composer, ⌘F, a search, then the results list focused and the field clicked again to refine the

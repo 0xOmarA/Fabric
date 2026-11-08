@@ -167,7 +167,7 @@ extension TimelineViewController {
         case .pinned:
             scrollToLiveEdge()
         case .centering(let event):
-            if let index = index(of: .item(.event(event))) {
+            if let index = index(of: .item(.event(event))) ?? displayed.firstIndex(where: { Self.shows(event, $0) }) {
                 let rect = table.rect(ofRow: index)
                 scroll(toY: rect.midY - scrollView.contentView.bounds.height / 2)
             } else {
@@ -224,6 +224,7 @@ extension TimelineViewController {
                 continue
             }
             view.configure(configuration)
+            showJump(in: view, item: configuration.item)
         }
     }
 

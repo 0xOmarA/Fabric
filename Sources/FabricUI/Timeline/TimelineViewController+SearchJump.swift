@@ -1,6 +1,6 @@
 internal import AppKit
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSync
 
@@ -17,7 +17,21 @@ extension TimelineViewController {
     /// Flashes the row of `event` once it shows, marking `marks` in its text.
     package func flashSearchResult(_ event: EventId, marks: [String]) {
         jumpNumber += 1
-        searchJump = TimelineSearchJump(event: event, marks: marks, phase: .waiting)
+        searchJump = TimelineSearchJump(event: event, room: model?.key.room, marks: marks, phase: .waiting)
+        table.enumerateAvailableRowViews { view, row in
+            if let view = view as? TimelineRowView, displayed.indices.contains(row) {
+                showJump(in: view, item: displayed[row])
+            }
+        }
+    }
+
+    /// Takes back `jump` after the same timeline was shown again (a restyle for the appearance or the text size), its
+    /// flash where it was: the flash still ends on its own clock.
+    package func restoreSearchJump(_ jump: TimelineSearchJump?) {
+        guard let jump, let model, model.key.room == jump.room else {
+            return
+        }
+        searchJump = jump
         table.enumerateAvailableRowViews { view, row in
             if let view = view as? TimelineRowView, displayed.indices.contains(row) {
                 showJump(in: view, item: displayed[row])
@@ -28,7 +42,7 @@ extension TimelineViewController {
     /// Gives `view`, showing `item`, the jump's flash when it is the jump's row, none otherwise; the jump's row showing
     /// for the first time starts the flash.
     func showJump(in view: TimelineRowView, item: TimelineItem) {
-        guard var jump = searchJump, item.id == .item(.event(jump.event)) else {
+        guard var jump = searchJump, Self.shows(jump.event, item) else {
             view.showJump(nil, marks: [], options: DisplayOptionsSource.shared.options)
             return
         }
@@ -40,6 +54,12 @@ extension TimelineViewController {
             startFlash(until: started.advanced(by: MotionToken.jumpFlash.duration), number: jumpNumber)
         }
         view.showJump(jump.phase, marks: jump.marks, options: DisplayOptionsSource.shared.options)
+    }
+
+    /// Whether `item` shows `event`: its stored event, or the user's own message whose row keeps its echo's identity
+    /// after the server named its event (DC 12.6).
+    package static func shows(_ event: EventId, _ item: TimelineItem) -> Bool {
+        item.id == .item(.event(event)) || TimelineRowHeader.header(of: item.content)?.event == event
     }
 
     /// Ends the flash of jump `number` at `deadline` on the environment's clock.
@@ -74,6 +94,8 @@ extension TimelineViewController {
 nonisolated package struct TimelineSearchJump: Sendable, Equatable {
     /// The event.
     package let event: EventId
+    /// The room of the timeline it was opened in.
+    package let room: RoomId?
     /// The words its text marks.
     package let marks: [String]
     /// Where its flash is.
@@ -81,9 +103,10 @@ nonisolated package struct TimelineSearchJump: Sendable, Equatable {
     /// When the flash ran, on the window's clock, once the row showed.
     package var flash: Range<ContinuousClock.Instant>?
 
-    /// A jump to `event` marking `marks`, its flash in `phase`.
-    package init(event: EventId, marks: [String], phase: JumpFlashPhase) {
+    /// A jump to `event` in `room`'s timeline marking `marks`, its flash in `phase`.
+    package init(event: EventId, room: RoomId?, marks: [String], phase: JumpFlashPhase) {
         self.event = event
+        self.room = room
         self.marks = marks
         self.phase = phase
     }
