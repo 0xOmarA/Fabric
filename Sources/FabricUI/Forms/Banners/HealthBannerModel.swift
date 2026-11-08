@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
+internal import Observation
 
 /// The one banner above the timeline (ES 1.8.11): of everything wrong, the most severe, one at a time.
 ///
@@ -28,12 +29,54 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
     private var generation = 0
     /// How many re-selections were thrown away because newer facts had arrived (tests and diagnostics).
     package private(set) var discardedResults = 0
+    /// Observation bookkeeping of `tiers`.
+    private let tiersRegistrar = ObservationRegistrar()
+    /// The tiers as last chosen.
+    private var storedTiers = HealthTiers.none
+    /// The cards the user closed this launch (3.20.4): a closed card no longer ranks until the next launch, except the
+    /// resource limit's, which returns when the server refuses again after the fact cleared (3.20.5).
+    private var dismissed: [HealthBanner] = []
 
     /// A model with no banner, waiting out grace periods on the continuous clock of `time`.
     package init(time: TimeSource) {
         clock = .continuous(of: time)
         activity = time.activity
         super.init(.none)
+    }
+
+    /// The card and the footer's lines the facts call for (DESIGN.md 3.20.1), without the cards the user closed.
+    package var tiers: HealthTiers {
+        tiersRegistrar.access(self, keyPath: \.tiers)
+        return storedTiers
+    }
+
+    /// Closes the card of `banner` for this launch; its fact no longer ranks, so the next fact's card or nothing shows.
+    package func dismiss(_ banner: HealthBanner) {
+        guard !dismissed.contains(banner) else {
+            return
+        }
+        dismissed.append(banner)
+        if let latest {
+            publish(latest)
+        }
+    }
+
+    /// Chooses the tiers of `facts`, forgetting a closed resource limit once its fact has cleared.
+    private func publish(_ facts: BannerFacts) {
+        let present = HealthBanner.tiers(facts)
+        dismissed.removeAll { closed in
+            guard case .delivery(.resourceLimited) = closed else {
+                return false
+            }
+            return present.card != closed && !present.lines.contains(closed)
+        }
+        let next = HealthBanner.tiers(facts, dismissed: dismissed)
+        guard next != storedTiers else {
+            return
+        }
+        tiersRegistrar.withMutation(of: self, keyPath: \.tiers) {
+            storedTiers = next
+        }
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -47,6 +90,7 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
         latest = facts
         tasks.cancelAll()
         move(to: HealthBanner.select(facts))
+        publish(facts)
         guard case .offline(let since) = facts.connectivity else {
             return
         }
@@ -72,10 +116,11 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
             discardedResults += 1
             return
         }
-        move(
-            to: HealthBanner.select(
-                BannerFacts(
-                    session: facts.session, delivery: facts.delivery, connectivity: facts.connectivity, identity: facts.identity,
-                    now: facts.now.advanced(by: elapsed))))
+        let ended = BannerFacts(
+            session: facts.session, delivery: facts.delivery, connectivity: facts.connectivity, identity: facts.identity,
+            now: facts.now.advanced(by: elapsed))
+        latest = ended
+        move(to: HealthBanner.select(ended))
+        publish(ended)
     }
 }

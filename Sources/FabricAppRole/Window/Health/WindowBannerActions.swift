@@ -64,6 +64,13 @@ package final class WindowBannerActions: BannerActions {
             window?.presentReauthentication()
         case .reviewRetiredSession:
             window?.openSettings(.accounts)
+        case .contactAdministrator(let url):
+            window?.openExternal(url)
+        case .showNotice(let room, let event):
+            guard let account = window?.shownAccount else {
+                return
+            }
+            window?.navigate(to: .event(account, room, event, .main))
         }
     }
 }

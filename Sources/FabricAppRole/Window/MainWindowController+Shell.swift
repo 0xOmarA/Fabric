@@ -89,7 +89,7 @@ extension MainWindowController: MenuBarFacts {
         }
         toolbar.history(
             ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
-        guard let session, let room = session.shownRoom else {
+        guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = AppCopy.windowTitle
             conversationCard.showsHeader = false
             return

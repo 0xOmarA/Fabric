@@ -74,6 +74,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The stand-ins of a locked account.
     package let lockedSlots: LockedAccountSlots
+    /// The shown account's card, footer lines and locked views (DESIGN.md 3.20).
+    package private(set) lazy var windowHealth = WindowHealth(window: self)
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's header facts, once read.
@@ -297,7 +299,7 @@ package final class MainWindowController: NSWindowController {
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
-        pane.showBanner(session.banner)
+        windowHealth.show(session)
         settings?.show(account: session.settings)
         session.showNoRoom()
         presentVerifications(of: session)
@@ -313,6 +315,7 @@ package final class MainWindowController: NSWindowController {
         inspector.clear()
         sidebar.showStatus(text)
         pane.showStatus(text)
+        windowHealth.show(nil)
         followShownConversation()
     }
 

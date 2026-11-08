@@ -13,7 +13,7 @@ package import FabricUI
 internal import os
 
 /// The shown account of the main window (ES 1.8.2 to 1.8.7): its room list, the room shown in the timeline with its
-/// composer, the migration banner, and the selection kept in `ui.sqlite`.
+/// composer, the migration line, and the selection kept in `ui.sqlite`.
 ///
 /// Every model reads the account's UI reader pool and change feed (`AccountSurface`), which outlive handovers, so the
 /// window drawn at launch from the last owner's store keeps updating when this process or the agent owns. A room
@@ -85,8 +85,6 @@ package final class AccountSession {
     package private(set) var callPeer = ShownCallPeer.unknown
     /// The migration progress of the account.
     private var migration: MigrationProgressModel?
-    /// The banner of a running migration.
-    package let migrationBanner = MigrationBannerView()
     /// The room shown.
     package private(set) var shown = ShownRoom.none {
         didSet { shownChanged() }
@@ -307,16 +305,10 @@ package final class AccountSession {
         return true
     }
 
-    /// The banner above the timeline: the health banner while one is selected (it names something wrong), else the
-    /// running migration's progress, else none (ES 1.8.11: one banner at a time).
-    package var banner: NSView? {
-        if let view = health.view {
-            return view
-        }
-        guard let migration, case .running = migration.progress else {
-            return nil
-        }
-        return migrationBanner
+    /// The combined progress of the running data migrations, which the footer shows as its migration line (DESIGN.md
+    /// 3.20.2).
+    package var migrationProgress: MigrationProgress {
+        migration?.progress ?? .none
     }
 
     /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current
@@ -498,10 +490,9 @@ package final class AccountSession {
         watch.arm()
     }
 
-    /// Puts the migration banner up or down.
+    /// The migration's progress changed: the window draws the footer again.
     private func migrationChanged(_ progress: MigrationProgress) {
-        migrationBanner.show(progress)
-        services.pane.showBanner(banner)
+        health.changed()
     }
 }
 

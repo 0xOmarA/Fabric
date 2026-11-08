@@ -1,7 +1,7 @@
 package import FabricStore
 package import FabricAPI
 package import FabricAccount
-package import AppKit
+internal import AppKit
 package import FabricCore
 internal import FabricE2EE
 package import FabricPresentation
@@ -30,10 +30,8 @@ internal import os
 package final class AccountHealthBanner {
     /// The banner's model.
     package let model: HealthBannerModel
-    /// The banner's view controller, built with the first banner (no SwiftUI view precedes the first frame, C83).
-    private var hosted: NSViewController?
-    /// Carries out the banner's button.
-    private let actions: any BannerActions
+    /// Carries out the banner's buttons.
+    package let actions: any BannerActions
     /// The account.
     private let account: AccountKey
     /// Where the facts come from.
@@ -56,6 +54,8 @@ package final class AccountHealthBanner {
     package var changed: () -> Void = {}
     /// The selection last shown.
     package private(set) var selection = BannerSelection.none
+    /// The card and the footer's lines last shown (DESIGN.md 3.20.1).
+    package private(set) var tiers = HealthTiers.none
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
@@ -106,17 +106,14 @@ package final class AccountHealthBanner {
         }
     }
 
-    /// The banner's view while a banner is selected.
-    package var view: NSView? {
-        guard case .banner = selection else {
-            return nil
-        }
-        if let hosted {
-            return hosted.view
-        }
-        let made = FormHosting.healthBanner(model, actions: actions)
-        hosted = made
-        return made.view
+    /// What the restriction board knows of the account: the lock or suspension and the server's reason.
+    package var restriction: RestrictionFact {
+        inputs.restrictions.restriction(of: account)
+    }
+
+    /// The user closed the card of `banner`: it no longer ranks this launch (3.20.4).
+    package func dismiss(_ banner: HealthBanner) {
+        model.dismiss(banner)
     }
 
     /// Reads the account's delivery health, with the agent's registration problems while background delivery is on.
@@ -191,11 +188,11 @@ package final class AccountHealthBanner {
         followSelection()
     }
 
-    /// Tells the session when the model's selection changed (the model also re-selects by itself after the offline
-    /// grace period).
+    /// Tells the session when the model's selection or tiers changed (the model also re-selects by itself after the
+    /// offline grace period).
     private func followSelection() {
-        let next = withObservationTracking {
-            model.state
+        let (next, nextTiers) = withObservationTracking {
+            (model.state, model.tiers)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
@@ -203,10 +200,11 @@ package final class AccountHealthBanner {
                 }
             }
         }
-        guard next != selection else {
+        guard next != selection || nextTiers != tiers else {
             return
         }
         selection = next
+        tiers = nextTiers
         changed()
     }
 }

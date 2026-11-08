@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricAPI
 package import FabricE2EE
 package import FabricRuntime
 
@@ -102,6 +103,93 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
 
     /// How long Fabric is offline before the banner shows.
     package static let offlineGrace = Duration.seconds(3)
+
+    /// Every fact the facts hold, each once, without the ranking `select` applies.
+    private static func all(_ facts: BannerFacts) -> [HealthBanner] {
+        [
+            storage(of: facts.delivery), session(of: facts.session), delivery(of: facts.delivery), offline(facts.connectivity, now: facts.now),
+            ownership(of: facts.delivery), sealingKey(of: facts), identity(of: facts.identity),
+        ]
+        .compactMap { $0 }
+    }
+
+    /// The three tiers of the facts (DESIGN.md 3.20.1, 3.20.4; MAP §20): the highest-ranked tier-3 fact is the
+    /// account's one card; every other tier-3 fact becomes a tier-2 line, then the tier-2 and tier-1 facts follow in
+    /// MAP §20's order. Facts in `dismissed` no longer rank. A locked account has no card and no line: the window shows
+    /// its locked state instead (3.20.6).
+    package static func tiers(_ facts: BannerFacts, dismissed: [HealthBanner] = []) -> HealthTiers {
+        let present = all(facts).filter { $0.tier != nil && !dismissed.contains($0) }
+        let cards = present.filter { $0.tier == .card }.sorted { $0.rank < $1.rank }
+        let lines = Array(cards.dropFirst()) + present.filter { $0.tier == .act }.sorted { $0.rank < $1.rank }
+            + present.filter { $0.tier == .waiting }.sorted { $0.rank < $1.rank }
+        let catchingUp: CatchUpProgress? = if case .catchingUp(let progress) = facts.delivery { progress } else { nil }
+        return HealthTiers(card: cards.first, lines: lines, catchingUp: catchingUp)
+    }
+
+    /// The fact's tier (MAP §20's table): nil for a state that is neither a card nor a line (the locked account, which
+    /// is the window's locked state, and the session's own transitions).
+    package var tier: HealthTier? {
+        switch self {
+        case .storage(.unavailable(.unavailable)): .waiting
+        case .storage: .card
+        case .session(.softLoggedOut), .session(.deviceRevoked), .session(.retired), .session(.unsupportedStage), .session(.restricted(.suspended)): .card
+        case .session(.restricted(.locked)), .session(.active), .session(.credentialsUnavailable), .session(.signingOut), .session(.signingIn): nil
+        case .delivery(.sessionEnded), .delivery(.resourceLimited): .card
+        case .delivery(.agentOutdated): .waiting
+        case .delivery: .act
+        case .offline, .ownershipBlocked, .sealingKeyWaiting: .waiting
+        case .identityChanged: .card
+        }
+    }
+
+    /// The fact's place within its tier, lowest first: for cards 3.20.4's ranking (the health cards in `BannerContent`'s
+    /// severity order, then the suspension, then the resource limit); for lines MAP §20's table order.
+    package var rank: Int {
+        switch self {
+        case .storage(.unavailable(.unavailable)): 20
+        case .storage: 0
+        case .session(.restricted(.suspended)): 40
+        case .session: 10
+        case .delivery(.resourceLimited): 50
+        case .delivery(.sessionEnded): 20
+        case .delivery(let problem): problem.rank
+        case .identityChanged: 30
+        case .offline: 0
+        case .ownershipBlocked: 3
+        case .sealingKeyWaiting: 4
+        }
+    }
+}
+
+/// The three tiers of trouble (DESIGN.md 3.20.1).
+nonisolated package enum HealthTier: Sendable, Equatable {
+    /// Tier 1: Fabric waits; nothing to do. A footer line.
+    case waiting
+    /// Tier 2: the user should act; nothing is lost. A footer line with its button.
+    case act
+    /// Tier 3: the account cannot work without the user. The card under the conversation header.
+    case card
+}
+
+/// The account's trouble as the window draws it: one card, then the footer's lines (highest on top) and the catch-up's
+/// progress, which is a tier-1 line of its own (R2-PERFORMANCE-12).
+nonisolated package struct HealthTiers: Sendable, Equatable {
+    /// The one tier-3 card, if any.
+    package let card: HealthBanner?
+    /// The lines, highest-ranked first: lower-ranked tier-3 facts, then tier 2, then tier 1.
+    package let lines: [HealthBanner]
+    /// The catch-up's progress while the account catches up.
+    package let catchingUp: CatchUpProgress?
+
+    /// Tiers of their parts.
+    package init(card: HealthBanner?, lines: [HealthBanner], catchingUp: CatchUpProgress?) {
+        self.card = card
+        self.lines = lines
+        self.catchingUp = catchingUp
+    }
+
+    /// Nothing to show.
+    package static let none = HealthTiers(card: nil, lines: [], catchingUp: nil)
 }
 
 /// Everything the banner is chosen from.

@@ -1,0 +1,163 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricRuntime
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The renders of health and status (DESIGN.md 3.20, [S20]) in the production main window over the design corpus: the
+/// tier-3 card in the conversation card's status slot, the footer lines at the foot of the list pane and the locked
+/// account's two views, each fact injected through the process's own health board and restriction board, light and
+/// dark, with the window's audits beside the renders.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct HealthRenders {
+    /// The conversations the window lists, design-review shown.
+    nonisolated static let parts: [CorpusPart] = [.designReview(.files), .row(.aliceDirect), .row(.announcements)]
+
+    /// The server's reason a restriction quotes.
+    static let reason = "Your account is under review after several spam reports."
+
+    /// With row 19's pinned usage-limit notice: the notice's card (warning, the monthly-users sentence, Contact
+    /// Administrator… and Show Notice, no close); then a suspension with the notifications line, which puts the
+    /// suspension's card up and the notice and the notifications under it as tier-2 lines; then the account locked
+    /// with its reason, which draws the locked list and page, no card and no header, and keeps the health lines.
+    @Test func healthRendersTheNoticeTheSuspensionAndTheLock() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "health")
+
+        // Act
+        let run = try await DesignScene.run(storage: .needed(by: Self.parts + [.row(.health)])) { scene in
+            let session = try await scene.signIn()
+            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts + [.row(.health)], entering: false, skipping: [.catchUp])
+            await scene.show(try #require(manifest.rooms[.designReview]), in: session)
+            let window = try #require(scene.composition.window)
+            let process = try #require(scene.composition.process)
+            let key = session.surface.key
+            let health = window.windowHealth
+            var outputs: [RenderOutput] = []
+            var cards: [HealthCard?] = []
+            var lines: [[String]] = []
+            try await scene.settle("the notice's card") { health.card.card != nil }
+            cards.append(health.card.card)
+            lines.append(health.footer.lines.map(\.text))
+            outputs += try await Self.renders("notice", in: scene, into: folder)
+
+            process.restrictions.apply(.restricted(key, .suspended, reason: UserText(Self.reason)))
+            await process.environment.board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+            try await scene.settle("the suspension's card") { health.card.card?.fact == .health(.session(.restricted(.suspended))) && health.footer.lines.count == 2 }
+            cards.append(health.card.card)
+            lines.append(health.footer.lines.map(\.text))
+            outputs += try await Self.renders("suspended-with-lines", in: scene, into: folder)
+
+            process.restrictions.apply(.restricted(key, .locked, reason: UserText(Self.reason)))
+            try await scene.settle("the locked views") { window.lockedSlots.state == .locked }
+            cards.append(health.card.card)
+            lines.append(health.footer.lines.map(\.text))
+            outputs += try await Self.renders("locked", in: scene, into: folder)
+            _ = try DesignAudits.write(outputs, surface: "s20-health", context: .other, into: folder)
+            return HealthRun(outputs: outputs, cards: cards, lines: lines)
+        }
+
+        // Assert
+        #expect(run.value.outputs.count == 6)
+        #expect(run.value.cards.map { $0?.title } == ["Message from example.org", "Your account is suspended", nil])
+        #expect(run.value.cards.first??.buttons.map(BannerCopy.label(of:)) == ["Contact Administrator…", "Show Notice"])
+        let notify = "Fabric can't notify you while it's closed"
+        #expect(run.value.lines == [[], ["Message from example.org", notify], [notify]])
+        for output in run.value.outputs {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+        }
+    }
+
+    /// Without a notice: the resource limit's card with a `mailto:` contact and its close button; then with a contact
+    /// shown as text while the sync engine's retry waits (no close); then the footer with two lines, with three ("2
+    /// more…") and the migration line at 42 percent.
+    @Test func healthRendersTheResourceLimitAndTheFooter() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "health")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+            await scene.show(try #require(manifest.rooms[.designReview]), in: session)
+            let window = try #require(scene.composition.window)
+            let process = try #require(scene.composition.process)
+            let key = session.surface.key
+            let health = window.windowHealth
+            let board = process.environment.board
+            var outputs: [RenderOutput] = []
+            var cards: [HealthCard?] = []
+
+            let mailto = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Monthly active user limit exceeded"))
+            await board.report(.problem(.resourceLimited(mailto, retry: .awaitingUser)), from: .requests, account: key)
+            try await scene.settle("the resource limit's card") { health.card.card?.dismissible == true }
+            cards.append(health.card.card)
+            outputs += try await Self.renders("resource-limit", in: scene, into: folder)
+
+            let text = ResourceLimit(adminContact: UserText("Priya in #ops"), message: nil)
+            await board.report(.problem(.resourceLimited(text, retry: .syncRetrying)), from: .requests, account: key)
+            try await scene.settle("the resource limit's card without a close button") { health.card.card?.dismissible == false }
+            cards.append(health.card.card)
+            outputs += try await Self.renders("resource-limit-text-contact", in: scene, into: folder)
+
+            await board.report(.clear, from: .requests, account: key)
+            try await scene.settle("no card") { health.card.card == nil }
+            let wording = HealthWording(user: session.surface.account.userId)
+            let footers: [(String, [HealthLine])] = [
+                ("footer-two", [HealthLine.of(.delivery(.loginItemNeedsApproval), wording: wording), HealthLine.of(.offline, wording: wording)]),
+                (
+                    "footer-three",
+                    [
+                        HealthLine.of(.session(.restricted(.suspended)), wording: wording), HealthLine.of(.delivery(.syncStalled), wording: wording),
+                        HealthLine.of(.offline, wording: wording),
+                    ]
+                ),
+                ("footer-migration", [HealthLine.migration(fraction: 0.42)]),
+            ]
+            for (state, lines) in footers {
+                await scene.operate("health.footer") {
+                    health.footer.show(lines)
+                }
+                outputs += try await Self.renders(state, in: scene, into: folder)
+            }
+            _ = try DesignAudits.write(outputs, surface: "s20-limit-footer", context: .other, into: folder)
+            return HealthRun(outputs: outputs, cards: cards, lines: [health.footer.lines.map(\.text)])
+        }
+
+        // Assert
+        #expect(run.value.outputs.count == 10)
+        #expect(run.value.cards.map { $0?.buttons.count } == [1, 0])
+        #expect(run.value.cards.last??.quotes == ["Administrator: Priya in #ops"])
+        for output in run.value.outputs {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+        }
+    }
+
+    /// The window rendered light and dark as `state` of [S20].
+    static func renders(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            try await ShellRenders.appear(appearance, in: scene)
+            let key = try RenderKey(surface: "s20", state: state, appearance: appearance)
+            outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+        }
+        return outputs
+    }
+}
+
+/// What a health run produced.
+struct HealthRun {
+    /// The renders.
+    let outputs: [RenderOutput]
+    /// The card at each step.
+    let cards: [HealthCard?]
+    /// The footer's sentences at each step.
+    let lines: [[String]]
+}

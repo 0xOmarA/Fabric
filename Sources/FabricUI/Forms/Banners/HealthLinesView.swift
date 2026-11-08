@@ -1,0 +1,595 @@
+package import AppKit
+
+/// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
+/// as its last rows. At most two rows show, highest-ranked on top; with three or more lines the second row is "N more…",
+/// which opens a popover listing every line. The lowest row's bottom is 8 pt above the pane's bottom edge. Lines are
+/// content on the pane: list roles only, never glass, never red.
+///
+/// ```swift
+/// let footer = HealthLinesView(actions: appActions)
+/// footer.show([HealthLine.of(.offline, wording: wording)])
+/// ```
+package final class HealthLinesView: NSView {
+    /// The lines, highest-ranked first.
+    package private(set) var lines: [HealthLine] = []
+    /// The rows drawn, top to bottom (a line's row, or the "N more…" row).
+    package private(set) var rows: [HealthLineRowView] = []
+    /// Where the buttons lead.
+    private let actions: any BannerActions
+    /// Called when the footer's height changed.
+    package var heightChanged: () -> Void = {}
+    /// The popover of every line, while it shows.
+    private var popover: NSPopover?
+
+    /// The most rows the footer draws.
+    package static let maximumRows = 2
+    /// The space under the lowest row.
+    package static let bottomInset: CGFloat = 8
+
+    /// An empty footer whose buttons act through `actions`.
+    package init(actions: any BannerActions) {
+        self.actions = actions
+        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: 0))
+        setAccessibilityElement(false)
+    }
+
+    /// Footers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Shows `lines`, highest-ranked first; the same lines change nothing.
+    package func show(_ lines: [HealthLine]) {
+        guard lines != self.lines else {
+            return
+        }
+        self.lines = lines
+        rows.forEach { $0.removeFromSuperview() }
+        let actions = actions
+        if lines.count <= Self.maximumRows {
+            rows = lines.map { HealthLineRowView(line: $0, palette: .listPane) { action in Self.perform(action, actions: actions, from: nil) } }
+        } else {
+            let first = HealthLineRowView(line: lines[0], palette: .listPane) { action in Self.perform(action, actions: actions, from: nil) }
+            let more = HealthLineRowView(moreCount: lines.count - 1) { [weak self] row in self?.showAll(from: row) }
+            rows = [first, more]
+        }
+        for row in rows {
+            row.detailsAnchor = { [weak self] row, text in self?.showDetails(text, from: row) }
+            addSubview(row)
+        }
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+        reportedHeight = contentHeight
+        heightChanged()
+    }
+
+    /// The footer's height at its width: its rows and the 8 pt under them, or nothing.
+    package var contentHeight: CGFloat {
+        contentHeight(forWidth: bounds.width)
+    }
+
+    /// The footer's height in a pane `width` wide.
+    package func contentHeight(forWidth width: CGFloat) -> CGFloat {
+        rows.isEmpty ? 0 : rows.map { $0.rowHeight(forWidth: width) }.reduce(0, +) + Self.bottomInset
+    }
+
+    /// The height last reported, so a width that changes a row's form reports once.
+    private var reportedHeight: CGFloat = 0
+
+    /// The footer's height for Auto Layout.
+    override package var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: contentHeight)
+    }
+
+    /// Rows from the top, each the pane's width.
+    override package func layout() {
+        super.layout()
+        let total = contentHeight
+        var y = max(bounds.height - total, 0)
+        for row in rows {
+            let height = row.rowHeight(forWidth: bounds.width)
+            row.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
+            y += height
+        }
+        if abs(total - reportedHeight) > 0.5 {
+            reportedHeight = total
+            invalidateIntrinsicContentSize()
+            heightChanged()
+        }
+    }
+
+    /// Carries out a line's button; Details… shows the sentence in a popover from the row.
+    private static func perform(_ action: HealthLine.Action, actions: any BannerActions, from row: HealthLineRowView?) {
+        switch action {
+        case .fix(let button): actions.perform(button)
+        case .details: break
+        }
+    }
+
+    /// The row a line's button belongs to, set once the row exists.
+@MainActor
+private final class RowAnchor {
+    /// The row.
+    weak var row: HealthLineRowView?
+}
+
+/// The popover of every line (C36's "N more…").
+    private func showAll(from row: HealthLineRowView) {
+        let actions = actions
+        let list = HealthLinesPopoverController(lines: lines) { action in Self.perform(action, actions: actions, from: nil) }
+        present(list, from: row)
+    }
+
+    /// The popover with a line's whole sentence (Details…).
+    private func showDetails(_ text: String, from row: HealthLineRowView) {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = FabricFont.font(.emptyBody)
+        label.textColor = FabricColor.color(.fixed(.bodyText))
+        let controller = NSViewController()
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: 280, height: 10))
+        let size = label.sizeThatFits(CGSize(width: 256, height: CGFloat.greatestFiniteMagnitude))
+        label.frame = CGRect(x: 12, y: 12, width: 256, height: size.height.rounded(.up))
+        container.frame.size.height = label.frame.height + 24
+        container.addSubview(label)
+        controller.view = container
+        present(controller, from: row)
+    }
+
+    /// Shows `controller` in a transient popover from `row`.
+    private func present(_ controller: NSViewController, from row: HealthLineRowView) {
+        popover?.close()
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        self.popover = popover
+        guard row.isInWindow else {
+            return
+        }
+        popover.show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
+    }
+
+    /// Whether the popover of every line shows (tests).
+    package var showsPopover: Bool {
+        popover?.contentViewController != nil
+    }
+
+    /// The popover's content (tests).
+    package var popoverContent: NSViewController? {
+        popover?.contentViewController
+    }
+}
+
+/// The colours a line row draws in: the list pane's list roles, or the card roles inside a popover.
+package enum HealthLinePalette: Sendable {
+    /// On the list pane (C36): `listText`, `listMeta`, the pane's tone for its controls.
+    case listPane
+    /// Inside a popover: `bodyText`, `metaText`, the window's appearance.
+    case popover
+
+    /// The sentence's colour.
+    var text: PaintRole {
+        switch self {
+        case .listPane: .theme(.listText)
+        case .popover: .fixed(.bodyText)
+        }
+    }
+
+    /// The glyphs' colour.
+    var meta: PaintRole {
+        switch self {
+        case .listPane: .theme(.listMeta)
+        case .popover: .fixed(.metaText)
+        }
+    }
+
+    /// The progress bar's fill.
+    var fill: PaintRole {
+        switch self {
+        case .listPane: .theme(.listTextUnread)
+        case .popover: .fixed(.bodyText)
+        }
+    }
+
+    /// The progress bar's track.
+    var track: PaintRole {
+        switch self {
+        case .listPane: .theme(.listTile)
+        case .popover: .fixed(.tileFill)
+        }
+    }
+}
+
+/// One footer row (C36): 28 pt (36 with a progress bar); the glyph at 13 pt centred in x 16 to 34; the sentence from
+/// x 42 in 12.5 pt, one line, tail-truncated before the button, its whole sentence in the tooltip; at most one small
+/// system push button whose trailing edge is 16 pt from the pane's edge, no key equivalent.
+package final class HealthLineRowView: NSView {
+    /// The line, nil for the "N more…" row.
+    package let line: HealthLine?
+    /// The glyph.
+    package let glyph: NSView
+    /// The sentence (or the "N more…" title).
+    package let label: NSTextField
+    /// The line's button, or the "N more…" row's plain button.
+    package let button: NSButton?
+    /// The progress bar's track and fill.
+    package let bar: (track: NSView, fill: NSView)?
+    /// The colours.
+    private let palette: HealthLinePalette
+    /// The glyph's colour role, resolved at each appearance change; nil for the spinner.
+    private let glyphTint: PaintRole?
+    /// Keeps the button's target alive.
+    private var target: ClosureButtonTarget?
+    /// Where Details… shows its sentence.
+    var detailsAnchor: (HealthLineRowView, String) -> Void = { _, _ in }
+    /// Whether the row is in a window, so a popover can show from it.
+    private(set) var isInWindow = false
+
+    /// A row's height without and with a bar.
+    package static let height: CGFloat = 28
+    /// A row with a progress bar.
+    package static let progressHeight: CGFloat = 36
+
+    /// The row of `line`; its button calls `perform`.
+    package init(line: HealthLine, palette: HealthLinePalette, perform: @escaping (HealthLine.Action) -> Void) {
+        self.line = line
+        self.palette = palette
+        glyph = Self.glyphView(line.glyph, palette: palette)
+        glyphTint = Self.tint(of: line.glyph, palette: palette)
+        label = Self.label(line.text, palette: palette)
+        if let progress = line.progress {
+            let track = NSView(), fill = NSView()
+            for part in [track, fill] {
+                part.wantsLayer = true
+                part.layer?.cornerRadius = 2
+            }
+            bar = (track, fill)
+            fill.frame.size.width = CGFloat(progress)
+        } else {
+            bar = nil
+        }
+        let anchor = RowAnchor()
+        var target: ClosureButtonTarget?
+        var made: NSButton?
+        if let (title, action) = line.button {
+            let run = ClosureButtonTarget {
+                if case .details(let text) = action, let row = anchor.row {
+                    row.detailsAnchor(row, text)
+                }
+                perform(action)
+            }
+            target = run
+            let button = NSButton(title: title, target: run, action: #selector(ClosureButtonTarget.run(_:)))
+            button.bezelStyle = .push
+            button.controlSize = .small
+            button.font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .small))
+            button.keyEquivalent = ""
+            button.sizeToFit()
+            made = button
+        }
+        button = made
+        self.target = target
+        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
+        anchor.row = self
+        configure(label: line.text)
+    }
+
+    /// The "N more…" row: `ellipsis.circle` and a plain button that opens the popover of every line.
+    package init(moreCount: Int, open: @escaping (HealthLineRowView) -> Void) {
+        line = nil
+        palette = .listPane
+        glyph = Self.symbolView(SymbolUse(.ellipsisCircle, 13), tint: palette.meta)
+        glyphTint = palette.meta
+        label = Self.label("\(moreCount) more…", palette: .listPane)
+        bar = nil
+        let button = NSButton(title: "\(moreCount) more…", target: nil, action: nil)
+        button.isBordered = false
+        button.setButtonType(.momentaryChange)
+        var attributes = FabricFont.attributes(.healthLine)
+        attributes[.foregroundColor] = FabricColor.color(HealthLinePalette.listPane.text)
+        button.attributedTitle = NSAttributedString(string: "\(moreCount) more…", attributes: attributes)
+        self.button = button
+        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
+        let run = ClosureButtonTarget { [weak self] in
+            guard let self else {
+                return
+            }
+            open(self)
+        }
+        target = run
+        button.target = run
+        button.action = #selector(ClosureButtonTarget.run(_:))
+        label.isHidden = true
+        configure(label: "\(moreCount) more")
+    }
+
+    /// Rows are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The row's height in a pane `width` wide: 28 pt, 36 pt with a bar, or the sentence and the button under it when
+    /// the two do not fit on one line.
+    package func rowHeight(forWidth width: CGFloat) -> CGFloat {
+        guard let stacked = stackedLayout(forWidth: width) else {
+            return bar == nil ? Self.height : Self.progressHeight
+        }
+        return stacked.button.maxY + 7
+    }
+
+    /// The row's height at its own width.
+    package var rowHeight: CGFloat {
+        rowHeight(forWidth: bounds.width)
+    }
+
+    /// The sentence's and the button's frames when the button does not fit after the sentence (a pane narrower than the
+    /// two): the sentence on up to two lines from x 42 to the edge less 16, the button under it at x 42; nil when the
+    /// row keeps one line.
+    func stackedLayout(forWidth width: CGFloat) -> (label: CGRect, button: CGRect)? {
+        guard let button, line != nil else {
+            return nil
+        }
+        let buttonSize = button.fittingSize
+        let natural = label.attributedStringValue.size().width.rounded(.up)
+        guard 42 + natural + 8 + buttonSize.width + 16 > width else {
+            return nil
+        }
+        let textWidth = max(width - 42 - 16, 0)
+        let textHeight = label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: textWidth, height: 200)).height.rounded(.up) ?? 16
+        let labelFrame = CGRect(x: 42, y: 7, width: textWidth, height: textHeight)
+        let buttonFrame = CGRect(x: 42 - 6, y: labelFrame.maxY + 4, width: buttonSize.width, height: buttonSize.height)
+        return (labelFrame, buttonFrame)
+    }
+
+    /// Adds the parts and the row's accessibility group.
+    private func configure(label text: String) {
+        for view in [glyph, label] + [button].compactMap({ $0 }) {
+            addSubview(view)
+        }
+        if let bar {
+            addSubview(bar.track)
+            addSubview(bar.fill)
+        }
+        label.toolTip = text
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(text)
+        applyColours()
+    }
+
+    /// The sentence's label: one line, tail-truncated.
+    private static func label(_ text: String, palette: HealthLinePalette) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        var attributes = FabricFont.attributes(.healthLine)
+        attributes[.foregroundColor] = FabricColor.color(palette.text)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        attributes[.paragraphStyle] = paragraph
+        label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+        label.lineBreakMode = .byWordWrapping
+        label.maximumNumberOfLines = 2
+        label.usesSingleLineMode = false
+        label.cell?.wraps = true
+        label.cell?.truncatesLastVisibleLine = true
+        label.setAccessibilityElement(false)
+        return label
+    }
+
+    /// The glyph of `glyph`: a stopped small spinner for waiting, else its symbol.
+    private static func glyphView(_ glyph: HealthLine.Glyph, palette: HealthLinePalette) -> NSView {
+        switch glyph {
+        case .waiting:
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.isIndeterminate = true
+            spinner.isDisplayedWhenStopped = true
+            spinner.setAccessibilityElement(false)
+            return spinner
+        case .offline: return symbolView(SymbolUse(.wifiSlash, 13), tint: palette.meta)
+        case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, 13), tint: palette.meta)
+        case .attention: return symbolView(SymbolUse(.exclamationmarkTriangleFill, 13), tint: .fixed(.warningGlyph))
+        }
+    }
+
+    /// The colour role of `glyph`'s symbol: the list's meta role for waiting and weather, the warning glyph for tier 2.
+    private static func tint(of glyph: HealthLine.Glyph, palette: HealthLinePalette) -> PaintRole? {
+        switch glyph {
+        case .waiting: nil
+        case .offline, .weather: palette.meta
+        case .attention: .fixed(.warningGlyph)
+        }
+    }
+
+    /// A symbol at its own size, tinted with `tint` (none for multicolour).
+    private static func symbolView(_ symbol: SymbolUse, tint: PaintRole?) -> NSImageView {
+        let view = NSImageView(image: FabricSymbol.image(symbol) ?? NSImage())
+        view.imageScaling = .scaleNone
+        if let tint {
+            view.contentTintColor = FabricColor.color(tint)
+        }
+        view.setAccessibilityElement(false)
+        return view
+    }
+
+    /// The glyph centred in x 16 to 34, the sentence from x 42, the button 16 pt from the trailing edge, the bar 4 pt
+    /// under the sentence from x 42 to the edge less 16.
+    override package func layout() {
+        super.layout()
+        let lineHeight: CGFloat = Self.height
+        let glyphSize = (glyph as? NSProgressIndicator) != nil ? CGSize(width: 13, height: 13) : glyph.fittingSize
+        glyph.frame = CGRect(
+            x: (25 - glyphSize.width / 2).rounded(), y: ((lineHeight - glyphSize.height) / 2).rounded(), width: glyphSize.width, height: glyphSize.height)
+        if let stacked = stackedLayout(forWidth: bounds.width), let button {
+            glyph.frame.origin.y = (stacked.label.minY + (FabricFont.font(.healthLine).ascender - FabricFont.font(.healthLine).capHeight / 2)
+                - glyphSize.height / 2).rounded()
+            label.frame = stacked.label
+            button.frame = stacked.button
+            applyColours()
+            return
+        }
+        var textEnd = bounds.width - 16
+        if let button, line != nil {
+            let size = button.fittingSize
+            button.frame = CGRect(x: bounds.width - 16 - size.width, y: ((lineHeight - size.height) / 2).rounded(), width: size.width, height: size.height)
+            textEnd = button.frame.minX - 8
+        } else if let button {
+            let size = button.fittingSize
+            button.frame = CGRect(x: 42 - 2, y: ((lineHeight - size.height) / 2).rounded(), width: min(size.width, max(bounds.width - 58, 0)), height: size.height)
+        }
+        let textHeight = FabricFont.font(.healthLine).boundingRectForFont.height.rounded(.up)
+        label.frame = CGRect(x: 42, y: ((lineHeight - textHeight) / 2).rounded(), width: max(textEnd - 42, 0), height: textHeight)
+        if let bar, let progress = line?.progress {
+            let width = max(bounds.width - 16 - 42, 0)
+            let y = label.frame.maxY + 4
+            bar.track.frame = CGRect(x: 42, y: y, width: width, height: 4)
+            bar.fill.frame = CGRect(x: 42, y: y, width: (width * CGFloat(progress)).rounded(), height: 4)
+        }
+        applyColours()
+    }
+
+    /// The bar's width share (tests).
+    package var barFillWidth: CGFloat? {
+        bar?.fill.frame.width
+    }
+
+    /// The bar's track width (tests).
+    package var barTrackWidth: CGFloat? {
+        bar?.track.frame.width
+    }
+
+    /// Notes whether the row goes into a window.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        isInWindow = newWindow != nil
+    }
+
+    /// Re-resolves the layer colours and the controls' tone.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColours()
+    }
+
+    /// The bar's colours in the view's appearance, and the pane's tone for its controls.
+    private func applyColours() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        if let bar {
+            bar.track.layer?.backgroundColor = FabricColor.resolved(palette.track, in: appearance).color.cgColor
+            bar.fill.layer?.backgroundColor = FabricColor.resolved(palette.fill, in: appearance).color.cgColor
+        }
+        guard case .listPane = palette else {
+            if let glyphTint, let image = glyph as? NSImageView {
+                image.contentTintColor = FabricColor.resolved(glyphTint, in: appearance).color
+            }
+            return
+        }
+        let paneTone = PaneTone.listPane(in: appearance)
+        let tone = paneTone.controlAppearance(contrast: appearance)
+        if line != nil {
+            button?.appearance = tone
+        }
+        glyph.appearance = tone
+        if let glyphTint, let image = glyph as? NSImageView {
+            let resolvedIn = glyphTint == .fixed(.warningGlyph) ? paneTone.controlDesignAppearance(contrast: appearance) : appearance
+            image.contentTintColor = FabricColor.resolved(glyphTint, in: resolvedIn).color
+        }
+    }
+}
+
+/// The row a line's button belongs to, set once the row exists.
+@MainActor
+private final class RowAnchor {
+    /// The row.
+    weak var row: HealthLineRowView?
+}
+
+/// The popover of every line (C36's "N more…"): each line with its glyph, sentence and button, in rank order.
+package final class HealthLinesPopoverController: NSViewController {
+    /// The lines.
+    package let lines: [HealthLine]
+    /// The rows.
+    package private(set) var rows: [HealthLineRowView] = []
+    /// What a row's button does.
+    private let perform: (HealthLine.Action) -> Void
+
+    /// The popover's content over `lines`.
+    package init(lines: [HealthLine], perform: @escaping (HealthLine.Action) -> Void) {
+        self.lines = lines
+        self.perform = perform
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// One row per line, 320 pt wide, 6 pt above and below.
+    override package func loadView() {
+        let width: CGFloat = 320
+        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: width, height: 10))
+        var y: CGFloat = 6
+        let perform = perform
+        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, perform: perform) }
+        for row in rows {
+            let height = row.rowHeight(forWidth: width)
+            row.frame = CGRect(x: 0, y: y, width: width, height: height)
+            row.autoresizingMask = [.width]
+            container.addSubview(row)
+            y += height
+        }
+        container.frame.size.height = y + 6
+        view = container
+    }
+}
+
+/// The footer as the list pane's bottom accessory (C36's API): its view is the footer, its height the footer's, and it
+/// collapses to nothing while no line shows.
+package final class HealthLinesViewController: NSSplitViewItemAccessoryViewController {
+    /// The footer.
+    package let footer: HealthLinesView
+    /// The footer's height.
+    private var height: NSLayoutConstraint?
+
+    /// The accessory over `footer`.
+    package init(footer: HealthLinesView) {
+        self.footer = footer
+        super.init(nibName: nil, bundle: nil)
+        automaticallyAppliesContentInsets = false
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The footer is the view, as tall as its rows.
+    override package func loadView() {
+        let constraint = footer.heightAnchor.constraint(equalToConstant: footer.contentHeight(forWidth: MainSplitViewController.listWidth))
+        constraint.isActive = true
+        height = constraint
+        view = footer
+        isHidden = footer.rows.isEmpty
+        footer.heightChanged = { [weak self] in
+            self?.follow()
+        }
+    }
+
+    /// Follows the footer's height.
+    private func follow() {
+        let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
+        height?.constant = footer.contentHeight(forWidth: width)
+        isHidden = footer.rows.isEmpty
+        footer.needsLayout = true
+        parent?.view.needsLayout = true
+    }
+}

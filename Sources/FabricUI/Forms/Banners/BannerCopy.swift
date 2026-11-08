@@ -36,14 +36,16 @@ nonisolated package enum BannerCopy {
     /// The label of a banner's button.
     package static func label(of button: BannerButton) -> String {
         switch button {
-        case .openLoginItems: "Open Login Items"
-        case .requestNotificationPermission: "Allow Notifications"
-        case .openNotificationPermissionSettings: "Open Notification Settings"
-        case .showSettings(.storage): "Show Storage"
-        case .showSettings(.security): "Open Security"
-        case .showSettings: "Open Settings"
+        case .openLoginItems: "Open Login Items…"
+        case .requestNotificationPermission: "Allow Notifications…"
+        case .openNotificationPermissionSettings: "Open Notification Settings…"
+        case .showSettings(.storage): "Show Storage…"
+        case .showSettings(.security): "Open Security…"
+        case .showSettings: "Open Settings…"
         case .reauthenticate: "Sign In Again"
-        case .reviewRetiredSession: "Review"
+        case .reviewRetiredSession: "Review…"
+        case .contactAdministrator: "Contact Administrator…"
+        case .showNotice: "Show Notice"
         }
     }
 
@@ -91,7 +93,7 @@ nonisolated package enum BannerCopy {
     /// The sentence of a storage problem.
     private static func storage(_ problem: StorageProblem) -> String {
         switch problem {
-        case .full: "Your disk is full. Fabric cannot save new messages until you free some space."
+        case .full: "Your disk is full. Fabric can't save new messages until you free some space."
         case .unavailable: "Fabric cannot write to its storage right now and keeps trying."
         case .readOnly: "This account was written by a newer version of Fabric. Update Fabric to use it; nothing was changed."
         case .corrupt: "Fabric found damage in this account's storage. Your data is kept exactly as it is."

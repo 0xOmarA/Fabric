@@ -22,7 +22,8 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct HealthCompositionTests {
-    /// A delivery problem the health board reports for the shown account puts its banner above the timeline.
+    /// A delivery problem the health board reports for the shown account puts its card in the conversation card's status
+    /// slot (DESIGN.md 3.20.3).
     @Test func deliveryProblemOfTheShownAccountShowsItsBanner() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -33,14 +34,16 @@ struct HealthCompositionTests {
         let health = open.session.health
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
-        let banner = open.session.banner
-        let view = health.view
+        let window = try #require(open.composition.window)
+        let card = window.windowHealth.card.card
+        let slotted = window.slots.controller(in: .statusCard)?.view
         await open.close()
 
         // Assert
         #expect(state == .banner(.delivery(.sessionEnded)))
-        #expect(banner != nil)
-        #expect(banner === view)
+        #expect(card?.fact == .health(.delivery(.sessionEnded)))
+        #expect(card?.buttons == [.reauthenticate])
+        #expect(slotted === window.windowHealth.card)
     }
 
     /// The agent's registration problem counts as a delivery problem only while background delivery is on.

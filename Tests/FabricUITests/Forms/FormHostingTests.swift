@@ -106,7 +106,7 @@ struct FormHostingTests {
 
         // Act
         let sizes = [
-            Self.fittingSize(FormHosting.healthBanner(banners, actions: actions)), Self.fittingSize(FormHosting.quitSheet(quit)),
+            Self.fittingSize(FormHosting.quitSheet(quit)),
             Self.fittingSize(FormHosting.notificationSettings(notifications, actions: actions)), Self.fittingSize(FormHosting.storage(storage)),
             Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(FormHosting.logExport(logs, chooser: PanelFileChooser())),
             Self.fittingSize(FormHosting.settings(settings) { _ in FormHosting.storage(storage) }),
