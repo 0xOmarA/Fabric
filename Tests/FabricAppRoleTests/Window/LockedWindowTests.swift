@@ -100,6 +100,38 @@ struct LockedWindowTests {
         #expect(content == .empty)
     }
 
+    /// A lock the board reports while the session shows another state over it (a soft logout, which outranks a
+    /// restriction in the session's presentation, so neither the session's state nor the card changes) still shows the
+    /// locked views: the window follows the restriction board itself.
+    @Test func lockUnderAnotherSessionStateShowsTheLockedViews() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let health = open.session.health
+        let process = try #require(open.composition.process)
+        let registry = process.registry
+        let key = open.account.key
+        guard case .found(let row) = try await open.scene.settled(throwing: { try await registry.account(key) }) else {
+            Issue.record("the account has no registry row")
+            return
+        }
+        _ = try await open.scene.settled(throwing: { try await registry.transition(key, from: row.sequence, to: .softLoggedOut(.serverRequested)) })
+        await open.scene.settle { health.selection == .banner(.session(.softLoggedOut)) }
+        let before = window.lockedSlots.state
+
+        // Act
+        process.restrictions.apply(.restricted(key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let after = window.lockedSlots.state
+        let drawn = Self.drawnUnderTheLock(in: window)
+        await open.close()
+
+        // Assert
+        #expect(before == .active)
+        #expect(after == .locked)
+        #expect(drawn == [])
+    }
+
     /// The type names of the views under the list pane and the conversation pane that are drawn (neither hidden nor under
     /// a hidden view), the locked stand-ins left out.
     static func drawnUnderTheLock(in window: MainWindowController) -> [String] {

@@ -89,7 +89,6 @@ package final class AccountHealthBanner {
         let changes = board.detailChanges()
         let agents = inputs.agent.changes()
         let events = inputs.systemEvents.events()
-        let restrictions = inputs.restrictions.changes()
         tasks.spawn { [weak self] in
             await self?.readDelivery()
             for await changed in changes where changed == account {
@@ -99,13 +98,6 @@ package final class AccountHealthBanner {
         tasks.spawn { [weak self] in
             for await _ in agents {
                 await self?.readDelivery()
-            }
-        }
-        // The window's locked state follows the board itself: a lock reported while another state shows over it (the
-        // session's credentials need the user) changes neither the session's state nor the card.
-        tasks.spawn { [weak self] in
-            for await changed in restrictions where changed == account {
-                self?.changed()
             }
         }
         tasks.spawn { [weak self] in
