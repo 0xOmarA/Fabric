@@ -94,10 +94,10 @@ struct CallWiringTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         open.session.open(open.rooms[1], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[1], .notOneToOne) }
+        await open.scene.settle { open.session.callPeer == .known(open.rooms[1], .notOneToOne) && open.window.conversation != .none }
         let offeredInCrowdedRoom = open.window.canPerform(.startVoiceCall)
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
+        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) && open.window.conversation != .none }
         let offered = open.window.canPerform(.startVoiceCall)
 
         // Act
