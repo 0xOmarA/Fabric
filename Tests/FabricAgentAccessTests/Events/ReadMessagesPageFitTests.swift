@@ -7,7 +7,7 @@ import Testing
 /// `read_messages`' result budget (agent access 15.4): a page too large for the budget shrinks from the end away from
 /// its anchor, so paging on with its cursor loses nothing, and a page around an event keeps the event.
 @Suite(.scratchDirectory)
-struct ReadMessagesBudgetTests {
+struct ReadMessagesPageFitTests {
     /// Five messages of which three fit: the latest page and one before a cursor keep the newest three and report older
     /// messages trimmed; a page after a cursor keeps the oldest three, the ones right after the cursor, and reports
     /// newer messages trimmed.

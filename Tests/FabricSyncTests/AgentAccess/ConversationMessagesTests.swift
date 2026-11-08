@@ -113,7 +113,7 @@ struct ConversationMessagesTests {
         let events = [
             Self.member("$joined", ann, by: try UserId(ann), #"{"membership":"join","displayname":"Ann"}"#, previous: nil),
             Self.member("$renamed", ann, by: try UserId(ann), #"{"membership":"join","displayname":"Annie"}"#, previous: #"{"membership":"join","displayname":"Ann"}"#),
-            Self.member("$photo", ann, by: try UserId(ann), #"{"membership":"join","displayname":"Annie","avatar_url":"mxc://a/b"}"#, previous: #"{"membership":"join","displayname":"Annie"}"#),
+            Self.member("$photo", ann, by: try UserId(ann), #"{"membership":"join","displayname":"Annie","avatar_url":"mxc:\/\/a\/b"}"#, previous: #"{"membership":"join","displayname":"Annie"}"#),
             Self.member("$same", ann, by: try UserId(ann), #"{"membership":"join","displayname":"Annie"}"#, previous: #"{"membership":"join","displayname":"Annie"}"#),
             Self.member("$removed", ann, by: bob, #"{"membership":"leave"}"#, previous: #"{"membership":"join","displayname":"Annie"}"#),
             Self.member("$banned", ann, by: bob, #"{"membership":"ban"}"#, previous: #"{"membership":"leave"}"#),
