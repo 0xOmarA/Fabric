@@ -262,7 +262,7 @@ private final class InviteResultRow: NSView {
     private func build(user: UserId, name: String?, trailing: [NSView], hint: String?) {
         translatesAutoresizingMaskIntoConstraints = false
         let avatar = AvatarView(side: 28, surface: .card)
-        avatar.show(.personMonogram(userID: user.rawValue, name: name))
+        avatar.show(.defaultAvatar(userID: user.rawValue))
         avatar.translatesAutoresizingMaskIntoConstraints = false
         let title = FormKit.label(name ?? user.rawValue, font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let text = FormKit.column([title] + [hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
