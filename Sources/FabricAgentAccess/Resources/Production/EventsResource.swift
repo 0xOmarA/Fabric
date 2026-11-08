@@ -18,12 +18,15 @@ enum EventsResource: AccessResource {
         MembershipChangedEvent.name, MessagesMissingEvent.name,
     ]
     /// `wait_for_events` over the account, answering at once with at most 50 events.
-    static let read = ResourceRead.mirroring(WaitForEvents.self) { values in
+    static let read = ResourceRead.mirroring(WaitForEvents.self, arguments: arguments(for:))
+
+    /// The wait of the template's values: the account, and the cursor when the URI carries one.
+    private static func arguments(for values: [String: String]) -> JSONObject {
         var arguments: JSONObject = [
             "accounts": [.string(values["account"] ?? "")], "timeout_seconds": 0, "max_events": .number(JSONNumber(Int64(WaitForEvents.resourceEvents))),
         ]
-        if let after = values["after"] {
-            arguments["after"] = .string(after)
+        if let cursor = values["after"] {
+            arguments["after"] = .string(cursor)
         }
         return arguments
     }
