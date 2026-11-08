@@ -4,6 +4,7 @@ internal import FabricMedia
 internal import FabricStore
 internal import FabricSync
 package import FabricTextLayout
+internal import FabricStrings
 
 /// One timeline row (ES 1.8.5, 1.8.9): a reusable, layer-backed, manually framed view that only assigns values
 /// computed before it was configured.
@@ -24,10 +25,21 @@ package final class TimelineRowView: NSTableRowView {
     private let gapButton = NSButton()
     /// The gap row's progress.
     private let spinner = NSProgressIndicator()
-    /// The pointer actions shown while the pointer is over the row.
-    private let hoverBar = TimelineHoverBar()
+    /// A rich reply's context in the name row.
+    let replyContext = ReplyContextView()
+    /// A rich reply's quote under the name row.
+    let replyQuote = ReplyQuoteView()
+    /// The reaction pills.
+    let pills = ReactionPillsView()
+    /// The replies bar under a thread root.
+    let repliesBar = RepliesBarView()
+    /// Whether the pointer is over the row (the Add Reaction pill shows while it is).
+    package private(set) var hovering = false
+    /// Where the pointer last left the row, in window coordinates (the timeline keeps its hover bar when the pointer
+    /// moved onto it).
+    package private(set) var exitPoint: CGPoint?
     /// The configuration shown.
-    private var configuration: TimelineRowConfiguration?
+    private(set) var configuration: TimelineRowConfiguration?
     /// Whether accessibility focus sits on this row.
     private var accessibilityFocus = RowFocus.unfocused
     /// The hover tracking area.
@@ -42,8 +54,29 @@ package final class TimelineRowView: NSTableRowView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [lines, messageText, media, gapButton, spinner, hoverBar] as [NSView] {
+        for view in [lines, messageText, media, gapButton, spinner, replyContext, replyQuote, pills, repliesBar] as [NSView] {
             addSubview(view)
+        }
+        pills.identifier = nil
+        replyContext.isHidden = true
+        replyQuote.isHidden = true
+        pills.isHidden = true
+        repliesBar.isHidden = true
+        repliesBar.identifier = NSUserInterfaceItemIdentifier("fabric.part.replies-bar")
+        pills.onToggle = { [weak self] key in
+            self?.interact(.toggleReaction(key), anchor: nil)
+        }
+        pills.onAdd = { [weak self] anchor in
+            self?.interact(.addReaction, anchor: anchor)
+        }
+        repliesBar.onActivate = { [weak self] in
+            self?.interact(.openThread, anchor: self?.repliesBar)
+        }
+        replyContext.onActivate = { [weak self] in
+            self?.showOriginal()
+        }
+        replyQuote.onActivate = { [weak self] in
+            self?.showOriginal()
         }
         gapButton.bezelStyle = .push
         gapButton.target = self
@@ -51,10 +84,6 @@ package final class TimelineRowView: NSTableRowView {
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
-        hoverBar.isHidden = true
-        hoverBar.onAction = { [weak self] action in
-            self?.perform(action)
-        }
         messageText.onActivate = { [weak self] target in
             self?.configuration?.handler?.open(target)
         }
@@ -111,7 +140,7 @@ package final class TimelineRowView: NSTableRowView {
             media.isHidden = true
         }
         configureGap(configuration)
-        hoverBar.show(TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).filter(TimelineHoverBar.offered.contains))
+        configureInteractions(configuration)
         needsLayout = true
         needsDisplay = true
     }
@@ -147,24 +176,38 @@ package final class TimelineRowView: NSTableRowView {
         let item = configuration.item
         lines.frame = bounds
         lines.show(TimelineRowLines.lines(for: item, width: width, height: bounds.height, context: configuration.context))
-        let contentTop = TimelineRowMetrics.verticalPadding + TimelineRowMetrics.headerHeight
-        let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
+        let kind = TimelineRowMetrics.kind(of: item)
+        // A one-line row's line stands where a message's name row does: the context follows it, the quote and the
+        // lines under the body follow it.
+        let nameTop = kind == .compact ? TimelineRowMetrics.compactLineTop : TimelineRowMetrics.verticalPadding
+        let quote = RowInteractionsLayout.quoteHeight(of: item.content.reply)
+        let contentTop = nameTop + TimelineRowMetrics.headerHeight + quote
+        let textHeight = kind == .compact ? 0 : CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         messageText.frame = NSRect(x: TimelineRowMetrics.leadingInset, y: contentTop, width: textWidth, height: textHeight)
-        if case .media(let box) = TimelineRowMetrics.kind(of: item) {
+        var bodyBottom = contentTop + textHeight
+        if case .media(let box) = kind {
             media.frame = NSRect(x: TimelineRowMetrics.leadingInset, y: contentTop, width: CGFloat(box.width), height: CGFloat(box.height))
+            bodyBottom = contentTop + CGFloat(box.height)
         }
+        layoutInteractions(nameTop: nameTop, bodyBottom: bodyBottom, textWidth: textWidth, configuration: configuration)
         let buttonSize = gapButton.fittingSize
         gapButton.frame = NSRect(
             x: (width - buttonSize.width) / 2, y: (bounds.height - buttonSize.height) / 2, width: buttonSize.width, height: buttonSize.height)
         spinner.frame = NSRect(x: gapButton.frame.maxX + 8, y: (bounds.height - 16) / 2, width: 16, height: 16)
-        let barSize = hoverBar.fittingSize
-        hoverBar.frame = NSRect(x: width - barSize.width - 8, y: 2, width: barSize.width, height: barSize.height)
     }
 
     /// Shows the keyboard focus ring and the selection as a layer background.
     package override func updateLayer() {
         let focused = isSelected && tableKeyboardFocus == .focused
-        layer?.backgroundColor = focused ? LegacyStyle.focusedRowFill.cgColor : NSColor.clear.cgColor
+        var fill = NSColor.clear.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if focused {
+                fill = LegacyStyle.focusedRowFill.cgColor
+            } else if hovering, HoverBarCells.offersBar(configuration?.item) {
+                fill = FabricColor.color(.rowHover).cgColor
+            }
+        }
+        layer?.backgroundColor = fill
         layer?.borderWidth = focused ? 2 : 0
         layer?.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
     }
@@ -172,9 +215,14 @@ package final class TimelineRowView: NSTableRowView {
     /// The selection is drawn by `updateLayer`.
     package override func drawSelection(in dirtyRect: NSRect) {}
 
-    /// Redraws the focus state when selection changes.
+    /// Redraws the focus state when selection changes; a keyboard-selected message shows the hover bar (C51).
     package override var isSelected: Bool {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            if isSelected != oldValue, tableKeyboardFocus == .focused {
+                configuration?.handler?.hoverChanged(self, hovering: isSelected)
+            }
+        }
     }
 
     /// Forgets the item, its lines and its image before the row is reused for another item (ES 1.8.5); the media
@@ -186,7 +234,8 @@ package final class TimelineRowView: NSTableRowView {
         messageText.show(nil)
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
-        hoverBar.isHidden = true
+        hovering = false
+        repliesBar.setHovered(false)
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
@@ -211,29 +260,42 @@ package final class TimelineRowView: NSTableRowView {
         tracking = area
     }
 
-    /// Shows the hover bar.
+    /// The pointer entered: the timeline shows its hover bar over the row and the Add Reaction pill shows.
     package override func mouseEntered(with event: NSEvent) {
-        hoverBar.isHidden = hoverBar.isEmpty
+        setHovering(true)
     }
 
-    /// Hides the hover bar.
+    /// The pointer left: the hover bar and the Add Reaction pill go.
     package override func mouseExited(with event: NSEvent) {
-        hoverBar.isHidden = true
+        exitPoint = event.locationInWindow
+        setHovering(false)
+        exitPoint = nil
+    }
+
+    /// Shows or hides the row's hover state: the timeline's hover bar over it and the Add Reaction pill.
+    package func setHovering(_ hovering: Bool) {
+        guard hovering != self.hovering else {
+            return
+        }
+        self.hovering = hovering
+        needsDisplay = true
+        pills.showAddPill(hovering)
+        configuration?.handler?.hoverChanged(self, hovering: hovering)
     }
 
     /// The row's actions as a context menu.
     package override func menu(for event: NSEvent) -> NSMenu? {
+        messageMenu()
+    }
+
+    /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open.
+    package func messageMenu() -> NSMenu? {
         guard let configuration else {
             return nil
         }
-        let menu = NSMenu()
-        for action in TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread) {
-            let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = TimelineMenuAction(action: action)
-            menu.addItem(entry)
-        }
-        return menu.items.isEmpty ? nil : menu
+        let actions = TimelineRowAction.available(
+            for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread)
+        return MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) }
     }
 
     /// The row's label, built when an assistive application asks.
@@ -244,17 +306,25 @@ package final class TimelineRowView: NSTableRowView {
         return TimelineRowDescription(item: configuration.item, context: configuration.context).label
     }
 
-    /// The row's actions as custom actions.
+    /// The row's actions as custom actions, and Show Original on a rich reply whose original it leads to (DESIGN.md 3.9).
     package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         guard let configuration else {
             return nil
         }
-        return TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
+        var actions = TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
             NSAccessibilityCustomAction(name: action.title) { [weak self] in
                 self?.perform(action)
                 return true
             }
         }
+        if openableQuote != nil {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.actionsShowOriginal()) { [weak self] in
+                    self?.showOriginal()
+                    return true
+                })
+        }
+        return actions
     }
 
     /// The row's links and pills, and the gap button.
@@ -263,8 +333,11 @@ package final class TimelineRowView: NSTableRowView {
         if !gapButton.isHidden {
             children.append(gapButton)
         }
-        if !hoverBar.isHidden {
-            children.append(contentsOf: hoverBar.buttons)
+        if !pills.isHidden {
+            children.append(contentsOf: pills.buttons)
+        }
+        if !repliesBar.isHidden {
+            children.append(repliesBar)
         }
         return children
     }
@@ -392,6 +465,11 @@ package protocol TimelineRowHandling: AnyObject {
     func open(_ target: RegionTarget)
     /// Accessibility focus moved onto or off the row of `row`.
     func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus)
+    /// An interaction of the row's reactions, replies bar or reply context on `item`, with the control it came from.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?)
+    /// The pointer entered or left `row`, or it became or stopped being keyboard-selected: the timeline places its one
+    /// hover bar over the row or takes it away (DESIGN.md C51).
+    func hoverChanged(_ row: TimelineRowView, hovering: Bool)
 }
 
 /// Whether a row holds focus.

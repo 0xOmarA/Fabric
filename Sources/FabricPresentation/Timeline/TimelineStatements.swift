@@ -310,7 +310,8 @@ nonisolated struct StoredEnvelope: Sendable {
 }
 
 /// A referenced event's envelope with its sender and timestamp (DC 8.5, 8.6): a reply's stored target, a thread's
-/// stored root or an edit's envelope, read by integer in the view's own snapshot.
+/// stored root or an edit's envelope, read by integer in the view's own snapshot, and whether the account blocked its
+/// sender (`ignored_user`, DC 9.9), whose rows the timeline hides and whose words a quote never shows.
 nonisolated enum ReferencedEventQuery: StoreQuery {
     /// One event.
     case byNid
@@ -323,7 +324,8 @@ nonisolated enum ReferencedEventQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT ur.user_id, e.origin_ts, e.type, e.decode, e.redaction, e.raw
+        SELECT ur.user_id, e.origin_ts, e.type, e.decode, e.redaction, e.raw,
+          EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
         FROM event AS e
         JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
         WHERE e.event_nid = ?1
@@ -344,8 +346,10 @@ nonisolated struct ReferencedEventRow: SQLRowDecodable, Sendable {
     let timestamp: ServerInstant
     /// The envelope.
     let envelope: StoredEnvelope
+    /// Whether the account blocked the sender.
+    let blocked: Bool
 
-    /// Decodes `user_id, origin_ts, type, decode, redaction, raw`.
+    /// Decodes `user_id, origin_ts, type, decode, redaction, raw, blocked`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let sender = try? UserId(try row.text(0)) else {
             throw row.failure(0, .outOfRange)
@@ -357,6 +361,7 @@ nonisolated struct ReferencedEventRow: SQLRowDecodable, Sendable {
         }
         envelope = StoredEnvelope(
             type: type, decode: try row.code(DecodeOutcome.self, 3), redaction: try row.code(RedactionState.self, 4), raw: try row.blob(5))
+        blocked = try row.int64(6) != 0
     }
 
     /// The common event columns of the event `id`.

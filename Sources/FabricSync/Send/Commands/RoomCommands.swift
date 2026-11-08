@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricJSON
+package import FabricStore
 package import FabricWork
 
 /// Sets one state key (DC 12.1 `sync.setState`): name, topic, avatar, join rules, history visibility, guest
@@ -50,12 +51,17 @@ package struct SetStateCommand: CommandPayload {
 }
 
 /// Changes a membership (DC 12.1 `sync.membership`): join, leave, invite, kick, ban, unban, knock, forget, each
-/// working offline (queued on the room's lane, DC 9.2).
+/// working offline (queued on the room's lane, DC 9.2). Version 2 (agent access 15.8) lets a join carry a first
+/// message: accepting a person's invitation in order to message them, which the join queues as a dependent send once
+/// the server accepted it (`FirstMessageSends`), so the message is sent once and never when the join fails. It also
+/// marks a join or leave that answers an invitation the user holds (an agent's accept or decline), so a refusal that
+/// says the invitation no longer holds is told from any other refusal by the command alone, for good.
 package struct MembershipCommand: CommandPayload {
     /// `sync.membership`.
     package static let kind = CommandKindID("sync.membership")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds a join's first message; version 1 payloads read unchanged, and a build that knows only version 1
+    /// never joins without sending the message the join carries (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The room.
     package let room: RoomId
@@ -63,24 +69,68 @@ package struct MembershipCommand: CommandPayload {
     package let action: MembershipAction
     /// The reason sent with it.
     package let reason: StatedReason
+    /// The message sent into the room once a join was accepted; only a join carries one.
+    package let firstMessage: FirstMessage?
+    /// Whether the change answers an invitation the user held when it was made: an accept (a join) or a decline (a
+    /// leave); no other change answers one.
+    package let answersInvitation: Bool
 
-    /// A command from its parts.
-    package init(room: RoomId, action: MembershipAction, reason: StatedReason = .none) {
+    /// A command from its parts; a first message is kept only for a join, and only a join or a leave answers an
+    /// invitation.
+    package init(
+        room: RoomId, action: MembershipAction, reason: StatedReason = .none, firstMessage: FirstMessage? = nil, answersInvitation: Bool = false
+    ) {
         self.room = room
         self.action = action
         self.reason = reason
+        if case .join = action {
+            self.firstMessage = firstMessage
+        } else {
+            self.firstMessage = nil
+        }
+        self.answersInvitation = answersInvitation && Self.mayAnswer(action)
     }
 
-    /// Decodes `{"room", "action", "reason"}`.
+    /// Decodes `{"room", "action", "reason", "message"?, "answers_invite"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         room = try json.decode(RoomId.self, at: "room")
         action = try json.decode(MembershipAction.self, at: "action")
         reason = try json.decode(StatedReason.self, at: "reason")
+        let message = try json["message"].map { member throws(JSONDecodingError) in try FirstMessage(json: member) }
+        if case .join = action {
+            firstMessage = message
+        } else {
+            guard message == nil else {
+                throw SendText.violation("sync.membership.message")
+            }
+            firstMessage = nil
+        }
+        let answers = try json["answers_invite"].map { member throws(JSONDecodingError) in try member.decode(Bool.self) } ?? false
+        guard !answers || Self.mayAnswer(action) else {
+            throw SendText.violation("sync.membership.answersInvite")
+        }
+        answersInvitation = answers
     }
 
-    /// Encodes `{"room", "action", "reason"}`.
+    /// Encodes `{"room", "action", "reason", "message"?, "answers_invite"?}`; a change with no message that answers no
+    /// invitation encodes as version 1 did.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "action": action.jsonValue(), "reason": reason.jsonValue()]
+        var object: JSONObject = ["room": room.jsonValue(), "action": action.jsonValue(), "reason": reason.jsonValue()]
+        if let firstMessage {
+            object["message"] = firstMessage.jsonValue()
+        }
+        if answersInvitation {
+            object["answers_invite"] = true
+        }
+        return .object(object)
+    }
+
+    /// Whether `action` can answer an invitation: a join accepts one, a leave declines one.
+    private static func mayAnswer(_ action: MembershipAction) -> Bool {
+        switch action {
+        case .join, .leave: true
+        case .invite, .kick, .ban, .unban, .knock, .forget: false
+        }
     }
 }
 
@@ -202,28 +252,88 @@ package enum CreationPlace: Sendable, Hashable {
 }
 
 /// Opens a direct chat with a user that has none yet (DC 9.5 `sync.openDM`): an encrypted trusted private chat
-/// with the user invited, then `m.direct` lists it.
+/// with the user invited, then `m.direct` lists it. Version 2 (agent access 15.8) may carry the chat's first message,
+/// which the creation queues as a dependent send in the transaction that records the room, so the message is sent once
+/// the room exists even when the process stops in between, and never when the room is never made.
 package struct OpenDMCommand: CommandPayload {
     /// `sync.openDM`.
     package static let kind = CommandKindID("sync.openDM")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds the first message; version 1 payloads read unchanged, and a build that knows only version 1 never
+    /// creates the chat without its message (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The other user.
     package let user: UserId
+    /// The message sent once the chat exists, if any.
+    package let firstMessage: FirstMessage?
 
-    /// A command for `user`.
-    package init(user: UserId) {
+    /// A command for `user`, sending `firstMessage` into the new chat when given.
+    package init(user: UserId, firstMessage: FirstMessage? = nil) {
         self.user = user
+        self.firstMessage = firstMessage
     }
 
-    /// Decodes `{"user"}`.
+    /// Decodes `{"user", "message"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         user = try json.decode(UserId.self, at: "user")
+        firstMessage = try json["message"].map { message throws(JSONDecodingError) in try FirstMessage(json: message) }
     }
 
-    /// Encodes `{"user"}`.
+    /// Encodes `{"user", "message"?}`.
     package func jsonValue() -> JSONValue {
-        ["user": user.jsonValue()]
+        guard let firstMessage else {
+            return ["user": user.jsonValue()]
+        }
+        return ["user": user.jsonValue(), "message": firstMessage.jsonValue()]
+    }
+}
+
+/// The first message of a direct chat Fabric creates (`OpenDMCommand` version 2): an `m.room.message` content built
+/// before the room exists (`ComposerContent.messageContent`), the transaction its send keeps for life and the ID of
+/// that send, both chosen when the command is made, so its outgoing row, its event and its send's intent are found by
+/// them after any restart. The send's intent takes that ID, and for an agent's command the store keeps how it ended
+/// under it (`AgentCommands`), so the operation reads the message's own end: sent, not sent, or still on its way. A
+/// message confined to unencrypted rooms (`SendConfinement`, an accepted invitation's under a grant that leaves encrypted
+/// conversations out) is withheld once the room is known encrypted.
+package struct FirstMessage: Sendable, Hashable, JSONCodable {
+    /// The send's transaction.
+    package let transaction: TransactionId
+    /// The send's ID: its intent's identity.
+    package let send: CommandID
+    /// The `m.room.message` content, without a relation.
+    package let content: JSONObject
+    /// The rooms its send may go into.
+    package let confinement: SendConfinement
+
+    /// A first message of `content` with a fresh transaction and send ID.
+    package init(content: JSONObject, confinement: SendConfinement = .anyRoom) {
+        self.init(transaction: .generate(), send: .random(), content: content, confinement: confinement)
+    }
+
+    /// A first message from its parts.
+    package init(transaction: TransactionId, send: CommandID, content: JSONObject, confinement: SendConfinement = .anyRoom) {
+        self.transaction = transaction
+        self.send = send
+        self.content = content
+        self.confinement = confinement
+    }
+
+    /// Decodes `{"txn", "send", "content", "only"?}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        transaction = try json.decode(TransactionId.self, at: "txn")
+        send = try CommandID(hex: try json.member("send"), rule: "sync.openDM.message.send")
+        guard case .object(let object) = try json.member("content").value() else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.openDM.message.content")))
+        }
+        content = object
+        confinement = try json["only"].map { member throws(JSONDecodingError) in try SendConfinement(json: member) } ?? .anyRoom
+    }
+
+    /// Encodes `{"txn", "send", "content"}`, with `"only"` for a confined message alone.
+    package func jsonValue() -> JSONValue {
+        guard case .unencryptedRooms = confinement else {
+            return ["txn": transaction.jsonValue(), "send": send.hexValue, "content": .object(content)]
+        }
+        return ["txn": transaction.jsonValue(), "send": send.hexValue, "content": .object(content), "only": confinement.jsonValue()]
     }
 }

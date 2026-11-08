@@ -43,6 +43,12 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
     /// Called after the shown spaces changed (the rail's hairline follows whether there are any).
     package var spacesChanged: (Bool) -> Void = { _ in }
+    /// The space menu of a tile ([S5]: Space Details…), opened by a secondary click on it.
+    package var spaceMenu: (RoomId) -> NSMenu? = { _ in nil } {
+        didSet {
+            rebuildTiles()
+        }
+    }
     /// The spaces the last application brought, waiting for the frame.
     private var target: [SpaceRailItem] = []
     /// Whether a frame is asked for.
@@ -147,6 +153,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             tile.isChosen = item.id == chosen
             tile.target = self
             tile.action = #selector(tileClicked(_:))
+            tile.menu = spaceMenu(item.id)
             tile.isEnabled = isEnabled
             document.addSubview(tile)
             return tile

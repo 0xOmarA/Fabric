@@ -24,6 +24,11 @@ final class ScriptedEngine: CallMediaEngine {
         state.withLock { $0.plans }
     }
 
+    /// The renegotiating operations asked of the engine, in order.
+    var operations: [EngineOperation] {
+        state.withLock { $0.operations }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
@@ -55,20 +60,28 @@ final class ScriptedEngine: CallMediaEngine {
     /// Ignores remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
 
-    /// Ignores holds: these calls are never renegotiated.
-    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {}
+    /// Records the hold.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        state.withLock { $0.operations.append(.setHold(change)) }
+    }
 
-    /// Adds nothing: these calls are never renegotiated.
-    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {}
+    /// Records the added video, which starts at once.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        state.withLock { $0.operations.append(.addVideo(video)) }
+    }
 
-    /// Removes nothing.
-    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+    /// Records the removal.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
+        state.withLock { $0.operations.append(.removeVideo(stream)) }
+    }
 
     /// Rolls nothing back.
     func rollback(_ session: MediaSessionID) async {}
 
-    /// Ignores mute changes.
-    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+    /// Records the mute change.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ mute: MuteState) async {
+        state.withLock { $0.operations.append(.setMute(track, mute)) }
+    }
 
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
@@ -102,6 +115,20 @@ private struct ScriptedEngineState: Sendable {
     var ended: [MediaSessionID] = []
     /// The capture plans of the prepared sessions, in order.
     var plans: [CapturePlan] = []
+    /// The renegotiating operations, in order.
+    var operations: [EngineOperation] = []
+}
+
+/// What a call asked of the engine beyond setting up and ending its media.
+enum EngineOperation: Sendable, Equatable {
+    /// A hold or resume.
+    case setHold(HoldChange)
+    /// A video track added.
+    case addVideo(AddedVideo)
+    /// A video track removed.
+    case removeVideo(MediaStreamID)
+    /// A local track muted or unmuted.
+    case setMute(LocalTrackKind, MuteState)
 }
 
 /// A signalling path that accepts every send and reports nothing.

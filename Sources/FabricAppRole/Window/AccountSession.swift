@@ -77,6 +77,9 @@ package final class AccountSession {
     package let viewing: MediaViewing
     /// Where the shown composer's typing notifications go (the composer holds it weakly).
     package let composing: ComposingCommands
+    /// The account's "Send read receipts" choice, which a conversation never switched follows for its typing
+    /// notifications as for its receipts ([D17]).
+    package let receiptChoice: AccountReceiptChoice
     /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
@@ -151,6 +154,11 @@ package final class AccountSession {
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
+        let conversations = services.conversations
+        let key = surface.key
+        let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
+        receiptChoice = choice
+        composing.sendsTyping = { room in Self.sendsTyping(in: room, of: key, conversations: conversations, choice: choice) }
         serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
@@ -250,8 +258,9 @@ package final class AccountSession {
     }
 
     /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner,
-    /// its active server notices, the Show When I'm Online choice the profile menu shows, and the user's own display
-    /// name), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// its active server notices, the receipt choice its typing notifications follow, the Show When I'm Online choice
+    /// the profile menu shows, and the user's own display name), once the first frame is drawn: nothing of it may delay
+    /// the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -260,6 +269,7 @@ package final class AccountSession {
         verifications.start()
         health.start()
         serverNotices.start()
+        receiptChoice.start()
         _ = settings.presence
         readOwnName()
     }
@@ -376,7 +386,9 @@ package final class AccountSession {
     /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
     /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
-        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
+        let model = TimelineModel(
+            context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor,
+            churn: services.churn(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -414,6 +426,27 @@ package final class AccountSession {
                 Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
             }
         }
+    }
+
+    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at the live end and a
+    /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
+    package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
+        let thread = ThreadSelection.thread(root: root)
+        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: .liveEnd)
+        let composerModel = ComposerModel(
+            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            capabilities: capabilities, rules: .live(model.roomCapabilities))
+        let composer = ComposerController(
+            configuration: ComposerConfiguration(
+                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                time: surface.time, presentation: services.presentation))
+        composer.signalSink = composing
+        tasks.spawn {
+            await composer.restoreDraft()
+        }
+        return (model, composer)
     }
 
     /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
@@ -536,6 +569,13 @@ package final class AccountSession {
     private func migrationChanged(_ progress: MigrationProgress) {
         health.changed()
     }
+
+    /// Whether `room` of `account` sends typing notifications: as its Send Read Receipts switch reads, the conversation's
+    /// own value where it was turned, else the account's receipt choice, which covers typing notifications too ([D17]).
+    /// Before the choice is read (the session reads it once the first frame is drawn), none is sent.
+    static func sendsTyping(in room: RoomId, of account: AccountKey, conversations: ConversationPreferences, choice: AccountReceiptChoice) -> Bool {
+        conversations.value(.readReceipts, of: room, account: account) ?? choice.sendsPublic ?? false
+    }
 }
 
 /// The process parts an account session's Settings and health banner read.
@@ -605,13 +645,16 @@ package struct SessionServices {
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
     package let presentation: SurfacePresentation
+    /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
+    package let conversations: ConversationPreferences
 
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
+        conversations: ConversationPreferences = .memory()
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -629,6 +672,12 @@ package struct SessionServices {
         self.presentation = presentation
         self.visited = visited
         self.inform = inform
+        self.conversations = conversations
+    }
+
+    /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.
+    func churn(of room: RoomId, account: AccountKey) -> TimelineChurn {
+        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .hidden : .folded
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and whose echoes follow

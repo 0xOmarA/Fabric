@@ -45,6 +45,9 @@ Sources/FabricPush/Evaluation/DisplayNameCondition.swift
 Sources/FabricNet/Transport/AuthorizationHeader.swift
 # FabricSync: the one file where the room summary seals and digests preview text (W3.4, DC 10.3).
 Sources/FabricSync/Summaries/PreviewSealing.swift
+# FabricSync: the one file that puts a room name an agent or Room Settings gives into the `m.room.name` command (W12.8,
+# AA 5.11, 6.5).
+Sources/FabricSync/Rooms/Settings/RoomSettingsStates.swift
 # FabricTextLayout: the builder reveals UserText to lay it out and PreparedText reveals image alt text for copying.
 Sources/FabricTextLayout/
 # FabricE2EE: the one file that puts the signed session key into m.room_key (W6.2).

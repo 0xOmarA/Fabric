@@ -24,6 +24,10 @@ nonisolated package struct TimelinePage: Sendable {
     /// The event a window around an event centres, when it is placed: the anchor's event, or the original when the
     /// anchor is an edit (DC 7.5); `nil` for every other anchor.
     package let focused: EventId?
+    /// A thread page's root, read as a main-timeline row reads it (its reactions, reply count and repliers, edit,
+    /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
+    /// and when the store does not hold the root in the room or the account blocked its sender.
+    package var threadRoot: SourceEvent? = nil
 }
 
 /// One row of a page.
@@ -108,6 +112,8 @@ nonisolated package struct SourceEvent: Sendable {
     package var pendingRedaction: PendingRedactionMark
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
+    /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
+    package var repliers: ThreadRepliers? = nil
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -146,6 +152,8 @@ nonisolated package indirect enum ReferencedSource: Sendable {
     case stored(SourceEvent)
     /// Not stored: where its fetch by ID stands.
     case missing(MissingEvent)
+    /// Stored, from a sender the account blocked (DC 9.9): the timeline hides its row, so nothing of it is read.
+    case blocked
 }
 
 /// The decryption of one event, without what it is computed from.
@@ -286,7 +294,26 @@ nonisolated struct TimelineSnapshot {
             case .interned(let roomNid): try ServerNoticeRoom.of(roomNid, in: snapshot)
             case .notInterned: .untagged
             }
-        return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil)
+        var page = TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil)
+        let rootRead = try threadRoot(root, room: parameters.room, names: names, highlights: highlights, in: snapshot)
+        if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: redactions) {
+            page.threadRoot = marked
+        }
+        return page
+    }
+
+    /// The thread's root as a main-timeline row reads it, in the thread page's snapshot; nil when the store does not hold
+    /// it in `room` or the account blocked its sender, whose rows the timeline hides (DC 9.9).
+    private func threadRoot(
+        _ root: EventId, room: RoomId, names: SenderNames, highlights: EventHighlights, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> SourceEvent? {
+        guard case .stored(let loaded) = try KnownFetch.read(root, in: room, snapshot),
+            let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first, !row.blocked
+        else {
+            return nil
+        }
+        return try SourceEventReader(room: room, own: own, names: names).read(row.columns(of: root), nid: loaded.nid, highlights: highlights, in: snapshot)
+            .event
     }
 
     /// `content` with the pending redaction of its event, when `redactions` holds one.
@@ -407,12 +434,16 @@ nonisolated struct SourceEventReader {
     }
 
     /// What the snapshot holds of `event`, referred to by a row of this room (DC 8.5, 8.6, 8.8): the stored event as a
-    /// quote reads it, or where its fetch stands in `event_fetch`.
+    /// quote reads it, only that its sender is blocked (the timeline hides the row, so the quote shows none of it), or
+    /// where its fetch stands in `event_fetch`.
     func referenced(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedRead {
         switch try KnownFetch.read(event, in: room, snapshot) {
         case .stored(let loaded):
             guard let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first else {
                 return ReferencedRead(source: .missing(.fetching), names: names)
+            }
+            guard !row.blocked else {
+                return ReferencedRead(source: .blocked, names: names)
             }
             let read = try read(row.columns(of: event), nid: loaded.nid, depth: .referenced, in: snapshot)
             return ReferencedRead(source: .stored(read.event), names: read.names)
@@ -454,16 +485,24 @@ nonisolated struct SourceEventReader {
         if Self.isCallInvite(columns, decryption: decryption.source) {
             ignoredRing = try IgnoredRings.reason(of: nid, in: snapshot)
         }
+        // A removed root keeps its thread: its removal row keeps the replies bar, the only way into the replies the
+        // conversation hides (DESIGN.md 3.9, "Root removed").
+        let removedRow = depth.isRow && columns.redaction != .none
+        let thread = rowRelations || removedRow ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies
+        var repliers: ThreadRepliers?
+        if case .summary = thread {
+            repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
+        }
         let event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
             edit: relational ? try edit(of: columns.id, in: snapshot) : .unedited,
             reactions: rowRelations ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
-            thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
+            thread: thread,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
-            rooting: Self.rooting(of: columns))
+            rooting: Self.rooting(of: columns), repliers: repliers)
         return SourceEventRead(event: event, names: names)
     }
 

@@ -11,7 +11,8 @@ package import FabricWork
 /// payload holds what the steps carry between them: the target, the uploads, and the stage of the current step
 /// (a readiness gate, a member fetch, the prepared shares, or the frozen request bytes).
 ///
-/// JSON form `{"room", "lane", "txn", "type", "target", "media", "stage"}`.
+/// JSON form `{"room", "lane", "txn", "type", "target", "media", "stage", "only"?}`; `only` is present for a confined send
+/// alone (`SendConfinement`), so every other payload encodes as version 4 did.
 package struct SendRoomEventPayload: IntentPayload {
     /// The room, captured in the command at creation (C33), never read from navigation state.
     package let room: RoomId
@@ -27,11 +28,14 @@ package struct SendRoomEventPayload: IntentPayload {
     package let media: SendMedia
     /// The stage of the current step.
     package let stage: SendStage
+    /// The rooms the send may go into: any, or only one that is not encrypted (an agent's first message under a grant
+    /// that leaves encrypted conversations out, agent access 4.10).
+    package let confinement: SendConfinement
 
     /// A payload from its parts.
     package init(
         room: RoomId, lane: SendLane, transaction: TransactionId, eventType: EventType, target: SendTarget, media: SendMedia,
-        stage: SendStage
+        stage: SendStage, confinement: SendConfinement = .anyRoom
     ) {
         self.room = room
         self.lane = lane
@@ -40,6 +44,7 @@ package struct SendRoomEventPayload: IntentPayload {
         self.target = target
         self.media = media
         self.stage = stage
+        self.confinement = confinement
     }
 
     /// Decodes the JSON form.
@@ -51,29 +56,67 @@ package struct SendRoomEventPayload: IntentPayload {
         target = try json.decode(SendTarget.self, at: "target")
         media = try json.decode(SendMedia.self, at: "media")
         stage = try json.decode(SendStage.self, at: "stage")
+        confinement = try json["only"].map { member throws(JSONDecodingError) in try SendConfinement(json: member) } ?? .anyRoom
     }
 
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
-        [
+        var object: JSONObject = [
             "room": room.jsonValue(), "lane": lane.jsonValue(), "txn": transaction.jsonValue(), "type": eventType.jsonValue(),
             "target": target.jsonValue(), "media": media.jsonValue(), "stage": stage.jsonValue(),
         ]
+        if case .unencryptedRooms = confinement {
+            object["only"] = confinement.jsonValue()
+        }
+        return .object(object)
     }
 
     /// The same payload at another stage.
     func at(_ stage: SendStage) -> SendRoomEventPayload {
-        SendRoomEventPayload(room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage)
+        SendRoomEventPayload(
+            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage, confinement: confinement)
     }
 
     /// The same payload with other uploads.
     func with(_ media: SendMedia) -> SendRoomEventPayload {
-        SendRoomEventPayload(room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage)
+        SendRoomEventPayload(
+            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage, confinement: confinement)
     }
 
     /// The same payload relating to another target (a pending target resolved to its event).
     func targeting(_ target: SendTarget) -> SendRoomEventPayload {
-        SendRoomEventPayload(room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage)
+        SendRoomEventPayload(
+            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage, confinement: confinement)
+    }
+}
+
+/// Which rooms a send may go into (agent access 4.10, 15.8). An agent's message whose room the grant's resolver showed
+/// while its encryption was not known (an invitation whose stripped state said nothing, accepted to send it) is confined
+/// to unencrypted rooms when the grant leaves encrypted conversations out: once the room is known encrypted, the send
+/// ends without a request and its outgoing row goes (`SendSteps.prerequisites`), so nothing reaches a room the grant
+/// hides.
+///
+/// JSON form `"unencrypted"` for `unencryptedRooms`; `anyRoom` is never written.
+package enum SendConfinement: Sendable, Hashable, JSONCodable {
+    /// Any room, encrypted or not.
+    case anyRoom
+    /// Only a room that is not encrypted.
+    case unencryptedRooms
+
+    /// Decodes `"unencrypted"`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        guard try json.decode(String.self) == "unencrypted" else {
+            throw SendText.violation("sync.send.only")
+        }
+        self = .unencryptedRooms
+    }
+
+    /// Encodes `"unencrypted"`, or `"any"` for a value no payload writes.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .anyRoom: "any"
+        case .unencryptedRooms: "unencrypted"
+        }
     }
 }
 

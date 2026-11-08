@@ -12,11 +12,21 @@ struct CatalogIndexTests {
     }
 
     /// A new tool file in `Tools/` appears in the regenerated index with no other edit, sorted by type name among the
-    /// framework's own `cancel_operation` and `get_operation`, while a type in that folder that conforms to no tool
-    /// protocol does not. The tool group ends where the event-kind group (`Events/Kinds/`) begins.
+    /// tools already there (the framework's `cancel_operation` and `get_operation` and the production tools), while a
+    /// type in that folder that conforms to no tool protocol does not. The tool group ends where the event-kind group
+    /// (`Events/Kinds/`) begins.
     @Test func catalogIndexFollowsTheToolFiles() async throws {
         // Arrange
         let source = try Self.sourceCopy()
+        let checkedIn = try String(contentsOf: source.appending(path: "Catalog/Generated/ProductionCatalogIndex.swift"), encoding: .utf8)
+        let existing = checkedIn.split(separator: "\n").compactMap { line -> String? in
+            let text = line.trimmingCharacters(in: .whitespaces)
+            guard text.hasPrefix(".tool("), text.hasSuffix(".self),") else {
+                return nil
+            }
+            return String(text.dropFirst(".tool(".count).dropLast(".self),".count))
+        }
+        let expected = (existing + ["AlphaProbe", "ZetaProbe"]).sorted().map { "        .tool(\($0).self),\n" }.joined() + "        .eventKind("
         let tools = source.appending(path: "Tools")
         try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
         try "package enum ZetaProbe: QueryTool {\n}\n".write(to: tools.appending(path: "ZetaProbe.swift"), atomically: true, encoding: .utf8)
@@ -29,10 +39,8 @@ struct CatalogIndexTests {
 
         // Assert
         #expect(generated.status == 0)
-        #expect(
-            index.contains(
-                "        .tool(AlphaProbe.self),\n        .tool(CancelOperation.self),\n        .tool(GetOperation.self),\n        .tool(ZetaProbe.self),\n        .eventKind("
-            ))
+        #expect(existing.contains("CancelOperation") && existing.contains("GetOperation"))
+        #expect(index.contains(expected))
         #expect(!index.contains("Helper"))
     }
 

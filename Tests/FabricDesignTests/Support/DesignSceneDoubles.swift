@@ -392,9 +392,20 @@ final class ScriptedCallMedia: CallMediaMaking {
     /// Media with no session yet.
     init() {}
 
-    /// The engine, no pictures and no picked screens.
+    /// The engine, no pictures, no picked screens and no picker.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: NoPickedScreens())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: NoPickedScreens(), picker: NoScreenPicker())
+    }
+}
+
+/// No screen picker: the scene never shows `SCContentSharingPicker`, so every pick is cancelled.
+final class NoScreenPicker: ScreenSharePicking {
+    /// A picker that shows nothing.
+    init() {}
+
+    /// Nothing is chosen.
+    func pick() async -> ScreenPick {
+        .cancelled
     }
 }
 
@@ -558,5 +569,22 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
     /// Records `pane`.
     func open(_ pane: SystemSettingsPane) {
         opened.append(pane)
+    }
+}
+
+/// Fabric as the active application, as the user sees it while looking at the window: the ring mirror shows for every
+/// ring (DESIGN.md 3.25.3), whatever the test process's own activation is.
+final class ActiveApplication: AppActivitySource {
+    /// Always active.
+    init() {}
+
+    /// Active.
+    var current: AppActivity {
+        .active
+    }
+
+    /// The activity never changes.
+    func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
+        ActivityObservation()
     }
 }

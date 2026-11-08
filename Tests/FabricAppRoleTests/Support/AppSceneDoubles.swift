@@ -998,13 +998,47 @@ final class ScriptedCallMedia: CallMediaMaking {
     let engine = ScriptedCallEngine()
     /// The screens and windows picked, the same for every account's calls as the engine's picked content is.
     let screens = PickedScreens()
+    /// The screen picker the call window's Share My Screen opens.
+    let picker: ScriptedScreenPicker
 
     /// Media with no session yet.
-    init() {}
+    init() {
+        picker = ScriptedScreenPicker(screens: screens)
+    }
 
-    /// The engine, no pictures, and the screens a test picked.
+    /// The engine, no pictures, the screens a test picked and the scripted picker.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: screens)
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: screens, picker: picker)
+    }
+}
+
+/// The system's screen picker in a test: never shown; each pick is counted and answered with the test's choice, a
+/// screen registered with the scene's picked screens unless the test cancels.
+final class ScriptedScreenPicker: ScreenSharePicking {
+    /// The picked screens a choice is registered with.
+    private let screens: PickedScreens
+    /// What the next pick answers: a choice registered under this ID, or nil for the user closing the picker.
+    var choice: String? = "window-1"
+    /// How many times the picker was shown.
+    private(set) var shown = 0
+    /// The selections the picker returned, in order.
+    private(set) var picked: [ScreenShareSelection] = []
+
+    /// A picker registering its choices with `screens`.
+    init(screens: PickedScreens) {
+        self.screens = screens
+    }
+
+    /// Counts the showing and answers with the test's choice.
+    func pick() async -> ScreenPick {
+        shown += 1
+        guard let choice else {
+            return .cancelled
+        }
+        let selection = ScreenShareSelection(contentID: choice)
+        screens.pick(selection)
+        picked.append(selection)
+        return .picked(selection)
     }
 }
 
@@ -1325,3 +1359,20 @@ final class HandTimeZone: Sendable {
 /// The held wire under the name the window suites' scripting helpers still use; it holds every request as
 /// `HeldTransport` does (U-APP-WINDOW renames those helpers when it ports the window suites).
 typealias CountingTransport = HeldTransport
+
+/// Fabric as the active application, as the user sees it while looking at the window: the ring mirror shows for every
+/// ring (DESIGN.md 3.25.3), whatever the test process's own activation is.
+final class ActiveApplication: AppActivitySource {
+    /// Always active.
+    init() {}
+
+    /// Active.
+    var current: AppActivity {
+        .active
+    }
+
+    /// The activity never changes.
+    func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
+        ActivityObservation()
+    }
+}

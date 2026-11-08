@@ -126,13 +126,19 @@ struct WindowAccountSwitchTests {
     /// A locked account's window state swaps in and out with the account tile's switch ([S20], CR-W14-25): choosing the
     /// locked account shows its locked state at once, the search field, Back and Forward, the tabs and + disabled while
     /// the account tile still switches; choosing the first account again shows its list and conversation, all enabled.
-    /// The window never showed the locked account unlocked. The lock is the restriction board's, as a refused request
-    /// reports it: a lock stored before launch is proved lifted by the scene's server, which locks no account, as soon as
-    /// the second account's first request is answered, before the switch (a stored lock at launch is
-    /// `firstFrameAfterARelaunchIsAlreadyLocked`).
+    /// The window never showed the locked account unlocked. The second account's lock is stored before launch and its
+    /// owner start is refused as locked (its own rollback marker's path), so nothing lifts it while the test runs; the
+    /// restriction board also holds the lock, as a refused request reports it.
     @Test func lockedAccountWindowStateSwapsListAndTranscript() async throws {
         // Arrange
-        let open = try await Self.launch()
+        let open = try await Self.launch { scene, second in
+            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
+            try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: second.key)
+            let marker = AppScene.rollbackMarkerPrefix + second.deviceId.rawValue
+            for method in [HTTPMethod.get, .put] {
+                scene.transport.answer(method, pathPrefix: marker, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+            }
+        }
         let window = open.window
         let rail = window.shell.rail
         let process = try #require(open.composition.process)
@@ -152,9 +158,11 @@ struct WindowAccountSwitchTests {
             window.canPerform(.newMessage)
         )
         let shown = window.statistics.lockStatesShown
+        let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: AppScene.secondAccount))
         await open.close()
 
         // Assert
+        #expect(stillLocked)
         #expect(locked.0 == LockedAccountState.locked)
         #expect(locked.1 == false)
         #expect(locked.2.allSatisfy { !$0 })
@@ -170,7 +178,8 @@ struct WindowAccountSwitchTests {
     }
 
     /// A relaunch while the registry holds a lock draws the locked state from the first frame (3.3.5): the window's first
-    /// lock state is `locked`, never an unlocked list first, and its shell actions are disabled.
+    /// lock state is `locked`, never an unlocked list first, and its shell actions are disabled. The server keeps refusing
+    /// the account as locked, so nothing lifts the lock while the test reads.
     @Test func firstFrameAfterARelaunchIsAlreadyLocked() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -179,14 +188,18 @@ struct WindowAccountSwitchTests {
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: account.key)
+            scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+            AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport)
         }
         let window = open.window
         let shown = window.statistics.lockStatesShown
         let field = window.toolbar.search.searchField.isEnabled
         let tabs = window.shell.rail.tabTiles.map { $0.isEnabled }
+        let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: open.account.key))
         await open.close()
 
         // Assert
+        #expect(stillLocked)
         #expect(shown == [LockedAccountState.locked])
         #expect(field == false)
         #expect(tabs.allSatisfy { !$0 })
@@ -229,6 +242,14 @@ struct WindowAccountSwitchTests {
 }
 
 extension WindowAccountSwitchTests {
+    /// Whether `fact` is a lock.
+    static func isLocked(_ fact: RestrictionFact?) -> Bool {
+        if case .restricted(.locked, _) = fact {
+            return true
+        }
+        return false
+    }
+
     /// Whether the toolbar is hidden.
     static func isHidden(_ state: ToolbarState) -> Bool {
         if case .hidden = state {

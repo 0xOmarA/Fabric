@@ -1,0 +1,281 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The thread card in the window (DESIGN.md 3.9, C54), through the production composition: the replies bar and Reply in
+/// Thread open it beside the conversation with focus in its composer; its composer sends `m.thread` replies and Reply in
+/// it answers within the thread, the card staying open; typing and the message commands follow the card with focus;
+/// Escape, another conversation and a status close it with nothing of it left behind; ⋯ opens the root's menu with the
+/// root scrolled away; a reply to someone the account blocked leads nowhere.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ThreadCardCompositionTests {
+    /// The thread's root, Alice's.
+    nonisolated static let root = try! EventId("$root:fabric.test")
+    /// Alice's reply in the thread.
+    nonisolated static let reply = try! EventId("$reply:fabric.test")
+    /// The selector Escape sends.
+    static let cancel = #selector(NSResponder.cancelOperation(_:))
+
+    /// Launches over two rooms, the first holding Alice's root and `replies` thread replies (the first `$reply`), placed in
+    /// the thread's order as the sync engine places live thread replies.
+    static func launch(replies: Int = 1) async throws -> OpenWindow {
+        let room = try RoomId("!room0:fabric.test")
+        let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
+        let thread = [SceneMessage.text(root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)]
+            + ids.enumerated().map { index, id in
+                SceneMessage(
+                    room: room, id: id.rawValue, type: "m.room.message",
+                    content: #"{"msgtype":"m.text","body":"reply \#(index)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
+                    timestamp: 1_700_000_200_000 + Int64(index) * 1_000)
+            }
+        return try await OpenWindow.launch(rooms: 2, extra: thread) { scene, account in
+            let live = ids.map { ThreadLiveReply(event: $0, root: root) }
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive(live, batch: batch, in: &txn)
+            }
+        }
+    }
+
+    /// Shows the first room and presses the root's replies bar, as a click does, inside a scene operation, so the card's
+    /// composer's sends are tracked work of the scene; returns once the card shows its root and replies.
+    static func openFromRepliesBar(_ open: OpenWindow, rows: Int = 2) async throws {
+        try await open.showRoomWithRows(open.rooms[0])
+        let timeline = open.window.timeline
+        let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(root)) })
+        let row = try #require(timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        let bar = try #require(row.accessibilityChildren()?.compactMap { $0 as? RepliesBarView }.first)
+        await open.scene.settled { _ = bar.accessibilityPerformPress() }
+        await open.scene.settle { open.window.threadCard.timeline.displayed.count >= rows }
+    }
+
+    /// Whether the card shows the thread of the root, beside the conversation, its header in the right card's slot.
+    static func cardIsOpen(_ open: OpenWindow) -> Bool {
+        let window = open.window
+        return window.inspector.content == .thread(open.rooms[0], root: root) && window.split.isRightCardShown
+            && window.sideCard.slots.controller(in: .header) === window.threadCard.headerSlot && window.threadCard.composer != nil
+    }
+
+    /// Whether nothing of the card is left: not shown, no header in the slot, its timeline and composer let go of the
+    /// thread.
+    static func cardIsGone(_ open: OpenWindow) -> Bool {
+        let window = open.window
+        return window.inspector.content != .thread(open.rooms[0], root: root) && !window.split.isRightCardShown
+            && window.sideCard.slots.controller(in: .header) == nil && window.threadCard.composer == nil && window.threadCard.timeline.model == nil
+    }
+
+    /// Writes `text` into `composer` and sends it with Return's action, waiting for the send to end.
+    static func send(_ text: String, in composer: ComposerController, open: OpenWindow) async {
+        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText(text))])]))
+        composer.send()
+        await open.scene.settled { await composer.sendsSettled() }
+    }
+
+    /// The replies bar opens the card with focus in its composer and the root above the reply; Escape in the composer
+    /// gives focus to the card's timeline, Escape there closes the card, and focus returns to the conversation.
+    @Test func repliesBarOpensTheCardAndEscapeClosesIt() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let window = open.window
+        let card = window.threadCard
+        let opened = Self.cardIsOpen(open)
+        let focusInComposer = window.window?.firstResponder === card.composer?.textView
+        let rows = card.timeline.displayed.map(\.id)
+
+        // Act
+        card.composer?.textView.doCommand(by: Self.cancel)
+        let focusAfterFirstEscape = window.window?.firstResponder === card.timeline.table
+        _ = card.timeline.table.tryToPerform(Self.cancel, with: nil)
+        let gone = Self.cardIsGone(open)
+        let focusAfterClose = window.window?.firstResponder === window.timeline.table
+        await open.close()
+
+        // Assert
+        #expect(opened)
+        #expect(focusInComposer)
+        #expect(rows.first == .item(.event(Self.root)))
+        #expect(rows.filter { $0 == .item(.event(Self.root)) }.count == 1)
+        #expect(rows.contains(.item(.event(Self.reply))))
+        #expect(focusAfterFirstEscape)
+        #expect(gone)
+        #expect(focusAfterClose)
+    }
+
+    /// Reply in Thread on the selected root opens the card; its composer sends a thread message of the root and the card
+    /// stays open. With focus in the card, ⇧⌘R is disabled and ⌘R on the card's selected reply starts a reply in the
+    /// card's composer, never the conversation's, which sends an `m.thread` reply naming the reply with
+    /// `is_falling_back` false, ends reply mode and keeps the card open.
+    @Test func cardComposerSendsIntoTheThreadAndReplyStaysInIt() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let rootRow = try #require(window.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
+        window.timeline.table.selectRowIndexes(IndexSet(integer: rootRow), byExtendingSelection: false)
+        await open.scene.settled { window.perform(.replyInThread) }
+        await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
+        let composer = try #require(window.threadCard.composer)
+
+        // Act
+        await Self.send("see you there", in: composer, open: open)
+        let threadMessage = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["body"] == "see you there" }
+        let openAfterSend = Self.cardIsOpen(open)
+        let card = window.threadCard.timeline
+        window.window?.makeFirstResponder(card.table)
+        let replyRow = try #require(card.displayed.firstIndex { $0.id == .item(.event(Self.reply)) })
+        card.table.selectRowIndexes(IndexSet(integer: replyRow), byExtendingSelection: false)
+        let threadCommandInCard = window.canPerform(.replyInThread)
+        window.perform(.reply)
+        let cardReplyState = composer.replyState
+        let mainReplyState = window.pane.composer?.replyState
+        await Self.send("the cafe it is", in: composer, open: open)
+        let answer = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["body"] == "the cafe it is" }
+        let replyStateAfterSend = composer.replyState
+        let openAfterReply = Self.cardIsOpen(open)
+        await open.close()
+
+        // Assert
+        #expect(threadMessage?.thread == .thread(root: Self.root))
+        #expect(ThreadComposerCompositionTests.relation(of: threadMessage)?["rel_type"] == "m.thread")
+        #expect(ThreadComposerCompositionTests.relation(of: threadMessage)?["event_id"] == .string(Self.root.rawValue))
+        #expect(openAfterSend)
+        #expect(!threadCommandInCard)
+        #expect(cardReplyState == .replyingOrEditing)
+        #expect(mainReplyState == ReplyState.none)
+        #expect(ThreadComposerCompositionTests.relation(of: answer)?["rel_type"] == "m.thread")
+        #expect(ThreadComposerCompositionTests.relation(of: answer)?["event_id"] == .string(Self.root.rawValue))
+        #expect(ThreadComposerCompositionTests.relation(of: answer)?["is_falling_back"] == false)
+        #expect(ThreadComposerCompositionTests.relation(of: answer)?["m.in_reply_to"] == ["event_id": .string(Self.reply.rawValue)])
+        #expect(replyStateAfterSend == ReplyState.none)
+        #expect(openAfterReply)
+    }
+
+    /// A key typed while the card's timeline has focus lands in the card's composer, which takes focus; the
+    /// conversation's composer stays empty.
+    @Test func typingInTheCardsTimelineLandsInItsComposer() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let window = open.window
+        let card = window.threadCard
+        let nsWindow = try #require(window.window)
+        nsWindow.makeFirstResponder(card.timeline.table)
+        let key = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: nsWindow.windowNumber, context: nil, characters: "k",
+                charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40))
+
+        // Act
+        card.timeline.table.keyDown(with: key)
+        let cardText = card.composer?.textView.string
+        let mainText = window.pane.composer?.textView.string
+        let focus = nsWindow.firstResponder === card.composer?.textView
+        await open.close()
+
+        // Assert
+        #expect(cardText == "k")
+        #expect(mainText == "")
+        #expect(focus)
+    }
+
+    /// Choosing another conversation closes the card; so does showing a status in place of the account, with no header
+    /// left in the right card's slot and no thread kept alive.
+    @Test func anotherConversationOrAStatusClosesTheCard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let openedFirst = Self.cardIsOpen(open)
+
+        // Act
+        await open.openRoom(open.rooms[1])
+        let goneAfterSwitch = Self.cardIsGone(open)
+        try await Self.openFromRepliesBar(open)
+        let openedAgain = Self.cardIsOpen(open)
+        open.window.showStatus("Signed out")
+        let goneAfterStatus = Self.cardIsGone(open)
+        await open.close()
+
+        // Assert
+        #expect(openedFirst)
+        #expect(goneAfterSwitch)
+        #expect(openedAgain)
+        #expect(goneAfterStatus)
+    }
+
+    /// In a thread longer than the card, which opens at its newest replies, the root's row is not loaded; ⋯ still has the
+    /// root's message menu.
+    @Test func moreOpensTheRootsMenuWithTheRootScrolledAway() async throws {
+        // Arrange
+        let open = try await Self.launch(replies: 40)
+        try await Self.openFromRepliesBar(open, rows: 41)
+        let card = open.window.threadCard.timeline
+        card.view.layoutSubtreeIfNeeded()
+        let rootRowLoaded = card.table.rowView(atRow: 0, makeIfNecessary: false) != nil
+
+        // Act
+        let menu = open.window.threadRootMenu()
+        await open.close()
+
+        // Assert
+        #expect(!rootRowLoaded)
+        #expect(menu?.items.contains { $0.title == "Reply" } == true)
+    }
+
+    /// Alice answers her own message and Carol's; the account blocked Carol: the reply to Alice offers Show Original to
+    /// VoiceOver, the reply to Carol does not (its click leads nowhere by the same rule).
+    @Test func replyToABlockedSenderLeadsNowhere() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let carol = try UserId("@carol:fabric.test")
+        var carolMessage = SceneMessage.text("$carol:fabric.test", in: room, body: "a secret", at: 1_700_000_110_000)
+        carolMessage.sender = carol
+        let messages = [
+            SceneMessage.text("$alice:fabric.test", in: room, body: "lunch?", at: 1_700_000_100_000), carolMessage,
+            Self.richReply("$toAlice:fabric.test", to: "$alice:fabric.test", in: room, at: 1_700_000_120_000),
+            Self.richReply("$toCarol:fabric.test", to: "$carol:fabric.test", in: room, at: 1_700_000_130_000),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], extra: messages) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{"@carol:fabric.test":{}}}"#, in: account.key)
+        }
+        try await open.showRoomWithRows(room)
+        let timeline = open.window.timeline
+
+        // Act
+        let toAlice = try Self.rowView(of: "$toAlice:fabric.test", in: timeline)
+        let toCarol = try Self.rowView(of: "$toCarol:fabric.test", in: timeline)
+        let aliceActions = toAlice.accessibilityCustomActions()?.map(\.name) ?? []
+        let carolActions = toCarol.accessibilityCustomActions()?.map(\.name) ?? []
+        await open.close()
+
+        // Assert
+        #expect(aliceActions.contains("Show Original"))
+        #expect(!carolActions.contains("Show Original"))
+        #expect(carolActions.contains("Reply"))
+    }
+
+    /// Alice's rich reply to `target`.
+    static func richReply(_ id: String, to target: String, in room: RoomId, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"sure","m.relates_to":{"m.in_reply_to":{"event_id":"\#(target)"}}}"#, timestamp: timestamp)
+    }
+
+    /// The row view of `event` in `timeline`.
+    static func rowView(of event: String, in timeline: TimelineViewController) throws -> TimelineRowView {
+        let id = TimelineRowID.item(.event(try EventId(event)))
+        let index = try #require(timeline.displayed.firstIndex { $0.id == id })
+        return try #require(timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+    }
+}

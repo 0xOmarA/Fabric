@@ -1,0 +1,234 @@
+import AppKit
+import FabricCore
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import FabricVoIP
+import Foundation
+import Testing
+
+/// The call windows and the ring mirror of [S25] (DESIGN.md 3.25.4 to 3.25.12) rendered in light and dark system
+/// appearance, with still pictures in place of video. Each window is the production `CallWindowController` over
+/// `CallFacts` that state the call; the window is dark in both appearances.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct CallWindowRenders {
+    /// One state the renders show.
+    struct Shown {
+        /// The render's state name.
+        let name: String
+        /// The call.
+        let facts: CallFacts
+        /// Whether the video window's controls show.
+        var controls = true
+        /// Whether the ended window offers Call Back.
+        var callBack = false
+        /// The duration the status line reads.
+        var connectedFor: Duration? = .seconds(724)
+    }
+
+    /// Every state of 3.25.12's list that the call window draws.
+    static var states: [Shown] {
+        let video = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)
+        return [
+            Shown(name: "video-calling", facts: facts(.calling, streams: CallMediaFacts(cameraTrack: true))),
+            Shown(name: "shared-calling", facts: facts(.calling, streams: CallMediaFacts(placedBySharing: true, sharing: true))),
+            Shown(name: "video-connected", facts: facts(.connected(.good), streams: video)),
+            Shown(name: "video-controls-hidden", facts: facts(.connected(.good), streams: video), controls: false),
+            Shown(name: "video-muted", facts: facts(.connected(.good), microphone: .muted, camera: .muted, streams: video)),
+            Shown(name: "sharing-with-camera", facts: facts(.connected(.good), streams: with(video) { $0.sharing = true })),
+            Shown(
+                name: "voice-sharing",
+                facts: facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered, sharing: true))),
+            Shown(name: "held-here", facts: facts(.connected(.good), streams: with(video) { $0.hold = .local })),
+            Shown(name: "held-by-peer", facts: facts(.connected(.good), streams: with(video) { $0.hold = .remote })),
+            Shown(
+                name: "held-camera-off",
+                facts: facts(.connected(.good), streams: with(video) {
+                    $0.hold = .local
+                    $0.remoteCamera = false
+                })),
+            Shown(name: "remote-camera-off", facts: facts(.connected(.good), streams: with(video) { $0.remoteCamera = false })),
+            Shown(name: "remote-share", facts: facts(.connected(.good), streams: with(video) { $0.remoteScreen = true })),
+            Shown(name: "audio-calling", facts: facts(.calling, media: .voice, streams: .none)),
+            Shown(name: "audio-connected", facts: facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered))),
+            Shown(
+                name: "audio-held", facts: facts(.connected(.good), media: .voice, streams: CallMediaFacts(hold: .remote, negotiated: Self.offered))),
+            Shown(name: "ended-call-back", facts: facts(.ended(.remoteHangup(.leftRoom)), media: .voice, streams: .none), callBack: true),
+            Shown(name: "ended", facts: facts(.ended(.remoteHangup(.leftRoom)), media: .voice, streams: .none)),
+        ]
+    }
+
+    /// Every negotiated control offered and enabled.
+    static let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
+
+    /// Each call window state renders in light and dark: the window is dark in both (the stage reads near-black at its
+    /// centre in the light render too), the video window's controls sit in `call-controls`, the audio window's in
+    /// `call-audio-controls` and the ended window's in `call-ended-actions`, and the critic packet lists every render.
+    @Test func callWindowRendersEachStateInLightAndDark() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "calls")
+        let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
+        var outputs: [RenderOutput] = []
+
+        // Act
+        for shown in Self.states {
+            let controller = Self.window(for: shown)
+            let window = try #require(controller.window)
+            let size = window.frame.size
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(
+                    surface: "s25", state: shown.name, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height)))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            }
+        }
+        let findings = try DesignAudits.write(outputs, surface: "s25-call-window", context: .other, into: folder)
+        let packet = try CriticPacketBuilder.build(
+            CriticPacketRequest(
+                surface: "s25", subjects: ["s25"], specSections: ["DESIGN.md 3.25"], run: folder, references: references, repository: DesignRepository.root,
+                findings: findings))
+
+        // Assert
+        #expect(outputs.count == Self.states.count * 2)
+        for output in outputs {
+            let regions = Set(output.sidecar.views.compactMap(\.region))
+            let state = output.sidecar.render.state
+            let expected: DesignRegion = state.hasPrefix("ended") ? .callEndedActions : state.hasPrefix("audio") ? .callAudioControls : .callControls
+            if state.contains("controls-hidden") {
+                #expect(!regions.contains(.callControls), "\(output.sidecar.render) draws \(regions)")
+            } else {
+                #expect(regions.contains(expected), "\(output.sidecar.render) draws \(regions)")
+            }
+            let dark = ["calling", "camera-off", "audio", "ended"].contains { state.contains($0) }
+            let corner = output.pixels.colour(x: 4 * output.pixels.scale, y: output.pixels.height / 2)
+            #expect(!dark || corner.map { max($0.red, $0.green, $0.blue) < 0.3 } == true, "\(output.sidecar.render) is not dark at its leading edge: \(String(describing: corner))")
+        }
+        #expect(Set(packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
+    }
+
+    /// The ring mirror renders over a list pane's foot in light and dark for a video call, a call placed by sharing, a
+    /// ring whose room refuses the answer (Decline alone) and with two accounts; it sits in `ring-mirror`.
+    @Test func ringMirrorRendersAtTheListPaneFoot() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "calls")
+        let ringing = Self.facts(.incoming, streams: .none)
+        let mirrors: [(String, RingMirrorContent)] = [
+            ("ring-video", RingMirrorContent(ringing)),
+            ("ring-screen-sharing", RingMirrorContent(ringing, kind: .screenSharing)),
+            ("ring-decline-alone", RingMirrorContent(ringing, answerable: false)),
+            ("ring-two-accounts", RingMirrorContent(Self.facts(.incoming, media: .voice, streams: .none), account: UserText("Noor at Work"))),
+        ]
+        var outputs: [RenderOutput] = []
+
+        // Act
+        for (name, content) in mirrors {
+            let window = RingMirrorBackdrop.window(showing: content)
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s25", state: name, appearance: appearance, size: RingMirrorBackdrop.size)
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            }
+        }
+        _ = try DesignAudits.write(outputs, surface: "s25-ring-mirror", context: .other, into: folder)
+
+        // Assert
+        #expect(outputs.count == mirrors.count * 2)
+        for output in outputs {
+            #expect(output.sidecar.views.contains { $0.region == .ringMirror }, "\(output.sidecar.render)")
+        }
+    }
+
+    /// The production call window of `shown`, never shown on screen.
+    static func window(for shown: Shown) -> CallWindowController {
+        let content = CallWindowContent(shown.facts, connectedFor: shown.connectedFor, callBack: shown.callBack)
+        let controller = CallViewController(
+            content: content, actions: InertCallActions(), surfaces: StillCallSurfaces(),
+            deviceMenu: CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice()), menus: NoMenus(), labels: StillCallLabels())
+        let window = CallWindowController(room: shown.facts.room, callViewController: controller) { _ in }
+        window.window?.isReleasedWhenClosed = false
+        controller.setControlsShown(shown.controls)
+        return window
+    }
+
+    /// The facts of Ava Chen's call in her conversation.
+    static func facts(
+        _ stage: CallStage, media: FabricVoIP.CallMedia = .video, microphone: MuteState = .unmuted, camera: MuteState = .unmuted, streams: CallMediaFacts
+    ) -> CallFacts {
+        CallFacts(
+            room: (try? RoomId("!ava-dm:example.org"))!, call: (try? CallID("ava-call"))!, stage: stage, media: media,
+            counterpart: .user((try? UserId("@ava:example.org"))!), microphone: microphone, camera: camera, session: MediaSessionID(1), streams: streams)
+    }
+
+    /// `streams` changed by `change`.
+    static func with(_ streams: CallMediaFacts, _ change: (inout CallMediaFacts) -> Void) -> CallMediaFacts {
+        var changed = streams
+        change(&changed)
+        return changed
+    }
+}
+
+/// A list pane's foot with the ring mirror over it, as the mirror's child panel sits over the main window (3.25.3):
+/// the list pane's aubergine, a few conversation rows' names, and the mirror 8 pt above the bottom and 8 pt in from the
+/// leading edge, dark as its panel is over the list pane in both appearances.
+@MainActor
+enum RingMirrorBackdrop {
+    /// The render's size.
+    static let size = DesignSize(width: 300, height: 220)
+
+    /// A window holding the backdrop and the production mirror view.
+    static func window(showing content: RingMirrorContent) -> NSWindow {
+        let window = FixtureWindows.make(size: size)
+        let root = ListPaneSwatch(frame: NSRect(x: 0, y: 0, width: size.width, height: size.height))
+        window.contentView = root
+        let mirror = RingMirrorView(
+            content: content, name: UserText("Ava Chen"), face: .personMonogram(userID: "@ava:example.org", name: "Ava Chen")) { _ in }
+        mirror.frame = NSRect(origin: NSPoint(x: 8, y: 8), size: RingMirrorView.size)
+        mirror.appearance = NSAppearance(named: .darkAqua)
+        root.addSubview(mirror)
+        return window
+    }
+}
+
+/// The list pane's colour, resolved in the view's appearance, with a few rows' worth of names above the mirror.
+final class ListPaneSwatch: NSView {
+    /// A layer-backed swatch.
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for (index, name) in ["# design-review", "# announcements", "Ben Okafor", "Priya Raman"].enumerated() {
+            let label = NSTextField(labelWithString: name)
+            label.font = FabricFont.font(.listRow)
+            label.frame = NSRect(x: 20, y: frame.height - 44 - CGFloat(index) * 28, width: frame.width - 40, height: 18)
+            addSubview(label)
+        }
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Draws through `updateLayer`.
+    override var wantsUpdateLayer: Bool { true }
+
+    /// The pane's fill and the rows' ink in the current appearance.
+    override func updateLayer() {
+        layer?.backgroundColor = FabricColor.color(.listWashOpaque).cgColor
+        for case let label as NSTextField in subviews {
+            label.textColor = FabricColor.color(.listText)
+        }
+    }
+}
+
+/// No camera.
+struct NoCameras: CameraListing {
+    /// None.
+    func cameras() -> [CameraDescription] {
+        []
+    }
+}
+
+/// Menus a render never opens.
+struct NoMenus: MenuPresenting {
+    /// Nothing.
+    func show(_ menu: NSMenu, below anchor: NSView) {}
+}
