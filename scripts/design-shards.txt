@@ -17,3 +17,4 @@ details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
 search SearchRenders
 setup SetupWindowRenders
+forms FormsRenders
