@@ -353,6 +353,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let sends = sendability.sends
         sendButton.isTinted = sends
         sendButton.toolTip = L10n.composerSendTooltip(key: ReturnHint(setting: composer.textView.returnSetting).sendKey)
+        if !composer.textView.isHiddenOrHasHiddenAncestor {
+            textFocused = composer.window?.firstResponder === composer.textView
+        }
         refreshFormatting()
         formattingButton.isOn = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
@@ -754,8 +757,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// and its focus.
     private func observeText(of view: ComposerTextView) {
         textFocused = composer?.window?.firstResponder === view
-        view.focusChanged = { [weak self] focused in
-            self?.textFocused = focused
+        view.focusChanged = { [weak view, weak self] focused in
+            // Hiding the glass resigns the field without anyone leaving it; the row is hidden with it and keeps the
+            // focus it showed until the field really loses or gains the focus.
+            self?.textFocused = focused || view?.isHiddenOrHasHiddenAncestor == true
             self?.refreshFormatting()
         }
         view.contentChanged = { [weak self] in

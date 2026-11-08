@@ -41,7 +41,16 @@ struct ComposerRenders {
             outputs += try await Self.renderBoth("one-line", in: scene, window: window, into: folder)
             await Self.type(" and ask Ava to review the spacing of the header capsules, the rail's tiles and the list rows before Friday.\nThen we ship.", in: scene, window: window)
             outputs += try await Self.renderBoth("two-rows", in: scene, window: window, into: folder)
-            await scene.operate("scene.formatting") { window.pane.composerSurface.setFormattingShown(true) }
+            await scene.operate("scene.formatting") {
+                guard let composer = window.pane.composer else {
+                    return
+                }
+                window.pane.composerSurface.setFormattingShown(true)
+                window.window?.makeFirstResponder(composer.textView)
+                let bold = (composer.textView.string as NSString).range(of: "dark captures")
+                composer.textView.setSelectedRange(bold)
+                composer.textView.toggleComposerBold(nil)
+            }
             outputs += try await Self.renderBoth("formatting", in: scene, window: window, into: folder)
             await scene.operate("scene.formattingOff") { window.pane.composerSurface.setFormattingShown(false) }
             await Self.clear(in: scene, window: window)
@@ -63,6 +72,7 @@ struct ComposerRenders {
             outputs += try await Self.renderBoth("notice", in: scene, window: window, into: folder)
             await Self.clear(in: scene, window: window)
             await scene.operate("scene.attach") { window.pane.composer?.attach(files.map { .file($0) }) }
+            await window.pane.composerSurface.thumbnailsSettled()
             outputs += try await Self.renderBoth("chips", in: scene, window: window, into: folder)
             await scene.operate("scene.detach") {
                 while let composer = window.pane.composer, !composer.attachments.isEmpty {
@@ -235,7 +245,8 @@ struct ComposerRenders {
         return problems
     }
 
-    /// A 2.4 MB PDF and a photo for the chips, in the test's scratch folder.
+    /// A 2.4 MB PDF, a photo and a video whose frame can't be read (its chip shows the video glyph) for the chips, in the
+    /// test's scratch folder.
     static func attachmentFiles() throws -> [URL] {
         let folder = try TestScratch.newFolder(named: "composer-chips")
         let pdf = folder.appendingPathComponent("spec-review.pdf")
@@ -250,7 +261,9 @@ struct ComposerRenders {
             throw CocoaError(.fileWriteUnknown)
         }
         try png.write(to: photo)
-        return [pdf, photo]
+        let video = folder.appendingPathComponent("walkthrough.mov")
+        try Data(count: 4_096).write(to: video)
+        return [pdf, photo, video]
     }
 }
 
