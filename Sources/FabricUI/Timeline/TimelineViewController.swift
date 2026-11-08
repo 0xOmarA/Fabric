@@ -84,7 +84,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var newerAsked = AskedAt.never
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
-    package private(set) var pendingReveal: EventId?
+    package private(set) var pendingOriginal: EventId?
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for gaps inside the window, by gap.
@@ -177,7 +177,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             heights = [:]
             visibility.reset()
             focus = .none
-            pendingReveal = nil
+            pendingOriginal = nil
             olderAsked = .never
             newerAsked = .never
             table.reloadData()
@@ -194,7 +194,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         heights = [:]
         visibility.reset()
         focus = .none
-        pendingReveal = nil
+        pendingOriginal = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         table.reloadData()
@@ -349,13 +349,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Scrolls to `event` and selects it, as Show Original does (DESIGN.md 3.9); while the rows do not hold it yet, it is
     /// kept and the next updates look for it again, asking for older rows (a thread card opens at its newest replies)
     /// until it shows or the timeline has none older.
-    package func reveal(_ event: EventId) {
+    package func showOriginal(_ event: EventId) {
         guard let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
-            pendingReveal = event
+            pendingOriginal = event
             model?.loadOlder()
             return
         }
-        pendingReveal = nil
+        pendingOriginal = nil
         table.scrollRowToVisible(index)
         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
     }

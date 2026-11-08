@@ -41,13 +41,15 @@ struct ThreadCardEntryCompositionTests {
     static let textReply =
         #"{"msgtype":"m.text","body":"the cafe","m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}"#
 
+    /// A photo reply in the thread, its picture `harbour` on the homeserver.
+    static let photoReply =
+        #"{"msgtype":"m.image","body":"harbour.png","url":"mxc://fabric.test/harbour","info":{"mimetype":"image/png","w":400,"h":300,"size":1234},"m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}"#
+
     /// A photo replied in the thread loads in the card: the card asks the homeserver for its thumbnail, which the
     /// conversation, hiding thread replies, never does.
     @Test func cardLoadsThePicturesOfItsReplies() async throws {
         // Arrange
-        let photo =
-            #"{"msgtype":"m.image","body":"harbour.png","url":"mxc://fabric.test/harbour","info":{"mimetype":"image/png","w":400,"h":300,"size":1234},"m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}"#
-        let open = try await Self.launch(reply: photo)
+        let open = try await Self.launch(reply: Self.photoReply)
         try await open.showRoomWithRows(open.rooms[0])
         let askedBeforeTheCard = open.scene.transport.paths.contains { $0.contains("/media/thumbnail/fabric.test/harbour") }
 
@@ -90,7 +92,7 @@ struct ThreadCardEntryCompositionTests {
         // Assert
         #expect(opened)
         #expect(selected == .item(.event(Self.reply)))
-        #expect(card.pendingReveal == nil)
+        #expect(card.pendingOriginal == nil)
         #expect(sameConversation)
         #expect(conversationFocus == EventFocus.none)
     }

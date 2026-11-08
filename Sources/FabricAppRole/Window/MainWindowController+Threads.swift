@@ -65,7 +65,7 @@ extension MainWindowController {
             return
         }
         openThread(root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
-        threadCard.timeline.reveal(original)
+        threadCard.timeline.showOriginal(original)
     }
 
     /// Opens the thread of `root` in the thread card beside the conversation, replacing the thread shown, with focus in

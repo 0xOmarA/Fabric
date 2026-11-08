@@ -155,7 +155,7 @@ extension TimelineViewController {
             return
         }
         if case .showOriginal(let event) = interaction, displayed.contains(where: { $0.id == .item(.event(event)) }) {
-            reveal(event)
+            showOriginal(event)
             return
         }
         environment.actions.interact(interaction, on: item, in: model.key, anchor: anchor)
