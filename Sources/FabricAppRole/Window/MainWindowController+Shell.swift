@@ -175,6 +175,7 @@ extension MainWindowController: MenuBarFacts {
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
             images: headerImages.images)
         header.show(content)
+        nameOpenThread(of: room, as: content)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
         refreshProfileCall()

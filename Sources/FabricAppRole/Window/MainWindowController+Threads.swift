@@ -96,17 +96,34 @@ extension MainWindowController {
             } else {
                 shown?.name ?? ""
             }
-        let kind: ThreadRoomKind =
-            switch shown?.kind {
-            case .publicRoom?: .channel
-            case .privateRoom?, .person?, nil: .privateRoom
-            }
-        let content = ThreadCardContent(room: timeline.room, root: root, roomName: roomName, kind: kind, repliesWords: replies)
+        let content = ThreadCardContent(room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown?.kind), repliesWords: replies)
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
         split.showRightCard(true)
         threadCard.focusComposer()
+    }
+
+    /// The glyph the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
+    /// public room, the padlock otherwise and while the room's kind is not known yet.
+    static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
+        switch kind {
+        case .publicRoom?: .channel
+        case .privateRoom?, .person?, nil: .privateRoom
+        }
+    }
+
+    /// Names the open thread's room as the conversation header now names it, when the card shows a thread of `room`:
+    /// a thread opened before the room's facts were read, or a room renamed while its thread is open, takes the name
+    /// and kind the header shows.
+    func nameOpenThread(of room: RoomId, as header: ConversationHeaderContent) {
+        guard let shown = threadCard.content, shown.room == room else {
+            return
+        }
+        let kind = Self.threadKind(header.kind)
+        if shown.roomName != header.name || shown.kind != kind {
+            threadCard.rename(header.name, kind: kind)
+        }
     }
 
     /// Closes the thread card; focus returns to the conversation's timeline.

@@ -138,6 +138,34 @@ struct ThreadCardCompositionTests {
         #expect(whileOther != otherName)
     }
 
+    /// A thread opened before its room's facts are read names its room once the header reads them: the card opened
+    /// while the previous room's header is still up starts unnamed, then takes the name and kind the header shows,
+    /// and its header draws them after "Thread".
+    @Test func cardTakesTheRoomsNameOnceTheHeaderReadsIt() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let key = try #require(open.window.timeline.model?.key)
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[1].rawValue }
+
+        // Act
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.openThread(Self.root, in: key)
+        let before = open.window.threadCard.content?.roomName
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
+        let header = open.window.header.content
+        let named = open.window.threadCard.content
+        let drawn = open.window.threadCard.header.room.stringValue
+        await open.close()
+
+        // Assert
+        #expect(before == "")
+        #expect(named?.roomName == header?.name && header?.name.isEmpty == false)
+        #expect(named?.kind == (header?.kind == .publicRoom ? .channel : .privateRoom))
+        #expect(drawn.hasSuffix(header?.name ?? "-"))
+    }
+
     /// Reply in Thread on the selected root opens the card; its composer sends a thread message of the root and the card
     /// stays open. With focus in the card, ⇧⌘R is disabled and ⌘R on the card's selected reply starts a reply in the
     /// card's composer, never the conversation's, which sends an `m.thread` reply naming the reply with

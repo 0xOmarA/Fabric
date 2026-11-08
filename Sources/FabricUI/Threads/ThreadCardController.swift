@@ -110,6 +110,16 @@ package final class ThreadCardController: NSViewController {
         timeline.view.frame = CGRect(x: 0, y: composerHeight, width: bounds.width, height: max(bounds.height - composerHeight, 0))
     }
 
+    /// Names the shown thread's room `roomName`, of `kind`, in the header, the thread and its rows as they are.
+    package func rename(_ roomName: String, kind: ThreadRoomKind) {
+        guard let content else {
+            return
+        }
+        let renamed = ThreadCardContent(room: content.room, root: content.root, roomName: roomName, kind: kind, repliesWords: content.repliesWords)
+        self.content = renamed
+        header.show(renamed)
+    }
+
     /// Shows the thread of `content`: `model` (the thread's timeline) in the card's timeline, with `composer`, which
     /// belongs to the thread.
     package func show(
