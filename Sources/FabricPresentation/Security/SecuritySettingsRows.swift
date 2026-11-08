@@ -254,11 +254,12 @@ nonisolated package enum KeyBackupChoice: Sendable, Equatable {
     }
 }
 
-/// Which device wrote `enabled: false`: only a choice made on another device gets its own help line.
+/// Which device wrote `enabled: false`, as the synced `m.key_backup` tells (`KeyBackupWriterMark`): only a choice made
+/// on another device gets its own help line.
 nonisolated package enum KeyBackupWriter: Sendable, Equatable {
-    /// This Mac, or a writer Fabric cannot tell apart from it.
+    /// This Mac: the synced copy carries this device's mark, or this Mac's own write has not come back yet.
     case thisMac
-    /// Another of the account's devices.
+    /// Another of the account's devices: the synced copy reads `enabled: false` without this device's mark.
     case anotherDevice
 }
 
