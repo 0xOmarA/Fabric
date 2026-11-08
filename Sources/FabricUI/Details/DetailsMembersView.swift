@@ -1,0 +1,418 @@
+package import AppKit
+internal import FabricCore
+internal import FabricStrings
+
+/// The details sheet's Members tab (DESIGN.md 3.13.5): one view-based `NSTableView`, so thousands of members scroll,
+/// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 52 pt with
+/// 24 pt side insets: the 36 pt avatar with its presence mark, the name in 14 pt Bold with "(you)" and the seal, the
+/// short presence and status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
+/// role moving before it. A click or Return on a member sends `.member`.
+///
+/// ```swift
+/// let members = DetailsMembersView { command in sheet.handle(command) }
+/// members.show(DetailsMembersContent(addPeople: true, partial: false, groups: groups))
+/// ```
+package final class DetailsMembersView: NSView {
+    /// The scroll view.
+    package let scrollView = NSScrollView()
+    /// The member table.
+    package let table = NSTableView()
+    /// The rows shown.
+    package private(set) var rows: [DetailsMemberListRow] = []
+    /// The row whose hover is shown, if any.
+    package private(set) var hoveredRow: Int?
+    /// What a row asks.
+    private let command: @MainActor (DetailsCommand) -> Void
+
+    /// An empty Members tab whose rows send `command`.
+    package init(command: @escaping @MainActor (DetailsCommand) -> Void) {
+        self.command = command
+        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: 400))
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("member"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.style = .plain
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.usesAutomaticRowHeights = false
+        table.allowsTypeSelect = true
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(rowClicked(_:))
+        table.setAccessibilityLabel(L10n.memberListLabel())
+        scrollView.documentView = table
+        scrollView.hasVerticalScroller = true
+        scrollView.drawsBackground = false
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
+        addSubview(scrollView)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `content`'s rows.
+    package func show(_ content: DetailsMembersContent) {
+        let next = content.rows
+        guard next != rows else {
+            return
+        }
+        rows = next
+        hoveredRow = nil
+        table.reloadData()
+    }
+
+    /// Shows the hover of row `row` (the pointer over it, or keyboard focus on its ⋯), or none.
+    package func showHover(atRow row: Int?) {
+        let old = hoveredRow
+        hoveredRow = row
+        for index in [old, row].compactMap({ $0 }) where rows.indices.contains(index) {
+            (table.rowView(atRow: index, makeIfNecessary: false) as? DetailsMemberRowView)?.isHovered = index == row
+            (table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DetailsMemberCell)?.isHovered = index == row
+        }
+    }
+
+    /// The table fills the view.
+    override package func layout() {
+        super.layout()
+        scrollView.frame = bounds
+        table.tableColumns.first?.width = bounds.width
+    }
+
+    /// A click on a member row sends `.member`; Add People sends `.invitePeople`.
+    @objc private func rowClicked(_ sender: Any?) {
+        activate(row: table.clickedRow)
+    }
+
+    /// Return on the selected row acts as a click.
+    override package func keyDown(with event: NSEvent) {
+        if event.specialKey == .carriageReturn || event.specialKey == .enter {
+            activate(row: table.selectedRow)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// Sends what row `row` does.
+    private func activate(row: Int) {
+        guard rows.indices.contains(row) else {
+            return
+        }
+        switch rows[row] {
+        case .addPeople: command(.invitePeople)
+        case .member(let member): command(.member(member.id))
+        case .header, .loadingAll: break
+        }
+    }
+}
+
+/// The table's rows and views.
+extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
+    /// The rows shown.
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        rows.count
+    }
+
+    /// Each row's height from its kind.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        rows.indices.contains(row) ? rows[row].height : DetailsMetrics.memberRow
+    }
+
+    /// Only member rows and Add People can be selected.
+    package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        guard rows.indices.contains(row) else {
+            return false
+        }
+        switch rows[row] {
+        case .addPeople, .member: return true
+        case .header, .loadingAll: return false
+        }
+    }
+
+    /// Group headers are group rows, not members.
+    package func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        false
+    }
+
+    /// The row view: the hover fill.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = DetailsMemberRowView()
+        view.isHovered = row == hoveredRow
+        return view
+    }
+
+    /// The cell of each row kind.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard rows.indices.contains(row) else {
+            return nil
+        }
+        switch rows[row] {
+        case .addPeople: return DetailsAddPeopleCell()
+        case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
+        case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
+        case .member(let member):
+            let cell = DetailsMemberCell(member: member) { [weak self] in
+                self?.command(.member(member.id))
+            }
+            cell.isHovered = row == hoveredRow
+            return cell
+        }
+    }
+
+    /// Typing a name selects the first match (AppKit type-select): a member's name, nothing for other rows.
+    package func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+        guard rows.indices.contains(row), case .member(let member) = rows[row] else {
+            return nil
+        }
+        return member.name
+    }
+}
+
+/// A member row's background: the `rowHover` fill while hovered, inset 8 pt with radius 8.
+final class DetailsMemberRowView: NSTableRowView {
+    /// Whether the row is hovered.
+    var isHovered = false {
+        didSet { needsDisplay = true }
+    }
+
+    /// The hover fill.
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard isHovered else {
+            return
+        }
+        let appearance = DesignAppearance(effectiveAppearance)
+        FabricColor.resolved(.rowHover, in: appearance).color.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 12, dy: 2), xRadius: 8, yRadius: 8).fill()
+    }
+
+    /// No selection drawing: focus shows through the ring.
+    override func drawSelection(in dirtyRect: NSRect) {}
+}
+
+/// The Add People row (3.13.5): a 36 pt `tileFill` tile, radius 8, with `person.crop.circle.badge.plus` 17 pt in
+/// `accent`, then "Add People" in 14 pt Semibold.
+final class DetailsAddPeopleCell: NSView {
+    /// The tile.
+    private let tile = NSView()
+    /// The symbol.
+    private let glyph = NSImageView()
+    /// The words.
+    private let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+
+    /// The row.
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
+        tile.wantsLayer = true
+        tile.layer?.cornerRadius = 8
+        tile.layer?.cornerCurve = .continuous
+        glyph.image = FabricSymbol.image(SymbolUse(.personCropCircleBadgePlus, 17))
+        addSubview(tile)
+        tile.addSubview(glyph)
+        addSubview(words)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(L10n.detailsAddPeople())
+        words.setAccessibilityElement(false)
+    }
+
+    /// Rows are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The tile at the 24 pt inset, the words 12 pt after it.
+    override func layout() {
+        super.layout()
+        let side = DetailsMetrics.memberAvatar
+        tile.frame = CGRect(x: DetailsMetrics.sideInset, y: (bounds.height - side) / 2, width: side, height: side)
+        glyph.frame = tile.bounds.insetBy(dx: 7, dy: 7)
+        words.sizeToFit()
+        words.frame = CGRect(x: tile.frame.maxX + 12, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
+        let appearance = DesignAppearance(effectiveAppearance)
+        tile.layer?.backgroundColor = FabricColor.resolved(.tileFill, in: appearance).color.cgColor
+        glyph.contentTintColor = FabricColor.resolved(.accent, in: appearance).color
+        words.textColor = FabricColor.resolved(.bodyText, in: appearance).color
+    }
+
+    /// Colours follow the appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}
+
+/// A line of the Members tab: a group header in 13 pt Semibold `metaText` with its count, or the partial-list line.
+final class DetailsLineCell: NSView {
+    /// The words.
+    private let words: NSTextField
+    /// The words' distance from the row's top.
+    private let top: CGFloat
+
+    /// A line of `text` in `font`, `top` from the row's top.
+    init(text: String, font: NSFont, top: CGFloat) {
+        words = detailsLabel(text, font: font)
+        self.top = top
+        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.groupHeader))
+        addSubview(words)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(text)
+        words.setAccessibilityElement(false)
+    }
+
+    /// Lines are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The words at the 24 pt inset.
+    override func layout() {
+        super.layout()
+        words.sizeToFit()
+        words.frame = CGRect(x: DetailsMetrics.sideInset, y: top, width: bounds.width - 2 * DetailsMetrics.sideInset, height: words.frame.height)
+        words.textColor = FabricColor.resolved(.metaText, in: DesignAppearance(effectiveAppearance)).color
+    }
+
+    /// Colours follow the appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}
+
+/// A member row (3.13.5).
+final class DetailsMemberCell: NSView {
+    /// The member.
+    let member: DetailsMember
+    /// The avatar with its presence mark.
+    private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
+    /// The name, "(you)" and the seal.
+    private let name = detailsLabel("", font: DetailsType.memberName)
+    /// The short presence and the status.
+    private let detail = detailsLabel("", font: DetailsType.meta)
+    /// The role.
+    private let role = detailsLabel("", font: DetailsType.meta)
+    /// The hover ⋯ button.
+    let more = DetailsPillButton(symbol: .ellipsis, title: nil)
+    /// Whether the row is hovered: the ⋯ shows.
+    var isHovered = false {
+        didSet { needsLayout = true }
+    }
+    /// What the ⋯ does.
+    private let openMenu: @MainActor () -> Void
+
+    /// A row of `member` whose ⋯ calls `menu`.
+    init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
+        self.member = member
+        self.openMenu = menu
+        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
+        avatar.show(member.avatar)
+        avatar.mark = member.presence?.mark ?? .none
+        detail.stringValue = member.detail ?? ""
+        detail.lineBreakMode = .byTruncatingTail
+        role.stringValue = member.role ?? ""
+        more.setAccessibilityLabel(L10n.detailsMemberMore(name: UserText(member.name)))
+        more.toolTip = more.accessibilityLabel()
+        more.target = self
+        more.action = #selector(moreClicked(_:))
+        for view in [avatar, name, detail, role, more] as [NSView] {
+            addSubview(view)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.row)
+        setAccessibilityLabel(
+            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + [member.detail, member.role].compactMap { $0 }).joined(separator: ", "))
+    }
+
+    /// Rows are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The ⋯ button.
+    @objc private func moreClicked(_ sender: Any?) {
+        openMenu()
+    }
+
+    /// The name with "(you)" in `metaText` and the seal in `accent`.
+    private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
+        let string = NSMutableAttributedString(
+            string: member.name, attributes: [.font: DetailsType.memberName, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
+        if member.isYou {
+            string.append(
+                NSAttributedString(
+                    string: " \(L10n.detailsYou())", attributes: [.font: DetailsType.row, .foregroundColor: FabricColor.resolved(.metaText, in: appearance).color]))
+        }
+        if member.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13)) {
+            let attachment = NSTextAttachment()
+            attachment.image = seal
+            attachment.bounds = CGRect(x: 0, y: -2, width: 14, height: 14)
+            string.append(NSAttributedString(string: " "))
+            string.append(NSAttributedString(attachment: attachment))
+            string.addAttribute(.foregroundColor, value: FabricColor.resolved(.accent, in: appearance).color, range: NSRange(location: string.length - 1, length: 1))
+        }
+        return string
+    }
+
+    /// The avatar at the 24 pt inset, the name over the detail 12 pt after it, the role trailing (before the ⋯ while
+    /// hovered).
+    override func layout() {
+        super.layout()
+        let appearance = DesignAppearance(effectiveAppearance)
+        let inset = DetailsMetrics.sideInset
+        let side = DetailsMetrics.memberAvatar
+        avatar.frame = CGRect(x: inset, y: (bounds.height - side) / 2, width: side, height: side)
+        more.isHidden = !isHovered
+        var trailing = bounds.width - inset
+        if isHovered {
+            let moreSide = DetailsMetrics.memberMore
+            more.frame = CGRect(x: trailing - moreSide, y: (bounds.height - moreSide) / 2, width: moreSide, height: moreSide)
+            trailing = more.frame.minX - 10
+        }
+        role.textColor = FabricColor.resolved(.metaText, in: appearance).color
+        role.sizeToFit()
+        role.isHidden = role.stringValue.isEmpty
+        if !role.isHidden {
+            role.frame = CGRect(x: trailing - role.frame.width, y: (bounds.height - role.frame.height) / 2, width: role.frame.width, height: role.frame.height)
+            trailing = role.frame.minX - 12
+        }
+        let leading = avatar.frame.maxX + 12
+        name.attributedStringValue = nameString(in: appearance)
+        name.sizeToFit()
+        detail.textColor = FabricColor.resolved(.metaText, in: appearance).color
+        detail.sizeToFit()
+        let width = max(trailing - leading, 0)
+        if detail.stringValue.isEmpty {
+            detail.isHidden = true
+            name.frame = CGRect(x: leading, y: ((bounds.height - name.frame.height) / 2).rounded(), width: min(name.frame.width, width), height: name.frame.height)
+        } else {
+            detail.isHidden = false
+            let pair = name.frame.height + 1 + detail.frame.height
+            let top = ((bounds.height - pair) / 2).rounded()
+            name.frame = CGRect(x: leading, y: top, width: min(name.frame.width, width), height: name.frame.height)
+            detail.frame = CGRect(x: leading, y: name.frame.maxY + 1, width: min(detail.frame.width, width), height: detail.frame.height)
+        }
+    }
+
+    /// Colours follow the appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}

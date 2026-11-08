@@ -1417,3 +1417,210 @@
 
 /* The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81). */
 "designStoreHeadline" = "Fabric Can't Read This Account";
+
+/* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
+"detailsSheetLabel" = "Conversation Details";
+
+/* VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2). */
+"detailsSpaceSheetLabel" = "Space Details";
+
+/* Tooltip and accessibility label of the close button of the details sheet and the profile panel. */
+"detailsClose" = "Close";
+
+/* Tooltip and accessibility label of the back button of a page pushed inside the details sheet or the profile panel. */
+"detailsBack" = "Back";
+
+/* The details sheet's About tab. */
+"detailsTabAbout" = "About";
+
+/* The details sheet's Members tab, followed by the member count. */
+"detailsTabMembers" = "Members";
+
+/* The details sheet's Settings tab. */
+"detailsTabSettings" = "Settings";
+
+/* VoiceOver reading of the Members tab while people wait to join: the member count and the requests. */
+/* @args count:int, requests:int */
+"detailsTabMembersRequests" = "Members, %1$d, %2$d asked to join";
+
+/* VoiceOver help of the Settings tab's mark when the room's version should be upgraded. */
+"detailsUpgradeRecommended" = "Upgrade recommended";
+
+/* Tooltip of the details sheet's favourite pill while the conversation is not a favourite. */
+"detailsFavouriteAdd" = "Add to Favourites";
+
+/* Tooltip of the details sheet's favourite pill while the conversation is a favourite. */
+"detailsFavouriteRemove" = "Remove from Favourites";
+
+/* The notification level in effect when the room's default notifies for every message. */
+"detailsLevelEveryMessage" = "Every Message";
+
+/* The notification level in effect when the room's default notifies for mentions and keywords only. */
+"detailsLevelMentions" = "Mentions and Keywords";
+
+/* The notification level in effect while Hide Alerts is chosen. */
+"detailsLevelHidden" = "Alerts Hidden";
+
+/* The notification level menu's default item when the room's default notifies for every message. */
+"detailsUseDefaultEvery" = "Use Default (Every Message)";
+
+/* The notification level menu's default item when the room's default notifies for mentions and keywords. */
+"detailsUseDefaultMentions" = "Use Default (Mentions and Keywords)";
+
+/* Subtitle of the notification level menu's default item. */
+"detailsUseDefaultSubtitle" = "Follows your notification settings";
+
+/* The notification level menu's item that notifies for every message in a mentions-only room. */
+"detailsNotifyEvery" = "Notify for Every Message";
+
+/* Subtitle of Notify for Every Message in the notification level menu. */
+"detailsNotifyEverySubtitle" = "Notify for every new message";
+
+/* The notification level menu's item that hides the conversation's alerts. */
+"detailsHideAlerts" = "Hide Alerts";
+
+/* Subtitle of Hide Alerts when mentions and keywords still notify. */
+"detailsHideAlertsMentionsSubtitle" = "Mentions and keywords still notify";
+
+/* Subtitle of Hide Alerts when nothing from the conversation notifies. */
+"detailsHideAlertsNothingSubtitle" = "Nothing from this conversation notifies";
+
+/* The label of the About tab's Name row. */
+"detailsName" = "Name";
+
+/* The label of the About tab's Topic row. */
+"detailsTopic" = "Topic";
+
+/* The Topic row's placeholder when the conversation has no topic and the user may set one. */
+"detailsAddTopic" = "Add a topic";
+
+/* The label of the About tab's Address row, which shows the canonical alias. */
+"detailsAddress" = "Address";
+
+/* The trailing link of a details row that changes it. */
+"detailsEdit" = "Edit";
+
+/* The Address row's trailing link, which copies the conversation's link. */
+"detailsCopyLink" = "Copy Link";
+
+/* The Encryption row of an encrypted conversation. */
+"detailsEncrypted" = "Encrypted";
+
+/* The Encryption row of a conversation without encryption. */
+"detailsNotEncrypted" = "Not encrypted";
+
+/* The Encryption row's subtitle when the conversation's history is shared with new members. */
+"detailsHistoryShared" = "Earlier messages may be shared with new members";
+
+/* The switch row for the per-conversation read receipt setting. */
+"detailsSendReadReceipts" = "Send Read Receipts";
+
+/* The switch row for showing joins and leaves in the conversation. */
+"detailsShowJoinsAndLeaves" = "Show Joins and Leaves";
+
+/* The About tab's action that reports the conversation to the server's administrators. */
+"detailsReportConversation" = "Report Conversation…";
+
+/* The destructive action that leaves the conversation. */
+"detailsLeave" = "Leave this Conversation";
+
+/* The destructive action that forgets a conversation the user is no longer in. */
+"detailsForget" = "Forget Conversation…";
+
+/* The destructive action that removes a conversation the user is no longer in from the list. */
+"detailsRemoveFromList" = "Remove from List…";
+
+/* The Space kind's static row with the space's joined member count. */
+"detailsMembersRow" = "Members";
+
+/* The Space kind's row that opens the space browser. */
+"detailsBrowseConversations" = "Browse Conversations";
+
+/* The Space kind's action that invites people to the space. */
+"detailsInvitePeople" = "Invite People…";
+
+/* The Space kind's action that adds conversations to the space. */
+"detailsAddConversations" = "Add Conversations…";
+
+/* The Space kind's destructive action that leaves the space. */
+"detailsLeaveSpace" = "Leave Space…";
+
+/* The Members tab's first row, which opens Invite People. */
+"detailsAddPeople" = "Add People";
+
+/* The Members tab's line while the member list is partial. */
+"detailsLoadingAllMembers" = "Loading all members…";
+
+/* The Members tab's group of people who asked to join. */
+"detailsGroupAskedToJoin" = "Asked to Join";
+
+/* The Members tab's group of joined members. */
+"detailsGroupJoined" = "Joined";
+
+/* The Members tab's group of invited people. */
+"detailsGroupInvited" = "Invited";
+
+/* The words after the user's own name in the Members tab. */
+"detailsYou" = "(you)";
+
+/* The role of a room creator in room version 12 or later. */
+"detailsRoleCreator" = "Creator";
+
+/* The role of a member at power 100 or more. */
+"detailsRoleAdmin" = "Admin";
+
+/* The role of a member at power 50 or more. */
+"detailsRoleModerator" = "Moderator";
+
+/* Accessibility label of a member row's ⋯ button, which opens the member menu. */
+/* @args name:user */
+"detailsMemberMore" = "More actions for %1$@";
+
+/* VoiceOver reading of an invited member's row. */
+/* @args name:user */
+"detailsInvitedMember" = "%1$@, invited";
+
+/* The title of the profile panel. */
+"detailsProfile" = "Profile";
+
+/* The caption over the Person kind's card of rows that act on the one-to-one conversation. */
+"detailsThisConversation" = "This Conversation";
+
+/* The Person kind's notification level row. */
+"detailsNotifications" = "Notifications";
+
+/* The Person kind's action that verifies the person. */
+/* @args name:user */
+"detailsVerifyPerson" = "Verify %1$@…";
+
+/* The static row for a verified person. */
+"detailsVerified" = "Verified";
+
+/* The disclosure row that lists the conversations the user shares with the person. */
+"detailsSharedConversations" = "Shared Conversations";
+
+/* The disclosure row that opens Server Administration for the person. */
+"detailsServerAdministration" = "Server Administration";
+
+/* The person page's first button, which opens the one-to-one conversation. */
+"detailsMessage" = "Message";
+
+/* Accessibility label of the person page's Message button. */
+/* @args name:user */
+"detailsMessagePerson" = "Message %1$@";
+
+/* Tooltip and accessibility label of the profile's call button. */
+"detailsCall" = "Call";
+
+/* Tooltip and accessibility label of the profile's overflow button. */
+"detailsMoreActions" = "More";
+
+/* The profile's presence line for someone online. */
+"detailsOnline" = "Online";
+
+/* The profile's presence line for someone away. */
+"detailsAway" = "Away";
+
+/* The profile's Local Time line. */
+/* @args time:text */
+"detailsLocalTime" = "%1$@ local time";
