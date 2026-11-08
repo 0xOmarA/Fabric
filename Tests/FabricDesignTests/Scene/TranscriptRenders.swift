@@ -24,6 +24,8 @@ struct TranscriptRenders {
             media: [.designReviewPhoto(0)]),
         TranscriptConversation(
             parts: [.row(.aliceDirect)], room: .aliceDirect, anchor: .around(.alicePhoto), state: "alice-direct", media: [.avatar(.alice), .alicePhoto]),
+        TranscriptConversation(parts: [.row(.bobDirect)], room: .bobDirect, anchor: .liveEnd, state: "bob-direct"),
+        TranscriptConversation(parts: [.row(.glassExperiments)], room: .glassExperiments, anchor: .liveEnd, state: "glass-experiments"),
     ]
 
     /// Each conversation in light and dark: every render draws timeline rows, the room's own words and at least one

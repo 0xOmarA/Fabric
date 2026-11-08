@@ -985,9 +985,6 @@
 /* Send state of the user's own message on its way. */
 "timelineSending" = "Sending…";
 
-/* Send state of the user's own message once the server accepted it. */
-"timelineSent" = "Sent";
-
 /* Status line under the account's newest message once its server accepted it (DESIGN C48). */
 "timelineDelivered" = "Delivered";
 
@@ -1020,11 +1017,46 @@
 /* @args first:user, second:user, others:int */
 "timelineReadByMany" = "Read by %1$@, %2$@ and %3$d others";
 
-/* Send state of the user's own message that needs the user's decision before it can be sent. */
-"timelineSendBlocked" = "Needs your attention";
+/* Failure line under a message the server refused or never answered (DESIGN 3.12). */
+"timelineNotDelivered" = "Not delivered";
 
-/* Send state of the user's own message that failed. */
-"timelineSendFailed" = "Failed to send";
+/* Failure line under a message Fabric held back before sending it (DESIGN 3.12). */
+"timelineNotSent" = "Not sent";
+
+/* Failure line under a message or file larger than the server accepts (DESIGN 3.12). */
+"timelineNotSentTooLarge" = "Not sent · Too large";
+
+/* Failure line under a message refused because the account reached a limit (DESIGN 3.12). */
+"timelineNotDeliveredLimit" = "Not delivered · Limit reached";
+
+/* Failure line under a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12). */
+"timelineNotSentEncryption" = "Not sent · Encryption not supported";
+
+/* Failure line under a message in a conversation the account is no longer in (DESIGN 3.12). */
+"timelineNotSentLeft" = "Not sent · You left this conversation";
+
+/* Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12). */
+"timelineWaitingJoin" = "Joining…";
+
+/* Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12). */
+"timelineWaitingKeys" = "Waiting for encryption keys";
+
+/* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
+"timelineWaitingKeychain" = "Waiting for the keychain";
+
+/* The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name. */
+/* @args room:user */
+"timelineIntroRoom" = "This is the very beginning of %1$@.";
+
+/* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name. */
+/* @args person:user */
+"timelineIntroDirect" = "This conversation is just between %1$@ and you.";
+
+/* The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24). */
+"timelineIntroEncrypted" = "Messages here are end-to-end encrypted.";
+
+/* The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24). */
+"timelineIntroNotEncrypted" = "Messages here are not encrypted.";
 
 /* Sender shown on the user's own message on its way. */
 "timelineYou" = "You";

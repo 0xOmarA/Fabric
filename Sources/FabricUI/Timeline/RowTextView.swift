@@ -114,6 +114,10 @@ nonisolated package enum RowLineStyle: Equatable {
     case reaction
     /// A reaction pill's count when the account reacted.
     case ownReaction
+    /// The failure line's words.
+    case failure
+    /// The conversation intro's title.
+    case introTitle
 
     /// The font.
     var font: NSFont {
@@ -130,6 +134,8 @@ nonisolated package enum RowLineStyle: Equatable {
         case .status: FabricFont.font(.receiptLine)
         case .fileName: FabricFont.font(.fileName)
         case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
+        case .failure: FabricFont.font(.failureLine)
+        case .introTitle: FabricFont.font(.introTitle)
         }
     }
 
@@ -144,6 +150,8 @@ nonisolated package enum RowLineStyle: Equatable {
         case .link: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
+        case .failure: FabricColor.color(.failure)
+        case .introTitle: FabricColor.color(.nameText)
         }
     }
 }

@@ -90,6 +90,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let today: TranscriptToday
     /// Who has read the account's newest own message, which its status line names (DESIGN C48).
     package let readers: ReadersSummary
+    /// The conversation intro's facts, which the row at the top of history shows (DESIGN 3.8.1).
+    package let intro: TranscriptIntroState
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -97,9 +99,10 @@ nonisolated package struct TimelineRowContext: Equatable {
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
-        today: TranscriptToday = .unknown, readers: ReadersSummary = .noOwnMessage
+        today: TranscriptToday = .unknown, readers: ReadersSummary = .noOwnMessage, intro: TranscriptIntroState = .unknown
     ) {
         self.readers = readers
+        self.intro = intro
         self.capabilities = capabilities
         self.room = room
         self.thread = thread
@@ -124,7 +127,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.readers == rhs.readers,
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.readers == rhs.readers, lhs.intro == rhs.intro,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {

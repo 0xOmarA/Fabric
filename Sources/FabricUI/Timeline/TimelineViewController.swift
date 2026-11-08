@@ -216,7 +216,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
-            thread: model.key.thread, today: environment.today.today(), readers: model.readers.summary)
+            thread: model.key.thread, today: environment.today.today(), readers: model.readers.summary,
+            intro: model.intro?.state ?? .unknown)
         guard let width = layoutWidth else {
             return
         }
@@ -252,6 +253,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
             _ = model.readers.summary
+            _ = model.intro?.state
             return model.rows
         } onChange: { [weak self] in
             MainActor.assumeIsolated {

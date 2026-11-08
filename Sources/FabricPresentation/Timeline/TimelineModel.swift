@@ -53,6 +53,8 @@ package final class TimelineModel: Observable {
     /// Who has read the account's newest own message, which its status line names (DESIGN C48, 3.10); a value beside
     /// the rows, so receipts never lay rows out again (PERF-15).
     package let readers: ReadersSummaryModel
+    /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
+    package let intro: TranscriptIntroModel?
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -120,6 +122,7 @@ package final class TimelineModel: Observable {
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         readers = ReadersSummaryModel(room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed)
+        intro = thread == .main ? TranscriptIntroModel(room: room, locale: context.formatter.locale, reader: context.reader, feed: context.feed) : nil
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes

@@ -29,6 +29,8 @@ package final class TimelineRowView: NSTableRowView {
     private let hoverBar = TimelineHoverBar()
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
+    /// The conversation intro's avatar.
+    private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
     /// Whether the pointer is over the row, which draws `rowHover` and the gutter time (DESIGN C40).
     private var hovered = RowReveal.resting
     /// The configuration shown.
@@ -47,7 +49,7 @@ package final class TimelineRowView: NSTableRowView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [lines, avatar, messageText, media, gapButton, spinner, hoverBar] as [NSView] {
+        for view in [lines, avatar, introAvatar, messageText, media, gapButton, spinner, hoverBar] as [NSView] {
             addSubview(view)
         }
         gapButton.isBordered = false
@@ -174,6 +176,13 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             avatar.isHidden = true
         }
+        if let shown = drawing.introAvatar {
+            introAvatar.isHidden = false
+            introAvatar.show(shown.content)
+            introAvatar.frame = shown.frame
+        } else {
+            introAvatar.isHidden = true
+        }
         let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         messageText.frame = NSRect(x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item), width: textWidth, height: textHeight)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
@@ -203,7 +212,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         switch TimelineRowMetrics.kind(of: item) {
         case .message, .echo, .media, .notice: return true
-        case .compact, .gap, .daySeparator, .readMarker: return false
+        case .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
 
@@ -230,6 +239,7 @@ package final class TimelineRowView: NSTableRowView {
         hoverBar.isHidden = true
         hovered = .resting
         avatar.isHidden = true
+        introAvatar.isHidden = true
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue

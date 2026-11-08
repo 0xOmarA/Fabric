@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "00ef9e554fabf25738bb56f18aa5224e449f7e5d427433e2513cd735a578b492"
+    package static let baseDigest = "382a2694d4c32d4b9de2b87ee9acb7cd4d52559e921485f677ca751fbb3950bd"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -938,9 +938,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Send state of the user's own message on its way.
     case timelineSending
 
-    /// Send state of the user's own message once the server accepted it.
-    case timelineSent
-
     /// Status line under the account's newest message once its server accepted it (DESIGN C48).
     case timelineDelivered
 
@@ -968,11 +965,44 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
     case timelineReadByMany
 
-    /// Send state of the user's own message that needs the user's decision before it can be sent.
-    case timelineSendBlocked
+    /// Failure line under a message the server refused or never answered (DESIGN 3.12).
+    case timelineNotDelivered
 
-    /// Send state of the user's own message that failed.
-    case timelineSendFailed
+    /// Failure line under a message Fabric held back before sending it (DESIGN 3.12).
+    case timelineNotSent
+
+    /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
+    case timelineNotSentTooLarge
+
+    /// Failure line under a message refused because the account reached a limit (DESIGN 3.12).
+    case timelineNotDeliveredLimit
+
+    /// Failure line under a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12).
+    case timelineNotSentEncryption
+
+    /// Failure line under a message in a conversation the account is no longer in (DESIGN 3.12).
+    case timelineNotSentLeft
+
+    /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
+    case timelineWaitingJoin
+
+    /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
+    case timelineWaitingKeys
+
+    /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
+    case timelineWaitingKeychain
+
+    /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
+    case timelineIntroRoom
+
+    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name.
+    case timelineIntroDirect
+
+    /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
+    case timelineIntroEncrypted
+
+    /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
+    case timelineIntroNotEncrypted
 
     /// Sender shown on the user's own message on its way.
     case timelineYou
@@ -2629,10 +2659,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Sending…"),
             ])
-        case .timelineSent:
-            L10nTemplate(segments: [
-                .literal("Sent"),
-            ])
         case .timelineDelivered:
             L10nTemplate(segments: [
                 .literal("Delivered"),
@@ -2685,13 +2711,61 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
                 .literal(" others"),
             ])
-        case .timelineSendBlocked:
+        case .timelineNotDelivered:
             L10nTemplate(segments: [
-                .literal("Needs your attention"),
+                .literal("Not delivered"),
             ])
-        case .timelineSendFailed:
+        case .timelineNotSent:
             L10nTemplate(segments: [
-                .literal("Failed to send"),
+                .literal("Not sent"),
+            ])
+        case .timelineNotSentTooLarge:
+            L10nTemplate(segments: [
+                .literal("Not sent · Too large"),
+            ])
+        case .timelineNotDeliveredLimit:
+            L10nTemplate(segments: [
+                .literal("Not delivered · Limit reached"),
+            ])
+        case .timelineNotSentEncryption:
+            L10nTemplate(segments: [
+                .literal("Not sent · Encryption not supported"),
+            ])
+        case .timelineNotSentLeft:
+            L10nTemplate(segments: [
+                .literal("Not sent · You left this conversation"),
+            ])
+        case .timelineWaitingJoin:
+            L10nTemplate(segments: [
+                .literal("Joining…"),
+            ])
+        case .timelineWaitingKeys:
+            L10nTemplate(segments: [
+                .literal("Waiting for encryption keys"),
+            ])
+        case .timelineWaitingKeychain:
+            L10nTemplate(segments: [
+                .literal("Waiting for the keychain"),
+            ])
+        case .timelineIntroRoom:
+            L10nTemplate(segments: [
+                .literal("This is the very beginning of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .timelineIntroDirect:
+            L10nTemplate(segments: [
+                .literal("This conversation is just between "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and you."),
+            ])
+        case .timelineIntroEncrypted:
+            L10nTemplate(segments: [
+                .literal("Messages here are end-to-end encrypted."),
+            ])
+        case .timelineIntroNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Messages here are not encrypted."),
             ])
         case .timelineYou:
             L10nTemplate(segments: [
@@ -5779,14 +5853,6 @@ package enum L10n {
         resolver.render(.timelineSending, arguments: [])
     }
 
-    /// Send state of the user's own message once the server accepted it.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineSent(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineSent, arguments: [])
-    }
-
     /// Status line under the account's newest message once its server accepted it (DESIGN C48).
     ///
     /// - Parameters:
@@ -5869,20 +5935,110 @@ package enum L10n {
         resolver.render(.timelineReadByMany, arguments: [.user(first), .user(second), .integer(others)])
     }
 
-    /// Send state of the user's own message that needs the user's decision before it can be sent.
+    /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineSendBlocked(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineSendBlocked, arguments: [])
+    package static func timelineNotDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDelivered, arguments: [])
     }
 
-    /// Send state of the user's own message that failed.
+    /// Failure line under a message Fabric held back before sending it (DESIGN 3.12).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineSendFailed(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineSendFailed, arguments: [])
+    package static func timelineNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSent, arguments: [])
+    }
+
+    /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentTooLarge, arguments: [])
+    }
+
+    /// Failure line under a message refused because the account reached a limit (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDeliveredLimit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDeliveredLimit, arguments: [])
+    }
+
+    /// Failure line under a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentEncryption(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentEncryption, arguments: [])
+    }
+
+    /// Failure line under a message in a conversation the account is no longer in (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentLeft, arguments: [])
+    }
+
+    /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingJoin, arguments: [])
+    }
+
+    /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingKeys, arguments: [])
+    }
+
+    /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingKeychain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingKeychain, arguments: [])
+    }
+
+    /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroRoom(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroRoom, arguments: [.user(room)])
+    }
+
+    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroDirect(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroDirect, arguments: [.user(person)])
+    }
+
+    /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroEncrypted, arguments: [])
+    }
+
+    /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroNotEncrypted, arguments: [])
     }
 
     /// Sender shown on the user's own message on its way.

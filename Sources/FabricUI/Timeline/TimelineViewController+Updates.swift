@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStore
 internal import FabricSync
 internal import FabricTextLayout
 
@@ -88,7 +89,7 @@ extension TimelineViewController {
     /// Reconfigures the row that reserves the status line, whose readers may have changed (DESIGN C48): its height is
     /// reserved, so nothing is laid out again (PERF-15).
     func reconfigureStatusRows() {
-        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved }))
+        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved || displayed[$0].content == .boundary(.roomStart) }))
     }
 
     /// Applies heights measured at a new width to every row in one anchored update.

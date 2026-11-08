@@ -1,6 +1,7 @@
 package import FabricMedia
 package import FabricPresentation
 internal import FabricProtocol
+internal import FabricStore
 package import AppKit
 
 /// The geometry of transcript rows (DESIGN C40, C45, C46, C48; ES 1.8.5): every row's height follows from its kind,
@@ -65,6 +66,10 @@ nonisolated package enum TimelineRowMetrics {
     package static let datePillHeight: CGFloat = 26
     /// The New line.
     package static let readMarkerHeight: CGFloat = 20
+    /// The conversation intro at the top of history.
+    package static let introHeight: CGFloat = 164
+    /// The intro's avatar.
+    package static let introAvatarSide: CGFloat = 64
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 
@@ -84,7 +89,8 @@ nonisolated package enum TimelineRowMetrics {
         case .gap: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .boundary: .compact
+        case .boundary(.roomStart): .intro
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .boundary(.visibilityLimit): .compact
         }
     }
 
@@ -106,6 +112,7 @@ nonisolated package enum TimelineRowMetrics {
         case .media(let box):
             return eventHeight(of: item, body: fileNameAbove + fileNameHeight + mediaAbove + CGFloat(box.height))
         case .compact: return compactHeight
+        case .intro: return introHeight
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight
@@ -123,6 +130,15 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
+    /// Whether `item` is an own message that was blocked or failed, which shows the failure line under it wherever it
+    /// sits (DESIGN 3.12.1).
+    private static func failed(_ item: TimelineItem) -> Bool {
+        guard case .outgoing(let echo) = item.content else {
+            return false
+        }
+        return SendingState(echo.phase).isFailure
+    }
+
     /// The height of the blocks under a message's body: the replies bar, the reactions and the reserved status line.
     package static func blocksHeight(of item: TimelineItem) -> CGFloat {
         let header = TimelineRowHeader.header(of: item.content)
@@ -133,7 +149,7 @@ nonisolated package enum TimelineRowMetrics {
         if let header, !header.reactions.isEmpty {
             height += reactionsAbove + reactionsHeight
         }
-        if item.placement.statusLine == .reserved {
+        if item.placement.statusLine == .reserved || failed(item) {
             height += statusAbove + statusHeight
         }
         return height
@@ -152,6 +168,8 @@ nonisolated package enum TimelineRowKind: Hashable {
     case notice
     /// A system row.
     case compact
+    /// The conversation intro at the top of history.
+    case intro
     /// A gap with its fill state.
     case gap
     /// A day divider.
@@ -167,6 +185,7 @@ nonisolated package enum TimelineRowKind: Hashable {
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
+        case .intro: NSUserInterfaceItemIdentifier("timeline.intro")
         case .gap: NSUserInterfaceItemIdentifier("timeline.gap")
         case .daySeparator: NSUserInterfaceItemIdentifier("timeline.day")
         case .readMarker: NSUserInterfaceItemIdentifier("timeline.readMarker")

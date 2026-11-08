@@ -1,4 +1,5 @@
 package import AppKit
+internal import Foundation
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricProtocol
@@ -16,6 +17,16 @@ nonisolated package struct RowDrawing: Equatable {
     package var marks: [RowMark] = []
     /// The avatar's content and frame on a run's first row.
     package var avatar: RowAvatar?
+    /// The conversation intro's avatar.
+    package var introAvatar: IntroAvatar?
+}
+
+/// The conversation intro's avatar: what it shows and where.
+nonisolated package struct IntroAvatar: Equatable {
+    /// The monogram.
+    package let content: AvatarContent
+    /// The frame in the row.
+    package let frame: NSRect
 }
 
 /// The avatar of a run's first row: whose it is and where it sits.
@@ -78,10 +89,19 @@ nonisolated package enum TimelineRowLines {
             var drawing = RowDrawing()
             let sender = item.placement.ownSender.map { TimelineText.sender($0.label).revealForDisplay() } ?? L10n.timelineYou()
             nameRow(of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, time: "", textWidth: textWidth, reveal: reveal, into: &drawing)
-            statusLine(phaseText(echo.phase), rowHeight: height, textWidth: textWidth, into: &drawing)
+            switch SendingState(echo.phase) {
+            case .failure(let words):
+                failureLine(words, rowHeight: height, textWidth: textWidth, into: &drawing)
+            case .status(let words, let progress):
+                if item.placement.statusLine == .reserved {
+                    statusLine(words, progress: progress, rowHeight: height, textWidth: textWidth, into: &drawing)
+                }
+            }
             return drawing
         case .compact:
             return systemRow(of: item, textWidth: textWidth, height: height, context: context)
+        case .intro:
+            return introRow(textWidth: textWidth, context: context)
         case .gap:
             return gapRow(of: item, width: width, height: height, context: context)
         case .daySeparator:
@@ -264,11 +284,30 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// The status line of an echo row, placed from the row's bottom.
-    private static func statusLine(_ text: String, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+    /// The status line of an echo row, placed from the row's bottom: its words and, while it uploads, a 3 pt bar in
+    /// `accent` on a `tileFill` track after them (DESIGN C48, 3.12.1).
+    private static func statusLine(_ text: String, progress: Double?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let top = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.statusHeight
+        let leading = TimelineRowMetrics.textLeading
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: textWidth, height: TimelineRowMetrics.statusHeight), style: .status))
+        guard let progress else {
+            return
+        }
+        let start = leading + ceil(measure(text, font: RowLineStyle.status.font)) + 8
+        let track = NSRect(x: start, y: top + (TimelineRowMetrics.statusHeight - 3) / 2, width: min(160, max(textWidth - (start - leading), 0)), height: 3)
+        drawing.marks.append(RowMark(frame: track, shape: .rounded(radius: 1.5, fill: .tileFill, edge: nil)))
+        drawing.marks.append(
+            RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * min(max(progress, 0), 1), height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
+    }
+
+    /// The failure line under a message that was not sent (DESIGN 3.12.1): the red glyph centred in the avatar column
+    /// and the words in `failure` in the text column, in the line's slot at the row's bottom.
+    private static func failureLine(_ text: String, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+        let top = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.statusHeight
+        let slot = NSRect(x: TimelineRowMetrics.leadingInset, y: top, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.statusHeight)
+        drawing.marks.append(RowMark(frame: slot, shape: .symbol(.exclamationmarkCircleFill, size: 14, weight: .regular, colour: .destructive)))
         drawing.lines.append(
-            RowLine(text: text, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top, width: textWidth, height: TimelineRowMetrics.statusHeight), style: .status))
+            RowLine(text: text, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top - 1, width: textWidth, height: TimelineRowMetrics.statusHeight + 2), style: .failure))
     }
 
     /// The status line of a placed message (DESIGN C48, 3.10): on the newest own message, "Delivered" until someone
@@ -314,15 +353,7 @@ nonisolated package enum TimelineRowLines {
         return short.isEmpty ? name : UserText(short)
     }
 
-    /// The send state an echo row's status line shows.
-    private static func phaseText(_ phase: OutgoingPhase) -> String {
-        switch phase {
-        case .queued, .waiting, .uploading, .sending: L10n.timelineSending()
-        case .sent: L10n.timelineDelivered()
-        case .blocked: L10n.timelineSendBlocked()
-        case .failed: L10n.timelineSendFailed()
-        }
-    }
+
 
     // MARK: Other rows
 
@@ -383,6 +414,55 @@ nonisolated package enum TimelineRowLines {
         case .verificationRequest: .personBadgeShieldCheckmark
         case .boundary: nil
         default: nil
+        }
+    }
+
+    /// The conversation intro at the top of history (DESIGN 3.8.1, `messages/052`): a 64 pt avatar with the title
+    /// beside it, the sentence that says where the conversation starts, and the one line about encryption, absent
+    /// while the encryption is unknown.
+    private static func introRow(textWidth: CGFloat, context: TimelineRowContext) -> RowDrawing {
+        var drawing = RowDrawing()
+        guard case .known(let intro) = context.intro else {
+            return drawing
+        }
+        let leading = TimelineRowMetrics.leadingInset
+        let side = TimelineRowMetrics.introAvatarSide
+        let top: CGFloat = 24
+        let title = introTitle(intro.title, locale: context.locale)
+        drawing.introAvatar = IntroAvatar(
+            content: intro.direct ? .personMonogram(userID: intro.room.rawValue, name: title) : .roomMonogram(roomID: intro.room.rawValue, name: title),
+            frame: NSRect(x: leading, y: top, width: side, height: side))
+        let width = TimelineRowMetrics.textLeading - leading + textWidth
+        drawing.lines.append(
+            RowLine(text: title, frame: NSRect(x: leading + side + 14, y: top + (side - 30) / 2, width: max(width - side - 14, 0), height: 30), style: .introTitle))
+        let sentence = intro.direct ? L10n.timelineIntroDirect(person: UserText(title)) : L10n.timelineIntroRoom(room: UserText(title))
+        let sentenceTop = top + side + 14
+        drawing.lines.append(RowLine(text: sentence, frame: NSRect(x: leading, y: sentenceTop, width: width, height: 20), style: .notice))
+        let lineTop = sentenceTop + 26
+        switch intro.encryption {
+        case .encrypted, .notEncrypted:
+            let encrypted = intro.encryption == .encrypted
+            drawing.marks.append(
+                RowMark(
+                    frame: NSRect(x: leading, y: lineTop, width: 16, height: 18),
+                    shape: .symbol(encrypted ? .checkmarkShield : .shieldSlash, size: 13, weight: .regular, colour: .metaText)))
+            drawing.lines.append(
+                RowLine(
+                    text: encrypted ? L10n.timelineIntroEncrypted() : L10n.timelineIntroNotEncrypted(),
+                    frame: NSRect(x: leading + 21, y: lineTop, width: max(width - 21, 0), height: 18), style: .summary))
+        case .unknown:
+            break
+        }
+        return drawing
+    }
+
+    /// The intro's title: the room's name, or the names the list joins for it.
+    private static func introTitle(_ title: RoomTitle, locale: Locale) -> String {
+        switch title {
+        case .plain(let text): text.revealForDisplay()
+        case .sentence(.heroesAndOthers(let names, _)), .sentence(.emptyRoom(formerMembers: let names)):
+            names.map { $0.revealForDisplay() }.formatted(.list(type: .and).locale(locale))
+        case .sentence(.invitation(from: let inviter)): inviter.revealForDisplay()
         }
     }
 

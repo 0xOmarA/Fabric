@@ -1,0 +1,130 @@
+package import FabricCore
+package import FabricStore
+internal import FabricSync
+package import Foundation
+internal import Observation
+internal import os
+
+/// What the conversation intro at the top of history shows (DESIGN 3.8.1, C39's intro): the conversation's title,
+/// whether it is a one-to-one conversation, and its one statement about encryption.
+nonisolated package struct TranscriptIntro: Sendable, Equatable {
+    /// The room, whose ID picks the monogram's hue.
+    package let room: RoomId
+    /// The conversation's title as the list names it.
+    package let title: RoomTitle
+    /// Whether the conversation is one-to-one, which names the person instead of the room.
+    package let direct: Bool
+    /// The encryption the intro states.
+    package let encryption: IntroEncryption
+
+    /// An intro from its parts.
+    package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption) {
+        self.room = room
+        self.title = title
+        self.direct = direct
+        self.encryption = encryption
+    }
+}
+
+/// The intro's one statement about encryption (owner decision 24): encrypted, not encrypted, or none while unknown.
+nonisolated package enum IntroEncryption: Sendable, Equatable {
+    /// "Messages here are end-to-end encrypted."
+    case encrypted
+    /// "Messages here are not encrypted."
+    case notEncrypted
+    /// No line.
+    case unknown
+
+    /// The statement for the room list's encryption display.
+    init(_ display: EncryptionDisplay) {
+        switch display {
+        case .encrypted, .encryptedDowngradeWarning: self = .encrypted
+        case .unencrypted: self = .notEncrypted
+        case .unknown: self = .unknown
+        }
+    }
+}
+
+/// Whether the intro's facts are known.
+nonisolated package enum TranscriptIntroState: Sendable, Equatable {
+    /// Not read yet, or the room has no summary.
+    case unknown
+    /// Read.
+    case known(TranscriptIntro)
+}
+
+/// The conversation intro's facts, read from the room's summary and read again when it changes, beside the timeline's
+/// rows so the intro row redraws without laying the list out again.
+///
+/// ```swift
+/// let intro = TranscriptIntroModel(room: room, locale: locale, reader: context.reader, feed: context.feed)
+/// if case .known(let shown) = intro.state { introRow.show(shown) }
+/// ```
+package final class TranscriptIntroModel: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The model's listener.
+    private let tasks: ModelTasks
+    /// The facts shown now.
+    private var stored = TranscriptIntroState.unknown
+
+    /// The intro of `room`, its title in `locale`, read through `reader` and woken by `feed`.
+    package init(room: RoomId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed) {
+        tasks = ModelTasks(census: feed.census)
+        let subscription = feed.subscribe([.summary])
+        let reading = IntroRead(room: room, locale: locale, reader: reader)
+        tasks.spawn { [weak self] in
+            self?.apply(await reading.current())
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                self?.apply(await reading.current())
+            }
+        }
+    }
+
+    /// The intro's facts.
+    package var state: TranscriptIntroState {
+        registrar.access(self, keyPath: \.state)
+        return stored
+    }
+
+    /// Shows `state` when it differs.
+    private func apply(_ state: TranscriptIntroState) {
+        guard state != stored else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.state) {
+            stored = state
+        }
+    }
+}
+
+/// Reads the intro's facts in one snapshot, off the main actor.
+nonisolated private struct IntroRead: Sendable {
+    /// The room.
+    let room: RoomId
+    /// The locale the title is formatted in.
+    let locale: Locale
+    /// The store's readers.
+    let reader: any SnapshotReading
+
+    /// The current facts; unknown when the store cannot be read now.
+    func current() async -> TranscriptIntroState {
+        let room = room
+        let locale = locale
+        do {
+            return try await reader.read { snapshot throws(StoreFailure) -> TranscriptIntroState in
+                guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                    return .unknown
+                }
+                return .known(
+                    TranscriptIntro(
+                        room: room, title: RoomTitle(summary.displayName, locale: locale), direct: summary.directness == .direct,
+                        encryption: IntroEncryption(summary.encryption)))
+            }.value
+        } catch {
+            Log.ui.error("the conversation intro could not be read: \(String(describing: error), privacy: .public)")
+            return .unknown
+        }
+    }
+}
