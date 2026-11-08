@@ -13,7 +13,8 @@ import Testing
 /// The details (DESIGN.md 3.13) rendered over the design corpus through `DesignScene`, light and dark: design-review's
 /// details sheet on its About and Members tabs (with a member's hover), Bob's person page pushed from its Members tab,
 /// and, once Ava makes Noor an admin, its About tab with the Edit links and its Settings tab; the Fabric Team space's
-/// sheet; and Alice's one-to-one conversation with its profile panel in the right card.
+/// sheet; and Alice's one-to-one conversation with its profile panel in the right card, its Encryption page and its
+/// Shared Conversations page.
 /// The sheet renders in its own window at 560 pt, as the main window's sheet; the panel renders in the main window.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -114,11 +115,31 @@ struct DetailsRenders {
                 let key = try RenderKey(surface: "s13", state: "person-panel", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
+            let panel = try #require(window.details.panel)
+            let press = { (command: DetailsCommand) in
+                _ = panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == command }?.accessibilityPerformPress()
+            }
+            await scene.operate("scene.encryptionPage") { press(.encryption) }
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s13", state: "person-panel-encryption", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            await scene.operate("scene.backToProfile") { panel.pop() }
+            await scene.operate("scene.sharedConversations") { press(.sharedConversations) }
+            try await scene.settle("Alice's shared conversations") {
+                panel.pages.last?.cards?.cards.flatMap(\.rows).contains { if case .conversation = $0 { true } else { false } } == true
+            }
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s13", state: "person-panel-shared", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
             return DetailsRun(outputs: outputs, tabs: tabs)
         }
 
         // Assert
-        #expect(run.value.outputs.count == 15)
+        #expect(run.value.outputs.count == 19)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }

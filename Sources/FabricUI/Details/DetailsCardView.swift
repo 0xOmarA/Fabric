@@ -501,7 +501,12 @@ package final class DetailsRowView: NSView {
             }
             if let popUp {
                 popUp.sizeToFit()
-                let size = popUp.frame.size
+                var size = popUp.frame.size
+                if case .choice = row {
+                    // The title keeps its words; a long choice ("Use Default (…)") truncates inside its pop-up instead.
+                    title.sizeToFit()
+                    size.width = min(size.width, max(right - leading - title.frame.width - 12, 80))
+                }
                 popUp.frame = CGRect(x: right - size.width, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
                 right = popUp.frame.minX - 12
             }
