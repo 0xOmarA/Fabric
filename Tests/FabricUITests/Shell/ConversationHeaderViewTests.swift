@@ -156,7 +156,9 @@ struct ConversationHeaderViewTests {
     /// The "Not encrypted" badge is decided before the name takes its room: where keeping it would leave the name less
     /// than 120 pt though the name fits whole without it (a narrow header: the thread card open, a result beside the
     /// search results), the badge is left out and the name keeps its whole width, never truncated for a badge that is
-    /// then hidden; where both fit, both show.
+    /// then hidden; where both fit, both show. The narrow header is the wide one less what the wide one leaves between
+    /// the badge's leading edge and the capsules' 12 pt margin, plus 10 pt: room for the whole name, too little for the
+    /// badge.
     @Test func badgeGivesWayToTheWholeName() throws {
         // Arrange
         let content = ConversationHeaderContent(
@@ -166,8 +168,6 @@ struct ConversationHeaderViewTests {
         let wide = Self.header(showing: content)
         let wideBadge = try #require(wide.notEncryptedBadgeFrame)
         let capsulesLeading = try #require(wide.glassShapes.map { $0.convert($0.bounds, to: wide).minX }.min())
-        // What the wide header leaves between the badge's leading edge and the capsules' 12 pt margin: the narrow header
-        // leaves the name 10 pt more than its whole width, too little for the badge.
         let spare = capsulesLeading - 12 - (wideBadge.minX - FabricMetric[.headerBadgeGap])
         let narrowWidth = (1_000 - spare + 10).rounded(.up)
 

@@ -739,7 +739,7 @@ package final class DetailsRowView: NSView {
         guard !links.isEmpty else {
             return []
         }
-        let storage = NSTextStorage(attributedString: Self.linked(label.value, font: DetailsType.row, ink: .labelColor, link: .linkColor))
+        let storage = NSTextStorage(attributedString: Self.linked(label.value, font: DetailsType.row, ink: FabricColor.color(.bodyText), link: FabricColor.color(.link)))
         let manager = NSLayoutManager()
         let container = NSTextContainer(size: CGSize(width: detail.frame.width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 2

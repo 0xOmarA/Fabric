@@ -413,7 +413,8 @@ struct SearchNavigationTests {
     /// The focused, empty field shows Recent Photos from the conversations opened last: one row of six of the eight
     /// images, newest first, with Show More, which grows the section to all eight; a click on a photo opens Quick Look
     /// over the section's eight photos from that one, and so does Space on the photo the keyboard is on (↓ past the
-    /// recent conversations, then →), the field keeping no space.
+    /// recent conversations, then →, the panel shown again after the click's Quick Look cleared the field), the field
+    /// keeping no space.
     @Test func searchSuggestionsShowRecentPhotosAndShowMoreGrowsThem() async throws {
         // Arrange
         let images = (0..<8).map { Self.image($0) }
@@ -432,7 +433,6 @@ struct SearchNavigationTests {
         let third = try #require(field.suggestions.photosRow?.photos.dropFirst(2).first)
         field.suggestions.photosRow?.press(third)
         let clicked = open.window.statistics.quickLookSeries
-        // Quick Look cleared the field and closed the panel; the field keeps the keyboard, so the panel shows again.
         field.refresh()
         for _ in 0...field.content.selectableCount {
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))

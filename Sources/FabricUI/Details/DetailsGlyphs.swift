@@ -15,7 +15,7 @@ package enum DetailsGlyphs {
             let stroke = max(height / 8, 1.5)
             let bodyHeight = rect.height * 0.58
             let body = NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: rect.width, height: bodyHeight), xRadius: stroke, yRadius: stroke)
-            NSColor.black.setFill()
+            FabricColor.color(.bodyText).setFill()
             body.fill()
             let shackleWidth = rect.width - 2 * (stroke + rect.width * 0.08)
             let left = (rect.width - shackleWidth) / 2
@@ -27,7 +27,7 @@ package enum DetailsGlyphs {
             shackle.line(to: CGPoint(x: left, y: top - radius))
             shackle.appendArc(withCenter: CGPoint(x: left + radius, y: top - radius), radius: radius, startAngle: 180, endAngle: 0, clockwise: true)
             shackle.line(to: CGPoint(x: left + shackleWidth, y: bodyHeight - stroke))
-            NSColor.black.setStroke()
+            FabricColor.color(.bodyText).setStroke()
             shackle.stroke()
             return true
         }
@@ -40,7 +40,7 @@ package enum DetailsGlyphs {
         let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
             let column = dot * 3 + gap * 2
             var y = (rect.height - column) / 2
-            NSColor.black.setFill()
+            FabricColor.color(.bodyText).setFill()
             for _ in 0..<3 {
                 NSBezierPath(ovalIn: CGRect(x: (rect.width - dot) / 2, y: y, width: dot, height: dot)).fill()
                 y += dot + gap
@@ -53,33 +53,38 @@ package enum DetailsGlyphs {
 
     /// Slack's add-people glyph, 20 x 18 pt: the outline person (a round head over rounded shoulders) with a plain plus,
     /// no badge circle, at its lower trailing corner, every line 1.6 pt.
-    package static let personPlus: NSImage = {
+    package static func personPlus() -> NSImage {
         let image = NSImage(size: CGSize(width: 20, height: 18), flipped: false) { _ in
-            NSColor.black.setStroke()
-            let line: CGFloat = 1.6
-            let head = NSBezierPath(ovalIn: CGRect(x: 3.6, y: 9.4, width: 7, height: 7))
-            head.lineWidth = line
-            head.stroke()
-            let shoulders = NSBezierPath()
-            shoulders.lineWidth = line
-            shoulders.lineCapStyle = .round
-            shoulders.move(to: CGPoint(x: 0.8, y: 1.2))
-            shoulders.curve(to: CGPoint(x: 7.1, y: 7.6), controlPoint1: CGPoint(x: 0.8, y: 5.2), controlPoint2: CGPoint(x: 3.4, y: 7.6))
-            shoulders.curve(to: CGPoint(x: 11.6, y: 6.2), controlPoint1: CGPoint(x: 8.9, y: 7.6), controlPoint2: CGPoint(x: 10.4, y: 7.1))
-            shoulders.move(to: CGPoint(x: 0.8, y: 1.2))
-            shoulders.line(to: CGPoint(x: 10.6, y: 1.2))
-            shoulders.stroke()
-            let plus = NSBezierPath()
-            plus.lineWidth = line
-            plus.lineCapStyle = .round
-            plus.move(to: CGPoint(x: 15.8, y: 1.4))
-            plus.line(to: CGPoint(x: 15.8, y: 8.6))
-            plus.move(to: CGPoint(x: 12.2, y: 5))
-            plus.line(to: CGPoint(x: 19.4, y: 5))
-            plus.stroke()
+            drawPersonPlus()
             return true
         }
         image.isTemplate = true
         return image
-    }()
+    }
+
+    /// Strokes the add-people glyph's lines into the current context.
+    private static func drawPersonPlus() {
+        FabricColor.color(.bodyText).setStroke()
+        let width: CGFloat = 1.6
+        let head = NSBezierPath(ovalIn: CGRect(x: 3.6, y: 9.4, width: 7, height: 7))
+        head.lineWidth = width
+        head.stroke()
+        let shoulders = NSBezierPath()
+        shoulders.lineWidth = width
+        shoulders.lineCapStyle = .round
+        shoulders.move(to: CGPoint(x: 0.8, y: 1.2))
+        shoulders.curve(to: CGPoint(x: 7.1, y: 7.6), controlPoint1: CGPoint(x: 0.8, y: 5.2), controlPoint2: CGPoint(x: 3.4, y: 7.6))
+        shoulders.curve(to: CGPoint(x: 11.6, y: 6.2), controlPoint1: CGPoint(x: 8.9, y: 7.6), controlPoint2: CGPoint(x: 10.4, y: 7.1))
+        shoulders.move(to: CGPoint(x: 0.8, y: 1.2))
+        shoulders.line(to: CGPoint(x: 10.6, y: 1.2))
+        shoulders.stroke()
+        let plus = NSBezierPath()
+        plus.lineWidth = width
+        plus.lineCapStyle = .round
+        plus.move(to: CGPoint(x: 15.8, y: 1.4))
+        plus.line(to: CGPoint(x: 15.8, y: 8.6))
+        plus.move(to: CGPoint(x: 12.2, y: 5))
+        plus.line(to: CGPoint(x: 19.4, y: 5))
+        plus.stroke()
+    }
 }

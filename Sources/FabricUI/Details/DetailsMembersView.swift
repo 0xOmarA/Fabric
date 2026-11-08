@@ -350,7 +350,7 @@ final class DetailsAddPeopleCell: NSView {
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 8
         tile.layer?.cornerCurve = .continuous
-        glyph.image = DetailsGlyphs.personPlus
+        glyph.image = DetailsGlyphs.personPlus()
         addSubview(tile)
         tile.addSubview(glyph)
         addSubview(words)

@@ -46,7 +46,10 @@ extension MainWindowController {
                 return
             }
             let lookup = await session.profileLookup(of: user)
-            let facts = await room.asyncMap { await Self.readDetails(of: $0, for: me, readers: readers) } ?? nil
+            var facts: DetailsRoomFacts?
+            if let room {
+                facts = await Self.readDetails(of: room, for: me, readers: readers)
+            }
             guard let self, self.details.ticket == ticket, self.details.panel === panel else {
                 return
             }
@@ -108,8 +111,8 @@ extension MainWindowController {
                 return
             }
             var name = user.rawValue
-            if case .named(let named)? = stored {
-                name = named.revealForDisplay()
+            if case .named(let named)? = stored, let shown = RoomCopy.profileName(.found(named)) {
+                name = shown
             }
             var presence: PresenceMark?
             if !guest, let state = report?.state {
@@ -153,16 +156,6 @@ extension MainWindowController {
         details.cardPopover?.close()
         details.cardPopover = nil
         details.card = nil
-    }
-}
-
-extension Optional {
-    /// `transform` of the value, awaited, or nil.
-    fileprivate func asyncMap<Result>(_ transform: (Wrapped) async -> Result) async -> Result? {
-        guard let value = self else {
-            return nil
-        }
-        return await transform(value)
     }
 }
 
