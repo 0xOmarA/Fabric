@@ -678,11 +678,8 @@ private struct ProfilePhoto: View {
 
     /// The photo.
     var body: some View {
-        let name = account.displayName?.revealForDisplay()
         Image(
-            nsImage: MonogramRenderer.image(
-                MonogramInitials.person(name: name, userID: account.userId.rawValue, side: Self.side, locale: .current),
-                hue: MonogramPalette.hue(for: account.userId.rawValue), side: Self.side)
+            nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: Self.side)
         )
         .resizable().frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.side), style: .continuous))
