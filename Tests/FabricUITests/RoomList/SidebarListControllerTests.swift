@@ -282,8 +282,9 @@ struct SidebarListControllerTests {
         list.toggle(.lowPriority)
         let expanded = section()
         list.toggle(.lowPriority)
+        let applied = window.model.statistics.applications
         window.model.setUnreadRows(true)
-        await window.run { Self.index(of: stale, in: .rooms, list) != nil && window.scheduler.state == .paused }
+        await window.run { window.model.statistics.applications > applied && window.scheduler.state == .paused }
         let staleRead = (Self.index(of: stale, in: .rooms, list) != nil, listedPlain())
         window.model.setUnreadRows(false)
         list.setFilter(SidebarFilter(unread: true))
