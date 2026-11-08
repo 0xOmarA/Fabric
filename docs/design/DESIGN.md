@@ -12807,9 +12807,9 @@ closes.
     bottom.
 - People token field (also used by 3.16.5, 3.17.2 and 3.17.3): Fabric's own view, because `NSTokenField` cannot draw
   an avatar in a token. An `NSView` lays the chips in wrapping lines and ends with an `NSTextView` for the text being
-  typed. A chip, as Slack's (`channel-management/016`): 24 pt tall, radius 4, `otherMentionPillFill`, 3 pt leading
-  padding, an 18 pt [C28] (radius 4), 6 pt, the name in 13.5 pt Semibold `otherMentionPillText`, 4 pt, a 9 pt
-  `chevron.down` in `otherMentionPillText`, 6 pt trailing padding; 4 pt between chips and 2 pt between lines. The
+  typed. A chip, as Slack's (`channel-management/016`): 28 pt tall, radius 4, `otherMentionPillFill`, the person's
+  28 pt [C28] flush at its leading edge, 8 pt, the name in 15 pt `bodyText`, 6 pt, a 9 pt `chevron.down` in `metaText`,
+  8 pt trailing padding; 4 pt between chips and 2 pt between lines; the box is 40 pt tall with one line, as Slack's. The
   chevron opens the chip's menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".

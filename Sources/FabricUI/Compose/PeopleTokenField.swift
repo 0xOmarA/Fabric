@@ -66,15 +66,15 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
     }
 }
 
-/// A chip of the people token field, as Slack's (`channel-management/016`): 24 pt tall, radius 4, `mentionOtherFill`,
-/// an 18 pt avatar, the name in 13.5 pt Semibold `mentionOtherText` and a 9 pt `chevron.down`; a chip that finds no
-/// one has no fill, a 1 pt `controlEdge`, no avatar, its text in `metaText` and the help "No one with this ID". A click
-/// opens the chip's menu.
+/// A chip of the people token field, as Slack's (`channel-management/016`): 28 pt tall, radius 4, `mentionOtherFill`,
+/// the person's 28 pt avatar flush at its leading edge, 8 pt, the name in 15 pt `bodyText`, 6 pt, a 9 pt `chevron.down`
+/// in `metaText`, 8 pt; a chip that finds no one has no fill, a 1 pt `controlEdge`, no avatar, its text in `metaText`
+/// and the help "No one with this ID". A click opens the chip's menu.
 package final class PersonChipView: FormSurfaceView {
     /// The chip's person.
     package let token: PersonToken
-    /// The chip's height.
-    package static let height: CGFloat = 24
+    /// The chip's height, which its avatar's side matches.
+    package static let height: CGFloat = 28
     /// Called on a click (the field opens the chip's menu).
     package var onClick: (() -> Void)?
 
@@ -82,25 +82,25 @@ package final class PersonChipView: FormSurfaceView {
     package init(_ token: PersonToken) {
         self.token = token
         super.init(fill: token.isUnknown ? nil : .mentionOtherFill, edge: token.isUnknown ? .controlEdge : nil, radius: 4)
-        let ink: ColourRole = token.isUnknown ? .metaText : .mentionOtherText
-        let name = FormKit.label(token.title, font: FabricFont.font(size: 13.5, weight: .semibold, design: .standard), ink: ink)
-        let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: ink)
+        let ink: ColourRole = token.isUnknown ? .metaText : .bodyText
+        let name = FormKit.label(token.title, font: FormKit.bodyFont, ink: ink)
+        let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: .metaText)
         var views: [NSView] = []
         if let user = token.user {
-            let avatar = AvatarView(side: 18, surface: .card)
+            let avatar = AvatarView(side: Self.height, surface: .card)
             avatar.show(.defaultAvatar(userID: user.rawValue))
             avatar.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 18), avatar.heightAnchor.constraint(equalToConstant: 18)])
+            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
             views.append(avatar)
         }
         views += [name, chevron]
-        let row = FormKit.row(views, spacing: 6)
-        row.setCustomSpacing(4, after: name)
+        let row = FormKit.row(views, spacing: 8)
+        row.setCustomSpacing(6, after: name)
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.height),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.isUnknown ? 8 : 3),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.isUnknown ? 8 : 0),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         setAccessibilityElement(true)
