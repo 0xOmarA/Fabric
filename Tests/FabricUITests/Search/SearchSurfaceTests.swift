@@ -260,7 +260,8 @@ struct SearchSurfaceTests {
     }
 
     /// The results card is half the content area, clamped to 400 to 600 pt (532 pt in a 1440 pt window's 1108 pt
-    /// content area); below 980 pt the cards stack, a chosen result replacing the results.
+    /// content area), beside a chosen result's conversation; as Slack's, the results fill the content area alone until a
+    /// result is chosen, and below 980 pt a chosen result replaces the results.
     @Test func searchResultsAreMasterDetailAndNarrowWindowsStack() {
         // Arrange
         let content: CGFloat = 1_108
@@ -275,9 +276,27 @@ struct SearchSurfaceTests {
         #expect(narrow == 400)
         #expect(wide == 600)
         #expect(SearchLayout.arrangement(windowWidth: 1_440, chosen: true) == .beside)
-        #expect(SearchLayout.arrangement(windowWidth: 980, chosen: false) == .beside)
+        #expect(SearchLayout.arrangement(windowWidth: 1_440, chosen: false) == .resultsOnly)
+        #expect(SearchLayout.arrangement(windowWidth: 980, chosen: false) == .resultsOnly)
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: false) == .resultsOnly)
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: true) == .conversationOnly)
+    }
+
+    /// The results card's title is Slack's "Results for: field notes": the words in Regular, the query in Bold, no quotes.
+    @Test func resultsTitleSetsTheQueryInBold() throws {
+        // Arrange
+        let header = SearchResultsHeaderView()
+
+        // Act
+        header.show(title: SearchWords.title(query: "field notes"), query: "field notes")
+        let title = header.title.attributedStringValue
+        let query = (title.string as NSString).range(of: "field notes")
+
+        // Assert
+        #expect(title.string.hasPrefix("Results for: "))
+        #expect(!title.string.contains("“"))
+        #expect(Self.font(of: title, at: 0)?.fontDescriptor.symbolicTraits.contains(.bold) == false)
+        #expect(Self.font(of: title, at: query.location)?.fontDescriptor.symbolicTraits.contains(.bold) == true)
     }
 
     /// The font of `text` at `offset`.

@@ -2077,9 +2077,9 @@
 /* @args conversation:user */
 "searchScopedLabel" = "in %1$@";
 
-/* Title of the search results card. */
+/* Title of the search results card, as Slack's: the words in regular, the query after them in Bold. */
 /* @args query:user */
-"searchResultsTitle" = "Results for “%1$@”";
+"searchResultsTitle" = "Results for: %1$@";
 
 /* Segment of the results card's scope control that searches every conversation. */
 "searchScopeEverywhere" = "Everywhere";

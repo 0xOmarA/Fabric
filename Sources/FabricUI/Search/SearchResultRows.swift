@@ -723,28 +723,26 @@ final class SearchSkeletonRowView: SearchRowView {
     }
 }
 
-/// The symbol state of an empty tab (C38, 3.6.6): `magnifyingglass` 32 pt in `metaText`, the title in 17 pt Bold, and
-/// "Check the spelling or try a new search." in 13 pt `metaText`, centred.
+/// The empty state of a tab (3.6.6), as Slack's "Nothing turned up" (`gallery-2026-11/01-desktop-app/slack-product-search`):
+/// no symbol; the title in 17 pt Bold `nameText` and "Check the spelling or try a new search." in 15 pt `bodyText`,
+/// centred, 72 pt from the top.
 final class SearchEmptyRowView: SearchRowView {
-    /// The symbol.
-    private let glyph = NSImageView()
     /// The title.
     private let title = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
     /// The hint.
-    private let hint = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
+    private let hint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard))
 
     /// The empty state of `tab`.
     init(tab: SearchTab) {
         super.init(frame: .zero)
-        glyph.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 32))
-        glyph.contentTintColor = FabricColor.color(.metaText)
         title.stringValue = SearchWords.empty(tab)
-        title.textColor = FabricColor.color(.bodyText)
+        title.textColor = FabricColor.color(.nameText)
         title.alignment = .center
         hint.stringValue = L10n.searchNoResultsHint()
-        hint.textColor = FabricColor.color(.metaText)
+        hint.textColor = FabricColor.color(.bodyText)
         hint.alignment = .center
-        for view in [glyph, title, hint] as [NSView] {
+        hint.maximumNumberOfLines = 3
+        for view in [title, hint] as [NSView] {
             addSubview(view)
         }
         setAccessibilityElement(true)
@@ -760,9 +758,8 @@ final class SearchEmptyRowView: SearchRowView {
     /// Centres the state.
     override func layout() {
         super.layout()
-        glyph.frame = CGRect(x: (bounds.width - 40) / 2, y: 48, width: 40, height: 38)
-        title.frame = CGRect(x: 18, y: glyph.frame.maxY + 12, width: max(bounds.width - 36, 0), height: 22)
-        hint.frame = CGRect(x: 18, y: title.frame.maxY + 4, width: max(bounds.width - 36, 0), height: 18)
+        title.frame = CGRect(x: 18, y: 72, width: max(bounds.width - 36, 0), height: 24)
+        hint.frame = CGRect(x: 18, y: title.frame.maxY + 2, width: max(bounds.width - 36, 0), height: 22)
     }
 }
 

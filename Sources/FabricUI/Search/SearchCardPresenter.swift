@@ -2,11 +2,13 @@ package import AppKit
 internal import FabricPresentation
 internal import FabricStrings
 
-/// How the results card and the conversation card share the content area (DESIGN.md 3.6.3, DIR §4.2 and §4.4).
+/// How the results card and the conversation card share the content area (DESIGN.md 3.6.3, DIR §4.2 and §4.4), as
+/// Slack's search shares it: the results fill the content area until a result is opened, and its conversation then
+/// opens beside them (`search/021`, `search/035`).
 nonisolated package enum SearchArrangement: Sendable, Hashable {
     /// The results card with the chosen conversation beside it.
     case beside
-    /// Below 980 pt with no result chosen: the results card in place of the conversation card.
+    /// No result chosen: the results card in place of the conversation card.
     case resultsOnly
     /// Below 980 pt with a result chosen: the conversation in place of the results; Back returns to them.
     case conversationOnly
@@ -29,12 +31,13 @@ nonisolated package enum SearchLayout {
         min(max(((width - 3 * gap) / 2 - 10).rounded(), minimumWidth), maximumWidth)
     }
 
-    /// How the cards share a window `width` wide, with or without a chosen result.
+    /// How the cards share a window `width` wide, with or without a chosen result: the results alone until one is chosen;
+    /// then its conversation beside them, or in their place below 980 pt.
     package static func arrangement(windowWidth width: CGFloat, chosen: Bool) -> SearchArrangement {
-        guard width < stackBelow else {
-            return .beside
+        guard chosen else {
+            return .resultsOnly
         }
-        return chosen ? .conversationOnly : .resultsOnly
+        return width < stackBelow ? .conversationOnly : .beside
     }
 }
 
@@ -211,6 +214,10 @@ package final class SearchCardPresenter {
         }
         split.splitView.layoutSubtreeIfNeeded()
         if arrangement == .beside {
+            // Bringing the conversation card back may take its room from the list pane; the list keeps the width it had.
+            if !split.listItem.isCollapsed {
+                split.splitView.setPosition(listWidth, ofDividerAt: 0)
+            }
             split.splitView.setPosition(listWidth + cardWidth, ofDividerAt: 1)
         }
     }

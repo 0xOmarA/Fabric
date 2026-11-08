@@ -3,7 +3,8 @@ package import FabricPresentation
 internal import FabricStrings
 
 /// The results card's header (DESIGN.md 3.6.3), 78 pt with the hard edge so its foot lines up with the conversation card
-/// beside it: the 44 pt title row ('Results for “glass”' in 16.5 pt Bold, tail-truncated before the scope control; the
+/// beside it: the 44 pt title row (Slack's 'Results for: glass', the words in 16.5 pt Regular and the query in Bold,
+/// tail-truncated before the scope control; the
 /// scope control, a plain small `NSSegmentedControl`, 14 pt from the trailing edge) and the 34 pt tab row (All,
 /// Messages, Conversations, Files, each a 13 pt Semibold label and its count in 13 pt Medium `metaText`; the selected
 /// tab in `bodyText` with the 2 pt `tabUnderline`). The tabs and the scope control are the only filters.
@@ -15,6 +16,8 @@ package final class SearchResultsHeaderView: NSView {
 
     /// The title.
     package let title = NSTextField(labelWithString: "")
+    /// The query the title names in Bold.
+    private var query = ""
     /// The scope control.
     package let scope = NSSegmentedControl()
     /// The tab buttons, in `SearchTab`'s order.
@@ -78,11 +81,25 @@ package final class SearchResultsHeaderView: NSView {
         true
     }
 
-    /// Shows the title.
-    func show(title text: String) {
+    /// Shows the title `text`, which names `query`: the words in Regular and the query in Bold, as Slack sets them.
+    package func show(title text: String, query: String) {
+        self.query = query
         title.stringValue = text
         setAccessibilityLabel(text)
+        refreshColours()
         needsLayout = true
+    }
+
+    /// The title's words in Regular `nameText` with the query in Bold.
+    private func titleString() -> NSAttributedString {
+        let text = title.stringValue
+        let ink = FabricColor.color(.nameText)
+        let string = NSMutableAttributedString(string: text, attributes: [.font: FabricFont.font(size: 16.5, weight: .regular, design: .standard), .foregroundColor: ink])
+        let range = (text as NSString).range(of: query, options: .backwards)
+        if !query.isEmpty, range.location != NSNotFound {
+            string.addAttribute(.font, value: FabricFont.font(size: 16.5, weight: .bold, design: .standard), range: range)
+        }
+        return string
     }
 
     /// Shows the scope control's segments: "Everywhere", and "In #name" when a conversation can be scoped.
@@ -151,7 +168,7 @@ package final class SearchResultsHeaderView: NSView {
     /// The title, the tabs' labels and counts, the underline and the edge in the header's appearance.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            title.textColor = FabricColor.color(.nameText)
+            title.attributedStringValue = titleString()
             for (button, tab) in zip(tabs, SearchTab.allCases) {
                 let ink = FabricColor.color(tab == selected ? .bodyText : .metaText)
                 let label = NSMutableAttributedString(

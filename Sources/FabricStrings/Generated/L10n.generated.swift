@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "2bd39cd3da8bacf5660235a68acaa1d47b8e5e34301741f7142862d1bb1d2305"
+    package static let baseDigest = "009d16337915d33f0cad4f5589b1d9e3abdb5b192414714adad08e1d82be7452"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1907,7 +1907,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Label at the trailing side of the search field while it holds text and the search is scoped to one conversation.
     case searchScopedLabel
 
-    /// Title of the search results card.
+    /// Title of the search results card, as Slack's: the words in regular, the query after them in Bold.
     case searchResultsTitle
 
     /// Segment of the results card's scope control that searches every conversation.
@@ -5194,9 +5194,8 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchResultsTitle:
             L10nTemplate(segments: [
-                .literal("Results for “"),
+                .literal("Results for: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("”"),
             ])
         case .searchScopeEverywhere:
             L10nTemplate(segments: [
@@ -11183,7 +11182,7 @@ package enum L10n {
         resolver.render(.searchScopedLabel, arguments: [.user(conversation)])
     }
 
-    /// Title of the search results card.
+    /// Title of the search results card, as Slack's: the words in regular, the query after them in Bold.
     ///
     /// - Parameters:
     ///   - query: User text for `%1$@`, isolated for bidirectional rendering.

@@ -192,9 +192,9 @@ struct SearchWindowTests {
         #expect(!isOpen)
     }
 
-    /// The results card's width follows the content area after an account switch: half of it, clamped to 400 to 600 pt,
-    /// with the field beside it, as the window widens, as it narrows (leaving the conversation card its 400 pt), and as
-    /// the list pane collapses.
+    /// The results card's width beside a chosen result follows the content area after an account switch: half of it,
+    /// clamped to 400 to 600 pt, with the field beside it, as the window widens, as it narrows (leaving the conversation
+    /// card its 400 pt), and as the list pane collapses.
     @Test func resultsCardFollowsTheContentAreasWidth() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -204,6 +204,9 @@ struct SearchWindowTests {
         Self.resize(window, to: NSSize(width: 1440, height: 900))
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
+        let card = try #require(search.results.content?.cards.first)
+        await open.scene.settled { search.results.choose(card.hit.event) }
         Self.resize(window, to: NSSize(width: 1440, height: 900))
         let standard = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
 

@@ -208,7 +208,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         self.scope = scope
         clearChoice()
         model?.query(text, scope: scope.scope)
-        header.show(title: SearchWords.title(query: text))
+        header.show(title: SearchWords.title(query: text), query: text)
         header.showScope(conversation: scopeConversation?.name, scoped: scope != .everywhere)
         if case .everywhere = scope, let describer, !text.isEmpty {
             tasks.spawn { [weak self] in
