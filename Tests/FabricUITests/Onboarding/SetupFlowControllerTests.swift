@@ -405,6 +405,29 @@ struct SetupFlowControllerTests {
         #expect(backFromButton === continues, "Shift-Tab went to \(String(describing: backFromButton))")
     }
 
+    /// With Keyboard Navigation on, Tab from an account field that reads as a number moves to the region select's
+    /// pop-up, though it is borderless as Slack's select is, and the select's box draws its focus.
+    @Test func tabReachesTheRegionSelect() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("07700 900123", into: .account)
+        let view = flow.controller.pageView
+        let account = try #require(view.field(.account))
+        let select = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupSelectBox }.first)
+        view.keyboardNavigation = { true }
+
+        // Act
+        try #require(account.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
+        view.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(flow.window.firstResponder === select.popUp, "Tab went to \(String(describing: flow.window.firstResponder))")
+        #expect(select.look == .focused)
+    }
+
     /// A Tab key press in `window`, with Shift where `shift` says.
     static func tab(in window: NSWindow, shift: Bool) throws -> NSEvent {
         let characters = shift ? "\u{19}" : "\t"

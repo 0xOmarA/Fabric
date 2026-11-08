@@ -990,10 +990,15 @@ package final class SetupRegionPopUp: NSPopUpButton {
         set {}
     }
 
-    /// Takes the keyboard focus as a bordered pop-up does, which AppKit refuses a borderless one; the page decides when
-    /// Tab stops here (`SetupPageView.moveFocus(from:forward:)`).
+    /// Takes the keyboard focus as a bordered pop-up does; the page decides when Tab stops here
+    /// (`SetupPageView.moveFocus(from:forward:)`).
     override package var acceptsFirstResponder: Bool {
         isEnabled
+    }
+
+    /// Joins the window's key-view loop as a bordered pop-up does, which AppKit leaves a borderless one out of.
+    override package var canBecomeKeyView: Bool {
+        isEnabled && !isHiddenOrHasHiddenAncestor
     }
 
 }
