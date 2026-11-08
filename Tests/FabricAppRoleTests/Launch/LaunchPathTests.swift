@@ -174,8 +174,9 @@ struct LaunchWork: Equatable {
     /// The statements a launch runs on the account store before its first frame, with their runs: opening the
     /// store's four readers (their pragmas), eight read transactions (each fenced by the ownership row), the server
     /// facts, the stored stream the freshness board is seeded from (its position and lifecycle, CR-W13-164), the
-    /// migration jobs and the newest event; the room list's page and the spaces rail; and per room on the page, eight
-    /// point reads: its summary and its latest message's identity, sender and decryption state.
+    /// migration jobs and the newest event; the room list's page, the account's push rules (its rows' Hide Alerts
+    /// marks) and the spaces rail; and per room on the page, eleven point reads: its summary, its latest message's
+    /// identity, sender and decryption state, and its join rule (its row's `number` or `lock`, DESIGN.md 3.4.4).
     @MainActor static let statements: [String: Int64] = {
         let page = Int64(RoomListModel.pageRows)
         return [
@@ -204,7 +205,17 @@ struct LaunchWork: Equatable {
             LIMIT ?1
             """: 1,
             spacesRail: 1,
-            "SELECT room_nid FROM room_ref WHERE room_id = ?": page,
+            "SELECT room_nid FROM room_ref WHERE room_id = ?": 2 * page,
+            "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1": 1,
+            """
+            SELECT own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage, state_stale_reason,
+                   state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason
+            FROM room_meta WHERE room_nid = ?
+            """: page,
+            """
+            SELECT s.validity, s.event_nid, e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
+            WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
+            """: page,
             """
             SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,
                    latest_event_nid, latest_txn, preview_text, preview_state, bump_commit, bump_ts, send_queue, tags,
