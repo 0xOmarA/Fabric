@@ -174,8 +174,11 @@ struct SettingsPaneRowsTests {
     /// The email and phone card says "No Email or Phone" only for an answer that lists none: while it is read and after a
     /// failed read it says so instead.
     @Test func emailAndPhoneCardTellsItsStates() {
+        // Arrange
+        let cards = [ContactsCard.loading, .failed, .listed([])]
+
         // Act
-        let lines = [ContactsCard.loading, .failed, .listed([])].map(\.line)
+        let lines = cards.map(\.line)
 
         // Assert
         #expect(lines == [AccountFormCopy.contactsLoading, AccountFormCopy.contactsFailed, AccountFormCopy.noEmailOrPhone])
