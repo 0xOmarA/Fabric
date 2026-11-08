@@ -18,7 +18,7 @@ package import Foundation
 nonisolated package enum DockReads {
     /// One snapshot of `readers`' store.
     package static func read(user: UserId, account: AccountKey, readers: ReaderPool, locale: Locale) async throws(StoreFailure) -> DockAccountRead {
-        let limit = try! PageLimit(DockMenuContent.sectionLimit)
+        let limit = try DockMenuContent.pageRows.limit()
         return try await readers.read { snapshot throws(StoreFailure) -> DockAccountRead in
             let badge = try snapshot.query(DockBadgeQuery.rooms, NoBindings()).map(\.room)
             let mentions = try NotificationHistory.conversationsWithHighlights(limit: limit, in: snapshot).map { conversation throws(StoreFailure) in
@@ -32,7 +32,7 @@ nonisolated package enum DockReads {
             }
             let own: String? =
                 switch try StoredMemberNames.displayName(of: user, in: snapshot) {
-                case .named(let text): text.revealForDisplay()
+                case .named(let text): RoomListText.title(.plain(text), locale: locale)
                 case .unnamed: nil
                 }
             return DockAccountRead(name: own, badge: badge, mentions: mentions, undelivered: undelivered)

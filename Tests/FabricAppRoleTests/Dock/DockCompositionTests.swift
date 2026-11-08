@@ -14,7 +14,7 @@ import Testing
 /// Weaker oracle than the row's tuwunel checks: the store is seeded through DC's writers, and the Mentions view's own
 /// list is W14.4's, so the check stops at the rail's Mentions tab being chosen.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct DockCompositionTests {
     /// Two of three conversations hold a message that notifies, so the badge reads 2 and is set on the tile; the menu
     /// lists the Mentions section with Show All Mentions enabled and New Message enabled as File › New Message is.

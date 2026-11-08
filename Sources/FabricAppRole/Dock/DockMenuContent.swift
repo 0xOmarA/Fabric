@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricPresentation
 
 /// What the Dock menu lists, in order (DESIGN.md 3.28.2), from what each signed-in account's store says.
 ///
@@ -20,6 +21,8 @@ package import FabricCore
 nonisolated package enum DockMenuContent {
     /// How many conversations each section lists.
     package static let sectionLimit = 5
+    /// `sectionLimit` as a store read's page size.
+    static let pageRows = PageRows(clamping: sectionLimit)
 
     /// The entries of the menu for `facts`.
     package static func entries(_ facts: DockMenuFacts) -> [DockMenuEntry] {
