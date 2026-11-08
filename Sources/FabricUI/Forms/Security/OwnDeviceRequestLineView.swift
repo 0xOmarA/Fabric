@@ -105,7 +105,7 @@ package struct OwnDeviceRequestLineView: View {
     }
 
     /// The ideal width a truncated name is offered.
-    private static let cappedName: CGFloat = 20
+    private static let cappedName: CGFloat = 44
 
     /// `string` in the line's type and `listText`.
     private func text(_ string: String) -> some View {

@@ -131,7 +131,8 @@ struct SecuritySettingsRenders {
         let long = OwnDeviceRequestLine(deviceName: "Ava Chen's iPhone 15 Pro Max for Travels", methods: .supported)
         let states: [(String, OwnDeviceRequestLine, CGFloat)] = [
             ("own-device-long-name", long, 200),
-            ("own-device-named", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .supported), 260),
+            ("own-device-named", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .supported), 300),
+            ("own-device-truncated", OwnDeviceRequestLine(deviceName: "Ava Chen's Work iPhone", methods: .supported), 300),
             ("own-device-unnamed", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 260),
             ("own-device-unsupported", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 420),
         ]
@@ -204,7 +205,8 @@ enum SecurityRender {
         _ view: some View, surface: String, state: String, appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard,
         into folder: RenderRunFolder
     ) throws -> RenderOutput {
-        let hosting = NSHostingView(rootView: view.ignoresSafeArea())
+        let hosting = NSHostingView(rootView: view)
+        hosting.safeAreaRegions = []
         let fitting = hosting.fittingSize
         let size = DesignSize(width: Int(fitting.width.rounded(.up)), height: Int(fitting.height.rounded(.up)))
         let window = FixtureWindows.make(size: size)
