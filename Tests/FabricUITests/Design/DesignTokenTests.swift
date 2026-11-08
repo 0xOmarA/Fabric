@@ -181,6 +181,21 @@ struct DesignTokenTests {
         #expect(customFromSystem.isEmpty, "\(customFromSystem)")
         #expect(customFromCatalogue.map(\.rawValue).sorted() == ["fabric.face.smiling", "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"])
     }
+
+    /// A symbol given its colour in the configuration keeps the size and weight its use asks for: an 18 pt arrow in a
+    /// colour is as large as the 18 pt arrow, not the system's 13 pt one.
+    @Test @MainActor func aColouredSymbolKeepsItsSize() throws {
+        // Arrange
+        let use = SymbolUse(.arrowLeft, 18, .medium)
+
+        // Act
+        let plain = try #require(FabricSymbol.image(use))
+        let coloured = try #require(FabricSymbol.image(use, hierarchicalColour: .white))
+
+        // Assert
+        #expect(coloured.size == plain.size)
+        #expect(coloured.size.width > 18)
+    }
 }
 
 /// `Tests/FabricDesignTests/Fixtures/Theme-aubergine.json`, read by path.

@@ -4,8 +4,6 @@
 /// Every symbol DESIGN.md 2.8 lists: SF Symbols from the system and the four custom symbols of
 /// `Design/Symbols.xcassets`. The raw value is the symbol's name.
 nonisolated package enum SymbolName: String, CaseIterable, Sendable {
-    /// 2.8: Show Sidebar.
-    case sidebarLeft = "sidebar.left"
     /// 2.8: Back, Forward.
     case arrowLeft = "arrow.left"
     /// 2.8: Back, Forward.
@@ -18,14 +16,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case magnifyingglass = "magnifyingglass"
     /// 2.8: Clear search.
     case xmarkCircleFill = "xmark.circle.fill"
-    /// 2.8: Rail Home.
-    case house = "house"
-    /// 2.8: Rail Home.
-    case houseFill = "house.fill"
     /// 2.8: Rail DMs.
     case bubbleLeftAndBubbleRight = "bubble.left.and.bubble.right"
-    /// 2.8: Rail DMs.
-    case bubbleLeftAndBubbleRightFill = "bubble.left.and.bubble.right.fill"
     /// 2.8: Rail Mentions.
     case at = "at"
     /// 2.8: Create.
@@ -88,8 +80,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case pinFill = "pin.fill"
     /// 2.8: Call.
     case video = "video"
-    /// 2.8: Call.
-    case headphones = "headphones"
     /// 2.8: Header tabs.
     case square3Layers3d = "square.3.layers.3d"
     /// 2.8: In call.

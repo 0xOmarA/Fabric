@@ -475,7 +475,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .headerTopicGap: [12]
         case .headerCapsuleGap: [9]
         case .tabGap: [20]
-        case .tabSymbolGap: [5]
+        case .tabSymbolGap: [6]
         case .hoverBarRise: [18]
         case .hoverBarInset: [18]
         case .jumpPillTop: [8]

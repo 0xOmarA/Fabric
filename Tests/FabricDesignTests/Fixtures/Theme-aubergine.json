@@ -142,6 +142,12 @@
       "lightIC": "#FFFFFF",
       "darkIC": "#FFFFFF"
     },
+    "bandSearchFill": {
+      "light": "#6A416B",
+      "dark": "#704F74",
+      "lightIC": "#7A527B",
+      "darkIC": "#7D5C82"
+    },
     "railTileHover": {
       "light": "#FFFFFF 14%",
       "dark": "#FFFFFF 12%",

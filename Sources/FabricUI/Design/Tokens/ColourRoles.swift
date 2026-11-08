@@ -21,6 +21,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case nameText
     /// 2.6.6; used by 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs
     case metaText
+    /// 2.6.6; used by C35's header buttons (the bell, Find, the call segments, the facepile count, More), its unselected
+    /// tabs, and C54's More and Close: Slack's header ink
+    case headerGlyph
     /// 2.6.6; used by C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70
     case hairline
     /// 2.6.6; used by C35, C40, C50, C57, C61, C67
@@ -183,12 +186,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     package var definition: ColourDefinition {
         switch self {
         case .cardBackground: ColourDefinition(.hex(0xFFFFFF), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x1A1D21))
-        case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .white(0.1), nil, nil)
+        case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .hex(0x3E2C44), nil, nil)
         case .cardHighlight: ColourDefinition(nil, .white(0.05), nil, nil)
         case .cardEdge: ColourDefinition(nil, nil, .hex(0x6E6874), .white(0.42))
         case .bodyText: ColourDefinition(.hex(0x1D1A20), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .nameText: ColourDefinition(.hex(0x1D1A20), .hex(0xF8F9FA), .hex(0x000000), .hex(0xFFFFFF))
         case .metaText: ColourDefinition(.hex(0x625C67), .hex(0xABABAD), .hex(0x47424C), .hex(0xC4C5C7))
+        case .headerGlyph: ColourDefinition(.hex(0x454545), .hex(0xABABAD), .hex(0x2E2E2E), .hex(0xC4C5C7))
         case .hairline: ColourDefinition(.hex(0x2D1437, alpha: 0.11), .white(0.11), .hex(0x2D1437, alpha: 0.3), .white(0.26))
         case .rowHover: ColourDefinition(.hex(0x4A154B, alpha: 0.055), .white(0.035), .hex(0x4A154B, alpha: 0.08), .white(0.06))
         case .tileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))

@@ -507,7 +507,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .headerTitle: .role(.fixed(.nameText))
         case .headerTopic: .role(.fixed(.metaText))
         case .headerSubtitle: .role(.fixed(.metaText))
-        case .headerTab: .role(.fixed(.metaText))
+        case .headerTab: .role(.fixed(.headerGlyph))
         case .headerTabCount: .role(.fixed(.metaText))
         case .facepileCount: .glass
         case .notEncryptedBadge: .role(.fixed(.metaText))
