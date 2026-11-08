@@ -20,6 +20,10 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     private var listSize = ListSize.medium
     /// Whether the pointer is over the header.
     private var hovered = false
+    /// Whether the header holds the list's keyboard cursor (C33: the focus ring on the pill).
+    package var keyboardFocused = false {
+        didSet { if keyboardFocused != oldValue { needsDisplay = true } }
+    }
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
 
@@ -124,16 +128,25 @@ package final class SidebarSectionHeaderView: NSTableRowView {
             height: label.frame.height)
     }
 
-    /// The hover pill behind the header's line.
+    /// The hover pill behind the header's line, and the focus ring on it while the header holds the keyboard cursor.
     package override func drawBackground(in dirtyRect: NSRect) {
-        guard hovered, let header else {
+        guard hovered || keyboardFocused, let header else {
             return
         }
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
         let inset = FabricMetric[.listRowInset]
         let rect = NSRect(x: inset, y: gap + 1, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap - 2, 0))
-        FabricColor.resolved(.listHover, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: RoomListRowView.pillRadius(.compact), yRadius: RoomListRowView.pillRadius(.compact)).fill()
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let pill = NSBezierPath(roundedRect: rect, xRadius: RoomListRowView.pillRadius(.compact), yRadius: RoomListRowView.pillRadius(.compact))
+        if hovered {
+            FabricColor.resolved(.listHover, in: appearance).color.setFill()
+            pill.fill()
+        }
+        if keyboardFocused {
+            FabricColor.resolved(.focusRing, in: appearance).color.setStroke()
+            pill.lineWidth = 2
+            pill.stroke()
+        }
     }
 
     /// Headers never draw a selection.
@@ -185,6 +198,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         super.prepareForReuse()
         header = nil
         hovered = false
+        keyboardFocused = false
         onToggle = { _ in }
     }
 }

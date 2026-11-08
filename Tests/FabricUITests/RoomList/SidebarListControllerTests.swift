@@ -514,6 +514,51 @@ struct SidebarListControllerTests {
         #expect(!expanded.0 && Set(expanded.1) == [alpha, beta])
     }
 
+    /// Up and Down stop on section headers (C33), so Left and Right reach a section whatever rows it lists: Rooms,
+    /// collapsed and left by its selected row, shows only its header and is expanded from it, as is Low Priority,
+    /// which starts collapsed with no row of its own.
+    @Test func upAndDownReachSectionHeadersSoAnyCollapsedSectionExpands() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta"), zed = Self.id("zed")
+        try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta"), ListsRoom(room: zed, name: "Zed")])
+        try await store.syncRoomAccountData(zed, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && list.displayed.contains { $0.section == .lowPriority } && window.scheduler.state == .paused }
+        let row = try #require(Self.index(of: alpha, in: .rooms, list))
+        list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let key = { (code: Int, keyCode: UInt16) in
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: 0, context: nil,
+                characters: String(UnicodeScalar(code)!), charactersIgnoringModifiers: String(UnicodeScalar(code)!), isARepeat: false,
+                keyCode: keyCode)!
+        }
+        let left = key(NSLeftArrowFunctionKey, 123), right = key(NSRightArrowFunctionKey, 124)
+        let down = key(NSDownArrowFunctionKey, 125), up = key(NSUpArrowFunctionKey, 126)
+
+        // Act
+        list.table.keyDown(with: left)
+        list.table.keyDown(with: down)
+        let onLowPriority = (list.focusedHeader, Self.selectedRow(list))
+        list.table.keyDown(with: right)
+        list.table.keyDown(with: down)
+        let onZed = (list.focusedHeader, Self.selectedRow(list), Self.drawn(list))
+        list.table.keyDown(with: up)
+        list.table.keyDown(with: up)
+        let onRooms = list.focusedHeader
+        list.table.keyDown(with: right)
+        let expanded = (list.collapsed.contains(.rooms), Self.drawn(list))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(onLowPriority.0 == .lowPriority && onLowPriority.1 == .room(alpha, .rooms))
+        #expect(onZed.0 == nil && onZed.1 == .room(zed, .lowPriority) && onZed.2 == [zed])
+        #expect(onRooms == .rooms)
+        #expect(!expanded.0 && Set(expanded.1) == [alpha, beta, zed])
+    }
+
     /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
     /// the account, Alice and Bob; a named room counts none.
     @Test func unnamedRoomCountsTheOtherMembersItsTitleLists() async throws {

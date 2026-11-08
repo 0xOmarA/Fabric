@@ -8,9 +8,12 @@ package import AppKit
 package final class RoomListTableView: NSTableView {
     /// Told when the table gains or loses keyboard focus.
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
-    /// Told of Left (collapse) and Right (expand) for the selected row's section (DESIGN.md 3.4.3, 3.4.10); answers
-    /// whether the key did something.
+    /// Told of Left (collapse) and Right (expand) for the focused section (DESIGN.md 3.4.3, 3.4.10); answers whether
+    /// the key did something.
     package var onDisclosureKey: (SectionDisclosure) -> Bool = { _ in false }
+    /// Told of Up and Down, which stop on section headers as well as rows (C33); answers whether the key did
+    /// something, otherwise the table moves its selection itself.
+    package var onStepKey: (RowStep) -> Bool = { _ in false }
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
 
@@ -61,16 +64,21 @@ package final class RoomListTableView: NSTableView {
         return views.keys.sorted().compactMap { views[$0] }
     }
 
-    /// Left collapses the selected row's section and Right expands it; every other key is the table's.
+    /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it;
+    /// every other key is the table's.
     package override func keyDown(with event: NSEvent) {
-        let disclosure: SectionDisclosure? =
-            switch event.specialKey {
-            case .leftArrow?: .collapse
-            case .rightArrow?: .expand
-            default: nil
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            let handled: Bool =
+                switch event.specialKey {
+                case .leftArrow?: onDisclosureKey(.collapse)
+                case .rightArrow?: onDisclosureKey(.expand)
+                case .upArrow?: onStepKey(.up)
+                case .downArrow?: onStepKey(.down)
+                default: false
+                }
+            if handled {
+                return
             }
-        if let disclosure, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, onDisclosureKey(disclosure) {
-            return
         }
         super.keyDown(with: event)
     }
@@ -102,4 +110,12 @@ package enum SectionDisclosure: Sendable, Equatable {
     case collapse
     /// Right: expand it.
     case expand
+}
+
+/// A step of Up or Down through the list.
+package enum RowStep: Sendable, Equatable {
+    /// Up: the row above.
+    case up
+    /// Down: the row below.
+    case down
 }
