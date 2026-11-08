@@ -54,24 +54,32 @@ struct TranscriptControllerTests {
         await store.release()
     }
 
-    /// A window of older history (around the 20th of 250 messages) that loads forward to the live end appends the
-    /// newer rows, Alice's among them, and the pill stays hidden: they are history, not messages that arrived.
+    /// A window moved back into older history (600 messages: grown to 400 rows at the live end, then moved before
+    /// them), scrolled to its middle, that loads forward to the live end appends the newer hundred rows, Alice's among
+    /// them, and the pill stays hidden: they are history loaded forward, not messages that arrived.
     @Test func forwardPagesOfHistoryAreNotCountedAsArrivals() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!forward:example.org")
         try await store.join(room, name: "Forward", members: [ListsStore.alice])
-        try await TimelineWorkTests.fill(room, with: 250, in: store)
+        try await TimelineWorkTests.fill(room, with: 600, in: store)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: room, anchor: .around(try EventId("$w20-forward")))
-        window.timeline.show(model, history: window.pagination)
-        await window.run { !window.timeline.displayed.isEmpty }
-        let lastBefore = window.timeline.displayed.last?.id
+        let model = await window.show(room)
+        for rows in [200, 300, 400] {
+            model.loadOlder()
+            await window.run { TimelineWorkTests.messages(in: window.timeline.displayed.map(\.id)) == rows }
+        }
+        let newest = TimelineRowID.item(.event(try EventId("$w599-forward")))
+        model.loadOlder()
+        await window.run { !window.timeline.displayed.contains { $0.id == newest } }
+        let clip = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first).contentView
+        clip.scroll(to: NSPoint(x: 0, y: (window.timeline.table.bounds.height / 2).rounded()))
+        window.layout()
         let startedAtTheLiveEnd = model.reachesLiveEnd
 
         // Act
         model.loadNewer()
-        await window.run { window.timeline.displayed.last?.id != lastBefore }
+        await window.run { window.timeline.displayed.contains { $0.id == newest } }
 
         // Assert
         #expect(!startedAtTheLiveEnd)
