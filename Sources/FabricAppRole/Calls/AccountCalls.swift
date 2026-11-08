@@ -16,6 +16,12 @@ internal import os
 /// the store receives (`CallIntake`), the TURN cache, and the call window and ring mirror (`CallSurfaceCoordinator`)
 /// over the registry's snapshots.
 ///
+/// What the surfaces draw from a call's room (DESIGN.md 3.25.3 to 3.25.5) is read from the room's state when a call
+/// changes phase and again at every commit of the account's feed (`CallRoomFacts`): the peer's disambiguated name, the
+/// placing fact that draws the ended window's Call Back, the answering fact that draws the ring mirror's Accept, and the
+/// called account's name while two or more accounts are signed in. The surfaces wait for the first reading, so none of
+/// them changes under the user's pointer as the store is read.
+///
 /// Building the parts creates no WebRTC factory (the engine creates it when a call is first prepared), so they can
 /// exist before the first frame; `runner` is what runs after it, in the composition's task tree. Calls are offered in
 /// rooms with exactly two joined members, the account's user and one other (ES 1.6.1), and placed to that user, only
@@ -54,6 +60,15 @@ package final class AccountCalls {
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
     /// Called after every session change, so the window's call items follow the calls (DESIGN.md 3.29).
     package var changed: () -> Void = {}
+    /// How many accounts are signed in, which the composition keeps: with two or more the ring mirror names the called
+    /// account (3.25.3).
+    package var signedInAccounts = 1 {
+        didSet {
+            if signedInAccounts != oldValue {
+                readRoomFacts(of: coordinator.callRooms)
+            }
+        }
+    }
     /// What the account may do (ES 1.4.7), shared with the account's session, which keeps it on the registry row and
     /// the stored server facts: a call is placed only while it offers `placeCall`.
     private let capabilities: LiveCapabilities
@@ -67,6 +82,10 @@ package final class AccountCalls {
     private let recording: any LaunchRecording
     /// Follows the registry.
     private let tasks: ModelTasks
+    /// The other side of each call seen, by room, kept past the call's end for its ended window.
+    private var peers: [RoomId: UserId] = [:]
+    /// The number of the latest reading of each room's facts, so an older reading that returns late is dropped.
+    private var readings: [RoomId: Int] = [:]
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says, reporting phases to
     /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
@@ -94,13 +113,19 @@ package final class AccountCalls {
             admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
         let placer = CallBackPlacer()
         actions = RegistryCallActions(registry: registry, devices: devices, placeCall: { room in await placer.place(room) })
+        let frames: any CallWindowFrames =
+            switch display {
+            case .onScreen: DefaultsCallWindowFrames()
+            case .held: MemoryCallWindowFrames()
+            }
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
                 actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: SystemCameras(), choice: devices),
                 menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: ApplicationActivity(), display: display,
-                clock: OpenedClock.continuous(of: time)))
+                clock: OpenedClock.continuous(of: time), windowFrames: frames, waitsForRoomFacts: true))
         coordinator.follow(registry)
         follow()
+        followRoomFacts(feed: surface.feed)
         placer.calls = self
     }
 
@@ -136,14 +161,33 @@ package final class AccountCalls {
         capabilities.offers(.placeCall)
     }
 
-    /// Room › Start Voice Call and Start Video Call: places a call to the room's other user; nothing is sent while the
-    /// account is not offered calls.
+    /// Whether the room's power levels let the user send a call invite now, read for the type on the wire as 3.25.5's
+    /// placing fact reads it (`ConversationMenuReads.callPlacing`): false only when they refuse it; state not read yet
+    /// leaves the decision to the server.
+    package func mayInvite(in room: RoomId) async -> Bool {
+        let user = user
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> Bool in
+                try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot) != .refused(.belowSendLevel)
+            }.value
+        } catch {
+            Log.voip.error("a room's power levels could not be read for a call: \(String(describing: error), privacy: .public)")
+            return true
+        }
+    }
+
+    /// Room › Start Voice Call and Start Video Call, and an ended window's Call Back: places a call to the room's other
+    /// user under the placing fact (3.25.5's first row); nothing is sent while the account is not offered calls, the
+    /// room is not one to one, or its power levels refuse the user the invite.
     package func start(_ media: FabricVoIP.CallMedia, in room: RoomId) async -> CallStartOutcome {
         guard offersCalls else {
             return .needsFullAccount
         }
         guard case .user(let other) = await peer(in: room) else {
             return .notOneToOne
+        }
+        guard await mayInvite(in: room) else {
+            return .belowInviteLevel
         }
         let plan: CapturePlan =
             switch media {
@@ -176,6 +220,9 @@ package final class AccountCalls {
     package func startScreenShare(_ selection: ScreenShareSelection, in room: RoomId) async -> CallStartOutcome {
         guard offersCalls else {
             return .needsFullAccount
+        }
+        guard await mayInvite(in: room) else {
+            return .belowInviteLevel
         }
         return await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
     }
@@ -281,7 +328,8 @@ package final class AccountCalls {
         }
     }
 
-    /// Takes one session change.
+    /// Takes one session change; a new phase reads the room's facts again, so a new call's surfaces get theirs and an
+    /// ended window's Call Back reads the placing fact as the call ends.
     private func apply(_ snapshot: CallSessionSnapshot) {
         let room = snapshot.call.room
         let before = live[room].map { CallPhaseName($0.phase) }
@@ -289,11 +337,109 @@ package final class AccountCalls {
         case .finished: live[room] = nil
         case .active, .waiting: live[room] = snapshot
         }
+        if case .user(let peer) = CallFacts(snapshot, after: nil).counterpart {
+            peers[room] = peer
+        }
         let name = CallPhaseName(snapshot.phase)
         if before != name {
             recording.record(.callPhase(room: room, phase: name))
+            readRoomFacts(of: [room])
         }
         changed()
+    }
+
+    /// Reads every followed room's facts again at each commit of `feed`: a power change, a member joining or a name
+    /// changing reaches the open surfaces after the sync that brings it.
+    private func followRoomFacts(feed: ChangeFeed) {
+        let commits = feed.subscribeToEveryCommit()
+        tasks.spawn { [weak self] in
+            var wakeups = commits.wakeups.makeAsyncIterator()
+            while await wakeups.next() != nil {
+                _ = commits.drain()
+                guard let self else {
+                    return
+                }
+                self.readRoomFacts(of: Array(Set(self.coordinator.callRooms).union(self.live.keys)))
+            }
+        }
+    }
+
+    /// Reads the facts of `rooms` and hands each reading to the coordinator, unless a newer reading of its room started
+    /// meanwhile.
+    private func readRoomFacts(of rooms: [RoomId]) {
+        for room in rooms {
+            let reading = (readings[room] ?? 0) + 1
+            readings[room] = reading
+            let source = RoomFactsSource(
+                room: room, user: user, peer: peers[room], placeCall: offersCalls, accounts: signedInAccounts, readers: readers)
+            tasks.spawn { [weak self] in
+                let facts = await source.read()
+                guard let self, self.readings[room] == reading else {
+                    return
+                }
+                self.coordinator.update(facts, for: room)
+            }
+        }
+    }
+}
+
+/// One reading of a call room's facts (DESIGN.md 3.25.3 to 3.25.5) in one store snapshot.
+nonisolated struct RoomFactsSource: Sendable {
+    /// The room.
+    let room: RoomId
+    /// The account's user.
+    let user: UserId
+    /// The other side of the call, when the call names one.
+    let peer: UserId?
+    /// Whether the account may place calls (ES 1.4.7's `placeCall`).
+    let placeCall: Bool
+    /// How many accounts are signed in.
+    let accounts: Int
+    /// The account's reader pool.
+    let readers: ReaderPool
+
+    /// The facts: the peer's name, the placing fact (`ConversationMenuReads.callPlacing`, the header's and the menu's
+    /// own reading, so Call Back is shown exactly where they offer a call), the answering fact (the room's capabilities
+    /// for `m.call.answer` on the wire; only a refusal hides Accept, state not read yet leaves it to the server) and,
+    /// with two or more accounts, the account's name in the room. A store that cannot be read gives the surfaces no name,
+    /// no Call Back and Accept.
+    func read() async -> CallRoomFacts {
+        let room = room
+        let user = user
+        let peer = peer
+        let placeCall = placeCall
+        let accounts = accounts
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> CallRoomFacts in
+                let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
+                var other = peer
+                if other == nil, case .placeable(let only) = placing {
+                    other = only
+                }
+                var refused = false
+                if let answer = try? EventType("m.call.answer"), case .denied = try RoomFacts(account: user).capabilities(of: room, in: snapshot).send(answer) {
+                    refused = true
+                }
+                var name: UserText?
+                if let other, case .named(let named) = try RoomSummaryRead.memberName(of: other, in: room, snapshot: snapshot) {
+                    name = named
+                }
+                var account: UserText?
+                if accounts >= 2 {
+                    if case .named(let own) = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
+                        account = own
+                    } else {
+                        account = UserText(user.rawValue)
+                    }
+                }
+                let placeable: Bool
+                if case .placeable = placing { placeable = placeCall } else { placeable = false }
+                return CallRoomFacts(peerName: name, placing: placeable, answering: !refused, account: account)
+            }.value
+        } catch {
+            Log.voip.error("a call room's facts could not be read: \(String(describing: error), privacy: .public)")
+            return CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil)
+        }
     }
 }
 
@@ -390,6 +536,8 @@ nonisolated package enum CallStartOutcome: Sendable, Equatable {
     case notOneToOne
     /// The account is not offered calls (a guest on a server not known to reach v1.2, ES 1.4.7); nothing was sent.
     case needsFullAccount
+    /// The room's power levels refuse the user the call invite, read for the type on the wire; nothing was sent.
+    case belowInviteLevel
     /// The registry refused it (a session in the room, another call active).
     case refused(CallStartRefusal)
     /// The capture could not start, so nothing was sent: the picked screen is unknown (`noDevice(.screen)`), the user
@@ -513,8 +661,9 @@ package final class WebRTCMedia: CallMediaMaking {
     }
 }
 
-/// Places the call of an ended call window's Call Back through the account's calls, which check the placing fact
-/// (ES 1.6.1, 1.4.7) before anything is sent.
+/// Places the call of an ended call window's Call Back through the account's calls, whose `start(_:in:)` checks the
+/// placing fact (ES 1.6.1, 1.4.7, 3.25.5's first row: one other member, the invite's level on the wire, `placeCall`)
+/// before anything is sent.
 private final class CallBackPlacer {
     /// The account's calls, once built.
     weak var calls: AccountCalls?

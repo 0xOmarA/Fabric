@@ -26,6 +26,17 @@ package final class RingMirrorView: NSView {
     static let buttonSize = CGSize(width: 106, height: 28)
     /// The space between the buttons.
     static let buttonGap: CGFloat = 8
+    /// The kind line's colour. Over the list pane the mirror's glass is dark and takes the pane's aubergine, where
+    /// `secondaryLabelColor`'s neutral grey falls under 3:1, so the dark form is Slack's light sidebar grey (white mixed
+    /// a fifth of the way to `callStage`, #D1D2D3), still a step under the name's white; the light form, for the
+    /// screen-corner fallback in a light appearance, is the glass's own secondary label.
+    static let kindInk = NSColor(name: "ringMirrorKind") { appearance in
+        guard appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua else {
+            return FabricColor.color(.glassSecondary)
+        }
+        let white = FabricColor.color(.callControlOn)
+        return white.blended(withFraction: 0.2, of: FabricColor.color(.callStage)) ?? white
+    }
 
     /// The glass container, the mirror's design region.
     package let container = NSGlassEffectContainerView()
@@ -54,7 +65,7 @@ package final class RingMirrorView: NSView {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.maximumNumberOfLines = 1
         kindLabel.font = CallType.mirrorKind
-        kindLabel.textColor = FabricColor.color(.glassSecondary)
+        kindLabel.textColor = Self.kindInk
         kindLabel.lineBreakMode = .byTruncatingTail
         kindLabel.maximumNumberOfLines = 1
         [nameLabel, kindLabel].forEach { $0.setAccessibilityElement(false) }

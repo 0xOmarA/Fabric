@@ -108,6 +108,28 @@ struct CallWindowTests {
         #expect(after === before)
     }
 
+    /// Choosing Hold Call in the more menu asks for the hold, and once the call is held here the same menu offers Resume
+    /// Call, which asks to resume.
+    @Test func holdItemOfTheMoreMenuHoldsAndResumes() async throws {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
+        let held = CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .local, negotiated: Self.offered, cameraTrack: true)))
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        let chose = window.menus.choose("Hold Call")
+        let holding = chose ? await window.actions.next(1) : []
+        window.controller.apply(held)
+        window.controller.button(for: .more)?.performClick(nil)
+        let choseResume = window.menus.choose("Resume Call")
+        let resuming = choseResume ? await window.actions.next(1) : []
+
+        // Assert
+        #expect(chose && choseResume)
+        #expect(holding == [.setHold(true, window.controller.content.facts.room)])
+        #expect(resuming == [.setHold(false, window.controller.content.facts.room)])
+    }
+
     /// The status line follows the stage, the name shown is the other side's, a connected call reads its duration,
     /// a held one who holds it, and an ended call says how it ended.
     @Test func statusLineNamesTheStageAndHowACallEnded() throws {

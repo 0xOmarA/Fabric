@@ -247,11 +247,12 @@ enum GlassEmulation {
                 pieces = leaves ? holder.subviews.filter { !$0.isHidden } : [holder]
             }
         }
+        let strength = holder.map(disabledStrength(of:)) ?? 1
         let snapshots: [PlatterPart] = pieces.compactMap { piece in
             guard !piece.isHiddenOrHasHiddenAncestor, piece.bounds.width > 0, let rep = try? WindowRenderer.snapshot(piece, scale: scale) else {
                 return nil
             }
-            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil))
+            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil), strength: strength)
         }
         let symbols: [PlatterPart] = glyphs.compactMap { button in
             guard !button.isHiddenOrHasHiddenAncestor, button.bounds.width > 0 else {
@@ -260,6 +261,25 @@ enum GlassEmulation {
             return glyph(of: button)
         }
         return snapshots + symbols
+    }
+
+    /// How strongly the content of a glass view's `holder` draws once brought to full strength: where its buttons are
+    /// all disabled (a call control while the call is on hold or connecting), the alpha its glyph is tinted with, so a
+    /// `disabledGlyph` (tertiary label) glyph keeps its faint look instead of being lifted to opaque with everything
+    /// else; 1 otherwise, and for a glyph whose tint is opaque (an on control's dark glyph on its dimmed disc).
+    private static func disabledStrength(of holder: NSView) -> CGFloat {
+        let shown = holder.subviews.filter { !$0.isHidden }
+        let controls = shown.compactMap { $0 as? NSButton }
+        guard !controls.isEmpty, controls.allSatisfy({ !$0.isEnabled }),
+            let tint = shown.compactMap({ ($0 as? NSImageView)?.contentTintColor }).first
+        else {
+            return 1
+        }
+        var alpha: CGFloat = 1
+        holder.effectiveAppearance.performAsCurrentDrawingAppearance {
+            alpha = tint.usingColorSpace(.sRGB)?.alphaComponent ?? 1
+        }
+        return alpha
     }
 
     /// `button`'s image drawn opaque and centred in the button's bounds at the window's scale, with the strength of its state.

@@ -6,10 +6,12 @@ package import FabricCore
 /// One controller per room shows `CallViewController` in an `NSPanel` at `.floating` level with a full-size content
 /// view, a transparent titlebar and no visible title, so the dark `callStage` runs under the traffic lights as Slack's
 /// huddle window does. Its appearance is `.darkAqua` in both system appearances, so glass, labels and menus take their
-/// dark look over video. The video window opens at 960 x 600 pt, resizable down to 480 x 300; the audio window is
-/// 360 x 300 pt and not resizable. Closing the panel only hides it: the session belongs to the registry, and ending the
-/// call is End's request (V4). The controller reports the close to its owner, which forgets the window of an ended
-/// call.
+/// dark look over video. The video window opens at 960 x 600 pt, resizable down to 480 x 300, centred on the main
+/// window's screen; the audio window is 360 x 300 pt, not resizable, at the top trailing corner of that screen's visible
+/// frame, 16 pt in. Each layout's frame is saved as the user moves or resizes the window and when it closes, and the
+/// next window of that layout opens there (`CallWindowPlacement`). Closing the panel only hides it: the session belongs
+/// to the registry, and ending the call is End's request (V4). The controller reports the close to its owner, which
+/// forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// The room of the call.
     package let room: RoomId
@@ -17,13 +19,22 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     package let callViewController: CallViewController
     /// Told when the user closes the panel.
     private let onClose: (RoomId) -> Void
+    /// Where the panel opens and where its frames are kept.
+    private let placement: CallWindowPlacement
     /// The layout the panel is sized for.
     private var sizedFor: CallLayout?
+    /// The layout whose frame the panel has: the video or the audio window's; the ended window keeps the one it ended in.
+    private var framedAs: CallLayout?
 
-    /// A panel for the call of `room` showing `callViewController`; `onClose` hears about the user closing it.
-    package init(room: RoomId, callViewController: CallViewController, onClose: @escaping (RoomId) -> Void) {
+    /// A panel for the call of `room` showing `callViewController`, opened and kept as `placement` says; `onClose`
+    /// hears about the user closing it.
+    package init(
+        room: RoomId, callViewController: CallViewController, placement: CallWindowPlacement = CallWindowPlacement(),
+        onClose: @escaping (RoomId) -> Void
+    ) {
         self.room = room
         self.callViewController = callViewController
+        self.placement = placement
         self.onClose = onClose
         let panel = CallPanel(
             contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize),
@@ -58,37 +69,53 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         window?.title = callViewController.windowTitle
     }
 
-    /// Sizes the panel for `layout`, around its centre.
+    /// Sizes and places the panel for `layout`: the saved frame of the layout's windows, else the layout's first place
+    /// on the main window's screen. The ended window keeps the frame the call ended in.
     private func fit(_ layout: CallLayout) {
         guard let window, sizedFor != layout else {
             return
         }
-        let size: CGSize
+        let first = sizedFor == nil
+        sizedFor = layout
+        let framed: CallLayout
         switch layout {
         case .video:
-            size = CallWindowLayout.videoSize
+            framed = .video
             window.styleMask.insert(.resizable)
             window.contentMinSize = CallWindowLayout.videoMinimum
         case .audio:
-            size = CallWindowLayout.audioSize
-            window.styleMask.remove(.resizable)
-            window.contentMinSize = size
+            framed = .audio
         case .ended:
-            guard sizedFor == nil else {
-                sizedFor = layout
+            guard first else {
                 return
             }
-            size = CallWindowLayout.audioSize
-            window.styleMask.remove(.resizable)
-            window.contentMinSize = size
+            framed = .audio
         }
-        sizedFor = layout
+        if framed == .audio {
+            window.styleMask.remove(.resizable)
+            window.contentMinSize = CallWindowLayout.audioSize
+        }
+        framedAs = framed
         let titlebar = window.frame.height - window.contentLayoutRect.height
         callViewController.titleCentre = titlebar > 0 ? (titlebar / 2).rounded() : 16
-        let current = window.frame
-        let frame = window.frameRect(forContentRect: CGRect(origin: .zero, size: size))
-        window.setFrame(
-            CGRect(x: current.midX - frame.width / 2, y: current.midY - frame.height / 2, width: frame.width, height: frame.height), display: false)
+        let content = framed == .video ? CallWindowLayout.videoSize : CallWindowLayout.audioSize
+        let size = window.frameRect(forContentRect: CGRect(origin: .zero, size: content)).size
+        if placement.frames.restore(window, as: framed) {
+            if framed == .audio, window.frame.size != size {
+                let restored = window.frame
+                window.setFrame(CGRect(x: restored.minX, y: restored.maxY - size.height, width: size.width, height: size.height), display: false)
+            }
+        } else {
+            window.setFrame(CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame), display: false)
+        }
+    }
+
+    /// Saves the frame of the layout the panel has.
+    private func saveFrame() {
+        guard let window, let framedAs else {
+            return
+        }
+        placement.frames.save(window, as: framedAs)
     }
 
     /// Shows the panel in front without taking the keyboard from the window the user is typing in; a panel that
@@ -100,8 +127,19 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Reports the close.
+    /// Saves the frame the user moved the panel to.
+    package func windowDidMove(_ notification: Notification) {
+        saveFrame()
+    }
+
+    /// Saves the frame the user resized the panel to.
+    package func windowDidEndLiveResize(_ notification: Notification) {
+        saveFrame()
+    }
+
+    /// Saves the frame and reports the close.
     package func windowWillClose(_ notification: Notification) {
+        saveFrame()
         onClose(room)
     }
 }

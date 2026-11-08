@@ -214,6 +214,8 @@ struct SamplingRequest: Equatable {
 final class RecordingMenus: MenuPresenting {
     /// The titles of every item of every menu shown, with the item's check state.
     private(set) var shown: [[MenuEntry]] = []
+    /// The menus shown, in order.
+    private(set) var menus: [NSMenu] = []
 
     /// A recorder with nothing recorded.
     init() {}
@@ -221,6 +223,15 @@ final class RecordingMenus: MenuPresenting {
     /// Records the menu.
     func show(_ menu: NSMenu, below anchor: NSView) {
         shown.append(menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) })
+        menus.append(menu)
+    }
+
+    /// Chooses the item titled `title` in the last menu shown, as a click on it does; false when it has none.
+    func choose(_ title: String) -> Bool {
+        guard let item = menus.last?.items.first(where: { $0.title == title }), let action = item.action else {
+            return false
+        }
+        return NSApplication.shared.sendAction(action, to: item.target, from: item)
     }
 }
 

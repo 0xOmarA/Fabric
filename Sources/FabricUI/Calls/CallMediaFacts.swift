@@ -27,11 +27,14 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
     package var remoteCamera: Bool
     /// Whether the peer's shared screen is drawn.
     package var remoteScreen: Bool
+    /// Whether the invite ringing for the user was placed by sharing the peer's screen (its streams' placement,
+    /// 3.25.7): the ring mirror reads "Screen Sharing".
+    package var ringsBySharing: Bool
 
     /// Facts from their parts.
     package init(
         hold: HoldState = .none, negotiated: NegotiatedControls = .none, placedBySharing: Bool = false, sharing: Bool = false,
-        cameraTrack: Bool = false, remoteCamera: Bool = false, remoteScreen: Bool = false
+        cameraTrack: Bool = false, remoteCamera: Bool = false, remoteScreen: Bool = false, ringsBySharing: Bool = false
     ) {
         self.hold = hold
         self.negotiated = negotiated
@@ -40,13 +43,15 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
         self.cameraTrack = cameraTrack
         self.remoteCamera = remoteCamera
         self.remoteScreen = remoteScreen
+        self.ringsBySharing = ringsBySharing
     }
 
     /// No hold, no negotiated control, no share, no camera and nothing from the peer.
     package static let none = CallMediaFacts()
 
-    /// The facts `phase` carries. Before a party is connected only this side's own stream is known; the peer's media
-    /// is known from the engine's report of what it draws (`MediaState.drawn`).
+    /// The facts `phase` carries. Before a party is connected only this side's own stream is known, and of a ringing
+    /// invite only how it was placed; the peer's media is known from the engine's report of what it draws
+    /// (`MediaState.drawn`).
     package init(_ phase: CallSessionPhase) {
         switch phase {
         case .preparingInvite(let setup):
@@ -61,7 +66,9 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
             self.init(party: party, drawn: media.drawn, negotiated: phase.controls)
         case .renegotiating(let party, let negotiation):
             self.init(party: party, drawn: negotiation.media.drawn, negotiated: phase.controls)
-        case .incoming, .ended:
+        case .incoming(let invite):
+            self.init(ringsBySharing: invite.streams.placement == .bySharing)
+        case .ended:
             self.init()
         }
     }

@@ -104,19 +104,16 @@ package struct RegistryCallActions: CallActions {
         _ = await registry.change(.turnOnCamera(.camera(devices.camera)), in: room)
     }
 
-    /// Starts a share through the app's picker, or stops it: a call placed by sharing mutes its screen (its stream
-    /// carries the microphone), any other call stops the screen at once and then removes its stream.
+    /// Starts a share through the app's picker, or stops it through the registry's `stopSharing`, whose session picks
+    /// how: a call placed by sharing mutes its screen (its stream carries the microphone, so the call goes on), any
+    /// other call stops the screen track and its capture at once and only then removes the stream through
+    /// `m.call.negotiate`, so no screen frame leaves the Mac after Stop Sharing.
     package func setSharing(_ sharing: Bool, in room: RoomId) async {
         guard !sharing else {
             await startSharing(room)
             return
         }
-        let session = await registry.sessions().first { $0.call.room == room }
-        if session?.phase.screenStream != nil {
-            await registry.setMute(.screen, .muted, in: room)
-        } else {
-            _ = await registry.change(.stopSharing, in: room)
-        }
+        _ = await registry.change(.stopSharing, in: room)
     }
 
     /// Places Call Back's call through the app.

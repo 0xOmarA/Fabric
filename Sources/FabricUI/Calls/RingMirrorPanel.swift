@@ -51,6 +51,16 @@ package final class RingMirrorPanel {
         panel.contentView = row
     }
 
+    /// Shows new `content` naming the caller `name` with `face`: a power change adds or removes Accept in place, with no
+    /// new ring.
+    package func apply(_ content: RingMirrorContent, name: UserText, face: AvatarContent) {
+        guard content != row.content || name.revealForDisplay() != row.nameLabel.stringValue else {
+            return
+        }
+        row.show(content, name: name, face: face)
+        panel.title = row.text
+    }
+
     /// Places the panel at `anchor`.
     package func place(_ anchor: RingMirrorAnchor) {
         switch anchor {

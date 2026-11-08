@@ -360,10 +360,12 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
     /// The buttons, Decline then Accept; Accept is absent where the room refuses the user `m.call.answer`.
     package let controls: [CallControlState]
 
-    /// The content of a ringing call of `kind`; `answerable` says whether the answering fact holds.
+    /// The content of a ringing call of `kind` (by default the invite's: "Screen Sharing" for a call placed by sharing,
+    /// else its media); `account` names the called account while two or more are signed in, and `answerable` says
+    /// whether the answering fact holds.
     package init(_ facts: CallFacts, kind: RingKind? = nil, account: UserText? = nil, answerable: Bool = true) {
         self.facts = facts
-        self.kind = kind ?? (facts.media == .video ? .video : .voice)
+        self.kind = kind ?? (facts.streams.ringsBySharing ? .screenSharing : facts.media == .video ? .video : .voice)
         self.account = account
         controls =
             [CallControlState(control: .decline, availability: .available, reading: .notAToggle)]
