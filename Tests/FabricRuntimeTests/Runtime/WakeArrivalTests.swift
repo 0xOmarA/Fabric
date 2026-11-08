@@ -11,8 +11,8 @@ import Testing
 /// The order of a wake's first steps (PN 1.3.6; EI 1.10's quiet moments): every owned account arms its wait for the
 /// wake's first sync segment before the network control hears the wake and restarts `/sync`, so a catch-up committed at
 /// once counts as that segment. The agent's lease over `RuntimeUnit` (a homeserver that never answers, so only the test
-/// commits segments) hears the wake through `ProcessRuntime.arrive(_:at:network:)`, the step the runtime takes for every
-/// system event before any other, with a network control that commits a final segment the moment it hears the wake.
+/// commits segments) hears the wake through `ProcessRuntime.handle(_:owned:network:)`, what the runtime runs for every
+/// system event, with a network control feed that commits a final segment the moment it hears the wake.
 @Suite(.scratchDirectory)
 struct WakeArrivalTests {
     /// The lease's first final segment committed, so the refresh timer heard `firstSegmentCommitted`. At the wake, the
@@ -42,7 +42,7 @@ struct WakeArrivalTests {
         let beforeTheWake = heard.all
 
         // Act
-        ProcessRuntime.arrive(.didWake, at: [lease]) { observation in
+        await runtime.handle(.didWake, owned: [lease]) { observation in
             if observation == .wake {
                 segments.commit()
             }

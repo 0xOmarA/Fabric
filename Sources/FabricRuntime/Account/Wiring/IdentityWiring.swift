@@ -119,12 +119,12 @@ package final class GateCustody: SendCustody {
     /// The gate.
     private let gate: IdentityGateObserver
     /// The lease's mirror.
-    private let mirror: CustodyMirror
+    private let mirror: any CustodyMirrorReading
     /// The mirror's state as last published.
     private let mirrorState: Mutex<MirrorState>
 
     /// The custody of a lease.
-    package init(gate: IdentityGateObserver, mirror: CustodyMirror, initial: MirrorState) {
+    package init(gate: IdentityGateObserver, mirror: any CustodyMirrorReading, initial: MirrorState) {
         self.gate = gate
         self.mirror = mirror
         mirrorState = Mutex(initial)
@@ -147,14 +147,20 @@ package final class GateCustody: SendCustody {
         }
     }
 
-    /// Returns once the gate is confirmed and the mirror writable (or the waiting task ends).
+    /// Returns once the gate is confirmed and the mirror writable (or the waiting task ends). Once the gate is confirmed
+    /// it subscribes to the mirror's changes before it reads the mirror's state, so a mirror that turns writable between
+    /// the two wakes the wait: read first, the change would go to no one, and the wait would last until the next change,
+    /// which may never come in the lease (key uploads, key claims, to-device sends and channel repairs wait here). Each
+    /// change is a reason to read the state again, never the state itself: changes queued before the first read are
+    /// older than what it found.
     package func awaitOutboundAllowed() async {
         _ = try? await gate.awaitConfirmed()
+        let changes = mirror.stateChanges()
         if case .writable = await mirror.state {
             return
         }
-        for await state in mirror.stateChanges() {
-            if case .writable = state {
+        for await _ in changes {
+            if case .writable = await mirror.state {
                 return
             }
         }
@@ -177,6 +183,20 @@ package final class GateCustody: SendCustody {
         }
     }
 }
+
+/// What `GateCustody` reads of the lease's custody mirror (`CustodyMirror`, EI 1.7): its state, its state changes and
+/// the wait for a watermark. Tests stand in a mirror whose state changes at an exact step of the custody's wait.
+package protocol CustodyMirrorReading: Sendable {
+    /// `writable`, or why the last write failed, until the next success.
+    var state: MirrorState { get async }
+    /// The states from now on, each time the state changes.
+    func stateChanges() -> TrackedStream<MirrorState>
+    /// Returns once the item records `watermark` or more, the lease ended or the calling task was cancelled.
+    func ensure(atLeast watermark: CustodyWatermark) async -> MirrorWait
+}
+
+/// The lease's mirror, as `GateCustody` reads it.
+extension CustodyMirror: CustodyMirrorReading {}
 
 /// The conformance FabricRuntime gives `SecretStorageEditing` (EI 5.2 D8; reference code of W8.2): DC's
 /// `SharedDocumentEditor` for the requests and `SharedDocumentMerge` over DC's secret-storage patches for the rules

@@ -16,20 +16,20 @@ internal import os
 /// | ring end | continuous | `notify_ring.ends_at` against the homeserver's clock |
 /// | verification-alert expiry | continuous | `notify_alert.expires_at` against the homeserver's clock |
 ///
-/// Candidates waiting when the lease begins were decided by a previous owner whose arrival instants are gone:
-/// their decryption grace is treated as expired at once (the conservative path of PN 1.7.6), and the ledger presents
-/// what that decides silently, since no owner remembers the arrival (CR-W7-12). Open rings wait for
-/// the new owner's first committed final segment (spec: signal only after a completed sync), whose `Date` gives
-/// the homeserver's time: `resumeRings` continues each ring with at least 10 s left or ends it as `expired`
-/// (PN 1.9 "Owner change"). The timer watches for that segment from when it is built, with the owner and before the
-/// lease starts its sync loop: the lease's first `/sync` asks the server not to wait, so its final segment can commit
-/// before `run()` starts, and a watch that began there would leave rings and alerts waiting for the next final
-/// segment, up to one long poll later (an incoming call would ring late at launch). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after
-/// reading the delivered list, so the reconciler stays the only component that ever adds (round 3:
-/// R3-NOTIFICATIONS-05). A verification alert's expiry is placed on the continuous clock anew at every pass from the
-/// homeserver's time then, so a `Date` that moved the homeserver's time ahead brings it nearer (CR-W13-158). Each
-/// deadline fires at most once per lease (a candidate the ledger leaves waiting, such as
-/// one whose envelope is silent, is not retried), re-alerts excepted, which repeat while the ring rings.
+/// Candidates waiting when the lease begins were decided by a previous owner whose arrival instants are gone: their
+/// decryption grace is treated as expired at once (the conservative path of PN 1.7.6), and the ledger presents what
+/// that decides silently, since no owner remembers the arrival (CR-W7-12). Open rings wait for the new owner's first
+/// committed final segment (spec: signal only after a completed sync), whose `Date` gives the homeserver's time:
+/// `resumeRings` continues each ring with at least 10 s left or ends it as `expired` (PN 1.9 "Owner change"). The timer
+/// watches for that segment from when it is built, with the owner and before the lease starts its sync loop: the
+/// lease's first `/sync` asks the server not to wait, so its final segment can commit before `run()` starts, and a
+/// watch that began there would leave rings and alerts waiting for the next final segment, up to one long poll later
+/// (an incoming call would ring late at launch). There is no `RingAlerter`: a re-alert is a ledger decision the
+/// reconciler adds after reading the delivered list, so the reconciler stays the only component that ever adds
+/// (round 3: R3-NOTIFICATIONS-05). A verification alert's expiry is placed on the continuous clock anew at every pass
+/// from the homeserver's time then, so a `Date` that moved the homeserver's time ahead brings it nearer (CR-W13-158).
+/// Each deadline fires at most once per lease (a candidate the ledger leaves waiting, such as one whose envelope is
+/// silent, is not retried), re-alerts excepted, which repeat while the ring rings.
 ///
 /// ```swift
 /// let deadlines = LedgerDeadlines(ledger: ledger, writer: writer, readers: readers, feed: feed, homeserver: clock, time: time)
