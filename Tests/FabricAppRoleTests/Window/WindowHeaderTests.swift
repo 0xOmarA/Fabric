@@ -160,28 +160,35 @@ struct WindowHeaderTests {
     /// The path of the shown room's `m.favourite` tag.
     static let favouritePath = "/_matrix/client/v3/user/@me:fabric.test/rooms/!room0:fabric.test/tags/m.favourite"
 
-    /// The facepile opens the members in the right card and never closes it; its count is the room's joined count and
-    /// its faces leave the user out once three others are joined.
+    /// The facepile opens the details sheet on its Members tab, the one member list of the conversation (DESIGN.md 3.7.2,
+    /// 3.13.1), never the right card's; with the sheet open on another tab it turns it to Members and never closes it.
+    /// Its count is the room's joined count and its faces leave the user out once three others are joined.
     @Test func headerFacepileOpensTheMembers() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
         try await open.showHeader(of: open.rooms[0])
         let members = open.window.header.content?.members
+        let window = open.window
 
         // Act
-        open.window.header.facepileButton.performClick(nil)
-        let first = (open.window.inspector.content, open.window.split.isRightCardShown)
-        open.window.header.facepileButton.performClick(nil)
-        let second = (open.window.inspector.content, open.window.split.isRightCardShown)
+        window.header.facepileButton.performClick(nil)
+        await open.commandsSettled()
+        let first = (form: window.details.form, tab: window.details.sheet?.selectedTab, inspector: window.inspector.content)
+        window.details.sheet?.select(.about)
+        window.header.facepileButton.performClick(nil)
+        await open.commandsSettled()
+        let second = (form: window.details.form, tab: window.details.sheet?.selectedTab, room: window.details.room)
         await open.close()
 
         // Assert
         #expect(members?.count == 3)
         #expect(members?.faces.count == 3)
-        #expect(first.0 == .members(open.rooms[0]))
-        #expect(first.1)
-        #expect(second.0 == .members(open.rooms[0]))
-        #expect(second.1)
+        #expect(first.form == .sheet)
+        #expect(first.tab == .members)
+        #expect(first.inspector != .members(open.rooms[0]))
+        #expect(second.form == .sheet)
+        #expect(second.tab == .members)
+        #expect(second.room == open.rooms[0])
     }
 
     /// The header's ⋯ menu holds the Conversation menu's row items, Copy Link, Jump to Date…, Verify… and the leave or

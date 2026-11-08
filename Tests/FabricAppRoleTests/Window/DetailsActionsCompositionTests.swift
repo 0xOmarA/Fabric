@@ -341,17 +341,21 @@ struct DetailsActionsCompositionTests {
         #expect(afterBack.title == L10n.detailsProfile())
     }
 
-    /// A conversation the user was removed from offers Forget Conversation… in its sheet; choosing it asks once and sends
+    /// A conversation the user was removed from offers Forget Conversation… in its sheet; choosing it asks once, naming
+    /// the conversation by its own name though the list, scoped to a space, does not show it, and sends
     /// `POST /rooms/{roomId}/forget`, closing the sheet.
     @Test func forgetConversationForgetsAHeldConversation() async throws {
         // Arrange
         let forget = "/_matrix/client/v3/rooms/!room0:fabric.test/forget"
-        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [1]) { scene, account in
             try await scene.leave(try RoomId("!room0:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         open.scene.transport.answer(.post, forget, status: 200, body: "{}")
         let window = open.window
+        window.perform(.space(.one))
+        await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[1]] }
         try await open.show(open.rooms[0], expecting: .held)
+        let listed = open.session.list.displayed.map(\.id)
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let sheet = try #require(window.details.sheet)
@@ -368,6 +372,7 @@ struct DetailsActionsCompositionTests {
         await open.close()
 
         // Assert
+        #expect(listed == [open.rooms[1]])
         #expect(offersForget)
         #expect(asked == [L10n.detailsForgetQuestion(name: "Room 0")])
         #expect(sent == 1)

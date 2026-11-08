@@ -331,6 +331,33 @@ struct DetailsPlanTests {
         #expect(nameRow == .photo(photo))
     }
 
+    /// The Person kind's call split button takes the header's call state: absent where the header has none, disabled
+    /// where the header's is, Join while a call rings for the user; a conversation the user left has none whatever the
+    /// state.
+    @Test func profileCallTakesTheHeadersCallState() throws {
+        // Arrange
+        let joined = try Self.facts(power: 0)
+        let held = try Self.facts(power: 0, membership: .held)
+        let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
+        let buttons = { (facts: DetailsRoomFacts, call: CallToolbarItem) in
+            DetailsPlan.profile(of: Self.alice, name: "Alice", facts: facts, account: Self.account(), call: call).buttons
+        }
+
+        // Act
+        let none = buttons(joined, .hidden)
+        let ready = buttons(joined, .menu(.enabled))
+        let refused = buttons(joined, .menu(.disabled))
+        let answer = buttons(joined, ringing)
+        let left = buttons(held, .menu(.enabled))
+
+        // Assert
+        #expect(none == [.overflow])
+        #expect(ready == [.call(.menu(.enabled)), .overflow])
+        #expect(refused == [.call(.menu(.disabled)), .overflow])
+        #expect(answer == [.call(ringing), .overflow])
+        #expect(left == [.overflow])
+    }
+
     /// A one-pixel image.
     static func image() -> CGImage? {
         guard let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),

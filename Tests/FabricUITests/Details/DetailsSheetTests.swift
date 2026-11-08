@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricStore
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -212,5 +213,47 @@ struct DetailsSheetTests {
         #expect(legacy.body == legacy.clip)
         #expect(narrow.clip <= 320)
         #expect(narrow.body == narrow.clip)
+    }
+
+    /// The profile's call split button acts by segment, as the header's does: the call segment sends Call and the
+    /// chevron only opens the call menu; disabled, both segments are; ringing, the call segment reads Join and the
+    /// chevron is gone; the split sits in the buttons row as wide as its segments.
+    @Test func profileCallSplitButtonActsBySegment() throws {
+        // Arrange
+        var commands: [DetailsCommand] = []
+        var menus = 0
+        let content = { (call: CallToolbarItem) in
+            ProfileContent(
+                context: .person("Alice Chen"), photo: .personMonogram(userID: "@alice:example.org", name: "Alice Chen"), name: "Alice Chen",
+                userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.call(call), .overflow], cards: [])
+        }
+        let body = ProfileBodyView(content: content(.menu(.enabled)), inset: 20) { commands.append($0) }
+        body.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        body.layoutSubtreeIfNeeded()
+        let split = try #require(body.callSplit)
+        split.onMenu = { _ in menus += 1 }
+
+        // Act
+        split.chevron.performClick(nil)
+        let afterChevron = (commands: commands, menus: menus)
+        split.call.performClick(nil)
+        let afterCall = commands
+        let width = (frame: split.frame.width, fitting: split.fittingWidth, chevron: split.chevron.frame.width)
+        body.show(content(.menu(.disabled)))
+        let disabled = body.callSplit.map { (call: $0.call.isEnabled, chevron: $0.chevron.isEnabled) }
+        body.show(content(.join(JoinItem(purpose: .answer, enablement: .enabled))))
+        let ringing = body.callSplit.map { (title: $0.call.label, chevronHidden: $0.chevron.isHidden, symbol: $0.call.symbol) }
+
+        // Assert
+        #expect(afterChevron.commands.isEmpty)
+        #expect(afterChevron.menus == 1)
+        #expect(afterCall == [.call])
+        #expect(width.frame == width.fitting)
+        #expect(width.chevron == DetailsCallSplitButton.chevronWidth)
+        #expect(disabled?.call == false)
+        #expect(disabled?.chevron == false)
+        #expect(ringing?.title == L10n.headerJoinCall())
+        #expect(ringing?.chevronHidden == true)
+        #expect(ringing?.symbol == .phoneFill)
     }
 }
