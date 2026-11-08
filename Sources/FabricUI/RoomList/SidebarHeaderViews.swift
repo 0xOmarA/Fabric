@@ -186,8 +186,8 @@ package final class SidebarSectionHeaderView: NSTableRowView {
 package final class ListHeaderView: NSView {
     /// In a space scope, the button the name and its chevron make, which opens the space menu (C32).
     package let scopeButton = ListScopeButton()
-    /// The space menu's chevron after the name, in a space scope.
-    private let chevron = NSImageView()
+    /// The space menu's chevron after the name, in a space scope; clicks pass through it to the button below.
+    private let chevron = ClickThroughImageView()
     /// The scope's name.
     private let name = RowLabel()
     /// A space's topic.
@@ -216,6 +216,7 @@ package final class ListHeaderView: NSView {
         }
         scopeButton.isHidden = true
         chevron.isHidden = true
+        name.passesClicks = true
         chevron.setAccessibilityElement(false)
         unreadSwitch.controlSize = .mini
         unreadSwitch.setAccessibilityLabel(L10n.a11yUnreadOnly())
@@ -264,13 +265,6 @@ package final class ListHeaderView: NSView {
         chevron.frame
     }
 
-    /// In a space scope, a click on the name or its chevron goes to the space menu's button, whatever lies on top.
-    package override func hitTest(_ point: NSPoint) -> NSView? {
-        if !scopeButton.isHidden, scopeButton.frame.contains(convert(point, from: unsafe superview)) {
-            return scopeButton
-        }
-        return super.hitTest(point)
-    }
 
     /// The name as drawn (tests read it back).
     package var title: String {
@@ -411,6 +405,14 @@ package enum ListHeaderKind: Equatable {
     case space
     /// The DMs view: the Unread switch and New Message.
     case directMessages
+}
+
+/// An image view that takes no clicks, so they reach the view below it (the space menu's chevron over its button).
+final class ClickThroughImageView: NSImageView {
+    /// Never the view hit.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 }
 
 /// The list header's space name and chevron in a space scope (C32): one button with 4 pt of padding, a `listHover`

@@ -721,6 +721,14 @@ package struct RowPartFrames: Equatable {
 
 /// A one-line label of a row: not editable, not an accessibility element (the row speaks for itself), truncating.
 final class RowLabel: NSTextField {
+    /// Whether clicks pass through the label to the view below it (the list header's space name over its button).
+    var passesClicks = false
+
+    /// The label, unless clicks pass through it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        passesClicks ? nil : super.hitTest(point)
+    }
+
     /// An empty label.
     init() {
         super.init(frame: .zero)
