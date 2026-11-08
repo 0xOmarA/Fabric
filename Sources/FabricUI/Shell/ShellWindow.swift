@@ -66,6 +66,8 @@ nonisolated package enum ShellIdentifier {
     package static let conversationHeader = NSUserInterfaceItemIdentifier("fabric.design.conversation-header")
     /// The conversation header's capsules.
     package static let headerCapsules = NSUserInterfaceItemIdentifier("fabric.design.header-capsules")
+    /// The right card's own header.
+    package static let sideCardHeader = NSUserInterfaceItemIdentifier("fabric.design.side-card-header")
     /// The header's hairline (a part only: the header's region is the header view's).
     package static let headerHairline = NSUserInterfaceItemIdentifier("fabric.part.header-hairline")
     /// A rail tab tile.
