@@ -25,10 +25,10 @@ struct WindowHeaderPeopleTests {
     /// The direct chat of the scenes: room 1 is listed in `m.direct` as the chat with Alice.
     static let direct = #"{"@alice:fabric.test":["!room1:fabric.test"]}"#
 
-    /// The header's ⋯ Conversation Details… opens and never closes: over the members a facepile click opened it shows the
-    /// room's details with the card still open; over a collapsed card still holding the members it opens the details; in
-    /// a one-to-one conversation it opens the person's profile, as the title does; over an invitation it and Find in
-    /// Conversation are hidden, and the title's action opens nothing.
+    /// The header's ⋯ Conversation Details… opens and never closes, as the title does: over the details sheet a facepile
+    /// click opened on its Members tab it leaves the sheet open on that tab; in a one-to-one conversation it opens the
+    /// person's profile panel; over an invitation it and Find in Conversation are hidden, and the title's action opens
+    /// nothing.
     @Test func headerConversationDetailsOnlyOpens() async throws {
         // Arrange
         let invite = try RoomId("!invite:fabric.test")
@@ -47,38 +47,38 @@ struct WindowHeaderPeopleTests {
 
         // Act
         window.header.facepileButton.performClick(nil)
-        let membersOpen = (window.inspector.content, window.split.isRightCardShown)
+        await open.commandsSettled()
+        let membersOpen = (form: window.details.form, tab: window.details.sheet?.selectedTab)
+        let sheet = window.details.sheet
         try choose(try details())
-        await open.scene.settle { window.inspector.content == .roomInfo(open.rooms[0]) }
-        let overMembers = (window.inspector.content, window.split.isRightCardShown)
-        window.header.facepileButton.performClick(nil)
-        window.split.showRightCard(false)
-        let collapsed = (window.inspector.content, window.split.isRightCardShown)
-        try choose(try details())
-        await open.scene.settle { window.inspector.content == .roomInfo(open.rooms[0]) && window.split.isRightCardShown }
-        let overCollapsed = (window.inspector.content, window.split.isRightCardShown)
+        await open.commandsSettled()
+        let overMembers = (form: window.details.form, tab: window.details.sheet?.selectedTab, same: window.details.sheet === sheet)
+        window.perform(.toggleInspector)
         try await open.showHeader(of: open.rooms[1])
         try choose(try details())
-        await open.scene.settle { window.inspector.content == .profile(AppScene.alice) }
-        let direct = (window.inspector.content, window.split.isRightCardShown)
+        await open.commandsSettled()
+        let direct = (form: window.details.form, inspector: window.inspector.content, shown: window.split.isRightCardShown)
         try await open.show(invite, expecting: .invited)
         let inviteMenu = try #require(window.headerMenu())
         let shownOverInvite = inviteMenu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
         window.openConversationDetails(nil)
         await open.commandsSettled()
-        let afterInvite = window.inspector.content
+        let afterInvite = window.details.form
         await open.close()
 
         // Assert
-        #expect(membersOpen == (.members(open.rooms[0]), true))
-        #expect(overMembers == (.roomInfo(open.rooms[0]), true))
-        #expect(collapsed == (.members(open.rooms[0]), false))
-        #expect(overCollapsed == (.roomInfo(open.rooms[0]), true))
-        #expect(direct == (.profile(AppScene.alice), true))
+        #expect(membersOpen.form == .sheet)
+        #expect(membersOpen.tab == .members)
+        #expect(overMembers.form == .sheet)
+        #expect(overMembers.tab == .members)
+        #expect(overMembers.same)
+        #expect(direct.form == .panel)
+        #expect(direct.inspector == .profile(AppScene.alice))
+        #expect(direct.shown)
         #expect(!shownOverInvite.contains("Conversation Details…"))
         #expect(!shownOverInvite.contains("Find in Conversation"))
         #expect(shownOverInvite.contains("Copy Link to Conversation"))
-        #expect(afterInvite == .profile(AppScene.alice))
+        #expect(afterInvite == DetailsForm.none)
     }
 
     /// A one-to-one conversation's header shows Alice's status message in the topic's place, follows a presence report
