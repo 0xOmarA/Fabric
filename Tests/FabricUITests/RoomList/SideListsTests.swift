@@ -257,7 +257,8 @@ struct SideListsTests {
     }
 
     /// The region gives back each tile's photo subscription when it builds its tiles again (a space renamed) and when it
-    /// goes, so no photo interest outlives its tile.
+    /// goes, so no photo interest outlives its tile. The window lets go of the region inside an autorelease pool, so
+    /// dropping the last reference frees it at once.
     @Test func spacePhotosAreGivenBackOnRebuildAndWhenTheRegionGoes() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -281,7 +282,6 @@ struct SideListsTests {
         await frames.run { rail?.title(at: 0) == "Renamed" || rail?.title(at: 1) == "Renamed" }
         await frames.run { scheduler.state == .paused }
         let afterRebuild = (avatars.asked.count, avatars.released.count)
-        // The window lets go of the region inside a pool that ends here, so dropping the last reference frees it at once.
         autoreleasepool {
             window.contentViewController = nil
             window.close()
@@ -299,6 +299,13 @@ struct SideListsTests {
         #expect(released == 4)
     }
 
+    /// Zoe's photo.
+    static let zoePhoto = "mxc://example.org/zoe"
+    /// Xia's photo.
+    static let xiaPhoto = "mxc://example.org/xia"
+    /// Yan's photo.
+    static let yanPhoto = "mxc://example.org/yan"
+
     /// A direct conversation's row draws the right people (C28): a one-to-one conversation its one other member, joined
     /// or invited, with that person's photo from their member event; a group the first of its other members by user ID,
     /// joined or invited (never the account, never someone who left), with that person's photo and the number of others,
@@ -315,10 +322,10 @@ struct SideListsTests {
         try await store.sync(
             [],
             state: [
-                member("$zoe-photo", pair, zoe, #"{"membership":"join","displayname":"Zoe","avatar_url":"mxc://example.org/zoe"}"#),
-                member("$xia", trio, xia, #"{"membership":"invite","avatar_url":"mxc://example.org/xia"}"#),
+                member("$zoe-photo", pair, zoe, #"{"membership":"join","displayname":"Zoe","avatar_url":"\#(Self.zoePhoto)"}"#),
+                member("$xia", trio, xia, #"{"membership":"invite","avatar_url":"\#(Self.xiaPhoto)"}"#),
                 member("$abe", trio, abe, #"{"membership":"leave"}"#),
-                member("$yan-photo", trio, yan, #"{"membership":"join","displayname":"Yan","avatar_url":"mxc://example.org/yan"}"#),
+                member("$yan-photo", trio, yan, #"{"membership":"join","displayname":"Yan","avatar_url":"\#(Self.yanPhoto)"}"#),
             ])
         try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@zoe:example.org":["!pair:example.org","!trio:example.org"]}"#)
         let window = RoomListWindow(store: store)
@@ -328,7 +335,7 @@ struct SideListsTests {
         await window.run { list.displayed.count == 2 && list.displayed.allSatisfy { $0.directness == .direct } && window.scheduler.state == .paused }
         let item = { (room: RoomId) in list.displayed.first { $0.id == room } }
         let one = item(pair), group = item(trio)
-        let zoePhoto = try MxcUri("mxc://example.org/zoe"), xiaPhoto = try MxcUri("mxc://example.org/xia")
+        let zoePhoto = try MxcUri(Self.zoePhoto), xiaPhoto = try MxcUri(Self.xiaPhoto)
         window.close()
         await store.release()
 

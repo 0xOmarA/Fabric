@@ -522,13 +522,14 @@ struct SidebarListTests {
     }
 
     /// A standard row's time reads as Slack's list writes it (sidebar/009): the time today, "Yesterday", the weekday
-    /// within six days, then the month and day, with the year only before this year; never a numeric date.
+    /// within six days, then the month and day, with the year only before this year; never a numeric date. Now is
+    /// Tuesday, May 5, 2026, 13:00 UTC.
     @Test func standardRowTimesReadAsSlacksList() throws {
         // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
-        let now = Date(timeIntervalSince1970: 1_777_986_000)  // Tuesday, May 5, 2026, 13:00 UTC
+        let now = Date(timeIntervalSince1970: 1_777_986_000)
         let hour: Int64 = 3_600_000
         let base = Int64(now.timeIntervalSince1970) * 1_000
         let ages: [Int64] = [2 * hour, 24 * hour, 4 * 24 * hour, 11 * 24 * hour, 400 * 24 * hour, 0]

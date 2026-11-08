@@ -38,7 +38,8 @@ struct SlackReplicaRenders {
     /// Fabric's rail and list together, in points: the width every capture's sidebar is scaled to.
     nonisolated static let fabricSidebarWidth = 332.0
 
-    /// The owner's light capture of a direct conversation, replayed with its people, messages and reactions.
+    /// The owner's light capture of a direct conversation, replayed with its people, messages and reactions; Slack shows
+    /// the three people active, so the server reports them online and each row shows the green dot.
     @Test func ownerDirectMessagesLight() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -74,7 +75,6 @@ struct SlackReplicaRenders {
             try await world.reacts(arcadio, "\u{1F973}", to: thanks, in: direct)
             try await world.at(CorpusTime.tuesday(hour: 10, minute: 0))
             try await world.settle()
-            // Slack shows the three people active: a green dot on each row.
             try await world.report(presence: [arcadio, matt, shruti].map { ($0, "online") })
             return (try await world.render(capture, showing: direct, appearance: .light, into: folder), arcadio.account.userId)
         }
@@ -88,7 +88,9 @@ struct SlackReplicaRenders {
     }
 
     /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
-    /// the person's default avatar though they have sent nothing.
+    /// the person's default avatar though they have sent nothing, and the row rings them, as Slack rings someone who is
+    /// not active (the server reports them offline). Slack drew The colleague's default avatar in its purple pair
+    /// (ava_0019); the user ID `@colleague8` picks the same pair.
     @Test func ownerComposerDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -99,7 +101,6 @@ struct SlackReplicaRenders {
             let world = ReplicaWorld(scene: scene, ownName: "The admin")
             try await world.signIn()
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
-            // Slack drew The colleague's default avatar in its purple pair (ava_0019); this user ID picks the same pair.
             let colleague = try await world.person("colleague8", "The colleague")
             let direct = try await world.ownDirectRoom(with: colleague)
             try await world.at(CorpusTime.monday(hour: 11, minute: 2))
@@ -108,7 +109,6 @@ struct SlackReplicaRenders {
             _ = try await world.ownSays("hey, i'm testing the trello app for slack", in: direct)
             try await world.at(CorpusTime.wednesday(hour: 10, minute: 0) + .seconds(86_400))
             try await world.settle()
-            // Slack rings The colleague, who is not active.
             try await world.report(presence: [(colleague, "offline")])
             return (try await world.render(capture, showing: direct, appearance: .dark, focusing: true, into: folder), colleague.account.userId)
         }
