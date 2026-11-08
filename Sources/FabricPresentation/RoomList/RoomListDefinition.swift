@@ -75,10 +75,14 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
             let access = RoomAccessGlyph(joinRule: rule)
             let inviter = row.section == .invites ? try facts.inviterName(of: row.room, in: snapshot) : nil
+            var knocked = false
+            if row.section == .invites, case .known(.knocked) = try facts.ownMembership(of: row.room, in: snapshot) {
+                knocked = true
+            }
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
-                    inviter: inviter.map { UserText($0) }))
+                    inviter: inviter.map { UserText($0) }, standing: knocked ? .knocked : row.standing))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
     }
@@ -86,13 +90,15 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
     /// (DESIGN.md 3.4.3, 3.5.5, 3.5.7): in the whole account, the first `limit` rooms under each user tag (their
     /// sections lead the list, and so every tag is known to the Filter menu), the first `limit` Low Priority rooms (the
-    /// list's last section, which a page seldom reaches; collapsed, it lists its unread rows), while the Unread filter
-    /// is on the first `limit` unread rooms of ES 1.8.4's Unread query (wherever the room sorts), and the server
-    /// notices room (it leads Direct Messages while unread, and DC lists it last); in the DMs view, the server notices
-    /// room. They follow the page's rows, each room once, in list order (they all sort after the page's), so every
-    /// section keeps it. Each read but the Unread query's seeks its section or index, so it costs the same steps
-    /// however many rooms the account holds; the Unread query walks the list order until it has its rows, and runs only
-    /// while the filter that needs it is on.
+    /// list's last section, which a page seldom reaches; collapsed, it lists its unread rows), while `unreadRows` is set
+    /// (the Unread filter is on or a section is collapsed, which still lists its unread rows) the first `limit` unread
+    /// rooms of ES 1.8.4's Unread query (wherever the room sorts), and the server notices room (it leads Direct Messages
+    /// while unread, and DC lists it last); in the DMs view, the server notices room and, while `unreadRows` is set, its
+    /// unread direct conversations; in a space scope, while `unreadRows` is set, the space's unread rooms. They follow
+    /// the page's rows, each room once, in list order (they all sort after the page's), so every section keeps it. Each
+    /// read but the unread ones seeks its section or index, so it costs the same steps however many rooms the account
+    /// holds; the unread reads walk the list order until they have their rows, and run only while what needs them is
+    /// on.
     private static func rows(
         of page: ValuePage<RoomListRow, RoomListCursor>, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
         in snapshot: borrowing ReadTransaction
@@ -113,7 +119,14 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
         case .people:
             extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
-        case .unread, .section, .space:
+            if parameters.unreadRows {
+                extra += try snapshot.query(RoomListPageQuery.directUnread, Int64(limit.value))
+            }
+        case .space(let space):
+            if parameters.unreadRows, case .interned(let nid) = try snapshot.lookup(space) {
+                extra += try snapshot.query(KeyedRoomListQuery.spaceUnread, FabricStore.Parameters(nid.value, Int64(limit.value)))
+            }
+        case .unread, .section:
             break
         }
         var known = Set(page.items.map(\.room))
@@ -191,10 +204,11 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .summarised(let summary):
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
-                avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary, latest: entry.latest, inviter: entry.inviter),
+                avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
+                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter),
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
-                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: row.standing,
+                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName))
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
@@ -202,9 +216,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(name, locale: locale), avatar: .none,
-                preview: entry.inviter.map(RoomPreview.invitation(from:)) ?? .none,
+                preview: entry.standing == .knocked ? .requestSent : entry.inviter.map(RoomPreview.invitation(from:)) ?? .none,
                 badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
-                access: entry.access, alerts: entry.alerts, standing: row.standing)
+                access: entry.access, alerts: entry.alerts, standing: entry.standing)
         }
     }
 
@@ -255,8 +269,9 @@ nonisolated package struct RoomListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The locale titles are formatted in.
     package let locale: Locale
-    /// Whether the sidebar's Unread filter is on (DESIGN.md 3.5.7): the whole account's read then adds the unread rooms
-    /// its page has not reached.
+    /// Whether the sidebar needs the unread rooms its page has not reached: its Unread filter is on (DESIGN.md 3.5.7) or
+    /// a section is collapsed, which still lists its unread rows (3.4.3). The read of the whole account, a space or the
+    /// DMs view then adds them.
     package let unreadRows: Bool
 
     /// Parameters from their parts.
@@ -380,6 +395,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package let alerts: RowAlerts
     /// Who invited the account, for a pending invitation.
     package let inviter: UserText?
+    /// The row's standing: the page row's, or `knocked` for an Invitations row whose own membership is `knock`.
+    package let standing: RoomListStanding
 }
 
 /// What the room list's builder produces.

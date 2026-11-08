@@ -139,6 +139,8 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case outgoing(TransactionId)
     /// A pending invitation: "Sam Taylor invited you", with the inviter's name (DESIGN.md C34).
     case invitation(from: UserText)
+    /// A room the account asked to join ("Request sent", DESIGN.md C34).
+    case requestSent
     /// Nothing to preview.
     case none
 }

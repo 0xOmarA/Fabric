@@ -28,6 +28,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case directMessages
     /// View › Show Sidebar.
     case toggleSidebar
+    /// View › Use Compact Rows: the list's rows compact (checked) or standard (DESIGN.md 3.4.4).
+    case toggleCompactRows
     /// View › Show Details, and a click on the title chip.
     case toggleInspector
     /// The thread list in the inspector.
@@ -114,4 +116,13 @@ nonisolated package enum SpaceSlot: Int, Sendable, Hashable, CaseIterable {
     func canPerform(_ command: MenuCommand) -> Bool
     /// Carries out `command`.
     func perform(_ command: MenuCommand)
+    /// Whether the item of `command` shows a checkmark (View › Use Compact Rows while rows are compact).
+    func isChecked(_ command: MenuCommand) -> Bool
+}
+
+extension MenuCommandHandling {
+    /// No command is checked unless the handler says so.
+    package func isChecked(_ command: MenuCommand) -> Bool {
+        false
+    }
 }
