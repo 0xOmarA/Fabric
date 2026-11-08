@@ -1,7 +1,10 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
+internal import FabricAPI
 internal import FabricJSON
+package import Foundation
 internal import Observation
 
 /// One room's (or thread's) timeline as the table shows it (ES 1.8.5): a bounded window of rows with their diff,
@@ -11,12 +14,21 @@ internal import Observation
 /// live end, then moves it, so far rows leave memory without leaving the store (timeline mode 13, C77). A gap at the
 /// top asks DC's pagination controller for history, one request at a time; the page arrives as a commit and the
 /// window updates through the per-frame pipeline like any other change. Echoes come from the outgoing repository and
-/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7). A
+/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7); an
+/// uploading echo's phase is live, the bytes its row records plus what the process's transfer board counts of its files
+/// (`UploadProgressSource`, `LiveUploadCounts`; ES 1.3.8, CR-W13-162), followed only while it uploads. A
 /// reply whose target the store lacks quotes a placeholder, and the model asks the account's `EventLoader` for the
 /// target once per window (DC 8.6, 8.8); the fetched event arrives as a commit and the quote resolves at the next
 /// frame, as does a remembered `notFound` or `forbidden`. A window focused on an event (a permalink, a search result)
 /// reads the event's own sequence, `main` or an island; an event the store has not placed is asked for once through
-/// `PaginationDemand.focus`, whose `/context` island arrives as a commit (DC 7.5).
+/// `PaginationDemand.focus`, whose `/context` island arrives as a commit (DC 7.5). The outcome is the model's
+/// `focus` state: placed (an edit's original when the link named an edit, which the window then centres), not
+/// found, forbidden, unavailable (asked once more, automatically, when connectivity returns, and by `retryFocus()`),
+/// or waiting while another process owns the account (asked once more as soon as this process owns it). A jump to
+/// date (`focus(at:direction:)`, DC 9.9) resolves through `PaginationDemand.focusDate` and centres the message DC
+/// names, its outcome the `dateJump` state; it is offered only where the account may use it and the server
+/// advertises v1.6 (owner decision 15). A thread view whose thread has no stored order asks DC once to seed and
+/// fill it (`PaginationDemand.threadStart`, DC 8.5 "First open"), with no action of the user's beyond opening it.
 ///
 /// ```swift
 /// let timeline = TimelineModel(context: context, room: room, thread: .main)
@@ -35,6 +47,9 @@ package final class TimelineModel: Observable {
     package let thread: ThreadSelection
     /// What the account may do, which decides the actions each row offers (ES 1.4.7).
     package let capabilities: LiveCapabilities
+    /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
+    /// send or moderate (owner decision 15).
+    package let roomCapabilities: RoomCapabilitiesModel
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -43,6 +58,10 @@ package final class TimelineModel: Observable {
     private let events: any EventFetching
     /// Where echoes are read.
     private let echoSource: any EchoSource
+    /// Where the live byte counts of the echoes' uploads are read: the process's transfer board.
+    private let uploadSource: any UploadProgressSource
+    /// The census the model's tasks count in, which each uploading echo's followers count in too.
+    private let census: ResourceCensus
     /// The freshness reports.
     private let board: FreshnessBoard
     /// The warm windows of recently shown rooms.
@@ -52,11 +71,15 @@ package final class TimelineModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The listener, echo and pagination tasks.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// What the window shows.
     private var storedContent = TimelineContent.loading
     /// The echo rows.
     private var storedEchoes: [TimelineItem] = []
+    /// The echoes as the last echo read gave them, each with the phase its row records.
+    private var recordedEchoes: [OutgoingEchoItem] = []
+    /// The echoes uploading now, by transaction: the live counts of each one's files and the followers that keep them.
+    private var uploads: [TransactionId: UploadFollow] = [:]
     /// The backward history request.
     private var storedBackward = PaginationActivity.idle
     /// The freshness shown with the timeline.
@@ -69,26 +92,48 @@ package final class TimelineModel: Observable {
     private var fetching: Set<EventId> = []
     /// Whether this model asked DC to place the event it is focused on.
     private var focusRequest = FocusRequest.notAsked
+    /// Where the focus on an event stands.
+    private var storedFocus = EventFocus.none
+    /// Whether the focused event's unavailable answer was already asked again when connectivity returned (once per
+    /// focus).
+    private var focusRetry = FocusRetry.armed
+    /// Where the last jump to date stands.
+    private var storedDateJump = DateJump.idle
+    /// The number of the last jump to date asked, so the answer of a superseded jump is ignored.
+    private var dateJumps: UInt64 = 0
+    /// Whether this thread view asked DC to seed and fill its thread's order.
+    private var threadStart = ThreadStartRequest.notAsked
+    /// The formatter, whose calendar turns a day into the instant a jump to date asks for.
+    private let formatter: TimeFormatter
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
+        tasks = ModelTasks(census: context.feed.census)
+        census = context.feed.census
         account = context.account
         self.room = room
         self.thread = thread
         capabilities = context.capabilities
+        roomCapabilities = RoomCapabilitiesModel(
+            room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
+        uploadSource = context.uploads
         board = context.freshness
         warm = context.warm
         storedFreshness = context.freshness.freshness(of: context.account)
+        formatter = context.formatter
+        if case .around(let event) = anchor {
+            storedFocus = .placing(event)
+        }
         echoChanges = context.feed.subscribe([.outgoing])
         let warmWindow = anchor == .liveEnd ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
         query = LiveQuery(
-            definition: TimelineDefinition(account: context.ownUser),
+            definition: TimelineDefinition(own: context.own),
             parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
@@ -150,6 +195,18 @@ package final class TimelineModel: Observable {
         return storedBackward
     }
 
+    /// Where the focus on an event stands (DC 7.5): `none` unless the window was focused on an event.
+    package var focus: EventFocus {
+        registrar.access(self, keyPath: \.focus)
+        return storedFocus
+    }
+
+    /// Where the last jump to date stands (DC 9.9).
+    package var dateJump: DateJump {
+        registrar.access(self, keyPath: \.dateJump)
+        return storedDateJump
+    }
+
     /// The account's stream freshness, rendered with the timeline (STARTUP-06).
     package var freshness: StreamFreshness {
         registrar.access(self, keyPath: \.freshness)
@@ -176,9 +233,21 @@ package final class TimelineModel: Observable {
         query.statistics
     }
 
-    /// The tasks the model owns (tests check none outlives it).
+    /// The tasks the model owns, the followers of its uploading echoes included (tests check none outlives it).
     package var runningTasks: Int {
-        tasks.count + query.runningTasks
+        uploads.values.reduce(tasks.count + query.runningTasks) { $0 + $1.followers.count }
+    }
+
+    /// The tasks the model's rows query owns: its listener and any running read.
+    package var queryTasks: Int {
+        query.runningTasks
+    }
+
+    /// Returns once the rows query owns at most `limit` tasks (its reads handed back), or when the calling task is
+    /// cancelled (tests).
+    @discardableResult
+    package func untilQueryRunning(atMost limit: Int) async -> TasksWaitEnd {
+        await query.untilRunning(atMost: limit)
     }
 
     /// The view's top came near the window's top: fill a gap, grow the window, or move it toward older rows.
@@ -215,14 +284,18 @@ package final class TimelineModel: Observable {
 
     /// Shows the newest rows again (Jump to Latest).
     package func jumpToLatest() {
+        setFocus(.none)
         query.update(query.parameters.moved(to: .liveEnd, rows: .page))
     }
 
     /// Shows the rows around `event` (a permalink, a search result), wherever the store placed it; an event the store
-    /// has not placed is asked for once (DC 7.5). Focusing again on the event the window is already focused on reads
-    /// again, so an event a failed request left unplaced is asked for once more rather than only at the next commit.
+    /// has not placed is asked for once (DC 7.5), and a link to an edit centres the original. Focusing again on the
+    /// event the window is already focused on reads again, so an event a failed request left unplaced is asked for
+    /// once more rather than only at the next commit.
     package func focus(on event: EventId) {
         focusRequest = .notAsked
+        focusRetry = .armed
+        setFocus(.placing(event))
         let focused = query.parameters.moved(to: .around(event), rows: .maximum)
         if focused == query.parameters {
             query.refresh()
@@ -231,27 +304,251 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// The user's Try Again after a focus failed: the focused event is asked for once more (DC 7.5).
+    package func retryFocus() {
+        guard case .around(let event) = query.parameters.anchor, storedFocus.failed(event) else {
+            return
+        }
+        setFocus(.placing(event))
+        refresh()
+    }
+
+    /// Jumps to the start of `day` in the formatter's calendar (DC 9.9): `/timestamp_to_event` in `direction` names an
+    /// event, DC centres the nearest message, and the window shows the rows around it as `focus(on:)` would. Offered
+    /// only where the account may jump to a date and its server advertises v1.6 (owner decision 15); otherwise nothing
+    /// is asked and the state says it is not offered. A newer jump supersedes the answer of an older one.
+    package func focus(at day: Date, direction: PaginationDirection) {
+        dateJumps &+= 1
+        let number = dateJumps
+        guard Self.offersJumpToDate(capabilities.current) else {
+            setDateJump(.notOffered)
+            return
+        }
+        guard let instant = Self.instant(atStartOf: day, in: formatter.calendar) else {
+            setDateJump(.failed(.localFault))
+            return
+        }
+        askDateJump(DateJumpRequest(day: day, instant: instant, direction: direction), number: number)
+    }
+
     /// Reads again at the next frame (after a failure); a focused event still not placed is asked for again.
     package func refresh() {
+        focusRequest = .notAsked
+        if case .failed = threadStart {
+            threadStart = .notAsked
+        }
+        query.refresh()
+    }
+
+    /// Whether `capabilities` let the account jump to a date: the account may use it (a guest may not, ES 1.4.7) and
+    /// the server advertises v1.6, where `/timestamp_to_event` is stable; `org.matrix.msc3030` alone does not count.
+    package static func offersJumpToDate(_ capabilities: AccountCapabilities) -> Bool {
+        guard capabilities.availability(of: .jumpToDate) == .offered, case .known(let versions) = capabilities.versions else {
+            return false
+        }
+        return versions.advertises(atLeast: MatrixVersion(major: 1, minor: 6))
+    }
+
+    /// The start of `day` in `calendar` as a server instant, or `nil` for a date beyond the millisecond range.
+    private static func instant(atStartOf day: Date, in calendar: Calendar) -> ServerInstant? {
+        let milliseconds = (calendar.startOfDay(for: day).timeIntervalSince1970 * 1_000).rounded(.down)
+        return Int64(exactly: milliseconds).map(ServerInstant.init(milliseconds:))
+    }
+
+    /// Asks DC for jump `number`, unless a newer jump was asked since.
+    private func askDateJump(_ request: DateJumpRequest, number: UInt64) {
+        guard number == dateJumps else {
+            return
+        }
+        setDateJump(.resolving(request.day))
+        let pagination = pagination
+        let room = room
+        tasks.spawn { [weak self] in
+            let result = await pagination.paginate(.focusDate(room, request.instant, request.direction))
+            self?.dateJumped(result, request: request, number: number)
+        }
+    }
+
+    /// Takes the answer of jump `number`: centres the message DC named, or shows why there is none.
+    private func dateJumped(_ result: PaginationResult, request: DateJumpRequest, number: UInt64) {
+        guard number == dateJumps else {
+            return
+        }
+        guard case .focusedDate(let found) = result else {
+            setDateJump(.failed(.outcomeUnknown))
+            return
+        }
+        switch found {
+        case .centred(let landing):
+            let event = landing.placement.event
+            switch landing.range {
+            case .withinRange: setDateJump(.landed(event))
+            case .outsideRange(let closest): setDateJump(.outsideRange(event, closest: closest))
+            }
+            focus(on: event)
+        case .nothingShownNearby(let placement):
+            setDateJump(.landed(placement.event))
+            focus(on: placement.event)
+        case .noEventInDirection:
+            setDateJump(.noEventInDirection(request.day))
+        case .unavailable(.ownershipLost):
+            setDateJump(.waitingForOwner(request.day))
+            let pagination = pagination
+            tasks.spawn { [weak self] in
+                await pagination.untilOwned()
+                self?.askDateJump(request, number: number)
+            }
+        case .unavailable(let failure):
+            setDateJump(.failed(failure))
+        case .notFound, .forbidden:
+            setDateJump(.failed(.permanent))
+        case .storeFailed:
+            setDateJump(.failed(.storageTransient))
+        }
+    }
+
+    /// Settles the focus from what the window read (DC 7.5): an event the store placed is placed, an edit whose original
+    /// is placed re-anchors the window on the original, and an event the store has not placed is asked of DC, served
+    /// from the store when it is placed in any sequence by then, otherwise one `/context` request whose island arrives
+    /// as a commit, which the window then reads like any other change. Asked once per focus: a failed request is asked
+    /// again by the next `focus(on:)`, `retryFocus()` or `refresh()`, once automatically when connectivity returns after
+    /// an unavailable answer, and once as soon as this process owns the account after an answer that another process
+    /// owns it; never by every commit.
+    private func placeFocusedEvent(in output: TimelineOutput) {
+        guard case .around(let event) = query.parameters.anchor, case .main = thread else {
+            return
+        }
+        if let centred = output.focused {
+            if centred != event {
+                focusRequest = .asked(centred)
+                setFocus(.placed(centred))
+                query.update(query.parameters.moved(to: .around(centred), rows: .maximum))
+            } else {
+                setFocus(.placed(event))
+            }
+            return
+        }
+        guard focusRequest != .asked(event) else {
+            return
+        }
+        focusRequest = .asked(event)
+        setFocus(.placing(event))
+        let pagination = pagination
+        let room = room
+        tasks.spawn { [weak self] in
+            let result = await pagination.paginate(.focus(room, event))
+            self?.focused(result, on: event)
+        }
+    }
+
+    /// Takes DC's answer for `event`, unless the window has moved on to another anchor since (a stale answer). A
+    /// placement of another event is an edit's original: the window re-anchors on it, so it is what the view centres.
+    private func focused(_ result: PaginationResult, on event: EventId) {
+        guard query.parameters.anchor == .around(event) else {
+            return
+        }
+        guard case .focused(let found) = result else {
+            setFocus(.unavailable(event, .outcomeUnknown))
+            return
+        }
+        switch found {
+        case .placed(let placement) where placement.event != event:
+            focusRequest = .asked(placement.event)
+            setFocus(.placed(placement.event))
+            query.update(query.parameters.moved(to: .around(placement.event), rows: .maximum))
+        case .placed:
+            setFocus(.placed(event))
+        case .notFound:
+            setFocus(.notFound(event))
+        case .forbidden:
+            setFocus(.forbidden(event))
+        case .unavailable(.ownershipLost):
+            setFocus(.waitingForOwner(event))
+            let pagination = pagination
+            tasks.spawn { [weak self] in
+                await pagination.untilOwned()
+                self?.askFocusAgain(event, after: .waitingForOwner(event))
+            }
+        case .unavailable(let failure):
+            setFocus(.unavailable(event, failure))
+        case .storeFailed:
+            setFocus(.storeFailed(event))
+        }
+    }
+
+    /// Asks once more for `event` when the focus still stands at `state` on it.
+    private func askFocusAgain(_ event: EventId, after state: EventFocus) {
+        guard query.parameters.anchor == .around(event), storedFocus == state else {
+            return
+        }
+        setFocus(.placing(event))
         focusRequest = .notAsked
         query.refresh()
     }
 
-    /// Asks DC to place the focused event when the window does not show it (DC 7.5): served from the store when the
-    /// event is placed in any sequence, otherwise one `/context` request whose island arrives as a commit, which the
-    /// window then reads like any other change. Asked once per focus: a failed request is asked again by the next
-    /// `focus(on:)` or `refresh()`, never by every commit.
-    private func placeFocusedEvent(missingFrom items: [TimelineItem]) {
-        guard case .around(let event) = query.parameters.anchor, case .main = thread, focusRequest != .asked(event),
-            !items.contains(where: { $0.id == .item(.event(event)) })
+    /// Connectivity returned (the stream left `offline`): an unavailable focus is asked for once more, once per focus.
+    private func connectivityReturned() {
+        guard case .unavailable(let event, let failure) = storedFocus, failure != .ownershipLost, case .armed = focusRetry else {
+            return
+        }
+        focusRetry = .spent
+        askFocusAgain(event, after: storedFocus)
+    }
+
+    /// Asks DC to seed and fill the shown thread's order when the store holds none of it (DC 8.5 "First open"): the
+    /// read shows no row and nothing before, which only a thread without a stored order does. Asked once per model;
+    /// while another process owns the account, asked again once this process owns it.
+    private func startThread(of output: TimelineOutput) {
+        guard case .thread(let root) = thread, output.items.isEmpty, case .nothingStored = output.older, case .notAsked = threadStart,
+            let target = try? VisibleItemTarget(Self.pageTarget)
         else {
             return
         }
-        focusRequest = .asked(event)
+        threadStart = .asked
         let pagination = pagination
         let room = room
-        tasks.spawn {
-            _ = await pagination.paginate(.focus(room, event))
+        tasks.spawn { [weak self] in
+            let result = await pagination.paginate(.threadStart(room, root: root, targetReplies: target))
+            self?.threadStarted(result)
+        }
+    }
+
+    /// Takes the end of a thread's first open: waits for ownership and asks again when another process owned the
+    /// account; any other failure is asked again by `refresh()`.
+    private func threadStarted(_ result: PaginationResult) {
+        switch result {
+        case .threadNotStarted(.ownershipLost):
+            threadStart = .failed
+            let pagination = pagination
+            tasks.spawn { [weak self] in
+                await pagination.untilOwned()
+                self?.threadStart = .notAsked
+                self?.query.refresh()
+            }
+        case .threadNotStarted, .storeFailed, .threadFailing, .failing, .unavailable:
+            threadStart = .failed
+        case .paged, .nothingToFill, .focused, .focusedDate:
+            break
+        }
+    }
+
+    /// Replaces the focus state.
+    private func setFocus(_ focus: EventFocus) {
+        guard focus != storedFocus else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.focus) {
+            storedFocus = focus
+        }
+    }
+
+    /// Replaces the jump-to-date state.
+    private func setDateJump(_ jump: DateJump) {
+        guard jump != storedDateJump else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.dateJump) {
+            storedDateJump = jump
         }
     }
 
@@ -301,7 +598,8 @@ package final class TimelineModel: Observable {
         }
         if case .loaded(let loaded) = next {
             fetchMissingTargets(of: loaded.output.items)
-            placeFocusedEvent(missingFrom: loaded.output.items)
+            placeFocusedEvent(in: loaded.output)
+            startThread(of: loaded.output)
         }
         refreshFreshness()
     }
@@ -320,11 +618,12 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// The reply targets of `items` that are missing and need a fetch, each once, in row order.
+    /// The reply targets of `items` that are missing and need a fetch, each once, in row order, whatever the replying
+    /// row's content kind (a text, media, sticker, location or poll reply).
     private static func missingTargets(of items: [TimelineItem]) -> [EventId] {
         var seen: Set<EventId> = []
         return items.compactMap { item -> EventId? in
-            guard case .message(let message) = item.content, case .to(let quote) = message.reply, case .missing(let missing) = quote.target,
+            guard case .to(let quote) = item.content.reply, case .missing(let missing) = quote.target,
                 missing.needsFetch, seen.insert(quote.event).inserted
             else {
                 return nil
@@ -347,7 +646,64 @@ package final class TimelineModel: Observable {
             return
         }
         shownEchoRead = number
-        let rows = items.filter(isInThisTimeline).compactMap(Self.echo)
+        recordedEchoes = items.filter(isInThisTimeline).compactMap(Self.echo)
+        followUploads()
+        showEchoes()
+    }
+
+    /// Follows the transfer board for each echo uploading now and lets go of the others (ES 1.3.8, DESIGN 3.12.1): an
+    /// echo's two files are followed from the first read that finds it `uploading` until a read finds it in another phase
+    /// or gone, and each read rebases its counts on the figure its row records now.
+    private func followUploads() {
+        var uploading: [TransactionId: UploadBytes] = [:]
+        for echo in recordedEchoes {
+            if case .uploading(let done, let total) = echo.phase {
+                uploading[echo.transaction] = UploadBytes(done: done, total: total)
+            }
+        }
+        uploads = uploads.filter { uploading[$0.key] != nil }
+        for (transaction, recorded) in uploading {
+            if var follow = uploads[transaction] {
+                follow.counts.rebase(on: recorded)
+                uploads[transaction] = follow
+            } else {
+                uploads[transaction] = startFollowing(transaction, recorded: recorded)
+            }
+        }
+    }
+
+    /// Starts following both files of `transaction`'s upload on the board (the thumbnail's transfer never reports for an
+    /// item without one), under a task root of their own that the follow's removal cancels.
+    private func startFollowing(_ transaction: TransactionId, recorded: UploadBytes) -> UploadFollow {
+        let followers = ModelTasks(census: census)
+        let source = uploadSource
+        for part in [TransferPart.thumbnail, .original] {
+            let transfer = TransferID.outgoing(transaction, part: part)
+            followers.spawn { [weak self] in
+                await source.forwardSentBytes(of: transfer) { sent in
+                    self?.uploaded(sent, of: part, for: transaction)
+                }
+            }
+        }
+        return UploadFollow(counts: LiveUploadCounts(recorded: recorded), followers: followers)
+    }
+
+    /// Takes the board's newest count of one file of an uploading echo and shows the echo's new figure.
+    private func uploaded(_ sent: Int64, of part: TransferPart, for transaction: TransactionId) {
+        guard var follow = uploads[transaction] else {
+            return
+        }
+        follow.counts.record(sent, of: part)
+        uploads[transaction] = follow
+        showEchoes()
+    }
+
+    /// Shows the recorded echoes, each uploading one with its live figure, when the rows changed.
+    private func showEchoes() {
+        let rows = recordedEchoes.map { echo -> TimelineItem in
+            let shown = uploads[echo.transaction].map { echo.showing($0.counts.shown) } ?? echo
+            return TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(shown))
+        }
         guard rows != storedEchoes else {
             return
         }
@@ -365,14 +721,13 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// The echo row of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits
-    /// and redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
-    private static func echo(_ item: OutgoingItem) -> TimelineItem? {
+    /// The echo of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits and
+    /// redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
+    private static func echo(_ item: OutgoingItem) -> OutgoingEchoItem? {
         switch item.kind {
         case .message, .media, .sticker, .poll, .location:
             let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
-            let echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
-            return TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(echo))
+            return OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
         case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil
         }
@@ -386,15 +741,26 @@ package final class TimelineModel: Observable {
         return cursor
     }
 
-    /// Shows the board's freshness when it changed.
+    /// Shows the board's freshness when it changed; leaving `offline` is connectivity returning.
     private func refreshFreshness() {
         let current = board.freshness(of: account)
         guard current != storedFreshness else {
             return
         }
+        let wasOffline = storedFreshness == .offline
         registrar.withMutation(of: self, keyPath: \.freshness) {
             storedFreshness = current
         }
+        if wasOffline {
+            connectivityReturned()
+        }
+    }
+}
+
+extension TimelineContext {
+    /// This device of the account as EI names it.
+    package var own: OwnDevice {
+        OwnDevice(user: ownUser, device: ownDevice, account: account)
     }
 }
 
@@ -406,12 +772,106 @@ private enum FocusRequest: Equatable {
     case asked(EventId)
 }
 
+/// Where a window's focus on an event stands (DC 7.5), for the surface to render (W14.5) and the navigation to watch.
+nonisolated package enum EventFocus: Sendable, Equatable {
+    /// The window is not focused on an event.
+    case none
+    /// DC was asked to place the event, or the window is reading it.
+    case placing(EventId)
+    /// Another process owns the account: the request waits and is asked once this process owns it (ES 1.3.7).
+    case waitingForOwner(EventId)
+    /// The event to centre on is placed: the event asked for, or the original when the link named an edit.
+    case placed(EventId)
+    /// The server does not have the event, or it is not in the room.
+    case notFound(EventId)
+    /// The server refused it (history visibility).
+    case forbidden(EventId)
+    /// The request failed with this class; asked again when connectivity returns and by `retryFocus()`.
+    case unavailable(EventId, FailureClass)
+    /// The store could not be read or written.
+    case storeFailed(EventId)
+
+    /// The event the window centres, while the focus is placed.
+    package var placedEvent: EventId? {
+        if case .placed(let event) = self { event } else { nil }
+    }
+
+    /// Whether the focus on `event` ended without placing it.
+    func failed(_ event: EventId) -> Bool {
+        switch self {
+        case .notFound(let failed), .forbidden(let failed), .unavailable(let failed, _), .storeFailed(let failed), .waitingForOwner(let failed):
+            failed == event
+        case .none, .placing, .placed:
+            false
+        }
+    }
+}
+
+/// Whether an unavailable focus may still be asked again automatically when connectivity returns.
+private enum FocusRetry {
+    /// Once more.
+    case armed
+    /// Already asked again for this focus.
+    case spent
+}
+
+/// Where a jump to date stands (DC 9.9), for the surface's sheet (W14.5).
+nonisolated package enum DateJump: Sendable, Equatable {
+    /// No jump asked.
+    case idle
+    /// The jump to this day is being resolved.
+    case resolving(Date)
+    /// The window is focused on this message, within a day of the day's start.
+    case landed(EventId)
+    /// The window is focused on this message, the closest in that direction, sent at `closest`, more than a day away.
+    case outsideRange(EventId, closest: ServerInstant)
+    /// No message lies on that side of the day (`M_NOT_FOUND`).
+    case noEventInDirection(Date)
+    /// Another process owns the account: the jump to this day is asked once this process owns it.
+    case waitingForOwner(Date)
+    /// The jump failed with this class; jumping again asks again.
+    case failed(FailureClass)
+    /// The account may not jump to a date here (a guest, or a server below v1.6): nothing was asked.
+    case notOffered
+}
+
+/// One jump to date asked.
+private struct DateJumpRequest: Sendable {
+    /// The day the user chose.
+    let day: Date
+    /// The start of that day.
+    let instant: ServerInstant
+    /// Which way from it.
+    let direction: PaginationDirection
+}
+
+/// One uploading echo's live counts and the task root of the followers that keep them: dropping it from the model
+/// cancels them, so no follower outlives its echo's `uploading` phase.
+private struct UploadFollow {
+    /// The counts of the echo's files over its recorded figure.
+    var counts: LiveUploadCounts
+    /// The followers of its two files on the board.
+    let followers: ModelTasks
+}
+
+/// Whether a thread view asked DC to seed and fill its thread's order (DC 8.5 "First open").
+private enum ThreadStartRequest {
+    /// Not asked.
+    case notAsked
+    /// Asked; DC's answer is pending or placed the thread.
+    case asked
+    /// The seed or the fill failed; `refresh()`, or ownership after an `ownershipLost` answer, asks again.
+    case failed
+}
+
 /// Everything a timeline of one account reads from: built once per account by the composition root.
 package struct TimelineContext {
     /// The account.
     package let account: AccountKey
     /// The account's own user.
     package let ownUser: UserId
+    /// This device, whose trust decides the authenticity decrypted rows carry (EI 1.23).
+    package let ownDevice: DeviceId
     /// The reader hop.
     package let reader: any SnapshotReading
     /// The account store's change feed.
@@ -432,16 +892,21 @@ package struct TimelineContext {
     package let formatter: TimeFormatter
     /// What the account may do (ES 1.4.7): the rows offer only the actions it allows.
     package let capabilities: LiveCapabilities
+    /// Where the echoes' uploads count their bytes: the process's transfer board in the app's composition.
+    package let uploads: any UploadProgressSource
 
-    /// A context from its parts; a full account's unless `capabilities` says otherwise.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise, and with no live upload counts
+    /// (the echoes show the figures their rows record) unless `uploads` gives the process's board.
     package init(
-        account: AccountKey, ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
+        account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
-        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member)
+        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress()
     ) {
         self.capabilities = capabilities
+        self.uploads = uploads
         self.account = account
         self.ownUser = ownUser
+        self.ownDevice = ownDevice
         self.reader = reader
         self.feed = feed
         self.scheduler = scheduler
@@ -496,10 +961,11 @@ package enum PaginationActivity: Equatable {
     /// The state after a request into `gap` ended with `result`: idle unless the gap failed or cannot be filled.
     package static func after(_ result: PaginationResult, of gap: HistoryGap) -> PaginationActivity {
         switch result {
-        case .paged, .nothingToFill, .focused: .idle
+        case .paged, .nothingToFill, .focused, .focusedDate: .idle
         case .unavailable(let unavailable): .unavailable(.room(unavailable))
         case .failing(let failing, let failure): .failing(.room(failing), failure)
         case .threadFailing(let failing, let failure): .failing(.thread(failing), failure)
+        case .threadNotStarted(let failure): .failing(gap, failure)
         case .storeFailed: .failing(gap, .storageTransient)
         }
     }

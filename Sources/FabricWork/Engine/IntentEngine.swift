@@ -17,8 +17,16 @@ internal import os
 /// Rows whose kind, step or payload version this build does not know are never run or written; their lane
 /// and their dependents wait in this build only (attack R3-INTEGRITY-10).
 ///
+/// Every wait of the loop and of its children (the mailbox, commits, conditions, retry and observation timers,
+/// handles) is a tracked wait of `time`'s activity, and every child is a tracked task (backbone 3.7). On a manual test
+/// clock `runUntilQuiescent()` therefore starts the loop and returns once everything it set in motion has reached a
+/// wait: the rows a test then reads are the engine's final word until the next stimulus, with no polling and no real
+/// time. `watch(_:)` registers a wait for an intent's outcome before it returns, so a test acts afterwards without a
+/// race.
+///
 /// ```swift
-/// let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions)
+/// let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions,
+///                           time: time, jitter: .random)
 /// try await engine.run()
 /// ```
 package actor IntentEngine {
@@ -34,14 +42,19 @@ package actor IntentEngine {
     let feed: ChangeFeed
     /// Path, credential and wake conditions.
     let conditions: any WorkConditions
+    /// The clocks and the tracked activity of the loop and its children.
+    let time: TimeSource
     /// The continuous clock of delays and deadlines.
-    let clock: EngineClock
+    let clock: OpenedClock
     /// Backoff jitter.
     let jitter: JitterSource
     /// Concurrency limits of remote steps.
     let limits: RemoteStepLimits
     /// Runs plans in child tasks.
     let runner: StepRunner
+    /// Where each scheduling snapshot counts while it lives: `work.engineSnapshots` and the rows it holds in
+    /// `work.engineSnapshotRows`, beside the waited-for headers a reconcile keeps (backbone 6.4, 9.1).
+    let census: ResourceCensus
     /// Whether the loop runs.
     var runState: EngineRun = .notStarted
     /// Per-intent activity of live intents.
@@ -58,8 +71,10 @@ package actor IntentEngine {
     var checking: Set<IntentID> = []
     /// Intents a control operation is writing; their handles are resolved by that operation.
     var controlled: Set<IntentID> = []
-    /// Handles waiting for intents to settle.
-    var waiters: [IntentID: [CheckedContinuation<IntentOutcome, Never>]] = [:]
+    /// Registered waits for intents to settle (`watch(_:)`, handles).
+    var waiters: [IntentID: [OutcomeSlot]] = [:]
+    /// The loop `runUntilQuiescent()` started as a tracked task, which `stop()` cancels.
+    var driven: Task<Void, Never>?
     /// The last timer token handed out.
     var lastToken: UInt64 = 0
     /// What the loop has done so far (tests and diagnostics).
@@ -68,41 +83,51 @@ package actor IntentEngine {
     /// An engine for one owned account.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, kinds: IntentKindRegistry,
-        conditions: any WorkConditions, time: TimeSource = .system, jitter: JitterSource = .random,
-        context: WriteContextSource = .withoutAttention, limits: RemoteStepLimits = .standard
+        conditions: any WorkConditions, time: TimeSource, jitter: JitterSource = .random,
+        context: WriteContextSource = .withoutAttention, limits: RemoteStepLimits = .standard,
+        census: ResourceCensus = .standalone()
     ) {
         self.writer = writer
         self.readers = readers
         self.feed = feed
         self.kinds = kinds
         self.conditions = conditions
+        self.time = time
         self.jitter = jitter
         self.context = context
         self.limits = limits
-        clock = EngineClock(time.continuous)
+        self.census = census
+        clock = .continuous(of: time)
         runner = StepRunner(
-            writer: writer, readers: readers, kinds: kinds, conditions: conditions, jitter: jitter, context: context)
+            writer: writer, readers: readers, kinds: kinds, conditions: conditions, jitter: jitter, context: context,
+            time: time)
         path = conditions.current().path
         credentials = conditions.current().credentials
     }
 
     /// Runs until the task is cancelled or ownership is lost; open handles then resolve `engineStopped`. An
     /// engine runs once: its writer's lease ends with it, and the next owner builds a new engine.
+    ///
+    /// It listens to the conditions before it reads them, so a path or credential change made after the engine was
+    /// built but before it listened is in the reading and one made after the reading arrives as an event: the
+    /// conditions stream replays nothing, and a path that came up in between would otherwise leave the engine offline
+    /// until the next change. The commit subscription comes last; the first reconcile reads the store after it.
     package func run() async throws(WorkStop) {
         guard case .notStarted = runState else {
             return
         }
         let mailbox = EngineMailbox()
-        runState = .running(mailbox)
-        let subscription = feed.subscribeToEveryCommit()
+        runState = .running(mailbox, Activity.currentLabel == nil ? .untracked : .tracked)
         let conditionEvents = conditions.events()
-        let exit = await withDiscardingTaskGroup(returning: EngineExit.self) { group in
-            group.addTask {
+        adopt(conditions.current())
+        let subscription = feed.subscribeToEveryCommit()
+        let exit = await withTrackedDiscardingTaskGroup(in: time.activity, returning: EngineExit.self) { group in
+            group.addTask("work.engine.commits") {
                 for await _ in subscription.wakeups {
                     mailbox.signal()
                 }
             }
-            group.addTask {
+            group.addTask("work.engine.conditions") {
                 for await event in conditionEvents {
                     mailbox.post(.condition(event))
                 }
@@ -111,15 +136,22 @@ package actor IntentEngine {
             group.cancelAll()
             return exit
         }
-        runState = .stopped
+        runState = .stopped(exit)
         mailbox.close()
         let open = waiters
         waiters = [:]
-        open.values.joined().forEach { $0.resume(returning: .engineStopped) }
+        open.values.joined().forEach { $0.resolve(.engineStopped) }
         if case .ownershipLost = exit {
             Log.intents.notice("intent engine stopped: ownership lost")
             throw .ownershipLost
         }
+    }
+
+    /// Takes the conditions read when the loop starts as the engine's own. Nothing is tracked before the loop starts, so
+    /// no waiting intent is made due here; the loop's acquisition reset covers every live intent, as a recovery would.
+    private func adopt(_ snapshot: WorkConditionSnapshot) {
+        path = snapshot.path
+        credentials = snapshot.credentials
     }
 
     /// A handle that resolves when the intent settles.
@@ -127,9 +159,69 @@ package actor IntentEngine {
         IntentHandle(id: id, engine: self)
     }
 
+    /// Registers a wait for the outcome of `id` and returns it; the registration is in place when this returns, so a
+    /// caller that acts afterwards (cancels, commits the effect, advances the clock) never races it. An engine that has
+    /// stopped hands out a wait already resolved `engineStopped`.
+    package func watch(_ id: IntentID) -> IntentWatch {
+        let slot = OutcomeSlot()
+        if case .stopped = runState {
+            slot.resolve(.engineStopped)
+        } else {
+            waiters[id, default: []].append(slot)
+            poke()
+        }
+        return IntentWatch(id: id, slot: slot)
+    }
+
+    /// Starts the loop as a tracked task of the engine's activity unless it has started, and returns once that
+    /// activity is quiescent: every tracked task (the loop, its plans, checks and timers, and whatever else runs on
+    /// the test's clock) has reached a tracked wait or ended (backbone 3.7). The rows the store then holds stay put
+    /// until the next stimulus: a commit, a condition, a clock advance or an answer from a server double.
+    ///
+    /// Refused when nothing can tell quiescence: the engine runs on the system clocks (`untrackedTime`), its loop was
+    /// started by `run()` on a task the activity does not count (`untrackedLoop`), or the caller is itself a tracked
+    /// task, which is busy while it waits (`trackedCaller`).
+    package func runUntilQuiescent() async throws(QuiescenceRefusal) -> EngineQuiescence {
+        guard case .tracked = time.activity else {
+            throw .untrackedTime
+        }
+        guard Activity.currentLabel == nil else {
+            throw .trackedCaller
+        }
+        switch runState {
+        case .notStarted:
+            driven = time.activity.root("work.intentEngine") { [self] in
+                _ = try? await run()
+            }
+        case .running(_, .untracked):
+            throw .untrackedLoop
+        case .running(_, .tracked), .stopped:
+            break
+        }
+        await time.activity.quiescent()
+        switch runState {
+        case .notStarted, .running:
+            return .waiting
+        case .stopped(.cancelled):
+            return .stopped(.cancelled)
+        case .stopped(.ownershipLost):
+            return .stopped(.ownershipLost)
+        }
+    }
+
+    /// Cancels the loop `runUntilQuiescent()` started and returns once it has ended; its open handles resolve
+    /// `engineStopped`. Does nothing for a loop started by `run()`, whose caller owns its task.
+    package func stop() async {
+        guard let driven else {
+            return
+        }
+        driven.cancel()
+        await driven.value
+    }
+
     /// Asks the loop to look at the store again (after a control operation wrote outside the loop).
     func poke() {
-        if case .running(let mailbox) = runState {
+        if case .running(let mailbox, _) = runState {
             mailbox.post(.poke)
         }
     }
@@ -153,20 +245,14 @@ package actor IntentEngine {
 
     /// Waits for an intent to settle (`IntentHandle.outcome()`).
     func awaitOutcome(of id: IntentID) async -> IntentOutcome {
-        if case .stopped = runState {
-            return .engineStopped
-        }
-        return await withCheckedContinuation { continuation in
-            waiters[id, default: []].append(continuation)
-            poke()
-        }
+        await watch(id).outcome()
     }
 
     /// The loop: an initial attempt reset (acquisition), then one reconcile after every wakeup that brought news,
     /// absorbing every event and commit that arrived since the last one first. Cancellation ends it before the
     /// next batch, so the events still queued are dropped with the engine, which keeps nothing in memory that the
     /// next owner needs (backbone 4.4).
-    func loop(_ mailbox: EngineMailbox, commits: ChangeSubscription, group: inout DiscardingTaskGroup) async
+    func loop(_ mailbox: EngineMailbox, commits: ChangeSubscription, group: inout TrackedDiscardingTaskGroup) async
         -> EngineExit
     {
         guard case .proceed = await resetAttempts(.acquisition) else {
@@ -197,7 +283,7 @@ package actor IntentEngine {
     }
 
     /// Updates the in-memory state for one event; `.ownershipLost` ends the loop.
-    func absorb(_ event: EngineEvent, mailbox: EngineMailbox, group: inout DiscardingTaskGroup) async
+    func absorb(_ event: EngineEvent, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) async
         -> LoopProgress
     {
         switch event {
@@ -248,7 +334,7 @@ package actor IntentEngine {
 
     /// Applies a plan's completion; `.ownershipLost` ends the loop.
     func finished(
-        _ id: IntentID, _ completion: StepCompletion, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
+        _ id: IntentID, _ completion: StepCompletion, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) -> LoopProgress {
         tracking[id]?.origin = completion.remoteOrigin
         switch completion {
@@ -286,7 +372,7 @@ package actor IntentEngine {
             tracking[id]?.activity = .due(.runStep)
             tracking[id]?.origin = .possiblyAttempted
         }
-        waiters.removeValue(forKey: id)?.forEach { $0.resume(returning: outcome) }
+        waiters.removeValue(forKey: id)?.forEach { $0.resolve(outcome) }
     }
 
     /// Makes every intent whose activity `transform` maps to an action due for that action.

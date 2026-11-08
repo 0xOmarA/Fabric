@@ -22,7 +22,7 @@ internal import os
 /// so a form switch never runs inside the model's own mutation.
 ///
 /// ```swift
-/// let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler) { key in await show(key) }
+/// let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { key in await show(key) }
 /// window.showForm(surface.controller)
 /// ```
 package final class SignInSurface: FrameClient {
@@ -46,14 +46,15 @@ package final class SignInSurface: FrameClient {
     /// The OAuth sign-in a suite bundle asked for, until the server's methods are shown.
     private var automation = SignInAutomation.none
 
-    /// A sign-in over `process`'s coordinator, registry and Keychain, opening browser sheets through `sessions` and
-    /// reporting each created account to `created`.
+    /// A sign-in over `process`'s coordinator, registry and Keychain, opening browser sheets through `sessions`, whose
+    /// region pop-up starts at `locale`'s region (the window's `InterfaceParts.locale`), and reporting each created
+    /// account to `created`.
     package init(
-        process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling,
+        process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling, locale: Locale,
         created: @escaping @MainActor (AccountKey) async -> Void
     ) {
         let authenticator = SystemWebAuthenticator(starter: sessions)
-        let signIn = SignInComposition(environment: process.environment, authenticator: authenticator, deviceName: Self.deviceName, created: created)
+        let signIn = SignInComposition(environment: process.environment, authenticator: authenticator, deviceName: Self.deviceName, locale: locale, created: created)
         self.authenticator = authenticator
         self.scheduler = scheduler
         backend = signIn.backend
@@ -92,7 +93,7 @@ package final class SignInSurface: FrameClient {
                 return
             }
             let form = RegistrationModel(
-                backend: backend, accounts: accounts, homeserver: options.homeserver, stages: UIAStageModel(), deviceName: Self.deviceName)
+                backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(), deviceName: Self.deviceName)
             registration = form
             controller.show(FormHosting.registration(form)) { [weak self] in
                 self?.leaveRegistration()

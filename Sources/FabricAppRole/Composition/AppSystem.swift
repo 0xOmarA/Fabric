@@ -5,6 +5,7 @@ package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricStore
+package import FabricSync
 package import Foundation
 
 /// The operating-system side of the app role's composition (backbone 10.3): every part whose production value talks to
@@ -24,7 +25,7 @@ package import Foundation
 /// | registrar | `ServiceManagementRegistration` and `RunningProcessProbe` (unless `--no-agent-registration`) | skipped |
 ///
 /// ```swift
-/// let system = try AppSystem.production(options: options, bundle: .main)
+/// let system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time)
 /// let process = try await AppProcess.open(system)
 /// ```
 nonisolated package struct AppSystem: Sendable {
@@ -56,14 +57,39 @@ nonisolated package struct AppSystem: Sendable {
     package let migrations: DataMigrationSet
     /// The clocks.
     package let time: TimeSource
+    /// The backoff jitter of the owners' sync engines: `random` in production; a test that drives sync's backoff on
+    /// its clock fixes it (backbone 4.6).
+    package let syncJitter: SyncJitter
+    /// Where a one-off location message reads this Mac's position (R084): Core Location in production; a fixed source
+    /// elsewhere, so nothing outside the app ever shows the location permission prompt.
+    package let location: any LocationSource
+    /// The process's census (backbone 6.4, CR-W13-70), over `time`'s activity: the runtime's `RuntimeEnvironment.resources`
+    /// and the census the coordinator and, in production, the transport count in.
+    package let census: ResourceCensus
 
-    /// Parts from their values.
+    /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
+    /// of its own has location unavailable.
     package init(
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
         host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
-        time: TimeSource
+        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) {
+        self.init(
+            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: platformSignals,
+            systemEvents: systemEvents, inputIdle: inputIdle, host: host, build: build, probe: probe, registration: registration,
+            migrations: migrations, time: time, syncJitter: syncJitter, location: location, census: ResourceCensus(activity: time.activity))
+    }
+
+    /// Parts from their values with `census`, which the parts built before it (the transport) already count in.
+    package init(
+        paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
+        presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
+        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
+        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource, census: ResourceCensus
+    ) {
+        self.census = census
+        self.location = location
         self.paths = paths
         self.namespace = namespace
         self.keychain = keychain
@@ -78,12 +104,15 @@ nonisolated package struct AppSystem: Sendable {
         self.registration = registration
         self.migrations = migrations
         self.time = time
+        self.syncJitter = syncJitter
     }
 
-    /// The parts of the running bundle under `options`; `presenter` is the bundle's one notification presenter, created
-    /// by the role's entry point before `finishLaunching` so its response delegate is installed in time.
+    /// The parts of the running bundle under `options` on the role's clocks `time` (the system's, chosen once by the
+    /// role's entry point, which hands the same `TimeSource` to `InterfaceParts`); `presenter` is the bundle's one
+    /// notification presenter, created by the role's entry point before `finishLaunching` so its response delegate is
+    /// installed in time.
     package static func production(
-        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter
+        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter, time: TimeSource
     ) throws(AppCompositionFailure) -> AppSystem {
         let paths: FabricPaths
         do {
@@ -103,10 +132,12 @@ nonisolated package struct AppSystem: Sendable {
             case .reconcile: .reconcile(ServiceManagementRegistration(), own: RegistrationStamp(build: build, path: BundlePath(bundle.bundleURL)))
             case .skipped: .skipped
             }
+        let census = ResourceCensus(activity: time.activity)
         return AppSystem(
-            paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version), presenter: presenter,
-            platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(), host: HostIdentity(),
-            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system)
+            paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version, census: census),
+            presenter: presenter, platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(),
+            host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
+            syncJitter: .random, location: CoreLocationSource(time: time), census: census)
     }
 }
 

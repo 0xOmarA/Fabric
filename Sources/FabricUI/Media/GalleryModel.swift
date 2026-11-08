@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricPresentation
 package import FabricStore
 package import FabricMedia
@@ -7,8 +8,8 @@ internal import FabricSync
 /// Everything a gallery of one account reads from: built once per account by the composition root, like the
 /// timeline's context.
 package struct GalleryContext {
-    /// The account's own user.
-    package let ownUser: UserId
+    /// This device of the account: its user marks authorship, the device decides decrypted entries' authenticity.
+    package let own: OwnDevice
     /// The reader hop.
     package let reader: any SnapshotReading
     /// The account store's change feed.
@@ -24,10 +25,10 @@ package struct GalleryContext {
 
     /// A context from its parts.
     package init(
-        ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
+        own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, eviction: any MediaEvicting, formatter: TimeFormatter
     ) {
-        self.ownUser = ownUser
+        self.own = own
         self.reader = reader
         self.feed = feed
         self.scheduler = scheduler
@@ -91,7 +92,7 @@ package final class GalleryModel {
         pagination = context.pagination
         eviction = context.eviction
         query = LiveQuery(
-            definition: GalleryDefinition(account: context.ownUser),
+            definition: GalleryDefinition(own: context.own),
             parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         query.start { [weak self] application in
@@ -127,6 +128,19 @@ package final class GalleryModel {
     /// The tasks the model owns (tests check none outlives it).
     package var runningTasks: Int {
         tasks.count + query.runningTasks
+    }
+
+    /// The tasks the model's query owns: its listener and any running read (tests). A running read asks for a frame
+    /// when it ends, so a test driving frames by hand knows one is coming while this exceeds the listener alone.
+    package var queryTasks: Int {
+        query.runningTasks
+    }
+
+    /// Returns once the model's own history requests and evictions have ended, the ones they start included, at once
+    /// when none runs (tests). None of them waits for a frame, so a test that runs no frames meanwhile still sees them
+    /// end; with nothing else pending, the model has then reached its last state.
+    package func settled() async {
+        await tasks.settled()
     }
 
     /// Lists another set of kinds.
@@ -193,7 +207,7 @@ package final class GalleryModel {
     }
 
     /// Takes one application of the query: shows it, and evicts the files it reports redacted.
-    private func applied(_ application: QueryApplication<GalleryOutput>) {
+    private func applied(_ application: FabricPresentation.QueryApplication<GalleryOutput>) {
         let next: GalleryContent =
             switch (application, storedContent) {
             case (.output(let output, let version), _): .loaded(output, version)

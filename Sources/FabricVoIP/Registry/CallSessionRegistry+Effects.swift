@@ -98,12 +98,46 @@ extension CallSessionRegistry {
             } catch {
                 return .engine(.failed(error))
             }
+        case .setHold(let session, let change):
+            await engine.setHold(session, change)
+            return nil
+        case .addVideo(let session, let video):
+            do {
+                try await engine.addVideo(session, video)
+                return .engine(.videoAdded(session, video.stream))
+            } catch {
+                return .engine(.videoRefused(session, error))
+            }
+        case .removeVideo(let session, let stream):
+            await engine.removeVideo(session, stream)
+            return nil
+        case .rollback(let session):
+            await engine.rollback(session)
+            return nil
+        case .report(let ticket, let outcome):
+            finish(ticket, outcome)
+            return nil
         case .addRemote(let session, let candidates):
             await engine.addRemote(session, candidates)
             return nil
         case .setMute(let session, let track, let state):
             await engine.setMute(session, track, state)
             return nil
+        case .describeRemote(let session, let description):
+            await engine.describeRemoteStreams(session, description)
+            return nil
+        case .shareScreen(let session, let selection, let ticket):
+            do {
+                try await engine.shareScreen(session, selection)
+                finish(ticket, .sharing)
+                return .engine(.screenShared(session))
+            } catch .unknownSession {
+                finish(ticket, .noScreenStream)
+                return nil
+            } catch {
+                finish(ticket, .refused(error))
+                return nil
+            }
         case .endMedia(let session):
             await engine.end(session)
             detach(session, from: serial)
@@ -119,6 +153,71 @@ extension CallSessionRegistry {
         case .cancelSignalling(let call):
             await sender.cancelPending(call)
             return nil
+        }
+    }
+
+    /// Hands a share's outcome to its waiting caller, or keeps it until the caller asks.
+    private func finish(_ ticket: ShareTicket, _ outcome: ScreenShareOutcome) {
+        switch shares[ticket] {
+        case .awaited(let caller):
+            shares[ticket] = nil
+            caller.resume(returning: outcome)
+        case .running:
+            shares[ticket] = .finished(outcome)
+        case .finished, nil:
+            return
+        }
+    }
+
+    /// Hands a change's outcome to its waiting caller, or keeps it until the caller asks.
+    private func finish(_ ticket: ChangeTicket, _ outcome: MediaChangeOutcome) {
+        switch changes[ticket] {
+        case .awaited(let caller):
+            changes[ticket] = nil
+            caller.resume(returning: outcome)
+        case .running:
+            changes[ticket] = .finished(outcome)
+        case .finished, nil:
+            return
+        }
+    }
+
+    /// The outcome of a change: at once when the session already reported it, otherwise once it does.
+    func outcome(of ticket: ChangeTicket) async -> MediaChangeOutcome {
+        await TrackedContinuation.wait { (caller: TrackedResumer<MediaChangeOutcome, Never>) in
+            switch changes[ticket] {
+            case .finished(let outcome):
+                changes[ticket] = nil
+                caller.resume(returning: outcome)
+            case .running:
+                changes[ticket] = .awaited(caller)
+            case .awaited, nil:
+                caller.resume(returning: .failed(.callEnded))
+            }
+        }
+    }
+
+    /// The outcome of a change when the session already reported it, collecting it; nothing otherwise.
+    func settledOutcome(of ticket: ChangeTicket) -> MediaChangeOutcome? {
+        guard case .finished(let outcome) = changes[ticket] else {
+            return nil
+        }
+        changes[ticket] = nil
+        return outcome
+    }
+
+    /// The outcome of a share: at once when the engine already answered, otherwise once it does.
+    func outcome(of ticket: ShareTicket) async -> ScreenShareOutcome {
+        await TrackedContinuation.wait { (caller: TrackedResumer<ScreenShareOutcome, Never>) in
+            switch shares[ticket] {
+            case .finished(let outcome):
+                shares[ticket] = nil
+                caller.resume(returning: outcome)
+            case .running:
+                shares[ticket] = .awaited(caller)
+            case .awaited, nil:
+                caller.resume(returning: .noScreenStream)
+            }
         }
     }
 
@@ -188,7 +287,7 @@ extension CallSessionRegistry {
     }
 
     /// The wake-up for `deadline` fired.
-    func woke(at deadline: CallInstant) async {
+    func woke(at deadline: ClockReading) async {
         if timer == deadline {
             timer = nil
         }

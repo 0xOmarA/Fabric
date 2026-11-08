@@ -1,0 +1,12 @@
+# Allowlist of lint L27 (test-only APIs in production targets; docs/TESTING.md section 2 "Stores" and "Crash
+# injection", section 3). One entry per line, `path[:name]  # tag: reason`. The tag is `shim:` for a file that
+# declares the test-only machinery inside its production module, or `test-process:` for production code that, in a
+# debug build, recognises a test process and installs or requires the test VFS there.
+Sources/FabricSQLite/SQLiteTestVFS.swift  # shim: the test VFS, registered below SQLite's VFS boundary (BB 1.6 island)
+Sources/FabricSQLite/SQLiteTestWorld.swift  # shim: the test VFS's crash worlds, faults and power-loss images
+Sources/FabricSQLite/SQLiteSyncLedger.swift  # shim: the sync ledger the test VFS records instead of flushing
+Sources/FabricSQLite/PowerLossModel.swift  # shim: the power-loss model of the test VFS's worlds
+Sources/FabricCore/Debug/CrashScope.swift  # shim: the task-local crash scope and its test actions, which every crash point consults
+Sources/FabricCore/Debug/CrashPoint.swift:CrashScopeRule  # shim: CrashPoints.withRules, the entry point of a crash scope, sits beside the points it scopes
+Sources/FabricSQLite/SQLiteConnection.swift:SQLiteTestVFS  # test-process: a debug build installs the test VFS first in a process that loaded a test bundle
+Sources/FabricStore/Files/ConnectionOpener.swift:SQLiteTestVFS  # test-process: a debug build refuses a test-process store connection on another VFS

@@ -5,6 +5,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricWork
@@ -27,18 +28,16 @@ struct ReplyAlertIntegrationTests {
 
     /// The parked reply has one pending `responseNotSent` notification for the room with the reason
     /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
-    /// notification is withdrawn with no other presented.
-    @Test(
-        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)),
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
-            "its setup waits for Bob's identity to be pinned from the member events a lazy server withholds"))
+    /// notification is withdrawn with no other presented. The reply's row is read once after its import; its park and
+    /// its send are read as the intent's committed settlement, and Bob's identity at the owner's commits after a sync
+    /// pass with sync off.
+    @Test
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
-        try await LedgerEngine.with(suite: "w85-reply") { fixture in
+        try await LedgerEngine.with { fixture in
             // Arrange
-            let bobAccount = try await fixture.net.instance.registerUser(prefix: "bob")
+            let bobAccount = try await fixture.net.server.registerUser(prefix: "bob")
             let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-            let bob = VerifyDriver(nio: try await NioPeer.start(account: bobAccount, homeserver: fixture.net.instance.baseURL, extensions: [extensions]))
+            let bob = VerifyDriver(nio: try await NioPeer.start(account: bobAccount, homeserver: fixture.net.server.serverURL, extensions: [extensions]))
             try await bob.nio.syncOnce()
             _ = try await bob.identity()
             let room = try await fixture.sharedRoom(with: bob.nio, encrypted: true)
@@ -55,12 +54,10 @@ struct ReplyAlertIntegrationTests {
             let parked = try await owner.running { _ in
                 _ = try await SendSubmitter(submitter: owner.submitter, submissions: setup.submissions).submit(reply, origin: .notificationResponse(Self.notification))
                 _ = try await owner.importer.importPending()
-                let intent = try await eventuallyFinds("the reply is imported", timeout: .seconds(30)) { () async throws -> IntentID? in
-                    guard case .found(let record) = try await owner.outgoing(reply.transaction) else {
-                        return nil
-                    }
-                    return record.intent
+                guard case .found(let record) = try await owner.outgoing(reply.transaction) else {
+                    throw ReplyAlertTestFailure.notImported
                 }
+                let intent = record.intent
                 let settlement = try await owner.settled(intent, "the reply parks")
                 let alert = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(intent), in: snapshot) }
                 return ParkedReply(intent: intent, settlement: settlement, alert: alert)
@@ -68,10 +65,11 @@ struct ReplyAlertIntegrationTests {
             _ = try await owner.submitter.submit(try Command(PinCommand(.acknowledgeChange, user: bobAccount.userID), lane: .independent, origin: .ui))
             _ = try await owner.importer.importPending()
             let sent = try await owner.running { _ in try await owner.settled(parked.intent, "the reply is sent") }
+            try #require(sent == .gone)
             let afterSend = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(parked.intent), in: snapshot) }
             await owner.release()
             try await bob.nio.syncOnce()
-            let received = try await bob.nio.waitForMessage(body: "typed into the banner", timeout: .seconds(60))
+            let received = try await bob.nio.waitForMessage(body: "typed into the banner")
             await bob.nio.stop()
 
             // Assert
@@ -87,15 +85,24 @@ struct ReplyAlertIntegrationTests {
         }
     }
 
-    /// Runs Alice's engines until her store shows `user`'s identity in `state` (the sync engine follows
-    /// `device_lists.changed`, EI queries the keys and the trust graph pins them).
+    /// Runs Alice's intent engine with sync off, syncs once (`SendRun.syncPass(_:)`: the sync engine follows
+    /// `device_lists.changed`) and reads until her store shows `user`'s identity in `state` (EI queries the keys and the
+    /// trust graph pins them): the store is read now and after each commit of the owner's writer, and with sync off the
+    /// wait fails at idle when the identity never reaches `state`, instead of holding the run until the watchdog.
     private static func awaitIdentity(of user: UserId, _ state: UserIdentityState, _ owner: SendOwner) async throws {
-        try await owner.running { _ in
-            try await eventually("\(user.rawValue)'s identity is \(state)", timeout: .seconds(60)) {
-                try await owner.read { snapshot throws(StoreFailure) in try TrustGraph.userIdentity(of: user, in: snapshot) } == state
+        try await owner.running(sync: .off) { run in
+            try await run.syncPass("sync brings \(user.rawValue)'s device list")
+            _ = try await owner.untilCommitted("\(user.rawValue)'s identity is \(state)") { snapshot throws(StoreFailure) -> Bool? in
+                try TrustGraph.userIdentity(of: user, in: snapshot) == state ? true : nil
             }
         }
     }
+}
+
+/// Why the reply-alert test could not go on.
+private enum ReplyAlertTestFailure: Error {
+    /// The reply had no outgoing row right after its import.
+    case notImported
 }
 
 /// What the test saw once the reply parked.

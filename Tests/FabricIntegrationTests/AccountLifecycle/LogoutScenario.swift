@@ -5,8 +5,11 @@ import FabricCore
 import FabricNet
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -17,9 +20,14 @@ import Synchronization
 /// Each account is a device tuwunel registered with a password; its legacy access token is the store's sealed
 /// credential. The wipe lease comes from `FileLeaseAcquirer` the way PN's `OwnershipCoordinator` takes it when
 /// no owner exists in its process, and notification removal is recorded.
+///
+/// One test clock (`time`) drives the coordinator, the journal and the instants of the scenario's commits, so no
+/// deadline, backoff or debounce passes unless the test moves it; the custodian runs on clocks of its own that nothing
+/// moves, so a custody deadline never parks a sleeper on `time`. The coordinator follows the network as tracked work of
+/// `time` over a `NetworkFeed`, so `observe(_:)` returns once the coordinator applied the observation.
 final class LogoutScenario: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy Fabric's requests go through.
     let proxy: FaultProxy
     /// The coordinator.
@@ -42,8 +50,10 @@ final class LogoutScenario: Sendable {
     let signals: CountingSignals
     /// The accounts whose notifications were removed, in order.
     let removals: NotificationRemovals
+    /// The clocks of the coordinator, the journal and the scenario's commits.
+    let time: TestTimeSource
     /// Network observations for the coordinator.
-    private let network: AsyncStream<NetworkObservation>.Continuation
+    private let network: NetworkFeed
 
     /// The store modules of a signed-in account.
     static var modules: SchemaModuleSet {
@@ -52,40 +62,37 @@ final class LogoutScenario: Sendable {
 
     /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down.
     static func with<Result: Sendable>(_ body: @Sendable (LogoutScenario) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "logout"))
+        let server = try await ScenarioServer.open(.standard)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await server.proxy(clock: .real)
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
-        let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
-            let outcome: Swift.Result<Result, any Error>
-            do {
-                let scenario = try await LogoutScenario.make(instance: instance, proxy: proxy, network: network)
-                group.addTask { await scenario.coordinator.follow(observations) }
-                outcome = .success(try await body(scenario))
-            } catch {
-                outcome = .failure(error)
-            }
-            network.finish()
-            await group.waitForAll()
-            return outcome
+        let network = NetworkFeed()
+        let scenario: LogoutScenario
+        do {
+            scenario = try await LogoutScenario.make(server: server, proxy: proxy, network: network)
+        } catch {
+            return try await server.close(proxy, after: Swift.Result<Result, any Error>.failure(error))
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
+        let follow = scenario.time.activity.root("net.follow") { await scenario.coordinator.follow(network.observations) }
+        let result: Swift.Result<Result, any Error>
+        do {
+            result = .success(try await body(scenario))
+        } catch {
+            result = .failure(error)
         }
-        return try result.get()
+        network.finish()
+        await follow.value
+        return try await server.close(proxy, after: result)
     }
 
     /// A new user signed in on a new Fabric device: store, binding, sealing item, credentials, `active` row, and a
     /// file in the account's media cache.
     func signIn(_ prefix: String) async throws -> SignedInDevice {
-        let user = try await instance.registerUser(prefix: prefix)
+        let user = try await server.registerUser(prefix: prefix)
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let store = StoreLocation(root: paths, account: account)
         let modules = try Self.modules
@@ -99,7 +106,7 @@ final class LogoutScenario: Sendable {
         let binding = NewIdentityBinding(
             storeID: storeID, userId: user.userID, deviceId: user.deviceID, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
         guard case .usable = await custody.check(account, deadline: .launch) else {
@@ -108,7 +115,7 @@ final class LogoutScenario: Sendable {
         }
         let tokens = IssuedTokens(
             access: AccessToken(user.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
         }
         await writer.release()
@@ -136,7 +143,7 @@ final class LogoutScenario: Sendable {
                 registry: registry, logouts: logouts, custodian: custodian,
                 planner: StoreServerLogoutPlanner(custody: custody, custodian: custodian, paths: paths, profile: .host),
                 leases: FileWipeLeases(paths: paths), notifications: removals, sender: coordinator, signals: signals, paths: paths,
-                time: .system, jitter: .none))
+                time: time.timeSource, jitter: .none))
     }
 
     /// The confirmation dialog's consent for `device`.
@@ -146,7 +153,7 @@ final class LogoutScenario: Sendable {
 
     /// Whether tuwunel still accepts `device`'s token, asked directly (not through the proxy).
     func tokenAccepted(_ device: SignedInDevice) async throws -> Bool {
-        let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        let response = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: device.user.accessToken)
         return response.status == 200
     }
@@ -171,51 +178,46 @@ final class LogoutScenario: Sendable {
         try await proxy.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/logout" }.count
     }
 
-    /// Sends `observation` to the coordinator and waits until it applied it.
-    func observe(_ observation: NetworkObservation) async throws {
-        let before = await coordinator.networkFollowProgress.observationsApplied
-        network.yield(observation)
-        try await eventually("the coordinator applies \(observation)") {
-            await coordinator.networkFollowProgress.observationsApplied > before
-        }
+    /// Sends `observation` to the coordinator and returns once it applied it (`NetworkFeed.apply(_:)`).
+    func observe(_ observation: NetworkObservation) async {
+        await network.apply(observation)
     }
 
-    /// The commit context of the scenario's writes.
-    static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// The commit context of the scenario's writes, stamped with the instant of the scenario's clocks.
+    var context: CommitContext {
+        let now = time.timeSource.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// Builds the scenario's parts.
-    private static func make(
-        instance: TuwunelInstance, proxy: FaultProxy, network: AsyncStream<NetworkObservation>.Continuation
-    ) async throws -> LogoutScenario {
+    private static func make(server: ScenarioServer, proxy: FaultProxy, network: NetworkFeed) async throws -> LogoutScenario {
         let folder = try TestScratch.newFolder(named: "logout")
         let paths = FabricPaths(root: folder)
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let keychain = MemoryKeychain()
         let namespace = KeychainNamespace.testRun("w53-\(UUID().uuidString.prefix(8))")
         let signals = CountingSignals()
+        let time = TestTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: AnyAccountAt(homeserver: homeserver), credentials: NoStoredCredentials(),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         return LogoutScenario(
-            instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
-            namespace: namespace, custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system),
+            server: server, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
+            namespace: namespace, custodian: KeyCustodian(backend: keychain, namespace: namespace, time: TestTimeSource().timeSource),
             registry: try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals),
             logouts: try await PendingServerLogouts.open(paths, profile: .host), signals: signals, removals: NotificationRemovals(),
-            network: network)
+            time: time, network: network)
     }
 
     /// A scenario of its parts.
     private init(
-        instance: TuwunelInstance, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
+        server: ScenarioServer, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
-        logouts: PendingServerLogouts, signals: CountingSignals, removals: NotificationRemovals,
-        network: AsyncStream<NetworkObservation>.Continuation
+        logouts: PendingServerLogouts, signals: CountingSignals, removals: NotificationRemovals, time: TestTimeSource,
+        network: NetworkFeed
     ) {
-        self.instance = instance
+        self.server = server
         self.proxy = proxy
         self.coordinator = coordinator
         self.homeserver = homeserver
@@ -227,6 +229,7 @@ final class LogoutScenario: Sendable {
         self.logouts = logouts
         self.signals = signals
         self.removals = removals
+        self.time = time
         self.network = network
     }
 }
@@ -265,7 +268,7 @@ struct LocalRemains: Sendable, Equatable {
 
 /// Wipe leases taken the way PN's `OwnershipCoordinator` takes them when its process does not own the account:
 /// `owner.lock` through `FileLeaseAcquirer`, waiting for any holder, handed over as a writer whose release ends
-/// the lease.
+/// the lease; a directory already retired is `alreadyWiped`.
 struct FileWipeLeases: WipeLeaseProvider {
     /// The data root.
     let paths: FabricPaths
@@ -283,6 +286,9 @@ struct FileWipeLeases: WipeLeaseProvider {
         do throws(OwnershipFailure) {
             lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .untilReleased)
         } catch {
+            if error == .accountDirectoryMissing {
+                throw .alreadyWiped
+            }
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "lease: \(error)")))
         }
         do throws(StoreFailure) {
@@ -329,8 +335,9 @@ final class NotificationRemovals: NotificationWiping {
     }
 
     /// Records `account`.
-    func removeDelivered(account: AccountKey) async {
+    func removeDelivered(account: AccountKey) async -> NotificationWipeEnd {
         removed.withLock { $0.append(account) }
+        return .completed
     }
 }
 
@@ -353,8 +360,8 @@ final class CountingSignals: ProcessSignals {
     }
 
     /// No other process.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }
 
@@ -382,89 +389,11 @@ struct NoStoredCredentials: CredentialSource {
     }
 
     /// Never changes.
-    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
-        AsyncStream { $0.finish() }
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
+        let changes = TrackedStream<CredentialGeneration>.makeStream()
+        changes.continuation.finish()
+        return changes.stream
     }
-}
-
-/// A keychain in memory with the system's add, update, read and delete semantics, which can be locked.
-final class MemoryKeychain: KeychainBackend {
-    /// The items and the lock.
-    private let state = Mutex(MemoryKeychainState())
-
-    /// An empty keychain.
-    init() {}
-
-    /// Writes an item as login left it.
-    func place(_ item: KeychainItemName, bytes: [UInt8]) {
-        state.withLock { $0.items[item] = bytes }
-    }
-
-    /// The item's value, if any.
-    func value(of item: KeychainItemName) -> [UInt8]? {
-        state.withLock { $0.items[item] }
-    }
-
-    /// Locks or unlocks.
-    func set(_ lock: KeychainLock) {
-        state.withLock { $0.lock = lock }
-    }
-
-    /// Reads.
-    func read(_ item: KeychainItemName) -> KeychainRead {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .failed(.interactionNotAllowed)
-            }
-            return state.items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound)
-        }
-    }
-
-    /// Adds without replacing.
-    func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .interactionNotAllowed
-            }
-            guard state.items[item] == nil else {
-                return .duplicateItem
-            }
-            state.items[item] = value.withSecretBytes { $0 }
-            return .success
-        }
-    }
-
-    /// Replaces an existing item.
-    func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .interactionNotAllowed
-            }
-            guard state.items[item] != nil else {
-                return .itemNotFound
-            }
-            state.items[item] = value.withSecretBytes { $0 }
-            return .success
-        }
-    }
-
-    /// Deletes.
-    func delete(_ item: KeychainItemName) -> KeychainStatus {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .interactionNotAllowed
-            }
-            return state.items.removeValue(forKey: item) == nil ? .itemNotFound : .success
-        }
-    }
-}
-
-/// The state of a `MemoryKeychain`.
-private struct MemoryKeychainState {
-    /// Item values.
-    var items: [KeychainItemName: [UInt8]] = [:]
-    /// The lock.
-    var lock = KeychainLock.unlocked
 }
 
 /// This Mac, with fixed answers.

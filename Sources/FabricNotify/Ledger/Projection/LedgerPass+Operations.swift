@@ -11,6 +11,8 @@ extension LedgerPass {
         switch deadline {
         case .decryptionGrace(let room, let event), .contextGrace(let room, let event):
             try graceExpired(room: room, event: event, in: &txn)
+        case .updateGrace(let room, let event):
+            try updateGraceExpired(room: room, event: event, in: &txn)
         case .ringReAlert(let room, let callId):
             guard let ring = try txn.query(RingQuery.byCall, Parameters(room, callId)).first, ring.state == .ringing,
                 let presented = try txn.query(PresentedQuery.byIdentifier, try builder.identifier(.ring(room: room, invite: ring.invite)).rawValue).first,
@@ -33,7 +35,8 @@ extension LedgerPass {
 
     /// A grace expired (PN 1.7.6): an undecryptable live candidate whose envelope notifies is presented as a
     /// placeholder (a silent envelope keeps it waiting); an undetermined one is decided with its provisional
-    /// decision, preferring an extra notification to a missed one. Candidates inherited from a previous owner, whose
+    /// decision, preferring an extra notification to a missed one; a message held for its sender's device list is
+    /// presented with the authenticity it has now, a catch-up one with the individual present its ranking granted. Candidates inherited from a previous owner, whose
     /// arrival this owner never saw, are treated as expired by its first deadline transaction, and what it presents
     /// for them is silent: like a late decision, a present sounds only while its owner remembers the arrival, so an
     /// owner change never sounds for a message of unknown age, and a key arriving after the handover never meets a
@@ -70,6 +73,7 @@ extension LedgerPass {
         else {
             return
         }
+        try settleArrivalMention(of: event, evaluation: evaluation, in: &txn)
         guard row.state == .awaitingContext || evaluation.form == .undecryptable else {
             let state = try decide(row, event: stored, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, provisional: .whenUndetermined, in: &txn)
             try settle(row.with(state: state), roomId: roomId, in: &txn)
@@ -85,12 +89,30 @@ extension LedgerPass {
             try settle(row.with(state: .suppressed(.deviceDeliveryOff)), roomId: roomId, in: &txn)
             return
         }
+        if row.arrival == .catchUp, row.state == .awaitingContext {
+            let state = try presentHeldGrant(row, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, in: &txn)
+            try settle(row.with(state: state), roomId: roomId, in: &txn)
+            return
+        }
         if row.arrival == .catchUp {
             summaries.join(row.key, roomId: roomId, highlight: presentation.highlight)
             return
         }
         try draftPresent(row, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
         try settle(row.with(state: evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)), roomId: roomId, in: &txn)
+    }
+
+    /// The context grace of a placeholder's update held for its sender's device list expired (PN 1.7.6): the update is
+    /// posted with the authenticity the message has now, `notCrossSigned` (the strict reading) while the list still
+    /// waits. A placeholder no longer held (its update posted when the list arrived, or withdrawn) is left as it is.
+    private mutating func updateGraceExpired(room: RoomNid, event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        memory.releaseUpdate(CandidateKey(room: room, subject: event.value))
+        guard let row = try txn.query(CandidateQuery.bySubject, Parameters(room.value, event.value)).first, row.state == .placeholderShown,
+            case .interned(let roomId) = try txn.identifier(of: room)
+        else {
+            return
+        }
+        try reevaluate(row, roomId: roomId, senderDevices: .expired, in: &txn)
     }
 
     /// Makes the live drafts from `index` on silent (rings keep their sound).

@@ -39,32 +39,37 @@ package actor FencedWriter {
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
     /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
-    /// checkpoint).
+    /// checkpoint). The writer's and the checkpointer's connections count in `census` (backbone 6.4).
     package init(
         store: StoreLocation, lease: consuming OwnershipLease, registry: ProjectionRegistry,
-        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
+        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard,
+        census: ResourceCensus = .standalone()
     ) throws(StoreFailure) {
         /// The sizes of the lease's role, read before the lease is handed on.
         let profile = ConnectionProfile(lease.role)
-        try self.init(store: store, lease: lease, profile: profile, registry: registry, sealing: sealing, feed: feed, checkpoints: checkpoints)
+        try self.init(
+            store: store, lease: lease, profile: profile, registry: registry, sealing: sealing, feed: feed, checkpoints: checkpoints,
+            census: census)
     }
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes `profile` (DC 2.1, change record
     /// CR-W6-5): the test host's lease names the role `host` whichever role it behaves as, and a host behaving as the
     /// agent writes with the agent's sizes, so the agent's footprint budget measured on it (BB-A22) is measured with
-    /// the agent's page cache.
+    /// the agent's page cache. The writer's and the checkpointer's connections count in `census` (backbone 6.4).
     package init(
         store: StoreLocation, lease: consuming OwnershipLease, profile: ConnectionProfile, registry: ProjectionRegistry,
-        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
+        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard,
+        census: ResourceCensus = .standalone()
     ) throws(StoreFailure) {
         guard lease.store == store else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store"))
         }
         self.store = store
         generation = lease.generation
-        connection = try ConnectionOpener(kind: .accountStore, profile: profile).open(store.paths.store, as: .writer, mode: .existingOnly)
+        connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
+            .open(store.paths.store, as: .writer, mode: .existingOnly)
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, profile: profile, policy: checkpoints)
+            to: connection, file: store.paths.store, kind: .accountStore, profile: profile, policy: checkpoints, census: census)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
@@ -74,6 +79,10 @@ package actor FencedWriter {
 
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
     /// Any thrown failure rolls the whole transaction back.
+    ///
+    /// The generic crash points `store.beforeCommit` and `store.afterCommit` (DC 20.3) sit just before `COMMIT`
+    /// and right after it, before the feed publishes; a `fail` or `halt` at `afterCommit` leaves the commit in
+    /// the file and throws without publishing it, as a kill at that instant would.
     ///
     /// `.otherProcess` describes a commit some other process made and is refused with a `storeInvariant`
     /// constraint before any statement runs, so a local write can never claim it.
@@ -104,9 +113,11 @@ package actor FencedWriter {
             let value = try body(&transaction)
             try transaction.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
             let commitSeq = try advanceCommitSeq()
+            try CrashSite.reach(CommitBoundary.store(.beforeCommit, file: store.paths.store))
             try StatementRunner.script("COMMIT", on: connection)
+            try CrashSite.reach(CommitBoundary.store(.afterCommit, file: store.paths.store))
             let record = CommitRecord(
-                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty)
+                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty.published)
             feed.publish(record)
             return Committed(value: value, record: record)
         } catch {

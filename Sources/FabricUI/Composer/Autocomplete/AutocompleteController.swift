@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricCore
 internal import FabricPresentation
 
 /// The composer's autocomplete (ES 1.8.6 rule 4, I18N-03): finds the query at the caret after each committed change,
@@ -17,7 +18,7 @@ final class AutocompleteController {
     /// Where suggestions come from.
     private let source: any AutocompleteSource
     /// The popup.
-    let popup = AutocompletePopup()
+    let popup: AutocompletePopup
     /// The running request; replaced, and so cancelled, by each change.
     private var request = ModelTasks()
     /// The query being completed.
@@ -33,11 +34,12 @@ final class AutocompleteController {
     /// Requests whose answer has not been applied or dropped yet.
     private var requestsInFlight = 0
     /// Waiters for every request to settle.
-    private var settleWaiters: [CheckedContinuation<Void, Never>] = []
+    private var settleWaiters: [TrackedResumer<Void, Never>] = []
 
-    /// A controller over `source`.
-    init(source: any AutocompleteSource) {
+    /// A controller over `source` whose popup is shown as `presentation` says.
+    init(source: any AutocompleteSource, presentation: SurfacePresentation) {
         self.source = source
+        popup = AutocompletePopup(presentation: presentation)
     }
 
     /// Whether the popup shows.
@@ -72,13 +74,15 @@ final class AutocompleteController {
         }
     }
 
-    /// Waits until every request has been answered and applied or dropped (tests wait on this real signal).
+    /// Waits until every request has been answered and applied or dropped (tests wait on this real signal), or until
+    /// the waiting task is cancelled: a request never answered then leaves a cancelled waiter free to go on
+    /// (CR-W13-152).
     func requestsSettled() async {
         guard requestsInFlight > 0 else {
             return
         }
-        await withCheckedContinuation { continuation in
-            settleWaiters.append(continuation)
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
+            settleWaiters.append(resumer)
         }
     }
 
@@ -90,7 +94,7 @@ final class AutocompleteController {
         }
         let waiters = settleWaiters
         settleWaiters.removeAll()
-        waiters.forEach { $0.resume() }
+        waiters.forEach { $0.resume(returning: ()) }
     }
 
     /// Carries out a key the popup owns.

@@ -2,21 +2,26 @@ import FabricCore
 import FabricNotify
 import FabricRuntime
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The UI role's activation (PN 1.8.1): the process runtime reads the permission for it, and the interface role asks
 /// for a permission that is still `notDetermined`; nothing else in the runtime ever asked (PN-S13).
 @Suite(.scratchDirectory)
 struct ActivationPermissionTests {
-    /// An app process whose permission was never decided asks for it when it is activated, and not before.
-    @Test(.timeLimit(.minutes(1)))
+    /// An app process whose permission was never decided asks for it when it is activated, and not before: once the
+    /// launch's read is made and every task settled (a request the launch marked due would have been made by then),
+    /// nothing was asked.
+    @Test
     func activationOfTheUIRoleRequestsAnUndecidedPermission() async throws {
         // Arrange
         let presenter = UndecidedPresenter()
-        let unit = try await RuntimeUnit.make(presenting: .given(presenter))
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(presenting: .given(presenter), time: time.timeSource)
         let runtime = try unit.processRuntime()
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await presenter.waitForFirstRead()
+        await time.settle()
         let requestsBeforeActivation = await presenter.requests
 
         // Act
@@ -32,8 +37,8 @@ struct ActivationPermissionTests {
 }
 
 /// A presenter whose permission is `notDetermined` until asked, and that tells waiters about its first read and about
-/// each request. Its waits end when the waiting task is cancelled (the test's time limit), so a runtime that never reads
-/// or never asks fails the test instead of hanging it.
+/// each request. Its waits end when the waiting task is cancelled; a runtime that never reads or never asks leaves the
+/// test waiting, which the runner's no-progress watchdog reports with this wait.
 private actor UndecidedPresenter: NotificationPresenter {
     /// Requests made so far.
     private(set) var requests = 0

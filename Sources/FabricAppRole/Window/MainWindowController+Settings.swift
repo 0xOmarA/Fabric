@@ -41,7 +41,8 @@ extension MainWindowController {
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
-            bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter)
+            bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
+            time: parts.time)
     }
 
     /// The media caches of the accounts the window opened.
@@ -49,9 +50,12 @@ extension MainWindowController {
         openedSessions().map(\.surface.media.cache)
     }
 
-    /// Opens `url` in the default browser while windows are on screen.
+    /// Opens `url` in the default browser while windows are on screen; off screen the recorder notes it.
     private func openExternal(_ url: URL) {
         guard case .onScreen = parts.presentation else {
+            if case .offscreen(let recorder) = parts.presentation {
+                recorder.recordOpenedInBrowser(url)
+            }
             statistics.externalLinksOpened += 1
             return
         }
@@ -62,6 +66,9 @@ extension MainWindowController {
     /// Wires `session`'s Settings and health banner to the window: the authentication sheet as the form window, the
     /// banner in the pane's banner area while the session is shown.
     func attach(_ session: AccountSession) {
+        session.settings.openPage = { [weak self] url in
+            self?.openExternal(url)
+        }
         session.settings.presentStage = { [weak self] stages in
             self?.statistics.authenticationSheets += 1
             self?.present(.authentication(stages), controller: FormHosting.authenticationStage(stages))

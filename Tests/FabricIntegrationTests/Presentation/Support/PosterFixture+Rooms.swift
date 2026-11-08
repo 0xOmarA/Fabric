@@ -33,15 +33,20 @@ extension PosterFixture {
     /// The origin of one live sync segment.
     static var liveSegment: CommitOrigin {
         get throws {
-            CommitOrigin.syncBatch(
-                .random(), liveKind, .final(index: 0),
-                position: try SyncPositionDigest(bytes: Array(SHA256.hash(data: Data("s1".utf8)))))
+            try segment(liveKind)
         }
     }
 
-    /// Places `events` at the live end in a live sync segment (a continuous window of 10 s).
-    func sync(_ room: RoomId, _ events: [PosterEvent]) async throws {
-        try await write(try Self.liveSegment) { txn throws(StoreFailure) in
+    /// The origin of one final segment of an incremental response of `kind`.
+    static func segment(_ kind: SyncBatchKind) throws -> CommitOrigin {
+        CommitOrigin.syncBatch(.random(), kind, .final(index: 0), position: try SyncPositionDigest(bytes: Array(SHA256.hash(data: Data("s1".utf8)))))
+    }
+
+    /// Places `events` at the live end in one final segment of an incremental response of `kind`: by default a live
+    /// one, observed continuously for 10 s; a response whose window is longer (the 10 s age bound of PN 1.9 then cuts
+    /// a shifted age, not the window) or unobserved (a catch-up, whose ages count as they are) is the caller's choice.
+    func sync(_ room: RoomId, _ events: [PosterEvent], kind: SyncBatchKind = liveKind) async throws {
+        try await write(try Self.segment(kind)) { txn throws(StoreFailure) in
             let edges = SyncTimelineEdges(
                 limited: .notLimited, prevBatch: nil, requestedLimit: try! TimelineLimit(1_000), since: try! SyncToken("s0"), epoch: 1)
             let batch = try! ServerOrderedBatch(room: room, events: events.map(\.batch), arrival: .liveSync, edges: .sync(edges))
@@ -151,10 +156,13 @@ struct PosterEvent: Sendable {
     let type: String
     /// Its content.
     let content: JSONValue
+    /// How long before its arrival it was sent (`unsigned.age`), in milliseconds; absent when the server leaves the
+    /// field out.
+    var age: Int64? = 1_000
 
-    /// A text message.
-    static func text(_ id: String, from sender: UserId, _ body: String) -> PosterEvent {
-        PosterEvent(id: try! EventId(id), sender: sender, type: "m.room.message", content: ["msgtype": "m.text", "body": .string(body)])
+    /// A text message, received `age` milliseconds after it was sent.
+    static func text(_ id: String, from sender: UserId, _ body: String, age: Int64 = 1_000) -> PosterEvent {
+        PosterEvent(id: try! EventId(id), sender: sender, type: "m.room.message", content: ["msgtype": "m.text", "body": .string(body)], age: age)
     }
 
     /// An edit (`m.replace`) of `target` to `body`.
@@ -185,15 +193,17 @@ struct PosterEvent: Sendable {
             content: ["call_id": .string(call), "version": "1", "party_id": "CALLER", "reason": "user_hangup"])
     }
 
-    /// The batch form DC merges, received 1 s after it was sent.
+    /// The batch form DC merges, received `age` after it was sent.
     var batch: BatchEvent {
-        let raw = JSONValue.object(
-            JSONObject(members: [
-                JSONObject.Member(key: "event_id", value: .string(id.rawValue)), JSONObject.Member(key: "type", value: .string(type)),
-                JSONObject.Member(key: "sender", value: .string(sender.rawValue)), JSONObject.Member(key: "origin_server_ts", value: 1_700_000_000_000),
-                JSONObject.Member(key: "content", value: content), JSONObject.Member(key: "unsigned", value: ["age": 1_000]),
-            ])
-        ).encoded()
+        var members = [
+            JSONObject.Member(key: "event_id", value: .string(id.rawValue)), JSONObject.Member(key: "type", value: .string(type)),
+            JSONObject.Member(key: "sender", value: .string(sender.rawValue)), JSONObject.Member(key: "origin_server_ts", value: 1_700_000_000_000),
+            JSONObject.Member(key: "content", value: content),
+        ]
+        if let age {
+            members.append(JSONObject.Member(key: "unsigned", value: ["age": .number(JSONNumber(age))]))
+        }
+        let raw = JSONValue.object(JSONObject(members: members)).encoded()
         return BatchEvent(
             id: id, sender: sender, type: try! EventType(type), category: .message, originTimestamp: ServerInstant(milliseconds: 1_700_000_000_000),
             decode: .valid, raw: raw)

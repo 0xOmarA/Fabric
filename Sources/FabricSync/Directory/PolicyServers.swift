@@ -28,11 +28,13 @@ package struct PolicyServerOffer: Sendable, Equatable {
 /// let command = try PolicyServerDiscovery.designation(of: offer, in: room)
 /// ```
 package enum PolicyServerDiscovery {
-    /// The offer `server` publishes; a server without one answers 404, which is the server's `M_NOT_FOUND`.
+    /// The offer `server` publishes, asked of its hostname without the port (`policy_server.yaml`: "the hostname of
+    /// the Policy Server's server name", `https://hostname/.well-known/matrix/policy_server`); a server without one
+    /// answers 404, which is the server's `M_NOT_FOUND`.
     package static func lookup(_ server: ServerName, sender: any RequestSender, trace: TraceID = .random()) async throws(NetworkFailure) -> PolicyServerOffer {
         let homeserver: HomeserverURL
         do {
-            homeserver = try HomeserverURL(validating: "https://\(server.rawValue)")
+            homeserver = try HomeserverURL(validating: "https://\(server.hostname)")
         } catch {
             throw .localFault(.unbuildableRequest(.invalidURL))
         }

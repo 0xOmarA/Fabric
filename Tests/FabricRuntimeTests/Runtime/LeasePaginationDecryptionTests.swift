@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Synchronization
 import Testing
@@ -17,19 +18,20 @@ import Testing
 /// host's `paginate` line keep): an encrypted event a timeline pages into a gap is classified from the owner's sources,
 /// as sync and the notification gap fill classify it (EI 1.20, 1.22). The app's controller once decrypted over detached
 /// sources, so such an event was `unknown`, got no key request, and re-paging overwrote the reason sync had recorded.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct LeasePaginationDecryptionTests {
     /// Alice has been in a shared-history room since before Bob's message, this device received before it was sent,
     /// and no key backup exists, so a page that brings Bob's message whose session never arrived records
     /// `keyNotYetReceived` and asks Bob's devices for the key; detached sources answer `unknown` and ask for nothing.
-    @Test func pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources() async throws {
+    @Test func aPagedEventWithoutItsKeyIsRecordedNotYetReceivedAndItsKeyRequested() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .app)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
         let room = try RoomId("!paged:fabric.test")

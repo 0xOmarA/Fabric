@@ -51,11 +51,6 @@ struct CenterRecords: Sendable {
         try state().delivered.contains { $0.request.text.contains(text) }
     }
 
-    /// The identifiers presenters removed so far, oldest first.
-    func removals() throws -> [NotificationIdentifier] {
-        try state().removals
-    }
-
     /// The presenter labels that removed `identifier`, oldest first.
     func removers(of identifier: NotificationIdentifier) throws -> [String] {
         try journal().compactMap { entry in
@@ -71,44 +66,12 @@ struct CenterRecords: Sendable {
         try journal().contains { $0 == .dismiss(identifier) }
     }
 
-    /// The adds of `identifier` journaled after the user dismissed it.
-    func addsAfterDismissal(of identifier: NotificationIdentifier) throws -> Int {
-        var dismissed = false
-        var adds = 0
-        for entry in try journal() {
-            switch entry {
-            case .dismiss(let dismissedIdentifier) where dismissedIdentifier == identifier: dismissed = true
-            case .add(let request, _, _) where dismissed && request.identifier == identifier: adds += 1
-            default: break
-            }
-        }
-        return adds
-    }
-
     /// The identifier of the one event notification whose text contains `text`.
     func identifier(containing text: String) throws -> NotificationIdentifier {
         guard let add = try eventAdds(containing: text).first else {
             throw HarnessFailure.malformed(what: "the center", reason: "no notification contains \(text)")
         }
         return add.request.identifier
-    }
-
-    /// Waits until each message of `texts` (the events `events`), which a response with a window over 120 s delivers,
-    /// is notified: by an event notification of its own, or, when the sweep leaves `unsigned.age` out (`spec-minimum`),
-    /// by its own or by its room's summary, since nothing then proves such an event younger than 120 s and it is a
-    /// catch-up candidate under the limits of PN 1.7.5 (PN 1.3.4 "unknown age"). Returns the event notifications found,
-    /// by text.
-    @discardableResult
-    func waitForEachNotified(_ texts: [String], events: [EventId], store: StoreRows, timeout: Duration = .seconds(90)) async throws
-        -> [String: [CenterAdd]]
-    {
-        guard HarnessEnvironment.current.profileSweep.age == .omitted else {
-            return try await waitForEvents(texts, timeout: timeout)
-        }
-        try await eventually("\(events.count) messages from \(texts.first ?? "") are notified", timeout: timeout, interval: .milliseconds(200)) {
-            try store.notifiedCount(of: events) == events.count
-        }
-        return try eventAdds(byText: texts)
     }
 
     /// Waits until every text of `texts` has an event notification; returns the adds of each, by text. The journal is
@@ -132,21 +95,6 @@ struct CenterRecords: Sendable {
             }
         }
         return found
-    }
-
-    /// Waits until the center holds an add that `matches`; returns the first.
-    @discardableResult
-    func waitForAdd(_ what: String, timeout: Duration = .seconds(90), where matches: @escaping @Sendable (CenterAdd) -> Bool) async throws -> CenterAdd {
-        try await eventuallyFinds(what, timeout: timeout, interval: .milliseconds(100)) {
-            try adds().first(where: matches)
-        }
-    }
-
-    /// Waits until no notification whose text contains `text` is delivered.
-    func waitUntilGone(containing text: String, timeout: Duration = .seconds(90)) async throws {
-        try await eventually("the notification for \(text) is removed", timeout: timeout, interval: .milliseconds(100)) {
-            try !isDelivered(containing: text)
-        }
     }
 
     /// The user removes the delivered notification `identifier`, as `RecordingPresenter.dismiss` models.
@@ -223,14 +171,6 @@ extension CenterAdd {
         request.sound != .none
     }
 
-    /// The summary generation the add names, `nil` for other kinds.
-    var summaryGeneration: Int64? {
-        guard case .summary(_, let generation) = try? request.identifier.parts.subject else {
-            return nil
-        }
-        return generation
-    }
-
     /// The room nid the add names, `nil` for alerts and health notices.
     var roomNid: Int64? {
         switch try? request.identifier.parts.subject {
@@ -295,8 +235,8 @@ extension Array where Element == CenterAdd {
     /// when the row reached more revisions than the adds show runs, since otherwise it holds revision 1 (a lazy
     /// server's late name updating a row before its first add, CR-W11-18, leaves revision 1 never added). A revision-1
     /// add listed and added again therefore fails, whether the repeat comes before a later update or after it. The
-    /// count assumes every revision the row reached was added: read `reach` once no row is pending
-    /// (`StoreRows.waitUntilPresented()`), and note that a row updated twice while one add was outstanding skips a
+    /// count assumes every revision the row reached was added: read `reach` once no row is pending (on a `HostRig`,
+    /// after `CatchUpRig.settlePresented()`), and note that a row updated twice while one add was outstanding skips a
     /// revision, which would let a repeated first text pass. PN-S4's plain messages take at most one update
     /// (the sender's name), so there the count is exact; PN-S42's encrypted message can take two (its decryption and
     /// the name), so there the oracle is one revision lenient in that rare interleaving.
@@ -357,7 +297,7 @@ enum PresentedReach: Sendable, Equatable {
     }
 }
 
-/// The revisions the presented rows of an account store reached, by identifier (`StoreRows.presentedRevisions()`).
+/// The revisions the presented rows of an account store reached, by identifier (`notify_presented.revision`).
 struct PresentedRevisions: Sendable, Equatable {
     /// `notify_presented.revision` by identifier.
     let byIdentifier: [String: Int64]

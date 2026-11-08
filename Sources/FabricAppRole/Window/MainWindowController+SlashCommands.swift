@@ -3,6 +3,7 @@ internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricRichText
 internal import FabricSync
 internal import FabricUI
 internal import os
@@ -15,7 +16,7 @@ internal import os
 /// | `/invite @user` | Invite People's `sync.membership` invite |
 /// | `/topic text` | Room Info's `m.room.topic` change |
 /// | `/myroomnick name` | the own `m.room.member` event again with the new display name |
-/// | `/ban @user reason`, `/kick @user reason` | `sync.membership` ban or kick with the reason |
+/// | `/ban @user reason`, `/kick @user reason`, `/unban @user reason` | `sync.membership` ban, kick or unban with the reason |
 /// | `/join #alias` or `/join !room` | the alias resolved by the server, then a `sync.membership` join, and the room shown once joined |
 /// | `/leave` | Room › Leave, which asks first |
 ///
@@ -35,10 +36,11 @@ extension MainWindowController {
             invite(user, to: room, through: surface.admin.inviter)
         case .topic(let topic):
             tasks.spawn { [weak self] in
-                guard case .failed(let failure) = await slash.setTopic(topic, in: room) else {
-                    return
+                switch await slash.setTopic(topic, in: room) {
+                case .applied: break
+                case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure))
+                case .refused(let refusal): self?.tell(RoomCopy.refusal(refusal))
                 }
-                self?.tell(RoomAdminCopy.failure(failure))
             }
         case .roomNick(let name):
             tasks.spawn { [weak self] in
@@ -52,6 +54,8 @@ extension MainWindowController {
             moderate(user, .ban, reason: reason, in: room, through: slash)
         case .kick(let user, let reason):
             moderate(user, .kick, reason: reason, in: room, through: slash)
+        case .unban(let user, let reason):
+            moderate(user, .unban, reason: reason, in: room, through: slash)
         case .join(let target):
             join(target, of: session)
         case .leave:
@@ -72,14 +76,21 @@ extension MainWindowController {
         }
     }
 
-    /// `/ban` and `/kick`.
+    /// `/ban`, `/kick` and `/unban`, recorded in the order they were typed: a refusal the store's rules give now (the
+    /// composer carried the command out while they were unknown, or they changed since) is said in a sheet with the
+    /// composer's sentence for it.
     private func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId, through slash: RoomSlashCommands) {
-        tasks.spawn { [weak self] in
-            do {
+        moderations.run { [weak self] in
+            do throws(ModerationFailure) {
                 try await slash.moderate(user, moderation, reason: reason, in: room)
             } catch {
-                Log.ui.error("a moderation could not be recorded: \(String(describing: error), privacy: .public)")
-                self?.tell(RoomAdminCopy.failure(.storage))
+                switch error {
+                case .notPermitted(let refused, let denial):
+                    self?.tell(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence)
+                case .notRecorded(let failure):
+                    Log.ui.error("a moderation could not be recorded: \(String(describing: failure), privacy: .public)")
+                    self?.tell(RoomAdminCopy.failure(.storage))
+                }
             }
         }
     }

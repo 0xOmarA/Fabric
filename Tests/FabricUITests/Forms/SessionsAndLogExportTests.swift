@@ -4,6 +4,7 @@ import FabricCore
 import FabricPlatform
 import Foundation
 import Synchronization
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -18,16 +19,25 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     private let renameAnswer: @Sendable () async -> DeviceManagementOutcome
     /// What an answer to the old-sessions offer answers.
     private let offerAnswer: @Sendable () async -> DeviceManagementOutcome
+    /// What the server allows.
+    private let management: AccountManagementPolicy
+    /// What a rename's read-back answers.
+    private let reading: DeviceReading
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
+
+    /// A legacy server's policy: every device is signed out natively.
+    static let legacy = AccountManagementPolicy(
+        versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .confirmedAbsent)
 
     /// A manager answering as scripted, every list with `listing`.
     convenience init(
         listing: DeviceListing, rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
         signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
-        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
+        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }, management: AccountManagementPolicy = legacy,
+        reading: DeviceReading = .unread
     ) {
-        self.init(listings: [listing], rename: rename, signOut: signOut, answer: answer)
+        self.init(listings: [listing], rename: rename, signOut: signOut, answer: answer, management: management, reading: reading)
     }
 
     /// A manager answering as scripted, the lists with `listings` in order (the last one repeats), as a server whose
@@ -35,22 +45,31 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     init(
         listings: [DeviceListing], rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
         signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
-        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
+        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }, management: AccountManagementPolicy = legacy,
+        reading: DeviceReading = .unread
     ) {
         self.listings = Mutex(listings)
         renameAnswer = rename
         signOutAnswer = signOut
         offerAnswer = answer
+        self.management = management
+        self.reading = reading
+    }
+
+    /// What the server allows.
+    func policy() async -> AccountManagementPolicy {
+        management
+    }
+
+    /// Reads a device back.
+    func readBack(_ device: DeviceId) async -> DeviceReading {
+        log.withLock { $0.append("readBack \(device.rawValue)") }
+        return reading
     }
 
     /// What was asked so far.
     var asked: [String] {
         log.withLock { $0 }
-    }
-
-    /// Returns once `count` calls arrived.
-    func waitForCalls(_ count: Int) async {
-        await yieldUntil { asked.count >= count }
     }
 
     /// Lists the sessions.
@@ -137,12 +156,12 @@ struct SessionsAndLogExportTests {
     ]
 
     /// A pane over `manager`.
-    private static func model(_ manager: ScriptedDeviceManager, clock: ManualTestClock = ManualTestClock()) -> SessionsModel {
-        SessionsModel(manager: manager, stages: UIAStageModel(), clock: clock)
+    private static func model(_ manager: ScriptedDeviceManager, time: ManualTimeSource = ManualTimeSource()) -> SessionsModel {
+        SessionsModel(manager: manager, stages: UIAStageModel(), time: time.timeSource)
     }
 
     /// The pane lists the sessions, and a failed or silent list shows a retry state.
-    @Test(.timeLimit(.minutes(1))) func paneListsTheSessionsAndAFailedListShowsARetryState() async {
+    @Test func paneListsTheSessionsAndAFailedListShowsARetryState() async {
         // Arrange
         let good = Self.model(ScriptedDeviceManager(listing: .listed(Self.sessions)))
         let bad = Self.model(ScriptedDeviceManager(listing: .failed(.offline)))
@@ -150,8 +169,10 @@ struct SessionsAndLogExportTests {
         // Act
         good.load()
         bad.load()
-        let listed = await awaitState(of: good) { $0.listing != .loading }
-        let failed = await awaitState(of: bad) { $0.listing != .loading }
+        await good.settled()
+        let listed = good.state
+        await bad.settled()
+        let failed = bad.state
 
         // Assert
         #expect(listed.listing == .listed(Self.sessions))
@@ -159,7 +180,7 @@ struct SessionsAndLogExportTests {
     }
 
     /// Renaming ends in a typed notice; a failed rename names the reason.
-    @Test(.timeLimit(.minutes(1))) func renamingEndsInATypedNotice() async throws {
+    @Test func renamingEndsInATypedNotice() async throws {
         // Arrange
         let device = try DeviceId("OTHERPHONE")
         let ok = ScriptedDeviceManager(listing: .listed(Self.sessions))
@@ -170,22 +191,25 @@ struct SessionsAndLogExportTests {
         // Act
         first.rename(device, to: "Phone")
         second.rename(device, to: "Phone")
-        let done = await awaitState(of: first) { $0.notice != nil }
-        let failed = await awaitState(of: second) { $0.notice != nil }
+        await first.settled()
+        let done = first.state
+        await second.settled()
+        let failed = second.state
 
         // Assert
         #expect(done.notice == .renamed)
         #expect(failed.notice == .failed(.refused(.forbidden)))
-        #expect(ok.asked == ["rename OTHERPHONE Phone"])
+        #expect(ok.asked == ["rename OTHERPHONE Phone", "readBack OTHERPHONE"])
+        #expect(refused.asked == ["rename OTHERPHONE Phone"])
     }
 
     /// Signing out asks first and never offers the current session; confirming signs out and reloads.
-    @Test(.timeLimit(.minutes(1))) func signOutAsksFirstNeverOffersTheCurrentSessionAndReloads() async throws {
+    @Test func signOutAsksFirstNeverOffersTheCurrentSessionAndReloads() async throws {
         // Arrange
         let manager = ScriptedDeviceManager(listing: .listed(Self.sessions))
         let model = Self.model(manager)
         model.load()
-        _ = await awaitState(of: model) { $0.listing != .loading }
+        await model.settled()
         let current = Self.sessions[0].id
         let other = Self.sessions[1].id
 
@@ -198,7 +222,8 @@ struct SessionsAndLogExportTests {
         let declined = model.state.activity
         model.requestSignOut(of: [other])
         model.confirmSignOut()
-        let state = await awaitState(of: model) { $0.notice == .signedOut(count: 1) && manager.asked.filter { $0 == "list" }.count == 2 }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(onlyCurrent == .idle)
@@ -209,7 +234,7 @@ struct SessionsAndLogExportTests {
     }
 
     /// Cancelling the authentication prompt ends the sign-out as cancelled and changes nothing.
-    @Test(.timeLimit(.minutes(1))) func cancellingTheAuthenticationPromptEndsTheSignOutAsCancelled() async {
+    @Test func cancellingTheAuthenticationPromptEndsTheSignOutAsCancelled() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
         let manager = ScriptedDeviceManager(
@@ -222,99 +247,196 @@ struct SessionsAndLogExportTests {
             })
         let model = Self.model(manager)
         model.load()
-        _ = await awaitState(of: model) { $0.listing != .loading }
+        await model.settled()
         model.requestSignOut(of: [Self.sessions[1].id])
         model.confirmSignOut()
-        _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
+        await model.awaitAsking(model.stages)
+        let asked = model.stages.state
 
         // Act
         model.stages.cancel()
-        let state = await awaitState(of: model) { $0.notice != nil }
+        await model.settled()
+        let state = model.state
 
         // Assert
+        #expect(asked == .asking(stage))
         #expect(state.notice == .cancelled)
         #expect(state.activity == .idle)
     }
 
     /// A silent rename ends as timed out at the limit.
-    @Test(.timeLimit(.minutes(1))) func silentRenameTimesOut() async throws {
+    @Test func silentRenameTimesOut() async throws {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let manager = ScriptedDeviceManager(
             listing: .listed(Self.sessions),
             rename: {
                 await release.wait()
                 return .done
             })
-        let model = Self.model(manager, clock: clock)
+        let model = Self.model(manager, time: time)
         model.rename(Self.sessions[1].id, to: "Phone")
-        await manager.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await model.awaitHeld(at: release)
+        await time.settle()
 
         // Act
-        clock.advance(by: SessionsModel.limit)
-        let state = await awaitState(of: model) { $0.notice != nil }
-        await release.open()
+        await time.advance(by: SessionsModel.limit - .seconds(1))
+        let beforeLimit = model.state.notice
+        await time.advance(by: .seconds(1))
+        let state = model.state
+        release.open()
+        await model.settled()
 
         // Assert
+        #expect(beforeLimit == nil)
         #expect(state.notice == .timedOut)
         #expect(state.activity == .idle)
+        #expect(model.state == state)
+        #expect(manager.asked == ["rename OTHERPHONE Phone", "readBack OTHERPHONE"])
+        #expect(time.sleeperCount == 0)
     }
 
-    /// The links carry the action and the device, only for actions the server lists, and fall back to the page itself.
-    @Test func linksCarryTheActionAndDeviceOnlyForListedActions() throws {
-        // Arrange
+    /// An OAuth server's account page listing `actions` at `https://auth.example.org/account`, or none (`page` false).
+    nonisolated private static func oauth(_ actions: [AccountManagementAction], page: Bool = true) throws -> AccountManagementPolicy {
         let metadata = AuthServerMetadata(
             issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
-            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: "https://auth.example.org/account?lang=en",
-            accountManagementActionsSupported: [.devicesList, .deviceDelete])
-        let links = try #require(AccountManagementLinks(metadata))
-        let device = try DeviceId("OTHERPHONE")
-
-        // Act
-        let list = links.url(for: .devicesList)
-        let delete = links.url(for: .deviceDelete, device: device)
-        let unlisted = links.url(for: .profile)
-
-        // Assert
-        #expect(list.absoluteString == "https://auth.example.org/account?lang=en&action=org.matrix.devices_list")
-        #expect(delete.absoluteString == "https://auth.example.org/account?lang=en&action=org.matrix.device_delete&device_id=OTHERPHONE")
-        #expect(unlisted.absoluteString == "https://auth.example.org/account?lang=en")
+            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: page ? "https://auth.example.org/account" : nil,
+            accountManagementActionsSupported: actions)
+        return AccountManagementPolicy(versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .known(metadata))
     }
 
-    /// A server that publishes no usable account page has no links.
-    @Test func serverWithoutAnAccountPageHasNoLinks() throws {
+    /// On an OAuth server another device's sign-out is the account page's `org.matrix.device_delete` link with its ID,
+    /// and asking the pane to sign it out anyway asks nothing and signs nothing out (`device_management.yaml`).
+    @Test func oauthAccountNeverDeletesDevicesNatively() async throws {
         // Arrange
-        func metadata(_ uri: String?) throws -> AuthServerMetadata {
-            AuthServerMetadata(
-                issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
-                tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: uri)
-        }
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.devicesList, .deviceDelete]))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+        let other = Self.sessions[1].id
 
         // Act
-        let none = AccountManagementLinks(try metadata(nil))
-        let script = AccountManagementLinks(try metadata("javascript:alert(1)"))
+        let route = model.signOutRoute(for: other)
+        model.requestSignOut(of: [other])
+        let state = model.state
 
         // Assert
-        #expect(none == nil)
-        #expect(script == nil)
+        let link = DevicePageLink(
+            action: .signOut, url: try #require(URL(string: "https://auth.example.org/account?action=org.matrix.device_delete&device_id=OTHERPHONE")))
+        #expect(route == .accountPage(link))
+        #expect(state.activity == .idle)
+        #expect(state.notice == .signOutNotOffered(.accountPage(link)))
+        #expect(manager.asked == ["list"])
+    }
+
+    /// An OAuth server without an account page offers no sign-out of another device, and asking for one signs nothing out.
+    @Test func oauthAccountWithoutAccountPageWithholdsSignOut() async throws {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete], page: false))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+        let other = Self.sessions[1].id
+
+        // Act
+        let route = model.signOutRoute(for: other)
+        model.requestSignOut(of: [other])
+        let notice = model.state.notice
+
+        // Assert
+        #expect(route == .unavailable(.noAccountManagementPage))
+        #expect(notice == .signOutNotOffered(.unavailable(.noAccountManagementPage)))
+        #expect(manager.asked == ["list"])
+    }
+
+    /// While the server's kind is not known (its `/auth_metadata` could not be read), signing another device out is held:
+    /// nothing is asked or sent.
+    @Test func signOutIsHeldWhileTheServerKindIsUnknown() async {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: .unknown)
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+        let other = Self.sessions[1].id
+
+        // Act
+        let route = model.signOutRoute(for: other)
+        model.requestSignOut(of: [other])
+        let state = model.state
+
+        // Assert
+        #expect(route == .unknown)
+        #expect(state.activity == .idle)
+        #expect(state.notice == .signOutNotOffered(.unknown))
+        #expect(manager.asked == ["list"])
+    }
+
+    /// On an OAuth server the list and rename stay native (`device_management.md`): both sessions are listed and a rename
+    /// goes to the manager, read back and noticed as renamed.
+    @Test func oauthAccountKeepsTheListAndRename() async throws {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete]))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+
+        // Act
+        model.rename(Self.sessions[1].id, to: "Phone")
+        await model.settled()
+        let state = model.state
+
+        // Assert
+        #expect(state.listing == .listed(Self.sessions))
+        #expect(state.notice == .renamed)
+        #expect(manager.asked == ["list", "rename OTHERPHONE Phone", "readBack OTHERPHONE"])
+    }
+
+    /// After a rename the row shows the name the server reads back (it may normalise the name), not the typed one; a
+    /// read-back that fails keeps the row as the list showed it.
+    @Test func renameShowsTheNameTheServerReadsBack() async throws {
+        // Arrange
+        let read = ScriptedDeviceManager(listing: .listed(Self.sessions), reading: .read(name: UserText("Ada's Phone"), lastSeen: nil))
+        let unread = ScriptedDeviceManager(listing: .listed(Self.sessions), reading: .unread)
+        let readModel = Self.model(read)
+        let unreadModel = Self.model(unread)
+        readModel.load()
+        unreadModel.load()
+        await readModel.settled()
+        await unreadModel.settled()
+
+        // Act
+        readModel.rename(Self.sessions[1].id, to: "Phone")
+        unreadModel.rename(Self.sessions[1].id, to: "Phone")
+        await readModel.settled()
+        await unreadModel.settled()
+
+        // Assert
+        guard case .listed(let shown) = readModel.state.listing, case .listed(let kept) = unreadModel.state.listing else {
+            Issue.record("the lists were not shown")
+            return
+        }
+        #expect(shown[1].name == UserText("Ada's Phone"))
+        #expect(kept[1].name == nil)
+        #expect(readModel.state.notice == .renamed)
+        #expect(unreadModel.state.notice == .renamed)
     }
 
     /// The list offers an old session of this Mac the server no longer lists, beside an ordinary one. Signing the old one out
     /// answers the offer `removed` once the sign-out succeeded, and the list loaded right after (whose owner has not
     /// imported the answer yet, so `DeviceManaging` still marks the device) no longer shows it.
-    @Test(.timeLimit(.minutes(1))) func signingTheOldSessionOutAnswersTheOfferRemovedAndTheListDropsIt() async throws {
+    @Test func signingTheOldSessionOutAnswersTheOfferRemovedAndTheListDropsIt() async throws {
         // Arrange
         let manager = ScriptedDeviceManager(listing: .listed(Self.withOldSessions))
         let model = Self.model(manager)
         model.load()
-        _ = await awaitState(of: model) { $0.listing != .loading }
+        await model.settled()
 
         // Act
         model.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
         model.confirmSignOut()
-        let state = await awaitState(of: model) { $0.notice != nil && $0.listing != .loading }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state.notice == .signedOut(count: 1))
@@ -325,7 +447,7 @@ struct SessionsAndLogExportTests {
     /// A sign-out that leaves an old session of this Mac offered (an ordinary session's, or one of two old ones'), and a
     /// sign-out of the old session that fails, answer nothing: the offer stays open and the list still marks the old
     /// sessions.
-    @Test(.timeLimit(.minutes(1))) func aSignOutThatLeavesAnOldSessionOrFailsAnswersNothing() async throws {
+    @Test func aSignOutThatLeavesAnOldSessionOrFailsAnswersNothing() async throws {
         // Arrange
         let twoOld = Self.withOldSessions + [DeviceSession(id: try DeviceId("OLDDESKTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true))]
         let ordinary = ScriptedDeviceManager(listing: .listed(Self.withOldSessions))
@@ -334,7 +456,7 @@ struct SessionsAndLogExportTests {
         let models = [Self.model(ordinary), Self.model(partial), Self.model(failing)]
         for model in models {
             model.load()
-            _ = await awaitState(of: model) { $0.listing != .loading }
+            await model.settled()
         }
 
         // Act
@@ -344,7 +466,8 @@ struct SessionsAndLogExportTests {
         var states: [SessionsState] = []
         for model in models {
             model.confirmSignOut()
-            states.append(await awaitState(of: model) { $0.notice != nil && $0.listing != .loading })
+            await model.settled()
+            states.append(model.state)
         }
 
         // Assert
@@ -359,7 +482,7 @@ struct SessionsAndLogExportTests {
     /// row). The first sign-out leaves the other listed and answers nothing; the list after it still offers the first, now
     /// as one the server no longer lists (the offer is still open). The second sign-out leaves none the server lists, so it
     /// answers the offer `removed`, and the list after it shows neither.
-    @Test(.timeLimit(.minutes(1))) func removingTwoOldSessionsOneByOneAnswersTheOfferRemovedWithTheLast() async throws {
+    @Test func removingTwoOldSessionsOneByOneAnswersTheOfferRemovedWithTheLast() async throws {
         // Arrange
         let laptop = try DeviceId("OLDLAPTOP")
         let desktop = try DeviceId("OLDDESKTOP")
@@ -378,15 +501,17 @@ struct SessionsAndLogExportTests {
         let manager = ScriptedDeviceManager(listings: [.listed(bothListed), .listed(laptopGone), .listed(bothGone)])
         let model = Self.model(manager)
         model.load()
-        _ = await awaitState(of: model) { $0.listing != .loading }
+        await model.settled()
 
         // Act
         model.requestSignOut(of: [laptop])
         model.confirmSignOut()
-        let first = await awaitState(of: model) { $0.notice != nil && $0.listing != .loading }
+        await model.settled()
+        let first = model.state
         model.requestSignOut(of: [desktop])
         model.confirmSignOut()
-        let second = await awaitState(of: model) { $0.notice != nil && $0.listing != .loading && $0.listing != first.listing }
+        await model.settled()
+        let second = model.state
 
         // Assert
         #expect(first.listing == .listed(laptopGone))
@@ -397,7 +522,7 @@ struct SessionsAndLogExportTests {
 
     /// Not Now answers the offer `declined`: the old session the server still lists shows as an ordinary session, the one
     /// it no longer lists is left out, and the pane says the old sessions are kept; a failed answer leaves them offered.
-    @Test(.timeLimit(.minutes(1))) func notNowAnswersTheOfferDeclinedAndStopsMarkingTheOldSessions() async throws {
+    @Test func notNowAnswersTheOfferDeclinedAndStopsMarkingTheOldSessions() async throws {
         // Arrange
         let listedOld = DeviceSession(id: try DeviceId("OLDDESKTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true))
         let manager = ScriptedDeviceManager(listing: .listed(Self.withOldSessions + [listedOld]))
@@ -406,16 +531,19 @@ struct SessionsAndLogExportTests {
         let failing = Self.model(refused)
         for each in [model, failing] {
             each.load()
-            _ = await awaitState(of: each) { $0.listing != .loading }
+            await each.settled()
         }
 
         // Act
         model.declineOldSessions()
         failing.declineOldSessions()
-        let declined = await awaitState(of: model) { $0.notice != nil }
-        let kept = await awaitState(of: failing) { $0.notice != nil }
+        await model.settled()
+        let declined = model.state
+        await failing.settled()
+        let kept = failing.state
         model.load()
-        let reloaded = await awaitState(of: model) { $0.listing != .loading }
+        await model.settled()
+        let reloaded = model.state
 
         // Assert
         let ordinary = DeviceSession(id: listedOld.id, name: nil, lastSeen: nil, isCurrent: false, origin: .listed)
@@ -428,12 +556,12 @@ struct SessionsAndLogExportTests {
     }
 
     /// Not Now does nothing while the list offers no old session.
-    @Test(.timeLimit(.minutes(1))) func notNowWithoutOldSessionsDoesNothing() async {
+    @Test func notNowWithoutOldSessionsDoesNothing() async {
         // Arrange
         let manager = ScriptedDeviceManager(listing: .listed(Self.sessions))
         let model = Self.model(manager)
         model.load()
-        _ = await awaitState(of: model) { $0.listing != .loading }
+        await model.settled()
 
         // Act
         model.declineOldSessions()
@@ -445,17 +573,18 @@ struct SessionsAndLogExportTests {
     }
 
     /// Export Logs writes where the user chose and ends with the summary; a cancelled panel starts nothing.
-    @Test(.timeLimit(.minutes(1))) func exportWritesWhereTheUserChoseAndACancelledPanelStartsNothing() async {
+    @Test func exportWritesWhereTheUserChoseAndACancelledPanelStartsNothing() async {
         // Arrange
         let target = URL(filePath: "/logs.txt")
         let exporter = ScriptedLogExporter { .written(LogExportSummary(scope: .thisProcess, entries: 42)) }
-        let model = LogExportModel(exporter: exporter)
+        let model = LogExportModel(exporter: exporter, time: ManualTimeSource().timeSource)
 
         // Act
         model.begin(chooser: FixedFileChooser(destination: nil, source: nil))
         let cancelled = model.state
         model.begin(chooser: FixedFileChooser(destination: target, source: nil))
-        let state = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
         model.dismiss()
 
         // Assert
@@ -466,29 +595,35 @@ struct SessionsAndLogExportTests {
     }
 
     /// A failed export names the error, and a silent one times out at the limit.
-    @Test(.timeLimit(.minutes(1))) func failedAndSilentExportsEndTyped() async {
+    @Test func failedAndSilentExportsEndTyped() async {
         // Arrange
         let target = URL(filePath: "/logs.txt")
         let release = Gate()
-        let clock = ManualTestClock()
-        let failing = LogExportModel(exporter: ScriptedLogExporter { .failed(.destinationUnwritable) })
+        let time = ManualTimeSource()
+        let failing = LogExportModel(exporter: ScriptedLogExporter { .failed(.destinationUnwritable) }, time: ManualTimeSource().timeSource)
         let exporter = ScriptedLogExporter {
             await release.wait()
             return .written(LogExportSummary(scope: .thisProcess, entries: 0))
         }
-        let silent = LogExportModel(exporter: exporter, clock: clock)
+        let silent = LogExportModel(exporter: exporter, time: time.timeSource)
         failing.begin(chooser: FixedFileChooser(destination: target, source: nil))
         silent.begin(chooser: FixedFileChooser(destination: target, source: nil))
-        await yieldUntil { !exporter.destinations.isEmpty && clock.sleeperCount > 0 }
+        await silent.awaitHeld(at: release)
+        await time.settle()
 
         // Act
-        clock.advance(by: LogExportModel.limit)
-        let failed = await awaitState(of: failing) { if case .finished = $0 { true } else { false } }
-        let timedOut = await awaitState(of: silent) { if case .finished = $0 { true } else { false } }
-        await release.open()
+        await time.advance(by: LogExportModel.limit)
+        await failing.settled()
+        let failed = failing.state
+        let timedOut = silent.state
+        release.open()
+        await silent.settled()
 
         // Assert
         #expect(failed == .finished(target, .failed(.destinationUnwritable)))
         #expect(timedOut == .finished(target, .timedOut))
+        #expect(silent.state == timedOut)
+        #expect(silent.discardedResults == 1)
+        #expect(time.sleeperCount == 0)
     }
 }

@@ -1,5 +1,5 @@
 package import FabricAPI
-package import FabricCore
+internal import FabricCore
 import FabricJSON
 import Foundation
 
@@ -15,7 +15,7 @@ extension RequestCoordinator: TransferSender {
         defer { self.progress.endTransfer(progress) }
         switch request.operation {
         case .toCreated(let endpoint):
-            let prepared = PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
+            let prepared = try PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
                 .reporting(target)
             let uri = try Self.mxc(server: endpoint.serverName, mediaId: endpoint.mediaId)
             do {
@@ -27,7 +27,7 @@ extension RequestCoordinator: TransferSender {
                 return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
             }
         case .direct(let endpoint):
-            let prepared = PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
+            let prepared = try PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
                 .reporting(target)
             let received = try await attempt(endpoint, request: prepared, attempt: 1)
             finishProgress(of: target)
@@ -183,24 +183,4 @@ private enum DownloadAttemptResult {
     case installed(DownloadReceipt)
     /// The answer cannot complete the partial file; only a whole-body request can.
     case restartWholeBody
-}
-
-/// The upload size check of ES 1.3.8, which the uploading intent step runs before any byte is sent (C91).
-package enum UploadPreflight {
-    /// Whether `file` fits the server's `m.upload.size`; an unknown limit lets the server's 413 decide.
-    package static func check(_ file: StagedFile, against config: Knowledge<MediaConfig>) -> UploadFit {
-        guard case .known(let config) = config, let limit = config.uploadSize, file.byteCount > UInt64(clamping: max(limit, 0))
-        else {
-            return .fits
-        }
-        return .tooLarge(.rejected(.tooLarge, status: 413))
-    }
-}
-
-/// The answer of the upload preflight.
-package enum UploadFit: Sendable, Equatable {
-    /// Send it.
-    case fits
-    /// Fail the step with this failure; no byte is sent.
-    case tooLarge(NetworkFailure)
 }

@@ -9,8 +9,9 @@ import Testing
 /// Encrypted attachments between Fabric and matrix-nio's `encrypt_attachment`/`decrypt_attachment`
 /// (EI 4.1 level L1).
 @Suite(.serialized, .scratchDirectory) struct AttachmentInteropTests {
-    /// Files from empty to 5 MiB: nio decrypts every file Fabric streams through `AttachmentCipher`, and
-    /// Fabric decrypts every file nio encrypts, both in chunk sizes that split AES blocks; a flipped
+    /// Files from empty to just over three of Fabric's 65,537-byte encryption chunks: nio decrypts every file Fabric
+    /// streams through `AttachmentCipher`, and Fabric decrypts every file nio encrypts, both in chunk sizes that split
+    /// AES blocks, so the two larger files cross several chunk boundaries; a flipped
     /// ciphertext byte is refused by both, and Fabric discards the plaintext it had written; a received IV
     /// whose 64-bit counter half wraps decrypts as nio's counter does; every Fabric IV has a zero counter
     /// half, and no two encryptions share key or IV.
@@ -18,7 +19,7 @@ import Testing
         // Arrange
         var generator = SeededGenerator(seed: 0xA77_0001)
         let scratch = try TestScratch.newFolder(named: "ei")
-        let sizes = [0, 1, 15, 16, 17, 1_048_579, 5_242_887]
+        let sizes = [0, 1, 15, 16, 17, 65_539, 196_621]
         let originals = try sizes.enumerated().map { index, size in
             let url = scratch.appending(path: "plain-\(index)")
             try Data(RandomBytes.bytes(count: size, using: &generator)).write(to: url)
@@ -101,7 +102,7 @@ import Testing
         }
         let tamperedFabric = try Self.flipped(fabricFiles[1], at: 0, into: scratch.appending(path: "fabric-tampered.bin"))
         let nioRefusesTampered = try await Self.nioDecrypt(nio, tamperedFabric, output: scratch.appending(path: "nio-tampered")) == .refused
-        let tamperedNio = try Self.flipped(nioFiles[6], at: 3_000_000, into: scratch.appending(path: "nio-tampered.bin"))
+        let tamperedNio = try Self.flipped(nioFiles[6], at: 150_000, into: scratch.appending(path: "nio-tampered.bin"))
         var sink = MemoryAttachmentSink()
         var decryptor = AttachmentDecryptor(encryption: tamperedNio.encryption, sink: sink)
         try decryptor.decrypt(Array(try Data(contentsOf: tamperedNio.url)))

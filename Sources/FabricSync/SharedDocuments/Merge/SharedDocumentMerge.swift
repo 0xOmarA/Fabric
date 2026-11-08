@@ -215,11 +215,16 @@ extension SharedDocumentEdit {
         case .rollbackMarker(_, let patch): patch
         case .powerLevels(_, let patch, let creators): PowerLevelRule(patch: patch, creators: creators)
         case .pinnedEvents(_, let patch): patch
-        case .serverACL(_, let patch): patch
+        case .imagePack(_, _, let patch): patch
+        case .serverACL(_, let patch, let guarding): ServerACLRule(patch: patch, guarding: guarding)
+        case .canonicalAlias(_, let patch): patch
         case .spaceChild(_, _, let patch): patch
+        case .spaceParent(_, _, let patch): patch
         case .topic(_, let patch): patch
         case .pushRule(let target, let patch): PushRuleRule(target: target, patch: patch)
         case .roomTags(_, let patch): patch
+        case .identityServer(let patch): patch
+        case .acceptedTerms(let patch): patch
         }
     }
 }

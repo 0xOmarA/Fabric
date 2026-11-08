@@ -1,24 +1,13 @@
-internal import FabricCore
-internal import FabricJSON
+internal import FabricHostKit
 internal import Foundation
-internal import os
 
-/// The entry point of `FabricHost`, the test-only headless runtime of the system suites (backbone 1.5; PN 4.4): parses
-/// its own command line (never `LaunchRole`, backbone 1.4.1) and runs one host until it quits. A refused command line
-/// logs one `fault` and exits with `EX_USAGE` before any runtime part exists.
+/// The entry point of `FabricHost`, the test-only headless runtime of the system suites (backbone 1.5; PN 4.4). Every
+/// part of the host lives in the library FabricHostKit, so an in-process rig composes the same host without a process;
+/// this executable only hands its command line to `HostEntry` and exits with the status it answers.
 @main
 enum HostMain {
-    /// Parses the options and runs the host.
+    /// Runs the host of the command line and exits with its status.
     static func main() async {
-        let output = HostOutput()
-        let options: HostOptions
-        do {
-            options = try HostOptions.parse(Array(CommandLine.arguments.dropFirst()))
-        } catch {
-            Log.launch.fault("FabricHost refused its command line: \(String(describing: error), privacy: .public)")
-            output.event("failed", JSONObject(members: [JSONObject.Member(key: "reason", value: .string(String(describing: error)))]))
-            exit(EX_USAGE)
-        }
-        exit(await HostProcess.run(options, output: output))
+        exit(await HostEntry.run(Array(CommandLine.arguments.dropFirst())))
     }
 }

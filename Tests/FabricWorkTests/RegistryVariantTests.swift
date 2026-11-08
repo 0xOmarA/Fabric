@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -12,7 +13,7 @@ import Testing
     /// own decoder, while the registry it came from refuses version 2.
     @Test func redeclaredKindWritesItsNewCurrentVersionWhichTheDeclaredBuildRefuses() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let declared = try TestRegistry.kinds(server: FakeServer())
         let later = try declared.redeclaring(SendKind.id, versions: DeclaredPayloadVersions(oldestReadable: 1, current: 2))
@@ -63,7 +64,7 @@ import Testing
     /// the aliased kind's handler, as one intent with the command's ID, by the registry with it.
     @Test func aliasedCommandKindIsImportedByTheHandlerItAliases() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let room = try TestRooms.r()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
@@ -76,8 +77,8 @@ import Testing
         let owner = try await fixture.owner()
         let kinds = try TestRegistry.kinds(server: FakeServer())
         let handlers = try TestRegistry.handlers(kinds: kinds)
-        let without = CommandImporter(inbox: inbox, writer: owner.writer, handlers: handlers)
-        let with = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try handlers.aliasing(SendCommand.kind, as: alias))
+        let without = CommandImporter(inbox: inbox, writer: owner.writer, handlers: handlers, time: ManualTimeSource().timeSource)
+        let with = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try handlers.aliasing(SendCommand.kind, as: alias), time: ManualTimeSource().timeSource)
         _ = try await submitter.submit(command)
 
         // Act

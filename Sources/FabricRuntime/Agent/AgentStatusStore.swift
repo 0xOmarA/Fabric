@@ -27,6 +27,9 @@ package actor AgentStatusStore {
     let database: SharedDatabase
     /// Whether opening recreated a damaged file.
     package nonisolated let opening: AgentFileOpening
+    /// Whether this file succeeds a damaged one, which decides whether its identity comes with a `history_reset` row
+    /// (agent access 11).
+    nonisolated let lineage: AgentFileLineage
 
     /// Opens (creating if missing) `agent.sqlite` under `paths`.
     package static func open(_ paths: FabricPaths, profile: ConnectionProfile) async throws(StoreFailure) -> AgentStatusStore {
@@ -38,24 +41,26 @@ package actor AgentStatusStore {
         }
         switch try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: modules, profile: profile) {
         case .opened(let database):
-            return AgentStatusStore(database: database, opening: .opened)
+            return AgentStatusStore(database: database, opening: .opened, lineage: AgentFileLineage.of(paths.agentStore))
         case .recreated(let database, _):
             Log.platform.fault("agent.sqlite was damaged; renamed aside and recreated")
-            return AgentStatusStore(database: database, opening: .recreated)
+            return AgentStatusStore(database: database, opening: .recreated, lineage: .succeedsDamagedFile)
         }
     }
 
     /// A store over an open database.
-    private init(database: SharedDatabase, opening: AgentFileOpening) {
+    private init(database: SharedDatabase, opening: AgentFileOpening, lineage: AgentFileLineage) {
         self.database = database
         self.opening = opening
+        self.lineage = lineage
     }
 
     /// The file's identity, written when the file is first used (and after every recreation).
     package func fileID() async throws(StoreFailure) -> AgentFileID {
         let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
         let bytes = try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AgentFileStatement.insertIfMissing, fresh)
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             return try txn.query(AgentFileQuery.current, NoBindings()).first ?? fresh
         }
         return AgentFileID(bytes: bytes)
@@ -155,8 +160,9 @@ package actor AgentStatusStore {
     package func appendActivation(_ url: ActivationURL) async throws(StoreFailure) -> ActivationSequence {
         let text = url.text
         let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
         let seq = try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AgentFileStatement.insertIfMissing, fresh)
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             try txn.execute(ActivationAppendStatement.append, text)
             return try txn.query(ActivationNewestQuery.newest, NoBindings()).first ?? 0
         }

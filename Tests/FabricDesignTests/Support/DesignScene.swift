@@ -1,0 +1,942 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricNet
+import FabricNotify
+import FabricPresentation
+import FabricRuntime
+import FabricSQLite
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import FabricTestScratch
+import FabricTestServer
+import FabricTestStore
+import FabricTestTime
+import FabricUI
+import Foundation
+
+/// The production app role over the corpus's in-process worlds (DESIGN.md 5.2, 5.4; W14.17): the app's
+/// `AppComposition`, `AppProcess`, runtime, stores, launch path and window, composed as U-APP-SCENE's deterministic
+/// `AppScene` composes them: one `ManualTimeSource` for `AppSystem`, the custodian, `InterfaceParts` and the worlds;
+/// FabricNet's real request code over `DesignWire` to the `MemoryHomeserver` worlds of `example.org` and
+/// `example.net`; the scene's wake, so `settle(_:until:)` awaits frames, observation, milestones, arrivals and answers
+/// and fails at quiescence; `InterfaceParts(presentation: .offscreen, ...)`; a Keychain in memory; the quiet presenter
+/// or row 19's denied one. The scene starts no process and opens no socket.
+///
+/// Noor Haddad signs in through the window's sign-in form with her password (`signIn()`), so every message a render
+/// shows came through Fabric's sign-in, sync, decryption and send paths. A scene is used through
+/// `DesignScene.run(presenter:_:)`, which quits the app and shuts the worlds down whatever the body does and returns how
+/// the scene ended (`DesignSceneEnd`), which `designSceneEndsQuiescent` reads.
+@MainActor
+final class DesignScene {
+    /// Fabric's account.
+    nonisolated static let noor = CorpusPerson.noor
+
+    /// The scene's one clock.
+    let time: ManualTimeSource
+    /// What wakes `settle`: frames asked for, milestones, requests arriving and answered, observed changes.
+    let wake = WakeSignal()
+    /// The worlds.
+    let worlds: DesignWorlds
+    /// Fabric's wire to the worlds.
+    let wire: DesignWire
+    /// The data root.
+    let paths: FabricPaths
+    /// The Keychain.
+    let keychain = MemoryKeychain()
+    /// The Keychain namespace of the scene.
+    let namespace: KeychainNamespace
+    /// The launch milestones.
+    let milestones: RecordedMilestones
+    /// The window's frames.
+    let frames: HandFrames
+    /// The browser sheets the sign-in opens.
+    let browser = ScriptedBrowser()
+    /// The answers to the window's questions.
+    let prompts = ScriptedPrompts()
+    /// The call media: the scripted engine the corpus's calls run on (row 23).
+    let callMedia = ScriptedCallMedia()
+    /// The operating-system parts.
+    let system: AppSystem
+    /// The AppKit parts.
+    let parts: InterfaceParts
+    /// The composed app role.
+    let composition: AppComposition
+    /// Noor's account on `example.org` as registration left it: the corpus writes her room profile with its device,
+    /// as a server copies a profile into the member event of each room she joins.
+    let noorAccount: ModelAccount
+    /// The app role's run, once launched.
+    private var appRun: Task<AppRunEnd, Never>?
+    /// The sign-in surfaces the corpus added over the scene's process (row 1's further accounts), each built inside a
+    /// scene operation (`addSignIn()`); the rest report names each one's state.
+    private(set) var addedSignIns: [SignInSurface] = []
+    /// The external waits only the test ends: requests parked on a world, and the waits of the scripted doubles.
+    private let testEndedWaits: Set<String> = DesignScene.endWaits
+
+    /// The external waits a scene's end may still find a task in: the ones only the test ends. A task left in one after
+    /// the quit is a leak `designSceneEndsQuiescent` reports (a live task), never a wait that hangs the run.
+    nonisolated static let endWaits: Set<String> = [
+        DesignWire.parkedExchange, "app.quitDecision", "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
+    ]
+
+    /// The most clock time one wait lets pass at rest: the composition's trailing-edge windows and short polls, never a
+    /// backoff or a deadline a render is about (AppScene's rest patience).
+    nonisolated static let restPatience = Duration.seconds(1)
+    /// The most deadlines one wait passes at rest before it fails.
+    nonisolated static let restDeadlines = 1_000
+    /// The most frames one wait runs in a row while the composition is otherwise at rest.
+    nonisolated static let restFrames = 1_000
+
+    /// The test file system's world over every account store the app opens, for a scene composed with faultable
+    /// storage (row 19's full disk): faults are armed on it, never on a disk image.
+    let storage: SQLiteTestWorld?
+
+    /// The scene's parts, composed but not launched, on a fresh clock whose worlds start at the corpus's first instant
+    /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`, with the account
+    /// stores on the test file system when `storage` asks for it.
+    private init(presenter: DesignScenePresenter, storage kind: DesignSceneStorage) throws {
+        RenderProcess.prepare()
+        let time = ManualTimeSource()
+        self.time = time
+        worlds = DesignWorlds(time: time)
+        wire = DesignWire(worlds: worlds, wake: wake)
+        milestones = RecordedMilestones(wake: wake)
+        frames = HandFrames(wake: wake)
+        let root = try TestScratch.newFolder(named: "design-app-root")
+        paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
+        switch kind {
+        case .plain: storage = nil
+        case .faultable: storage = try TestStorage.world(at: paths.accounts)
+        }
+        namespace = KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
+        let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
+        let notifications: any NotificationPresenter =
+            switch presenter {
+            case .quiet: QuietPresenter()
+            case .denied: DeniedPresenter()
+            }
+        system = AppSystem(
+            paths: paths, namespace: namespace, keychain: keychain, transport: wire, presenter: notifications,
+            platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
+            build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
+            syncJitter: .none)
+        parts = InterfaceParts(
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
+            activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
+            locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
+            calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
+        composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
+        guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
+        else {
+            throw DesignSceneFailure.world("register \(Self.noor.userID)")
+        }
+        noorAccount = registered
+    }
+
+    /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;
+    /// the body's value and how the scene ended.
+    static func run<Value>(
+        presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, _ body: (DesignScene) async throws -> Value
+    ) async throws -> DesignRun<Value> {
+        let outcome: Result<Value, any Error>
+        let ending: DesignSceneEnding
+        do {
+            /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
+            let scene = try DesignScene(presenter: presenter, storage: storage)
+            do {
+                outcome = .success(try await body(scene))
+            } catch {
+                outcome = .failure(error)
+            }
+            ending = await scene.finish()
+        }
+        _ = await ending.time.activity.quiescent(waitingOnlyOn: Self.endWaits)
+        return DesignRun(value: try outcome.get(), end: ending.end())
+    }
+
+    /// Launches the app role as `applicationWillFinishLaunching` does, its run a tracked task of the scene's clock.
+    func launch() {
+        composition.prepareWindow()
+        let composition = composition
+        let system = system
+        let run: @MainActor () async -> AppRunEnd = { await composition.run(system) }
+        appRun = time.activity.root("scene.run", operation: run)
+    }
+
+    /// Launches the app role and signs Noor in through the window's sign-in form with her password, then settles until
+    /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it.
+    func signIn() async throws -> AccountSession {
+        launch()
+        let composition = composition
+        try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
+        guard let form = composition.signIn else {
+            throw DesignSceneFailure.noSignInForm
+        }
+        form.model.submitServer(worlds.org.baseURL)
+        try await settle("the server's sign-in methods") {
+            if case .choosing = form.model.state { true } else { false }
+        }
+        form.model.signIn(user: Self.noor.userID, password: Self.noor.password)
+        try await settle("the signed-in account") { composition.window?.session != nil }
+        guard let session = composition.window?.session else {
+            throw DesignSceneFailure.notSignedIn
+        }
+        let user = try UserId(Self.noor.userID)
+        let model = worlds.org.model
+        try await settle("Noor's device keys on example.org") { model.devices(of: user).contains { $0.hasKeys } }
+        return session
+    }
+
+    /// Launches the app role and continues as a guest on `example.org` through the window's sign-in form ("Continue as
+    /// Guest", ES 1.4.7) with the name `name`, then settles until the window shows the guest account (row 24). The
+    /// guest uploads no keys a peer waits for: row 24's room is not encrypted.
+    func signInAsGuest(named name: String) async throws -> AccountSession {
+        launch()
+        let composition = composition
+        try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
+        guard let form = composition.signIn else {
+            throw DesignSceneFailure.noSignInForm
+        }
+        form.model.submitServer(worlds.org.baseURL)
+        try await settle("the server's sign-in methods") {
+            if case .choosing = form.model.state { true } else { false }
+        }
+        form.model.continueAsGuest(name: name)
+        try await settle("the signed-in guest") { composition.window?.session != nil }
+        guard let session = composition.window?.session else {
+            throw DesignSceneFailure.notSignedIn
+        }
+        return session
+    }
+
+    /// The users of the accounts the registry holds that the runtime owns.
+    func ownedAccounts() async -> [UserId] {
+        guard let process = composition.process, let rows = try? await process.registry.accounts() else {
+            return []
+        }
+        var owned: [UserId] = []
+        for row in rows {
+            if case .owning = await process.runtime.coordinator.state(of: row.key) {
+                owned.append(row.userId)
+            }
+        }
+        return owned
+    }
+
+    /// Whether every account the registry holds signed in as a guest (`AccessProfile`'s guest access, EI 1.36).
+    func everyAccountIsAGuest() async -> Bool {
+        guard let process = composition.process, let rows = try? await process.registry.accounts(), !rows.isEmpty else {
+            return false
+        }
+        return rows.allSatisfy { $0.access == .guest }
+    }
+
+    /// The engine the scene's calls run on.
+    var callEngine: ScriptedCallEngine {
+        callMedia.engine
+    }
+
+    /// The main window.
+    var window: NSWindow? {
+        composition.window?.window
+    }
+
+    /// The shown account's session.
+    func shownSession() -> AccountSession? {
+        composition.window?.session
+    }
+
+    /// Settles until `done` holds: waits for the next event (a frame asked for, a milestone, a request arriving or
+    /// answered, a change of a model `done` read) after each look, running one of the window's frames whenever its
+    /// scheduler wants one. At rest the composition's own short timers run (the clock moves to its next deadline while
+    /// that lies within `restPatience` of what this wait already passed). At rest with `done` false and no deadline that
+    /// near, nothing more happens without the test, so the wait fails there with the clock's report: a render never
+    /// waits on real time and never passes on a state that cannot come.
+    func settle(_ what: String, until done: () -> Bool) async throws {
+        try await settle(what, observing: { observing(done) }, plain: { done() })
+    }
+
+    /// `settle(_:until:)` for a condition that reads actor state (a store snapshot, a world's model, a peer): the same
+    /// events wake it, except observed changes, and it rests and fails the same way.
+    func settle(_ what: String, untilAsync done: () async -> Bool) async throws {
+        try await settle(what, observing: done, plain: done)
+    }
+
+    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
+    /// rest; each rest short of the condition passes the next deadline within the patience or ends the wait failed.
+    private func settle(_ what: String, observing: () async -> Bool, plain: () async -> Bool) async throws {
+        var passed = Duration.zero
+        for _ in 0...Self.restDeadlines {
+            switch await waitForEvents(observing: observing, plain: plain) {
+            case .held:
+                return
+            case .cancelled:
+                throw CancellationError()
+            case .framingAtRest(let frames):
+                throw DesignSceneFailure.framingAtRest(what, frames: frames)
+            case .resting:
+                break
+            }
+            guard let next = time.nextDeadline, passed + max(next.after, .zero) <= Self.restPatience else {
+                throw DesignSceneFailure.rested(what, report: await restReport())
+            }
+            /* A deadline the clock already reached (none should be parked) wakes without moving the clock and never
+               lengthens the patience. */
+            let step = max(next.after, .zero)
+            passed += step
+            await move(by: step, because: "settle \(what): next deadline \(next)")
+        }
+        throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(await restReport())")
+    }
+
+    /// Every move of the scene's clock, oldest first: where the continuous clock stood, how far it moved and why, so a
+    /// corpus that finds the clock past its next instant names the move that took it there.
+    private(set) var moves: [ClockMove] = []
+
+    /// Moves the clock awake by `duration` for `reason`, recording the move.
+    private func move(by duration: Duration, because reason: String) async {
+        moves.append(ClockMove(from: time.continuous.now.offset, by: duration, reason: reason))
+        await time.advance(by: duration)
+    }
+
+    /// What the scene waits for at rest: the clock's report; the requests each world holds parked beside the exchanges
+    /// tracked tasks wait on, which differ when an untracked task sent a request; each registered account's registry
+    /// stage, ownership state, problem and stream standing on the freshness board, so a rest short of an account's
+    /// runtime names where its creation, ownership or sync stopped; the shown list's freshness, which a render waits to
+    /// be live; each sign-in surface's state and running tasks, so a rest short of a sign-in names the step it was at;
+    /// and the form the window presents.
+    func restReport() async -> String {
+        let parked = worlds.all.flatMap { world in world.server.parked.map { "\(world.name) \($0.request.method) \($0.request.path)" } }
+        let exchangeWaits = time.activity.snapshot?.external.filter { $0 == DesignWire.parkedExchange }.count ?? 0
+        var accounts: [String] = []
+        if let process = composition.process {
+            let rows = (try? await process.registry.accounts()) ?? []
+            for row in rows {
+                let ownership = await process.runtime.coordinator.state(of: row.key)
+                let problem = await process.environment.board.accountProblem(of: row.key)
+                let standing = process.freshness.standing(of: row.key)
+                accounts.append("\(row.userId.rawValue) stage \(row.stage), \(ownership), problem \(String(describing: problem)), standing \(standing)")
+            }
+        }
+        let list = shownSession().map { "\($0.listModel.freshness)" } ?? "none"
+        let windowSignIn = composition.signIn.map { ["window: \(SceneReport.state(of: $0.model))"] } ?? []
+        let added = addedSignIns.enumerated().map { index, surface in "added \(index + 1): \(SceneReport.state(of: surface.model))" }
+        return """
+            \(time.report)
+               parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits)
+               accounts: \(accounts)
+               shown list: \(list)
+               sign-in surfaces: \(windowSignIn + added)
+               form: \(SceneReport.form(composition.window?.form?.kind))
+            """
+    }
+
+    /// Settles until `done` holds, moving the clock to each next deadline whenever the composition rests short of it,
+    /// for at most `limit` of clock: a state that comes from a deadline beyond the rest patience (a request's retries,
+    /// a form's time limit) is reached on the clock, never on real time. Fails at rest with the clock's report once
+    /// `limit` passed or no deadline is left.
+    func settleOnClock(_ what: String, within limit: Duration, until done: () -> Bool) async throws {
+        try await settleOnClock(what, within: limit) { try await self.settle(what, until: done) }
+    }
+
+    /// `settleOnClock(_:within:until:)` for a condition that reads actor state.
+    func settleOnClock(_ what: String, within limit: Duration, untilAsync done: () async -> Bool) async throws {
+        try await settleOnClock(what, within: limit) { try await self.settle(what, untilAsync: done) }
+    }
+
+    /// The loop of both: `attempt` settles once; each rest short of the condition moves the clock to the next deadline
+    /// while `limit` allows.
+    private func settleOnClock(_ what: String, within limit: Duration, attempt: () async throws -> Void) async throws {
+        var passed = Duration.zero
+        while true {
+            do {
+                try await attempt()
+                return
+            } catch DesignSceneFailure.rested(_, let report) {
+                guard let next = time.nextDeadline, passed + max(next.after, .zero) <= limit else {
+                    throw DesignSceneFailure.rested(what, report: report)
+                }
+                let step = max(next.after, .zero)
+                passed += step
+                await move(by: step, because: "settle on the clock \(what): next deadline \(next)")
+            }
+        }
+    }
+
+    /// Settles until the composition is at rest with no deadline within the patience; never fails.
+    func rest() async {
+        try? await settle("rest") { false }
+    }
+
+    /// Moves the scene's clock by `duration` (the corpus's time between two events), then lets the composition come to
+    /// rest: every timer that came due ran, and nothing was answered empty, since the worlds' long polls wait for a
+    /// stimulus.
+    func advance(by duration: Duration) async {
+        await move(by: duration, because: "advance")
+        await rest()
+    }
+
+    /// Spends `duration` with the Mac asleep (only the continuous clock moves), then lets the composition come to rest.
+    func sleepMachine(for duration: Duration) async {
+        moves.append(ClockMove(from: time.continuous.now.offset, by: duration, reason: "machine asleep"))
+        await time.sleepMachine(for: duration)
+        await rest()
+    }
+
+    /// The loop of `settle`: one look of `done` per event, a frame when the scheduler wants one, and the rest check.
+    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> DesignWaitEnd {
+        var framed = false
+        var framesAtRest = 0
+        while !Task.isCancelled {
+            let generation = wake.generation
+            if await observing() {
+                return .held
+            }
+            if !framed, let source = frames.sources.last, source.running {
+                await refresh(source)
+                framed = true
+                continue
+            }
+            let event = await nextEvent(since: generation)
+            framed = false
+            switch event {
+            case .woken:
+                continue
+            case .cancelled:
+                return .cancelled
+            case .resting:
+                if frames.sources.last?.running == true {
+                    framesAtRest += 1
+                    guard framesAtRest <= Self.restFrames else {
+                        return .framingAtRest(frames: Self.restFrames)
+                    }
+                    continue
+                }
+                if await plain() {
+                    return .held
+                }
+                if wake.generation != generation {
+                    continue
+                }
+                guard await mainActorWorkEnded(since: generation) else {
+                    continue
+                }
+                return await plain() ? .held : .resting
+            }
+        }
+        return .cancelled
+    }
+
+    /// Runs one refresh of `source` as a tracked task of the scene's clock, as a display link's callback runs inside the
+    /// app, so what a frame starts belongs to the composition's activity.
+    private func refresh(_ source: HandFrameSource) async {
+        let frame: @MainActor () async -> Void = { source.refresh() }
+        await time.activity.root("scene.frame", operation: frame).value
+    }
+
+    /// Whether the work already queued on the main actor when the composition came to rest ran without moving anything
+    /// (AppScene's drain): one hop to the end of the main queue, after which no tracked task is busy, the activity did
+    /// not pass through another quiescence and nothing woke the scene.
+    private func mainActorWorkEnded(since generation: Int) async -> Bool {
+        let before = time.activity.snapshot
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+        let after = time.activity.snapshot
+        return wake.generation == generation && after?.busy == 0 && after?.quiescences == before?.quiescences
+    }
+
+    /// Reads `done` while recording what it observed, so a change of any observed model property wakes `settle`.
+    private func observing(_ done: () -> Bool) -> Bool {
+        let wake = wake
+        return withObservationTracking(done) { wake.notify() }
+    }
+
+    /// The first of the next wake after `generation` and the composition's rest.
+    private func nextEvent(since generation: Int) async -> DesignSceneEvent {
+        let wake = wake
+        let activity = time.activity
+        let quiet = testEndedWaits
+        return await withTaskGroup(of: DesignSceneEvent.self) { group in
+            group.addTask {
+                await wake.wait(since: generation)
+                return .woken
+            }
+            group.addTask {
+                switch await activity.quiescent(waitingOnlyOn: quiet) {
+                case .reached: .resting
+                case .cancelled: .cancelled
+                }
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// Settles until the window shows what its models hold (DESIGN.md 5.4 step 3): the shown account's list is live,
+    /// the shown room's timeline holds rows, and the composition is at rest with no frame wanted. The runtime reports
+    /// each account's stream standing to the window's freshness board (CR-W13-169), so a list that never loaded, is
+    /// catching up or is offline is waited for and fails the render at rest, naming the account's standing
+    /// (`restReport()`). The corpus ends each move of its clock with the worlds' answer to Fabric's parked long polls
+    /// (`answerParkedLongPolls()`), so a seeded scene reaches its render with its list live.
+    func waitForRenderable() async throws {
+        if let session = shownSession() {
+            try await settle("the shown account's list to be live") { session.listModel.freshness == .live }
+            if session.shownRoom != nil, let timeline = composition.window?.timeline {
+                try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
+            }
+        }
+        await rest()
+    }
+
+    /// Renders the main window as `request` says into `run`, once it shows what its models hold.
+    func render(_ request: RenderRequest, into run: RenderRunFolder) async throws -> RenderOutput {
+        guard let window else {
+            throw DesignSceneFailure.noWindow
+        }
+        try await waitForRenderable()
+        return try WindowRenderer.render(window, request, into: run)
+    }
+
+    /// Runs `body` as a tracked task of the scene's clock named `label`, as a menu command, a button or the window's Add
+    /// Account runs inside the app. A form or surface keeps, for its tasks, the activity of the task that built it
+    /// (`ModelTasks`, CR-W13-91 (8)), so what `body` builds counts its searches, joins, sign-ins and account creations in
+    /// the scene's activity and the scene's rest waits for them. Built from the test's own task instead, they run
+    /// untracked: the scene can come to rest while a search is on its way to a world or a new account's store is being
+    /// written, and its wait fails there (the cast and federation rests of run-18's admission, CR-W14-63).
+    func operate(_ label: String, _ body: sending @escaping @MainActor () -> Void) async {
+        await time.activity.root(label, operation: body).value
+    }
+
+    /// Shows `room` at `anchor` in `session`'s window inside a scene operation, as the room list's click runs inside the
+    /// app. `AccountSession.show` builds the room's `ComposerController`, whose tasks keep the activity of the task that
+    /// built it (`ModelTasks`), so its draft restore and its draft saves count in the scene's activity and the scene's
+    /// rest waits for them. Shown from the test's own task, the composer's tasks run untracked: the scene can come to
+    /// rest after its clock passed the draft delay while the draft is still being written, and row 10's wait for the
+    /// community draft fails there.
+    func show(_ room: RoomId, at anchor: TimelineAnchor = .liveEnd, in session: AccountSession) async {
+        await operate("scene.showRoom") {
+            session.show(room, anchor: anchor, thread: .main)
+        }
+    }
+
+    /// Answers every long poll Fabric left parked on the worlds with a quiet server's empty answer (`next_batch` =
+    /// `since`), lets the composition rest, and returns how many it answered.
+    ///
+    /// A real server answers a long poll empty at its `timeout` (30 s); the worlds park them until a stimulus instead
+    /// (`parkUntilAnswered`), so a move of the corpus's clock costs no round trip per 30 s. Fabric's own first-byte
+    /// deadline (45 s, then longer for each repeat) still passes while the clock moves, so Fabric counts the server
+    /// unreachable after two (ES 1.3.7) and the freshness board, which the runtime feeds (CR-W13-169), shows the list
+    /// offline. The corpus ends each move of its clock here (`DesignCorpus.at(_:)`): the answer is the quiet server's last
+    /// one before the instant, so Fabric reaches every instant the corpus acts or renders at having just heard from its
+    /// server, as it would from tuwunel. Only a `/sync` with `since` and a `timeout` above 0 is answered: a request held
+    /// by `MemoryHomeserver.hold` is not parked to the context, and the corpus moves no clock while the model holds a
+    /// device's syncs (row 19's catch-up holds and releases them within one step).
+    @discardableResult
+    func answerParkedLongPolls() async -> Int {
+        var answered = 0
+        for world in worlds.all {
+            world.server.update { context in
+                for parked in context.parked(matching: .sync) {
+                    guard let since = parked.request.queryValue("since"), let timeout = parked.request.queryValue("timeout").flatMap({ Int($0) }),
+                        timeout > 0
+                    else {
+                        continue
+                    }
+                    context.answer(parked.exchange, with: .response(.ok(["next_batch": .string(since)])))
+                    answered += 1
+                }
+            }
+        }
+        await rest()
+        return answered
+    }
+
+    /// Builds a production `SignInSurface` over the scene's process inside a scene operation, with the scene's browser,
+    /// the window's frames and the corpus's locale, as the window's Add Account builds one (DESIGN.md 5.2 row 1); the
+    /// account it creates shows as its model's `signedIn` state. Its model's tasks count in the scene's activity, so the
+    /// scene's rest waits for its sign-in and for the account's creation.
+    func addSignIn() async throws -> SignInSurface {
+        guard composition.process != nil, composition.window != nil else {
+            throw DesignSceneFailure.noWindow
+        }
+        let before = addedSignIns.count
+        await operate("scene.addAccount") { [self] in
+            guard let process = composition.process, let window = composition.window else {
+                return
+            }
+            let locale = Locale(identifier: "en_US_POSIX")
+            addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale) { _ in })
+        }
+        guard addedSignIns.count > before, let surface = addedSignIns.last else {
+            throw DesignSceneFailure.noWindow
+        }
+        return surface
+    }
+
+    /// Settles until `model` shows its server's sign-in methods.
+    func settleMethods(of model: SignInModel, _ what: String) async throws {
+        try await settle(what) {
+            if case .choosing = model.state { true } else { false }
+        }
+    }
+
+    /// The labels of the scene's tracked tasks that are busy now, oldest first: what an action started that the scene's
+    /// rest waits for.
+    func busyTasks() -> [String] {
+        time.activity.snapshot?.running ?? []
+    }
+
+    /// Opens File › Join Room through the window's command, inside a scene operation so the form's searches and joins
+    /// are work the scene's rest waits for; the form's window and its model.
+    func presentDirectory() async throws -> PresentedDirectory {
+        guard let controller = composition.window else {
+            throw DesignSceneFailure.noWindow
+        }
+        await operate("scene.joinRoom") { controller.perform(.joinRoom) }
+        guard let form = controller.form, case .directory(let model) = form.kind else {
+            throw DesignSceneFailure.noWindow
+        }
+        return PresentedDirectory(window: form.window, model: model, offer: nil)
+    }
+
+    /// Opens File › Join Room through the window's command, searches the directory form for `term` and settles until
+    /// its results list `room`; the form's window, which `render(_:of:into:)` draws, its model, and what the form offers
+    /// for the room. The directory is browsed, never synced (DESIGN.md 5.2): the form reads the world's directory
+    /// through Fabric's production search.
+    func presentDirectory(searching term: String, until room: RoomId) async throws -> PresentedDirectory {
+        let presented = try await presentDirectory()
+        let model = presented.model
+        model.search(text: term, server: nil)
+        try await settle("the directory's results listing \(room.rawValue)") {
+            model.state.activity == .idle && model.state.rooms.contains { $0.id == room }
+        }
+        guard let listed = model.state.rooms.first(where: { $0.id == room }) else {
+            throw DesignSceneFailure.noWindow
+        }
+        return PresentedDirectory(window: presented.window, model: model, offer: model.offer(for: listed))
+    }
+
+    /// Renders `window` (a form the main window presented) as `request` says into `run`, once the composition rests.
+    func render(_ request: RenderRequest, of window: NSWindow, into run: RenderRunFolder) async throws -> RenderOutput {
+        await rest()
+        return try WindowRenderer.render(window, request, into: run)
+    }
+
+    /// The media reads the worlds received (downloads and thumbnails on the authenticated media routes), each with the
+    /// media ID its path names and how it was answered: what the window fetched to draw photos, files, stickers and
+    /// previews.
+    func mediaReads() -> [MediaRead] {
+        let reads = RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/")
+        return worlds.all.flatMap { world in
+            world.server.exchanges(matching: reads).compactMap { exchange in
+                guard let id = CorpusMediaID(readPath: exchange.request.path) else {
+                    return nil
+                }
+                if case .answered(let status, _) = exchange.disposition {
+                    return MediaRead(id: id, answer: .answered(status))
+                }
+                return MediaRead(id: id, answer: .unanswered)
+            }
+        }
+    }
+
+    /// The composer's draft store over the app's `ui.sqlite`, the production `DraftStoring` the window's composers save
+    /// to, once the app has its process; the corpus reads drafts through it, never the file.
+    var drafts: (any DraftStoring)? {
+        composition.process.map { DraftStore(database: $0.uiState.database) }
+    }
+
+    /// The window's media interest: how many interests it registered with the shown account and holds, for a failure's
+    /// message.
+    func mediaInterestReport() -> String {
+        guard let controller = composition.window else {
+            return "no window"
+        }
+        return "subscribed \(controller.mediaInterest.statistics.subscribed), held \(controller.mediaInterest.held)"
+    }
+
+    /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
+    /// down and reads how the scene ended. A quit that comes to rest without ending is cancelled, never awaited, so it
+    /// shows as the end's phase and live tasks instead of hanging the test.
+    private func finish() async -> DesignSceneEnding {
+        var ran = false
+        if let appRun {
+            ran = true
+            let composition = composition
+            let quitting: @MainActor () async -> QuitProgress = { await composition.quit() }
+            let asked = time.activity.root("scene.quit", operation: quitting)
+            for _ in 0...Self.restDeadlines {
+                await rest()
+                if composition.phase == .ended || composition.phase == .failed {
+                    break
+                }
+                guard let next = time.nextDeadline else {
+                    break
+                }
+                await time.advance(by: next.after)
+            }
+            if composition.phase == .ended || composition.phase == .failed {
+                _ = await asked.value
+                _ = await appRun.value
+            } else {
+                /* A quit that cannot end (a decision nobody answers) is the end's finding, read from its phase and its
+                   live tasks; awaiting the run would hang the test instead. */
+                asked.cancel()
+                appRun.cancel()
+            }
+        }
+        worlds.shutDown()
+        return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
+    }
+
+}
+
+/// The lines of a scene's rest report that name a form's state: short enough to read in a failure, long enough to say
+/// which step a sign-in or a directory form was at.
+@MainActor
+enum SceneReport {
+    /// A sign-in model's state without its server's options, and its running tasks.
+    static func state(of model: SignInModel) -> String {
+        let state: String =
+            switch model.state {
+            case .askingServer(let problem): "askingServer(\(String(describing: problem)))"
+            case .discovering: "discovering"
+            case .confirmingServer(let problem): "confirmingServer(\(problem))"
+            case .choosing(_, let notice): "choosing(notice: \(String(describing: notice)))"
+            case .working(_, let work): "working(\(work))"
+            case .showingDeviceGrant: "showingDeviceGrant"
+            case .registrationRequested: "registrationRequested"
+            case .signedIn: "signedIn"
+            }
+        return "\(state), \(model.runningTasks) tasks running"
+    }
+
+    /// The presented form: a directory's activity, notice, results and running tasks; any other form's kind.
+    static func form(_ kind: PresentedFormKind?) -> String {
+        switch kind {
+        case .none:
+            "none"
+        case .directory(let model):
+            "directory \(model.state.activity), notice \(String(describing: model.state.notice)), \(model.state.rooms.count) rooms, "
+                + "\(model.runningTasks) tasks running"
+        case .some(let other):
+            "\(other)"
+        }
+    }
+}
+
+/// What outlives a scene for its end to be read once the scene and its app are gone: the clock and the census.
+struct DesignSceneEnding {
+    /// Whether the app was launched.
+    let launched: Bool
+    /// The composition's phase after the quit.
+    let phase: String
+    /// The scene's clock.
+    let time: ManualTimeSource
+    /// The app's census.
+    let census: ResourceCensus
+
+    /// How the scene ended, read now.
+    func end() -> DesignSceneEnd {
+        DesignSceneEnd(
+            launched: launched, phase: phase, sleepers: time.sleepers.map { "\($0.label ?? "?") on \($0.clock)" },
+            busyTasks: time.activity.snapshot?.busy ?? 0, liveTasks: time.activity.snapshot?.live ?? 0,
+            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)")
+    }
+
+    /// The census's open files, where any is still open: the files the app opened and never closed (uploads, downloads
+    /// and spills, counted where FabricNet, FabricAPI and FabricSync open them). The stores' database connections are
+    /// files inside the scene's own data root, which close when the last reference to their store goes, so they are
+    /// not counted here.
+    private static func openFiles(in snapshot: CensusSnapshot) -> [String] {
+        [CensusName("files.open")].compactMap { name in
+            let count = snapshot.counts[.live(name)] ?? 0
+            return count == 0 ? nil : "\(name): \(count)"
+        }
+    }
+}
+
+/// How a scene ended (DESIGN.md 5.2, `designSceneEndsQuiescent`): its app quit, no sleeper left on its clock, no tracked
+/// task alive, and no file or database connection of the app still open.
+struct DesignSceneEnd: Sendable, Equatable {
+    /// Whether the app was launched.
+    let launched: Bool
+    /// The composition's phase at the end.
+    let phase: String
+    /// The sleepers still parked on the scene's clock, as `label on clock`.
+    let sleepers: [String]
+    /// Tracked tasks still busy.
+    let busyTasks: Int
+    /// Tracked tasks still alive.
+    let liveTasks: Int
+    /// The open files the app's census still counts, as `name: count`.
+    let openFiles: [String]
+    /// The clock's report at the end, for a failure's message.
+    let report: String
+}
+
+/// A finished scene: the body's value and how the scene ended.
+struct DesignRun<Value> {
+    /// What the body returned.
+    let value: Value
+    /// How the scene ended.
+    let end: DesignSceneEnd
+}
+
+/// The notification permission a scene's presenter reports (DESIGN.md 5.2 row 19).
+enum DesignScenePresenter {
+    /// Authorized and posting nothing anywhere: every scene but row 19's notification tier.
+    case quiet
+    /// Denied in System Settings: the health tier "notifications not authorized".
+    case denied
+}
+
+/// Where a scene's account stores live.
+enum DesignSceneStorage: Sendable {
+    /// The scratch folder's own file system.
+    case plain
+    /// The test file system's world over the accounts folder, on which row 19 arms a full disk.
+    case faultable
+
+    /// The storage the corpus `parts` need: faultable for row 19's health states, plain otherwise.
+    static func needed(by parts: [CorpusPart]) -> DesignSceneStorage {
+        CorpusSelection(parts).rows.contains(.health) ? .faultable : .plain
+    }
+}
+
+/// Why a scene could not reach a state.
+enum DesignSceneFailure: Error, Equatable {
+    /// The window showed no sign-in form although no account exists.
+    case noSignInForm
+    /// The sign-in ended without an account shown.
+    case notSignedIn
+    /// The composition has no window.
+    case noWindow
+    /// A world refused a step of the scene's own setup.
+    case world(String)
+    /// The named wait came to rest with its condition false: the clock's report.
+    case rested(String, report: String)
+    /// The named wait ran `frames` frames in a row at rest without its condition holding.
+    case framingAtRest(String, frames: Int)
+}
+
+/// Why `waitForEvents` stopped.
+private enum DesignWaitEnd {
+    /// The condition held.
+    case held
+    /// The composition came to rest with the condition false.
+    case resting
+    /// A frame source kept asking for frames at rest.
+    case framingAtRest(frames: Int)
+    /// The test was cancelled.
+    case cancelled
+}
+
+/// What ended one wait for the next event.
+private enum DesignSceneEvent: Sendable {
+    /// Something woke the scene.
+    case woken
+    /// The composition came to rest.
+    case resting
+    /// The test was cancelled.
+    case cancelled
+}
+
+/// A presenter whose permission was denied: the health tier "notifications not authorized" (row 19) renders over a
+/// scene composed with it (`DesignScene.run(presenter: .denied)`).
+actor DeniedPresenter: NotificationPresenter {
+    /// Denied.
+    func authorization() async -> PresenterAuthorization {
+        .denied
+    }
+
+    /// Already answered; never shows a prompt.
+    func requestAuthorization() async -> AuthorizationRequestOutcome {
+        .notGranted
+    }
+
+    /// Nothing delivered.
+    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        []
+    }
+
+    /// Refused.
+    func add(_ request: PresenterRequest) async throws(PresenterFailure) {}
+
+    /// Nothing to remove.
+    func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// One media read a world received: the media ID it names and how the world answered it.
+struct MediaRead: Sendable, Equatable, CustomStringConvertible {
+    /// The media ID the read's path names.
+    let id: CorpusMediaID
+    /// How it was answered.
+    let answer: MediaReadAnswer
+
+    /// `<id>: <status>`.
+    var description: String { "\(id): \(answer)" }
+}
+
+/// How a world answered a media read.
+enum MediaReadAnswer: Sendable, Equatable, CustomStringConvertible {
+    /// Answered with this status.
+    case answered(Int)
+    /// Not answered (parked, withdrawn or failed in transport).
+    case unanswered
+
+    /// The status, or `unanswered`.
+    var description: String {
+        switch self {
+        case .answered(let status): "\(status)"
+        case .unanswered: "unanswered"
+        }
+    }
+}
+
+/// The reads of a render's scene checked against the media its room holds.
+enum MediaReads {
+    /// The media of `expected` that no read answered 200 named: empty when the window read each of them.
+    static func missing(_ expected: [CorpusMedia], in manifest: CorpusManifest, reads: [MediaRead]) -> [String] {
+        let answered = Set(reads.filter { $0.answer == .answered(200) }.map(\.id))
+        return expected.compactMap { media in
+            guard let id = manifest.media[media] else {
+                return "\(media): not hosted"
+            }
+            return answered.contains(id) ? nil : "\(media) (\(id))"
+        }
+    }
+}
+
+/// The directory form a scene presented: its window, its model, and what it offers for the room it was searched for.
+struct PresentedDirectory {
+    /// The form's window.
+    let window: NSWindow
+    /// The form's model.
+    let model: DirectoryModel
+    /// The form's offer for the room it was searched for; none when it was opened without a search.
+    let offer: DirectoryOffer?
+}
+
+/// One move of a scene's clock.
+struct ClockMove: CustomStringConvertible {
+    /// Where the continuous clock stood.
+    let from: Duration
+    /// How far it moved.
+    let by: Duration
+    /// Why.
+    let reason: String
+
+    /// One line.
+    var description: String {
+        "\(from) + \(by): \(reason)"
+    }
+}

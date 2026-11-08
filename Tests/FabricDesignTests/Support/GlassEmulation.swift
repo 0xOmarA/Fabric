@@ -1,0 +1,337 @@
+import AppKit
+import CoreImage
+import Foundation
+
+/// A render's two passes (DESIGN.md 5.4 step 5).
+struct RenderPasses {
+    /// What AppKit drew; the pixel audits read it.
+    let plain: NSBitmapImageRep
+    /// The plain pass with 5.4's artefact corrections, written for the critic.
+    let critic: NSBitmapImageRep
+}
+
+/// The offscreen stand-in for Liquid Glass and an active window (DESIGN.md 5.4, probe of 2026-10-08): offscreen,
+/// `cacheDisplay` draws every `NSGlassEffectView` as an opaque fallback shape and the window as inactive. The render
+/// therefore runs in passes:
+///
+/// 1. The backdrop: the content view with every glass view inside it hidden.
+/// 2. The window: the frame view as AppKit draws it.
+/// 3. Each glass view, in the content view and in the toolbar, is painted over its fallback from the backdrop (the
+///    content behind it, blurred inside its own rect so neighbouring content does not bleed in, then tinted, rimmed
+///    and shadowed), and its content is drawn again on top at full strength.
+/// 4. The window controls are painted as an active window shows them.
+///
+/// These emulate the system's drawing for the critic; Fabric never draws them, and the critic never judges
+/// translucency or vibrancy from a render, only that glass is present with the right shape.
+@MainActor
+enum GlassEmulation {
+    /// The context Core Image filters run in, working in sRGB.
+    static let images = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any])
+
+    /// The frame view's two passes (DESIGN.md 5.4 step 5): the plain pass as AppKit drew it, and the critic pass with
+    /// glass emulated and the window controls painted active.
+    static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
+        let contentGlass = glassViews(in: contentView, excluding: nil)
+        for glass in contentGlass {
+            glass.isHidden = true
+        }
+        contentView.needsDisplay = true
+        let backdropRep = try WindowRenderer.snapshot(contentView, scale: scale)
+        for glass in contentGlass {
+            glass.isHidden = false
+        }
+        frameView.needsDisplay = true
+        frameView.displayIfNeeded()
+        let systemGlass = glassViews(in: frameView, excluding: contentView)
+        let platters = (contentGlass + systemGlass).map { glass in
+            Platter(glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, scale: scale), inToolbar: systemGlass.contains(glass))
+        }
+        let final = try WindowRenderer.snapshot(frameView, scale: scale)
+        guard let plain = final.copy() as? NSBitmapImageRep else {
+            throw .snapshot
+        }
+        guard let backdrop = backdropRep.cgImage, let context = NSGraphicsContext(bitmapImageRep: final) else {
+            return RenderPasses(plain: plain, critic: final)
+        }
+        let preference = toolbar == .preferencePanes
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        for platter in platters {
+            let backdropRect = contentView.convert(platter.rect, from: nil)
+            let pixels = CGRect(
+                x: backdropRect.minX * CGFloat(scale),
+                y: (contentView.isFlipped ? contentView.bounds.height - backdropRect.maxY : backdropRect.minY) * CGFloat(scale),
+                width: backdropRect.width * CGFloat(scale), height: backdropRect.height * CGFloat(scale)
+            ).integral
+            if preference && platter.inToolbar {
+                Platters.paintFlat(rect: platter.rect, radius: platter.glass.cornerRadius, dark: dark)
+            } else {
+                Platters.paint(rect: platter.rect, radius: platter.glass.cornerRadius, backdrop: backdrop, backdropPixels: pixels, dark: dark, tint: platter.glass.tintColor)
+            }
+            for part in platter.parts {
+                let ink: NSColor? = platter.inToolbar ? .labelColor : nil
+                Platters.draw(part, ink: ink, dark: dark)
+            }
+        }
+        WindowControls.paintActive(in: frameView, dark: dark)
+        NSGraphicsContext.restoreGraphicsState()
+        return RenderPasses(plain: plain, critic: final)
+    }
+
+    /// The shown glass views under `root`, skipping the subtree of `excluded`.
+    static func glassViews(in root: NSView, excluding excluded: NSView?) -> [NSGlassEffectView] {
+        var found: [NSGlassEffectView] = []
+        func walk(_ view: NSView) {
+            if let excluded, view === excluded {
+                return
+            }
+            if let glass = view as? NSGlassEffectView, !glass.isHiddenOrHasHiddenAncestor, glass.bounds.width > 0 {
+                found.append(glass)
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found
+    }
+
+    /// The pieces of a glass view's content drawn again over the emulated platter: toolbar buttons and labels on their
+    /// own (offscreen a label draws fainter than its symbol, so each is brought to full strength separately), else the
+    /// whole content view.
+    private static func parts(of glass: NSGlassEffectView, scale: Int) -> [PlatterPart] {
+        var pieces: [NSView] = []
+        func collect(_ view: NSView) {
+            let name = NSStringFromClass(type(of: view))
+            if name == "NSToolbarButton" || name == "NSToolbarLabelStack" {
+                pieces.append(view)
+                return
+            }
+            view.subviews.forEach(collect)
+        }
+        let holder = glass.contentView ?? glass.subviews.first { NSStringFromClass(type(of: $0)).contains("ContentHolder") }
+        if let holder {
+            collect(holder)
+            if pieces.isEmpty {
+                pieces = [holder]
+            }
+        }
+        return pieces.compactMap { piece in
+            guard !piece.isHiddenOrHasHiddenAncestor, piece.bounds.width > 0, let rep = try? WindowRenderer.snapshot(piece, scale: scale) else {
+                return nil
+            }
+            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil))
+        }
+    }
+
+    /// One glass view to paint.
+    private struct Platter {
+        /// The glass view.
+        let glass: NSGlassEffectView
+        /// Its rect in window coordinates.
+        let rect: NSRect
+        /// Its content, snapshotted before the final pass.
+        let parts: [PlatterPart]
+        /// Whether it belongs to the toolbar rather than the content.
+        let inToolbar: Bool
+    }
+}
+
+/// Which toolbar a window has, which decides how its glass is painted: a settings window's preference panes show a
+/// platter only on the selected pane [M 45a].
+enum ToolbarKind {
+    /// A main window's toolbar.
+    case standard
+    /// A settings window's toolbar of preference panes.
+    case preferencePanes
+}
+
+/// A piece of glass content snapshotted on its own.
+struct PlatterPart {
+    /// Its pixels.
+    let image: NSBitmapImageRep
+    /// Where it goes, in window coordinates.
+    let rect: NSRect
+}
+
+/// Painting emulated glass platters (the tint values reproduce the owner's dark captures: the composer field #3C3C3C
+/// over #1E1E1E, toolbar circles #424146 over the sidebar; light uses the same recipe with a white veil).
+@MainActor
+enum Platters {
+    /// Paints a platter at `rect` from `backdropPixels` of `backdrop`.
+    static func paint(rect: NSRect, radius: CGFloat, backdrop: CGImage, backdropPixels: CGRect, dark: Bool, tint: NSColor?) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        let corner = min(radius, rect.height / 2)
+        let path = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
+        context.saveGState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.32 : 0.10)
+        shadow.shadowBlurRadius = dark ? 6 : 10
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        shadow.set()
+        (dark ? NSColor(white: 0.2, alpha: 1) : NSColor(white: 0.97, alpha: 1)).setFill()
+        path.fill()
+        context.restoreGState()
+        context.saveGState()
+        path.addClip()
+        let scale = backdropPixels.width / max(1, rect.width)
+        let blurred = CIImage(cgImage: backdrop).cropped(to: backdropPixels).clampedToExtent().applyingGaussianBlur(sigma: 7 * Double(scale))
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.6, kCIInputBrightnessKey: 0])
+        if let image = GlassEmulation.images.createCGImage(blurred, from: backdropPixels) {
+            NSImage(cgImage: image, size: rect.size).draw(in: rect, from: .zero, operation: .copy, fraction: 1)
+        }
+        if let tint {
+            tint.withAlphaComponent(0.92).setFill()
+        } else {
+            (dark ? NSColor.white.withAlphaComponent(0.13) : NSColor.white.withAlphaComponent(0.62)).setFill()
+        }
+        rect.fill(using: .sourceOver)
+        rim(rect: rect, radius: corner, dark: dark, tinted: tint != nil, in: context)
+        context.restoreGState()
+        if !dark && tint == nil {
+            NSColor.black.withAlphaComponent(0.07).setStroke()
+            let edge = NSBezierPath(roundedRect: rect.insetBy(dx: -0.25, dy: -0.25), xRadius: corner + 0.25, yRadius: corner + 0.25)
+            edge.lineWidth = 0.5
+            edge.stroke()
+        }
+    }
+
+    /// Glass over a flat window background (a settings toolbar's selected pane): the veil and rim without a backdrop.
+    static func paintFlat(rect: NSRect, radius: CGFloat, dark: Bool) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        NSColor.windowBackgroundColor.setFill()
+        rect.insetBy(dx: -1.5, dy: -1.5).fill()
+        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        context.saveGState()
+        (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.white.withAlphaComponent(0.9)).setFill()
+        path.fill()
+        rim(rect: rect, radius: radius, dark: dark, tinted: false, in: context)
+        context.restoreGState()
+    }
+
+    /// Draws `part` over a platter at full strength, recoloured with `ink` when given.
+    static func draw(_ part: PlatterPart, ink: NSColor?, dark: Bool) {
+        guard let image = part.image.cgImage else {
+            return
+        }
+        let strong = fullStrength(image) ?? image
+        let drawn = NSImage(size: part.rect.size, flipped: false) { bounds in
+            NSImage(cgImage: strong, size: part.rect.size).draw(in: bounds)
+            if let ink {
+                NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+                    ink.setFill()
+                    bounds.fill(using: .sourceAtop)
+                }
+            }
+            return true
+        }
+        drawn.draw(in: part.rect)
+    }
+
+    /// `image` with its alpha scaled so its strongest pixel is opaque: offscreen, glyphs on glass draw in the
+    /// translucent inactive style, and an active window draws them solid.
+    private static func fullStrength(_ image: CGImage) -> CGImage? {
+        let source = CIImage(cgImage: image)
+        let maximum = source.applyingFilter("CIAreaMaximumAlpha", parameters: [kCIInputExtentKey: CIVector(cgRect: source.extent)])
+        var peak: CGFloat = 1
+        if let sample = GlassEmulation.images.createCGImage(maximum, from: CGRect(x: 0, y: 0, width: 1, height: 1)),
+            let data = sample.dataProvider?.data as Data?, data.count >= 4
+        {
+            let bytes = [UInt8](data)
+            peak = CGFloat(sample.alphaInfo == .premultipliedFirst || sample.alphaInfo == .first ? bytes[0] : bytes[3]) / 255
+        }
+        let factor = peak > 0 ? 1 / peak : 1
+        let output = source.applyingFilter(
+            "CIColorMatrix",
+            parameters: [
+                "inputRVector": CIVector(x: factor, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: factor, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: factor, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: factor),
+            ]
+        ).applyingFilter("CIColorClamp")
+        return GlassEmulation.images.createCGImage(output, from: output.extent)
+    }
+
+    /// A 1 pt inner rim, brightest at the top and picking up again at the bottom.
+    private static func rim(rect: NSRect, radius: CGFloat, dark: Bool, tinted: Bool, in context: CGContext) {
+        let inner = max(0, radius - 0.5)
+        let rim = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: inner, yRadius: inner)
+        rim.lineWidth = 1
+        context.saveGState()
+        context.addPath(rim.cgPath)
+        context.replacePathWithStrokedPath()
+        context.clip()
+        let top: NSColor = dark ? .white.withAlphaComponent(tinted ? 0.45 : 0.30) : .white
+        let middle: NSColor = dark ? .white.withAlphaComponent(0.05) : .white.withAlphaComponent(0.35)
+        let bottom: NSColor = dark ? .white.withAlphaComponent(0.16) : .white.withAlphaComponent(0.8)
+        NSGradient(colorsAndLocations: (top, 0), (middle, 0.55), (bottom, 1))?.draw(in: rect, angle: -90)
+        context.restoreGState()
+    }
+}
+
+/// The traffic lights of an active window (an offscreen app is never active, so they draw as grey discs): a vertical
+/// gradient sampled from capture 09 with a light rim, and grey for a disabled control [M 45a].
+@MainActor
+enum WindowControls {
+    /// Paints every window control under `root` into the current context.
+    static func paintActive(in root: NSView, dark: Bool) {
+        let gradients: [WindowControlKind: [String]] = [
+            .close: ["#F05349", "#EF6965"], .minimize: ["#F8B400", "#FFCD2D"], .zoom: ["#23C000", "#5DC343"],
+        ]
+        func walk(_ view: NSView) {
+            let name = NSStringFromClass(type(of: view))
+            if name.hasPrefix("_NSTheme"), name.hasSuffix("Widget") {
+                let kind: WindowControlKind = name.contains("Close") ? .close : name.contains("Zoom") ? .zoom : .minimize
+                let rect = view.convert(view.bounds, to: nil)
+                let disc = NSBezierPath(ovalIn: rect)
+                let enabled = (view as? NSControl)?.isEnabled ?? true
+                guard enabled else {
+                    (NSColor(srgbHex: dark ? "#444347" : "#D4D4D6") ?? .gray).setFill()
+                    disc.fill()
+                    return
+                }
+                let colours = (gradients[kind] ?? []).compactMap(NSColor.init(srgbHex:))
+                NSGradient(colors: colours)?.draw(in: disc, angle: -90)
+                NSGraphicsContext.saveGraphicsState()
+                if let context = NSGraphicsContext.current?.cgContext {
+                    let rim = NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5))
+                    rim.lineWidth = 1
+                    context.addPath(rim.cgPath)
+                    context.replacePathWithStrokedPath()
+                    context.clip()
+                    NSGradient(
+                        colorsAndLocations: (.white.withAlphaComponent(0.55), 0), (.white.withAlphaComponent(0), 0.5), (.white.withAlphaComponent(0.45), 1)
+                    )?.draw(in: rect, angle: 90)
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+    }
+
+    /// The three window controls.
+    private enum WindowControlKind {
+        /// Close.
+        case close
+        /// Minimise.
+        case minimize
+        /// Zoom.
+        case zoom
+    }
+}
+
+/// sRGB colours from hex strings, for the captured values the emulation reproduces.
+extension NSColor {
+    /// The sRGB colour of `#RRGGBB`, or `nil`.
+    convenience init?(srgbHex hex: String) {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.utf8.count == 6, let value = UInt32(digits, radix: 16) else {
+            return nil
+        }
+        self.init(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}

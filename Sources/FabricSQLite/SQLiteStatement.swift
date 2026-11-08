@@ -4,18 +4,32 @@ internal import SQLite3
 ///
 /// Not `Sendable`, like its connection. Parameters are bound by 1-based index from typed `SQLiteValue`s and
 /// columns are read back the same way, so no value ever travels through a string.
+///
+/// The statement reports its own work to its connection's ledger, so no caller can forget to count it: the first
+/// step after a prepare or a reset starts a run and counts one execution, and the run's SQLite counters
+/// (`SQLITE_STMTSTATUS_VM_STEP`, `FULLSCAN_STEP`, `SORT`, `AUTOINDEX`) join the ledger when the run ends, at its
+/// last step (done or failed), at a reset or when the statement is finalised.
 @safe package final class SQLiteStatement {
     /// The prepared statement.
     private let handle: OpaquePointer
     /// The connection it was prepared on, for error details.
     private let connection: OpaquePointer
+    /// The connection's work counters, which every run of this statement adds to.
+    private let ledger: SQLiteWorkLedger
     /// Whether `finalize()` already ran.
     private var finalized: StatementLifecycle = .live
+    /// Where the statement is in its run; the step that starts a run counts as one executed statement.
+    private var run: StatementRun = .ready
+    /// Where the statement is counted as live, from here until `finalize()` (backbone 6.4).
+    private let counting: SQLiteCounting
 
-    /// Wraps a statement prepared on `connection`.
-    init(handle: OpaquePointer, connection: OpaquePointer) {
+    /// Wraps a statement prepared on `connection`, whose work joins `ledger` and which counts as live in `counting`.
+    init(handle: OpaquePointer, connection: OpaquePointer, ledger: SQLiteWorkLedger, counting: SQLiteCounting) {
         unsafe self.handle = handle
         unsafe self.connection = connection
+        self.ledger = ledger
+        self.counting = counting
+        counting.statementPrepared()
     }
 
     /// The number of parameters the SQL declares.
@@ -50,16 +64,27 @@ internal import SQLite3
     }
 
     /// Advances the statement by one row.
+    ///
+    /// Only the first step after a prepare or a reset counts an execution. A step after `done` or a failure
+    /// starts nothing (this build of SQLite answers `misuse` until the statement is reset), so it counts none.
     package func step() throws(SQLiteFailure) -> SQLiteStepResult {
         try ensureLive()
+        if case .ready = run {
+            ledger.executedStatements &+= 1
+            run = .running
+            counting.runStarted { sqlText }
+        }
         let status = unsafe sqlite3_step(handle)
         switch status {
         case SQLITE_ROW:
             return .row
         case SQLITE_DONE:
+            endRun()
             return .done
         default:
-            throw unsafe SQLiteConnection.failure(of: connection, status: status)
+            let failure = unsafe SQLiteConnection.failure(of: connection, status: status)
+            endRun()
+            throw failure
         }
     }
 
@@ -101,26 +126,53 @@ internal import SQLite3
     /// index was rebuilt (W6.3, DC 14.8), or a constraint error replayed on an unrelated insert.
     package func reset() throws(SQLiteFailure) {
         try ensureLive()
+        endRun()
+        run = .ready
         _ = unsafe sqlite3_reset(handle)
         unsafe sqlite3_clear_bindings(handle)
     }
 
-    /// The virtual-machine steps the statement ran since the last call (`SQLITE_STMTSTATUS_VM_STEP`, reset on
-    /// read): a deterministic measure of the rows SQLite visited, including rows a scan reads and discards.
-    package func takeVirtualMachineSteps() -> Int64 {
-        guard case .live = finalized else {
-            return 0
-        }
-        return Int64(unsafe sqlite3_stmt_status(handle, SQLITE_STMTSTATUS_VM_STEP, 1))
-    }
-
-    /// Releases the statement. Idempotent; called by the connection on close and by `deinit`.
+    /// Releases the statement. Idempotent; called by the connection on close and by `deinit`. A run left
+    /// unfinished still adds its work to the ledger first.
     func finalize() {
         guard case .live = finalized else {
             return
         }
+        endRun()
         finalized = .finalized
         unsafe sqlite3_finalize(handle)
+        counting.statementFinalized()
+    }
+
+    /// Ends the current run: moves the statement's SQLite counters into the ledger (each is reset on read, so a
+    /// later run counts only its own work). A reset makes the next step start a new run.
+    ///
+    /// `VM_STEP` is a deterministic measure of the rows SQLite visited, including rows a scan reads and discards;
+    /// `FULLSCAN_STEP` counts the steps forward of full table scans, so an index seek adds none; `SORT` counts
+    /// sort operations and `AUTOINDEX` the steps of the loops that fill automatic indexes.
+    ///
+    /// A run that was under way is reported to the counting's run log with its steps (CR-W13-145).
+    private func endRun() {
+        let steps = takeCounter(SQLITE_STMTSTATUS_VM_STEP)
+        ledger.virtualMachineSteps &+= steps
+        ledger.fullScanSteps &+= takeCounter(SQLITE_STMTSTATUS_FULLSCAN_STEP)
+        ledger.sorts &+= takeCounter(SQLITE_STMTSTATUS_SORT)
+        ledger.autoIndexSteps &+= takeCounter(SQLITE_STMTSTATUS_AUTOINDEX)
+        if case .running = run {
+            run = .finished
+            counting.runEnded(steps: steps) { sqlText }
+        }
+    }
+
+    /// The statement's SQL as it was prepared (`sqlite3_sql`), its key in a run log; SQLite keeps the text for every
+    /// statement prepared with `sqlite3_prepare_v3`, so the fallback names only a statement SQLite lost it for.
+    private var sqlText: String {
+        unsafe sqlite3_sql(handle).map { unsafe String(cString: $0) } ?? "statement without SQL text"
+    }
+
+    /// One statement counter since its last read, resetting it (`sqlite3_stmt_status` with the reset flag).
+    private func takeCounter(_ counter: Int32) -> Int64 {
+        Int64(unsafe sqlite3_stmt_status(handle, counter, 1))
     }
 
     /// Finalises the statement if its connection did not.
@@ -181,6 +233,16 @@ package enum SQLiteStatementAccess: Sendable, Equatable {
     case readOnly
     /// The statement may change the database.
     case writes
+}
+
+/// Whether the next step of a statement starts a new run.
+private enum StatementRun {
+    /// Prepared or reset: the next step is the first of a new run.
+    case ready
+    /// Stepped at least once and not yet done, failed or reset.
+    case running
+    /// Done or failed; nothing runs until a reset.
+    case finished
 }
 
 /// Whether a statement has been finalised.

@@ -122,6 +122,7 @@ nonisolated package enum PerfScenarioName: String, Sendable, CaseIterable {
 package enum PerfScenarioRun {
     /// None (every other bundle, and `app.coldLaunch`, which ends at the first frame).
     case none
-    /// Drive `name` at `pacing`, timing refreshes with `meter`, and complete `recording` with the result.
-    case drive(PerfScenarioName, recording: PerfScenarioRecording, meter: FrameMeter, pacing: PerfScenarioPacing)
+    /// Drive `name` at `pacing`, timing refreshes with `meter`, measuring with `readings`, and complete `recording` with
+    /// the result.
+    case drive(PerfScenarioName, recording: PerfScenarioRecording, meter: FrameMeter, pacing: PerfScenarioPacing, readings: any PerfReadings)
 }

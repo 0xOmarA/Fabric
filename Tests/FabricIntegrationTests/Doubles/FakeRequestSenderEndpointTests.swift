@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricTestDoubles
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -11,7 +12,7 @@ struct FakeRequestSenderEndpointTests {
     /// request the endpoint rendered (method, encoded path, JSON body) is what the sender recorded.
     @Test func scriptedAnswerDecodesIntoTheEndpointResponseAndTheRequestIsRecorded() async throws {
         // Arrange
-        let sender = FakeRequestSender()
+        let sender = FakeRequestSender(time: ManualTimeSource().timeSource)
         let endpoint = SendMessage(
             roomId: try RoomId("!r:s"), eventType: try EventType("m.room.message"), txnId: try TransactionId("txn1"),
             content: JSONObject(members: [JSONObject.Member(key: "body", value: "hi")]))
@@ -36,7 +37,7 @@ struct FakeRequestSenderEndpointTests {
     /// rejection.
     @Test func scriptedErrorAnswersClassifyByStatusThenBody() async throws {
         // Arrange
-        let sender = FakeRequestSender()
+        let sender = FakeRequestSender(time: ManualTimeSource().timeSource)
         let endpoint = GetRoomIdByAlias(roomAlias: try RoomAlias("#a:s"))
         let route = FakeRoute(.get, "/_matrix/client/v3/directory/room/%23a%3As")
         let answers: [(Int, String)] = [
@@ -65,7 +66,7 @@ struct FakeRequestSenderEndpointTests {
             failures == [
                 .rateLimited(retryAfter: .milliseconds(2500)), .rateLimited(retryAfter: nil),
                 .authentication(.tokenRejected(generation: .initial, softLogout: .soft)),
-                .authentication(.accountRestricted(.locked)),
+                .authentication(.accountRestricted(.locked, reason: nil)),
                 .interactiveAuthRequired(UIAChallenge(session: try UIASessionID("s"), flows: [UIAFlow(stages: [.dummy])])),
                 .serverUnavailable(status: 502), .rejected(.unrecognized, status: 404), .rejected(.notFound, status: 404),
             ])
@@ -75,7 +76,7 @@ struct FakeRequestSenderEndpointTests {
     /// a 200 whose body the model refuses is a protocol violation.
     @Test func scriptedFailuresAndUndecodableBodiesBecomeNetworkFailures() async throws {
         // Arrange
-        let sender = FakeRequestSender()
+        let sender = FakeRequestSender(time: ManualTimeSource().timeSource)
         let alias = GetRoomIdByAlias(roomAlias: try RoomAlias("#a:s"))
         let aliasRoute = FakeRoute(.get, "/_matrix/client/v3/directory/room/%23a%3As")
         let message = SendMessage(

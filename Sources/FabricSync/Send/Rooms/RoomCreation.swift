@@ -12,9 +12,11 @@ internal import os
 /// `create` posts the request, whose `creation_content` carries `app.fabric.idempotency_key` (16 random bytes,
 /// base64). `POST /createRoom` is not idempotent, so after an unknown outcome the engine reads back first: a
 /// joined room whose `m.room.create` carries the key is the room the lost response named, and no second room is
-/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), and for a
+/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), for a
 /// direct chat created to verify its user, this device's verification request on the room's verification lane
-/// (EI 1.24), then waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
+/// (EI 1.24), and for a room created inside a space, the space's `m.space.child` edit that lists it (DC 9.6, 13;
+/// CR-W12-98), each in the transaction that records the room, so none is lost to a quit or a form that stopped
+/// waiting; then it waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
 /// The request's send waits for the same join and for the room's encryption and members before it leaves
 /// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). The join of a room
 /// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
@@ -31,6 +33,8 @@ struct RoomCreationSteps: Sendable {
     let documents: SharedDocumentImport
     /// Creates the verification request's send; its registry holds `SendRoomEventKind`.
     let sends: IntentCreator
+    /// The account's identity session, for a room created with addresses.
+    let identity: IdentityReach
 
     /// The name of the key's member in `creation_content`.
     static let keyMember: JSONKey = "app.fabric.idempotency_key"
@@ -54,6 +58,10 @@ struct RoomCreationSteps: Sendable {
         switch payload.purpose {
         case .room:
             break
+        case .roomInSpace(let space):
+            guard try placeChild(room, in: space, in: &txn) else {
+                return .failed(.localFault)
+            }
         case .direct(let user):
             guard try listDirect(user, room: room, in: &txn) else {
                 return .failed(.localFault)
@@ -73,6 +81,21 @@ struct RoomCreationSteps: Sendable {
         let edit: KeyedDocumentEdit
         do {
             edit = try KeyedDocumentEdit(.direct(.add(user, room)))
+        } catch {
+            return false
+        }
+        _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+        return true
+    }
+
+    /// Queues the edit of `space`'s `m.space.child` that lists `room` through the account's own server, the only server
+    /// in a room just created (`SpacePlacement`'s `via` rule), on the space's document lane; false when the edit cannot
+    /// be built.
+    private func placeChild(_ room: RoomId, in space: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        let edit: KeyedDocumentEdit
+        do {
+            let fields = try SpaceChildFields(via: [device.user.server], order: nil, suggestion: .notSuggested)
+            edit = try KeyedDocumentEdit(.spaceChild(space: space, child: room, .set(fields)))
         } catch {
             return false
         }
@@ -103,11 +126,34 @@ struct RoomCreationSteps: Sendable {
         guard case .create = step else {
             throw .classified(.localFault)
         }
+        let request = try await requestWithAddresses(payload, trace: trace)
         do {
-            return try await sender.send(CreateRoom(request: payload.request), scope: device.scope, options: SendOptions(trace: trace)).value.roomId
+            return try await sender.send(CreateRoom(request: request), scope: device.scope, options: SendOptions(trace: trace)).value.roomId
         } catch {
             throw RemoteFailure(error)
         }
+    }
+
+    /// The stored request, with an `invite_3pid` object per address invitee built with the identity session's
+    /// credentials (the identity server each address was looked up at must be the session's); the request itself when
+    /// the creation invites nobody by address.
+    private func requestWithAddresses(_ payload: RoomCreationPayload, trace: TraceID) async throws(RemoteFailure) -> CreateRoomRequest {
+        guard let first = payload.thirdParty.first else {
+            return payload.request
+        }
+        let credentials = try await IdentityInviteCredentials.credentials(for: first.identityServer, from: identity, trace: trace)
+        guard payload.thirdParty.allSatisfy({ $0.identityServer == credentials.server }) else {
+            guard let changed = try? ErrorCode(IdentityRefusal.identityServerChanged) else {
+                throw .classified(.localFault)
+            }
+            throw .rejected(changed)
+        }
+        let request = payload.request
+        return CreateRoomRequest(
+            visibility: request.visibility, roomAliasName: request.roomAliasName, name: request.name, topic: request.topic, invite: request.invite,
+            invite3pid: payload.thirdParty.map { $0.request(with: credentials) }, roomVersion: request.roomVersion,
+            creationContent: request.creationContent, initialState: request.initialState, preset: request.preset, isDirect: request.isDirect,
+            powerLevelContentOverride: request.powerLevelContentOverride, extensions: request.extensions)
     }
 
     /// The created room goes to `settle`.
@@ -155,16 +201,18 @@ struct RoomCreationSteps: Sendable {
 package enum RoomCreationStep: String, IntentStep {
     /// `POST /createRoom`.
     case create
-    /// The join and, for a direct chat, the `m.direct` edit.
+    /// The join and, for a direct chat, the `m.direct` edit; for a room inside a space, the space's child edit.
     case settle
 }
 
 /// What a room creation is for.
 ///
-/// JSON form `"room"`, `{"direct": user}`, or `{"direct": user, "verificationRequest": content}`.
+/// JSON form `"room"`, `{"inSpace": space}`, `{"direct": user}`, or `{"direct": user, "verificationRequest": content}`.
 package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
     /// A room the user composed.
     case room
+    /// A room the user composed inside this space, which lists it as a child once it exists (CR-W12-98).
+    case roomInSpace(RoomId)
     /// A direct chat with this user.
     case direct(UserId)
     /// A direct chat with this user, created to send this device's in-room verification request (EI 1.24) with
@@ -180,6 +228,10 @@ package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
             }
             self = .room
         default:
+            if json["inSpace"] != nil {
+                self = .roomInSpace(try json.decode(RoomId.self, at: "inSpace"))
+                return
+            }
             let user = try json.decode(UserId.self, at: "direct")
             guard let request = json["verificationRequest"] else {
                 self = .direct(user)
@@ -196,6 +248,7 @@ package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .room: "room"
+        case .roomInSpace(let space): ["inSpace": space.jsonValue()]
         case .direct(let user): ["direct": user.jsonValue()]
         case .verificationRequest(let user, let content): ["direct": user.jsonValue(), "verificationRequest": .object(content)]
         }
@@ -210,12 +263,16 @@ package enum RoomCreationStage: Sendable, Hashable {
     case created(RoomId)
 }
 
-/// The persisted state of one room creation: the request with its key, the purpose and the stage.
+/// The persisted state of one room creation: the request with its key, the people invited by address, the purpose and
+/// the stage.
 ///
-/// JSON form `{"request", "key", "purpose", "room": null | id}`.
+/// JSON form `{"request", "key", "thirdParty"?, "purpose", "room": null | id}`. The stored request never holds an
+/// `invite_3pid`: its objects carry an identity token, so they are built from `thirdParty` when the request is made.
 package struct RoomCreationPayload: IntentPayload {
-    /// The request, its `creation_content` carrying the key.
+    /// The request, its `creation_content` carrying the key, without `invite_3pid`.
     package let request: CreateRoomRequest
+    /// The people invited by email address or phone number.
+    package let thirdParty: [ThirdPartyInvitee]
     /// The idempotency key's text.
     package let key: String
     /// What the room is for.
@@ -223,8 +280,9 @@ package struct RoomCreationPayload: IntentPayload {
     /// Whether the room exists yet.
     package let stage: RoomCreationStage
 
-    /// A new creation of `request` for `purpose` with a fresh key in its `creation_content`.
-    init(request: CreateRoomRequest, purpose: RoomCreationPurpose) {
+    /// A new creation of `request` for `purpose` with a fresh key in its `creation_content`, inviting `thirdParty` by
+    /// address; an `invite_3pid` the request names is dropped with its token, never stored or sent.
+    package init(request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = [], purpose: RoomCreationPurpose) {
         var generator = SystemRandomNumberGenerator()
         let key = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }).base64EncodedString()
         var creation = request.creationContent ?? JSONObject()
@@ -232,24 +290,30 @@ package struct RoomCreationPayload: IntentPayload {
         self.init(
             request: CreateRoomRequest(
                 visibility: request.visibility, roomAliasName: request.roomAliasName, name: request.name, topic: request.topic, invite: request.invite,
-                invite3pid: request.invite3pid, roomVersion: request.roomVersion, creationContent: creation, initialState: request.initialState,
+                invite3pid: nil, roomVersion: request.roomVersion, creationContent: creation, initialState: request.initialState,
                 preset: request.preset, isDirect: request.isDirect, powerLevelContentOverride: request.powerLevelContentOverride,
                 extensions: request.extensions),
-            key: key, purpose: purpose, stage: .requested)
+            key: key, thirdParty: thirdParty, purpose: purpose, stage: .requested)
     }
 
     /// A payload from its parts.
-    private init(request: CreateRoomRequest, key: String, purpose: RoomCreationPurpose, stage: RoomCreationStage) {
+    private init(request: CreateRoomRequest, key: String, thirdParty: [ThirdPartyInvitee], purpose: RoomCreationPurpose, stage: RoomCreationStage) {
         self.request = request
         self.key = key
+        self.thirdParty = thirdParty
         self.purpose = purpose
         self.stage = stage
     }
 
-    /// Decodes the JSON form.
+    /// Decodes the JSON form; a stored request that names `invite_3pid` (an earlier build's) loses it.
     package init(json: JSONView) throws(JSONDecodingError) {
-        request = try json.decode(CreateRoomRequest.self, at: "request")
+        let stored = try json.decode(CreateRoomRequest.self, at: "request")
+        request = CreateRoomRequest(
+            visibility: stored.visibility, roomAliasName: stored.roomAliasName, name: stored.name, topic: stored.topic, invite: stored.invite,
+            invite3pid: nil, roomVersion: stored.roomVersion, creationContent: stored.creationContent, initialState: stored.initialState,
+            preset: stored.preset, isDirect: stored.isDirect, powerLevelContentOverride: stored.powerLevelContentOverride, extensions: stored.extensions)
         key = try json.decode(String.self, at: "key")
+        thirdParty = try json.decodeOptional([ThirdPartyInvitee].self, at: "thirdParty") ?? []
         purpose = try json.decode(RoomCreationPurpose.self, at: "purpose")
         stage = try SendText.nullable(RoomId.self, at: "room", of: json).map(RoomCreationStage.created) ?? .requested
     }
@@ -261,12 +325,18 @@ package struct RoomCreationPayload: IntentPayload {
             case .requested: .null
             case .created(let room): room.jsonValue()
             }
-        return ["request": request.jsonValue(), "key": .string(key), "purpose": purpose.jsonValue(), "room": room]
+        guard !thirdParty.isEmpty else {
+            return ["request": request.jsonValue(), "key": .string(key), "purpose": purpose.jsonValue(), "room": room]
+        }
+        return [
+            "request": request.jsonValue(), "key": .string(key), "thirdParty": .array(thirdParty.map { $0.jsonValue() }), "purpose": purpose.jsonValue(),
+            "room": room,
+        ]
     }
 
     /// The same creation, answered with `room`.
     func created(_ room: RoomId) -> RoomCreationPayload {
-        RoomCreationPayload(request: request, key: key, purpose: purpose, stage: .created(room))
+        RoomCreationPayload(request: request, key: key, thirdParty: thirdParty, purpose: purpose, stage: .created(room))
     }
 }
 

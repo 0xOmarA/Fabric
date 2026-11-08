@@ -6,7 +6,7 @@ internal import FabricProtocol
 extension CallSession {
     /// An invite for the room while this session exists: glare when this device is calling the same room,
     /// ignored otherwise (one session per room; call waiting spans rooms).
-    mutating func glare(_ invite: ReceivedInvite, at now: CallInstant, _ out: inout EffectList) {
+    mutating func glare(_ invite: ReceivedInvite, at now: ClockReading, _ out: inout EffectList) {
         guard invite.call != call.call else {
             return
         }
@@ -16,11 +16,13 @@ extension CallSession {
             else {
                 return
             }
+            let answer = AnswerSetup(stream: setup.stream, mute: .unmuted)
             switch setup.step {
             case .preparingMedia:
-                adopt(invite.call, phase: .answering(invite.incoming, .preparingMedia))
+                adopt(invite.call, phase: .answering(invite.incoming, .preparingMedia, answer))
             case .describing(let session), .gathering(let session, _, _):
-                adopt(invite.call, phase: .answering(invite.incoming, .describing(session)))
+                adopt(invite.call, phase: .answering(invite.incoming, .describing(session), answer))
+                out.append(.describeRemote(session, invite.invite.streams))
                 out.append(.answer(session, invite.invite.offer))
             }
         case .inviting(let own):
@@ -29,7 +31,10 @@ extension CallSession {
                 return
             }
             sendUntracked(.hangup(.userHangup), for: call, &out)
-            adopt(invite.call, phase: .answering(invite.incoming, .describing(own.session)))
+            adopt(
+                invite.call,
+                phase: .answering(invite.incoming, .describing(own.session), AnswerSetup(stream: own.stream, mute: own.mute)))
+            out.append(.describeRemote(own.session, invite.invite.streams))
             out.append(.answer(own.session, invite.invite.offer))
         case .incoming, .answering, .connecting, .connected, .renegotiating, .ended:
             return
@@ -37,16 +42,16 @@ extension CallSession {
     }
 
     /// Any other call event of the room. Events of other calls and this device's own echoes are ignored.
-    mutating func remote(_ signal: CallSignal, at now: CallInstant, _ out: inout EffectList) {
+    mutating func remote(_ signal: CallSignal, _ arrival: SignalArrival, at now: ClockReading, _ out: inout EffectList) {
         guard signal.call == call.call, !isOwnEcho(signal.sender) else {
             return
         }
         switch phase {
         case .inviting(let invite): inviting(invite, signal, at: now, &out)
         case .incoming(let invite): presented(invite, signal, &out)
-        case .answering(let invite, let step): answering(invite, step, signal, &out)
+        case .answering(let invite, let step, let answer): answering(invite, step, answer, signal, &out)
         case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _):
-            established(party, signal, &out)
+            established(party, signal, arrival, at: now, &out)
         case .preparingInvite, .ended:
             return
         }
@@ -57,23 +62,34 @@ extension CallSession {
         sender.user == ownUser && sender.party == party
     }
 
-    /// The caller's view while the invite is out: the first answer is selected, others ignored.
-    private mutating func inviting(_ invite: OutgoingInvite, _ signal: CallSignal, at now: CallInstant, _ out: inout EffectList) {
+    /// The caller's view while the invite is out: the first answer is selected, others ignored; a reject is selected
+    /// the same way before the call ends, so a device of the callee that already answered stops at once (spec
+    /// `m.call.reject`; a version 0 peer sends no reject). Mute changes made
+    /// while the call rang are sent again once the answer is selected, in one `m.call.sdp_stream_metadata_changed`,
+    /// because the invite described the earlier ones (CR-W14-17 (5)).
+    private mutating func inviting(_ invite: OutgoingInvite, _ signal: CallSignal, at now: ClockReading, _ out: inout EffectList) {
         switch signal.kind {
         case .answer(let answer):
             if let selected = signal.sender.party {
                 _ = send(.selectAnswer(selected), purpose: .other, deliverBy: .transmitOnly, &out)
             }
-            out.append(.accept(invite.session, answer))
+            let party = ConnectedParty(
+                remote: signal.sender, role: .caller, level: signal.level, session: invite.session, stream: invite.stream,
+                mute: invite.mute, remoteStreams: answer.streams, remoteSends: RemoteSending(answer.answer))
+            if invite.stream.described(invite.mute) != invite.stream.described(invite.announced) {
+                sendUntracked(.streamMetadataChanged(party.described), for: call, &out)
+            }
+            out.append(.describeRemote(invite.session, answer.streams))
+            out.append(.accept(invite.session, answer.answer))
             let early = invite.buffered.filter { $0.party.isSameParty(as: signal.sender) }.flatMap(\.candidates)
             if !early.isEmpty {
                 out.append(.addRemote(invite.session, SignallingPayload(collecting: early)))
             }
-            let party = ConnectedParty(
-                remote: signal.sender, role: .caller, media: invite.media, session: invite.session, mute: .unmuted,
-                restart: .available)
             enter(.connecting(party, since: now))
         case .reject:
+            if let rejecting = signal.sender.party {
+                sendUntracked(.selectAnswer(rejecting), for: call, &out)
+            }
             end(.rejected, hangingUp: nil, &out)
         case .hangup(let reason):
             end(.remoteHangup(.hangup(reason)), hangingUp: nil, &out)
@@ -98,7 +114,7 @@ extension CallSession {
 
     /// The callee's view while the answer is prepared.
     private mutating func answering(
-        _ invite: IncomingInvite, _ step: PreparationStep, _ signal: CallSignal, _ out: inout EffectList
+        _ invite: IncomingInvite, _ step: PreparationStep, _ answer: AnswerSetup, _ signal: CallSignal, _ out: inout EffectList
     ) {
         if let ending = settledElsewhere(invite, signal) {
             end(ending, hangingUp: nil, &out)
@@ -107,7 +123,7 @@ extension CallSession {
         guard case .candidates(let candidates) = signal.kind, signal.sender.isSameParty(as: invite.caller) else {
             return
         }
-        enter(.answering(invite.buffering(candidates.elements), step))
+        enter(.answering(invite.buffering(candidates.elements), step, answer))
     }
 
     /// How an event ends a presented or answering invite: the caller's hangup, another device of this user
@@ -128,37 +144,80 @@ extension CallSession {
         }
     }
 
-    /// Events of the established call's remote party.
-    private mutating func established(_ party: ConnectedParty, _ signal: CallSignal, _ out: inout EffectList) {
+    /// Events of the established call's remote party. Only the selected party's negotiations and metadata changes
+    /// redescribe its streams, and only when its invite or answer described them (spec "Streams").
+    ///
+    /// The callee remembers the rejects of the account's other devices, so the caller selecting one ends this device
+    /// as declined elsewhere. A negotiation of a version 0 call, or one whose known age reached its lifetime (spec
+    /// `m.call.negotiate` `lifetime`: the recipient should ignore it), changes nothing and is not answered.
+    private mutating func established(
+        _ party: ConnectedParty, _ signal: CallSignal, _ arrival: SignalArrival, at now: ClockReading, _ out: inout EffectList
+    ) {
         let fromRemote = signal.sender.isSameParty(as: party.remote)
         switch signal.kind {
+        case .streamMetadataChanged(let streams) where fromRemote:
+            redescribe(party, as: .described(streams), &out)
+        case .reject where signal.sender.user == ownUser && party.role == .callee:
+            if let rejecting = signal.sender.party {
+                replaceParty(party.rejected(elsewhereAs: rejecting))
+            }
         case .selectAnswer(let selected) where fromRemote && party.role == .callee && selected != self.party:
-            end(.answeredElsewhere, hangingUp: nil, &out)
+            end(party.rejectedElsewhere.contains(selected) ? .declinedElsewhere : .answeredElsewhere, hangingUp: nil, &out)
         case .hangup(let reason) where fromRemote:
             end(.remoteHangup(.hangup(reason)), hangingUp: nil, &out)
         case .candidates(let candidates) where fromRemote:
             out.append(.addRemote(party.session, candidates))
-        case .negotiate(let negotiate) where fromRemote:
-            negotiation(party, negotiate.description, &out)
+        case .negotiate(let negotiate) where fromRemote && party.level == .current && !arrival.expired(lifetime: negotiate.lifetime):
+            redescribe(party, as: negotiate.streams, &out)
+            negotiated(negotiate.description, at: now, &out)
         case .invite, .answer, .candidates, .selectAnswer, .reject, .hangup, .negotiate, .streamMetadataChanged:
             return
         }
     }
 
-    /// A remote `m.call.negotiate`: an offer is answered (in a collision only by the polite callee); an answer
-    /// completes this device's restart.
-    private mutating func negotiation(
-        _ party: ConnectedParty, _ description: SignallingPayload<SessionDescription>, _ out: inout EffectList
-    ) {
+    /// Replaces the peer's stream description and hands it to the engine, unless the call is fixed to one stream
+    /// (the peer's invite or selected answer had no `sdp_stream_metadata`) or the new event describes nothing.
+    private mutating func redescribe(_ party: ConnectedParty, as description: RemoteStreamDescription, _ out: inout EffectList) {
+        guard case .described = party.remoteStreams, case .described = description, description != party.remoteStreams else {
+            return
+        }
+        replaceParty(party.describing(description))
+        out.append(.describeRemote(party.session, description))
+    }
+
+    /// Puts `party` in place of the established call's party, keeping the phase.
+    mutating func replaceParty(_ party: ConnectedParty) {
+        switch phase {
+        case .connecting(_, let since): enter(.connecting(party, since: since))
+        case .connected(_, let media): enter(.connected(party, media))
+        case .renegotiating(_, let negotiation): enter(.renegotiating(party, negotiation))
+        case .preparingInvite, .inviting, .incoming, .answering, .ended: return
+        }
+    }
+
+    /// A remote `m.call.negotiate`: an offer is answered with an `m.call.negotiate` answer (spec lines 28-30), and its
+    /// directions decide the peer's side of the hold and whether it sends video; in a collision only the polite callee
+    /// answers, giving up a change of its own first. An answer completes this device's own negotiation.
+    private mutating func negotiated(_ description: SignallingPayload<SessionDescription>, at now: ClockReading, _ out: inout EffectList) {
         switch (description.descriptionType, phase) {
-        case (.offer, .connecting), (.offer, .connected):
+        case (.offer, .connecting(let party, let since)):
+            enter(.connecting(party.offered(description), since: since))
+            out.append(.answer(party.session, description))
+        case (.offer, .connected(let party, let media)):
+            enter(.connected(party.offered(description), media))
             out.append(.answer(party.session, description))
         case (.offer, .renegotiating(let party, let negotiation)):
             guard case .callee = party.role else {
                 return
             }
-            enter(.renegotiating(party, negotiation.advancing(to: .answeringRemote)))
-            out.append(.answer(party.session, description))
+            switch negotiation.purpose {
+            case .iceRestart:
+                enter(.renegotiating(party.offered(description), negotiation.advancing(to: .answeringRemote)))
+                out.append(.answer(party.session, description))
+            case .hold, .resume, .addVideo, .removeStream:
+                abandon(party, negotiation, rollingBack: false, &out)
+                negotiated(description, at: now, &out)
+            }
         case (.answer, .renegotiating(let party, let negotiation)):
             guard case .awaitingAnswer = negotiation.progress else {
                 return

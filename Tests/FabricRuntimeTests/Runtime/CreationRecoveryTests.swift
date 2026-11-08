@@ -6,24 +6,29 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
 /// Account creation and its recovery through the app's production parts (EI 1.9; PLAN W12.5 build notes a and b):
 /// `AccountCreation` with the app's store step (`AppStoreCreation`) over a process environment, and the environment's
-/// `CreationRecovery`, the one `ProcessRuntime.run()` runs at the app's launch. The system variant with killed hosts is
-/// `aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch`.
-@Suite(.serialized, .scratchDirectory)
+/// `CreationRecovery`, the one `ProcessRuntime.run()` runs at the app's launch. The creation killed in process at each
+/// of its points and resolved by the next launch is FabricIntegrationTests'
+/// `AccountLifecycleCrashMatrixTests.halfCreatedAccountIsFinishedOrUndoneByTheNextLaunchAtEveryCreationPoint`. Injected failures are armed for the test's own tasks only
+/// (`CrashPoints.withRules` over the unit's data root), so creations of tests running beside it never meet them, and
+/// every Keychain deadline runs on a manual clock nothing moves.
+@Suite(.scratchDirectory)
 struct CreationRecoveryTests {
     /// A creation held in its custody check, right after its binding transaction (the Keychain's read waits for the
     /// user), is skipped by a recovery run of the same process, which leaves its row, item and bound store untouched;
     /// once the Keychain answers, the creation completes `active` with its store and its credentials.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func aRecoveryRunLeavesACreationThatIsStillRunning() async throws {
         // Arrange
         let rig = try await CreationRig.make()
         rig.unit.keychain.holdReads()
-        let creating = Task { try await rig.creation().create(for: .member(try CreationRig.session())) }
+        let creating = try rig.startCreation()
         await rig.unit.keychain.waitForHeldRead()
         let held = try #require(try await rig.creatingRows().first)
 
@@ -31,7 +36,7 @@ struct CreationRecoveryTests {
         let resolutions = await rig.unit.environment.creationRecovery.recoverInterrupted()
         let storeDuringHold = FilePresence.of(rig.store(of: held.key).paths.store)
         rig.unit.keychain.openReads()
-        let created = try await creating.value
+        let created = try await creating.value.get()
 
         // Assert
         #expect(resolutions == [CreationResolution(account: held.key, outcome: .left(.running))])
@@ -41,19 +46,77 @@ struct CreationRecoveryTests {
         #expect(try await rig.credentials(of: created) == .written)
     }
 
-    /// A creation that fails without a kill after its binding is undone at once, and only it: its directory, item and
-    /// row are gone, while a row an earlier process left `creating` with a bound store keeps its store, item and row
-    /// until the launch's recovery undoes it.
-    @Test(.timeLimit(.minutes(2)))
-    func aFailedCreationIsUndoneAloneAndTheEarlierRowWaitsForTheLaunch() async throws {
+    /// The launch's own recovery, run by `ProcessRuntime.run()`, shares the live-creation set with a sign-in that started
+    /// before the runtime (a sign-in through a held launch, EI 1.9): the creation is held in its custody check right after
+    /// its binding, the runtime starts and its recovery leaves the row (`left(.running)`), which stays `creating` with its
+    /// bound store; once the Keychain answers, the creation completes `active` and the runtime owns the account. A
+    /// launch recovery with a set of its own would undo the bound store under the running creation.
+    @Test
+    func theLaunchsRecoveryLeavesASignInThatStartedBeforeTheRuntime() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let launch = LaunchRecoveries()
+        let rig = CreationRig(time: time, unit: try await RuntimeUnit.make(time: time.timeSource, creationRecoveries: launch))
+        rig.unit.keychain.holdReads()
+        let creating = try rig.startCreation()
+        await rig.unit.keychain.waitForHeldRead()
+        let held = try #require(try await rig.creatingRows().first)
+        let runtime = try rig.unit.processRuntime()
+        let recorder = OwnershipRecorder(runtime.coordinator, account: held.key)
+
+        // Act
+        let running = time.activity.root("test.runtime") { await runtime.run() }
+        await time.settle()
+        let resolutions = launch.heard
+        let stageDuringHold = try await rig.stage(of: held.key)
+        let storeDuringHold = FilePresence.of(rig.store(of: held.key).paths.store)
+        rig.unit.keychain.openReads()
+        let created = try await creating.value.get()
+        _ = await recorder.waitFor(\.isOwning)
+        let stage = try await rig.stage(of: created)
+        await runtime.quit(.terminating)
+        await running.value
+
+        // Assert
+        #expect(resolutions == [CreationResolution(account: held.key, outcome: .left(.running))])
+        #expect(stageDuringHold == .creating(.creatingStore))
+        #expect(storeDuringHold == .present)
+        #expect(created == held.key)
+        #expect(stage == .active)
+    }
+
+    /// A creation that fails after its creation transaction committed (before the registry's `active`) is finished at
+    /// once: `create` returns the account, whose row is `active` and whose store holds the credentials.
+    @Test
+    func aCreationThatFailsAfterItsCommitPointIsFinished() async throws {
+        // Arrange
+        let rig = try await CreationRig.make()
+        let rule = CrashScopeRule(name: "creation.afterCreationTransaction", match: .every, action: .fail)
+
+        // Act
+        let created = try await CrashPoints.withRules([rule], world: rig.unit.paths.root) { _ in
+            try await rig.creation().create(for: .member(try CreationRig.session()))
+        }
+
+        // Assert
+        #expect(try await rig.stage(of: created) == .active)
+        #expect(try await rig.credentials(of: created) == .written)
+        #expect(rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(created)) != nil)
+    }
+
+    /// A creation that fails without a kill after its binding (a `fail` armed for this test's tasks only) is undone at
+    /// once, and only it: its directory, item and row are gone, while a row an earlier process left `creating` with a
+    /// bound store keeps its store, item and row until the launch's recovery undoes it. The undo's Keychain delete
+    /// runs to its answer: its 2 s deadline is on a manual clock nothing moves.
+    @Test
+    func failedCreationUnderAScopedFailIsUndoneAloneAndTheEarlierRowWaits() async throws {
         // Arrange
         let rig = try await CreationRig.make()
         let earlier = try await rig.interruptedCreation(.boundWithoutCredentials)
-        CrashPoints.arm(CrashPointRule(name: "creation.afterBinding", index: .any, action: .fail))
-        defer { CrashPoints.disarm(name: "creation.afterBinding") }
+        let rule = CrashScopeRule(name: "creation.afterBinding", match: .every, action: .fail)
 
         // Act
-        let failure = try await rig.failedCreation()
+        let failure = try await CrashPoints.withRules([rule], world: rig.unit.paths.root) { _ in try await rig.failedCreation() }
         let afterFailure = try await rig.registryKeys()
         let earlierStoreAfterFailure = FilePresence.of(rig.store(of: earlier).paths.store)
         let earlierItemAfterFailure = rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(earlier))
@@ -72,28 +135,10 @@ struct CreationRecoveryTests {
         #expect(rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(earlier)) == nil)
     }
 
-    /// A creation that fails after its creation transaction committed (before the registry's `active`) is finished at
-    /// once: `create` returns the account, whose row is `active` and whose store holds the credentials.
-    @Test(.timeLimit(.minutes(2)))
-    func aCreationThatFailsAfterItsCommitPointIsFinished() async throws {
-        // Arrange
-        let rig = try await CreationRig.make()
-        CrashPoints.arm(CrashPointRule(name: "creation.afterCreationTransaction", index: .any, action: .fail))
-        defer { CrashPoints.disarm(name: "creation.afterCreationTransaction") }
-
-        // Act
-        let created = try await rig.creation().create(for: .member(try CreationRig.session()))
-
-        // Assert
-        #expect(try await rig.stage(of: created) == .active)
-        #expect(try await rig.credentials(of: created) == .written)
-        #expect(rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(created)) != nil)
-    }
-
     /// The launch's recovery decides each interrupted row from its store alone: a row without a store file, a store
     /// without its binding and a bound store without credentials are undone; a store holding the credentials is
     /// finished `active` with its item kept.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func theLaunchFinishesTheCommittedRowAndUndoesTheOthers() async throws {
         // Arrange
         let rig = try await CreationRig.make()
@@ -119,7 +164,7 @@ struct CreationRecoveryTests {
     /// Only `ENOENT` means "no store file" (PLAN W12.5 build note b): with the search permission of the account directory
     /// removed, looking for the store answers `EACCES`, and the recovery leaves the row, the item and the store as they
     /// are; with the permission back, the next run undoes the bound store without credentials.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func aStoreThatCannotBeLookedForIsLeftForTheNextRun() async throws {
         // Arrange
         let rig = try await CreationRig.make()
@@ -148,15 +193,47 @@ struct CreationRecoveryTests {
     }
 }
 
+/// What the launch's creation recovery reported, as the runtime's observer hears it.
+private final class LaunchRecoveries: CreationRecoveryObserver {
+    /// The resolutions, once heard.
+    private let resolutions = Mutex<[CreationResolution]?>(nil)
+
+    /// Records the launch's resolutions.
+    func recovered(_ resolutions: [CreationResolution]) async {
+        self.resolutions.withLock { $0 = resolutions }
+    }
+
+    /// The launch's resolutions; `nil` before its recovery ran.
+    var heard: [CreationResolution]? {
+        resolutions.withLock { $0 }
+    }
+}
+
 /// One app process's environment with the production creation over it, and rows left as an earlier process's killed
 /// creation leaves them.
 private struct CreationRig {
+    /// The clocks and tracked activity of the process.
+    let time: ManualTimeSource
     /// The process.
     let unit: RuntimeUnit
 
-    /// A rig over a fresh unit.
+    /// A rig over a fresh unit on a manual source.
     static func make() async throws -> CreationRig {
-        CreationRig(unit: try await RuntimeUnit.make())
+        let time = ManualTimeSource()
+        return CreationRig(time: time, unit: try await RuntimeUnit.make(time: time.timeSource))
+    }
+
+    /// Starts a member creation of `session()` as a tracked task; its value is the created account or the failure.
+    func startCreation() throws -> Task<Result<AccountKey, AccountCreationFailure>, Never> {
+        let creation = creation()
+        let session = try Self.session()
+        return time.activity.root("test.creation") { () async -> Result<AccountKey, AccountCreationFailure> in
+            do throws(AccountCreationFailure) {
+                return .success(try await creation.create(for: .member(session)))
+            } catch {
+                return .failure(error)
+            }
+        }
     }
 
     /// The production creation of the unit's process: the app's store step and the environment's recovery.

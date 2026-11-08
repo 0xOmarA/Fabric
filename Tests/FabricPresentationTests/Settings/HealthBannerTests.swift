@@ -2,6 +2,7 @@ import FabricCore
 import FabricE2EE
 import FabricPresentation
 import FabricRuntime
+import FabricTestTime
 import Testing
 
 /// The one banner (ES 1.8.11): the most severe problem with its one action; catching up is never a banner, and the
@@ -13,7 +14,7 @@ struct HealthBannerTests {
     /// offline banner shows only once 3 s have passed; catching up alone shows nothing.
     @Test func mostSevereProblemWinsAndCatchingUpIsNoBanner() {
         // Arrange
-        let now = ContinuousClock.now
+        let now = ManualClock().continuousInstant
         let offline = ConnectivityFact.offline(since: now.advanced(by: .seconds(-10)))
         let justOffline = ConnectivityFact.offline(since: now.advanced(by: .seconds(-1)))
         let approval = DeliveryHealth.degraded(.loginItemNeedsApproval)

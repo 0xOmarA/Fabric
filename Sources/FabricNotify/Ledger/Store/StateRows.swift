@@ -24,6 +24,19 @@ struct LedgerStateRow: Sendable, Equatable, SQLRowDecodable {
         delivery = try row.code(DeviceDelivery.self, 2)
         privacy = try row.code(NotificationPrivacy.self, 3)
     }
+
+    /// A row from its parts.
+    private init(nextDecisionSeq: Int64, storeTag: StoreTag, delivery: DeviceDelivery, privacy: NotificationPrivacy) {
+        self.nextDecisionSeq = nextDecisionSeq
+        self.storeTag = storeTag
+        self.delivery = delivery
+        self.privacy = privacy
+    }
+
+    /// The row as a pass under `profile` applies it: a silent owner's delivery reads `off` (agent access 2.4).
+    func posting(_ profile: PostingProfile) -> LedgerStateRow {
+        LedgerStateRow(nextDecisionSeq: nextDecisionSeq, storeTag: storeTag, delivery: profile.delivery(applying: delivery), privacy: privacy)
+    }
 }
 
 /// Reads the state and preferences together.

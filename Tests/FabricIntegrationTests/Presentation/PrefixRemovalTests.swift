@@ -81,8 +81,8 @@ struct PrefixRemovalTests {
         let remaining = try center.state().delivered.map(\.request.identifier)
 
         // Assert
-        #expect(first == 2)
-        #expect(repeated == 0)
+        #expect(first == .removed(2))
+        #expect(repeated == .removed(0))
         #expect(!remaining.contains { $0.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(Self.retired)) })
         #expect(remaining.contains(other))
         #expect(remaining.contains(try NotificationIdentifier.health(.account(Self.retired))))

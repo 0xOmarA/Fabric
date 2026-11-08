@@ -4,7 +4,8 @@ import Testing
 /// `AppFootprintHighWater`, the fold behind `AppFootprint.read()` (PN 4.4, BB CR-W13-6): the kernel moves
 /// `ri_lifetime_max_phys_footprint` after the footprint it tracks, so one reading can answer a current footprint
 /// above the lifetime maximum, and the maximum `app.memory` and `app.mediaScroll` report must still be at least
-/// every footprint a reading saw.
+/// every footprint a reading saw. The fold is checked over figures the tests give: no test reads the process's own
+/// footprint (docs/TESTING.md rule 3), which only the bench bundle's report suites do.
 struct AppFootprintHighWaterTests {
     /// The figures of the failing sweep (job 1022-003137-e255): one `proc_pid_rusage` call answered a current
     /// footprint one 16 KiB page above its lifetime maximum; the folded reading answers the current figure as the
@@ -48,21 +49,5 @@ struct AppFootprintHighWaterTests {
         // Assert
         #expect(later.current == 8_000_000)
         #expect(later.lifetimeMaximum == 10_000_000)
-    }
-
-    /// `AppFootprint.read()` folds its reading into the process's mark, so the mark remembers at least the maximum the
-    /// reading answered, which is never below the reading's own current footprint.
-    @Test func readingTheProcessFootprintFoldsItIntoTheProcessMark() throws {
-        // Arrange
-        let mark = AppFootprint.highWater
-
-        // Act
-        let reading = try AppFootprint.read()
-        let remembered = mark.fold(current: 0, kernelLifetimeMaximum: 0)
-
-        // Assert
-        #expect(reading.current > 0, "reading: \(reading)")
-        #expect(reading.lifetimeMaximum >= reading.current, "reading: \(reading)")
-        #expect(remembered.lifetimeMaximum >= reading.lifetimeMaximum, "reading: \(reading), remembered: \(remembered)")
     }
 }

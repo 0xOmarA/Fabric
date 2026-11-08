@@ -5,19 +5,26 @@ import FabricJSON
 import FabricNet
 import FabricProtocol
 import FabricStore
+import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// tuwunel behind the fault proxy and one Fabric owner of alice's account with the account-management kinds and
 /// commands registered (EI 1.34, ES 3.x): commands go through the inbox and the importer, intents through the
 /// engine, and every request through the coordinator, wrapped in a `HoldingSender` that records the bodies.
+///
+/// One test clock (`time`) drives both coordinators, the engine, the importer and the store's commit instants, so no
+/// deadline or backoff passes unless a test moves it, and the engine's run is tracked work whose idleness ends a wait.
 struct AccountOperationHarness: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy.
     let proxy: FaultProxy
-    /// Alice, Fabric's user.
+    /// The account Fabric's owner signs in as: a freshly registered alice, or the server's operator when the test
+    /// needs an administrator (`AccountOperationOwner`).
     let alice: TestAccount
     /// The sender every request goes through.
     let sender: HoldingSender
@@ -31,32 +38,41 @@ struct AccountOperationHarness: Sendable {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
+    /// The clocks of the coordinators, the engine, the importer and the store.
+    let time: TestTimeSource
 
-    /// Runs `body` against a fresh server and owner.
-    static func with<Result: Sendable>(_ body: @Sendable (AccountOperationHarness) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "account-operations"))
+    /// Runs `body` against a server and an owner signed in as `owner`: a tenant of the shared server for a registered
+    /// user, a server of the harness's own for the operator, whose one device every tenant of a shared server would
+    /// share.
+    static func with<Result: Sendable>(
+        owner: AccountOperationOwner = .registeredUser, _ body: @Sendable (AccountOperationHarness) async throws -> Result
+    ) async throws -> Result {
+        let use: ServerUse =
+            switch owner {
+            case .registeredUser: .tenant
+            case .serverOperator: .own(reason: "Fabric signs in as the operator, whose device every tenant would share")
+            }
+        let server = try await ScenarioServer.open(.standard, use: use)
         let proxy: FaultProxy
         let alice: TestAccount
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
-            alice = try await instance.registerUser(prefix: "alice")
+            proxy = try await server.proxy(clock: .real)
+            switch owner {
+            case .registeredUser: alice = try await server.registerUser(prefix: "alice")
+            case .serverOperator: alice = try await server.operatorAccount()
+            }
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
         let result: Swift.Result<Result, any Error>
         do {
-            let harness = try await make(instance: instance, proxy: proxy, alice: alice)
+            let harness = try await make(server: server, proxy: proxy, alice: alice)
             result = .success(try await body(harness))
         } catch {
             result = .failure(error)
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
+        return try await server.close(proxy, after: result)
     }
 
     /// Submits `payload` from the UI and imports it.
@@ -66,22 +82,33 @@ struct AccountOperationHarness: Sendable {
         return IntentID(receipt.id)
     }
 
-    /// Runs a fresh engine (a new owner) until `intent` is parked or gone, then stops it as a kill would.
+    /// Runs a fresh engine (a new owner) as tracked work of `time` until `intent` is parked or gone, then stops it as a
+    /// kill would. The store is read now and again after each commit of the engine's writer, never on a clock or against
+    /// a deadline (docs/TESTING.md), so the commit that parks or ends the intent is the one that ends the wait; the wait
+    /// fails at once (`CommitWaitFailure.idle`) when the engine's work went idle with the intent still running.
     @discardableResult
     func run(until intent: IntentID, settles: IntentSettling) async throws -> IntentStanding {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let standing = try await eventuallyFinds("the intent \(settles)", timeout: .seconds(60)) { () async throws -> IntentStanding? in
-            let now = try await self.standing(of: intent)
-            switch (settles, now) {
-            case (.parked, .parked), (.gone, .gone), (_, .failed): return now
-            case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
-            }
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let standing: Result<IntentStanding, any Error>
+        do {
+            _ = try await engine.runUntilQuiescent()
+            standing = .success(
+                try await PendingWaits.shared.awaiting("the intent \(settles)") { () async throws(CommitWaitFailure<any Error>) -> IntentStanding in
+                    try await CommitWait.until(feed: store.feed, idle: time.activity) { () async throws -> IntentStanding? in
+                        let now = try await self.standing(of: intent)
+                        switch (settles, now) {
+                        case (.parked, .parked), (.gone, .gone), (_, .failed): return now
+                        case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
+                        }
+                    }
+                })
+        } catch {
+            standing = .failure(error)
         }
-        task.cancel()
-        _ = await task.result
-        return standing
+        await engine.stop()
+        return try standing.get()
     }
 
     /// Where `intent` stands in the store.
@@ -114,14 +141,15 @@ struct AccountOperationHarness: Sendable {
     }
 
     /// The operations' context of another user signed in on tuwunel, through a coordinator of its own behind the
-    /// same proxy.
-    func context(of account: TestAccount, key: AccountKey) throws -> OperationContext {
+    /// same proxy on the harness's clocks, whose stored server facts are `facts` (by default none, so they are read from
+    /// tuwunel).
+    func context(of account: TestAccount, key: AccountKey, facts: any StoredServerFactsSource = UnrecordedServerFacts()) throws -> OperationContext {
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: key, homeserver: homeserver), credentials: StaticToken(token: AccessToken(account.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
-        return OperationContext(sender: coordinator, account: key, user: account.userID, homeserver: homeserver)
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
+        return OperationContext(sender: coordinator, account: key, user: account.userID, homeserver: homeserver, facts: facts)
     }
 
     /// The UIA progress of a parked intent of `Operation`.
@@ -154,20 +182,23 @@ struct AccountOperationHarness: Sendable {
 
     /// A raw request to tuwunel as `account`.
     func raw(_ method: FabricTestHarness.HTTPMethod, _ path: String, body: JSONValue? = nil, as account: TestAccount) async throws -> RawJSONResponse {
-        try await instance.request(RawAdminRequest(method: method, path: path, body: body), as: account)
+        try await server.request(RawAdminRequest(method: method, path: path, body: body), as: account)
     }
 
     /// Builds the owner.
-    private static func make(instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount) async throws -> AccountOperationHarness {
+    private static func make(server: ScenarioServer, proxy: FaultProxy, alice: TestAccount) async throws -> AccountOperationHarness {
         let account = try AccountKey("00aa11bb22cc33dd44ee55ff66778899")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let time = TestTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver), credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         let sender = HoldingSender(upstream: coordinator)
-        let store = try await E2EEStore.create(account: account)
-        let context = OperationContext(sender: sender, account: account, user: alice.userID, homeserver: homeserver)
+        let store = try await E2EEStore.create(account: account, time: time.timeSource)
+        let context = OperationContext(
+            sender: sender, account: account, user: alice.userID, homeserver: homeserver, facts: UnrecordedServerFacts(),
+            identity: .session(try FixedIdentityAccess(server: "https://example.org", token: "abc123_OpaqueString")))
         var kinds = IntentKindRegistry()
         try AccountManagement.register(into: &kinds, context: context)
         try kinds.register(AccountOperationKind<CrossSigningResetOperation>(context: context))
@@ -184,10 +215,20 @@ struct AccountOperationHarness: Sendable {
         let inbox = try await InboxWriter.open(
             store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
         return AccountOperationHarness(
-            instance: instance, proxy: proxy, alice: alice, sender: sender, store: store, kinds: kinds, context: context,
+            server: server, proxy: proxy, alice: alice, sender: sender, store: store, kinds: kinds, context: context,
             submitter: InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: CountingSignals(), localImports: ImportTrigger()),
-            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers))
+            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: time.timeSource), time: time)
     }
+}
+
+/// Whom the harness's Fabric owner signs in as. Every template registers its operator first, so the server's only
+/// administrator is the operator: a test of what only an administrator may do signs in as it, never as a user it
+/// registers itself.
+enum AccountOperationOwner: Sendable {
+    /// A user the harness registers (alice), with no administrator rights.
+    case registeredUser
+    /// The server's operator (`ScenarioServer.operatorAccount()`), its administrator and the admin room's member.
+    case serverOperator
 }
 
 /// What a harness run waits for.
@@ -240,6 +281,11 @@ struct CrossSigningResetOperation: AccountOperation {
     static func master(of user: UserId, key: String) throws -> CrossSigningKeyObject {
         let json: JSONValue = ["user_id": .string(user.rawValue), "usage": ["master"], "keys": [JSONKey("ed25519:" + key): .string(key)]]
         return try CrossSigningKeyObject(json: try JSONDocument.parse(json.encoded()).root)
+    }
+
+    /// Uploading cross-signing keys is not account management: nothing withholds it.
+    func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        .permitted
     }
 
     /// `POST /keys/device_signing/upload`.

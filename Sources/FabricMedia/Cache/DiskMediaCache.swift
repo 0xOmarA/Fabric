@@ -1,8 +1,15 @@
+package import FabricAPI
 package import FabricCore
 package import Foundation
+internal import os
 
 /// The media disk cache of one account (ES 1.5.3): `~/Library/Caches/Fabric/<AccountKey>/media/`, one file
 /// per resource named by the hex SHA-256 of its key, indexed by `media-index.sqlite` beside the folder.
+///
+/// The cache makes its folder and the import folder inside it one level at a time and never the account's cache
+/// directory `<AccountKey>/` itself, which the owner makes at acquisition (backbone 3.1). Once the logout wipe moved
+/// that directory away, every write fails as `io` and makes nothing, so a cache still open in a window cannot leave a
+/// logged-out account's media or index on disk.
 ///
 /// Files hold the bytes exactly as served: ciphertext for encrypted attachments, so encrypted media is never
 /// at rest in plaintext here (ES 1.5.6). A file becomes visible only once its row exists; a kill between
@@ -19,6 +26,10 @@ package import Foundation
 package actor DiskMediaCache {
     /// The folder of the cache files.
     package nonisolated let directory: URL
+    /// The folder of the cache files as the cache creates it: inside the account's cache directory, never with it.
+    private nonisolated let folder: AccountFolder
+    /// `tmp/` inside the cache folder, where an import is written before it is moved into place.
+    package nonisolated let importFolder: AccountFolder
     /// The index file beside the folder.
     package nonisolated let indexURL: URL
     /// Pool budgets.
@@ -27,17 +38,44 @@ package actor DiskMediaCache {
     private var index: IndexState = .closed
     /// Access sequence numbers not written yet.
     private var pendingAccesses: [MediaKeyDigest: Int64] = [:]
+    /// The indexed files this cache counts in the census (`cache.media.entries`, backbone 6.4): the index's rows once it
+    /// opened, followed after every change, and none once the cache is gone.
+    private let entries: LiveCounter
+    /// The rows last counted into `entries`.
+    private var countedEntries = 0
+    /// Reads the rows `entries` counts: the index's `count(*)`, which a test replaces with a read that fails.
+    private let readEntryCount: @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
 
     /// The largest total of partial downloads the launch sweep keeps (resumable bytes, ES 1.3.8).
     package static let partialDownloadAllowance: Int64 = 1 << 30
     /// Rows deleted per eviction transaction.
     static let evictionBatch = 200
 
-    /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`.
-    package init(directory: URL, budgets: CacheBudgets = CacheBudgets()) {
+    /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`. `directory`'s parent is the
+    /// account's cache directory, which the cache never makes.
+    package init(directory: URL, budgets: CacheBudgets = CacheBudgets(), census: ResourceCensus = .standalone()) {
+        self.init(directory: directory, budgets: budgets, census: census) { (index: MediaIndex) throws(MediaStorageFailure) -> Int in
+            try index.entryCount()
+        }
+    }
+
+    /// The cache in `directory`, reading the rows it counts in `census` through `readEntryCount`.
+    init(
+        directory: URL, budgets: CacheBudgets, census: ResourceCensus,
+        readEntryCount: @escaping @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
+    ) {
         self.directory = directory
+        folder = AccountFolder([directory.lastPathComponent], in: directory.deletingLastPathComponent())
+        importFolder = folder.appending("tmp")
         indexURL = directory.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .notDirectory)
         self.budgets = budgets
+        entries = census.counter(CensusName("cache.media.entries"))
+        self.readEntryCount = readEntryCount
+    }
+
+    /// The cache is gone: its rows are no longer this process's to count.
+    deinit {
+        entries.moved(from: countedEntries, to: 0)
     }
 
     /// The file a resource's bytes are installed at; the download's partial file lives beside it.
@@ -55,6 +93,7 @@ package actor DiskMediaCache {
         let url = file(for: key)
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             try opened.delete([key])
+            countEntries(opened)
             return nil
         }
         pendingAccesses[key] = opened.takeSequence()
@@ -78,6 +117,7 @@ package actor DiskMediaCache {
             throw error
         }
         try evict(pool, keeping: key)
+        countEntries(try openIndex())
         return CachedFile(url: url, bytes: size, content: content)
     }
 
@@ -86,8 +126,13 @@ package actor DiskMediaCache {
     package func importFile(_ source: URL, as key: MediaKeyDigest, pool: CachePool, content: CachedContent)
         throws(MediaStorageFailure) -> CachedFile
     {
+        do throws(MediaStorageFailure) {
+            try Self.makeFolder(folder)
+        } catch {
+            try? FileManager.default.removeItem(at: source)
+            throw error
+        }
         do {
-            try Self.makeDirectory(directory)
             _ = try FileManager.default.replaceItemAt(file(for: key), withItemAt: source)
         } catch {
             try? FileManager.default.removeItem(at: source)
@@ -98,12 +143,14 @@ package actor DiskMediaCache {
 
     /// Creates the cache folder if needed, so a download can write its partial file beside its destination.
     package func prepareDirectory() throws(MediaStorageFailure) {
-        try Self.makeDirectory(directory)
+        try Self.makeFolder(folder)
     }
 
     /// Deletes `key`'s file and row (a redaction, a corrupted file).
     package func remove(_ key: MediaKeyDigest) throws(MediaStorageFailure) {
-        try openIndex().delete([key])
+        let opened = try openIndex()
+        try opened.delete([key])
+        countEntries(opened)
         pendingAccesses[key] = nil
         try? FileManager.default.removeItem(at: file(for: key))
     }
@@ -136,6 +183,7 @@ package actor DiskMediaCache {
         orphanFiles.forEach { try? FileManager.default.removeItem(at: directory.appending(path: $0, directoryHint: .notDirectory)) }
         let missing = indexed.filter { !present.contains($0.hex) }
         try opened.delete(Array(missing))
+        countEntries(opened)
         let removedPartials = trimPartials(partials)
         return SweepReport(orphanFiles: orphanFiles.count, orphanRows: missing.count, partialFiles: removedPartials)
     }
@@ -143,7 +191,9 @@ package actor DiskMediaCache {
     /// Deletes every cached file and row: "Clear media cache" in Settings, which only the confirmation that
     /// constructs `DestructiveConsent` can reach (backbone 5.4, ES 1.5.3).
     package func clear(_ consent: DestructiveConsent) throws(MediaStorageFailure) {
-        try openIndex().deleteAll()
+        let opened = try openIndex()
+        try opened.deleteAll()
+        countEntries(opened)
         pendingAccesses = [:]
         try? FileManager.default.removeItem(at: directory)
     }
@@ -217,18 +267,35 @@ package actor DiskMediaCache {
         if case .open(let opened) = index {
             return opened
         }
-        try Self.makeDirectory(directory)
+        try Self.makeFolder(folder)
         let opened = try MediaIndex(url: indexURL)
         index = .open(opened)
+        countEntries(opened)
         return opened
     }
 
-    /// Creates `url` and its parents, classifying a failure as a storage failure.
-    private static func makeDirectory(_ url: URL) throws(MediaStorageFailure) {
+    /// Moves the census count to the rows `opened` holds now. Counting never changes what the operation it follows did
+    /// (CR-W13-70): a count that cannot be read leaves the census at the rows last counted, and the operation's own result
+    /// stands.
+    private func countEntries(_ opened: MediaIndex) {
+        let rows: Int
         do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            rows = try readEntryCount(opened)
         } catch {
-            throw MediaStorageFailure(fileError: error)
+            Log.media.error("indexed media files not counted: \(String(describing: error), privacy: .public)")
+            return
+        }
+        entries.moved(from: countedEntries, to: rows)
+        countedEntries = rows
+    }
+
+    /// Creates `folder` inside the account's cache directory, classifying a failure as a storage failure: a full disk as
+    /// `full`, and a cache directory the logout wipe moved away (or any other refusal) as `io`.
+    private static func makeFolder(_ folder: AccountFolder) throws(MediaStorageFailure) {
+        do {
+            try folder.create(.standard)
+        } catch {
+            throw MediaStorageFailure(folderFailure: error)
         }
     }
 
@@ -303,10 +370,25 @@ private enum PartialSize: Comparable {
 }
 
 extension MediaStorageFailure {
-    /// The class of a file-system error: no space left, or another failure.
+    /// The class of a file-system error: no space left, or another failure (FabricAPI's one classification).
     init(fileError: any Error) {
-        let posix = (fileError as NSError).underlyingErrors.compactMap { $0 as? POSIXError }.first ?? (fileError as? POSIXError)
-        let cocoa = (fileError as? CocoaError)?.code
-        self = posix?.code == .ENOSPC || cocoa == .fileWriteOutOfSpace ? .full : .io
+        self.init(FileWriteFailure(fileError: fileError))
+    }
+
+    /// The media storage failure of a folder the cache could not make: `full` on a full disk, `io` when the account's
+    /// cache directory is gone (the logout wipe moved it) or the creation was refused.
+    init(folderFailure: AccountFolderFailure) {
+        switch folderFailure {
+        case .diskFull: self = .full
+        case .accountDirectoryMissing, .refused: self = .io
+        }
+    }
+
+    /// The media storage failure of a failed file write (the moved attachment sink's, CR-W12-60).
+    package init(_ failure: FileWriteFailure) {
+        switch failure {
+        case .full: self = .full
+        case .io: self = .io
+        }
     }
 }

@@ -1,0 +1,6 @@
+# Migration debt of lint L20 (measurement in gating tests; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
+# from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
+# the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
+Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
+Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
+Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading

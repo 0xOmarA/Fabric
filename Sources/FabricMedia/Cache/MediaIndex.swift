@@ -157,6 +157,17 @@ final class MediaIndex {
         }
     }
 
+    /// The number of indexed files, which `DiskMediaCache` counts in the census after each change.
+    func entryCount() throws(MediaStorageFailure) -> Int {
+        try run { () throws(SQLiteFailure) -> Int in
+            let statement = try connection.prepared("SELECT count(*) FROM media_entry")
+            guard try statement.step() == .row, case .integer(let count) = statement.column(at: 0) else {
+                return 0
+            }
+            return Int(clamping: count)
+        }
+    }
+
     /// Deletes every row.
     func deleteAll() throws(MediaStorageFailure) {
         try run { () throws(SQLiteFailure) in

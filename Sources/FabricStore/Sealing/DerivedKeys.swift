@@ -11,11 +11,31 @@ internal import Foundation
 package enum DerivedKeyPurpose: Sendable, Hashable {
     /// The blind-token key of the search index: `HMAC-SHA256(searchKey, kindTag ‖ token)` (DC 14.3).
     case searchIndex
+    /// Agent access's grant-anchor key (agent access 4.3, CR-W12-51): the MAC of an account's grant set in the Keychain
+    /// item `agent-access.grant-anchor`.
+    case agentAccessGrantAnchor
+    /// Agent access's control key (agent access 4.7, 11): the MACs of step answers and of control requests.
+    case agentAccessControl
+    /// Agent access's request key (agent access 4.3): the MACs of `access_request` rows.
+    case agentAccessRequest
+    /// Agent access's activity key (agent access 11): the keyed digest of the conversation in a counted activity row's
+    /// aggregation key, so the unsealed column never names whom the user talks to.
+    case agentAccessActivity
+    /// Agent access's server keys (agent access 4.8, CR-W12-109): the agent's composition reads one 32-byte code under
+    /// this key per account store and derives the token, command and step keys from it, so the sealing key's bytes
+    /// never leave FabricStore.
+    case agentAccessServer
 
-    /// The HKDF `info` label; versioned, so a later derivation can coexist with this one.
+    /// The HKDF `info` label; versioned, so a later derivation can coexist with this one. Agent access's labels are
+    /// the ones AA 4.8 names, so both roles derive the same keys.
     var label: String {
         switch self {
         case .searchIndex: "fabric.derived-key.search-index.v1"
+        case .agentAccessGrantAnchor: "fabric.agentAccess.grantAnchor.v1"
+        case .agentAccessControl: "fabric.agentAccess.control.v1"
+        case .agentAccessRequest: "fabric.agentAccess.request.v1"
+        case .agentAccessActivity: "fabric.agentAccess.activity.v1"
+        case .agentAccessServer: "fabric.agentAccess.server.v1"
         }
     }
 }
@@ -57,6 +77,17 @@ package struct DerivedKey: Sendable, CustomReflectable {
         Array(HMAC<SHA256>.authenticationCode(for: message, using: key).prefix(length))
     }
 
+    /// The whole 32-byte `HMAC-SHA256(key, message)`, for a MAC another process checks (agent access 4.3, 11).
+    package func authenticationCode(for message: [UInt8]) -> [UInt8] {
+        Array(HMAC<SHA256>.authenticationCode(for: message, using: key))
+    }
+
+    /// Whether `code` is the whole `HMAC-SHA256(key, message)`, compared in constant time, so a MAC read from a file
+    /// another process may have written reveals nothing about the right one by its timing.
+    package func authenticates(_ code: [UInt8], for message: [UInt8]) -> Bool {
+        HMAC<SHA256>.isValidAuthenticationCode(code, authenticating: message, using: key)
+    }
+
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
@@ -66,6 +97,19 @@ extension SealingKeyProvider {
     /// has no key, like every seal and unseal (C29).
     package func derivedKey(_ purpose: DerivedKeyPurpose) throws(StoreFailure) -> DerivedKey {
         DerivedKey(key: try SealingCodec.derive(purpose, with: self))
+    }
+
+    /// Seals `plaintext` for one row of one column of a database that is not this account's store (agent access 4.3,
+    /// 11: a grant body in `registry.sqlite`, an activity detail in `agent.sqlite`), with the codec and associated data
+    /// every sealed column uses. BB 10.5 change (W12.7d, CR-W12-51): those databases hold rows of several accounts, so
+    /// no transaction carries one account's key.
+    package func seal(_ plaintext: [UInt8], column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> SealedBlob {
+        try SealingCodec.seal(plaintext, column: column, rowKey: rowKey, with: self)
+    }
+
+    /// Opens a blob `seal(_:column:rowKey:)` sealed for this row of this column; any mismatch is `corruptRow`.
+    package func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8] {
+        try SealingCodec.unseal(blob, column: column, rowKey: rowKey, with: self)
     }
 }
 

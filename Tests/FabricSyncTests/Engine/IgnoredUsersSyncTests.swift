@@ -31,28 +31,26 @@ struct IgnoredUsersSyncTests {
     /// Ignoring bob and carol hides bob's invite from the room list and bob's message from `shared`'s timeline, and
     /// queues no refresh; unignoring both shows the invite and the message again, marks `shared`'s account data so its
     /// open timeline reads again, and queues exactly one `sync.refreshRoomState`, for `shared`: none for the room
-    /// only dave shares, the room bob left, or the invite.
+    /// only dave shares, the room bob left, or the invite. The room bob left is marked too, so its room-list preview is
+    /// found again (a message bob sent before leaving may be its newest, DC 10.3), while the room only dave shares is not.
     @Test func unignoringRefreshesOnlySharedRoomsAndIgnoringHidesInviteAndTimeline() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.response("s1", ignored: [], withRooms: true)))
-        local.server.answer(since: "s1", with: .body(Self.response("s1", ignored: nil, withRooms: false)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let listed = try await Self.listedRooms(local)
         let windows = TimelineWindows(reader: RepositoryReader(readers: local.readers, area: .timeline, migrations: .empty))
         let room = try RoomId(Self.shared)
 
         // Act
         local.server.answer(since: "s1", with: .body(Self.response("s2", ignored: [Self.bob, Self.carol], withRooms: false)))
-        local.server.answer(since: "s2", with: .body(Self.response("s2", ignored: nil, withRooms: false)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let hiddenList = try await Self.listedRooms(local)
         let hiddenSenders = try await Self.senders(windows, room)
         let refreshesWhileIgnored = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(RefreshKeyQuery.all, NoBindings()) }
         let marks = local.feed.subscribe([.accountData])
         local.server.answer(since: "s2", with: .body(Self.response("s3", ignored: [], withRooms: false)))
-        local.server.answer(since: "s3", with: .body(Self.response("s3", ignored: nil, withRooms: false)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
+        try await local.apply(through: "s3")
         let markedRooms = Set(marks.drain().flatMap { $0.changes.scopes(of: .accountData) })
         let restoredList = try await Self.listedRooms(local)
         let restoredSenders = try await Self.senders(windows, room)
@@ -69,7 +67,7 @@ struct IgnoredUsersSyncTests {
         #expect(refreshes.map(\.room) == ["refresh:\(Self.shared)"])
         #expect(markedRooms.contains(.room(room)))
         #expect(!markedRooms.contains(.room(try RoomId(Self.quiet))))
-        #expect(!markedRooms.contains(.room(try RoomId(Self.departed))))
+        #expect(markedRooms.contains(.room(try RoomId(Self.departed))))
     }
 
     /// A response with next batch `next`, an `m.ignored_user_list` listing `ignored` (none when `nil`) and, when

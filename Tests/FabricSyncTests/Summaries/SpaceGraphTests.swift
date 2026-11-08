@@ -9,19 +9,26 @@ import Testing
 /// The space graph projection (DC 9.6) driven through real state ingest. Weaker oracle: the expected
 /// closures and orders are the spec's rules worked by hand; the federation counterpart of this behaviour is
 /// the integration test `grandchildThroughUnjoinedSubspaceAppears`.
-@Suite(.timeLimit(.minutes(1)), .scratchDirectory)
-struct SpaceGraphTests {
-    /// Two joined spaces that list each other as children (A child of B, B child of A) plus a room under A:
-    /// joining both commits, each closure holds the other space and the room at the depths a visited-set walk
-    /// gives, and neither closure holds its own space.
-    @Test func spaceCycleDoesNotHang() async throws {
+///
+/// The walk's termination is proven by counting: `SpaceGraph.walk` reads each node's edges through a closure the
+/// test wraps, so a cycle that loops, or a chain walked past its depth limit, reads more edges than the exact
+/// number asserted. No test here depends on time.
+@Suite(.scratchDirectory)
+struct SpaceGraphClosureTests {
+    /// Two joined spaces that list each other as children (A child of B, B child of A) plus a room C under A:
+    /// walking below A reads the edges of A, B and C exactly once each and gives B and C at depth 1; walking below
+    /// B reads each once too and gives A at depth 1 and C at depth 2. The stored closures hold the same rooms,
+    /// neither holds its own space, and the audit finds nothing.
+    @Test func spaceCycleReadsEachSpaceEdgeOnce() async throws {
         // Arrange
         let fixture = try await SpaceTestRooms.make()
         let spaces = fixture.rooms
-
-        // Act
         try await fixture.joinSpace(spaces.a, children: [spaces.b, spaces.c])
         try await fixture.joinSpace(spaces.b, children: [spaces.a])
+
+        // Act
+        let belowA = try await fixture.countedWalk(from: spaces.a)
+        let belowB = try await fixture.countedWalk(from: spaces.b)
         let closures = try await fixture.store.read { snapshot throws(StoreFailure) in
             SpaceClosures(
                 a: try SpaceChildren.descendants(of: spaces.a, in: snapshot), b: try SpaceChildren.descendants(of: spaces.b, in: snapshot))
@@ -29,31 +36,38 @@ struct SpaceGraphTests {
         let audit = try await fixture.store.audit([spaces.a, spaces.b])
 
         // Assert
+        #expect(belowA.reads.sorted() == [spaces.a, spaces.b, spaces.c].sorted())
+        #expect(belowA.depths == [spaces.b: 1, spaces.c: 1])
+        #expect(belowB.reads.sorted() == [spaces.a, spaces.b, spaces.c].sorted())
+        #expect(belowB.depths == [spaces.a: 1, spaces.c: 2])
         #expect(closures.a == [spaces.b, spaces.c].sorted())
         #expect(closures.b == [spaces.a, spaces.c].sorted())
         #expect(audit.isEmpty, "\(audit)")
     }
 
-    /// A chain of 20 joined spaces records only 16 levels below its top.
-    @Test func spaceClosureStopsAtSixteenLevels() async throws {
+    /// Below the top of a chain of 20 joined spaces, joined in one sync commit, the walk reads the edges of exactly
+    /// the first 16 spaces, one read per level, and records the 16 spaces below the top at depths 1 to 16; the stored
+    /// closure of the top holds the same 16 spaces.
+    @Test func spaceChainOfTwentyIsWalkedSixteenLevelsWithOneEdgeReadPerLevel() async throws {
         // Arrange
         let fixture = try await SpaceTestRooms.make()
         let chain = (0..<20).map { RoomID.make("chain\($0)") }
+        try await fixture.store.join(try zip(chain, chain.dropFirst()).map { parent, child in try SpaceTestRooms.space(parent, children: [child]) })
 
         // Act
-        for (parent, child) in zip(chain, chain.dropFirst()).reversed() {
-            try await fixture.joinSpace(parent, children: [child])
-        }
+        let walk = try await fixture.countedWalk(from: chain[0])
         let top = try await fixture.store.read { snapshot throws(StoreFailure) in try SpaceChildren.descendants(of: chain[0], in: snapshot) }
 
         // Assert
+        #expect(walk.reads == Array(chain[0..<16]))
+        #expect(walk.depths == Dictionary(uniqueKeysWithValues: (1...16).map { (chain[$0], Int64($0)) }))
         #expect(top == Array(chain[1...16]).sorted())
     }
 
     /// Children show in spec order: valid `order` strings by bytes, then unordered children by their event's
-    /// timestamp and room ID; an invalid order counts as absent, a child event with an empty `via` and a
+    /// timestamp and room ID; an invalid order counts as absent, and a child event with an empty `via` and a
     /// parent claim alone are not shown.
-    @Test func childrenFollowSpecOrderAndClaimsAreNotShown() async throws {
+    @Test func childrenShowInSpecOrderWhileEmptyViasAndBareParentClaimsStayHidden() async throws {
         // Arrange
         let fixture = try await SpaceTestRooms.make()
         let space = RoomID.make("ordered")
@@ -129,11 +143,56 @@ private struct SpaceTestRooms {
 
     /// Joins `space` as a space whose `m.space.child` events list `children`.
     func joinSpace(_ space: RoomId, children: [RoomId]) async throws {
+        let join = try Self.space(space, children: children)
+        try await store.join(join.room, state: join.state)
+    }
+
+    /// The join of `space` as a space whose `m.space.child` events list `children`.
+    static func space(_ space: RoomId, children: [RoomId]) throws -> RoomJoin {
         let events = try children.map { child in
             try SummaryState.event("m.space.child", child.rawValue, #"{"via":["example.org"]}"#, in: space)
         }
-        try await store.join(space, state: try SummaryState.room(space, type: "m.space", extra: events))
+        return RoomJoin(room: space, state: try SummaryState.room(space, type: "m.space", extra: events))
     }
+
+    /// The closure walk below `space` on a snapshot, with every node whose edges it read, in read order.
+    func countedWalk(from space: RoomId) async throws -> CountedWalk {
+        try await store.read { snapshot throws(StoreFailure) in
+            guard case .interned(let top) = try snapshot.lookup(space) else {
+                throw Fixture.failure("\(space) is not interned")
+            }
+            var reads: [RoomNid] = []
+            let depths = try SpaceGraph.walk(from: top) { node throws(StoreFailure) in
+                reads.append(node)
+                return try SpaceGraph.displayedChildren(of: node, in: snapshot)
+            }
+            var named: [RoomId: Int64] = [:]
+            for (room, depth) in depths {
+                named[try Self.identifier(of: room, in: snapshot)] = depth
+            }
+            var readRooms: [RoomId] = []
+            for room in reads {
+                readRooms.append(try Self.identifier(of: room, in: snapshot))
+            }
+            return CountedWalk(reads: readRooms, depths: named)
+        }
+    }
+
+    /// The room ID behind an interned integer.
+    private static func identifier(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomId {
+        guard case .interned(let id) = try snapshot.identifier(of: room) else {
+            throw Fixture.failure("room \(room) has no identifier")
+        }
+        return id
+    }
+}
+
+/// One closure walk: the nodes whose edges it read, in order, and the depths it found.
+private struct CountedWalk: Sendable {
+    /// Every node whose edges the walk read, once per read.
+    let reads: [RoomId]
+    /// The descendants found, with their depth.
+    let depths: [RoomId: Int64]
 }
 
 /// The rooms of the cycle test.

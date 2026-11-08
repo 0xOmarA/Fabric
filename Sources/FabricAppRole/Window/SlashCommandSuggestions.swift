@@ -1,15 +1,15 @@
 package import FabricUI
 
 /// The composer's suggestions for `/` (ES 1.8.6): the slash commands the composer understands, matched by prefix in
-/// list order. `@` members, `#` rooms and `:` emoji have no source in this build (DC has no member-name index and the
-/// emoji table is not generated yet), so those queries get no suggestions rather than invented ones.
+/// list order. Every other kind gets none here: `ComposerSuggestions` answers `@` and `#` from the store, and `:` emoji
+/// have no source in this build (the emoji table is not generated yet), so those queries get no invented suggestions.
 ///
 /// ```swift
-/// let composer = ComposerController(configuration: ComposerConfiguration(..., suggestions: SlashCommandSuggestions()))
+/// let composer = ComposerController(configuration: ComposerConfiguration(..., suggestions: SlashCommandSuggestions(), time: time, presentation: .onScreen))
 /// ```
 nonisolated package struct SlashCommandSuggestions: AutocompleteSource {
     /// The commands `ComposerIntent` reads, in the order they are offered.
-    package static let commands = ["me", "shrug", "plain", "spoiler", "myroomnick", "topic", "invite", "join", "leave", "ban", "kick"]
+    package static let commands = ["me", "shrug", "plain", "spoiler", "myroomnick", "topic", "invite", "join", "leave", "ban", "unban", "kick"]
 
     /// The source.
     package init() {}

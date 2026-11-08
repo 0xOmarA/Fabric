@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -19,9 +20,9 @@ struct ThreadFillIntegrationTests {
     /// gets a thread gap from that sync's `next_batch` before the newest replies. A thread-gap demand fills it through
     /// `/relations` with the sync token as `from`, in more than one page, and the thread then holds every reply once, in
     /// tuwunel's order, with no gap left.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test
     func threadGapIsFilledWithEveryReplyNioSentInOrder() async throws {
-        try await EngineFixture.with(suite: "fix-thread-fill") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
@@ -45,7 +46,7 @@ struct ThreadFillIntegrationTests {
             let order = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: root, snapshot) }
             let remaining = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapsProbe.ofRoot, root.rawValue) }
             let relationRequests = try await fixture.net.proxy.counters().requests
-                .filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/relations/\(root.rawValue)/m.thread") }.values.reduce(0, +)
+                .filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/relations/\(root.rawValue)") }.values.reduce(0, +)
             await bob.stop()
 
             // Assert

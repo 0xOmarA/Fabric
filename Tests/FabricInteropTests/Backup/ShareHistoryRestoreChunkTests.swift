@@ -11,62 +11,77 @@ import Foundation
 import Testing
 
 /// The restore a history share runs for its room before building the bundle (EI 1.27, 1.30; C72): the room's
-/// sessions are decrypted off the writer and merged at most 250 per transaction, however many the backup holds.
+/// sessions are decrypted off the writer and merged at most one batch per transaction, however many the backup holds.
+/// The kind runs with a batch of two (`ShareHistoryKind(restoreLimits:)`), so eight or nine sessions cross every
+/// batch boundary; `BatchLimitTests` pins that the production share batch is the restore job's 250.
 @Suite(.scratchDirectory, .serialized)
 struct ShareHistoryRestoreChunkTests {
-    /// A share of a room whose backup holds 1,000 sessions: the transaction recording the fetch merges none, and
-    /// four merge transactions follow with 250 each before the share moves on to building its bundle; the room is
-    /// recorded done with 1,000 imported after one fetch.
-    @Test func largeRoomRestoreMergesAtMost250SessionsPerTransaction() async throws {
+    /// A share of a room whose backup holds eight or nine sessions: the transaction recording the fetch merges none,
+    /// and merge transactions follow with two each, the last with the remainder for nine, before the share moves on to
+    /// building its bundle; the room is recorded done with every session imported after one fetch.
+    @Test(arguments: [ShareBatchShape(sessions: 8, merged: [0, 2, 2, 2, 2]), ShareBatchShape(sessions: 9, merged: [0, 2, 2, 2, 2, 1])])
+    func largeRoomRestoreMergesAtMostOneBatchPerTransaction(shape: ShareBatchShape) async throws {
         // Arrange
-        let share = try await ShareRestoreRig.make(sessions: 1_000)
+        let share = try await ShareRestoreRig.make(sessions: shape.sessions)
 
         // Act
         let run = try await share.drive(.commitsEveryTransaction)
 
         // Assert
-        #expect(run.mergedPerTransaction == [0, 250, 250, 250, 250])
+        #expect(run.mergedPerTransaction == shape.merged)
         #expect(run.endStep == .build)
-        #expect(try await share.heldFromBackup() == 1_000)
-        #expect(try await share.summary() == RestoreSummary(pending: 0, done: 1, failed: 0, imported: 1_000, rejected: 0))
+        #expect(try await share.heldFromBackup() == shape.sessions)
+        #expect(try await share.summary() == RestoreSummary(pending: 0, done: 1, failed: 0, imported: Int64(shape.sessions), rejected: 0))
         #expect(share.server.fetchCount == 1)
     }
 
     /// The second merge transaction rolls back after the kind's writes: the retried step, with the payload the
-    /// rollback left, merges the same 250 sessions again, and the room still ends with all 1,000 held, counted
+    /// rollback left, merges the same two sessions again, and the room still ends with all eight held, counted
     /// once, from a single fetch.
     @Test func mergeTransactionThatRollsBackIsMergedAgainFromTheSameFetch() async throws {
         // Arrange
-        let share = try await ShareRestoreRig.make(sessions: 1_000)
+        let share = try await ShareRestoreRig.make(sessions: 8)
 
         // Act
         let run = try await share.drive(.rollsBackMergeNumber(2))
 
         // Assert
-        #expect(run.mergedPerTransaction == [0, 250, 0, 250, 250, 250])
+        #expect(run.mergedPerTransaction == [0, 2, 0, 2, 2, 2])
         #expect(run.endStep == .build)
-        #expect(try await share.heldFromBackup() == 1_000)
-        #expect(try await share.summary() == RestoreSummary(pending: 0, done: 1, failed: 0, imported: 1_000, rejected: 0))
+        #expect(try await share.heldFromBackup() == 8)
+        #expect(try await share.summary() == RestoreSummary(pending: 0, done: 1, failed: 0, imported: 8, rejected: 0))
         #expect(share.server.fetchCount == 1)
     }
 
     /// Another owner resumes the share after two merges (a kind instance holding no fetch): it fetches the room
-    /// again, merges from the start in batches of 250, and the counts the payload carried keep the room's import
-    /// count at exactly 1,000.
+    /// again, merges from the start in batches of two, and the counts the payload carried keep the room's import
+    /// count at exactly eight.
     @Test func resumedShareWithoutHeldFetchFetchesAgainAndCountsEachSessionOnce() async throws {
         // Arrange
-        let share = try await ShareRestoreRig.make(sessions: 1_000)
+        let share = try await ShareRestoreRig.make(sessions: 8)
 
         // Act
         let run = try await share.drive(.handsOverAfterMerge(2))
 
         // Assert
-        #expect(run.mergedPerTransaction == [0, 250, 250, 0, 0, 0, 0, 250, 250])
+        #expect(run.mergedPerTransaction == [0, 2, 2, 0, 0, 0, 0, 2, 2])
         #expect(run.endStep == .build)
-        #expect(try await share.heldFromBackup() == 1_000)
-        #expect(try await share.summary() == RestoreSummary(pending: 0, done: 1, failed: 0, imported: 1_000, rejected: 0))
+        #expect(try await share.heldFromBackup() == 8)
+        #expect(try await share.summary() == RestoreSummary(pending: 0, done: 1, failed: 0, imported: 8, rejected: 0))
         #expect(share.server.fetchCount == 2)
     }
+}
+
+/// One case of `largeRoomRestoreMergesAtMostOneBatchPerTransaction`: the room's backed-up sessions and what each
+/// transaction after `prepare` must add.
+struct ShareBatchShape: Sendable, CustomTestStringConvertible {
+    /// Sessions the room's backup holds.
+    let sessions: Int
+    /// Sessions each transaction adds, the fetch's record first.
+    let merged: [Int]
+
+    /// The case's name in the test report.
+    var testDescription: String { "\(sessions) sessions" }
 }
 
 /// One device whose backup of one room holds the made sessions, with a history share of that room driven one
@@ -85,7 +100,11 @@ private struct ShareRestoreRig {
     /// Builds a kind instance, as each owner of the share would.
     let kind: @Sendable () throws -> ShareHistoryKind
 
-    /// A device holding the key of a backup version whose room holds `sessions` sessions.
+    /// The share's restore batch: two sessions per merge transaction.
+    static let restoreLimits = BackupRestoreLimits(sessionsPerCommit: 2)
+
+    /// A device holding the key of a backup version whose room holds `sessions` sessions, sharing with a restore
+    /// batch of `restoreLimits`.
     static func make(sessions: Int) async throws -> ShareRestoreRig {
         let key = try BackupPrivateKey.generate()
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
@@ -94,13 +113,14 @@ private struct ShareRestoreRig {
         let version = try BackupVersion("1")
         try await RestoreFixture.prepare(core, room: room, version: version, key: key)
         let server = CannedBackupServer(sessions: made.sessions)
-        let staging = try TestScratch.newFolder(named: "share-staging")
+        let staging = AccountFolder(["staging"], in: try TestScratch.newFolder(named: "share-account"))
         return ShareRestoreRig(
             core: core, server: server, room: room, version: version, ids: made.ids,
             kind: {
                 ShareHistoryKind(
                     device: core.own, sender: server, facts: SharedVisibility(), staging: staging, readers: core.readers,
-                    decryption: core.ingest.decryption, creator: IntentCreator(kinds: IntentKindRegistry()))
+                    decryption: core.ingest.decryption, creator: IntentCreator(kinds: IntentKindRegistry()),
+                    restoreLimits: restoreLimits)
             })
     }
 

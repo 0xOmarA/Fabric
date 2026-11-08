@@ -15,6 +15,11 @@ struct JSONCorpus {
         generator = SeededGenerator(seed: seed)
     }
 
+    /// The corpus of item `index` of the corpus seeded with `seed`, so a shard generates exactly its own items.
+    init(seed: UInt64, item index: Int) {
+        generator = SeededGenerator(seed: seed, item: index)
+    }
+
     /// A random top-level object.
     mutating func object(maxDepth: Int) -> JSONValue {
         .object(randomObject(depth: 0, maxDepth: maxDepth))

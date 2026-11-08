@@ -6,16 +6,19 @@ internal import os
 /// leads to. The coordinator never refreshes and never deletes; it asks EI's `CredentialSource` and acts on
 /// the answer.
 extension RequestCoordinator {
-    /// The homeserver a request goes to.
-    func homeserver(of scope: RequestScope) async throws(NetworkFailure) -> HomeserverURL {
+    /// Where a request in `scope` goes: the homeserver, or an identity server, whose requests go to their absolute
+    /// address and whose answers never count for any homeserver's connectivity (ES 1.2.8).
+    func origin(of scope: RequestScope) async throws(NetworkFailure) -> RequestOrigin {
         switch scope {
         case .anonymous(let homeserver):
-            return homeserver
+            return .homeserver(homeserver)
         case .provisional(let credential):
-            return credential.homeserver
+            return .homeserver(credential.homeserver)
+        case .identityServer:
+            return .identityServer
         case .account(let account):
             switch await configuration.accounts.homeserver(of: account) {
-            case .found(let homeserver): return homeserver
+            case .found(let homeserver): return .homeserver(homeserver)
             case .notRegistered: throw .authentication(.notSignedIn)
             }
         }
@@ -38,13 +41,18 @@ extension RequestCoordinator {
             switch request.auth {
             case .none: return GrantedAuthorization(header: .none, used: .none)
             case .optionalToken, .accessToken: return GrantedAuthorization(header: .bearer(credential.token), used: .none)
+            case .identityToken: throw .localFault(.misroutedRequest)
             }
+        case .identityServer(let identity):
+            return try Self.identityAuthorization(for: request, credential: identity.credential)
         case .account(let key):
             account = key
         }
         switch request.auth {
         case .none:
             return GrantedAuthorization(header: .none, used: .none)
+        case .identityToken:
+            throw .localFault(.misroutedRequest)
         case .optionalToken:
             switch await configuration.credentials.current(for: account) {
             case .token(let token, let generation, .member):
@@ -53,7 +61,7 @@ extension RequestCoordinator {
                 switch request.guestAdmission {
                 case .listed: return GrantedAuthorization(header: .bearer(token), used: .token(generation))
                 case .anonymous: return GrantedAuthorization(header: .none, used: .none)
-                case .refused: throw Self.refusedForGuest(request)
+                case .refused: throw refusedForGuest(request)
                 }
             case .unavailable, .notSignedIn:
                 return GrantedAuthorization(header: .none, used: .none)
@@ -63,10 +71,28 @@ extension RequestCoordinator {
         }
     }
 
-    /// The answer a server that enforces the module gives, so every caller already handles it; logged at `fault`,
-    /// because a guest profile that reaches it is a defect (PN 1.3.7).
-    private static func refusedForGuest(_ request: PreparedRequest) -> NetworkFailure {
+    /// The identity server's own token for a request that needs it, nothing for one that does not (ES 1.2.8): the
+    /// homeserver's credentials are never read in an identity scope, and a homeserver requirement there is misrouted.
+    private static func identityAuthorization(for request: PreparedRequest, credential: IdentityCredential) throws(NetworkFailure)
+        -> GrantedAuthorization
+    {
+        switch (request.auth, credential) {
+        case (.none, _):
+            return GrantedAuthorization(header: .none, used: .none)
+        case (.identityToken, .token(let token)):
+            return GrantedAuthorization(header: .identityBearer(token), used: .none)
+        case (.identityToken, .anonymous):
+            throw .localFault(.missingIdentityToken)
+        case (.optionalToken, _), (.accessToken, _):
+            throw .localFault(.misroutedRequest)
+        }
+    }
+
+    /// The answer a server that enforces the module gives, so every caller already handles it; logged at `fault` and
+    /// counted in `guestRefusals` by operation, because a guest profile that reaches it is a defect (PN 1.3.7).
+    private func refusedForGuest(_ request: PreparedRequest) -> NetworkFailure {
         Log.network.fault("guest token: \(request.operation.rawValue, privacy: .public) is not on guest_access.md's list; refused before sending")
+        guestRefusals.started { request.operation.rawValue }
         return .rejected(.guestAccessForbidden, status: 403)
     }
 
@@ -89,12 +115,12 @@ extension RequestCoordinator {
                 switch request.guestAdmission {
                 case .listed: return GrantedAuthorization(header: .bearer(token), used: .token(generation))
                 case .anonymous: return GrantedAuthorization(header: .none, used: .none)
-                case .refused: throw Self.refusedForGuest(request)
+                case .refused: throw refusedForGuest(request)
                 }
             case .notSignedIn:
                 throw .authentication(.notSignedIn)
             case .unavailable:
-                guard await changes.next(isolation: self) != nil else {
+                guard await changes.next() != nil else {
                     throw .cancelled
                 }
             }
@@ -131,15 +157,24 @@ extension RequestCoordinator {
     }
 
     /// Waits until `changes` delivers a generation above `generation`; replayed or unchanged generations are
-    /// skipped. `.cancelled` when the caller is cancelled or the source ends the stream.
+    /// skipped. `.cancelled` when the caller is cancelled or the source ends the stream. Each wait for the next element
+    /// is a tracked wait (backbone 3.7).
     private func nextChange(
-        of changes: AsyncStream<CredentialGeneration>, above generation: CredentialGeneration
+        of changes: TrackedStream<CredentialGeneration>, above generation: CredentialGeneration
     ) async throws(NetworkFailure) {
         for await changed in changes where changed > generation {
             return
         }
         throw .cancelled
     }
+}
+
+/// Where a request goes (`RequestCoordinator.origin(of:)`).
+enum RequestOrigin: Sendable {
+    /// The scope's homeserver: path targets are appended to its base URL and its answers feed its connectivity.
+    case homeserver(HomeserverURL)
+    /// An identity server, whose requests carry their absolute address (ES 1.2.8).
+    case identityServer
 }
 
 /// The credential a request carries and what the classifier must know about it.

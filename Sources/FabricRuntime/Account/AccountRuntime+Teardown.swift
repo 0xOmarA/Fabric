@@ -10,32 +10,61 @@ internal import os
 
 /// The last steps of a lease's teardown (PN 1.3.2, 1.8.3; EI 1.10): the reconciler's bounded last pass, the wait for an in-flight token refresh, and the writer's close or hand-over.
 extension AccountRuntime {
-    /// The reconciler's last pass, bounded at 1 s (PN 1.8.3).
+    /// The reconciler's last pass, bounded at 1 s (PN 1.8.3) on the runtime's continuous clock: the owner builds the
+    /// reconciler over `environment.time`, and `PresentationReconciler.finalPass()` races the pass against
+    /// `PresentationReconciler.finalPassBound` on that clock itself. The teardown adds no bound of its own: a second race
+    /// here cancelled the same pass at the same instant, on the real clock, where no test could reach it.
     func finalPass() async {
-        let reconciler = owner.reconciler
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await reconciler.finalPass() }
-            group.addTask { try? await Task.sleep(for: PresentationReconciler.finalPassBound) }
-            await group.next()
-            group.cancelAll()
-        }
+        await owner.reconciler.finalPass()
     }
 
-    /// Waits at most 5 s for an in-flight token refresh to commit (EI 1.10).
+    /// Lets a token refresh that runs now commit, waiting at most `refreshSettleBound` on the refresher's continuous
+    /// clock (`environment.time`), and closes the refresher for the rest of the teardown (EI 1.10, backbone 3.3). The
+    /// wait follows the running refresh itself (`TokenRefresher.finishInFlight(within:)`), never the stored
+    /// `refresh_state`: a marker left `inFlight` by a refresh that failed transiently, ended the session or was cut by a
+    /// kill has no refresh to wait for, and the next owner replays it. Waiting on the marker kept every such teardown
+    /// for the whole bound, a sign-out everywhere or a deactivation among them.
     func settleRefresh() async {
         guard case .running(let refresher) = owner.refresher else {
             return
         }
-        let clock = MeasuredClock(environment.time.continuous)
-        let deadline = clock.elapsed() + Self.refreshSettleBound
-        let subscription = owner.feed.subscribeToEveryCommit()
-        while case .inFlight = await refresher.refreshState, clock.elapsed() < deadline {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { _ = await subscription.wakeups.first { _ in true } }
-                group.addTask { try? await clock.sleep(until: deadline) }
-                await group.next()
-                group.cancelAll()
+        if case .abandoned = await refresher.finishInFlight(within: Self.refreshSettleBound) {
+            Log.identity.notice("a token refresh still ran at the teardown's bound; the next owner replays it")
+        }
+    }
+
+    /// EI 1.10 step 4, before the lease's first sync and first intent: a refresh a kill, a yield or a transient failure
+    /// left `inFlight` is replayed as this owner's first request, inside the server's reuse grace, and a token the
+    /// homeserver-clock estimate shows expired is refreshed before any request is spent on a certain rejection
+    /// (`TokenRefresher.prepareForRequests`). A teardown requested meanwhile does not wait for it beyond the refresh
+    /// bound: it settles the refresh as every teardown does (`finishInFlight(within:)`, which aborts it at the bound and
+    /// leaves the marker for the next owner), and the lease then starts no loop. A refresh aborted at the bound ends its
+    /// own child too, in either order with the teardown's, so a requested teardown decides the answer whichever child the
+    /// group returned first.
+    func prepareRequests(until teardown: WakeSignal) async -> RequestPreparation {
+        guard case .running(let refresher) = owner.refresher else {
+            return .ready
+        }
+        return await withTrackedTaskGroup(in: environment.time.activity, of: RequestPreparation.self) { group in
+            group.addTask("owner.prepareRequests") {
+                if case .attempted(let outcome) = await refresher.prepareForRequests() {
+                    Log.identity.notice("the owner's first request was a refresh: \(String(describing: outcome), privacy: .public)")
+                }
+                return .ready
             }
+            group.addTask("owner.prepareTeardown") {
+                await teardown.wait(since: 0)
+                guard !Task.isCancelled else {
+                    return .ready
+                }
+                if case .abandoned = await refresher.finishInFlight(within: Self.refreshSettleBound) {
+                    Log.identity.notice("the owner's first refresh still ran at the teardown's bound; the next owner replays it")
+                }
+                return .teardownRequested
+            }
+            let first = await group.next() ?? .teardownRequested
+            group.cancelAll()
+            return teardown.generation > 0 ? .teardownRequested : first
         }
     }
 
@@ -66,11 +95,12 @@ extension AccountRuntime {
             "account \(self.account.rawValue, privacy: .private(mask: .hash)) \(String(describing: state), privacy: .public), generation \(self.generation.value, privacy: .public)")
     }
 
-    /// Runs `body` until `stop` fires, then cancels it.
-    static func until(_ stop: WakeSignal, _ body: @escaping @Sendable () async -> LoopEnd) async -> LoopEnd {
-        await withTaskGroup(of: LoopEnd.self) { group in
-            group.addTask { await body() }
-            group.addTask {
+    /// Runs `body` until `stop` fires, then cancels it; both are tracked children of `activity`, the runtime's
+    /// `environment.time.activity`, so a manual clock sees the loop's waits and the stop's.
+    static func until(_ stop: WakeSignal, in activity: Activity, _ body: @escaping @Sendable () async -> LoopEnd) async -> LoopEnd {
+        await withTrackedTaskGroup(in: activity, of: LoopEnd.self) { group in
+            group.addTask("ownerLoop") { await body() }
+            group.addTask("ownerLoop.stop") {
                 await stop.wait(since: 0)
                 return .stopped
             }
@@ -99,6 +129,14 @@ package enum AccountStartFailure: Error, Sendable, Equatable {
     case store(StoreFailure)
     /// The boot session could not be read, so the identity gate cannot run (EI 1.7, backbone F20).
     case hostIdentity
+}
+
+/// How the lease's preparation of its first request ended.
+enum RequestPreparation: Sendable, Equatable {
+    /// Done: the loops start.
+    case ready
+    /// A teardown came first; its refresh is settled and no loop starts.
+    case teardownRequested
 }
 
 /// How one child of the runtime's task group ended.
@@ -160,7 +198,7 @@ extension YieldReason {
     /// The precedence of reasons: `fenced` over `loggingOut` over `terminating` over `requested` and `retired`.
     var strength: Int {
         switch self {
-        case .requested, .retired, .accessChanged: 0
+        case .requested, .retired, .accessChanged, .planChanged: 0
         case .terminating: 1
         case .loggingOut: 2
         case .fenced: 3

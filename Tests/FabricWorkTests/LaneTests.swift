@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -39,9 +40,10 @@ import Testing
     /// the send in room S goes out (C54).
     @Test func parkedHeadBlocksOnlyItsLane() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: server, time: ManualTimeSource().timeSource)
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()
         let policy = newIntent(PolicyKind.self, RoomPayload(room: roomR))
@@ -51,16 +53,16 @@ import Testing
             #expect(insertion.isInserted)
         }
 
+        let engine = harness.engine()
+
         // Act
-        let running = harness.startEngine()
-        try await eventually("the other room's send and the park") {
-            let parked = try await harness.owner.header(policy.id).state == .parked
-            return await server.timeline == ["other room"] && parked
-        }
-        await running.stop()
+        let state = try await engine.runUntilQuiescent()
+        await engine.stop()
 
         // Assert
+        #expect(state == .waiting)
         let policyRow = try await harness.owner.header(policy.id)
+        #expect(policyRow.state == .parked)
         #expect(policyRow.parkReason == .known(.blockedByPolicy))
         let behindRow = try await harness.owner.header(behind.id)
         #expect(behindRow.state == .pending)
@@ -74,7 +76,7 @@ import Testing
     /// the lane's next send goes out instead of waiting behind a failure nobody can retry (C54).
     @Test func failureHandledByItsOwnerLeavesTheLaneMoving() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.reject("M_FORBIDDEN")])
         let room = try TestRooms.r()
@@ -84,17 +86,21 @@ import Testing
         let owner = FailureOwner(discards: [stale.id])
         var kinds = try TestRegistry.kinds(server: server)
         try kinds.register(OwnedSendKind(send: SendKind(server: server), owner: owner))
-        let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: .system)
+        let harness = EngineHarness(
+            owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: ManualTimeSource().timeSource)
         _ = try await harness.insert(head)
         _ = try await harness.insert(stale)
         _ = try await harness.insert(next)
+        let engine = harness.engine()
 
         // Act
-        let running = harness.startEngine()
-        try await eventually("the next send goes out") { await server.timeline == ["next"] }
-        await running.stop()
+        _ = try await engine.runUntilQuiescent()
+        let rows = try await harness.owner.allIntents()
+        await engine.stop()
 
         // Assert
+        #expect(rows.isEmpty)
+        #expect(await server.timeline == ["next"])
         #expect(owner.reports == [FailureReport(body: "head", reason: .rejected(try ErrorCode("M_FORBIDDEN")))])
         #expect(try await harness.owner.header(head.id) == .noRow)
         #expect(try await harness.owner.header(stale.id) == .noRow)
@@ -106,24 +112,29 @@ import Testing
     /// (`intent_live_key`, attack R3-INTEGRITY-06).
     @Test func failedIntentDoesNotBlockSuccessorWithSameKey() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.createRoom, [.reject("M_FORBIDDEN")])
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         let first = newIntent(CreateRoomKind.self, KeyPayload(key: "room-key"), key: "same")
         let duplicate = newIntent(CreateRoomKind.self, KeyPayload(key: "room-key"), key: "same")
         let successor = newIntent(CreateRoomKind.self, KeyPayload(key: "room-key"), key: "same")
         _ = try await harness.insert(first)
         let duplicateInsertion = try await harness.insert(duplicate)
-        let running = harness.startEngine()
-        try await eventually("the first creation fails") { try await harness.owner.header(first.id).state == .failed }
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+        let firstState = try await harness.owner.header(first.id).state
 
         // Act
         let successorInsertion = try await harness.insert(successor)
-        try await eventually("the successor succeeds") { try await harness.owner.header(successor.id) == .noRow }
-        await running.stop()
+        await time.settle()
+        let successorRow = try await harness.owner.header(successor.id)
+        await engine.stop()
 
         // Assert
+        #expect(firstState == .failed)
+        #expect(successorRow == .noRow)
         #expect(duplicateInsertion == .alreadyLive(first.id))
         #expect(successorInsertion == .inserted(successor.id))
         let failed = try await harness.owner.header(first.id)
@@ -136,8 +147,9 @@ import Testing
     /// intent as a corrupt row instead of wrapping or trapping, while other lanes still accept intents.
     @Test func laneAtTheLargestPositionRefusesTheNextIntentAsCorrupt() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: FakeServer())
+        let fixture = try await WorkFixture.fresh()
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
         let head = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "head", txnId: .generate()))
         let behind = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "behind", txnId: .generate()))
         let other = newIntent(SendKind.self, SendPayload(room: try TestRooms.s(), body: "other", txnId: .generate()))
@@ -162,30 +174,35 @@ import Testing
 
     /// A row behind the parked head of its serial lane reads `queued` (the engine never starts it), while the head and
     /// the head of another lane read `head` (EI 1.34 "Account departure" tells a queued operation that was never sent
-    /// from one that may have been).
+    /// from one that may have been). The heads are parked by a statement, as the engine parks them
+    /// (`parkedHeadBlocksOnlyItsLane`): the place is read from the stored rows alone.
     @Test func rowBehindAParkedHeadReadsQueuedAndHeadsReadHead() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
-        let server = FakeServer()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let fixture = try await WorkFixture.fresh()
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
         let head = newIntent(PolicyKind.self, RoomPayload(room: try TestRooms.r()))
         let behind = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "behind", txnId: .generate()))
         let other = newIntent(PolicyKind.self, RoomPayload(room: try TestRooms.s()))
         for new in [try await harness.insert(head), try await harness.insert(behind), try await harness.insert(other)] {
             #expect(new.isInserted)
         }
-        let running = harness.startEngine()
-        try await eventually("both heads park") {
-            let heads = [try await harness.owner.header(head.id).state, try await harness.owner.header(other.id).state]
-            return heads == [.parked, .parked]
+        try await harness.owner.write { txn throws(StoreFailure) in
+            for parked in [head.id, other.id] {
+                try txn.execute(
+                    IntentParkOverwrite.park, Parameters(IntentParkOverwrite.stored(.blockedByPolicy), parked.bytes),
+                    effect: .bookkeeping)
+            }
         }
-        await running.stop()
+        let heads = [try await harness.owner.header(head.id), try await harness.owner.header(other.id)]
 
         // Act
         let places = [try await harness.owner.lanePlace(head.id), try await harness.owner.lanePlace(behind.id)]
         let otherLane = try await harness.owner.lanePlace(other.id)
 
         // Assert
+        #expect(heads.map(\.state) == [.parked, .parked])
+        #expect(heads.map(\.parkReason) == [.known(.blockedByPolicy), .known(.blockedByPolicy)])
         #expect(places == [.head, .queued])
         #expect(otherLane == .head)
     }
@@ -194,8 +211,9 @@ import Testing
     /// from the position alone.
     @Test func rowBehindACancelledHeadReadsHead() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: FakeServer())
+        let fixture = try await WorkFixture.fresh()
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
         let head = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "head", txnId: .generate()))
         let behind = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "behind", txnId: .generate()))
         _ = try await harness.insert(head)
@@ -211,6 +229,49 @@ import Testing
         #expect(before == .queued)
         #expect(cancelled == .cancelled)
         #expect(after == .head)
+    }
+
+    /// A snapshot names the live holder of an idempotency key as the write transaction does: the pending intent while it
+    /// holds the key, nobody once it is cancelled, and nobody for a key no intent was created with (EI 1.12's device
+    /// signature reads `e2ee.uploadKeys` this way).
+    @Test func snapshotNamesTheLiveHolderOfAKey() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
+        let held = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "held", txnId: .generate()))
+        let unused = IdempotencyKey(kind: SendKind.id, naturalText: "nobody")
+        _ = try await harness.insert(held)
+        let control = IntentControl(kinds: harness.kinds)
+
+        // Act
+        let whileLive = try await harness.owner.holders(of: held.key)
+        let nobody = try await harness.owner.holders(of: unused)
+        _ = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(held.id, in: &txn) }
+        let afterCancel = try await harness.owner.holders(of: held.key)
+
+        // Assert
+        #expect(whileLive == KeyHolders(snapshot: held.id, transaction: held.id))
+        #expect(nobody == KeyHolders(snapshot: nil, transaction: nil))
+        #expect(afterCancel == KeyHolders(snapshot: nil, transaction: nil))
+    }
+}
+
+/// The live holder of a key as a snapshot and as a write transaction read it.
+private struct KeyHolders: Sendable, Equatable {
+    /// `IntentRecords.liveHolder(of:in:)` on a reader snapshot.
+    let snapshot: IntentID?
+    /// `IntentRecords.liveHolder(of:in:)` inside a write transaction.
+    let transaction: IntentID?
+}
+
+/// The live holder of a key, read both ways.
+extension Owner {
+    /// Who holds `key`, on a snapshot and in a write.
+    fileprivate func holders(of key: IdempotencyKey) async throws -> KeyHolders {
+        let snapshot = try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.liveHolder(of: key, in: snapshot) }.value
+        let transaction = try await write { txn throws(StoreFailure) in try IntentRecords.liveHolder(of: key, in: txn) }
+        return KeyHolders(snapshot: snapshot, transaction: transaction)
     }
 }
 

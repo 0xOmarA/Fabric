@@ -144,6 +144,24 @@ enum ImportFixture {
     static func heldCount(in store: E2EEStore) async throws -> Int64 {
         try await store.read { txn throws(StoreFailure) in try txn.query(InboundSessionCount.all, NoBindings()).first ?? 0 }
     }
+
+    /// How many sessions `store` holds with provenance `imported(.keyExport)`: each held session is read back
+    /// through `InboundMegolmStore`, so it suits the few sessions of a test export.
+    static func keyExportCopies(in store: E2EEStore) async throws -> Int {
+        try await store.read { txn throws(StoreFailure) in
+            var matching = 0
+            for text in try txn.query(InboundSessionIds.all, NoBindings()) {
+                guard let key = try? Ed25519PublicKey(base64: text),
+                    case .found(let stored) = try InboundMegolmStore.session(FabricCrypto.MegolmSessionId(signingKey: key), in: txn),
+                    try SessionProvenance(stored: stored.provenance) == .imported(.keyExport)
+                else {
+                    continue
+                }
+                matching += 1
+            }
+            return matching
+        }
+    }
 }
 
 /// Why a fixture file could not be altered.
@@ -314,14 +332,14 @@ enum InboundSessionCount: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// Every inbound session's ID, to read each one's provenance.
+/// The session IDs of every inbound Megolm session, for the provenance count of a test export.
 enum InboundSessionIds: StoreQuery {
-    /// The IDs.
+    /// Every ID.
     case all
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// One ID.
+    /// One session ID.
     typealias Row = String
 
     /// The SQL.

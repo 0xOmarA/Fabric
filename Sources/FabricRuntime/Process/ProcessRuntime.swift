@@ -66,15 +66,21 @@ package actor ProcessRuntime {
     /// Runs until `quit` was called and every account's lease ended. In the app role it first finishes or undoes every
     /// account creation an earlier process left `creating` (EI 1.9 `CreationRecovery`, PN 1.3.3), before the
     /// coordinator acquires anything.
+    ///
+    /// The process signals are subscribed first, before anything reads the registry (`SignalSubscriptions`): a change
+    /// of the account set that commits after the first read of it and whose `accountsChanged` comes before the helper
+    /// that follows the signals has started would otherwise be lost, and the account would get no ownership loop until
+    /// the next change or safety pass (BB 2.5).
     package func run() async {
+        let subscriptions = SignalSubscriptions(environment.signals)
         await recoverCreations()
-        let helpers = await helpers()
+        let helpers = await helpers(subscriptions)
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
-        await withTaskGroup(of: ProcessChild.self) { group in
+        await withTrackedTaskGroup(in: environment.time.activity, of: ProcessChild.self) { group in
             for helper in helpers {
-                group.addTask {
-                    await helper()
+                group.addTask("process.\(helper.label)") {
+                    await helper.run()
                     return .helper
                 }
             }
@@ -87,7 +93,7 @@ package actor ProcessRuntime {
                 for account in Self.ownable(read) where !running.contains(account.key) {
                     running.insert(account.key)
                     let coordinator = coordinator
-                    group.addTask {
+                    group.addTask("ownership.account") {
                         await coordinator.run(account)
                         return .account(account.key)
                     }
@@ -121,6 +127,17 @@ package actor ProcessRuntime {
         await environment.creationRecoveries.recovered(resolutions)
     }
 
+    /// Applies the standing's ownership plan (agent access 2.3, 2.4): the accounts the coordinator may acquire and how
+    /// their owners post, which the health notices follow too (a silent process shows none). The account loops keep
+    /// running; an account the scope leaves out waits `outOfScope`, so an on-demand episode acquires and releases
+    /// accounts as demand changes without restarting.
+    package func apply(_ plan: OwnershipPlan) async {
+        await coordinator.apply(plan)
+        if case .agent(let noticer) = notices {
+            await noticer.post(as: plan.posting)
+        }
+    }
+
     /// The UI role became active (PN 1.8.1, 1.8.3): the permission is read for the activation, which asks for it while
     /// it is `notDetermined` (the interface role's rule), and every owned account's reconciler passes at once. The app
     /// role calls it at each activation, its launch included; the agent role is never activated.
@@ -139,33 +156,39 @@ package actor ProcessRuntime {
     }
 
     /// The process's helper loops. The agent's status rows follow the coordinator and the board from here, before
-    /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed.
-    private func helpers() async -> [@Sendable () async -> Void] {
+    /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed; so do the stored
+    /// account locks (`StoredLocks`, CR-W12-72). The signals and the platform's come from `subscriptions`, made when
+    /// `run()` started.
+    private func helpers(_ subscriptions: SignalSubscriptions) async -> [ProcessHelper] {
         let environment = environment
         let lateAnswers = environment.custodian.lateAnswers()
-        var helpers: [@Sendable () async -> Void] = [
-            { await environment.authorization.run() },
-            { [journal] in await journal.run() },
-            { [coordinator] in await Self.retryOnLateAnswers(lateAnswers, coordinator: coordinator) },
-            { [self] in await self.handleSignals() },
-            { [self] in await self.handleSystemEvents() },
-            { [self] in await self.safetyPasses() },
+        let incoming = subscriptions.incoming
+        var helpers: [ProcessHelper] = [
+            ProcessHelper("authorization") { await environment.authorization.run() },
+            ProcessHelper("logoutJournal") { [journal] in await journal.run() },
+            ProcessHelper("lateKeychainAnswers") { [coordinator] in await Self.retryOnLateAnswers(lateAnswers, coordinator: coordinator) },
+            ProcessHelper("signals") { [self] in await self.handleSignals(incoming) },
+            ProcessHelper("systemEvents") { [self] in await self.handleSystemEvents() },
+            ProcessHelper("safetyPasses") { [self] in await self.safetyPasses() },
         ]
-        if let loopback = environment.signals as? LoopbackSignals {
-            helpers.append { await loopback.forwardPlatform() }
+        if let platform = subscriptions.platform {
+            helpers.append(ProcessHelper("platformSignals") { await platform.loopback.forwardPlatform(platform.incoming) })
         }
+        let restrictions = environment.restrictions.signals()
+        let locks = StoredLocks(registry: environment.registry)
+        helpers.append(ProcessHelper("storedLocks") { await locks.follow(restrictions) })
         if case .writing(let store) = agentStatus {
             let reports = await AccountReports.open(coordinator: coordinator, board: environment.board)
             let writer = AgentAccountWriter(store: store, coordinator: coordinator, board: environment.board)
-            helpers.append { await reports.run(into: writer) }
+            helpers.append(ProcessHelper("accountReports") { await reports.run(into: writer) })
         }
         if case .app = environment.role.behaviour {
             let ownership = coordinator.stateChanges()
-            helpers.append { [self] in await self.recoverGuestUpgrades(ownership) }
+            helpers.append(ProcessHelper("guestUpgradeRecovery") { [self] in await self.recoverGuestUpgrades(ownership) })
         }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
-            helpers.append { await noticer.run(ownership: ownership) }
+            helpers.append(ProcessHelper("healthNotices") { await noticer.run(ownership: ownership) })
         }
         return helpers
     }
@@ -174,7 +197,7 @@ package actor ProcessRuntime {
     /// a waiting account retries "when the outstanding call returns"), so an account blocked on custody because the
     /// launch read missed its deadline runs its custody check again without waiting for another process's signal, a
     /// wake or the safety pass. `answers` is subscribed before any account's loop starts, so no answer is missed.
-    private static func retryOnLateAnswers(_ answers: AsyncStream<AccountKey>, coordinator: OwnershipCoordinator) async {
+    private static func retryOnLateAnswers(_ answers: TrackedStream<AccountKey>, coordinator: OwnershipCoordinator) async {
         for await account in answers {
             Log.ownership.info("a late Keychain answer wakes an account's ownership loop")
             await coordinator.changed(account)
@@ -195,7 +218,7 @@ package actor ProcessRuntime {
 
     /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it
     /// acquires the account, in the guest's queue, so never while an attempt of that guest runs.
-    private func recoverGuestUpgrades(_ ownership: AsyncStream<OwnershipChange>) async {
+    private func recoverGuestUpgrades(_ ownership: TrackedStream<OwnershipChange>) async {
         let upgrade = GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: NoRecoveryBrowser())
         for await change in ownership {
             guard case .owning = change.state, case .found(let row) = try? await environment.registry.account(change.account),
@@ -210,9 +233,9 @@ package actor ProcessRuntime {
         }
     }
 
-    /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
-    private func handleSignals() async {
-        for await signal in environment.signals.incoming() {
+    /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2), `incoming` as `run()` subscribed them.
+    private func handleSignals(_ incoming: TrackedStream<ProcessSignal>) async {
+        for await signal in incoming {
             defer { notices.poke() }
             switch signal {
             case .storeCommitted(let account), .ownershipReleased(let account):
@@ -227,6 +250,8 @@ package actor ProcessRuntime {
                 await yieldUnownableAccounts()
                 await coordinator.changedAll()
                 accountsChanged.notify()
+            case .agentAccessChanged:
+                await coordinator.agentAccessChanged()
             case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested:
                 break
             }
@@ -263,10 +288,11 @@ package actor ProcessRuntime {
     /// Feeds the operating-system events to the coordinator's network epochs, the work conditions, every owned
     /// account and the waiting acquisitions (PN 1.3.6).
     private func handleSystemEvents() async {
-        let (observations, continuation) = AsyncStream<NetworkObservation>.makeStream()
+        let observations = TrackedStream<NetworkObservation>.makeStream()
+        let continuation = observations.continuation
         let control = environment.network.control
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await control.follow(observations) }
+        await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
+            group.addTask("process.network") { await control.follow(observations.stream) }
             for await event in environment.systemEvents.events() {
                 defer { notices.poke() }
                 conditions.record(event)
@@ -292,7 +318,7 @@ package actor ProcessRuntime {
     /// The 5-minute safety pass: every owned account imports and drains, every waiting account re-reads, the lease
     /// census reports owner components that outlived their lease, and then the environment's observer hears it (the agent's disk-build check, PN 1.4), on this wakeup rather than one of its own.
     private func safetyPasses() async {
-        let awake = MeasuredClock(environment.time.suspending)
+        let awake = OpenedClock.suspending(of: environment.time)
         while !Task.isCancelled {
             do {
                 try await awake.sleep(for: Self.safetyInterval)
@@ -342,13 +368,8 @@ package actor ProcessRuntime {
         case .onChange:
             await accountsChanged.wait(since: generation)
         case .onChangeOrAfter(let delay):
-            let clock = MeasuredClock(environment.time.continuous)
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await accountsChanged.wait(since: generation) }
-                group.addTask { try? await clock.sleep(for: delay) }
-                await group.next()
-                group.cancelAll()
-            }
+            let clock = OpenedClock.continuous(of: environment.time)
+            _ = await clock.wait(for: delay, or: accountsChanged, since: generation)
         }
     }
 
@@ -416,6 +437,50 @@ private enum QuitState: Sendable {
     case running
     /// Quitting: no new acquisition; `run()` ends when every lease ended.
     case quitting
+}
+
+/// The process signals a runtime follows, subscribed when its `run()` starts, before it reads the registry (backbone
+/// 2.5): the process's own and the other processes' (`incoming`, which the `signals` helper handles) and, when the
+/// environment's signals are a `LoopbackSignals`, the platform's, which the `platformSignals` helper forwards to them.
+///
+/// A subscription receives only what is posted after it is made. Made inside the helpers' own tasks, which start once
+/// the account-set loop is already reading, they could come after a sign-in committed past that read and posted its
+/// `accountsChanged`: the loop would then wait for a change that had already happened. Made here, every post after the
+/// start is kept in the streams until the helpers read them.
+private struct SignalSubscriptions: Sendable {
+    /// Every later signal, posted in this process or forwarded from the platform.
+    let incoming: TrackedStream<ProcessSignal>
+    /// The loopback and its platform's later signals, absent when the signals are not a `LoopbackSignals`.
+    let platform: PlatformSubscription?
+
+    /// Subscribes to `signals` and, for a `LoopbackSignals`, to its platform, now.
+    init(_ signals: any ProcessSignals) {
+        incoming = signals.incoming()
+        platform = (signals as? LoopbackSignals).map { PlatformSubscription(loopback: $0, incoming: $0.platformIncoming()) }
+    }
+}
+
+/// A loopback and its platform's signals, subscribed before the forwarding helper runs.
+private struct PlatformSubscription: Sendable {
+    /// The loopback the signals are forwarded into.
+    let loopback: LoopbackSignals
+    /// The platform's later signals.
+    let incoming: TrackedStream<ProcessSignal>
+}
+
+/// One helper loop of the process runtime, named for its tracked task's label (`process.<label>`), which a hang report
+/// and `Activity.snapshot` show (backbone 3.7).
+private struct ProcessHelper: Sendable {
+    /// The helper's name.
+    let label: String
+    /// The loop; it returns when its source ends or its task is cancelled.
+    let run: @Sendable () async -> Void
+
+    /// A helper named `label` running `run`.
+    init(_ label: String, run: @escaping @Sendable () async -> Void) {
+        self.label = label
+        self.run = run
+    }
 }
 
 /// How a child of the process runtime ended.

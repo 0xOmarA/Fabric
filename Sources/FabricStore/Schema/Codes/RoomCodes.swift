@@ -26,6 +26,15 @@ package enum OwnMembership: Int64, PersistedCode, CaseIterable {
     case banned = 5
 }
 
+/// `held_room.kind`: why a room the user no longer belongs to stays in the room list (DC 10.5, owner decision 16,
+/// answer 18). The kind decides the row's caption and its actions (Forget or Remove from List).
+package enum HeldKind: Int64, PersistedCode, CaseIterable {
+    /// Another user removed (kicked) the user, or lifted a ban on a held room.
+    case removed = 1
+    /// Another user banned the user.
+    case banned = 2
+}
+
 /// `room_meta.live_state`: whether the room's live end is continuous with the stream (DC 6.8).
 package enum LiveState: Int64, PersistedCode, CaseIterable {
     /// The live end is closed by a gap; `live_epoch` is absent.
@@ -54,6 +63,9 @@ package enum StaleReason: Int64, PersistedCode, CaseIterable {
     case repairing = 3
     /// An oversized delta is being applied in bounded parts.
     case applyingParts = 4
+    /// A stream delta's `state_after` lacked a later event its own timeline carries for a key that decides who gets
+    /// the room's keys; a state refresh reads the room's state again (DC 6.10).
+    case laggingStateAfter = 5
 }
 
 /// `room_meta.member_coverage`: whether the member list is complete (backbone 5.5, DC 9.3).

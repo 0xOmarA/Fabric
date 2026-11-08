@@ -10,9 +10,11 @@ internal import FabricWork
 ///
 /// `fetchState` is one idempotent read, `GET /rooms/{roomId}/state`, issued at a known commit (the stream-wins rule
 /// keeps keys the stream wrote after it), whose events are written to the intent's spill file. Each `applyState` is one
-/// transaction: it checks the room's `room_epoch` (stale work restarts at `capture`), then reads the next records from
+/// transaction: it checks the room's `room_epoch` and that no `state_after` lagging its timeline was applied after the
+/// fetch (`predatesRefreshWait`; stale work restarts at `capture`), then reads the next records from
 /// the spill file in small batches and upserts each batch through the state writer's snapshot path, until the chunk
-/// holds 2,000 events or 2 MiB or its time bound has passed (`SnapshotChunkLimits`); the last chunk also deletes the
+/// holds 2,000 events or 2 MiB (`SnapshotChunkLimits`, counts only, so chunk boundaries are the same in every run,
+/// CR-W13-37); the last chunk also deletes the
 /// non-member keys the snapshot did not write and sets both coverages complete. A missing spill file (always after an
 /// ownership change, whose acquisition empties `staging/spill/`) is `missing`: the caller fetches the snapshot again,
 /// so nothing reads a file another process wrote. A 20,000-member room is at least ten transactions, never one (attack
@@ -42,8 +44,9 @@ package struct StateSnapshotSteps: Sendable {
         self.init(sender: sender, account: account, readers: readers, paths: paths, ingest: ingest, limits: .standard)
     }
 
-    /// Steps with explicit chunk bounds.
-    init(
+    /// Steps with explicit chunk bounds (production keeps `standard`; a test lowers them to see several chunks in a
+    /// small room).
+    package init(
         sender: any RequestSender, account: AccountKey, readers: ReaderPool, paths: AccountPaths, ingest: RoomStateIngest,
         limits: SnapshotChunkLimits
     ) {
@@ -87,15 +90,14 @@ package struct StateSnapshotSteps: Sendable {
 
     /// `applyState`: applies the next chunk of the spilled snapshot, finishing the snapshot with its last chunk.
     ///
-    /// The chunk is read and written one small batch at a time until a bound of `limits` is reached, the first batch
-    /// always, so every transaction makes progress. A spill file that turns out malformed after some batches were
+    /// The chunk is read and written one small batch at a time until a bound of `limits` is reached (the reader then
+    /// hands out an empty batch), the first batch always, so every transaction makes progress. A spill file that turns out malformed after some batches were
     /// written ends the chunk there; the next transaction then finds it at its first batch and reports `missing`
     /// without writing anything.
     func applyChunk(
         _ room: RoomId, intent: IntentID, capture: SnapshotCapture, application: SnapshotApplication, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SnapshotChunkResult {
-        let deadline = ContinuousClock.now.advanced(by: limits.time)
-        guard try Self.isCurrent(room, capture: capture, in: txn) else {
+        guard try Self.isCurrent(room, capture: capture, in: txn), try !Self.predatesRefreshWait(room, issuedAt: application.issuedAt, in: txn) else {
             return .stale
         }
         let reader: SpillReader
@@ -110,7 +112,7 @@ package struct StateSnapshotSteps: Sendable {
             return try Self.unreadable(error)
         }
         var applied = try apply(first, to: application, room: room, in: &txn)
-        while ContinuousClock.now < deadline {
+        while true {
             let batch: [SpillRecord]
             do {
                 batch = try reader.nextBatch()
@@ -171,6 +173,27 @@ package struct StateSnapshotSteps: Sendable {
         return meta.roomEpoch == capture.roomEpoch
     }
 
+    /// Whether a snapshot fetched at `issuedAt` predates the stream delta that left the room awaiting a refresh (its
+    /// `state_after` lagged its own timeline for a key that decides who gets the room's keys, DC 6.10): its answer may be
+    /// the state that delta lagged behind, so it neither ends the wait nor completes the member list, and the snapshot is
+    /// fetched again.
+    static func predatesRefreshWait(_ room: RoomId, issuedAt: CommitSeq, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return false
+        }
+        return meta.stateCoverage.awaitsRefresh(after: issuedAt)
+    }
+
+    /// Whether the room's encryption waits for a state refresh (`RoomStateCoverage.awaitsRefresh`, DC 6.10). Read by a
+    /// refresh after its snapshot finished: the finish wrote `full`, so a wait the room shows then comes from a delta
+    /// committed after the snapshot's last chunk, which the snapshot cannot answer.
+    static func awaitsRefresh(_ room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return false
+        }
+        return meta.stateCoverage.awaitsRefresh
+    }
+
     /// Records the room's current `room_epoch` without moving it, for a state refresh: a refresh is not a
     /// structural reset, so it must never make a running repair's chunks stale (each restarting the other
     /// would never end); `nil` for a room the store has never applied.
@@ -211,7 +234,8 @@ enum SnapshotFetch: Sendable, Equatable {
 
 /// What one `applyState` transaction did.
 enum SnapshotChunkResult: Sendable, Equatable {
-    /// The room's `room_epoch` moved on: nothing was written, and the work restarts at `capture`.
+    /// The room's `room_epoch` moved on, or the snapshot predates a `state_after` that lagged its timeline: nothing was
+    /// written, and the work restarts at `capture`.
     case stale
     /// The spill file is gone: nothing was written, and the snapshot is fetched again.
     case missing

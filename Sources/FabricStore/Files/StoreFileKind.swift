@@ -39,6 +39,14 @@ package enum StoreFileKind: Sendable, Hashable, CaseIterable {
         case .inbox, .registry, .agentStatus, .uiState: .additive
         }
     }
+
+    /// Who makes the folder that holds the file (backbone 3.1).
+    package var folder: StoreFolder {
+        switch self {
+        case .accountStore, .inbox: .accountDirectory
+        case .registry, .agentStatus, .uiState: .createdOnOpen
+        }
+    }
 }
 
 /// How a database's commits survive failures (backbone 2.4; fixed per `StoreFileKind`).
@@ -68,4 +76,14 @@ package enum SchemaEvolution: Sendable, Equatable {
     /// Not fenced: newer builds only add, so an older build keeps reading and writing unless a module's
     /// `min_reader_build` or `min_writer_build` excludes it.
     case additive
+}
+
+/// Who makes the folder that holds a database file (backbone 3.1; fixed per `StoreFileKind`).
+package enum StoreFolder: Sendable, Equatable {
+    /// `accounts/<AccountKey>/`: only the store's creation makes it (`AccountStoreFile`), and the logout journal's
+    /// wipe moves it to its tombstone (EI 1.11). Opening a file in it never creates it, so a process that opens the
+    /// file after the wipe cannot bring the account directory back.
+    case accountDirectory
+    /// A folder outside the account directories (the data root): opening the file creates it when it is missing.
+    case createdOnOpen
 }

@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricAPI
 internal import FabricJSON
 internal import FabricStore
 internal import Foundation
@@ -41,21 +42,29 @@ struct BootstrapSpill {
     let file: URL
     /// The file being written.
     private let partial: URL
+    /// `staging/spill/`, created when missing but never with the account directory (backbone 3.1).
+    private let folder: AccountFolder
 
-    /// The spill file under `paths`.
-    init(paths: AccountPaths) {
+    /// The size above which a chunk's body spills.
+    private let threshold: SpillThreshold
+
+    /// The spill file under `paths`, written for bodies larger than `threshold`.
+    init(paths: AccountPaths, threshold: SpillThreshold) {
         file = paths.spillFile(.bootstrap)
         partial = paths.partialSpillFile(.bootstrap)
+        folder = paths.spillFolder
+        self.threshold = threshold
     }
 
-    /// The body to stream: kept in memory up to the 4 MiB threshold, written to the spill file above it.
+    /// The body to stream: kept in memory up to the threshold (4 MiB in production), written to the spill file above
+    /// it.
     func body(for bytes: JSONBody) throws(BootstrapSpillFailure) -> JSONBody {
-        guard case .memory(let memory) = bytes, memory.count > Self.threshold else {
+        guard case .memory(let memory) = bytes, threshold.exceeded(by: memory.count) else {
             return bytes
         }
         let manager = FileManager.default
         do {
-            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try folder.create(.standard)
             try Data(memory).write(to: partial)
             if manager.fileExists(atPath: file.path(percentEncoded: false)) {
                 try manager.removeItem(at: file)
@@ -72,9 +81,6 @@ struct BootstrapSpill {
         try? FileManager.default.removeItem(at: file)
         try? FileManager.default.removeItem(at: partial)
     }
-
-    /// The size above which a body spills.
-    static let threshold = 4 * 1_024 * 1_024
 }
 
 /// Why the spill file could not be written.

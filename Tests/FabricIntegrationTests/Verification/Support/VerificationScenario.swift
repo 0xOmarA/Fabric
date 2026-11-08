@@ -5,73 +5,56 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 
-/// tuwunel with the fault proxy in front of it and one Fabric device of alice with trust and verification;
-/// alice's requests go through the proxy and a `HoldingSender`, the drivers and nio peers talk to tuwunel
-/// directly.
+/// A tenant of the test process's shared tuwunel (`ScenarioServer`) and one Fabric device of alice with trust and
+/// verification, talking to the server through the scenario's proxy listener and a request coordinator on the device's
+/// manual clock, so no deadline or backoff of Fabric's runs on real time; the nio peers talk to tuwunel directly. Only
+/// the tests whose subject is the server or nio use it (nio's own SAS, Olm secret delivery and tuwunel's acceptance of
+/// Fabric's signature): every other verification test runs on the in-memory relay (`RelayScenario`).
 struct VerificationScenario: Sendable {
     /// The server.
-    let instance: TuwunelInstance
-    /// The proxy in front of it for Fabric's requests.
-    let proxy: FaultProxy
+    let server: ScenarioServer
     /// Fabric's user.
     let alice: TestAccount
     /// Fabric's device.
     let device: VerificationDevice
 
-    /// Runs `body` against a fresh server, proxy, coordinator and device, and tears everything down.
+    /// Runs `body` against a tenant of the shared server, a proxy listener, a coordinator and a device, and tears
+    /// everything down.
     static func with<Result: Sendable>(_ body: @Sendable (VerificationScenario) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "e2ee-verification"))
-        let proxy: FaultProxy
-        let alice: TestAccount
-        do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
-            alice = try await instance.registerUser(prefix: "alice")
-        } catch {
-            await instance.stop(retaining: .keep)
-            throw error
-        }
-        let account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
-        let coordinator = RequestCoordinator(
-            configuration: CoordinatorConfiguration(
-                accounts: SingleAccount(account: account, homeserver: homeserver),
-                credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
-        let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
-            group.addTask { await coordinator.follow(observations) }
+        try await ScenarioServer.with(.standard) { server, proxy in
+            let alice = try await server.registerUser(prefix: "alice")
+            let time = ManualTimeSource()
+            let account = try AccountKey("0123456789abcdef0123456789abcdef")
+            let coordinator = RequestCoordinator(
+                configuration: CoordinatorConfiguration(
+                    accounts: SingleAccount(account: account, homeserver: try HomeserverURL(validating: proxy.url.absoluteString)),
+                    credentials: StaticToken(token: AccessToken(alice.accessToken)), transport: URLSessionTransport(appVersion: "test"),
+                    time: time.timeSource, spill: .memoryOnly))
+            let device = try await VerificationDevice.create(
+                user: alice.userID, device: alice.deviceID, account: account, sender: coordinator, time: time, server: .remote)
             let result: Swift.Result<Result, any Error>
             do {
-                let device = try await VerificationDevice.create(
-                    user: alice.userID, device: alice.deviceID, account: account, sender: HoldingSender(upstream: coordinator))
                 try await device.sync()
-                let scenario = VerificationScenario(instance: instance, proxy: proxy, alice: alice, device: device)
-                result = .success(try await body(scenario))
+                result = .success(try await body(VerificationScenario(server: server, alice: alice, device: device)))
             } catch {
                 result = .failure(error)
             }
-            network.finish()
-            await group.waitForAll()
-            return result
+            await device.stop()
+            return try result.get()
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
     }
 
     /// Registers another user.
     func register(_ prefix: String) async throws -> TestAccount {
-        try await instance.registerUser(prefix: prefix)
+        try await server.registerUser(prefix: prefix)
     }
 
     /// Logs `account`'s user in once more, creating another device of the same user.
     func anotherDevice(of account: TestAccount) async throws -> TestAccount {
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [
@@ -86,23 +69,21 @@ struct VerificationScenario: Sendable {
             accessToken: try root.decode(String.self, at: "access_token"), password: account.password)
     }
 
-    /// Starts a verification driver (a nio peer with the EI extensions) as `account`, with its device keys uploaded.
-    func driver(_ account: TestAccount) async throws -> VerifyDriver {
-        let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-        let nio = try await NioPeer.start(account: account, homeserver: instance.baseURL, extensions: [extensions])
-        try await nio.syncOnce()
-        _ = try await nio.peer.send("ext_ei_verify_drain")
-        return VerifyDriver(nio: nio)
-    }
-
     /// The signatures `/keys/query` lists for `device` of `user`, by signing key ID, as the server holds them.
     func serverSignatures(of user: UserId, device: DeviceId) async throws -> [String] {
-        let response = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.rawValue): .array([])]]),
-            as: alice
+        let response = try await server.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.rawValue): .array([])]]), as: alice
         ).requiring(status: 200..<300, path: "keys/query")
         let object = try response.document().root.member("device_keys")[JSONKey(user.rawValue)]?[JSONKey(device.rawValue)]
         return try object?["signatures"]?[JSONKey(user.rawValue)]?.members().map(\.key.rawValue).sorted() ?? []
+    }
+
+    /// Starts a verification driver (a nio peer with the EI extensions) as `account`, with its device keys uploaded.
+    func driver(_ account: TestAccount) async throws -> VerifyDriver {
+        let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
+        let nio = try await NioPeer.start(account: account, homeserver: server.serverURL, extensions: [extensions])
+        try await nio.syncOnce()
+        _ = try await nio.peer.send("ext_ei_verify_drain")
+        return VerifyDriver(nio: nio)
     }
 }

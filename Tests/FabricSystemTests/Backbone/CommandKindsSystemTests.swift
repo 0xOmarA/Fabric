@@ -1,100 +1,112 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricNotify
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricWork
 import Foundation
 import Testing
 
-/// Commands and intents a build does not know (backbone 3.8, 4.2, 4.3; DC 5.6; attack R3-INTEGRITY-10): the row waits,
-/// in its lane, until a build that knows it runs it, and only its own lane waits.
-@Suite(.serialized, .scratchDirectory)
+/// Commands and intents a build does not know (backbone 3.8, 4.2, 4.3; DC 5.6; attack R3-INTEGRITY-10) on the in-process
+/// `HostRig`: the row waits, in its lane, until a build that knows it runs it, and only its own lane waits. Every read
+/// of the server, the store or the center follows a settle of the rig.
+@Suite(.scratchDirectory)
 struct CommandKindsSystemTests {
-    /// BB-A30 with two builds on one root: hosts of this build are the older build and a host started with
+    /// BB-A30 with two builds on one root: members of this build are the older build and a member launched with
     /// `--registrations next` is the newer one, which knows the command kind `fabric.next.sendRoomEvent` and writes
     /// `sync.sendRoomEvent` intents one payload version past this build's current one (CR-W10-3-1; both run one
-    /// executable, so the inbox's `min_writer_build` stamp is the same for both: a weaker oracle for backbone 3.8's
+    /// composition, so the inbox's `min_writer_build` stamp is the same for both: a weaker oracle for backbone 3.8's
     /// acceptance of an older writer).
     ///
     /// The older agent owns and meets a row of the newer kind in room R, a known send behind it in R and a send in S:
     /// the S send goes out while both R rows stay in the inbox in order, without tombstones. The newer app takes over
     /// and sends both R messages in order. While it owns, the older agent receives a reply to a notification of the newer
-    /// app's, which the inbox accepts and the newer owner sends once. Intent variant: while the proxy holds every send
-    /// unanswered, the newer owner imports a send into an intent of the newer payload version and quits with its request
-    /// in flight; the older agent, owning again,
-    /// neither runs nor writes that intent (its attempts, step and sealed payload stay as the newer build left them) and
-    /// its later send in R waits behind it while a send in S goes out; a newer owner then sends both, in order, once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
-    func unknownCommandKindWaitsInInboxAndRunsAfterUpdate() async throws {
-        try await SystemScenario.with { scenario in
+    /// app's, which the inbox accepts and the newer owner sends once. Intent variant: the older agent is stopped
+    /// (`SIGSTOP`) and the server holds every room `PUT`; the newer owner imports a send into an intent of the newer
+    /// payload version and quits with its request held, which withdraws it; the older agent, continued and owning
+    /// again, neither runs nor writes that intent (its attempts, step and sealed payload stay as the newer build left
+    /// them) and its later send in R waits behind it while a send in S goes out; a newer owner then sends both, in
+    /// order, once.
+    @Test func unknownCommandKindWaitsInInboxAndRunsAfterUpdate() async throws {
+        try await HostRig.with(named: "command-kinds") { rig in
             // Arrange
-            let older = try await scenario.launch(.agent)
-            let account = try await scenario.signIn("update", through: older)
-            try await older.waitForOwning(account.key)
-            let bob = try await scenario.peer("bob")
-            let roomR = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let roomS = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let inbox = scenario.root.appending(path: "accounts/\(account.key.rawValue)/inbox.sqlite", directoryHint: .notDirectory)
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let older = catchUp.owner
+            let account = catchUp.account
+            let rooms = try await catchUp.pairRooms(2)
+            let roomR = rooms[0]
+            let roomS = rooms[1]
+            let kinds = KindRig(rig: rig, account: account)
             let newerArguments = ["--registrations", "next"]
             let newerSendVersion = SendRoomEventKind.payloadVersions.current + 1
+            let roomPuts = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/")
 
             // Act
             let unknown = try await older.submitSend("newer kind in R", to: roomR, account: account.key, commandKind: "fabric.next.sendRoomEvent")
             let behind = try await older.submitSend("known send behind it in R", to: roomR, account: account.key)
             try await older.submitText("send in S", to: roomS, account: account.key)
-            try await scenario.waitForSent(["send in S"], in: roomS, by: account, viewer: bob.account)
-            let rWhileOlder = try await scenario.sentBodies(in: roomR, by: account, viewer: bob.account)
-            let inboxWhileOlder = try DatabaseWriteLock.values(of: "SELECT lower(hex(command_id)) FROM command ORDER BY seq", in: inbox)
-            let tombstonesWhileOlder = try await older.importedCommands(of: account.key)
-            let newer = try await scenario.launch(.app, arguments: newerArguments)
+            try await rig.time.settle()
+            let sWhileOlder = kinds.sentBodies(in: roomS)
+            let rWhileOlder = kinds.sentBodies(in: roomR)
+            let inboxWhileOlder = try kinds.inboxCommands()
+            let tombstonesWhileOlder = try await kinds.importedCommands(through: older)
+            let newer = try await rig.launch(.app, newerArguments)
             let newerGeneration = try await newer.waitForOwning(account.key)
-            try await scenario.waitForSent(["newer kind in R", "known send behind it in R"], in: roomR, by: account, viewer: bob.account)
-            _ = try await bob.sendText("asking for a reply", to: roomS)
-            let notification = try await scenario.notification(mentioning: "asking for a reply")
+            try await rig.time.settle()
+            let rUnderNewer = kinds.sentBodies(in: roomR)
+            _ = try await catchUp.bob.send(text: "asking for a reply", in: roomS)
+            try await catchUp.settlePresented()
+            let notification = try #require(try catchUp.center().adds.first { $0.request.content.body.contains("asking for a reply") }).request
             let reply = try await older.command(
                 "respond",
                 [
                     "identifier": .string(notification.identifier.rawValue), "category": .string(notification.category.rawValue), "action": "reply",
                     "text": "reply through the older agent", "activation": .string(notification.activation.text),
                 ])
-            try await scenario.waitForSent(["send in S", "reply through the older agent"], in: roomS, by: account, viewer: bob.account)
-            try await older.controller.stop()
-            let unanswered = try await scenario.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .blackHole)
+            try await rig.time.settle()
+            let sAfterReply = kinds.sentBodies(in: roomS)
+            try older.pause()
+            rig.server.hold(roomPuts)
             let ahead = try await newer.submitSend("newer payload version in R", to: roomR, account: account.key)
-            try await eventually("the newer owner's send is in flight", timeout: .seconds(30), interval: .milliseconds(100)) {
-                try await scenario.proxy.pending().blackHoles >= 1
-            }
+            _ = await rig.server.awaitRequest(roomPuts)
+            try await rig.time.settle()
             try await newer.quit()
-            try await scenario.proxy.removeRule(unanswered)
-            let leftByNewer = try scenario.storedIntents(of: account).first { $0.id == ahead.command }
-            try await older.controller.resume()
-            try await older.waitForOwning(account.key, after: newerGeneration)
+            rig.server.release(roomPuts)
+            let leftByNewer = try kinds.storedIntents().first { $0.id == ahead.command }
+            try await older.resume()
+            _ = try await older.waitForOwning(account.key, after: newerGeneration)
             let waiting = try await older.submitSend("older send behind the newer intent", to: roomR, account: account.key)
             try await older.submitText("send in S while R waits", to: roomS, account: account.key)
-            try await scenario.waitForSent(["send in S", "reply through the older agent", "send in S while R waits"], in: roomS, by: account, viewer: bob.account)
-            let intentsLeftByOlder = try scenario.storedIntents(of: account)
-            let rWhileOlderAgain = try await scenario.sentBodies(in: roomR, by: account, viewer: bob.account)
-            let updated = try await scenario.launch(.app, arguments: newerArguments)
-            try await updated.waitForOwning(account.key)
-            try await scenario.waitForSent(
-                ["newer kind in R", "known send behind it in R", "newer payload version in R", "older send behind the newer intent"], in: roomR,
-                by: account, viewer: bob.account)
-            let rFinal = try await scenario.sentBodies(in: roomR, by: account, viewer: bob.account)
-            let sFinal = try await scenario.sentBodies(in: roomS, by: account, viewer: bob.account)
+            try await rig.time.settle()
+            let intentsLeftByOlder = try kinds.storedIntents()
+            let rWhileOlderAgain = kinds.sentBodies(in: roomR)
+            let sWhileOlderAgain = kinds.sentBodies(in: roomS)
+            let updated = try await rig.launch(.app, newerArguments)
+            _ = try await updated.waitForOwning(account.key)
+            try await rig.time.settle()
+            let rFinal = kinds.sentBodies(in: roomR)
+            let sFinal = kinds.sentBodies(in: roomS)
 
             // Assert
-            #expect(try reply.decode(String.self, at: "outcome").hasPrefix("submitted"))
+            #expect(sWhileOlder == ["send in S"])
             #expect(rWhileOlder.isEmpty)
             #expect(inboxWhileOlder == [unknown.command, behind.command])
             #expect(!tombstonesWhileOlder.contains(unknown.command))
             #expect(!tombstonesWhileOlder.contains(behind.command))
+            #expect(rUnderNewer == ["newer kind in R", "known send behind it in R"])
+            #expect(try reply.decode(String.self, at: "outcome").hasPrefix("submitted"))
+            #expect(sAfterReply == ["send in S", "reply through the older agent"])
             #expect(leftByNewer?.kind == "sync.sendRoomEvent")
             #expect(leftByNewer?.payloadVersion == newerSendVersion)
             #expect(intentsLeftByOlder.first { $0.id == ahead.command } == leftByNewer)
             #expect(intentsLeftByOlder.contains { $0.id == waiting.command })
             #expect(rWhileOlderAgain == ["newer kind in R", "known send behind it in R"])
+            #expect(sWhileOlderAgain == ["send in S", "reply through the older agent", "send in S while R waits"])
             #expect(rFinal == ["newer kind in R", "known send behind it in R", "newer payload version in R", "older send behind the newer intent"])
             #expect(sFinal == ["send in S", "reply through the older agent", "send in S while R waits"])
         }
@@ -118,52 +130,50 @@ struct StoredIntent: Sendable, Equatable {
     let sealedPayload: String
 }
 
-extension SystemHost {
-    /// The command IDs of `account`'s import tombstones.
-    func importedCommands(of account: AccountKey) async throws -> [String] {
-        try await probe("imported", account: account).decode([String].self, at: "commands")
-    }
-}
+/// The readings of the command-kind scenario on a `HostRig`: what the server holds of the account's sends, and the
+/// account's inbox, intents and import tombstones.
+struct KindRig: Sendable {
+    /// The rig.
+    let rig: HostRig
+    /// The account.
+    let account: RigAccount
 
-extension SystemScenario {
-    /// The bodies of the `m.room.message` events `account`'s user sent to `room`, oldest first, as the server shows them
-    /// to `viewer`.
-    func sentBodies(in room: RoomId, by account: SystemAccount, viewer: TestAccount) async throws -> [String] {
-        try await serverMessages(in: room, as: viewer).compactMap { event in
-            guard (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue,
-                (try? event.decode(String.self, at: "type")) == "m.room.message"
-            else {
+    /// The bodies of the `m.room.message` events the account's user sent to `room`, oldest first, as the server holds
+    /// them.
+    func sentBodies(in room: RoomId) -> [String] {
+        rig.model.timeline(of: room).compactMap { event in
+            guard event.sender == account.user.userId.rawValue, event.type == "m.room.message" else {
                 return nil
             }
-            return try? event.member("content").decode(String.self, at: "body")
+            return event.content.field("body")?.textValue
         }
     }
 
-    /// Waits until the server shows exactly `bodies`, in order, as what `account`'s user sent to `room`.
-    func waitForSent(_ bodies: [String], in room: RoomId, by account: SystemAccount, viewer: TestAccount) async throws {
-        try await eventually("\(bodies.count) messages reach the server", timeout: .seconds(90), interval: .milliseconds(200)) {
-            try await sentBodies(in: room, by: account, viewer: viewer) == bodies
-        }
+    /// The command IDs of the account's inbox, in sequence order, read by the system's `sqlite3`.
+    func inboxCommands() throws -> [String] {
+        try DatabaseWriteLock.values(of: "SELECT lower(hex(command_id)) FROM command ORDER BY seq", in: file("inbox.sqlite"))
     }
 
-    /// The first notification of the shared center whose body contains `text`.
-    func notification(mentioning text: String) async throws -> PresenterRequest {
-        try await eventuallyFinds("a notification mentioning \(text)", timeout: .seconds(60), interval: .milliseconds(100)) {
-            try NotificationJournal(file: center).adds().first { $0.content.body.contains(text) }
-        }
+    /// The command IDs of the account's import tombstones, as `host` reads them.
+    func importedCommands(through host: some HostEndpoint) async throws -> [String] {
+        try await host.probe("imported", account: account.key).decode([String].self, at: "commands")
     }
 
-    /// The intent rows of `account`'s store, oldest first, read by the system's `sqlite3` (no host lock is taken, so a
-    /// frozen host standing by changes nothing).
-    func storedIntents(of account: SystemAccount) throws -> [StoredIntent] {
-        let store = root.appending(path: "accounts/\(account.key.rawValue)/store.sqlite", directoryHint: .notDirectory)
+    /// The intent rows of the account's store, oldest first, read by the system's `sqlite3` (no member's lock is taken,
+    /// so a stopped member standing by changes nothing).
+    func storedIntents() throws -> [StoredIntent] {
         let query = "SELECT lower(hex(intent_id)) || '|' || kind || '|' || attempts || '|' || step || '|' || payload_version || '|' || lower(hex(payload)) FROM intent ORDER BY created_commit"
-        return try DatabaseWriteLock.values(of: query, in: store).map { line in
+        return try DatabaseWriteLock.values(of: query, in: file("store.sqlite")).map { line in
             let fields = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
             guard fields.count == 6, let attempts = Int64(fields[2]), let version = Int64(fields[4]) else {
                 throw HarnessFailure.malformed(what: "an intent row", reason: line)
             }
             return StoredIntent(id: fields[0], kind: fields[1], attempts: attempts, step: fields[3], payloadVersion: version, sealedPayload: fields[5])
         }
+    }
+
+    /// The account directory's file `name`.
+    private func file(_ name: String) -> URL {
+        rig.root.appending(path: "accounts/\(account.key.rawValue)/\(name)", directoryHint: .notDirectory)
     }
 }

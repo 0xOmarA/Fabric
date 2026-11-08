@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -12,7 +13,8 @@ import Foundation
 /// its writer, readers and change feed, as the owner of one account has them.
 ///
 /// The identity binding row that login writes (FabricAccount's login flow, a later package) is inserted
-/// directly, at watermark 0 with a confirmed gate.
+/// directly, at watermark 0 with a confirmed gate. Every commit is stamped with the instant of the test's clocks
+/// (`time`), never the machine's.
 struct E2EEStore: Sendable {
     /// The account's store.
     let location: StoreLocation
@@ -22,9 +24,15 @@ struct E2EEStore: Sendable {
     let readers: ReaderPool
     /// The in-process change feed the writer publishes to.
     let feed: ChangeFeed
+    /// The clocks whose instant stamps the store's commits.
+    let time: TimeSource
 
-    /// A fresh store for `account`, acquired as the app, with its identity binding and `projections` registered.
-    static func create(account: AccountKey, projections: [any Projection] = []) async throws -> E2EEStore {
+    /// A fresh store for `account`, acquired as the app, with its identity binding and `projections` registered, whose
+    /// commits are stamped on `time`: the scenario's clocks, or by default clocks of the store's own that nothing moves,
+    /// so every commit carries the instant the store was made at.
+    static func create(
+        account: AccountKey, projections: [any Projection] = [], time: TimeSource = ManualTimeSource().timeSource
+    ) async throws -> E2EEStore {
         let folder = try TestScratch.newFolder(named: "e2ee")
         let location = StoreLocation(root: FabricPaths(root: folder), account: account)
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
@@ -35,7 +43,7 @@ struct E2EEStore: Sendable {
         ScenarioAudit.register(store: location, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed)
+        let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed, time: time)
         try await store.write { txn throws(StoreFailure) in try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping) }
         return store
     }
@@ -43,7 +51,7 @@ struct E2EEStore: Sendable {
     /// Runs `body` in one fenced write and returns its value.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.continuousNow
         return try await writer.write(
             .commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body
         ).value

@@ -21,8 +21,8 @@ struct MachineParty {
     var identity: FlowIdentity
     /// The machine state.
     var state: VerificationFlowState
-    /// What the party knows about the peer.
-    let peer: PeerSnapshot
+    /// What the party knows about the peer; a test changes it as a `/keys/query` answer would.
+    var peer: PeerSnapshot
     /// What the party holds.
     let standing: OwnStanding
 

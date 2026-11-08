@@ -28,20 +28,33 @@ package import FabricStore
 ///   candidates waiting for decryption or context, which the deadline timer reads after every commit, so an idle
 ///   commit costs the waiting candidates rather than every candidate the account kept, BB CR-W11-24).
 ///
+/// Version 2 adds two tables (created empty by its migration step, schema only):
+///
+/// - `notify_history` (CR-W7-19): the stored, bounded history of highlight and notify decisions the Mentions list
+///   and the Dock's Mentions section read (owner decision 16, answer 17). It is kept apart from `notify_presented`,
+///   whose terminal rows `notify.prune` removes after 10,000 decisions, so a mention outlives its notification; it
+///   keeps the newest 5,000 records of each kind by the event's `origin_server_ts`, fewer under a smaller store budget
+///   (`LedgerRetention`).
+/// - `notify_ring_ignored` (CR-W7-21): why the ring of an incoming call invite was suppressed (a public room, the
+///   push rules, or an invite for another user), written once in the transaction that decided it, so the timeline
+///   can annotate the invite (spec `voip_events.md` "Invitees").
+///
 /// Every `NULL` is tied to an enum case by a `CHECK`, and every integer code decodes through its Swift enum,
 /// an unknown code reading as `corruptRow` (backbone 5.2). `AccountRuntime` (PN) registers the module after
 /// DC's, EI's and ES's modules (backbone 10.3).
 package enum NotifyModule: SchemaModule {
     /// `notify`.
     package static let id = SchemaModuleID.notify
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with `notify_history` and `notify_ring_ignored`.
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: its additions are tables an older build never queries.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: no row of version 1 changes meaning (backbone 3.8 raises the floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.7.1 with the changes above, and the indexes the ledger's reads seek.
-    package static let creation: [StaticString] = [
+    package static let creation: [StaticString] = versionOne + versionTwo
+    /// The tables of version 1.
+    package static let versionOne: [StaticString] = [
         """
         CREATE TABLE notify_state (
           id                 INTEGER PRIMARY KEY CHECK (id = 1),
@@ -196,8 +209,37 @@ package enum NotifyModule: SchemaModule {
         "CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) WHERE state = 1",
         "CREATE INDEX notify_presented_terminal ON notify_presented (decision_seq) WHERE state IN (3, 4, 5)",
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// The tables version 2 adds: the decision history with the indexes of its newest-first reads and its prune, and
+    /// the suppressed rings. A history record names its message and thread root by event ID, never by `event_ref`
+    /// integer, so it pins no integer when compaction evicts the message (DC 16 "Interning") and opens the message
+    /// after any number of evictions; rooms keep their integers for good, so the record names its room by integer.
+    package static let versionTwo: [StaticString] = [
+        """
+        CREATE TABLE notify_history (
+          record_id       INTEGER PRIMARY KEY,
+          room_nid        INTEGER NOT NULL,
+          event_id        TEXT    NOT NULL UNIQUE,
+          thread_kind     INTEGER NOT NULL,
+          thread_root_id  TEXT,
+          kind            INTEGER NOT NULL,
+          origin_ts       INTEGER NOT NULL,
+          CHECK ((thread_kind = 2) = (thread_root_id IS NOT NULL))
+        ) STRICT
+        """,
+        "CREATE INDEX notify_history_newest ON notify_history (kind, origin_ts)",
+        "CREATE INDEX notify_history_room ON notify_history (kind, room_nid, origin_ts)",
+        """
+        CREATE TABLE notify_ring_ignored (
+          invite_nid  INTEGER PRIMARY KEY,
+          room_nid    INTEGER NOT NULL,
+          reason      INTEGER NOT NULL
+        ) STRICT
+        """,
+    ]
+    /// Version 1 to 2: the two tables, created empty (schema only).
+    package static let steps: [MigrationStep] = [
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)
+    ]
 }
 
 /// The identifier of PN's module, beside FabricStore's `core` and DC's modules.

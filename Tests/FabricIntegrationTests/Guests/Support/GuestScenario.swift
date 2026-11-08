@@ -13,6 +13,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricUI
 import FabricWork
 import Foundation
@@ -44,17 +45,16 @@ final class GuestScenario: Sendable {
     /// The runtime's environment.
     let environment: RuntimeEnvironment
 
-    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on, and an environment whose
-    /// Mac is `host`, and tears everything down. A timed test without `reservedServerSlots` fails at once
-    /// (`ServerSlotFailure`) instead of waiting for a server slot inside its limit (ES 1.13.1).
+    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on and whose `/sync` long
+    /// polls end as `longPolls` says, and an environment whose Mac is `host`, and tears everything down.
     static func with<Result: Sendable>(
-        _ variant: InstanceVariant, host: any HostIdentitySource = LogoutHost(), _ body: @Sendable (GuestScenario) async throws -> Result
+        _ variant: InstanceVariant, host: any HostIdentitySource = LogoutHost(), longPolls: GuestLongPolls = .server,
+        _ body: @Sendable (GuestScenario) async throws -> Result
     ) async throws -> Result {
-        try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: longPolls.clock, longPoll: longPolls.mode)
             try await proxy.enableGuestStrict()
         } catch {
             await instance.stop(retaining: .keep)
@@ -76,15 +76,47 @@ final class GuestScenario: Sendable {
     }
 
     /// Continues as a guest named `name` through the production sign-in sheet; returns how the sheet ended and the
-    /// options it offered, failing after 90 s instead of hanging.
+    /// options it offered. No deadline (docs/TESTING.md 2, "Waiting"): each step waits on the sheet's own state change,
+    /// which the answer to its request brings, and the wait is registered (`PendingWaits`), so a hang names it.
     func continueAsGuest(name: String) async throws -> GuestSignIn {
-        try await withinDeadline("the guest sign-in settles", timeout: .seconds(90)) { await self.guestOnMain(name: name) }
+        await PendingWaits.shared.awaiting("the guest sign-in sheet to settle") { await self.continueAsGuestOnTheSheet(name: name) }
+    }
+
+    /// Continues as a guest named `name` through the production sign-in sheet with no deadline (docs/TESTING.md 2,
+    /// "Waiting"): each step waits on the sheet's own state change, which the answer to its request brings.
+    @MainActor
+    func continueAsGuestOnTheSheet(name: String) async -> GuestSignIn {
+        await guestOnMain(name: name)
     }
 
     /// Signs in `user` with its password through the production sign-in sheet (a member sign-in, perhaps of a stored
-    /// guest's user), failing after 90 s instead of hanging.
+    /// guest's user), with no deadline: the wait is registered (`PendingWaits`), so a hang names it.
     func signIn(user: String, password: String) async throws -> SignInState {
-        try await withinDeadline("the sign-in settles", timeout: .seconds(90)) { await self.passwordOnMain(user: user, password: password) }
+        await PendingWaits.shared.awaiting("the password sign-in sheet to settle") { await self.signInOnTheSheet(user: user, password: password) }
+    }
+
+    /// Signs in `user` with its password through the production sign-in sheet with no deadline (docs/TESTING.md 2,
+    /// "Waiting"): each step waits on the sheet's own state change, which the answer to its request brings, so the
+    /// runner's watchdog is the only hang guard and a loaded machine cannot fail the step.
+    @MainActor
+    func signInOnTheSheet(user: String, password: String) async -> SignInState {
+        await passwordOnMain(user: user, password: password)
+    }
+
+    /// The runtime of `account` once `runtime` owns it, looked up again at every ownership change the coordinator
+    /// publishes (it publishes `owning` after the runtime is in place), never on a clock; fails when the changes end
+    /// before the account is owned.
+    func acquired(_ account: AccountKey, in runtime: ProcessRuntime) async throws -> AccountRuntime {
+        let changes = runtime.coordinator.stateChanges()
+        if let owned = await runtime.coordinator.runtime(of: account) {
+            return owned
+        }
+        for await _ in changes {
+            if let owned = await runtime.coordinator.runtime(of: account) {
+                return owned
+            }
+        }
+        throw GuestScenarioError.notAcquired(account)
     }
 
     /// The guest sign-in on the main actor, where the sheet's model lives.
@@ -113,10 +145,11 @@ final class GuestScenario: Sendable {
         try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
     }
 
-    /// The runtime of `account` once `runtime` owns it.
+    /// The runtime of `account` once `runtime` owns it, looked up at every ownership change (`acquired(_:in:)`), with
+    /// the wait registered (`PendingWaits`), so a hang names it.
     func owner(of account: AccountKey, in runtime: ProcessRuntime) async throws -> AccountRuntime {
-        try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) {
-            await runtime.coordinator.runtime(of: account)
+        try await PendingWaits.shared.awaiting("the runtime to own \(account.rawValue)") { () async throws in
+            try await self.acquired(account, in: runtime)
         }
     }
 
@@ -138,7 +171,8 @@ final class GuestScenario: Sendable {
     /// The production sign-in composition of the environment, without a browser.
     @MainActor
     private func composition() -> SignInComposition {
-        SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, locale: Locale(identifier: "en_US_POSIX"),
+            created: { _ in })
     }
 
     /// The model's state once no task of the sheet runs any more.
@@ -183,8 +217,8 @@ final class GuestScenario: Sendable {
             board: board, attention: AttentionSource(idle: ScenarioInput(), time: .system), time: .system, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
-            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe())
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: .untracked))
         return GuestScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host), environment: environment)
@@ -233,10 +267,37 @@ struct GuestSignIn: Sendable {
     }
 }
 
+/// How a scenario's proxy ends `/sync` long polls.
+enum GuestLongPolls: Sendable {
+    /// tuwunel ends them at their server timeout, on its own clock; the proxy runs on real time.
+    case server
+    /// The proxy ends them on its virtual clock (`LongPollMode.virtual`): a long poll the server has no news for stays
+    /// in flight, parked, until the test advances the clock past its timeout.
+    case proxyClock
+
+    /// The proxy's clock.
+    var clock: ProxyClock {
+        switch self {
+        case .server: .real
+        case .proxyClock: .virtual
+        }
+    }
+
+    /// How the proxy's long polls end.
+    var mode: LongPollMode {
+        switch self {
+        case .server: .upstream
+        case .proxyClock: .virtual
+        }
+    }
+}
+
 /// Why a scenario could not answer.
 enum GuestScenarioError: Error {
     /// The registry has no row for the account.
     case noRow(AccountKey)
+    /// The runtime's ownership changes ended before it owned the account.
+    case notAcquired(AccountKey)
 }
 
 /// The scenario has no browser: every browser sheet is unavailable, as in the test host.

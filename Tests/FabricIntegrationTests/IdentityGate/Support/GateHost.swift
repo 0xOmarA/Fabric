@@ -1,4 +1,5 @@
 import FabricAccount
+import FabricCore
 import FabricE2EE
 import FabricStore
 import FabricTestScratch
@@ -63,8 +64,8 @@ struct QuietGateSignals: ProcessSignals {
     func post(_ signal: FabricStore.ProcessSignal) {}
 
     /// No incoming signals.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }
 

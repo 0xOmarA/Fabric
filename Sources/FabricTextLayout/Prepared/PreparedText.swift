@@ -25,13 +25,20 @@ package final class PreparedText {
     let boundaries: GraphemeBoundaries
     /// Where the glyphs of `lines` sit, for selection geometry.
     let glyphs: GlyphMap
-    /// The inline images and their alt text, which `text(in:)` puts in place of the object characters.
+    /// The inline images and typeset formulas with their alt text or LaTeX source, which `text(in:)` puts in place of
+    /// the object characters.
     let objects: [InlineObjectText]
+    /// Every formula (`data-mx-maths`) of the text, typeset or shown as its fallback, with its LaTeX source, in document
+    /// order: what the source view (the tooltip on hover) and accessibility read (W12.6, owner decision 16 answer 19).
+    package let maths: [MathsRegion]
+    /// The typeset formulas, placed where their object characters are; `drawMaths(in:)` draws them.
+    let formulas: [PlacedFormula]
 
     /// A prepared text; only the layout engine creates these.
     init(
         lines: [PreparedLine], size: LayoutSize, interactiveRegions: [InteractiveRegion], decorations: [TextDecoration],
-        attributedString: NSAttributedString, boundaries: GraphemeBoundaries, glyphs: GlyphMap, objects: [InlineObjectText]
+        attributedString: NSAttributedString, boundaries: GraphemeBoundaries, glyphs: GlyphMap, objects: [InlineObjectText],
+        maths: PlacedMaths
     ) {
         self.lines = lines
         self.size = size
@@ -41,6 +48,8 @@ package final class PreparedText {
         self.boundaries = boundaries
         self.glyphs = glyphs
         self.objects = objects
+        self.maths = maths.regions
+        self.formulas = maths.formulas
     }
 
     /// The measurement of this text: what `TextLayoutEngine.measure` returns for the same request.
@@ -59,7 +68,8 @@ package final class PreparedText {
         boundaries.snap(utf16Range)
     }
 
-    /// The plain text of `range` for copying: inline images become their alt text.
+    /// The plain text of `range` for copying: inline images become their alt text and typeset formulas their LaTeX
+    /// source; a formula shown as its fallback copies the fallback, as it reads.
     package func text(in range: TextRange) -> String {
         let string = attributedString.string
         let pieces = objects.filter { range.utf16Range.contains($0.offset) }.reduce(into: TextPieces(start: range.lowerBound.utf16Offset)) { pieces, object in
@@ -124,8 +134,8 @@ package enum DecorationKind: Sendable, Hashable {
     case highlight(RGBColor)
     /// A line through struck-through text; each rectangle is the line itself.
     case strikethrough
-    /// The slot of a custom emoji image, sitting on the baseline; the view draws the image once it is fetched and
-    /// the alt text until then.
+    /// The slot of an inline image (a picture or a custom emote), sitting on the baseline; the view draws the image
+    /// once it is fetched and a placeholder while it loads or after it failed.
     case inlineImage(InlineImage)
     /// The background of a code or maths block.
     case codeBlock
@@ -135,19 +145,38 @@ package enum DecorationKind: Sendable, Hashable {
     case rule
 }
 
-/// A custom emoji image's source and alt text.
+/// An inline image's source, alt text and kind, everything the view needs to fetch it and name it in a tooltip
+/// (`image_packs.md`: a client MAY show an emote's `title`, its shortcode, as a tooltip).
 package struct InlineImage: Sendable, Hashable {
-    /// The `mxc` URI the media repository fetches.
+    /// The `mxc` URI the media repository fetches (an `img` with any other source never becomes an image).
     package let source: MxcUri
-    /// The alt text, shown until the image arrives and announced by accessibility.
+    /// The alt text: what copying puts in the image's place and what accessibility announces.
     package let alt: UserText
+    /// A picture with its declared size, or a custom emote with its title.
+    package let kind: InlineImageKind
+
+    /// An image of `source` with `alt` text, of `kind`.
+    package init(source: MxcUri, alt: UserText, kind: InlineImageKind) {
+        self.source = source
+        self.alt = alt
+        self.kind = kind
+    }
+
+    /// What hovering the image shows: an emote's title (its shortcode), else the alt text; nil when both are empty,
+    /// so no empty tooltip appears.
+    package var tooltip: UserText? {
+        if case .customEmote(.some(let title)) = kind {
+            return title
+        }
+        return alt.revealForDisplay().isEmpty ? nil : alt
+    }
 }
 
-/// The object character of an inline image and its alt text.
+/// The object character of an inline image or a typeset formula and the text that stands for it.
 struct InlineObjectText {
     /// The UTF-16 offset of the U+FFFC character.
     let offset: Int
-    /// The alt text.
+    /// The image's alt text or the formula's LaTeX source.
     let alt: UserText
 }
 

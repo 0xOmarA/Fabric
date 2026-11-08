@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricPresentation
+package import FabricProtocol
 package import FabricSync
 internal import Foundation
 
@@ -19,10 +20,14 @@ nonisolated package struct PublicRoomSummary: Sendable, Equatable {
     package let worldReadable: Bool
     /// What the directory says of guests (`guest_can_join`), which words a guest's refused join (ES 1.4.7).
     package let guestAccess: KnownGuestAccess
+    /// The chunk's `join_rule`; absent means `public` (`public_rooms_chunk.yaml`: such a room "is assumed to be
+    /// `public`"). The directory lists rooms by visibility, not by join rule, so a listed room may be one to knock on
+    /// or one that needs an invitation (`_index.md` "Room directory").
+    package let joinRule: JoinRule?
 
     /// A summary of its parts; the directory's `guest_can_join` is `guestAccess`, unknown unless given.
     package init(
-        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, memberCount: Int, worldReadable: Bool,
+        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, memberCount: Int, worldReadable: Bool, joinRule: JoinRule?,
         guestAccess: KnownGuestAccess = .otherOrUnknown
     ) {
         self.id = id
@@ -31,7 +36,14 @@ nonisolated package struct PublicRoomSummary: Sendable, Equatable {
         self.alias = alias
         self.memberCount = memberCount
         self.worldReadable = worldReadable
+        self.joinRule = joinRule
         self.guestAccess = guestAccess
+    }
+
+    /// What the room's join rule lets the user do, by the rule the preview pane shares; a directory entry states no
+    /// allowed rooms, so a restricted rule's are not known here.
+    package var joinAction: DirectoryJoinAction {
+        DirectoryJoinAction(joinRule: joinRule, allowedRooms: [])
     }
 }
 
@@ -74,6 +86,25 @@ nonisolated package enum DirectoryAnswer: Sendable, Equatable {
     case hiddenFromGuests(ServerName)
 }
 
+/// The answer to a join or a knock from the directory.
+nonisolated package enum DirectoryJoinAnswer: Sendable, Equatable {
+    /// The user is in the room.
+    case joined
+    /// The knock reached the room: the user's membership is `knock` until a member answers it.
+    case knocked
+    /// The join or knock is queued with the room's other work and will complete by itself.
+    case queued
+    /// It was refused or failed.
+    case failed(RoomAdminFailure)
+    /// The server refused it, worded for the account's access (ES 1.4.7).
+    case refused(JoinRefusal)
+    /// The restricted join of a `knock_restricted` room was refused (`M_FORBIDDEN`: the user is in none of the allowed
+    /// rooms), and the room's `knock` rule still lets the user ask to join.
+    case knockOffered(JoinRefusal)
+    /// The room needs an invitation; nothing was sent.
+    case needsInvitation
+}
+
 /// The answer to a join.
 nonisolated package enum JoinAnswer: Sendable, Equatable {
     /// The user is in the room.
@@ -90,8 +121,10 @@ nonisolated package enum JoinAnswer: Sendable, Equatable {
 nonisolated package protocol RoomDirectorySearching: Sendable {
     /// One page of the results of `query`, after the page that ended at `since`.
     func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer
-    /// Joins `room`, routing through `server` when given.
-    func join(_ room: PublicRoomSummary, via server: ServerName?) async -> JoinAnswer
+    /// Carries out `action` for `room`, routing through `server` when given, with `reason` as the request's reason:
+    /// a join for `join` and the restricted rules (a `knock_restricted` room's refused join answers `knockOffered`),
+    /// a knock for `knock`, and nothing for `needsInvitation`, which answers so.
+    func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer
 }
 
 /// What the directory shows is doing.
@@ -116,7 +149,27 @@ nonisolated package enum DirectoryNotice: Sendable, Equatable {
     case hiddenFromGuests(ServerName)
     /// The join was refused, worded for the account's access.
     case joinRefused(JoinRefusal)
+    /// The restricted join of this `knock_restricted` room was refused; the user can ask to join instead.
+    case knockOffered(RoomId)
+    /// The room needs an invitation, so nothing was asked.
+    case needsInvitation
     /// The account is not offered this (a guest's search terms, ES 1.4.7); nothing was asked.
+    case needsFullAccount(AccountAction)
+}
+
+/// What a directory row offers for its room (DESIGN 3.16 "Join rule per row"), the fact the row's button follows.
+nonisolated package enum DirectoryOffer: Sendable, Equatable {
+    /// Join.
+    case join
+    /// Ask to Join (a knock).
+    case askToJoin
+    /// The user joined, or queued a join, from this list.
+    case joined
+    /// The user asked to join, or queued the request, from this list.
+    case requestSent
+    /// Only an invitation lets the user in: no button.
+    case needsInvitation
+    /// The account is not offered this (a guest's knock, ES 1.4.7).
     case needsFullAccount(AccountAction)
 }
 
@@ -128,21 +181,24 @@ nonisolated package struct DirectoryState: Sendable, Equatable {
     package let rooms: [PublicRoomSummary]
     /// Whether a further page exists.
     package let hasMore: Bool
-    /// The rooms the user joined or queued from this list.
+    /// The rooms the user joined or queued a join of from this list.
     package let joined: Set<RoomId>
+    /// The rooms the user knocked on or queued a knock on from this list ("Request sent").
+    package let knocked: Set<RoomId>
     /// What runs.
     package let activity: DirectoryActivity
     /// What went wrong with the last action.
     package let notice: DirectoryNotice?
 }
 
-/// The model of the room directory (ES 1.8.1): search with paging, and join. A newer search makes the earlier one
-/// stale, so results of an older query never appear under a newer one (the query sequence rule of ES 1.8.11).
+/// The model of the room directory (ES 1.8.1): search with paging, and join or knock as each room's join rule
+/// allows (`DirectoryJoinAction`). A newer search makes the earlier one stale, so results of an older query never
+/// appear under a newer one (the query sequence rule of ES 1.8.11).
 ///
 /// ```swift
 /// model.search(text: "swift", server: nil)
 /// model.loadMore()
-/// model.join(room)
+/// if model.offer(for: room) == .askToJoin { model.knock(room, message: "Hi, I'm Sam") } else { model.join(room) }
 /// ```
 package final class DirectoryModel: StateModel<DirectoryState> {
     /// How long a request may take before the form says so.
@@ -154,20 +210,22 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     private let capabilities: LiveCapabilities
     /// Bounds searches.
     private let searches: AttemptRunner<DirectoryAnswer>
-    /// Bounds joins.
-    private let joins: AttemptRunner<JoinAnswer>
+    /// Bounds joins and knocks.
+    private let joins: AttemptRunner<DirectoryJoinAnswer>
     /// The token of the next page.
     private var nextBatch: String?
 
     /// A form searching through `directory`, for an account of `capabilities` (a full account's unless said otherwise).
     package init(
-        directory: any RoomDirectorySearching, capabilities: LiveCapabilities = LiveCapabilities(.member), clock: any Clock<Duration> = ContinuousClock()
+        directory: any RoomDirectorySearching, capabilities: LiveCapabilities = LiveCapabilities(.member), time: TimeSource
     ) {
         self.directory = directory
         self.capabilities = capabilities
-        searches = AttemptRunner(clock: clock)
-        joins = AttemptRunner(clock: clock)
-        super.init(DirectoryState(query: nil, rooms: [], hasMore: false, joined: [], activity: .idle, notice: nil))
+        searches = AttemptRunner(time: time)
+        joins = AttemptRunner(time: time)
+        super.init(DirectoryState(query: nil, rooms: [], hasMore: false, joined: [], knocked: [], activity: .idle, notice: nil))
+        settles(on: searches)
+        settles(on: joins)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -188,10 +246,10 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         guard query.text.isEmpty || capabilities.offers(.searchDirectory) else {
             move(
                 to: DirectoryState(
-                    query: query, rooms: [], hasMore: false, joined: state.joined, activity: .idle, notice: .needsFullAccount(.searchDirectory)))
+                    query: query, rooms: [], hasMore: false, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .needsFullAccount(.searchDirectory)))
             return
         }
-        move(to: DirectoryState(query: query, rooms: [], hasMore: false, joined: state.joined, activity: .searching, notice: nil))
+        move(to: DirectoryState(query: query, rooms: [], hasMore: false, joined: state.joined, knocked: state.knocked, activity: .searching, notice: nil))
         fetch(query, since: nil, appending: [])
     }
 
@@ -200,33 +258,102 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         guard let query = state.query, let since = nextBatch, state.activity == .idle else {
             return
         }
-        move(to: DirectoryState(query: query, rooms: state.rooms, hasMore: true, joined: state.joined, activity: .loadingMore, notice: nil))
+        move(to: DirectoryState(query: query, rooms: state.rooms, hasMore: true, joined: state.joined, knocked: state.knocked, activity: .loadingMore, notice: nil))
         fetch(query, since: since, appending: state.rooms)
     }
 
-    /// Joins `room`.
+    /// What the directory offers for `room` now: Joined or Request sent once the user did so from this list, else
+    /// what its join rule gives (`DirectoryJoinAction`, the rule the preview pane shares) as DESIGN [C14] words it for
+    /// what a directory entry tells: Join for `public` and `restricted` (only the server can tell whether the user is in
+    /// an allowed room), Ask to Join for `knock` and for `knock_restricted`, whose allowed rooms a directory chunk never
+    /// states (anyone may ask, and a join could be refused), nothing but the caption for a room that needs an
+    /// invitation, and for a guest, who is not offered knocking (ES 1.4.7), the full-account explanation in place of
+    /// Ask to Join.
+    package func offer(for room: PublicRoomSummary) -> DirectoryOffer {
+        if state.joined.contains(room.id) {
+            return .joined
+        }
+        if state.knocked.contains(room.id) {
+            return .requestSent
+        }
+        switch room.joinAction {
+        case .join, .joinRestricted:
+            return .join
+        case .knock, .joinRestrictedOrKnock:
+            return capabilities.offers(.knock) ? .askToJoin : .needsFullAccount(.knock)
+        case .needsInvitation:
+            return .needsInvitation
+        }
+    }
+
+    /// Carries out what `room`'s join rule gives: a join, a knock without a message, or, for a room that needs an
+    /// invitation, nothing but the notice saying so (the backend sends no request for it). A `knock_restricted` room is
+    /// joined through its `restricted` rule (for a user the room's facts say is in an allowed room); a refusal leaves
+    /// `knockOffered`, after which `knock` asks to join.
     package func join(_ room: PublicRoomSummary) {
-        guard state.activity == .idle, !state.joined.contains(room.id) else {
+        enter(room, as: room.joinAction, reason: .none)
+    }
+
+    /// Asks to join `room` with `message` as the knock's reason (none when blank); only for a room whose join rule
+    /// lets anyone ask (`knock`, or `knock_restricted`) and only for an account offered knocking.
+    package func knock(_ room: PublicRoomSummary, message: String) {
+        switch room.joinAction {
+        case .knock, .joinRestrictedOrKnock:
+            let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            enter(room, as: .knock, reason: text.isEmpty ? .none : .stated(text))
+        case .join, .joinRestricted, .needsInvitation:
             return
         }
-        move(to: DirectoryState(query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, activity: .joining(room.id), notice: nil))
+    }
+
+    /// Asks the directory to carry out `action` for `room`; one join or knock runs at a time, and a room already
+    /// joined or knocked on from this list is not asked again.
+    private func enter(_ room: PublicRoomSummary, as action: DirectoryJoinAction, reason: StatedReason) {
+        guard state.activity == .idle, !state.joined.contains(room.id), !state.knocked.contains(room.id) else {
+            return
+        }
+        if case .knock = action, !capabilities.offers(.knock) {
+            move(
+                to: DirectoryState(
+                    query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, activity: .idle,
+                    notice: .needsFullAccount(.knock)))
+            return
+        }
+        move(
+            to: DirectoryState(
+                query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, activity: .joining(room.id),
+                notice: nil))
         let directory = directory
         let server = state.query?.server
-        joins.start(limit: Self.limit, operation: { await directory.join(room, via: server) }) { [weak self] end in
-            guard let self else {
-                return
-            }
-            var joined = state.joined
-            var notice: DirectoryNotice?
-            switch end {
-            case .finished(.joined), .finished(.queued): joined.insert(room.id)
-            case .finished(.failed(let failure)): notice = .failed(failure)
-            case .finished(.refused(let refusal)): notice = .joinRefused(refusal)
-            case .timedOut: notice = .timedOut
-            }
-            let activity: DirectoryActivity = state.activity == .joining(room.id) ? .idle : state.activity
-            move(to: DirectoryState(query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: joined, activity: activity, notice: notice))
+        joins.start(limit: Self.limit, operation: { await directory.join(room, as: action, via: server, reason: reason) }) { [weak self] end in
+            self?.entered(room, as: action, end)
         }
+    }
+
+    /// Takes the end of a join or knock of `room`.
+    private func entered(_ room: PublicRoomSummary, as action: DirectoryJoinAction, _ end: RunEnd<DirectoryJoinAnswer>) {
+        var joined = state.joined
+        var knocked = state.knocked
+        var notice: DirectoryNotice?
+        switch end {
+        case .finished(.joined): joined.insert(room.id)
+        case .finished(.knocked): knocked.insert(room.id)
+        case .finished(.queued):
+            if case .knock = action {
+                knocked.insert(room.id)
+            } else {
+                joined.insert(room.id)
+            }
+        case .finished(.failed(let failure)): notice = .failed(failure)
+        case .finished(.refused(let refusal)): notice = .joinRefused(refusal)
+        case .finished(.knockOffered(let refusal)): notice = capabilities.offers(.knock) ? .knockOffered(room.id) : .joinRefused(refusal)
+        case .finished(.needsInvitation): notice = .needsInvitation
+        case .timedOut: notice = .timedOut
+        }
+        let activity: DirectoryActivity = state.activity == .joining(room.id) ? .idle : state.activity
+        move(
+            to: DirectoryState(
+                query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: joined, knocked: knocked, activity: activity, notice: notice))
     }
 
     /// Requests a page and appends it to `earlier`.
@@ -241,13 +368,13 @@ package final class DirectoryModel: StateModel<DirectoryState> {
                 nextBatch = page.nextBatch
                 move(
                     to: DirectoryState(
-                        query: query, rooms: earlier + page.rooms, hasMore: page.nextBatch != nil, joined: state.joined, activity: .idle, notice: nil))
+                        query: query, rooms: earlier + page.rooms, hasMore: page.nextBatch != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: nil))
             case .finished(.failed(let failure)):
-                move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, activity: .idle, notice: .failed(failure)))
+                move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .failed(failure)))
             case .finished(.hiddenFromGuests(let server)):
-                move(to: DirectoryState(query: query, rooms: earlier, hasMore: false, joined: state.joined, activity: .idle, notice: .hiddenFromGuests(server)))
+                move(to: DirectoryState(query: query, rooms: earlier, hasMore: false, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .hiddenFromGuests(server)))
             case .timedOut:
-                move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, activity: .idle, notice: .timedOut))
+                move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .timedOut))
             }
         }
     }

@@ -53,6 +53,17 @@ nonisolated package enum DeviceManagementOutcome: Sendable, Equatable {
     case cancelledByUser
     /// It failed.
     case failed(ConnectionNotice)
+    /// The account's server does not let Fabric sign these devices out (an OAuth server, or one whose kind is not known
+    /// yet): nothing was sent, and the route says where the user goes instead.
+    case notOffered(DeviceSignOutRoute)
+}
+
+/// One device as the server answers `GET /devices/{deviceId}` after a rename (CR-W5-7's read-back).
+nonisolated package enum DeviceReading: Sendable, Equatable {
+    /// The server's name and last activity of the device.
+    case read(name: UserText?, lastSeen: Date?)
+    /// The read failed: the list keeps the value it shows.
+    case unread
 }
 
 /// Lists, renames and signs out sessions: the app role runs the account operations (EI 1.34), answering the
@@ -60,8 +71,13 @@ nonisolated package enum DeviceManagementOutcome: Sendable, Equatable {
 nonisolated package protocol DeviceManaging: Sendable {
     /// The account's sessions.
     func list() async -> DeviceListing
+    /// What the account's server lets the pane do (owner decision 15): whether another device is signed out natively,
+    /// on the OAuth account page, or not at all; unknown while the server's facts cannot be read.
+    func policy() async -> AccountManagementPolicy
     /// Gives `device` a new name.
     func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome
+    /// Reads `device` back from the server (`GET /devices/{deviceId}`).
+    func readBack(_ device: DeviceId) async -> DeviceReading
     /// Signs `devices` out, with the user's authentication.
     func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome
     /// Records the user's answer to the offer of the old sessions of this Mac (`edge.deviceManagement`'s
@@ -109,6 +125,9 @@ nonisolated package enum SessionsNotice: Sendable, Equatable {
     case timedOut
     /// The account is not offered this (a guest signing out its other sessions, ES 1.4.7); nothing was asked.
     case needsFullAccount(AccountAction)
+    /// The account's server does not let Fabric sign the session out (DESIGN 3.24.3): nothing was asked or sent, and the
+    /// route says where the user goes instead (the account page's link, a line, or nothing until the server is known).
+    case signOutNotOffered(DeviceSignOutRoute)
 }
 
 /// What the sessions pane shows.
@@ -119,14 +138,19 @@ nonisolated package struct SessionsState: Sendable, Equatable {
     package let activity: SessionsActivity
     /// How the last action ended.
     package let notice: SessionsNotice?
+    /// What the account's server lets the pane do, as read with the last list (`unknown` until then).
+    package let management: AccountManagementPolicy
 }
 
 /// The model of Settings → Accounts → Sessions (ES 1.8.11, 1.4.5): the account's sessions with rename and sign-out.
 ///
 /// Signing out other sessions asks for confirmation naming how many, and runs through the account operation with the
 /// authentication sheet; the current session is never offered for sign-out here (that is the account's logout, a flow
-/// of its own). On a server that delegates to OAuth the pane shows the account-management link instead
-/// (`AccountManagementLinks`).
+/// of its own). Each list also reads what the account's server allows (`AccountManagementPolicy`, owner decision 15):
+/// on an OAuth server the list and rename stay, and signing another device out is the account page's deep link of
+/// `signOutRoute(for:)` (DESIGN 3.24.3, `device_management.yaml`'s MUST NOT), never a request; while the server's kind is
+/// not known, nothing is signed out. After a rename the device is read back from the server and its row shows the
+/// server's answer (CR-W5-7); a failed read-back keeps the row as it was.
 ///
 /// The old sessions of this Mac (`SessionOrigin.oldSessionOfThisMac`) are offered once (EI 1.12
 /// `retiredSessionsOffered`): a sign-out of an old session after which the server lists none of them any more answers the
@@ -148,49 +172,73 @@ package final class SessionsModel: StateModel<SessionsState> {
     /// The sheet that answers the sign-out's authentication prompt.
     package let stages: UIAStageModel
     /// Bounds the list request.
-    private let loads: AttemptRunner<DeviceListing>
-    /// Bounds renames and sign-outs.
+    private let loads: AttemptRunner<SessionsLoad>
+    /// Bounds sign-outs and the old-sessions answer.
     private let actions: AttemptRunner<DeviceManagementOutcome>
+    /// Bounds renames with their read-back.
+    private let renames: AttemptRunner<DeviceRename>
     /// Whether this pane answered the old-sessions offer.
     private var offer = OldSessionsOfferStanding.open
     /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
     private let capabilities: LiveCapabilities
 
     /// A pane over `manager`, with `stages` for authentication prompts, for an account of `capabilities` (a full
-    /// account's unless said otherwise).
+    /// account's unless said otherwise), its work counted in `census` (the account's composition's when the composition
+    /// builds it, so the work counts in its activity however the pane was first asked for).
     package init(
         manager: any DeviceManaging, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        time: TimeSource, census: ResourceCensus = .standalone()
     ) {
         self.manager = manager
         self.capabilities = capabilities
         self.stages = stages
-        loads = AttemptRunner(clock: clock)
-        actions = AttemptRunner(clock: clock)
-        super.init(SessionsState(listing: .loading, activity: .idle, notice: nil))
+        loads = AttemptRunner(time: time, census: census)
+        actions = AttemptRunner(time: time, census: census)
+        renames = AttemptRunner(time: time, census: census)
+        super.init(SessionsState(listing: .loading, activity: .idle, notice: nil, management: .unknown))
+        settles(on: loads)
+        settles(on: actions)
+        settles(on: renames)
     }
 
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
-        loads.runningTasks + actions.runningTasks
+        loads.runningTasks + actions.runningTasks + renames.runningTasks
     }
 
-    /// Requests the list.
+    /// Requests the list, and what the server allows.
     package func load() {
-        move(to: SessionsState(listing: .loading, activity: state.activity, notice: state.notice))
+        show(listing: .loading, activity: state.activity, notice: state.notice)
         let manager = manager
-        loads.start(limit: Self.limit, operation: { await manager.list() }) { [weak self] end in
+        loads.start(limit: Self.limit, operation: { SessionsLoad(listing: await manager.list(), management: await manager.policy()) }) { [weak self] end in
             guard let self else {
                 return
             }
-            let listing: SessionsListing =
-                switch end {
-                case .finished(.listed(let sessions)): .listed(offer.shown(sessions))
-                case .finished(.failed(let notice)): .failed(notice)
-                case .timedOut: .failed(.noAnswer)
+            let listing: SessionsListing
+            var management = state.management
+            switch end {
+            case .finished(let load):
+                management = load.management
+                switch load.listing {
+                case .listed(let sessions): listing = .listed(offer.shown(sessions))
+                case .failed(let notice): listing = .failed(notice)
                 }
-            move(to: SessionsState(listing: listing, activity: state.activity, notice: state.notice))
+            case .timedOut:
+                listing = .failed(.noAnswer)
+            }
+            move(to: SessionsState(listing: listing, activity: state.activity, notice: state.notice, management: management))
         }
+    }
+
+    /// Where signing `device` out leads on the account's server: native, the account page's link, withheld, or unknown
+    /// until the server's kind was read.
+    package func signOutRoute(for device: DeviceId) -> DeviceSignOutRoute {
+        state.management.deviceSignOut(of: device)
+    }
+
+    /// Shows `listing`, `activity` and `notice`, keeping what the server allows.
+    private func show(listing: SessionsListing, activity: SessionsActivity, notice: SessionsNotice?) {
+        move(to: SessionsState(listing: listing, activity: activity, notice: notice, management: state.management))
     }
 
     /// Whether the account is offered `action` (signing out other sessions, renaming this Mac).
@@ -204,14 +252,46 @@ package final class SessionsModel: StateModel<SessionsState> {
             return
         }
         guard case .offered = availability(of: .renameDevice) else {
-            move(to: SessionsState(listing: state.listing, activity: .idle, notice: .needsFullAccount(.renameDevice)))
+            show(listing: state.listing, activity: .idle, notice: .needsFullAccount(.renameDevice))
             return
         }
-        move(to: SessionsState(listing: state.listing, activity: .renaming(device), notice: nil))
+        show(listing: state.listing, activity: .renaming(device), notice: nil)
         let manager = manager
-        actions.start(limit: Self.limit, operation: { await manager.rename(device, to: name) }) { [weak self] end in
-            self?.ended(end, success: .renamed)
+        let operation: @Sendable () async -> DeviceRename = {
+            let outcome = await manager.rename(device, to: name)
+            guard case .done = outcome else {
+                return DeviceRename(outcome: outcome, reading: .unread)
+            }
+            return DeviceRename(outcome: outcome, reading: await manager.readBack(device))
         }
+        renames.start(limit: Self.limit, operation: operation) { [weak self] end in
+            guard let self else {
+                return
+            }
+            switch end {
+            case .finished(let rename):
+                if case .read(let name, let lastSeen) = rename.reading {
+                    show(listing: Self.listing(state.listing, renaming: device, to: name, lastSeen: lastSeen), activity: state.activity, notice: state.notice)
+                }
+                ended(.finished(rename.outcome), success: .renamed)
+            case .timedOut:
+                ended(.timedOut, success: .renamed)
+            }
+        }
+    }
+
+    /// `listing` with `device`'s row showing the server's `name` and `lastSeen`.
+    private static func listing(_ listing: SessionsListing, renaming device: DeviceId, to name: UserText?, lastSeen: Date?) -> SessionsListing {
+        guard case .listed(let sessions) = listing else {
+            return listing
+        }
+        return .listed(
+            sessions.map { session in
+                guard session.id == device else {
+                    return session
+                }
+                return DeviceSession(id: session.id, name: name, lastSeen: lastSeen ?? session.lastSeen, isCurrent: session.isCurrent, origin: session.origin)
+            })
     }
 
     /// Asks the user to confirm signing `devices` out; the current session is left out of the request.
@@ -224,10 +304,14 @@ package final class SessionsModel: StateModel<SessionsState> {
             return
         }
         guard case .offered = availability(of: .removeOtherDevices) else {
-            move(to: SessionsState(listing: state.listing, activity: .idle, notice: .needsFullAccount(.removeOtherDevices)))
+            show(listing: state.listing, activity: .idle, notice: .needsFullAccount(.removeOtherDevices))
             return
         }
-        move(to: SessionsState(listing: state.listing, activity: .confirmingSignOut(others), notice: nil))
+        if let withheld = others.lazy.map(signOutRoute(for:)).first(where: { $0 != .native }) {
+            show(listing: state.listing, activity: .idle, notice: .signOutNotOffered(withheld))
+            return
+        }
+        show(listing: state.listing, activity: .confirmingSignOut(others), notice: nil)
     }
 
     /// Leaves the confirmation.
@@ -235,7 +319,7 @@ package final class SessionsModel: StateModel<SessionsState> {
         guard case .confirmingSignOut = state.activity else {
             return
         }
-        move(to: SessionsState(listing: state.listing, activity: .idle, notice: nil))
+        show(listing: state.listing, activity: .idle, notice: nil)
     }
 
     /// The user confirmed: signs the sessions out. When they include an old session of this Mac and leave none the server
@@ -244,8 +328,12 @@ package final class SessionsModel: StateModel<SessionsState> {
         guard case .confirmingSignOut(let devices) = state.activity else {
             return
         }
+        if let withheld = devices.lazy.map(signOutRoute(for:)).first(where: { $0 != .native }) {
+            show(listing: state.listing, activity: .idle, notice: .signOutNotOffered(withheld))
+            return
+        }
         let answers = Self.removesTheLastOldSessions(devices, in: state.listing)
-        move(to: SessionsState(listing: state.listing, activity: .signingOut(devices), notice: nil))
+        show(listing: state.listing, activity: .signingOut(devices), notice: nil)
         let manager = manager
         let stages = stages
         let operation: @Sendable () async -> DeviceManagementOutcome = {
@@ -270,7 +358,7 @@ package final class SessionsModel: StateModel<SessionsState> {
         guard case .idle = state.activity, !Self.oldSessions(in: state.listing).isEmpty else {
             return
         }
-        move(to: SessionsState(listing: state.listing, activity: .decliningOldSessions, notice: nil))
+        show(listing: state.listing, activity: .decliningOldSessions, notice: nil)
         let manager = manager
         actions.start(limit: Self.limit, operation: { await manager.answerOldSessions(.declined) }) { [weak self] end in
             guard let self else {
@@ -284,7 +372,7 @@ package final class SessionsModel: StateModel<SessionsState> {
                 case .listed(let sessions): .listed(offer.shown(sessions))
                 case .loading, .failed: state.listing
                 }
-            move(to: SessionsState(listing: listing, activity: state.activity, notice: state.notice))
+            show(listing: listing, activity: state.activity, notice: state.notice)
             ended(end, success: .oldSessionsKept)
         }
     }
@@ -316,10 +404,11 @@ package final class SessionsModel: StateModel<SessionsState> {
             case .finished(.done): success
             case .finished(.cancelledByUser): .cancelled
             case .finished(.failed(let notice)): .failed(notice)
+            case .finished(.notOffered(let route)): .signOutNotOffered(route)
             case .timedOut: .timedOut
             }
         stages.cancel()
-        move(to: SessionsState(listing: state.listing, activity: .idle, notice: notice))
+        show(listing: state.listing, activity: .idle, notice: notice)
     }
 }
 
@@ -347,4 +436,20 @@ private enum OldSessionsOfferStanding {
             }
         }
     }
+}
+
+/// A list and what the server allows, read together.
+nonisolated private struct SessionsLoad: Sendable, Equatable {
+    /// The list.
+    let listing: DeviceListing
+    /// What the server allows.
+    let management: AccountManagementPolicy
+}
+
+/// A rename's end and its read-back.
+nonisolated private struct DeviceRename: Sendable, Equatable {
+    /// How the rename ended.
+    let outcome: DeviceManagementOutcome
+    /// The device read back after a successful rename.
+    let reading: DeviceReading
 }

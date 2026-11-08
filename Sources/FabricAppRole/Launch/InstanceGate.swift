@@ -19,7 +19,7 @@ internal import os
 /// point, which owns the only task that may run before the run loop.
 ///
 /// ```swift
-/// let standing = InstanceGate.standing(of: await RoleLockTaker().takeAppLock(paths))
+/// let standing = InstanceGate.standing(of: await RoleLockTaker(time: time).takeAppLock(paths))
 /// InstanceGate.enter(standing, policy: NSApplication.shared)
 /// ```
 nonisolated package enum InstanceGate {
@@ -111,14 +111,20 @@ nonisolated package protocol AppLockTaking: Sendable {
     func takeAppLock(_ paths: FabricPaths) async -> RoleLockAttempt
 }
 
-/// `app.lock` through the runtime's `RoleLock` (backbone 3.1, 3.3), the same lock the agent probes.
+/// `app.lock` through the runtime's `RoleLock` (backbone 3.1, 3.3), the same lock the agent probes, retried on the
+/// continuous clock of its `TimeSource`, so a test on a manual clock moves through the 500 ms window by advancing it.
 nonisolated package struct RoleLockTaker: AppLockTaking {
-    /// The taker.
-    package init() {}
+    /// The clocks the retry window is measured on.
+    private let time: TimeSource
+
+    /// A taker retrying on `time`.
+    package init(time: TimeSource) {
+        self.time = time
+    }
 
     /// `RoleLock.acquireApp` with the phase's retry.
     package func takeAppLock(_ paths: FabricPaths) async -> RoleLockAttempt {
-        await RoleLock.acquireApp(paths, retryFor: InstanceGate.lockRetry)
+        await RoleLock.acquireApp(paths, retryFor: InstanceGate.lockRetry, time: time)
     }
 }
 

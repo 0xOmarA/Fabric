@@ -4,13 +4,22 @@ import FabricE2EE
 import FabricNet
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Synchronization
 
-/// Records what the sync engine reports, so tests read activity, progress, health and freshness as data.
+/// Records what the sync engine reports, so tests read activity, progress, health and freshness as data, and wait for
+/// the engine to have reported a number of backoffs or byte counts (`untilBackoffs`, `untilByteReports`), resumed by
+/// the report itself, never by a poll.
 final class RecordingSyncObserver: SyncObserver {
     /// Everything reported, in order.
     private let reports = Mutex<[SyncReport]>([])
+    /// The backoffs reported (`SyncActivity.backingOff`), for the waits on them.
+    private let backoffs = CountWaiters()
+    /// The byte counts reported (`SyncProgress.responseBytes`), for the waits on them.
+    private let bytes = CountWaiters()
+    /// The units committed (`SyncProgress.segmentCommitted`), for the waits on them.
+    private let units = CountWaiters()
 
     /// An empty recorder.
     init() {}
@@ -18,11 +27,40 @@ final class RecordingSyncObserver: SyncObserver {
     /// Records the activity.
     func activity(_ activity: SyncActivity) {
         reports.withLock { $0.append(.activity(activity)) }
+        if case .backingOff = activity {
+            backoffs.increment()
+        }
     }
 
     /// Records the progress.
     func progressed(_ progress: SyncProgress) {
         reports.withLock { $0.append(.progress(progress)) }
+        switch progress {
+        case .responseBytes: bytes.increment()
+        case .segmentCommitted: units.increment()
+        case .requestCompleted: break
+        }
+    }
+
+    /// The units committed so far.
+    var unitCount: Int {
+        units.count
+    }
+
+    /// Returns once the engine or job has committed at least `target` units; each is reported right after its commit.
+    func untilUnits(atLeast target: Int) async {
+        await units.wait(atLeast: target)
+    }
+
+    /// Returns once the engine has reported at least `target` backoffs; the engine reports one just before it
+    /// waits out its delay.
+    func untilBackoffs(atLeast target: Int) async {
+        await backoffs.wait(atLeast: target)
+    }
+
+    /// Returns once the engine has reported at least `target` counts of response bytes received.
+    func untilByteReports(atLeast target: Int) async {
+        await bytes.wait(atLeast: target)
     }
 
     /// Records the health.
@@ -80,6 +118,16 @@ final class RecordingSyncObserver: SyncObserver {
         }
     }
 
+    /// The causes of the backoffs the engine reported, in order.
+    var backoffCauses: [BackoffCause] {
+        activities.compactMap { activity in
+            guard case .backingOff(let cause) = activity else {
+                return nil
+            }
+            return cause
+        }
+    }
+
     /// The committed unit indexes so far.
     var committedUnits: [Int] {
         all.compactMap { report in
@@ -113,17 +161,72 @@ struct CoordinatorBytes: ResponseByteSource {
         await coordinator.hasResponseBytes(trace: trace)
     }
 
-    /// The totals of `trace`.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        let board = coordinator.progress.receivedBytes(of: trace)
-        return AsyncStream { continuation in
-            let task = Task {
-                for await received in board {
-                    continuation.yield(received.total)
+    /// The totals of `trace`, from the coordinator's progress board, read as an external wait (`CoordinatorWait`): the
+    /// board's stream is a plain one until C-NET tracks it. `receive` does not outlive the call: the wait returns only
+    /// once its child has ended.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        let coordinator = coordinator
+        await withoutActuallyEscaping(receive) { receive in
+            await CoordinatorWait.external(on: "net.progress") {
+                for await received in coordinator.progress.receivedBytes(of: trace) {
+                    receive(received.total)
                 }
-                continuation.finish()
             }
-            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// The engine's sender over the coordinator (or a recorder in front of it), each request an external wait
+/// (`CoordinatorWait`): the coordinator does not track its exchanges until C-NET does.
+struct CoordinatorSends: RequestSender {
+    /// The sender the requests go to.
+    let base: any RequestSender
+
+    /// Sends through `base` as an external wait on `net.send`.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let base = base
+        let result = await CoordinatorWait.external(on: "net.send") { () async -> Result<Received<E.Response>, NetworkFailure> in
+            do throws(NetworkFailure) {
+                return .success(try await base.send(endpoint, scope: scope, options: options))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try result.get()
+    }
+
+    /// Reads through `base` as an external wait on `net.send`.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let base = base
+        let result = await CoordinatorWait.external(on: "net.send") { () async -> Result<Received<E.Response>, NetworkFailure> in
+            do throws(NetworkFailure) {
+                return .success(try await base.read(endpoint, scope: scope, options: options))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try result.get()
+    }
+}
+
+/// The coordinator's waits, declared external for an engine on the fixture's tracked manual clock (backbone 3.7).
+///
+/// The engine races its request, the byte forwarding and the stop switch in a tracked group, so each child is busy
+/// until it parks at a tracked wait. The coordinator's send and progress board are not tracked waits until C-NET
+/// converts them (its exchange wait becomes an `ExternalWait` on `net.exchange`, its board a `TrackedStream`); until
+/// then a child waiting on them stays busy for as long as the request is outstanding, and every `advance` of the
+/// fixture's clock blocks behind it. Here the wait runs in a child that clears the tracked mark, behind one
+/// `ExternalWait`, so the waiting child is idle and listed under the snapshot's `external`; cancelling the caller
+/// cancels the wait. Drop it once C-NET's coordinator is merged.
+enum CoordinatorWait {
+    /// Runs `operation` as an external wait on `source` and returns its value.
+    static func external<Value: Sendable>(on source: String, _ operation: @escaping @Sendable () async -> Value) async -> Value {
+        await withTrackedTaskGroup(in: .untracked, of: Void.self, returning: Value.self) { group in
+            await ExternalWait.wait(on: source) { (resumer: TrackedResumer<Value, Never>) in
+                group.addTask(source) {
+                    resumer.resume(returning: await operation())
+                }
+            }
         }
     }
 }

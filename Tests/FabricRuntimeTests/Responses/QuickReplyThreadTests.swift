@@ -49,6 +49,24 @@ struct QuickReplyThreadTests {
         #expect(send.content["body"] == "answer")
     }
 
+    /// A quick reply has no pills, and says so: both a main-timeline and a thread reply carry an empty `m.mentions`, so
+    /// receivers never fall back to matching the body (`mentions.md` 51 to 54; R021).
+    @Test func quickReplyCarriesEmptyMentions() async throws {
+        // Arrange
+        let resolver = try FixedDestinations()
+        let main = NotificationDestination(account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.replyNid, threadRoot: nil))
+        let thread = NotificationDestination(
+            account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.replyNid, threadRoot: resolver.rootNid))
+
+        // Act
+        let mainSend = try await QuickReply.send(answering: main, resolver: resolver)
+        let threadSend = try await QuickReply.send(answering: thread, resolver: resolver)
+
+        // Assert
+        #expect(mainSend.content["m.mentions"] == .object(JSONObject()))
+        #expect(threadSend.content["m.mentions"] == .object(JSONObject()))
+    }
+
     /// A reply to a thread notification whose notified event the store no longer resolves opens the thread instead
     /// of sending a reply without its fallback.
     @Test func replyToThreadNotificationWithUnresolvableEventOpensTheDestination() async throws {

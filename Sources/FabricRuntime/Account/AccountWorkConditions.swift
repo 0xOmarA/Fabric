@@ -1,4 +1,6 @@
 package import FabricAPI
+package import FabricCore
+internal import FabricStore
 package import FabricWork
 internal import Synchronization
 
@@ -21,7 +23,7 @@ package final class AccountWorkConditions: WorkConditions {
     /// The account's credential epoch.
     private let epoch: Mutex<CredentialEpoch>
     /// Every change, for the engine.
-    private let changes = RuntimeBroadcast<WorkConditionEvent>()
+    private let changes = TrackedFanOut<WorkConditionEvent>(buffering: .bufferingNewest(64))
 
     /// Conditions of one account over `process`, starting at credential `generation`.
     package init(process: ProcessConditions, generation: CredentialEpoch) {
@@ -35,7 +37,7 @@ package final class AccountWorkConditions: WorkConditions {
     }
 
     /// Path, wake and credential changes as they happen.
-    package func events() -> AsyncStream<WorkConditionEvent> {
+    package func events() -> TrackedStream<WorkConditionEvent> {
         changes.subscribe()
     }
 
@@ -46,8 +48,9 @@ package final class AccountWorkConditions: WorkConditions {
         }
     }
 
-    /// Follows the account's credential generations until `generations` ends (the lease ends).
-    package func follow(_ generations: AsyncStream<CredentialGeneration>) async {
+    /// Follows the account's credential generations until `generations` ends (the lease ends); `CredentialSource`'s
+    /// tracked stream, so the loop parks as a tracked wait between announcements.
+    package func follow(_ generations: TrackedStream<CredentialGeneration>) async {
         for await generation in generations {
             let next = CredentialEpoch(generation.value)
             let changed = epoch.withLock { current -> Bool in
@@ -70,7 +73,7 @@ package final class ProcessConditions: Sendable {
     /// The path now.
     private let state = Mutex(FabricWork.PathStatus.satisfied)
     /// Path changes and wakes.
-    private let changes = RuntimeBroadcast<WorkConditionEvent>()
+    private let changes = TrackedFanOut<WorkConditionEvent>(buffering: .bufferingNewest(64))
 
     /// Conditions on a satisfied path.
     package init() {}
@@ -95,7 +98,7 @@ package final class ProcessConditions: Sendable {
     }
 
     /// Every later change.
-    package func subscribe() -> AsyncStream<WorkConditionEvent> {
+    package func subscribe() -> TrackedStream<WorkConditionEvent> {
         changes.subscribe()
     }
 

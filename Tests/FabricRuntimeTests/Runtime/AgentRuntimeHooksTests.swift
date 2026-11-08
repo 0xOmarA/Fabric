@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The runtime's hooks for the headless role (PN 1.2.4, 1.4; DC 2.6, 5.5): its activity assertions reach the owned
@@ -11,20 +12,21 @@ import Testing
 /// data migrations it registers run in the agent role in bounded chunks to the end.
 @Suite(.scratchDirectory)
 struct AgentRuntimeHooksTests {
-    /// The agent owns an account whose homeserver never answers: the poster's passes at the lease's start each begin
-    /// and end one assertion, and no sync batch is held because none was received.
-    @Test(.timeLimit(.minutes(1)))
-    func ownedAccountsReconcilerPassesHoldTheEnvironmentsAssertions() async throws {
+    /// The agent owns an account whose homeserver never answers: the reconciler's passes at the lease's start each
+    /// begin and end one assertion, and no sync batch is held because none was received.
+    @Test
+    func eachReconcilerPassOfAnOwnedAccountBeginsAndEndsOneAssertion() async throws {
         // Arrange
+        let time = ManualTimeSource()
         let activity = CountingActivity()
-        let unit = try await RuntimeUnit.make(role: .agent, activity: activity)
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, activity: activity)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
 
         // Act
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         await activity.waitForEnds(of: .reconcilerPass, 1)
         await runtime.quit(.terminating)
@@ -39,23 +41,22 @@ struct AgentRuntimeHooksTests {
 
     /// The safety pass runs once per 5 minutes of awake time, and each run reaches the environment's observer: none
     /// after 299 s, one at 300 s, two at 600 s.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func eachSafetyPassReachesTheEnvironmentsObserver() async throws {
         // Arrange
-        let awake = ManualClock()
+        let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
-        let unit = try await RuntimeUnit.make(role: .agent, suspending: awake, safetyPasses: passes)
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, safetyPasses: passes)
         let runtime = try unit.processRuntime()
-        let running = Task { await runtime.run() }
-        await awake.waitForSleepers(1)
+        let running = time.activity.root("test.process") { await runtime.run() }
+        await time.settle()
 
         // Act
-        awake.advance(by: ProcessRuntime.safetyInterval - .seconds(1))
+        await time.advance(by: ProcessRuntime.safetyInterval - .seconds(1))
         let beforeInterval = passes.count
-        awake.advance(by: .seconds(1))
+        await time.advance(by: .seconds(1))
         await passes.waitFor(1)
-        await awake.waitForSleepers(1)
-        awake.advance(by: ProcessRuntime.safetyInterval)
+        await time.advance(by: ProcessRuntime.safetyInterval)
         await passes.waitFor(2)
         await runtime.quit(.terminating)
         await running.value
@@ -67,12 +68,13 @@ struct AgentRuntimeHooksTests {
 
     /// A data migration the environment registers runs in the agent role once its job has a row, one bounded chunk per
     /// transaction (10, 10 and the last 5 of 25 items), and finishes once.
-    @Test(.timeLimit(.minutes(1)))
-    func agentRunsARegisteredDataMigrationInBoundedChunksToTheEnd() async throws {
+    @Test
+    func theAgentRunsARegisteredMigrationInChunksOfTenToItsSingleFinish() async throws {
         // Arrange
+        let time = ManualTimeSource()
         let log = ChunkLog()
         let migration = CountingMigration(total: 25, chunk: 10, log: log)
-        let unit = try await RuntimeUnit.make(role: .agent, migrations: try DataMigrationSet([migration]))
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, migrations: try DataMigrationSet([migration]))
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in
             try txn.setLifecycle(.initialized)
@@ -81,7 +83,7 @@ struct AgentRuntimeHooksTests {
         let runtime = try unit.processRuntime()
 
         // Act
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await log.waitForFinish()
         await runtime.quit(.terminating)
         await running.value

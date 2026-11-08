@@ -51,6 +51,22 @@ struct SyncFilterTests {
         #expect(try again.member("room").member("timeline").decode(Int64.self, at: "limit") == 1)
     }
 
+    /// Both skeletons include left rooms (`room.include_leave`, DC 6.5), so a new store learns the rooms the list
+    /// holds after a removal or a ban; the live filters do not, since an incremental response carries every leave of
+    /// its window.
+    @Test func skeletonsIncludeLeftRoomsAndTheLiveFiltersDoNot() throws {
+        // Arrange
+        let filters: [SyncFilter] = [.skeleton(.initialLogin), .skeleton(.afterContinuityLoss), .live(.app), .live(.agent)]
+
+        // Act
+        let flags = try filters.map { filter in
+            try JSONDocument.parse(Array(filter.text.utf8)).root.member("room").decodeIfPresent(Bool.self, at: "include_leave")
+        }
+
+        // Assert
+        #expect(flags == [true, true, nil, nil])
+    }
+
     /// The digest of an incremental request is SHA-256 of its `since`; a skeleton's is SHA-256 of "skeleton" and the
     /// big-endian epoch it starts, so two continuity losses never share an episode.
     @Test func positionDigestsFollowBackboneTwoThree() throws {

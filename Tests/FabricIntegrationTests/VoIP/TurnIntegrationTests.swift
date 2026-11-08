@@ -4,6 +4,7 @@ import FabricJSON
 import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestTime
 import FabricVoIP
 import Synchronization
 import Testing
@@ -14,7 +15,7 @@ import Testing
     /// exactly those, strips `transport` from the STUN URI, and the call proceeds: the engine is prepared with
     /// the valid servers and the invite is submitted.
     @Test func invalidTurnUriIsDroppedAndCallProceeds() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "voip", turn: .configured(ttl: .seconds(3_600)))) { fixture in
+        try await NetFixture.with(configuration: ServerConfiguration(turn: .configured(ttl: .seconds(3_600)))) { fixture in
             // Arrange
             try await fixture.proxy.addRule(
                 .exactPath("/_matrix/client/v3/voip/turnServer", method: .get),
@@ -29,7 +30,7 @@ import Testing
             // Act
             _ = try await registry.startCall(
                 in: room, target: .anyMember, media: .voice, capture: CapturePlan(audio: .receiveOnly, video: .none))
-            fixture.clocks.advanceAwake(by: .milliseconds(200))
+            await fixture.clocks.advance(by: .milliseconds(200))
             await registry.fireDueTimers()
             let state = await cache.state
 
@@ -85,12 +86,32 @@ private final class RecordingEngine: CallMediaEngine {
     /// Nothing to apply.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
 
+    /// Ignores holds: these calls are never renegotiated.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {}
+
+    /// Adds nothing: these calls are never renegotiated.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {}
+
+    /// Removes nothing.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Rolls nothing back.
+    func rollback(_ session: MediaSessionID) async {}
+
     /// Nothing to mute.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Shares nothing: these calls are never placed by sharing.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
+
     /// A stream that ends at once.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Nothing to release.

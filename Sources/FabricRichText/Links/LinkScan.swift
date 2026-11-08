@@ -8,12 +8,21 @@ struct LinkScan {
     let scalars: [Unicode.Scalar]
     /// The string index of each scalar, plus the end index.
     let indices: [String.Index]
+    /// How many scalars the scan has read so far, every rule's reads counted: the work a scan does, which stays
+    /// within a small multiple of the text's length because the scan is linear (C98).
+    let reads = ScalarReads()
 
     /// A scan of `text`.
     init(_ text: String) {
         self.text = text
         scalars = Array(text.unicodeScalars)
         indices = Array(text.unicodeScalars.indices) + [text.endIndex]
+    }
+
+    /// The scalar at `position`, counted as one read.
+    private func scalar(_ position: Int) -> Unicode.Scalar {
+        reads.count &+= 1
+        return scalars[position]
     }
 
     /// Finds every match.
@@ -43,7 +52,7 @@ struct LinkScan {
 
     /// The match that starts at `position`, if any.
     private func match(at position: Int) -> Found? {
-        switch scalars[position] {
+        switch scalar(position) {
         case "h", "H":
             return webURL(at: position)
         case "w", "W":
@@ -53,7 +62,7 @@ struct LinkScan {
         case "@":
             return roomNotification(at: position) ?? identifier(at: position, sigil: "@")
         case "#", "!":
-            return identifier(at: position, sigil: scalars[position])
+            return identifier(at: position, sigil: scalar(position))
         default:
             return nil
         }
@@ -78,7 +87,7 @@ struct LinkScan {
     /// `www.` followed by a host, linked as `https://`.
     private func wwwURL(at position: Int) -> Found? {
         let host = position + Self.www.count
-        guard hasPrefix(Self.www, at: position), host < scalars.count, Self.isHostScalar(scalars[host]) else {
+        guard hasPrefix(Self.www, at: position), host < scalars.count, Self.isHostScalar(scalar(host)) else {
             return nil
         }
         let end = urlEnd(from: position)
@@ -101,17 +110,17 @@ struct LinkScan {
             return nil
         }
         let end = urlEnd(from: position)
-        guard let target = MentionTarget.fromLink(string(position, end)) else {
+        guard let link = MatrixLink.parse(string(position, end)) else {
             return nil
         }
-        return Found(start: position, end: end, kind: .mention(target))
+        return Found(start: position, end: end, kind: .mention(link.target, action: link.action))
     }
 
     /// `@room` followed by something that cannot continue an identifier.
     private func roomNotification(at position: Int) -> Found? {
         let end = position + Self.roomNotification.count
         guard hasPrefix(Self.roomNotification, at: position),
-            end == scalars.count || !(ScalarClass.isWord(scalars[end]) || scalars[end] == ":")
+            end == scalars.count || !(ScalarClass.isWord(scalar(end)) || scalar(end) == ":")
         else {
             return nil
         }
@@ -122,15 +131,15 @@ struct LinkScan {
     private func identifier(at position: Int, sigil: Unicode.Scalar) -> Found? {
         var cursor = position + 1
         let grammar: LocalpartGrammar = sigil == "#" ? .alias : .userOrRoom
-        while cursor < scalars.count, grammar.accepts(scalars[cursor]) {
+        while cursor < scalars.count, grammar.accepts(scalar(cursor)) {
             cursor += 1
         }
-        guard cursor > position + 1, cursor < scalars.count, scalars[cursor] == ":" else {
+        guard cursor > position + 1, cursor < scalars.count, scalar(cursor) == ":" else {
             return nil
         }
         let serverStart = cursor + 1
         var end = serverEnd(from: serverStart)
-        while end > serverStart, scalars[end - 1] == "." || scalars[end - 1] == "-" {
+        while end > serverStart, scalar(end - 1) == "." || scalar(end - 1) == "-" {
             end -= 1
         }
         guard end > serverStart, !continuesIdentifier(at: end) else {
@@ -150,22 +159,22 @@ struct LinkScan {
     /// literal, then an optional port.
     private func serverEnd(from start: Int) -> Int {
         var cursor = start
-        if cursor < scalars.count, scalars[cursor] == "[" {
-            while cursor < scalars.count, scalars[cursor] != "]", Self.isIPv6Scalar(scalars[cursor]) || scalars[cursor] == "[" {
+        if cursor < scalars.count, scalar(cursor) == "[" {
+            while cursor < scalars.count, scalar(cursor) != "]", Self.isIPv6Scalar(scalar(cursor)) || scalar(cursor) == "[" {
                 cursor += 1
             }
-            guard cursor < scalars.count, scalars[cursor] == "]" else {
+            guard cursor < scalars.count, scalar(cursor) == "]" else {
                 return start
             }
             cursor += 1
         } else {
-            while cursor < scalars.count, Self.isHostScalar(scalars[cursor]) {
+            while cursor < scalars.count, Self.isHostScalar(scalar(cursor)) {
                 cursor += 1
             }
         }
-        if cursor + 1 < scalars.count, scalars[cursor] == ":", Self.isDigit(scalars[cursor + 1]) {
+        if cursor + 1 < scalars.count, scalar(cursor) == ":", Self.isDigit(scalar(cursor + 1)) {
             cursor += 1
-            while cursor < scalars.count, Self.isDigit(scalars[cursor]) {
+            while cursor < scalars.count, Self.isDigit(scalar(cursor)) {
                 cursor += 1
             }
         }
@@ -177,12 +186,12 @@ struct LinkScan {
     private func urlEnd(from start: Int) -> Int {
         var end = start
         var counts = BracketCounts()
-        while end < scalars.count, !Self.endsURL(scalars[end]) {
-            counts.add(scalars[end], by: 1)
+        while end < scalars.count, !Self.endsURL(scalar(end)) {
+            counts.add(scalar(end), by: 1)
             end += 1
         }
-        while end > start, counts.trims(scalars[end - 1]) {
-            counts.add(scalars[end - 1], by: -1)
+        while end > start, counts.trims(scalar(end - 1)) {
+            counts.add(scalar(end - 1), by: -1)
             end -= 1
         }
         return end
@@ -225,7 +234,7 @@ struct LinkScan {
         guard position + prefix.count <= scalars.count else {
             return false
         }
-        return zip(scalars[position...], prefix).allSatisfy { Self.lowercased($0) == $1 }
+        return prefix.indices.allSatisfy { Self.lowercased(scalar(position + $0)) == prefix[$0] }
     }
 
     /// `https://`.
@@ -268,7 +277,7 @@ struct LinkScan {
         guard position < scalars.count else {
             return false
         }
-        let next = scalars[position]
+        let next = scalar(position)
         return ScalarClass.isWord(next) || next == "@" || next == "#" || next == "!"
     }
 
@@ -279,7 +288,7 @@ struct LinkScan {
         guard position > 0 else {
             return true
         }
-        let previous = scalars[position - 1]
+        let previous = scalar(position - 1)
         let continuesASCIIWord = previous.isASCII && HTMLBytes.isASCIIAlphanumeric(UInt8(previous.value))
         return !continuesASCIIWord && !"/.@-_+:#!$%&=~".unicodeScalars.contains(previous)
     }
@@ -320,4 +329,10 @@ struct LinkScan {
     private static func lowercased(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
         scalar.isASCII ? Unicode.Scalar(HTMLBytes.asciiLowercased(UInt8(scalar.value))) : scalar
     }
+}
+
+/// The count of scalar reads of one scan, shared by the scan's copies.
+final class ScalarReads {
+    /// The reads so far.
+    var count = 0
 }

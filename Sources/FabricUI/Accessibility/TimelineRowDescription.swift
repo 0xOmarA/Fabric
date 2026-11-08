@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricStrings
@@ -26,7 +26,7 @@ package struct TimelineRowDescription {
     /// The description of `item` in `context`.
     package init(item: TimelineItem, context: TimelineRowContext) {
         label = Self.label(of: item, context: context)
-        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities)
+        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
     }
 
     /// The words structure and spoilers are announced with.
@@ -80,18 +80,32 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let locale: Locale
     /// What the account may do: the rows offer only the actions it allows (ES 1.4.7).
     package let capabilities: AccountCapabilities
+    /// What the account may do in the room under its power rules (DC 9.7): the rows offer the actions those rules
+    /// decide only once they allow them.
+    package let room: RowRoomCapabilities
+    /// The timeline the rows are in: in a thread's view Reply in Thread answers within that thread on every row
+    /// (`ThreadReplyRule`).
+    package let thread: ThreadSelection
 
-    /// A context from its parts; a full account's unless `capabilities` says otherwise.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
+    /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise.
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
-        locale: Locale, capabilities: AccountCapabilities = .member
+        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main
     ) {
         self.capabilities = capabilities
+        self.room = room
+        self.thread = thread
         self.backward = backward
         self.gaps = gaps
         self.freshness = freshness
         self.names = names
         self.locale = locale
+    }
+
+    /// Whether `other` offers every row the same actions: the same account capabilities, room power rules and timeline.
+    package func offersSameActions(as other: TimelineRowContext) -> Bool {
+        capabilities == other.capabilities && room == other.room && thread == other.thread
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -102,7 +116,9 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, same(lhs.backward, rhs.backward), lhs.gaps.count == rhs.gaps.count
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread,
+            same(lhs.backward, rhs.backward),
+            lhs.gaps.count == rhs.gaps.count
         else {
             return false
         }
@@ -159,15 +175,37 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The actions a row offers to an account of `capabilities`: those of `available(for:)` that the account may take
-    /// (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete on a server before v1.18).
-    package static func available(for item: TimelineItem, capabilities: AccountCapabilities) -> [TimelineRowAction] {
+    /// The actions a row offers to an account of `capabilities` in a room of `room`: those of `available(for:)` that the
+    /// account may take in this room (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete
+    /// on a server before v1.18, and on a server before v1.2 reactions everywhere and Reply, Reply in Thread and Edit in
+    /// an encrypted room; N03) and that the room's power rules allow (DC 9.7: Delete only once the account may redact its
+    /// own events, `redaction.yaml`; while the rules are not known it is left out). While the room's encryption is not
+    /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
+    /// `ThreadReplyRule` for the timeline `thread` the row is in: withheld in the main timeline on an event that relates
+    /// to another, offered on every row of a thread's view.
+    package static func available(
+        for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, thread: ThreadSelection = .main
+    ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
-            switch action.reach {
-            case .account(let taken): capabilities.availability(of: taken) == .offered
-            case .local: true
+            guard action != .replyInThread || threadReply(on: item, in: thread) != .withheld else {
+                return false
             }
+            let account =
+                switch action.reach {
+                case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
+                case .local: true
+                }
+            return account && room.allows(action)
         }
+    }
+
+    /// What Reply in Thread does on `item` in the timeline `thread` (`ThreadReplyRule`); withheld on a row that shows no
+    /// stored event.
+    package static func threadReply(on item: TimelineItem, in thread: ThreadSelection) -> ThreadReplyTarget {
+        guard case .item(.event(let event)) = item.id, let header = TimelineRowHeader.header(of: item.content) else {
+            return .withheld
+        }
+        return ThreadReplyRule.target(of: event, rooting: header.rooting, in: thread)
     }
 
     /// What the row action reaches: an account action the server carries out, or the Mac's own work (copying, links,
@@ -224,4 +262,31 @@ nonisolated private enum RowActionReach {
     case account(AccountAction)
     /// Work on this Mac only.
     case local
+}
+
+/// The room's power rules as a timeline row reads them (DC 9.7).
+nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
+    /// No room's rules were read (a context with no timeline model): no action they decide is offered.
+    case notRead
+    /// The shown room's rules.
+    case read(RoomCapabilities)
+
+    /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
+    var encryption: CapabilityEncryption {
+        switch self {
+        case .notRead: .unknown
+        case .read(let capabilities): capabilities.encryption
+        }
+    }
+
+    /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
+    /// its own events, a known answer, so it stays out while the rules are not read or the answer is unknown (DC 9.7's
+    /// one exception to "an unknown answer hides nothing", R078); every other action today is decided elsewhere.
+    func allows(_ action: TimelineRowAction) -> Bool {
+        switch (action, self) {
+        case (.delete, .notRead): false
+        case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
+        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.viewSource, _), (.loadMissing, _): true
+        }
+    }
 }

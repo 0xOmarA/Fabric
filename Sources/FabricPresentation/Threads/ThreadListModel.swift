@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 internal import Observation
@@ -16,9 +17,14 @@ internal import Observation
 /// placeholder and the model asks the account's `EventLoader` for it (C89, DC 8.8); the fetched root arrives as a
 /// commit and replaces the placeholder at the next frame, and a remembered `notFound` or `forbidden` says so.
 ///
+/// Ignored users are hidden at read time (DC 9.9, `ignore_users.md`): a thread whose root an ignored user sent is not
+/// listed (a root the store lacks stays listed until it is fetched), a thread whose every reply an ignored user sent has
+/// no shown reply and is not listed, and the order is the newest shown reply's, so an ignored user's reply never moves a
+/// thread up. A change of the ignore list marks account data at the rooms shared with the user, which re-reads the list.
+///
 /// ```swift
 /// let threads = ThreadListModel(
-///     room: room, account: me, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: surface.threads,
+///     room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: surface.threads,
 ///     events: surface.events)
 /// ```
 package final class ThreadListModel: Observable {
@@ -34,7 +40,7 @@ package final class ThreadListModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The server thread-list fetch and the fetches of missing roots.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The threads shown.
     private var storedThreads: ThreadListContent = .loading
     /// How the server thread-list fetch stands.
@@ -44,13 +50,14 @@ package final class ThreadListModel: Observable {
 
     /// The threads of `room`, fetching the server's thread list through `history` and missing roots through `events`.
     package init(
-        room: RoomId, account: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
+        room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
         history: any ThreadHistoryRequesting, events: any EventFetching
     ) {
+        tasks = ModelTasks(census: feed.census)
         self.room = room
         self.events = events
         query = LiveQuery(
-            definition: ThreadListDefinition(account: account),
+            definition: ThreadListDefinition(own: own),
             parameters: ThreadListParameters(room: room, rows: PageRows(clamping: Self.pageRows), formatter: formatter), reader: reader,
             feed: feed, scheduler: scheduler)
         query.start { [weak self] application in
@@ -82,6 +89,11 @@ package final class ThreadListModel: Observable {
     /// The query's counts (tests and diagnostics).
     package var statistics: LiveQueryStatistics {
         query.statistics
+    }
+
+    /// The store version the shown threads were read at (tests wait for the read a commit asked for).
+    package var shownVersion: ShownVersion {
+        query.shownVersion
     }
 
     /// Fetches the server's thread list of `room` from its most recently active thread, one page at a time, until a
@@ -151,43 +163,82 @@ package final class ThreadListModel: Observable {
 
 /// The thread list's live query.
 nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
-    /// The account's own user.
-    package let account: UserId
+    /// This device of the account: its user decides authorship, the device the authenticity of decrypted roots.
+    package let own: OwnDevice
 
-    /// A definition for `account`.
-    package init(account: UserId) {
-        self.account = account
+    /// A definition for `own`'s account.
+    package init(own: OwnDevice) {
+        self.own = own
     }
+
+    /// The account's own user.
+    package var account: UserId {
+        own.user
+    }
+
+    /// How many pages of stored roots one read looks through at most to fill its page with the threads that show.
+    package static let scanPages = 4
 
     /// Relations (thread summaries), the timeline, decryptions and redactions of roots, and member names.
+    private static let rowInputs: Set<InputKind> = [.relations, .timeline, .decryption, .redactions, .summary]
+
+    /// The inputs a thread row is made of, account data, which concerns the list only when marked at its room (an
+    /// ignored-user change, DC 9.9), and trust, which decides a decrypted root's authenticity at read time.
     package var interest: Set<InputKind> {
-        [.relations, .timeline, .decryption, .redactions, .summary]
+        Self.rowInputs.union([.accountData, .trust])
     }
 
-    /// Changes inside the room concern it.
+    /// Changes of a row input inside the room, account data marked at the room, and a trust change wherever it is
+    /// marked concern it.
     package func touches(_ changes: DirtySet, parameters: ThreadListParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+        ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
+            || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || ChangeMatch.touches(changes, kinds: [.trust])
     }
 
-    /// The roots most recently active first, each with its root event as a quote reads it, or where the root's fetch
-    /// stands when the store lacks it (C89).
+    /// The roots most recently active first by their newest shown reply, each with its root event as a quote reads it,
+    /// or where the root's fetch stands when the store lacks it (C89).
+    ///
+    /// Stored roots come in the stored order (the newest reply's commit, ignored or not), a page at a time. A thread's
+    /// shown activity is never later than its stored one, so the read stops once it holds a page of shown threads and
+    /// the next stored root's activity is not later than the page's last; it looks through `scanPages` pages at most.
     package func read(_ parameters: ThreadListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room) else {
             return ThreadListPage(roots: [], serverNotices: .untagged)
         }
-        let limit = try parameters.rows.limit()
+        let limit = try parameters.rows.limit().value
+        var shown: [ShownRoot] = []
+        var scanned = 0
+        scan: for page in 0..<Self.scanPages {
+            let offset = Int64(page) &* Int64(limit)
+            let rows = try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit), offset))
+            for row in rows {
+                if shown.count >= limit, let last = Self.newestFirst(shown).dropFirst(limit &- 1).first, row.activityCommit <= last.summary.activityCommit {
+                    break scan
+                }
+                scanned &+= 1
+                guard case .summary(let summary) = try RelationsRead.threadSummary(of: row.root, in: snapshot) else {
+                    continue
+                }
+                shown.append(ShownRoot(id: row.root, summary: summary, scanned: scanned))
+            }
+            guard rows.count == limit else {
+                break
+            }
+        }
         var names = SenderNames()
         var roots: [ThreadRoot] = []
-        for row in try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit.value))) {
-            let root = row.root
-            guard case .summary(let summary) = try RelationsRead.threadSummary(of: root, in: snapshot) else {
-                continue
-            }
-            let read = try SourceEventReader(room: parameters.room, names: names).referenced(root, in: snapshot)
+        for root in Self.newestFirst(shown).prefix(limit) {
+            let read = try SourceEventReader(room: parameters.room, own: own, names: names).referenced(root.id, in: snapshot)
             names = read.names
-            roots.append(ThreadRoot(id: root, root: read.source, summary: summary))
+            roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary))
         }
         return ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
+    }
+
+    /// `roots` by their shown activity, newest first; equal activities keep the stored order.
+    private static func newestFirst(_ roots: [ShownRoot]) -> [ShownRoot] {
+        roots.sorted { ($0.summary.activityCommit, -$0.scanned) > ($1.summary.activityCommit, -$1.scanned) }
     }
 
     /// The items and their diff.
@@ -215,6 +266,13 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The formatter of times.
     package let formatter: TimeFormatter
+
+    /// The first `rows` threads of `room`, their times formatted by `formatter`.
+    package init(room: RoomId, rows: PageRows, formatter: TimeFormatter) {
+        self.room = room
+        self.rows = rows
+        self.formatter = formatter
+    }
 }
 
 /// One snapshot's threads.
@@ -223,6 +281,16 @@ nonisolated package struct ThreadListPage: Sendable {
     package let roots: [ThreadRoot]
     /// Whether the room is the server-notices room, read in the same snapshot as the roots (DC 9.9).
     package let serverNotices: ServerNoticeRoom
+}
+
+/// A root whose thread shows, with its summary without ignored users and the place it was read at.
+nonisolated private struct ShownRoot {
+    /// The root.
+    let id: EventId
+    /// Its shown summary.
+    let summary: ThreadSummary
+    /// Its position in the stored order, from 1.
+    let scanned: Int
 }
 
 /// One root with its summary.
@@ -257,25 +325,29 @@ nonisolated package struct ThreadListOutput: Sendable {
     package let diff: ListDiff
 }
 
-/// The thread roots of a room, most recently active first (`thread_summary_room`), stored or not.
+/// The thread roots of a room, most recently active first by the stored newest reply (`thread_summary_room`), stored or
+/// not, without the roots an ignored user sent (DC 9.9): a root the store lacks is kept until it is fetched (C89). One page
+/// at an offset.
 nonisolated enum ThreadRootsQuery: StoreQuery {
     /// One room's roots.
     case ofRoom
 
-    /// The room integer and the limit.
-    typealias Bindings = Parameters<Int64, Int64>
+    /// The room integer, the limit and the offset.
+    typealias Bindings = Parameters<Int64, Int64, Int64>
     /// One root.
     typealias Row = ThreadRootRow
 
-    /// The SQL.
+    /// The SQL; the sender probe seeks the primary key of `ignored_user`.
     var sql: StaticString {
         """
-        SELECT er.event_id
+        SELECT er.event_id, s.activity_commit
         FROM thread_summary AS s
         JOIN event_ref AS er ON er.event_nid = s.root_nid
+        LEFT JOIN event AS e ON e.event_nid = s.root_nid
         WHERE s.room_nid = ?1
+          AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
         ORDER BY s.activity_commit DESC
-        LIMIT ?2
+        LIMIT ?2 OFFSET ?3
         """
     }
 
@@ -289,13 +361,16 @@ nonisolated enum ThreadRootsQuery: StoreQuery {
 nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
     /// The root event.
     let root: EventId
+    /// The commit that stored its newest reply, ignored or not.
+    let activityCommit: Int64
 
-    /// Decodes `event_id`.
+    /// Decodes `event_id, activity_commit`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let root = try? EventId(try row.text(0)) else {
             throw row.failure(0, .outOfRange)
         }
         self.root = root
+        activityCommit = try row.int64(1)
     }
 }
 

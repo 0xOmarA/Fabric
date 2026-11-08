@@ -20,4 +20,7 @@ package enum AccountSealedColumns {
     package static let oauthSession = SealedColumn(module: .account, table: "credentials", column: "oauth_session")
     /// The row key of the one `credentials` row: `id = 1` as eight big-endian bytes.
     package static let credentialsRowKey: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 1]
+    /// `identity_session.token`: an identity server's token, sealed under the row key of its server's URL text (its
+    /// UTF-8 bytes), so a token never opens as another server's (EI 1.37).
+    package static let identityToken = SealedColumn(module: .account, table: "identity_session", column: "token")
 }

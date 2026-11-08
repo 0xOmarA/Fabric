@@ -12,39 +12,65 @@ internal import Foundation
 /// `NonisolatedNonsendingByDefault`) and are for callers already off the main actor that must not suspend: the
 /// benchmark harness and the two `@concurrent` entry points themselves.
 ///
+/// Every entry point takes a `LayoutWorkMeter` and binds it for the work it runs (`LayoutMetering`), so a test counts
+/// the typesetting, formulas and fonts a call caused; production passes nothing and counts nothing.
+///
 /// ```swift
 /// let measurements = await TextLayoutEngine.measure(requests)      // heights for the visible window
 /// let prepared = await TextLayoutEngine.prepare(visibleRequests)   // lines to draw, moved to the main actor
 /// ```
 package enum TextLayoutEngine {
     /// Measures items in parallel (a task group with one child per chunk of requests); results are in request
-    /// order and equal to measuring each request alone.
-    @concurrent package static func measure(_ requests: [LayoutRequest]) async -> [TextMeasurement] {
+    /// order and equal to measuring each request alone. The group is tracked in the caller's activity (backbone 3.7,
+    /// CR-W13-41): a tracked caller parks while the chunks typeset, and the chunks count as busy until they return.
+    @concurrent package static func measure(_ requests: [LayoutRequest], meter: any LayoutWorkMeter = UnmeteredLayout()) async -> [TextMeasurement] {
         let interval = Signposts.begin(.timelineLayout)
         defer { interval.end() }
         await FontRegistryGate.shared.open()
         let chunks = RequestChunk.split(requests, into: ProcessInfo.processInfo.activeProcessorCount)
-        let measured = await withTaskGroup(of: MeasuredChunk.self) { group in
-            for chunk in chunks {
-                group.addTask {
-                    MeasuredChunk(position: chunk.position, measurements: chunk.requests.map { measurement(of: $0) })
+        let measured = await LayoutMetering.$meter.withValue(meter) {
+            await withTrackedTaskGroup(in: .current, of: MeasuredChunk.self) { group in
+                for chunk in chunks {
+                    group.addTask("textLayout.measureChunk") {
+                        MeasuredChunk(position: chunk.position, measurements: chunk.requests.map { measured($0) })
+                    }
                 }
+                var results: [MeasuredChunk] = []
+                while let chunk = await group.next() {
+                    results.append(chunk)
+                }
+                return results
             }
-            return await group.reduce(into: [MeasuredChunk]()) { $0.append($1) }
         }
         return measured.sorted { $0.position < $1.position }.flatMap(\.measurements)
     }
 
     /// Typesets items serially and returns lines for the main actor's cache, in request order.
-    @concurrent package static func prepare(_ requests: [LayoutRequest]) async -> sending [PreparedText] {
+    @concurrent package static func prepare(_ requests: [LayoutRequest], meter: any LayoutWorkMeter = UnmeteredLayout()) async -> sending [PreparedText] {
         let interval = Signposts.begin(.timelineLayout)
         defer { interval.end() }
         await FontRegistryGate.shared.open()
-        return requests.map { preparedText(for: $0) }
+        return LayoutMetering.$meter.withValue(meter) {
+            requests.map { prepared($0) }
+        }
     }
 
-    /// Measures one item on the caller's executor.
-    package static func measurement(of request: LayoutRequest) -> TextMeasurement {
+    /// Measures one item on the caller's executor, counting its work on `meter`.
+    package static func measurement(of request: LayoutRequest, meter: any LayoutWorkMeter = UnmeteredLayout()) -> TextMeasurement {
+        LayoutMetering.$meter.withValue(meter) {
+            measured(request)
+        }
+    }
+
+    /// Typesets one item on the caller's executor, decorations included, counting its work on `meter`.
+    package static func preparedText(for request: LayoutRequest, meter: any LayoutWorkMeter = UnmeteredLayout()) -> PreparedText {
+        LayoutMetering.$meter.withValue(meter) {
+            prepared(request)
+        }
+    }
+
+    /// Measures one item on the caller's executor, on the meter already bound.
+    private static func measured(_ request: LayoutRequest) -> TextMeasurement {
         let layout = LaidOut(request)
         let spans = layout.content.spans
         let regions =
@@ -53,8 +79,8 @@ package enum TextLayoutEngine {
         return TextMeasurement(height: layout.typeset.height, lineCount: layout.typeset.lines.count, interactiveRegions: regions)
     }
 
-    /// Typesets one item on the caller's executor, decorations included.
-    package static func preparedText(for request: LayoutRequest) -> PreparedText {
+    /// Typesets one item on the caller's executor, decorations included, on the meter already bound.
+    private static func prepared(_ request: LayoutRequest) -> PreparedText {
         let layout = LaidOut(request)
         let lines = layout.typeset.lines
         let spans = layout.content.spans
@@ -63,16 +89,24 @@ package enum TextLayoutEngine {
             SpanGeometry.blockDecorations(of: layout.typeset.frames, width: layout.width, metrics: layout.metrics)
             + SpanGeometry.inlineDecorations(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics)
         let objects = spans.compactMap { span -> InlineObjectText? in
-            guard case .inlineImage(_, let alt, _) = span.kind else {
+            switch span.kind {
+            case .inlineImage(let image, _):
+                return InlineObjectText(offset: span.range.lowerBound, alt: image.alt)
+            case .maths(let maths):
+                guard case .typeset = maths.presentation else {
+                    return nil
+                }
+                return InlineObjectText(offset: span.range.lowerBound, alt: maths.source)
+            case .link, .mention, .spoiler, .disclosure, .inlineCode, .highlight, .strikethrough:
                 return nil
             }
-            return InlineObjectText(offset: span.range.lowerBound, alt: alt)
         }
         return PreparedText(
             lines: lines, size: LayoutSize(width: layout.width, height: layout.typeset.height),
             interactiveRegions: SpanGeometry.regions(of: spans, glyphs: glyphs, boundaries: layout.boundaries),
             decorations: decorations, attributedString: layout.attributed, boundaries: layout.boundaries, glyphs: glyphs,
-            objects: objects)
+            objects: objects,
+            maths: SpanGeometry.maths(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics))
     }
 }
 
@@ -99,6 +133,7 @@ private struct LaidOut {
         boundaries = GraphemeBoundaries(content.text)
         attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: width)
         typeset = Typesetter.typeset(attributed, content: content, boundaries: boundaries, width: width, metrics: metrics)
+        LayoutMetering.record(.typesetting)
     }
 }
 

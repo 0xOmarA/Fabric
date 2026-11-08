@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Synchronization
 import Testing
@@ -17,20 +18,21 @@ import Testing
 /// `LeaseThreads`): a thread-list page commits its roots through the lease's writer, unplaced, with the summary of the
 /// reply bundled in each, and an encrypted root is classified from the owner's sources, as a timeline page is (EI
 /// 1.20, 1.22). Before this wiring nothing in the app built a thread loader, so the panel never asked the server.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct LeaseThreadListDecryptionTests {
     /// Alice has been in a shared-history room since before Bob's thread started, this device received before it, and
     /// no key backup exists. The page holds Bob's encrypted root, whose session never arrived, with its plaintext
     /// reply bundled: the root is stored unplaced, records `keyNotYetReceived` and asks Bob's devices for its key, and
     /// the thread's summary names the reply.
-    @Test func threadListRootWithoutItsKeyIsStoredAndClassifiedFromTheOwnersSources() async throws {
+    @Test func aThreadListRootWithoutItsKeyIsStoredUnplacedAndItsKeyRequested() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .app)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
         let room = try RoomId("!threads:fabric.test")

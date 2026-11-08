@@ -12,12 +12,12 @@ import Testing
 /// A reply's quote against tuwunel (DC 8.6, 8.8): Bob (nio) replies to his own older message, Alice's limited sync
 /// stores only the reply, and her timeline's quote fetches the target with `GET /rooms/{roomId}/event/{eventId}`
 /// through the owner's `EventLoader` and resolves to the text tuwunel returns.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(5)))
+@Suite(.serialized, .scratchDirectory)
 struct ReplyQuoteIntegrationTests {
     /// The reply's row first quotes a loading placeholder, then Bob's message as tuwunel holds it; the target is asked
     /// for once and stays out of the timeline's rows.
     @Test func replyToUnstoredMessageFetchesItFromTuwunelAndTheQuoteResolves() async throws {
-        try await HistoryFixture.with(suite: "w102-replyquote") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "reply quote")
             let target = try await fixture.bob.sendText("lunch at noon?", to: room)
@@ -55,7 +55,7 @@ struct ReplyQuoteIntegrationTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: fixture.net.account, ownUser: fixture.alice, reader: fixture.readers, feed: fixture.feed, scheduler: frames,
+            account: fixture.net.account, ownUser: fixture.alice, ownDevice: try DeviceId("REPLYQUOTE"), reader: fixture.readers, feed: fixture.feed, scheduler: frames,
             pagination: fixture.controller, events: fixture.loader, echoes: QuoteNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         let timeline = TimelineModel(context: context, room: room, thread: .main)

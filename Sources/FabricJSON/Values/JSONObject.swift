@@ -48,3 +48,11 @@ package struct JSONObject: Sendable, Hashable {
         }
     }
 }
+
+/// Literal syntax for building outgoing objects, keys in the literal's order (agent access builds its results so).
+extension JSONObject: ExpressibleByDictionaryLiteral {
+    /// An object whose members keep the literal's order.
+    package init(dictionaryLiteral elements: (JSONKey, JSONValue)...) {
+        self.init(members: elements.map { Member(key: $0.0, value: $0.1) })
+    }
+}

@@ -35,7 +35,7 @@ struct ServerSearchIslandsTests {
             writer: fixture.writer, settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
 
         // Act
-        let stored = try await islands.store(results, receivedAt: ContinuousClock.now, rooms: [fixture.room.room], trace: .random())
+        let stored = try await islands.store(results, receivedAt: fixture.time.continuousNow, rooms: [fixture.room.room], trace: .random())
         let shape = try await fixture.shape().shape
         let arrival = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ArrivalQuery.ofEvent, "$sse12") }
         let foreignStored = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ArrivalQuery.ofEvent, "$foreign") }

@@ -13,7 +13,7 @@ package import FabricSearch
 ///
 /// ```swift
 /// let server = LeaseServerSearch(account: key, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
-/// let model = SearchModel(session: session, server: .available(ServerSearchSession(readers: readers, source: server)))
+/// let model = SearchModel(session: session, server: .available(ServerSearchSession(readers: readers, source: server, plaintext: DecryptedPayloadSearchSource())))
 /// ```
 package struct LeaseServerSearch: ServerSearchSource {
     /// The account.

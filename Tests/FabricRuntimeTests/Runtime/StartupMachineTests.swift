@@ -1,5 +1,7 @@
+import FabricCore
 import FabricRuntime
 import FabricStore
+import FabricTestTime
 import Testing
 
 /// C81 (PN 1.13, DC 2.7): every app startup fault ends in the first interactive frame, the activator path or an
@@ -7,7 +9,7 @@ import Testing
 /// never hold the UI back, and a step that ignores cancellation never holds the milestone past its bound.
 struct StartupMachineTests {
     /// The fault matrix: each case's milestone, the virtual time it took and the background bounds it started.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func startupFaultMatrixReachesUiOrErrorWithin5s() async {
         // Arrange
         let cases: [StartupCase] = [
@@ -46,6 +48,72 @@ struct StartupMachineTests {
     }
 }
 
+extension StartupMachineTests {
+    /// The agent's startup ends in the milestone its standing reads (PN 1.2.4, agent access 2.3): delivery wanted runs
+    /// and loads accounts; agent access alone serves with no accounts or on demand, without loading accounts; every
+    /// dormancy stays dormant. Only a running agent enters the accounts phase.
+    @Test func agentStartupEndsInTheMilestoneOfItsStanding() async {
+        // Arrange
+        let standings: [WantedOutcome] = [
+            .wanted, .serving(.noAccounts), .serving(.onDemand), .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy),
+        ]
+
+        // Act
+        var outcomes: [String] = []
+        for standing in standings {
+            let progress = RecordingProgress()
+            let machine = StartupMachine(time: ManualTimeSource().timeSource, progress: progress)
+            let milestone = await machine.runAgent(StandingSteps(wanted: standing))
+            outcomes.append("\(Self.describe(milestone)): \(progress.recorded.joined(separator: ", "))")
+        }
+
+        // Assert
+        #expect(
+            outcomes == [
+                "running: entered launching, entered status, entered wanted, entered accounts",
+                "serving noAccounts: entered launching, entered status, entered wanted",
+                "serving onDemand: entered launching, entered status, entered wanted",
+                "dormant userTurnedOff: entered launching, entered status, entered wanted",
+                "dormant noAccounts: entered launching, entered status, entered wanted",
+                "dormant notTheRegisteredCopy: entered launching, entered status, entered wanted",
+            ])
+    }
+
+    /// A short text of an agent milestone.
+    private static func describe(_ milestone: AgentStartupMilestone) -> String {
+        switch milestone {
+        case .exitDuplicate: "exitDuplicate"
+        case .running: "running"
+        case .serving(.noAccounts): "serving noAccounts"
+        case .serving(.onDemand): "serving onDemand"
+        case .dormant(.userTurnedOff): "dormant userTurnedOff"
+        case .dormant(.noAccounts): "dormant noAccounts"
+        case .dormant(.notTheRegisteredCopy): "dormant notTheRegisteredCopy"
+        }
+    }
+}
+
+/// Agent startup steps that take the lock, write the status and read one standing, each at once.
+private struct StandingSteps: AgentStartupSteps {
+    /// The standing `readWanted` answers.
+    let wanted: WantedOutcome
+
+    /// Acquired.
+    func takeAgentLock() async -> InstanceLockOutcome {
+        .acquired
+    }
+
+    /// Written.
+    func writeStatus() async -> StatusOutcome {
+        .written
+    }
+
+    /// The standing.
+    func readWanted() async -> WantedOutcome {
+        wanted
+    }
+}
+
 /// One row of the fault matrix and how to drive it on a manual clock.
 private struct StartupCase {
     /// The row's name.
@@ -62,39 +130,39 @@ private struct StartupCase {
         self.readers = readers
     }
 
-    /// Runs the app machine, advancing the clock only while a step is slow, hangs or is stuck, and describes the
-    /// result; a stuck step is released only after the milestone was reached, or when the time limit cancels the run.
+    /// Runs the app machine as a tracked task of a manual time source, advancing the clock only while a step is slow,
+    /// hangs or is stuck, each advance exactly the production bound of the phase that waits (in two steps, so a phase
+    /// that times out a millisecond early is named), and describes the result; a stuck step is released only after the
+    /// milestone was reached.
     func run() async -> String {
-        let clock = ManualClock()
-        let steps = FaultyAppSteps(clock: clock, lock: lock, readers: readers)
-        let machine = StartupMachine(clock: clock, progress: RecordingProgress())
-        let running = Task { await machine.runApp(steps) }
+        let time = ManualTimeSource()
+        let steps = FaultyAppSteps(clock: time.continuous, lock: lock, readers: readers)
+        let progress = RecordingProgress()
+        let machine = StartupMachine(time: time.timeSource, progress: progress)
+        let running = time.activity.root("test.startup") { await machine.runApp(steps) }
+        await time.settle()
         if case .after(let delay, _) = lock {
-            await clock.waitForSleepers(2)
-            clock.advance(by: delay)
+            await time.advance(by: delay)
         }
-        switch (lock, readers) {
-        case (.hang, _), (.stuck, _):
-            await steps.waitForHang()
-            await clock.waitForSleepers(1)
-            clock.advance(by: StartupMachine.instanceLockBound)
-        case (.answer(.acquired), .hang), (.after(_, .acquired), .hang), (.answer(.acquired), .stuck):
-            await steps.waitForHang()
-            await clock.waitForSleepers(1)
-            clock.advance(by: StartupMachine.readersBound)
-        default:
-            break
+        let bound: Duration? =
+            switch (lock, readers) {
+            case (.hang, _), (.stuck, _): StartupMachine.instanceLockBound
+            case (.answer(.acquired), .hang), (.after(_, .acquired), .hang), (.answer(.acquired), .stuck): StartupMachine.readersBound
+            default: nil
+            }
+        var early: [String] = []
+        if let bound {
+            await time.advance(by: bound - .milliseconds(1))
+            early = progress.recorded.filter { $0.hasPrefix("timedOut") }
+            await time.advance(by: .milliseconds(1))
         }
-        let milestone = await withTaskCancellationHandler {
-            await running.value
-        } onCancel: {
-            steps.releaseStuck()
-        }
+        let milestone = await running.value
         steps.releaseStuck()
         let bounds = steps.backgroundBounds.map { "\($0.components.seconds) s" }.joined(separator: ", ")
-        let offset = clock.now.offset.components
+        let offset = time.continuous.now.offset.components
         let elapsed = offset.seconds * 1_000 + offset.attoseconds / 1_000_000_000_000_000
-        return "\(name): \(Self.describe(milestone)) after \(elapsed) ms, bounds [\(bounds)]"
+        let before = early.isEmpty ? "" : ", early \(early.joined(separator: ", "))"
+        return "\(name): \(Self.describe(milestone)) after \(elapsed) ms, bounds [\(bounds)]\(before)"
     }
 
     /// A short text of a milestone.

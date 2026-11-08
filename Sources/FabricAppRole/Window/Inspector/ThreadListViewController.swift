@@ -11,7 +11,7 @@ internal import FabricUI
 /// ```swift
 /// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in session.show(room, anchor: .liveEnd, thread: .thread(root: root)) }
 /// threads.show(
-///     ThreadListModel(room: room, account: user, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads, events: loader))
+///     ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads, events: loader))
 /// ```
 package final class ThreadListViewController: NSViewController, FrameClient {
     /// The row height.
@@ -61,7 +61,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         scrollView.hasVerticalScroller = true
         scrollView.documentView = table
         status.alignment = .center
-        status.textColor = FabricColor.color(.secondaryLabel)
+        status.textColor = LegacyStyle.color(.secondaryLabel)
         let container = NSView()
         container.addSubview(scrollView)
         container.addSubview(status)

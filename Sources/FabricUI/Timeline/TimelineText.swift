@@ -20,7 +20,7 @@ nonisolated package enum TimelineText {
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
     package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {
-        case .message(let message): VisibleText.of(message.document)
+        case .message(let message): VisibleText.shown(of: message.document)
         case .media(let media): mediaSummary(media)
         case .location: L10n.previewLocation()
         case .call(let call): callSummary(call)
@@ -71,6 +71,10 @@ nonisolated package enum TimelineText {
         return switch call.event {
         case .invited(.voice): L10n.timelineCallStarted(sender: name)
         case .invited(.video): L10n.timelineVideoCallStarted(sender: name)
+        case .ignored(.voice, .publicConversation), .ignored(.voice, .notificationSettings): L10n.timelineCallSilenced(sender: name)
+        case .ignored(.video, .publicConversation), .ignored(.video, .notificationSettings): L10n.timelineVideoCallSilenced(sender: name)
+        case .ignored(.voice, .forAnotherMember(let invitee)): L10n.timelineCallForOther(sender: name, invitee: UserText(invitee.rawValue))
+        case .ignored(.video, .forAnotherMember(let invitee)): L10n.timelineVideoCallForOther(sender: name, invitee: UserText(invitee.rawValue))
         case .answered: L10n.timelineCallAnswered(sender: name)
         case .ended: L10n.timelineCallEnded(sender: name)
         case .rejected: L10n.timelineCallDeclined(sender: name)
@@ -110,6 +114,10 @@ nonisolated private enum StateChangeText {
         case .policyRule(_, .rule(let tile)): return policyRule(tile, sender: sender)
         case .policyServer(.some(let server)): return L10n.statePolicyServerSet(sender: sender, server: server)
         case .policyServer(.none): return L10n.statePolicyServerRemoved(sender: sender)
+        case .serverACL: return L10n.stateServerACLChanged(sender: sender)
+        case .thirdPartyInvite(let invitee): return L10n.stateThirdPartyInvite(sender: sender, invitee: invitee)
+        case .thirdPartyInviteRevoked(.some(let invitee)): return L10n.stateThirdPartyInviteRevoked(sender: sender, invitee: invitee)
+        case .thirdPartyInviteRevoked(.none): return L10n.stateThirdPartyInviteRevokedUnnamed(sender: sender)
         }
     }
 
@@ -136,7 +144,13 @@ nonisolated private enum StateChangeText {
         case .kicked: L10n.memberRemoved(member: subject)
         case .banned: L10n.memberBanned(member: subject)
         case .unbanned: L10n.memberUnbanned(member: subject)
+        case .kickedAndBanned: L10n.memberRemovedAndBanned(member: subject)
         case .knocked: L10n.memberKnocked(member: subject)
+        case .knockedAgain: L10n.memberKnockedAgain(member: subject)
+        case .knockAccepted: L10n.memberKnockAccepted(member: subject)
+        case .knockWithdrawn: L10n.memberKnockWithdrawn(member: subject)
+        case .knockDeclined: L10n.memberKnockDeclined(member: subject)
+        case .thirdPartyInviteBound(let invitation): L10n.memberThirdPartyInviteBound(invitation: invitation, member: subject)
         case .profileChanged: L10n.memberProfileChanged(member: subject)
         case .other: L10n.memberChanged(member: subject)
         }

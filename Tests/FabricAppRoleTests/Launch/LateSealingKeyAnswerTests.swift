@@ -3,65 +3,69 @@ import FabricAppRole
 import FabricCore
 import FabricRuntime
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The custody retry on a late Keychain answer (EI 1.6: "retries happen on NSWorkspace session unlock and wake, on the
 /// user's Allow access action, and when the outstanding call returns. There is no timer loop."), through the production
-/// composition (`AppScene`).
+/// composition (`AppScene`) on its manual clock.
 ///
-/// The scene has no other process, no system events and no safety pass within the test, so the only thing that can wake
-/// an account blocked on custody is the custodian's late-answer announcement; the W13.1 round 6 cell of
-/// `nonOwnerProcessIssuesNoSyncRequests` (C55) failed exactly here, with the agent stopped and the app's launch read past
-/// its 50 ms deadline.
+/// The scene has no other process, no system events and no safety pass within the test (no clock moves but the launch
+/// deadlines the test passes), so the only thing that can wake an account blocked on custody is the custodian's
+/// late-answer announcement. The launch path's Keychain reads (the window's surface first, the coordinator's custody check
+/// last, each bounded by the 50 ms launch deadline, `KeychainDeadline.launch`) see their deadline pass only when the test
+/// moves the clock by exactly 50 ms after a read parked on it; the W13.1 round 6 cell of the deleted
+/// `nonOwnerProcessIssuesNoSyncRequests` failed where load did the same by chance.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct LateSealingKeyAnswerTests {
-    /// The app's launch read of the sealing key is held past its deadline, so the account is observed blocked on custody;
-    /// once the outstanding read answers, the app runs custody again and owns the account with nothing else waking it.
-    @Test(.timeLimit(.minutes(1)))
-    func lateSealingKeyAnswerRetriesCustodyAndOwnsTheAccount() async throws {
+    /// The launch deadline of a Keychain read.
+    static let launchDeadline = Duration.milliseconds(50)
+    /// The most launch-bounded reads of the sealing item before the coordinator's custody check has given up: the
+    /// window's surface, the surface's feed relay and the coordinator each read it once, each joining the outstanding
+    /// call with a deadline of its own.
+    static let launchReads = 4
+
+    /// The app's launch reads of the sealing key are held past their deadline, so the account is observed blocked on
+    /// custody; once the outstanding read answers, the app runs custody again and owns the account with nothing else
+    /// waking it. A missing retry fails at rest, at once.
+    @Test func lateSealingKeyAnswerRetriesCustodyAndOwnsTheAccount() async throws {
         // Arrange
-        let scene = try AppScene()
+        let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
-        let item = scene.namespace.sealingKeyItem(account.key)
-        scene.keychain.holdReads(of: item)
+        scene.holdSealingReads(of: account.key)
         let composition = scene.composition()
         let run = scene.launch(composition)
-        await scene.runUntilFirstFrame()
-        await scene.milestones.waitFor("runtimeStarted")
+        let time = scene.time
+        for _ in 0..<Self.launchReads {
+            await scene.settle { scene.milestones.index(of: "firstFrame") != nil || time.hasSleeper(ahead: Self.launchDeadline) }
+            guard scene.milestones.index(of: "firstFrame") == nil else {
+                break
+            }
+            await time.advance(by: Self.launchDeadline)
+        }
         let coordinator = try #require(composition.process?.runtime.coordinator)
-        let blocked = await Self.firstState(of: account.key, on: coordinator) { $0 == .observing(.blocked(.custody)) }
+        for _ in 0..<Self.launchReads {
+            await scene.settle(untilAsync: {
+                await coordinator.state(of: account.key) == .observing(.blocked(.custody)) || time.hasSleeper(ahead: Self.launchDeadline)
+            })
+            guard await coordinator.state(of: account.key) != .observing(.blocked(.custody)) else {
+                break
+            }
+            await time.advance(by: Self.launchDeadline)
+        }
+        let blocked = await coordinator.state(of: account.key)
 
         // Act
-        scene.keychain.openReads(of: item)
-        let owned = await Self.firstState(of: account.key, on: coordinator) { state in
-            if case .owning = state {
-                return true
-            }
-            return false
-        }
+        scene.openSealingReads(of: account.key)
+        await scene.settle(untilAsync: { Self.isOwning(await coordinator.state(of: account.key)) })
+        let owned = await coordinator.state(of: account.key)
         let end = await scene.quit(composition, run: run)
 
         // Assert
         #expect(blocked == .observing(.blocked(.custody)))
         #expect(Self.isOwning(owned))
         #expect(end == .quit)
-    }
-
-    /// The first state of `account` on `coordinator`, its current one included, that `wanted` accepts; the test's time
-    /// limit ends a wait for a state that never comes.
-    static func firstState(
-        of account: AccountKey, on coordinator: OwnershipCoordinator, _ wanted: (OwnershipState) -> Bool
-    ) async -> OwnershipState? {
-        let changes = coordinator.stateChanges()
-        let current = await coordinator.state(of: account)
-        if wanted(current) {
-            return current
-        }
-        for await change in changes where change.account == account && wanted(change.state) {
-            return change.state
-        }
-        return nil
     }
 
     /// Whether `state` is owning.

@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricPresentation
 package import FabricCore
 package import FabricE2EE
@@ -10,6 +11,10 @@ nonisolated package enum SecurityCompletion: Sendable, Equatable {
     case recoveryKeyCreated(RecoveryKeyText?)
     /// The recovery input unlocked the secrets.
     case recoveryUnlocked
+    /// The recovery input was the key backup's own decryption key: it opens the current backup, which is now trusted and
+    /// being restored (EI 1.26 `backupUntrusted`, "enter the recovery key (key match)"). Nothing was written to secret
+    /// storage.
+    case backupKeyAccepted
     /// Room keys were written to the file.
     case exported(sessions: Int)
     /// Room keys were read from the file.
@@ -50,6 +55,10 @@ nonisolated package enum SecurityFailure: Sendable, Equatable {
     case storage(StoreUnavailability)
     /// The file could not be read or written.
     case file
+    /// The server locked or suspended the account, so it refused the operation (`M_USER_LOCKED`, `M_USER_SUSPENDED`):
+    /// which one, when the account's owner knows it (ES 1.4.5; CR-W12-72). The operation stays parked in the owner and
+    /// resumes its journal once the restriction lifts.
+    case accountRestricted(AccountRestriction?)
     /// A fault inside Fabric.
     case internalFault
 }

@@ -60,7 +60,7 @@ struct AlertSourcesTests {
                 AlertView(state: .withdrawn, live: []), AlertView(state: .withdrawn, live: []), AlertView(state: nil, live: []),
                 AlertView(state: .shown, live: [.responseNotSent(room: RoomLabel(.roomId(Self.rooms[3])), reason: .signedOut)]),
                 AlertView(state: .withdrawn, live: []), AlertView(state: .withdrawn, live: []),
-                AlertView(state: .shown, live: [.verificationRequest(account: AccountLabel(user: AlertFixture.me), requester: .user(.userId(Self.bob)))]),
+                AlertView(state: .shown, live: [.verificationRequest(account: AccountLabel(user: AlertFixture.me), requester: .user(.userId(Self.bob)), supportedMethod: true)]),
                 AlertView(state: nil, live: []),
             ])
         #expect(rebuiltViews.map(\.state) == [nil, nil, nil, .shown, nil, nil, .shown, nil])

@@ -7,12 +7,14 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// One lease of a `GateDevice`'s store: the writer, readers and feed, the custody mirror following the commits,
 /// the E2EE kinds wired to the gate's custody, `e2ee.confirmIdentity` over DC's editor and the registry, the
-/// encryption service, and an intent engine run on demand.
+/// encryption service, and an intent engine run on demand. Everything runs on the device's manual clock, and the
+/// mirror's post-commit hook is a tracked task of it, so a drive's idle never holds while the mirror writes.
 final class GateOwner: Sendable {
     /// The device.
     let own: OwnDevice
@@ -39,6 +41,16 @@ final class GateOwner: Sendable {
     /// The post-commit hook of the mirror.
     private let following: Task<Void, Never>
 
+    /// The device's clocks.
+    var time: ManualTimeSource {
+        device.time
+    }
+
+    /// The drives of every owner of the device.
+    var driver: OutcomeDriver {
+        device.driver
+    }
+
     /// An owner from its parts.
     private init(
         device: GateDevice, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, mirror: CustodyMirror,
@@ -55,7 +67,7 @@ final class GateOwner: Sendable {
         let creator = IntentCreator(kinds: kinds)
         gate = IdentityGate(creator: creator)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: DefaultSharingPolicy(), homeserverClock: device.clock)
+            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
         service = EncryptionService(context: context, creator: creator)
         ingest = CryptoIngest(device: device.own, creator: creator, sources: .detached)
         keys = KeyMaintenance(creator: creator)
@@ -73,7 +85,7 @@ final class GateOwner: Sendable {
         let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed), mirror: mirror)
         var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: DefaultSharingPolicy(), homeserverClock: device.clock)
+            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: device.own.user, accountKey: device.own.account, sender: device.sender)
         try kinds.register(
@@ -82,8 +94,10 @@ final class GateOwner: Sendable {
                 retirements: RegistryRetirements(registry: device.registry, account: device.own.account)))
         try kinds.register(
             AccountOperationKind<DeleteDevicesOperation>(
-                context: OperationContext(sender: device.sender, account: device.own.account, user: device.own.user, homeserver: device.homeserver)))
-        let following = Task { await mirror.follow(feed) }
+                context: OperationContext(
+                    sender: device.sender, account: device.own.account, user: device.own.user, homeserver: device.homeserver,
+                    facts: UnrecordedServerFacts())))
+        let following = device.time.activity.root("test.gateOwner.mirror") { await mirror.follow(feed) }
         return GateOwner(device: device, writer: writer, readers: readers, feed: feed, mirror: mirror, kinds: kinds, following: following)
     }
 
@@ -103,10 +117,9 @@ final class GateOwner: Sendable {
         return kinds
     }
 
-    /// The commit context of test writes.
-    static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+    /// The commit context of test writes, stamped on the device's continuous clock.
+    var context: CommitContext {
+        device.commitContext
     }
 
     /// Ends the lease: the mirror's write finishes, then the writer closes.
@@ -120,7 +133,7 @@ final class GateOwner: Sendable {
     /// Runs `body` in one fenced write and returns its value.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        try await writer.write(.commandImport(TraceID.random()), context: Self.context, body).value
+        try await writer.write(.commandImport(TraceID.random()), context: context, body).value
     }
 
     /// Runs `body` on one reader snapshot.
@@ -128,33 +141,35 @@ final class GateOwner: Sendable {
         try await readers.read(body).value
     }
 
-    /// Runs the intent engine until no E2EE intent is pending, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
-        try await withEngine { engine in
-            while let next = try await self.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-                let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
-                if case .engineStopped = outcome {
-                    throw E2EEDeviceError.engineStopped(next.kind)
-                }
+    /// Runs an engine through the driver until no E2EE intent is live, then stops it.
+    func settle() async throws {
+        _ = try await withEngine { _ in
+            try await self.driver.drive("every live intent settles", mode: .strict(OutcomeDriver.standardPassable)) { () async throws -> Bool? in
+                try await self.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }.isEmpty ? true : nil
             }
         }
     }
 
-    /// Runs the engine until `id` settles and returns how it ended.
-    func run(until id: IntentID, timeout: Duration = .seconds(90)) async throws -> IntentOutcome {
-        try await withEngine { engine in
-            try await Deadline.await(timeout, "intent \(id) settles") { await engine.handle(for: id).outcome() }
+    /// Runs an engine through the driver until `id` settles and returns how it ended.
+    func outcome(of id: IntentID) async throws -> IntentOutcome {
+        let engine = makeEngine()
+        let watch = await engine.watch(id)
+        return try await running(engine) {
+            try await self.driver.drive("intent \(id) settles", mode: .strict(OutcomeDriver.standardPassable)) { watch.settled }
         }
     }
 
-    /// Runs the engine until `signal` fires, then stops it the way a killed process stops.
-    func run(untilSignalled signal: AsyncStream<Void>, timeout: Duration = .seconds(60)) async throws {
-        try await withEngine { _ in
-            try await Deadline.await(timeout, "the held request is answered") {
-                var iterator = signal.makeAsyncIterator()
-                _ = await iterator.next()
-            }
+    /// Runs the engine until `signal` fires, then stops it the way a killed process stops. The loop starts as a
+    /// tracked task without waiting for quiescence: a held request keeps its step busy until the kill.
+    func run(untilSignalled signal: AsyncStream<Void>) async throws {
+        let engine = makeEngine()
+        let loop = time.activity.root("work.intentEngine") { _ = try? await engine.run() }
+        await NamedWait.until("the held request is answered") {
+            var iterator = signal.makeAsyncIterator()
+            _ = await iterator.next()
         }
+        loop.cancel()
+        await NamedWait.until("the killed engine ends") { await loop.value }
     }
 
     /// Queues a replenishing key upload, as a sync reporting three one-time keys on the server does.
@@ -175,16 +190,30 @@ final class GateOwner: Sendable {
         }
     }
 
-    /// Runs `body` while an intent engine over this store runs, then stops the engine the way a killed process
-    /// stops: whatever step was in flight never records.
+    /// Runs `body` while an intent engine over this store runs as a tracked task of the device's clocks, then stops
+    /// the engine the way a killed process stops: whatever step was in flight never records.
     func withEngine<Result: Sendable>(_ body: (IntentEngine) async throws -> Result) async throws -> Result {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let result = try await body(engine)
-        task.cancel()
-        _ = await task.result
-        return result
+        let engine = makeEngine()
+        return try await running(engine) { try await body(engine) }
+    }
+
+    /// Starts `engine`'s loop as a tracked task of the device's clocks, runs `body`, and stops the engine whatever
+    /// `body` did.
+    private func running<Result: Sendable>(_ engine: IntentEngine, _ body: () async throws -> Result) async throws -> Result {
+        _ = try await engine.runUntilQuiescent()
+        let result: Swift.Result<Result, any Error>
+        do {
+            result = .success(try await body())
+        } catch {
+            result = .failure(error)
+        }
+        await engine.stop()
+        return try result.get()
+    }
+
+    /// An engine over this store on the device's clocks.
+    private func makeEngine() -> IntentEngine {
+        IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
     }
 
     /// The binding's crypto columns.

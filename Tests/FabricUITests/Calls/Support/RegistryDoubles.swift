@@ -19,12 +19,18 @@ final class ScriptedEngine: CallMediaEngine {
         state.withLock { $0.ended }
     }
 
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] {
+        state.withLock { $0.plans }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
             state.next += 1
             let session = MediaSessionID(state.next)
             state.prepared.append(session)
+            state.plans.append(request.capture)
             return session
         }
     }
@@ -49,12 +55,32 @@ final class ScriptedEngine: CallMediaEngine {
     /// Ignores remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
 
+    /// Ignores holds: these calls are never renegotiated.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {}
+
+    /// Adds nothing: these calls are never renegotiated.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {}
+
+    /// Removes nothing.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Rolls nothing back.
+    func rollback(_ session: MediaSessionID) async {}
+
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Shares nothing: these calls are never placed by sharing.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
+
     /// A stream that ends with the session.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Records the end.
@@ -74,6 +100,8 @@ private struct ScriptedEngineState: Sendable {
     var prepared: [MediaSessionID] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] = []
 }
 
 /// A signalling path that accepts every send and reports nothing.
@@ -90,5 +118,29 @@ struct NoIceServers: IceServerSource {
     /// None.
     func iceServers() async -> [IceServer] {
         []
+    }
+}
+
+/// A signalling path that accepts every send and keeps each submission's reporter, so a test reports the delivery of
+/// the signal a call waits on (the invite of a call it places) when the call's scenario has it delivered.
+final class DeliveringSender: CallSignalSender {
+    /// The reporters of the submissions, by event type, in order.
+    private let reporters = Mutex<[String: [CallSignalReporter]]>([:])
+
+    /// Keeps the submission's reporter.
+    func submit(_ signal: OutgoingCallSignal, reporter: CallSignalReporter) async throws(CallSignalFailure) {
+        reporters.withLock { $0[signal.eventType, default: []].append(reporter) }
+    }
+
+    /// Nothing is pending that this sender would cancel.
+    func cancelPending(_ call: CallKey) async {}
+
+    /// Reports the last submitted signal of `type` as delivered as `event`; returns whether one was submitted.
+    func deliverLast(_ type: String, as event: EventId) async -> Bool {
+        guard let reporter = reporters.withLock({ $0[type]?.last }) else {
+            return false
+        }
+        await reporter.report(.delivered(event))
+        return true
     }
 }

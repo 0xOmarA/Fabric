@@ -1,0 +1,26 @@
+# Budget clauses that no longer gate (run-17 P0-BUDGET-NAMES; docs/TESTING.md; BB 10.6 CR-W13-16).
+#
+# scripts/test.sh left every test whose ID contained `Budget` (module, suite, test or file name) to `bench` until
+# E-RUNNER-FINAL removed `bench` and the skips (CR-W13-153). Besides their wall-clock or footprint bounds, many of
+# those tests asserted functional or count clauses. Once `bench` left `all` (P0-RUNNER), those clauses stopped gating
+# any change. Each such suite has one line here, until the
+# replacement package moves its clauses into gating deterministic tests and removes the line.
+#
+# Format, one suite per line, fields separated by ` | `:
+#
+#   Module.Suite[/test][ (deleteNow)] | clauses that no longer gate | source paths they guard | pending <package id>[, <package id>]
+#
+# - Clauses are separated by `;`. Paths are separated by `, `, relative to the repository root; a path ending in `/`
+#   covers its folder.
+# - Lease rule (P0-PROCESS): a change touching one of these paths waits for the replacement package, or brings its
+#   own deterministic tests for the clauses of that line.
+# - The daily health run (P0-PROCESS) ran the Budget half of `bench` on develop, non-gating, until `bench` was removed;
+#   nothing runs these clauses until their replacement package lands.
+# - `/test` narrows a line to one test where the suite's other tests are listed apart or have no such clause.
+#   `(deleteNow)` marks a test the plan deletes at once. Its line stays until the replacement lands, beside its
+#   scripts/test-verdicts.txt line.
+# - Not listed, because they assert only time: FabricSyncTests.RoomListBudgetTests and
+#   FabricSyncTests.FixtureMigrationTests/everyFixtureMigratesUnderBudget, whose correctness half is
+#   everyFixtureMigratesAndReadsBack in `unit`. The tests whose names held `Budget` but asserted no time were
+#   renamed and run in `unit` (CR-W13-16).
+# - X-DEBTS requires this file to hold no line except comments.

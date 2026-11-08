@@ -44,8 +44,9 @@ nonisolated package enum CredentialFact: Sendable, Equatable {
 nonisolated package enum RestrictionFact: Sendable, Equatable {
     /// No restriction is known.
     case unrestricted
-    /// The server answered with this restriction.
-    case restricted(AccountRestriction)
+    /// The server answered with this restriction and the error's `error` text, which the locked views and the
+    /// suspended card quote when it is there (DESIGN 3.20.5, 3.20.6).
+    case restricted(AccountRestriction, reason: ServerMessage?)
 }
 
 /// What a session read found for one account.
@@ -61,16 +62,20 @@ nonisolated package enum SessionLookup: Sendable, Equatable {
 /// Where a session model reads its facts and learns that they may have changed (ES 1.4.2): the registry for the
 /// stage, EI's credential source for the token, and reports of server restrictions.
 ///
-/// Reads are async and off the main actor (the registry and the credential source are actors). The two change
-/// streams carry no data: after any element the model reads again, so a lost signal costs latency, never
+/// Reads are async and off the main actor (the registry and the credential source are actors). The three change
+/// streams carry no facts: after any element the model reads again, so a lost signal costs latency, never
 /// correctness. The credential stream announces new generations and credentials that became readable again (the
 /// Keychain unlocked), which is how a waiting `credentialsUnavailable` turns `active` without a commit; the
-/// registry's changes arrive as `accountsChanged` among the process signals (backbone 2.5).
+/// registry's changes arrive as `accountsChanged` among the process signals (backbone 2.5); the restriction stream
+/// announces a restriction the process's requests found or proved lifted (CR-W12-72).
 nonisolated package protocol SessionFactsSource: Sendable {
     /// The facts of `account` now.
     func lookup(_ account: AccountKey) async -> SessionLookup
     /// The credential changes of `account` after the call (subscribed before the first read).
-    func credentialChanges(of account: AccountKey) -> AsyncStream<CredentialGeneration>
+    func credentialChanges(of account: AccountKey) -> TrackedStream<CredentialGeneration>
     /// The process's cross-process signals after the call; `accountsChanged` means the registry changed.
-    func processSignals() -> AsyncStream<ProcessSignal>
+    func processSignals() -> TrackedStream<ProcessSignal>
+    /// The restriction changes after the call, each naming the account whose restriction changed (subscribed before the
+    /// first read).
+    func restrictionChanges() -> TrackedStream<AccountKey>
 }

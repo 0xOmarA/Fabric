@@ -6,6 +6,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -14,7 +15,9 @@ import Synchronization
 /// `account`, `e2ee`), the E2EE core kinds plus `CompleteSharesKind`, `CryptoIngest`, DC's room facts, and a
 /// test-side `/sync` that applies each response's head sections to the ingest and its joined rooms' state to
 /// DC's room state with the batch's membership step, in one transaction, as DC's batch applier will (backbone
-/// 2.2 steps 2, 3 and 5). The homeserver clock follows the responses' `Date`.
+/// 2.2 steps 2, 3 and 5). The homeserver clock follows the responses' `Date` and measures the time since on the
+/// device's manual clock, as the share waits, the intent engine's backoffs and the coordinator's deadlines do: a bound
+/// or a retry comes only when the test advances `time`.
 final class EncryptionDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -30,13 +33,15 @@ final class EncryptionDevice: Sendable {
     let clock: ObservedHomeserverClock
     /// The request sender every kind and the test sync use.
     let sender: any RequestSender
+    /// The clocks every component of the device runs on, which the test moves.
+    let time: ManualTimeSource
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
     /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: EncryptionService,
-        clock: ObservedHomeserverClock, sender: any RequestSender
+        clock: ObservedHomeserverClock, sender: any RequestSender, time: ManualTimeSource
     ) {
         self.own = own
         self.store = store
@@ -45,12 +50,14 @@ final class EncryptionDevice: Sendable {
         self.service = service
         self.clock = clock
         self.sender = sender
+        self.time = time
     }
 
-    /// A device of `account` sending through `sender` under `policy`, with its Olm account created and its first
-    /// upload queued.
+    /// A device of `account` sending through `sender` under `policy` on `time`, with its Olm account created and its
+    /// first upload queued.
     static func create(
-        user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, policy: any SharingPolicySource
+        user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, policy: any SharingPolicySource,
+        time: ManualTimeSource
     ) async throws -> EncryptionDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
@@ -61,23 +68,23 @@ final class EncryptionDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let clock = ObservedHomeserverClock(continuous: ContinuousClock())
-        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: policy, homeserverClock: clock)
+        let clock = ObservedHomeserverClock(continuous: time.continuous)
+        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let creator = IntentCreator(kinds: kinds)
         let created = EncryptionDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached),
-            service: EncryptionService(context: context, creator: creator), clock: clock, sender: sender)
+            service: EncryptionService(context: context, creator: creator), clock: clock, sender: sender, time: time)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         return created
     }
 
     /// Runs the intent engine until no E2EE intent is pending, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
+    func settle() async throws {
         try await withEngine { engine in
             while let next = try await self.store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-                let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+                let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
                 if case .engineStopped = outcome {
                     throw E2EEDeviceError.engineStopped(next.kind)
                 }
@@ -85,17 +92,24 @@ final class EncryptionDevice: Sendable {
         }
     }
 
-    /// Runs `body` while an intent engine over this device runs, then stops the engine the way a killed process
-    /// stops: whatever step was in flight never records.
+    /// Runs `body` while an intent engine over this device runs as a tracked task of `time` (so the scenario's
+    /// `settle()` waits for it), then stops the engine the way a killed process stops: whatever step was in flight
+    /// never records. A failed step retries only when the test advances `time` past its backoff.
     func withEngine<Result: Sendable>(_ body: (IntentEngine) async throws -> Result) async throws -> Result {
         let engine = IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let result = try await body(engine)
-        task.cancel()
-        _ = await task.result
-        return result
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        if case .stopped(let stop) = try await engine.runUntilQuiescent() {
+            throw EncryptionDeviceError.engineEnded(stop)
+        }
+        let result: Swift.Result<Result, any Error>
+        do {
+            result = .success(try await body(engine))
+        } catch {
+            result = .failure(error)
+        }
+        await engine.stop()
+        return try result.get()
     }
 
     /// Syncs once with `timeout=0` and applies the response: to-device events and key metadata, then each
@@ -172,6 +186,12 @@ final class EncryptionDevice: Sendable {
             return try DeviceStore.devices(of: nid, in: txn)
         }
     }
+}
+
+/// Why a device's engine could not run.
+enum EncryptionDeviceError: Error {
+    /// The engine's loop ended before the body ran.
+    case engineEnded(EngineStop)
 }
 
 /// What one test sync applied.

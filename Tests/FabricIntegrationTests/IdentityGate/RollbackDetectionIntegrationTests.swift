@@ -3,8 +3,10 @@ import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricWork
 import Foundation
 import Testing
@@ -23,7 +25,7 @@ struct RollbackDetectionIntegrationTests {
     /// (the mirror ahead on both reads) and records it in the registry, and the proxy sees no room event,
     /// to-device message, key upload or claim from the restored store (R2-INTEGRITY-03). The integration variant
     /// of the C13 row; the system variant with real sends runs in W10.3.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test
     func sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUse() async throws {
         try await GateScenario.with { scenario in
             // Arrange
@@ -71,7 +73,7 @@ struct RollbackDetectionIntegrationTests {
     /// as rolled back by the server marker, no outbound output leaves, and the marker is left as the newer
     /// timeline wrote it (C13, C37). The doc row's last step, a new login decrypting from the key backup, needs
     /// the key backup of a later package and is not part of this variant.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test
     func restoredStoreAndKeychainDetectedByServerMarker() async throws {
         try await GateScenario.with { scenario in
             // Arrange
@@ -118,7 +120,7 @@ struct RollbackDetectionIntegrationTests {
     /// queued. The custody check retires the store as copied before any Olm use: the registry records it, the
     /// store's bytes are untouched and the proxy sees no key upload, claim, to-device message or room event
     /// (C13, C101).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func copiedStoreIsRetiredBeforeAnyOlmUse() async throws {
         try await GateScenario.with { scenario in
             // Arrange

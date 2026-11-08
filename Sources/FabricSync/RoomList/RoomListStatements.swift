@@ -24,24 +24,25 @@ enum ListSummaryQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// Every tombstone link (hot): `apply` reads it once per commit to find the rooms whose entry depends on a
-/// changed room, namely those whose successor it is and those on an upgrade loop through it (DC 9.8). It
-/// scans `room_summary`, which holds one row per room and is not a large table, and returns only the rows of
-/// tombstoned rooms; no index on `successor_nid` exists to look up the predecessors of one room.
-enum ListUpgradeLinkQuery: StoreQuery {
-    /// Every link.
-    case all
+/// The rooms whose tombstone names a room as their successor (hot): `apply` asks it for each changed room and each
+/// predecessor found, to find the rooms whose entry depends on a changed room, namely those whose successor it is and
+/// those on an upgrade loop through it (DC 9.8). It seeks `room_summary_successor`, so it reads the predecessors of
+/// one room and never a row per stored room (Law 11).
+enum ListPredecessorQuery: StoreQuery {
+    /// By successor.
+    case ofSuccessor
 
-    /// None.
-    typealias Bindings = NoBindings
-    /// One link.
-    typealias Row = UpgradeLinkRow
+    /// The successor.
+    typealias Bindings = RoomNid
+    /// A tombstoned room.
+    typealias Row = RoomNid
 
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, successor_nid FROM room_summary WHERE successor_nid IS NOT NULL" }
+    /// The SQL; `successor_nid IS NOT NULL` lets SQLite use the partial index without reading the bound value, so the
+    /// statement is never re-prepared at rebinding.
+    var sql: StaticString { "SELECT room_nid FROM room_summary WHERE successor_nid = ?1 AND successor_nid IS NOT NULL" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
-    /// Per commit that touches the list's inputs.
+    /// Per changed room of a commit that touches the list's inputs.
     var heat: StatementHeat { .hot }
 }
 
@@ -177,29 +178,6 @@ struct ListSummaryRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// A tombstoned room and the successor its tombstone names.
-struct UpgradeLinkRow: Sendable, SQLRowDecodable {
-    /// The tombstoned room.
-    let room: RoomNid
-    /// Its successor.
-    let successor: RoomNid
-
-    /// Decodes `room_nid, successor_nid`; the query selects only rows whose successor is present.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        room = try Self.room(row, 0)
-        successor = try Self.room(row, 1)
-    }
-
-    /// The room integer at `index`, which must be present.
-    private static func room(_ row: borrowing RowCursor, _ index: Int32) throws(StoreFailure) -> RoomNid {
-        let raw = try row.int64(index)
-        guard let room = try? RoomNid(raw) else {
-            throw row.failure(index, .outOfRange)
-        }
-        return room
-    }
-}
-
 /// An invite as the list reads it.
 struct ListInviteRow: Sendable, SQLRowDecodable {
     /// The inviter, when named.
@@ -239,5 +217,82 @@ struct ListEntryRow: Sendable, Equatable, SQLRowDecodable {
     init(row: borrowing RowCursor) throws(StoreFailure) {
         section = try row.code(ListSection.self, 0)
         key = RoomSortKey(bytes: try row.blob(1))
+    }
+}
+
+/// A room's stored user-tag rows, in name order (hot).
+enum StoredUserTagsQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// One row.
+    typealias Row = UserTagRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT tag_name, sort_key FROM room_user_tag WHERE room_nid = ? ORDER BY tag_name" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed room.
+    var heat: StatementHeat { .hot }
+}
+
+/// Deletes a room's user-tag rows (hot).
+enum UserTagDelete: StoreStatement {
+    /// Every row of the room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM room_user_tag WHERE room_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per room whose user tags changed.
+    var heat: StatementHeat { .hot }
+}
+
+/// Writes one user-tag row (hot).
+enum UserTagInsert: StoreStatement {
+    /// The insert.
+    case row
+
+    /// Tag name, room, key.
+    typealias Bindings = Parameters<String, RoomNid, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO room_user_tag (tag_name, room_nid, sort_key) VALUES (?, ?, ?)" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per room whose user tags changed.
+    var heat: StatementHeat { .hot }
+}
+
+/// One user tag of a listed room and the room's position under it (`room_user_tag`). Its name is compared by its
+/// UTF-8 bytes, the order SQLite's `BINARY` collation gives `tag_name`.
+struct UserTagRow: Sendable, Equatable, SQLRowDecodable {
+    /// The tag's name in `m.tag`.
+    let name: String
+    /// The room's position under the tag.
+    let key: TagOrderKey
+
+    /// A row from its parts.
+    init(name: String, key: TagOrderKey) {
+        self.name = name
+        self.key = key
+    }
+
+    /// Decodes `tag_name, sort_key`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        name = try row.text(0)
+        key = TagOrderKey(bytes: try row.blob(1))
+    }
+
+    /// Rows are equal when their names have the same bytes, as the table's key compares them: two names Swift calls
+    /// equal (canonically equivalent, such as a precomposed and a decomposed accent) are distinct tags in `m.tag`.
+    static func == (lhs: UserTagRow, rhs: UserTagRow) -> Bool {
+        lhs.name.utf8.elementsEqual(rhs.name.utf8) && lhs.key == rhs.key
     }
 }

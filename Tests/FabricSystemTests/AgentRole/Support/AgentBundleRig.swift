@@ -36,13 +36,12 @@ struct GuiAgentBundle: Sendable {
     /// Its `FabricBuildID`.
     let build: BuildStamp
 
-    /// Assembles the `gui` suite bundle into a folder of the running test's scratch scope.
-    static func assemble() throws -> GuiAgentBundle {
+    /// Assembles the `gui` suite bundle, signed as `signing` says, into a folder of the running test's scratch scope.
+    static func assemble(_ signing: GuiBundleSigning = .production) throws -> GuiAgentBundle {
         let output = try TestScratch.newFolder(named: "gui-bundle")
         let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh")
-        let outcome = try ToolRun.run(
-            script.path(percentEncoded: false),
-            ["--suite", "gui", "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)])
+        let arguments = ["--suite", "gui", "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)]
+        let outcome = try ToolRun.run(script.path(percentEncoded: false), arguments + signing.arguments)
         guard outcome.status == 0 else {
             throw AgentRigError.tool("bundle.sh --suite gui exited \(outcome.status): \(outcome.standardError)")
         }
@@ -77,6 +76,23 @@ struct GuiAgentBundle: Sendable {
         let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh").path(percentEncoded: false)
         _ = try ToolRun.require(script, ["sign", app.path(percentEncoded: false)])
         return try Self.build(of: app)
+    }
+}
+
+/// How `scripts/bundle.sh` signs a `gui` suite bundle (backbone 1.4, CR-W12-88).
+enum GuiBundleSigning: Sendable {
+    /// As a production bundle: the hardened runtime and exactly `Packaging/Fabric.entitlements`.
+    case production
+    /// `--debuggable`: the same plus `get-task-allow`, so `heap` and `sample` can read the hardened agent's writable
+    /// memory (BB-A28's bundle variant); a production signature lets them read only its readonly memory.
+    case debuggable
+
+    /// The arguments `bundle.sh` takes for it.
+    var arguments: [String] {
+        switch self {
+        case .production: []
+        case .debuggable: ["--debuggable"]
+        }
     }
 }
 
@@ -171,16 +187,6 @@ struct AgentRoot: Sendable {
         try await AgentStatusStore.open(FabricPaths(root: root), profile: .host).status()
     }
 
-    /// Waits until the agent reports `phase` with `build`; returns its pid.
-    func waitForPhase(_ phase: AgentPhaseCode, build: BuildStamp, timeout: Duration = .seconds(60)) async throws -> Int32 {
-        try await eventuallyFinds("the agent reports phase \(phase)", timeout: timeout, interval: .milliseconds(200)) { () async throws -> Int32? in
-            guard case .reported(let row) = try await status(), row.phase == .known(phase), row.build == build else {
-                return nil
-            }
-            return row.pid
-        }
-    }
-
     /// Deletes the copied login-keychain items.
     func cleanUp() {
         for copy in copiedItems {
@@ -207,45 +213,6 @@ struct KeychainCopy: Sendable {
     /// Deletes the item.
     func remove() {
         _ = try? ToolRun.run("/usr/bin/security", ["delete-generic-password", "-s", service, "-a", account])
-    }
-}
-
-/// What `footprint -j` reports of one process (backbone 9.1's footprint measure; PN 1.2.5's attributed dirty memory).
-struct AgentFootprint: Sendable {
-    /// The images whose dirty memory is attributed to WebRTC and the UI frameworks (AppKit excluded: the headless role
-    /// uses it), the same set as the wave-0 skeleton measurement (W0-11).
-    static let attributedImages = [
-        "/WebRTC.framework/", "/SwiftUI.framework/", "/SwiftUICore.framework/", "/AVKit.framework/", "/AVKitCore.framework/",
-        "/_AVKit_SwiftUI.framework/", "/QuickLookUI.framework/", "/AVFoundation.framework/", "/CoreImage.framework/", "/ScreenCaptureKit.framework/",
-    ]
-
-    /// The physical footprint in bytes.
-    let bytes: Int64
-    /// Dirty plus compressed bytes of the attributed images.
-    let attributedDirtyBytes: Int64
-    /// Whether `WebRTC.framework` was mapped at all, so a small attributed figure cannot come from a process that never
-    /// loaded it.
-    let mapsWebRTC: Bool
-
-    /// Measures `pid`.
-    static func measure(_ pid: Int32) throws -> AgentFootprint {
-        let report = try TestScratch.newFolder(named: "footprint").appending(path: "footprint.json")
-        _ = try ToolRun.require("/usr/bin/footprint", ["-j", report.path(percentEncoded: false), "-v", "-f", "bytes", String(pid)])
-        guard let object = try JSONSerialization.jsonObject(with: Data(contentsOf: report)) as? [String: Any],
-            let process = (object["processes"] as? [[String: Any]])?.first, let footprint = process["footprint"] as? Int64,
-            let categories = process["categories"] as? [String: [String: Any]]
-        else {
-            throw AgentRigError.tool("unexpected footprint report shape")
-        }
-        var attributed: Int64 = 0
-        for (name, values) in categories where attributedImages.contains(where: { name.contains($0) }) {
-            guard let dirty = values["dirty"] as? Int64, let swapped = values["swapped"] as? Int64 else {
-                throw AgentRigError.tool("footprint category \(name) has no numeric dirty and swapped values")
-            }
-            attributed += dirty + swapped
-        }
-        return AgentFootprint(
-            bytes: footprint, attributedDirtyBytes: attributed, mapsWebRTC: categories.keys.contains { $0.contains("/WebRTC.framework/") })
     }
 }
 

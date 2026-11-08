@@ -11,7 +11,10 @@ package import FabricWork
 /// The requests are effect-idempotent (backbone 4.5): repeated after a lost response they change nothing. The
 /// user's own join, leave and knock are applied to the store as soon as the server answered (Law 16, DC 9.1),
 /// with the epochs and the live-end seal a synced transition has; every change is then confirmed when the store
-/// shows it (`observation(30 s)`), else by reading the member event back (C50). Forget needs no observation. A join
+/// shows it (`observation(30 s)`), else by reading the member event back (C50). Either confirmation also counts a
+/// membership that can only have followed the accepted change (an invited user who already joined), so a target who
+/// moves on before the store shows the change does not send it again into the server's refusal, whose failed head would
+/// hold the room's lane (C54; `MembershipExpectation`). Forget needs no observation. A join
 /// that accepts a direct invite queues the `m.direct` edit that keeps the room direct (`AcceptedDirectInvites`).
 ///
 /// "Already in that membership" (backbone 4.5) is not a code servers send: tuwunel rejects a kick of a user who
@@ -31,8 +34,14 @@ package import FabricWork
 /// through (tuwunel's "No server available to assist in joining."), which no retry changes; the window words it
 /// "<server> can't reach this room from a guest account." (`GuestJoinFailure`). A member's 502 is retried as before.
 ///
+/// A member's join and knock by room ID carry their resident servers under the one query parameter name the account's
+/// server reads (CR-W14-24, N05; `JoinRouting`): `via` when the versions the server advertised (as the store last
+/// recorded them, read at each request) include v1.12 or later, `server_name` otherwise, and the spec-minimum
+/// `server_name` while they are not known. Every caller that joins or knocks (the directory, links, the invite bar, the
+/// successor and predecessor joins of a room upgrade) sends through this kind, so the rule holds on every path.
+///
 /// ```swift
-/// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds))
+/// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds, route: .member, versions: StoredServerVersions(readers: readers)))
 /// ```
 package struct MembershipKind: IntentKind {
     /// `sync.membership`.
@@ -56,19 +65,17 @@ package struct MembershipKind: IntentKind {
     private let documents: SharedDocumentImport
     /// Which endpoints carry the changes.
     private let route: MembershipRoute
+    /// The versions the account's server advertised, which name the parameter a join's or knock's servers travel under.
+    private let versions: any SupportedVersionsReading
 
-    /// A full account's kind sending for `device` through `sender`, queuing follow-up edits through `kinds` (which must
-    /// hold the shared-document edit kinds).
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
-        self.init(device: device, sender: sender, kinds: kinds, route: .member)
-    }
-
-    /// A kind sending along `route`.
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: MembershipRoute) {
+    /// A kind sending for `device` through `sender` along `route`, queuing follow-up edits through `kinds` (which must
+    /// hold the shared-document edit kinds), routing joins and knocks by the server's advertised `versions`.
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: MembershipRoute, versions: any SupportedVersionsReading) {
         self.device = device
         self.sender = sender
         documents = SharedDocumentImport(kinds: kinds)
         self.route = route
+        self.versions = versions
     }
 
     /// One effect-idempotent request, observed in the store.
@@ -132,7 +139,8 @@ package struct MembershipKind: IntentKind {
         }
         switch payload.action {
         case .join(let via):
-            return try await answered(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), trace: trace)
+            let servers = JoinRouting(servers: via, advertised: await versions.supportedVersions())
+            return try await answered(JoinRoom(roomIdOrAlias: .room(room), servers: servers, request: JoinRoomRequest(reason: reason)), trace: trace)
         case .leave:
             return try await answered(LeaveRoom(roomId: room, request: LeaveRoomRequest(reason: reason)), trace: trace)
         case .invite(let user):
@@ -144,7 +152,8 @@ package struct MembershipKind: IntentKind {
         case .unban(let user):
             return try await answered(Unban(roomId: room, request: UnbanRequest(userId: user, reason: reason)), trace: trace)
         case .knock(let via):
-            return try await answered(KnockRoom(roomIdOrAlias: .room(room), via: via, request: KnockRoomRequest(reason: reason)), trace: trace)
+            let servers = JoinRouting(servers: via, advertised: await versions.supportedVersions())
+            return try await answered(KnockRoom(roomIdOrAlias: .room(room), servers: servers, request: KnockRoomRequest(reason: reason)), trace: trace)
         case .forget:
             return try await answered(ForgetRoom(roomId: room), trace: trace)
         }
@@ -173,9 +182,10 @@ package struct MembershipKind: IntentKind {
         ).serverDate
     }
 
-    /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership
-    /// means the effect exists, so the request is done; one that states another membership leaves the server's
-    /// rejection standing. A read-back that fails transiently is retried under the same policy (the request goes
+    /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership, or
+    /// one that satisfies the change whatever came before (a removed user now banned), means the effect exists, so the
+    /// request is done; one that states another membership leaves the server's rejection standing, since after a
+    /// refusal it may be where the target always was (`MembershipExpectation`, `.refused`). A read-back that fails transiently is retried under the same policy (the request goes
     /// out again and is answered the same way); one the server refuses leaves the original rejection. Forget has
     /// no membership to read back, so its rejection always stands.
     private func afterRejection(_ failure: NetworkFailure, _ payload: MembershipCommand, trace: TraceID) async throws(RemoteFailure)
@@ -185,7 +195,7 @@ package struct MembershipKind: IntentKind {
         guard MembershipExpectation(payload.action, own: device.user) != nil else {
             throw rejection
         }
-        switch await verify(.request, payload, trace: trace) {
+        switch await readBack(payload, after: .refused, trace: trace) {
         case .present(let answer): return answer
         case .absent, .indeterminate(.permanent): throw rejection
         case .indeterminate(let readBack): throw .classified(readBack)
@@ -194,9 +204,9 @@ package struct MembershipKind: IntentKind {
 
     /// Applies the user's own change at once, then waits for the store to show the change. A join that accepts a
     /// direct invite queues the `m.direct` edit listing the room under its inviter (DC 9.5), read before the join
-    /// deletes the invite. A forget the server accepted schedules the room's local history for deletion by the
-    /// compaction job (DC 16 "Forgotten rooms"); the user confirmed the forget where the command was submitted
-    /// (backbone 5.4).
+    /// deletes the invite. A forget the server accepted ends the room's hold in the list (DC 10.5) and schedules the
+    /// room's local history for deletion by the compaction job (DC 16 "Forgotten rooms"); the user confirmed the
+    /// forget where the command was submitted (backbone 5.4).
     package func record(_ step: MembershipStep, _ response: MembershipAnswer, _ payload: MembershipCommand, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<MembershipStep, MembershipCommand>
     {
@@ -211,6 +221,7 @@ package struct MembershipKind: IntentKind {
         case .leave: _ = try ingest.applyOwnMembership(.left, room: payload.room, in: &txn)
         case .knock: _ = try ingest.applyOwnMembership(.knocked, room: payload.room, in: &txn)
         case .forget:
+            try HeldRooms.release(payload.room, in: &txn)
             try ForgottenRooms.schedule(payload.room, in: &txn)
             return .succeeded
         case .invite, .kick, .ban, .unban: break
@@ -225,8 +236,17 @@ package struct MembershipKind: IntentKind {
         .failure
     }
 
-    /// Reads the member event back: present when it states the expected membership.
+    /// Reads the member event back at the observation deadline, after the server accepted the change: present when it
+    /// states a membership that shows the change holding (`MembershipExpectation`), the target having moved on included.
     package func verify(_ step: MembershipStep, _ payload: MembershipCommand, trace: TraceID) async -> VerificationOutcome<MembershipAnswer> {
+        await readBack(payload, after: .accepted, trace: trace)
+    }
+
+    /// Reads the target's member event: present when its membership shows the change holding after `answer`; a missing
+    /// event reads as `leave` (the user never held a membership there).
+    private func readBack(_ payload: MembershipCommand, after answer: MembershipServerAnswer, trace: TraceID) async
+        -> VerificationOutcome<MembershipAnswer>
+    {
         guard let expected = MembershipExpectation(payload.action, own: device.user) else {
             return .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer)))
         }
@@ -239,17 +259,21 @@ package struct MembershipKind: IntentKind {
                 GetRoomStateWithKey(roomId: payload.room, eventType: type, stateKey: StateKey(expected.user.rawValue), format: nil),
                 scope: device.scope, options: ReadOptions(base: SendOptions(trace: trace)))
         } catch .rejected(_, status: 404) {
-            return expected.membership == .leave ? .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer))) : .absent
+            return expected.isHeld(by: .leave, after: answer) ? .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer))) : .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
         }
-        guard case .object(let content) = received.value, case .string(let membership) = content["membership"] else {
+        guard case .object(let content) = received.value, case .string(let wire) = content["membership"],
+            let membership = ExpectedMembership(wire: wire), expected.isHeld(by: membership, after: answer)
+        else {
             return .absent
         }
-        return membership == expected.membership.wire ? .present(MembershipAnswer(answeredAt: received.serverDate)) : .absent
+        return .present(MembershipAnswer(answeredAt: received.serverDate))
     }
 
-    /// Observed once the store shows the membership. The user's own membership is read from the room's row, which
+    /// Observed once the store shows a membership that shows the change holding after the server accepted it
+    /// (`MembershipExpectation`: an invited user the store already shows joined counts). The user's own membership is
+    /// read from the room's row, which
     /// `record` already wrote; it never waits for the user to be interned, which happens only when a member event
     /// naming them is stored (a knock on a room never synced stores none).
     package func isObserved(_ step: MembershipStep, _ payload: MembershipCommand, in snapshot: borrowing ReadTransaction)
@@ -262,13 +286,15 @@ package struct MembershipKind: IntentKind {
             return .notYet
         }
         if expected.user == device.user, case .known(let meta) = try RoomMetaStore.presence(of: room, in: snapshot) {
-            return meta.ownMembership == expected.membership.own ? .observed : .notYet
+            return expected.isHeld(by: ExpectedMembership(own: meta.ownMembership), after: .accepted) ? .observed : .notYet
         }
-        guard case .interned(let user) = try snapshot.lookup(expected.user) else {
+        guard case .interned(let user) = try snapshot.lookup(expected.user),
+            let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(room, user)).first?.membership,
+            let membership = ExpectedMembership(stored: stored)
+        else {
             return .notYet
         }
-        let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(room, user)).first?.membership
-        return stored == expected.membership.stored ? .observed : .notYet
+        return expected.isHeld(by: membership, after: .accepted) ? .observed : .notYet
     }
 
     /// The same request again.
@@ -284,7 +310,8 @@ package struct MembershipKind: IntentKind {
 
 /// Which endpoints carry a membership change (DC 12.1, 9.10).
 package enum MembershipRoute: Sendable, Equatable {
-    /// `/join/{roomIdOrAlias}` with `via`, `/invite`, `/kick`, `/ban`, `/unban`: a full account.
+    /// `/join/{roomIdOrAlias}` with `via` or `server_name` (`JoinRouting`), `/invite`, `/kick`, `/ban`, `/unban`: a full
+    /// account.
     case member
     /// `/rooms/{roomId}/join` and the member event's state write: a guest.
     case guest
@@ -354,15 +381,26 @@ extension MembershipCommand: IntentPayload {}
 /// the room does not allow guests can still Decline, from the window or the notification (ES 1.4.7, PN 1.3.7), the
 /// refusal's `responseNotSent` alert is withdrawn with it, and a join tried again later is not queued behind the
 /// refused one forever.
+///
+/// An invite to a room the store knows is encrypted creates, in the same transaction, the history share the spec has
+/// the inviter send before inviting (EI 1.30; spec "Sharing room keys for past messages"), and the invite depends on it
+/// with `mustAttemptFirst`, so a share that fails never blocks the invite (D7). None is created for a guest (D15), for
+/// any other action, in a room not known to be encrypted, or when the room's history visibility is known to keep its
+/// history from new members (`HistorySharingRule`; the share would end without a bundle anyway).
 struct MembershipHandler: CommandHandler {
     /// The payload.
     typealias Payload = MembershipCommand
-    /// Creates the intent; its registry holds `MembershipKind`.
+    /// Creates the intents; its registry holds `MembershipKind` and, for a full account, `ShareHistoryKind`.
     let creator: IntentCreator
     /// Dismisses the failed membership changes a leave supersedes.
     let control: IntentControl
+    /// The account's user, whose view of the room's state decides the share.
+    let account: UserId
+    /// Whether an invite shares the room's history.
+    let history: InviteHistorySharing
 
-    /// Creates the intent, after dismissing the failed membership changes of the room an own change supersedes.
+    /// Creates the intent, after dismissing the failed membership changes of the room an own change supersedes and
+    /// after creating the history share an invite depends on.
     func handle(_ command: ImportedCommand<MembershipCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         if command.payload.action.changesOwnMembership {
             for bytes in try txn.query(FailedMembershipQuery.onLane, LaneKey.room(command.payload.room).encoded) {
@@ -372,6 +410,24 @@ struct MembershipHandler: CommandHandler {
                 _ = try control.cancel(id, in: &txn)
             }
         }
-        _ = try creator.insert(NewIntent<MembershipKind>(command: command.context, payload: command.payload), in: &txn)
+        let dependencies = try historyShare(for: command.payload, in: &txn)
+        _ = try creator.insert(
+            NewIntent<MembershipKind>(command: command.context, payload: command.payload, dependencies: dependencies), in: &txn)
+    }
+
+    /// The dependency on a new history share when `payload` invites someone to an encrypted room whose history may be
+    /// shared; none otherwise.
+    private func historyShare(for payload: MembershipCommand, in txn: inout WriteTransaction) throws(StoreFailure) -> [IntentDependency] {
+        guard case .bundleBeforeInvite = history, case .invite(let invitee) = payload.action, case .interned(let nid) = try txn.lookup(payload.room),
+            case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: txn)
+        else {
+            return []
+        }
+        let visibility = try RoomFacts(account: account).historyVisibility(of: payload.room, in: txn)
+        if case .known = visibility, case .notShared = HistorySharingRule.sessions(under: visibility) {
+            return []
+        }
+        let share = try HistorySharing(creator: creator).share(payload.room, with: invitee, in: &txn)
+        return [IntentDependency(target: share, kind: .mustAttemptFirst)]
     }
 }

@@ -13,7 +13,7 @@ package import FabricWork
 /// | `fetchState` | remote, idempotent read | `GET /state` into `staging/spill/intent-<id>.json` at a recorded commit. |
 /// | `applyState` | local, repeated | One chunk of at most 2,000 keys or 2 MiB with the stream-wins rule; a stale epoch restarts at `capture`, a missing spill file refetches (`snapshotMissing`); the last chunk finishes the snapshot. |
 /// | `replay` | local | Deletes the spill file, then replays the room's `quarantine_item` rows through their normal paths. |
-/// | `rebuild` | local, repeated | One chunk of one projection's rebuild of the room per transaction, with the epoch check (`ChunkedRoomRebuild`; any other projection rebuilds the room in one transaction); then deletes `room_health`. |
+/// | `rebuild` | local, repeated | One chunk of one projection's rebuild of the room per transaction, at most 2,000 keys (`RoomRebuildBudget`), with the epoch check (`ChunkedRoomRebuild`; any other projection rebuilds the room in one transaction); then deletes `room_health`. |
 /// | `verify` | local | Re-runs the detectors: none fires, the room's quarantine rows go; one fires, the room is degraded again and, unless automatic repair stopped, the intent's first pass is followed by a second from `capture`. |
 ///
 /// Lane `.independent`, so a stuck send never blocks repair; the idempotency key `repair:<room>` is held only
@@ -45,12 +45,16 @@ package struct RepairRoomKind: IntentKind {
     private let account: UserId
     /// The store's projections in run order (the list the registry was built from).
     private let projections: [any Projection]
+    /// The work of one `rebuild` chunk (`standard` in production).
+    private let rebuildBudget: RoomRebuildBudget
 
-    /// A repair kind over `steps`, rebuilding `projections`.
-    package init(steps: StateSnapshotSteps, account: UserId, projections: [any Projection]) {
+    /// A repair kind over `steps`, rebuilding `projections` in chunks of `rebuildBudget` keys (production keeps
+    /// `standard`; a test lowers it to see several chunks in a small room).
+    package init(steps: StateSnapshotSteps, account: UserId, projections: [any Projection], rebuildBudget: RoomRebuildBudget = .standard) {
         self.steps = steps
         self.account = account
         self.projections = projections
+        self.rebuildBudget = rebuildBudget
     }
 
     /// The idempotency key of a room's repair.
@@ -82,8 +86,12 @@ package struct RepairRoomKind: IntentKind {
             switch try steps.applyChunk(payload.room, intent: payload.intent, capture: capture.snapshot, application: application, in: &txn) {
             case .stale: return .next(.capture, payload.at(.capturing))
             case .missing: return .next(.fetchState, payload.at(.fetching(capture)))
-            case .applied(let next): return .next(.applyState, payload.at(.applying(capture, next)))
-            case .finished: return .next(.replay, payload.at(.replaying(capture)))
+            case .applied(let next):
+                try Self.reachAfterStateChunk()
+                return .next(.applyState, payload.at(.applying(capture, next)))
+            case .finished:
+                try Self.reachAfterStateChunk()
+                return .next(.replay, payload.at(.replaying(capture)))
             }
         case (.replay, .replaying(let capture)):
             steps.discardSpill(of: payload.intent)
@@ -100,7 +108,7 @@ package struct RepairRoomKind: IntentKind {
                 try RoomHealthStore.clear(payload.room, in: &txn)
                 return .next(.verify, payload.at(.verifying(capture)))
             }
-            let next = try RoomRebuildRun.chunk(of: projection, room: payload.room, from: progress, in: &txn)
+            let next = try RoomRebuildRun.chunk(of: projection, room: payload.room, from: progress, within: rebuildBudget, in: &txn)
             return .next(.rebuild, payload.at(.rebuilding(capture, next)))
         case (.verify, .verifying(let capture)):
             return try verify(payload, capture: capture, in: &txn)
@@ -157,6 +165,14 @@ package struct RepairRoomKind: IntentKind {
     /// The read is simply read again.
     package func resumption(of step: RepairStep) -> Resumption<RepairStep> {
         .resendCommittedBytes
+    }
+
+    /// The debug crash point after an `applyState` chunk's writes, inside its transaction (`SyncCrashPoints`): an armed
+    /// `fail` throws, so the chunk rolls back as a kill before its commit leaves it.
+    private static func reachAfterStateChunk() throws(StoreFailure) {
+        if case .fail = SyncCrashPoints.afterStateChunk.reach() {
+            throw SyncCrashPoints.injected(SyncCrashPoints.afterStateChunk)
+        }
     }
 
     /// `capture`: bumps and records the epoch and marks the room `repairing`; a room the store has never

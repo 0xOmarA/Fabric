@@ -15,7 +15,7 @@ internal import FabricProtocol
 /// its room at once and is retired once its last effect (the release of its media session) has run, which is
 /// what `randomCallEventSequencesAlwaysEndWithEverythingReleased` checks.
 ///
-/// The runtime feeds it the room's call events (`receive(_:in:age:)`, after decryption), departures
+/// The runtime feeds it the room's call events (`receive(_:in:age:sinceReceipt:joinRule:)`, after decryption), departures
 /// (`memberLeft(_:in:)`) and network epochs (`networkChanged()`); signalling leaves through `CallSignalSender`
 /// on each call's own lane, and media is the `CallMediaEngine`'s. The UI role's composition root runs `run()` as
 /// a child task for the registry's lifetime (backbone 6.4): it owns the subscriptions to the engine's event
@@ -41,7 +41,9 @@ package actor CallSessionRegistry {
     /// The ICE servers.
     let iceServers: any IceServerSource
     /// The call clock.
-    let clock: CallClock
+    let clock: OpenedClock
+    /// The tracked tasks `run()`'s children belong to (backbone 3.7).
+    let tasks: Activity
     /// Every session not yet retired, by serial.
     var slots: [SessionSerial: SessionSlot] = [:]
     /// The live session of each room.
@@ -53,15 +55,23 @@ package actor CallSessionRegistry {
     /// The next session serial.
     var nextSerial = SessionSerial(1)
     /// The deadline of the wake-up last requested from `run()`, while any session has one.
-    var timer: CallInstant?
+    var timer: ClockReading?
     /// Work for `run()`: event subscriptions and wake-ups, consumed by its one task group.
-    let jobs: AsyncStream<RegistryJob>
+    let jobs: TrackedStream<RegistryJob>
     /// The producing side of `jobs`.
-    let jobSink: AsyncStream<RegistryJob>.Continuation
+    let jobSink: TrackedStream<RegistryJob>.Continuation
     /// Observers of session changes.
-    var observers: [Int: AsyncStream<CallSessionSnapshot>.Continuation] = [:]
+    var observers: [Int: TrackedStream<CallSessionSnapshot>.Continuation] = [:]
     /// The next observer key.
     var nextObserver = 0
+    /// Screen shares the engine has not answered yet or whose caller has not collected the answer, by ticket.
+    var shares: [ShareTicket: ShareProgress] = [:]
+    /// The next share ticket.
+    var nextShare = ShareTicket(value: 1)
+    /// Renegotiating changes whose outcome has not reached their caller, by ticket.
+    var changes: [ChangeTicket: ChangeProgress] = [:]
+    /// The next change ticket.
+    var nextChange = ChangeTicket(value: 1)
 
     /// A registry for `ownUser`'s account.
     package init(
@@ -72,27 +82,32 @@ package actor CallSessionRegistry {
         self.engine = engine
         self.sender = sender
         self.iceServers = iceServers
-        clock = CallClock(time)
-        (jobs, jobSink) = AsyncStream.makeStream(of: RegistryJob.self)
+        clock = OpenedClock.continuous(of: time)
+        tasks = time.activity
+        /// The job queue `run()` reads and its feeding side.
+        let jobPair = TrackedStream<RegistryJob>.makeStream()
+        jobs = jobPair.stream
+        jobSink = jobPair.continuation
     }
 
     /// Runs the registry's background work until cancelled: follows each prepared media session's event stream
     /// (until the engine finishes it at `end`) and wakes up at the earliest deadline. Run once, by the owner of
-    /// the registry's task tree.
+    /// the registry's task tree. Every child is a tracked task of the time source's activity, so a manual clock sees the
+    /// registry settle (backbone 3.7).
     package func run() async {
         let clock = clock
         let engine = engine
-        await withDiscardingTaskGroup { group in
+        await withTrackedDiscardingTaskGroup(in: tasks) { group in
             for await job in jobs {
                 switch job {
                 case .follow(let session):
-                    group.addTask {
+                    group.addTask("voip.follow") {
                         for await event in engine.events(session) {
                             await self.deliver(event, from: session)
                         }
                     }
                 case .wake(let deadline):
-                    group.addTask {
+                    group.addTask("voip.wake") {
                         do {
                             try await clock.sleep(until: deadline)
                         } catch {
@@ -125,7 +140,7 @@ package actor CallSessionRegistry {
         }
         let session = CallSession.outgoing(
             call: call, ownUser: ownUser, party: .random(using: &generator),
-            setup: CallSetup(target: target, media: media, step: .preparingMedia))
+            setup: CallSetup(target: target, media: media, stream: capture.stream, step: .preparingMedia))
         let serial = install(session, effects: [.prepare(capture)])
         await drain(serial)
         return call
@@ -158,16 +173,66 @@ package actor CallSessionRegistry {
         await act(.setMute(track, state), in: room)
     }
 
-    /// Applies one call event of `room`, decoded after decryption; `age` is the event's clamped age at receipt,
-    /// which shortens an invite's remaining lifetime.
-    package func receive(_ signal: CallSignal, in room: RoomId, age: Knowledge<EventAge>) async {
+    /// Shares `selection` again in the room's call placed by sharing: the restart from the picker after Stop Sharing,
+    /// or another screen or window picked while sharing (CR-W14-17 (1)). The engine switches the capture to it and
+    /// the track the call already sends carries it, so nothing is renegotiated; once the capture runs, the session
+    /// sends `video_muted` false in `m.call.sdp_stream_metadata_changed` (while the invite rings, after the answer is
+    /// selected).
+    ///
+    /// The engine is asked through the session's effects, in order with its other operations, and the outcome comes
+    /// back under a ticket even when another caller is carrying out the session's effects: a refusal leaves the
+    /// screen muted, sends nothing, and is returned for the window to answer (the System Settings alert for
+    /// `permissionDenied(.screen)`).
+    package func shareScreen(_ selection: ScreenShareSelection, in room: RoomId) async -> ScreenShareOutcome {
+        guard let serial = rooms[room], slots[serial]?.session.phase.screenStream != nil else {
+            return .noScreenStream
+        }
+        let ticket = nextShare
+        nextShare = ticket.next
+        shares[ticket] = .running
+        await process(serial, .shareScreen(selection, ticket))
+        return await outcome(of: ticket)
+    }
+
+    /// Hold, resume, Turn On Camera, or start or stop sharing in the room's connected call, renegotiating it through
+    /// `m.call.negotiate` (CR-W14-17 (1) to (3), decision 4); returns once the peer answered, the negotiation failed or
+    /// the call ended.
+    ///
+    /// Only what `CallSessionPhase.controls` enables is started; anything else is `unavailable` and sends nothing, so a
+    /// version 0 peer is never sent a negotiation. The change takes effect when it is asked for (a hold sends nothing
+    /// from that moment) and is undone when the negotiation fails, whose lifetime is the 90 s the offer declares.
+    package func change(_ change: CallMediaChange, in room: RoomId) async -> MediaChangeOutcome {
+        await requestChange(change, in: room).outcome()
+    }
+
+    /// Starts `change` as `change(_:in:)` does and returns once the session took it, with the request whose `outcome()`
+    /// waits for the peer; a window that does not wait for the answer collects the outcome later. The outcome is kept
+    /// until it is collected, so a request must be collected once.
+    package func requestChange(_ change: CallMediaChange, in room: RoomId) async -> ChangeRequest {
+        guard let serial = rooms[room] else {
+            return ChangeRequest(registry: self, waiting: .settled(.unavailable))
+        }
+        let ticket = nextChange
+        nextChange = ticket.next
+        changes[ticket] = .running
+        await process(serial, .change(change, ticket))
+        return ChangeRequest(registry: self, waiting: .ticket(ticket))
+    }
+
+    /// Applies one call event of `room`, decoded after decryption: `age` is its age as the server reported it at
+    /// receipt and `sinceReceipt` the time since then (the wait for its key), which shorten an invite's ring and expire
+    /// a negotiation; `joinRule` is the room's, read with the event, since an invite in a public room is not presented.
+    package func receive(
+        _ signal: CallSignal, in room: RoomId, age: Knowledge<EventAge>, sinceReceipt: Duration, joinRule: InviteJoinRule
+    ) async {
         guard case .invite(let invite) = signal.kind else {
             if let serial = rooms[room] {
-                await process(serial, .remote(signal))
+                await process(serial, .remote(signal, SignalArrival(age: age, sinceReceipt: sinceReceipt)))
             }
             return
         }
-        guard let received = presentable(signal, invite, in: room, age: age) else {
+        guard let received = presentable(signal, invite, in: room, age: age, sinceReceipt: sinceReceipt, joinRule: joinRule)
+        else {
             return
         }
         if let serial = rooms[room] {
@@ -225,21 +290,22 @@ package actor CallSessionRegistry {
         finished.last { $0.call == call }?.reason
     }
 
-    /// What the registry still holds: live and retiring sessions, attached media sessions and the wake-up.
+    /// What the registry still holds: live and retiring sessions, attached media sessions, screen shares and changes
+    /// whose outcome has not reached their caller, and the wake-up.
     package func activity() -> RegistryActivity {
         RegistryActivity(
             liveSessions: rooms.count, retiringSessions: slots.count - rooms.count, attachedMedia: mediaOwners.count,
-            wake: timer == nil ? .idle : .scheduled)
+            pendingShares: shares.count, pendingChanges: changes.count, wake: timer == nil ? .idle : .scheduled)
     }
 
     /// Every session change from now on, ending with each session's `ended` snapshot; an observer whose stream
     /// was dropped is forgotten at the next change.
-    package func updates() -> AsyncStream<CallSessionSnapshot> {
-        let (stream, continuation) = AsyncStream.makeStream(of: CallSessionSnapshot.self)
+    package func updates() -> TrackedStream<CallSessionSnapshot> {
+        let updates = TrackedStream<CallSessionSnapshot>.makeStream()
         let key = nextObserver
         nextObserver += 1
-        observers[key] = continuation
-        return stream
+        observers[key] = updates.continuation
+        return updates.stream
     }
 
     /// Applies a user action to the room's session.
@@ -251,23 +317,23 @@ package actor CallSessionRegistry {
     }
 
     /// The invite as sessions take it, or `nil` when it is not for this device: sent by the own user (direction
-    /// outgoing, ES 1.6.3), for another user, a call that already finished here, or past its lifetime.
-    private func presentable(_ signal: CallSignal, _ invite: InviteSignal, in room: RoomId, age: Knowledge<EventAge>)
-        -> ReceivedInvite?
-    {
+    /// outgoing, ES 1.6.3), for another user, a call that already finished here, in a room whose join rule is public, or
+    /// with less ring time left than `InviteLiveness.minimumRemaining` under the rule the system ring follows (PN 1.9),
+    /// whose remaining time also sets when the presented invite expires. A call-waiting invite during a call follows
+    /// the same rules.
+    private func presentable(
+        _ signal: CallSignal, _ invite: InviteSignal, in room: RoomId, age: Knowledge<EventAge>, sinceReceipt: Duration,
+        joinRule: InviteJoinRule
+    ) -> ReceivedInvite? {
         let forUs: Bool =
             switch invite.target {
             case .anyMember: true
             case .user(let user): user == ownUser
             }
-        let elapsed: Duration =
-            switch age {
-            case .known(let age): age.duration
-            case .confirmedAbsent, .unknown, .unavailable: .zero
-            }
-        let remaining = invite.lifetime - elapsed
-        guard forUs, signal.sender.user != ownUser, !finished.contains(where: { $0.call == CallKey(room: room, call: signal.call) }),
-            remaining > .zero
+        let remaining = InviteLiveness.remaining(lifetime: invite.lifetime, age: age, sinceReceipt: sinceReceipt)
+        guard forUs, signal.sender.user != ownUser, joinRule == .notPublic,
+            !finished.contains(where: { $0.call == CallKey(room: room, call: signal.call) }),
+            remaining >= InviteLiveness.minimumRemaining
         else {
             return nil
         }
@@ -286,12 +352,65 @@ struct FinishedCall: Sendable, Equatable {
     let reason: CallEndReason
 }
 
+/// How far one `shareScreen(_:in:)` call is.
+enum ShareProgress {
+    /// The engine has not answered and nobody waits yet.
+    case running
+    /// The caller waits for the engine's answer, a tracked wait (backbone 3.7).
+    case awaited(TrackedResumer<ScreenShareOutcome, Never>)
+    /// The engine answered before the caller started waiting.
+    case finished(ScreenShareOutcome)
+}
+
+/// One change started through `CallSessionRegistry.requestChange(_:in:)`.
+package struct ChangeRequest: Sendable {
+    /// The registry holding its outcome.
+    let registry: CallSessionRegistry
+    /// What the outcome waits on.
+    let waiting: ChangeWaiting
+
+    /// The change's outcome, once the peer answered, the negotiation failed or the call ended.
+    package func outcome() async -> MediaChangeOutcome {
+        switch waiting {
+        case .settled(let outcome): outcome
+        case .ticket(let ticket): await registry.outcome(of: ticket)
+        }
+    }
+
+    /// The change's outcome when it is already settled, collecting it, or nothing while the negotiation still runs: a
+    /// window that polls on its own redraws instead of waiting.
+    package func settledOutcome() async -> MediaChangeOutcome? {
+        switch waiting {
+        case .settled(let outcome): outcome
+        case .ticket(let ticket): await registry.settledOutcome(of: ticket)
+        }
+    }
+}
+
+/// What a change request's outcome waits on.
+enum ChangeWaiting: Sendable {
+    /// Nothing: it was settled before a ticket was handed out.
+    case settled(MediaChangeOutcome)
+    /// The session's report under this ticket.
+    case ticket(ChangeTicket)
+}
+
+/// How far one `change(_:in:)` call is.
+enum ChangeProgress {
+    /// The session has not reported the outcome and nobody waits yet.
+    case running
+    /// The caller waits for the outcome, a tracked wait (backbone 3.7).
+    case awaited(TrackedResumer<MediaChangeOutcome, Never>)
+    /// The outcome arrived before the caller started waiting.
+    case finished(MediaChangeOutcome)
+}
+
 /// Background work `run()` carries out.
 enum RegistryJob: Sendable {
     /// Follow a prepared media session's events.
     case follow(MediaSessionID)
     /// Apply the deadlines due at this instant.
-    case wake(CallInstant)
+    case wake(ClockReading)
 }
 
 /// What a registry holds, for diagnostics and tests.
@@ -302,11 +421,17 @@ package struct RegistryActivity: Sendable, Equatable {
     package let retiringSessions: Int
     /// Media sessions the engine prepared and the registry has not released.
     package let attachedMedia: Int
+    /// Restarts from the picker (`shareScreen(_:in:)`) whose outcome has not reached their caller; a ticket left here
+    /// would be a caller waiting for ever.
+    package let pendingShares: Int
+    /// Renegotiating changes (`change(_:in:)`) whose outcome has not reached their caller.
+    package let pendingChanges: Int
     /// Whether a deadline wake-up is scheduled.
     package let wake: WakeState
 
-    /// Nothing held: no session, no media, no wake-up.
-    package static let quiescent = RegistryActivity(liveSessions: 0, retiringSessions: 0, attachedMedia: 0, wake: .idle)
+    /// Nothing held: no session, no media, no pending share or change, no wake-up.
+    package static let quiescent = RegistryActivity(
+        liveSessions: 0, retiringSessions: 0, attachedMedia: 0, pendingShares: 0, pendingChanges: 0, wake: .idle)
 }
 
 /// Whether the registry's deadline wake-up is scheduled.

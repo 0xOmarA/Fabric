@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricJSON
+package import FabricNotify
 internal import FabricRuntime
 package import FabricStore
 package import FabricVoIP
@@ -14,7 +15,15 @@ internal import os
 /// process stored. It walks the `event` table by `event_nid` past the last event it read, keeping only events of a live
 /// or catch-up sync, so history reached by pagination or context never reaches a session. An encrypted event without
 /// its key yet is looked at again on later commits for as long as an invite could still be answered (`decryptionWait`);
-/// once its key arrived its call signal goes to the registry with the time it waited added to its age.
+/// once its key arrived its call signal goes to the registry with its age at receipt and, apart from it, the time it
+/// waited, which the registry subtracts from the ring as the system ring does (`InviteLiveness`). Each signal carries
+/// the room's join rule, read in the same read transaction, so an invite in a public room is not presented in-app
+/// either (spec "Invitees", PN 1.9).
+///
+/// An invite goes to the registry only while `admission` answers `answerable` for its room: the account's calls ask
+/// whether the account is offered calls (ES 1.4.7), since a presented invite offers Answer and Decline, which send
+/// `m.call.*` events a guest on a server before v1.2 may not send. An invite refused there never reaches a session, so
+/// no ring mirror, call window or Join shows it; the room's timeline still does.
 ///
 /// ```swift
 /// let intake = CallIntake(readers: readers, feed: feed, registry: registry, turn: turn, time: time, start: await CallIntake.start(of: readers))
@@ -38,10 +47,14 @@ nonisolated package struct CallIntake: Sendable {
     private let time: TimeSource
     /// Where the intake starts.
     private let start: CallIntakeStart
+    /// Whether an invite in a room is presented (asked for each invite as it is delivered).
+    private let admission: CallInviteAdmission
 
-    /// An intake reading `readers` at the commits of `feed` into `registry` from `start` on, telling `turn` of rings.
+    /// An intake reading `readers` at the commits of `feed` into `registry` from `start` on, telling `turn` of rings,
+    /// presenting the invites `admission` admits (every invite unless it says otherwise).
     package init(
-        readers: ReaderPool, feed: ChangeFeed, registry: CallSessionRegistry, turn: TurnCredentialCache?, time: TimeSource, start: CallIntakeStart
+        readers: ReaderPool, feed: ChangeFeed, registry: CallSessionRegistry, turn: TurnCredentialCache?, time: TimeSource, start: CallIntakeStart,
+        admission: @escaping CallInviteAdmission = { _ in .answerable }
     ) {
         self.readers = readers
         self.feed = feed
@@ -49,6 +62,7 @@ nonisolated package struct CallIntake: Sendable {
         self.turn = turn
         self.time = time
         self.start = start
+        self.admission = admission
     }
 
     /// Where an intake of `readers` starts when the account's calls are built: after the newest event stored then, so an
@@ -102,8 +116,8 @@ nonisolated package struct CallIntake: Sendable {
                     return .none
                 }
                 switch try Self.item(of: row, in: snapshot, plaintext: DecryptedCallPlaintext()) {
-                case .item(.signal(let signal, _, let age)) where signal.call == call.call:
-                    return .signal(signal, age: age)
+                case .item(.signal(let signal, _, let age, _, let joinRule)) where signal.call == call.call:
+                    return .signal(signal, age: age, joinRule: joinRule)
                 case .item, .waitForKey, .nothing:
                     return .none
                 }
@@ -114,14 +128,23 @@ nonisolated package struct CallIntake: Sendable {
         }
     }
 
-    /// Hands one item to the registry.
+    /// Whether an invite arriving in `room` now would be presented: the answer of the intake's `admission`, which reports
+    /// a refusal as it would for a real invite.
+    package func admits(inviteIn room: RoomId) async -> IncomingCallAvailability {
+        await admission(room)
+    }
+
+    /// Hands one item to the registry; an invite only when `admission` admits it.
     private func deliver(_ item: IntakeItem) async {
         switch item {
-        case .signal(let signal, let room, let age):
+        case .signal(let signal, let room, let age, let sinceReceipt, let joinRule):
             if case .invite = signal.kind {
+                guard await admits(inviteIn: room) == .answerable else {
+                    return
+                }
                 await turn?.ringArrived()
             }
-            await registry.receive(signal, in: room, age: age)
+            await registry.receive(signal, in: room, age: age, sinceReceipt: sinceReceipt, joinRule: joinRule)
         case .departure(let user, let room):
             await registry.memberLeft(user, in: room)
         }
@@ -137,8 +160,9 @@ nonisolated package struct CallIntake: Sendable {
                 var stillWaiting: [WaitingEvent] = []
                 for entry in waiting {
                     switch try Self.decrypted(entry.event, in: snapshot, plaintext: plaintext) {
-                    case .signal(let signal, let room):
-                        items.append(.signal(signal, room: room, age: entry.age(at: now)))
+                    case .signal(let signal, let room, let joinRule):
+                        items.append(
+                            .signal(signal, room: room, age: entry.age, sinceReceipt: now - entry.seen, joinRule: joinRule))
                     case .notACall:
                         break
                     case .notYet where now - entry.seen < Self.decryptionWait:
@@ -185,8 +209,11 @@ nonisolated package struct CallIntake: Sendable {
             return .item(.departure(target, room: room))
         case "m.room.encrypted":
             switch try decrypted(row.event, in: snapshot, plaintext: plaintext) {
-            case .signal(let signal, _):
-                return .item(.signal(signal, room: room, age: EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved)))
+            case .signal(let signal, _, let joinRule):
+                return .item(
+                    .signal(
+                        signal, room: room, age: EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved),
+                        sinceReceipt: .zero, joinRule: joinRule))
             case .notACall:
                 return .nothing
             case .notYet:
@@ -198,8 +225,23 @@ nonisolated package struct CallIntake: Sendable {
             else {
                 return .nothing
             }
-            return .item(.signal(signal, room: room, age: EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved)))
+            return .item(
+                .signal(
+                    signal, room: room, age: EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved),
+                    sinceReceipt: .zero, joinRule: try joinRule(of: row.room, in: snapshot)))
         }
+    }
+
+    /// The room's join rule as the ring rules read it (`m.room.join_rules` `join_rule`, as PN's ledger reads it): an
+    /// absent or invalid event is not public.
+    private static func joinRule(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> InviteJoinRule {
+        guard let row = try snapshot.query(JoinRuleQuery.ofRoom, room).first, row.validity == .valid,
+            let document = try? JSONDocument.parse(row.raw),
+            let rule = try? document.root.member("content").member("join_rule").string()
+        else {
+            return .notPublic
+        }
+        return rule == "public" ? .public : .notPublic
     }
 
     /// The call signal of an encrypted event, once decrypted.
@@ -216,14 +258,14 @@ nonisolated package struct CallIntake: Sendable {
         else {
             return .notACall
         }
-        return .signal(signal, room: room)
+        return .signal(signal, room: room, joinRule: try joinRule(of: row.room, in: snapshot))
     }
 }
 
 /// A call's invite as the store holds it.
 nonisolated package enum StoredInvite: Sendable {
-    /// The invite with its age at receipt.
-    case signal(CallSignal, age: Knowledge<EventAge>)
+    /// The invite with its age at receipt and its room's join rule.
+    case signal(CallSignal, age: Knowledge<EventAge>, joinRule: InviteJoinRule)
     /// The call is unknown, settled, or its invite cannot be read as one.
     case none
 }
@@ -244,10 +286,15 @@ nonisolated package enum CallIntakeStart: Sendable, Equatable {
     }
 }
 
+/// Whether the account's calls present an invite that arrived in a room: `answerable` hands it to the registry,
+/// `notOffered` drops it (ES 1.4.7). Asked on the main actor, where the account's capabilities live.
+package typealias CallInviteAdmission = @MainActor @Sendable (RoomId) -> IncomingCallAvailability
+
 /// One thing for the registry.
 nonisolated private enum IntakeItem: Sendable {
-    /// A call signal of a room with its age at receipt.
-    case signal(CallSignal, room: RoomId, age: Knowledge<EventAge>)
+    /// A call signal of a room with its age at receipt, the time since receipt (the wait for its key) and the room's
+    /// join rule.
+    case signal(CallSignal, room: RoomId, age: Knowledge<EventAge>, sinceReceipt: Duration, joinRule: InviteJoinRule)
     /// A member left or was banned from a room.
     case departure(UserId, room: RoomId)
 }
@@ -261,15 +308,10 @@ nonisolated private struct WaitingEvent: Sendable {
     /// When the intake first read it.
     let seen: ContinuousClock.Instant
 
-    /// The event's age at `now`: its age at receipt plus the time it waited for its key.
-    func age(at now: ContinuousClock.Instant) -> Knowledge<EventAge> {
-        let waited = now - seen
-        let milliseconds = waited.components.seconds.multipliedReportingOverflow(by: 1_000)
-        guard let reported, !milliseconds.overflow else {
-            return EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved)
-        }
-        let total = reported.addingReportingOverflow(milliseconds.partialValue)
-        return EventAge.atReceipt(reportedMilliseconds: total.overflow ? reported : total.partialValue, window: .unobserved)
+    /// The event's age at receipt; the time it waited for its key travels apart from it, so an unreported age keeps
+    /// the wait.
+    var age: Knowledge<EventAge> {
+        EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved)
     }
 }
 
@@ -297,8 +339,8 @@ nonisolated private enum RowOutcome: Sendable {
 
 /// What an encrypted event's decryption shows.
 nonisolated private enum DecryptedOutcome: Sendable {
-    /// A call signal of this room.
-    case signal(CallSignal, room: RoomId)
+    /// A call signal of this room, with the room's join rule.
+    case signal(CallSignal, room: RoomId, joinRule: InviteJoinRule)
     /// Not a call event.
     case notACall
     /// Not decrypted yet.
@@ -375,6 +417,41 @@ nonisolated private enum CallEventByIDQuery: StoreQuery {
     var sql: StaticString { "SELECT event_nid, room_nid, sender_nid, type, state_key, raw FROM event WHERE event_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// A room's current `m.room.join_rules` event, as PN's ledger reads it (`StateEventRawQuery`).
+nonisolated private enum JoinRuleQuery: StoreQuery {
+    /// Of a room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The event's bytes and validity.
+    typealias Row = JoinRuleRow
+
+    /// The SQL; served by `room_state`'s primary key and `event`'s.
+    var sql: StaticString {
+        """
+        SELECT e.raw, s.validity FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
+        WHERE s.room_nid = ?1 AND s.type = 'm.room.join_rules' AND s.state_key = ''
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A join rules event as the intake reads it.
+nonisolated private struct JoinRuleRow: SQLRowDecodable, Sendable {
+    /// Its stored bytes.
+    let raw: [UInt8]
+    /// Whether DC treats its content as valid.
+    let validity: StateContentValidity
+
+    /// Decodes `raw, validity`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        raw = try row.blob(0)
+        validity = try row.code(StateContentValidity.self, 1)
+    }
 }
 
 /// The room and sender of one event.

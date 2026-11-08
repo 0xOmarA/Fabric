@@ -4,7 +4,9 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
+import Synchronization
 
 /// A homeserver of one scripted room for unit tests of pagination, fetch by ID and repair: it answers
 /// `/messages`, `/context`, `/event` and `/state` from a `ServerRoom` exactly as a spec-following server does
@@ -12,7 +14,9 @@ import Foundation
 /// the endpoints' real decoders.
 ///
 /// Tests can make the next requests of one endpoint fail with a status, answer with a scripted body, or wait
-/// until released; every request is logged. The weaker oracle of a scripted server is labelled by the tests
+/// until released; every request is logged. A held request waits at a tracked wait, so a manual clock's `settle()`
+/// counts it as idle, and `awaitHeld(_:count:)` returns once that many requests of an endpoint have been held, so a
+/// test acts on a held request with no polling. The weaker oracle of a scripted server is labelled by the tests
 /// that use it; the integration suite checks the same behaviour against tuwunel.
 actor ScriptedHomeserver: RequestSender {
     /// The room's history.
@@ -22,15 +26,21 @@ actor ScriptedHomeserver: RequestSender {
     /// Scripted answers per endpoint, oldest first.
     private var scripts: [ScriptedEndpoint: [HomeserverAnswer]] = [:]
     /// Requests held until released, per endpoint.
-    private var held: [ScriptedEndpoint: [CheckedContinuation<Void, Never>]] = [:]
+    private var held: [ScriptedEndpoint: [TrackedResumer<Void, Never>]] = [:]
+    /// The requests held so far, per endpoint, released or not.
+    private let heldCounts = Mutex<[ScriptedEndpoint: CountWaiters]>([:])
     /// How many coming requests of an endpoint to hold.
     private var holds: [ScriptedEndpoint: Int] = [:]
     /// Every request, in arrival order.
     private(set) var log: [ScriptedRequest] = []
+    /// The clocks of the fixture that drives the server: an answer is received at their continuous reading, so arrival
+    /// instants move only when the test moves them.
+    private let time: TimeSource
 
-    /// A server holding `server`'s room.
-    init(_ server: ServerRoom) {
+    /// A server holding `server`'s room, stamping its answers with `time`'s continuous clock.
+    init(_ server: ServerRoom, time: TimeSource) {
         self.server = server
+        self.time = time
     }
 
     /// Moves the room's newest event.
@@ -57,7 +67,24 @@ actor ScriptedHomeserver: RequestSender {
     func release(_ endpoint: ScriptedEndpoint) {
         let waiting = held.removeValue(forKey: endpoint) ?? []
         for request in waiting {
-            request.resume()
+            request.resume(returning: ())
+        }
+    }
+
+    /// Returns once `count` requests of `endpoint` have been held, released or not (at once when they have).
+    nonisolated func awaitHeld(_ endpoint: ScriptedEndpoint, count: Int) async {
+        await heldCount(of: endpoint).wait(atLeast: count)
+    }
+
+    /// The count of the requests of `endpoint` held so far.
+    private nonisolated func heldCount(of endpoint: ScriptedEndpoint) -> CountWaiters {
+        heldCounts.withLock { counts in
+            if let existing = counts[endpoint] {
+                return existing
+            }
+            let created = CountWaiters()
+            counts[endpoint] = created
+            return created
         }
     }
 
@@ -96,7 +123,10 @@ actor ScriptedHomeserver: RequestSender {
         log.append(ScriptedRequest(endpoint: kind, target: endpoint.target))
         if let count = holds[kind], count > 0 {
             holds[kind] = count - 1
-            await withCheckedContinuation { held[kind, default: []].append($0) }
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+                held[kind, default: []].append(resumer)
+                heldCount(of: kind).increment()
+            }
         }
         let answer: HomeserverAnswer
         if var queue = scripts[kind], !queue.isEmpty {
@@ -109,7 +139,7 @@ actor ScriptedHomeserver: RequestSender {
         case .body(let value):
             do {
                 let response = try E.decode(HTTPResponse(status: 200, body: .memory(value.encoded())))
-                return Received(value: response, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                return Received(value: response, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)
             }
@@ -223,10 +253,12 @@ enum ScriptedEndpoint: Hashable, Sendable {
     case event
     /// `/state`.
     case state
-    /// `/relations/{eventId}/{relType}`.
+    /// `/relations/{eventId}`, the thread fill's form (no `rel_type`, `recurse`), and `/relations/{eventId}/{relType}`.
     case relations
     /// `/threads`.
     case threads
+    /// `/timestamp_to_event`.
+    case timestamp
     /// Anything else.
     case other
 
@@ -237,8 +269,9 @@ enum ScriptedEndpoint: Hashable, Sendable {
         case is GetEventContext: self = .context
         case is GetOneRoomEvent: self = .event
         case is GetRoomState: self = .state
-        case is GetRelatingEventsWithRelType: self = .relations
+        case is GetRelatingEvents, is GetRelatingEventsWithRelType: self = .relations
         case is GetThreadRoots: self = .threads
+        case is GetEventByTimestamp: self = .timestamp
         default: self = .other
         }
     }

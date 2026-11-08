@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricMedia
 internal import FabricPresentation
 internal import FabricSync
@@ -57,7 +58,7 @@ extension MainWindowController {
         }
         let surface = session.surface
         let context = GalleryContext(
-            ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
             eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let gallery = GalleryViewController(
             model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,
@@ -74,20 +75,16 @@ extension MainWindowController {
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
-    /// message each, in order; a file that could not be sent tells the user why.
-    func sendFiles(_ files: [FileToSend]) {
+    /// message each, in order, placed as the composer's `placement` says (its thread, or the reply being written); a
+    /// file that could not be sent tells the user why.
+    func sendFiles(_ files: [FileToSend], placement: MessagePlacement) {
         guard let session, let room = session.shownRoom else {
             return
         }
-        let thread: SendThread =
-            switch session.shownThread ?? .main {
-            case .main: .main
-            case .thread(let root): .thread(root: root)
-            }
         let sends = session.mediaSends
         tasks.spawn { [weak self] in
             for file in files {
-                let outcome = await sends.send(file, in: room, thread: thread)
+                let outcome = await sends.send(file, in: room, placement: placement, caption: .none)
                 self?.statistics.filesSent += outcome == .sent ? 1 : 0
                 switch outcome {
                 case .sent: break

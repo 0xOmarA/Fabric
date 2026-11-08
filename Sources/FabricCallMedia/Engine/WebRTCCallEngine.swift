@@ -1,6 +1,6 @@
 package import FabricProtocol
 package import FabricVoIP
-internal import FabricCore
+package import FabricCore
 internal import Foundation
 internal import os
 internal import ScreenCaptureKit
@@ -15,7 +15,9 @@ internal import WebRTC
 /// (ES E2, E6). WebRTC's wrappers forward their work to WebRTC's signalling and worker threads, so an engine call
 /// is a few dispatches; capture, encoding, decoding and network I/O never run on the main thread. Delegate
 /// callbacks, renderer events and statistics reach the domain through `DelegateBridge` as `Sendable` values
-/// re-enqueued on the main queue, so the engine starts no task of its own.
+/// re-enqueued on the main queue. The engine's only tasks are the tick loops of its statistics samplers and synthetic
+/// captures, tracked roots of `time`'s activity that their part owns and cancels (BB 6.4, 3.7); each session's events
+/// are a `TrackedStream`, so the registry's follower parks as a tracked wait between them.
 ///
 /// The factory is created when the first call is prepared or when a ring arrives (`prewarm()`), never at launch.
 /// Each session's media is described by `MediaSession`; `end(_:)` releases all of it on every path. The SDP and
@@ -23,13 +25,15 @@ internal import WebRTC
 /// file that reveals them.
 ///
 /// ```swift
-/// let engine = WebRTCCallEngine(configuration: .app)
+/// let engine = WebRTCCallEngine(configuration: .app, time: .system)
 /// let registry = CallSessionRegistry(ownUser: me, engine: engine, sender: sends, iceServers: turn, time: .system)
 /// ```
 @MainActor
 package final class WebRTCCallEngine {
     /// Capture policy and power reason.
     package let configuration: CallMediaConfiguration
+    /// The clocks the samplers and synthetic captures tick on, and the activity their loops are counted in.
+    private let time: TimeSource
     /// Narrows or authorises capture plans.
     private let authorizer: CaptureAuthorizer
     /// The factory, once created.
@@ -39,13 +43,15 @@ package final class WebRTCCallEngine {
     /// The number of the next session.
     private var nextSession = MediaSessionID(1)
     /// Streams created by `prepare` and not yet taken by `events(_:)`; read without the main actor.
-    private nonisolated let pendingStreams = Mutex<[MediaSessionID: AsyncStream<CallMediaEvent>]>([:])
+    private nonisolated let pendingStreams = Mutex<[MediaSessionID: TrackedStream<CallMediaEvent>]>([:])
     /// Screen content the user picked, by selection.
     var screenContent: [ScreenShareSelection: SCContentFilter] = [:]
 
-    /// An engine with `configuration`, reading capture access from `access`.
-    package init(configuration: CallMediaConfiguration, access: any CaptureAccessProvider = SystemCaptureAccess()) {
+    /// An engine with `configuration`, timing samples and synthetic frames on `time`, reading capture access from
+    /// `access`.
+    package init(configuration: CallMediaConfiguration, time: TimeSource, access: any CaptureAccessProvider = SystemCaptureAccess()) {
         self.configuration = configuration
+        self.time = time
         authorizer = CaptureAuthorizer(policy: configuration.captureAccess, access: access)
     }
 
@@ -54,9 +60,12 @@ package final class WebRTCCallEngine {
         _ = ensureFactory()
     }
 
-    /// Creates a peer connection with the plan's local media; the plan is authorised or narrowed first.
+    /// Creates a peer connection with the plan's local media; the plan is authorised or narrowed first. Every local
+    /// track joins the one stream the requested plan describes (`CapturePlan.stream`), whose ID the session machine
+    /// writes into `sdp_stream_metadata`.
     package func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         let plan = try await authorizer.resolve(request.capture)
+        let stream = request.capture.stream.id.rawValue
         let factory = ensureFactory()
         let id = nextSession
         nextSession = MediaSessionID(id.value &+ 1)
@@ -72,20 +81,22 @@ package final class WebRTCCallEngine {
         let local: LocalMedia
         do {
             local = try await LocalMedia.start(
-                plan, factory: factory, screen: { [screenContent] in screenContent[$0] }, report: deliver)
+                plan, factory: factory, screen: { [screenContent] in screenContent[$0] }, report: deliver, time: time)
         } catch {
             peerConnection.close()
             throw error
         }
         var offerTransceivers: [RTCRtpTransceiver] = []
-        if local.audioTrack == nil, let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio) {
+        if local.audioTrack == nil,
+            let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: stream))
+        {
             offerTransceivers.append(receiveOnly)
         }
         var refused: [CaptureKind] = []
-        if let track = local.audioTrack, peerConnection.add(track, streamIds: [LocalMedia.streamID]) == nil {
+        if let track = local.audioTrack, peerConnection.add(track, streamIds: [stream]) == nil {
             refused.append(.microphone)
         }
-        if let track = local.videoTrack, peerConnection.add(track, streamIds: [LocalMedia.streamID]) == nil {
+        if let track = local.videoTrack, peerConnection.add(track, streamIds: [stream]) == nil {
             refused.append(local.videoKind)
         }
         if let kind = refused.first {
@@ -93,11 +104,12 @@ package final class WebRTCCallEngine {
             await local.stop()
             throw .deviceUnavailable(kind)
         }
-        let (stream, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
-        pendingStreams.withLock { $0[id] = stream }
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        pendingStreams.withLock { $0[id] = events.stream }
         sessions[id] = MediaSession(
-            id: id, peerConnection: peerConnection, bridge: bridge, local: local, continuation: continuation,
-            deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers)
+            id: id, peerConnection: peerConnection, bridge: bridge, local: local, continuation: events.continuation,
+            deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers,
+            stream: stream, sampler: StatisticsSampler(time: time))
         Log.voip.info("media session prepared: \(id.description, privacy: .public)")
         return id
     }
@@ -114,7 +126,9 @@ package final class WebRTCCallEngine {
         let constraints: RTCMediaConstraints
         switch restart {
         case .none:
-            if !media.hasAudioTransceiver, let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio) {
+            if !media.hasAudioTransceiver,
+                let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: media.stream))
+            {
                 media.offerTransceivers.append(receiveOnly)
             }
             constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -179,6 +193,71 @@ package final class WebRTCCallEngine {
         media.refreshRemoteMedia()
     }
 
+    /// Holds or resumes the session's sending before the offer that renegotiates it (`MediaSession.setHold(_:)`).
+    package func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        sessions[session]?.setHold(change)
+    }
+
+    /// Starts the capture of `video` (authorised as `prepare` authorises a plan: under `neverRequest` only synthetic
+    /// frames) and adds its track to the stream it names, so the next offer negotiates it. A failure adds nothing, and
+    /// a session ended while the capture started stops it again.
+    package func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        let media = try live(session)
+        let requested: VideoCapture =
+            switch video.source {
+            case .camera(.camera(let choice)): .camera(choice)
+            case .camera(.synthetic(let pattern)): .synthetic(pattern)
+            case .screen(let selection): .screen(selection)
+            }
+        let kind: CaptureKind =
+            switch video.source {
+            case .camera: .camera
+            case .screen: .screen
+            }
+        let plan = try await authorizer.resolve(CapturePlan(audio: .receiveOnly, video: requested))
+        guard plan.video != .none else {
+            throw .noDevice(kind)
+        }
+        let started = try await LocalMedia.startVideo(
+            plan.video, factory: ensureFactory(), screen: { [screenContent] in screenContent[$0] }, report: media.deliver,
+            time: time, trackSuffix: "-" + video.stream.rawValue)
+        guard sessions[session] === media, let track = started.track else {
+            await started.stop()
+            throw .unknownSession
+        }
+        guard let sender = media.peerConnection.add(track, streamIds: [video.stream.rawValue]) else {
+            await started.stop()
+            throw .deviceUnavailable(kind)
+        }
+        media.local.keep(AddedTrack(stream: video.stream, video: started, sender: sender))
+    }
+
+    /// Stops the capture of the tracks `addVideo` added to `stream` and removes their senders, so the next offer
+    /// negotiates their sections as not sending, also when they are removed while the call is held.
+    package func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
+        guard let media = sessions[session] else {
+            return
+        }
+        for track in media.local.removeAdded(stream) {
+            media.removeSender(track.sender)
+            await track.video.stop()
+        }
+    }
+
+    /// Rolls back the session's unanswered local offer; a session in any other signalling state is left alone.
+    package func rollback(_ session: MediaSessionID) async {
+        guard let media = sessions[session], media.peerConnection.signalingState == .haveLocalOffer else {
+            return
+        }
+        do {
+            try await Self.negotiating { () async throws in
+                try await media.peerConnection.setLocalDescription(RTCSessionDescription(type: .rollback, sdp: ""))
+            }
+        } catch {
+            Log.voip.notice("an unanswered offer was not rolled back: \(session.description, privacy: .public)")
+        }
+    }
+
     /// Adds remote candidates; the end-of-candidates marker and candidates without a media section are skipped,
     /// and a candidate WebRTC refuses is logged and dropped (the others still connect).
     package func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {
@@ -201,12 +280,37 @@ package final class WebRTCCallEngine {
 
     /// Mutes or unmutes a local track.
     package func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {
-        sessions[session]?.local.setMute(track, state)
+        await sessions[session]?.local.setMute(track, state)
+    }
+
+    /// Shares the content `selection` names in the session's screen track (the restart from the picker in a call
+    /// placed by sharing): the capture switches to it and the track sends again, with no renegotiation. A session
+    /// ended while the capture started stops it again, so no capture outlives its session.
+    package func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        let media = try live(session)
+        guard let filter = screenContent[selection] else {
+            throw .noDevice(.screen)
+        }
+        try await media.local.share(filter)
+        guard sessions[session] === media else {
+            await media.local.stop()
+            throw .unknownSession
+        }
+    }
+
+    /// Routes the session's remote media under the peer's new stream description.
+    package func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
+        sessions[session]?.describe(description)
     }
 
     /// The session's events, once; a second call, or a call for an unknown session, gets a finished stream.
-    package nonisolated func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        pendingStreams.withLock { $0.removeValue(forKey: session) } ?? AsyncStream { $0.finish() }
+    package nonisolated func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        if let pending = pendingStreams.withLock({ $0.removeValue(forKey: session) }) {
+            return pending
+        }
+        let finished = TrackedStream<CallMediaEvent>.makeStream()
+        finished.continuation.finish()
+        return finished.stream
     }
 
     /// Closes the peer connection and releases capture, power activity, renderers and tracks; idempotent.
@@ -219,11 +323,12 @@ package final class WebRTCCallEngine {
         Log.voip.info("media session ended: \(session.description, privacy: .public)")
     }
 
-    /// The receive-only audio transceiver of a session that sends no audio (E5: no microphone is opened).
-    private static var receiveOnlyAudio: RTCRtpTransceiverInit {
+    /// The receive-only audio transceiver of a session that sends no audio (E5: no microphone is opened), in the
+    /// session's one stream.
+    private static func receiveOnlyAudio(stream: String) -> RTCRtpTransceiverInit {
         let receiveOnly = RTCRtpTransceiverInit()
         receiveOnly.direction = .recvOnly
-        receiveOnly.streamIds = [LocalMedia.streamID]
+        receiveOnly.streamIds = [stream]
         return receiveOnly
     }
 
@@ -243,8 +348,8 @@ package final class WebRTCCallEngine {
         return media
     }
 
-    /// The factory, created on first use with WebRTC's default codecs.
-    private func ensureFactory() -> RTCPeerConnectionFactory {
+    /// The factory, created on first use with WebRTC's default codecs (call tests build their stand-in peers on it).
+    func ensureFactory() -> RTCPeerConnectionFactory {
         switch factory {
         case .created(let existing):
             return existing
@@ -281,6 +386,7 @@ package final class WebRTCCallEngine {
         case .firstRemoteFrame: media.finishSetup()
         case .stats(let quality): media.continuation.yield(.stats(quality))
         case .captureFailed(let failure): media.continuation.yield(.captureFailed(failure))
+        case .screenShareStopped: media.continuation.yield(.screenShareStopped)
         }
     }
 

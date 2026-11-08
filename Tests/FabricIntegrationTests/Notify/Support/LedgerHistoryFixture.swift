@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -38,12 +39,12 @@ struct LedgerHistoryFixture: Sendable {
     let syncer: SyncDriver
 
     /// Runs `body` with a fresh server, peers and store.
-    static func with(suite: String, body: @Sendable (LedgerHistoryFixture) async throws -> Void) async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: suite)) { net in
-            let bob = try await NioPeer.start(account: try await net.instance.registerUser(prefix: "bob"), homeserver: net.instance.baseURL)
+    static func with(body: @Sendable (LedgerHistoryFixture) async throws -> Void) async throws {
+        try await NetFixture.with { net in
+            let bob = try await NioPeer.start(account: try await net.server.registerUser(prefix: "bob"), homeserver: net.server.serverURL)
             let elsewhere: NioPeer
             do {
-                elsewhere = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.instance.baseURL)
+                elsewhere = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.server.serverURL)
             } catch {
                 await bob.stop()
                 throw error
@@ -73,7 +74,8 @@ struct LedgerHistoryFixture: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: net.account, plaintext: NoDecryptedPayloads(), homeserverClock: UnknownHomeserverClock(), vocabulary: words))
+                account: me, accountKey: net.account, plaintext: NoDecryptedPayloads(), authenticity: NoMessageAuthenticity(),
+                homeserverClock: UnknownHomeserverClock(), vocabulary: words))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: NoDecryptedPayloads()), RoomSummary(ownUser: me, plaintext: NoDecryptedPayloads(), previewWords: words),
             UnreadCounts(account: me, plaintext: NoDecryptedPayloads()), RoomListOrder(), SpaceGraph(),
@@ -89,7 +91,7 @@ struct LedgerHistoryFixture: Sendable {
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: .system)
+        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: net.clocks.timeSource)
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerHistoryFixture(
             net: net, bob: bob, aliceElsewhere: elsewhere, writer: writer, readers: readers, feed: feed, kinds: kinds,
@@ -102,7 +104,7 @@ struct LedgerHistoryFixture: Sendable {
     /// A room Alice created, which Bob joined.
     func sharedRoom(name: String) async throws -> RoomId {
         let room = try await net.createRoom(name: name)
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite", body: ["user_id": .string(bob.account.userID.rawValue)]),
             as: net.alice
         ).requiring(status: 200..<300, path: "invite")
@@ -150,7 +152,7 @@ struct LedgerHistoryFixture: Sendable {
             if let from {
                 query["from"] = from
             }
-            let response = try await net.instance.request(
+            let response = try await net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: net.alice
             ).requiring(status: 200..<300, path: "messages")
             let root = try response.document().root
@@ -165,9 +167,9 @@ struct LedgerHistoryFixture: Sendable {
         StoredOrder(rows: try await read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) })
     }
 
-    /// Runs `body` in one fenced write.
+    /// Runs `body` in one fenced write, stamped with the coordinator's test clock, which only the test moves.
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = net.clocks.timeSource.continuousNow
         return try await writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 
@@ -182,7 +184,7 @@ struct LedgerHistoryFixture: Sendable {
             "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
             "password": .string(net.alice.password), "initial_device_display_name": "nio",
         ]
-        let root = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
+        let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
             .requiring(status: 200..<300, path: "login").document().root
         return TestAccount(
             userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),

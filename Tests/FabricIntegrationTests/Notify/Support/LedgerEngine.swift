@@ -10,6 +10,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -19,11 +20,9 @@ import Foundation
 /// `NotificationLedger` reading EI's decrypted payloads, so the ledger decides on the clear events the engine
 /// decrypts (PN 1.6, C4).
 enum LedgerEngine {
-    /// Runs `body` against a fresh server and a store with the ledger's modules; like `EngineFixture.with`, the test
-    /// must hold the engine gate (its `engineGate` trait) or the scenario fails at once with `EngineGateFailure`.
-    static func with(suite: String, body: @Sendable (EngineFixture) async throws -> Void) async throws {
-        try EngineTestGate.require(.shared)
-        try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
+    /// Runs `body` against a fresh server and a store with the ledger's modules.
+    static func with(body: @Sendable (EngineFixture) async throws -> Void) async throws {
+        try await NetFixture.with(proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
             let store = StoreLocation(root: FabricPaths(root: try SpillHandling.memoryOnly.root()), account: net.account)
             let modules = try SchemaModuleSet.accountStore(
                 AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
@@ -49,7 +48,8 @@ enum LedgerEngine {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: net.account, plaintext: DecryptedRelationPlaintext(), homeserverClock: UnknownHomeserverClock(), vocabulary: words))
+                account: me, accountKey: net.account, plaintext: DecryptedRelationPlaintext(), authenticity: StoredMessageAuthenticity(device: own),
+                homeserverClock: UnknownHomeserverClock(), vocabulary: words))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
             RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
@@ -77,14 +77,19 @@ enum LedgerEngine {
             events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         return EngineOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, projections: projections)
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, projections: projections,
+            homeserverClock: ObservedHomeserverClock(continuous: net.clocks.continuous))
     }
 
     /// Alice's push rules as tuwunel holds them (`GET /pushrules/`).
     static func rules(_ fixture: EngineFixture) async throws -> PushRuleset {
-        let global = try await fixture.net.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: fixture.net.alice)
+        PushRuleset(try await ruleset(fixture), ownUserId: fixture.alice)
+    }
+
+    /// Alice's `global` ruleset as tuwunel serves it (`GET /pushrules/`), each rule as decoded from the wire.
+    static func ruleset(_ fixture: EngineFixture) async throws -> PushRulesetDefinition {
+        try await fixture.net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: fixture.net.alice)
             .requiring(status: 200..<300, path: "pushrules").document().root.decode(PushRulesetDefinition.self, at: "global")
-        return PushRuleset(global, ownUserId: fixture.alice)
     }
 
     /// Submits the push-rule edits of a setting as Alice, one per-rule request each, as DC's shared-document edit
@@ -106,7 +111,7 @@ enum LedgerEngine {
             case .delete:
                 request = RawAdminRequest(method: .delete, path: path)
             }
-            _ = try await fixture.net.instance.request(request, as: fixture.net.alice).requiring(status: 200..<300, path: path)
+            _ = try await fixture.net.server.request(request, as: fixture.net.alice).requiring(status: 200..<300, path: path)
         }
     }
 
@@ -119,7 +124,7 @@ enum LedgerEngine {
             if let from {
                 query["from"] = from
             }
-            let page = try await fixture.net.instance.request(
+            let page = try await fixture.net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/notifications", query: query), as: fixture.net.alice
             ).requiring(status: 200..<300, path: "notifications").document().root
             for notification in try page.member("notifications").elements() {

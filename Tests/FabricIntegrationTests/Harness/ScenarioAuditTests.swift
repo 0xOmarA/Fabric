@@ -15,8 +15,9 @@ import Testing
 struct ScenarioAuditTests {
     /// BB-A9 in the fixtures: a sync engine scenario against tuwunel whose body leaves a room's unread counts
     /// different from what a rebuild computes (a write that bypasses `UnreadCounts`, as a bug in an incremental
-    /// `apply` would leave them) ends with the audit naming `UnreadCounts` of that room, and nothing outside it.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    /// `apply` would leave them) ends with the audit naming `UnreadCounts` of that room, and nothing outside it; the
+    /// finding carries the stored rows (every one with the corrupted counts) and the rebuilt rows (none with them).
+    @Test
     func engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()
@@ -24,7 +25,7 @@ struct ScenarioAuditTests {
 
         // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
-            try await EngineFixture.with(suite: "bb-a9-drift") { fixture in
+            try await EngineFixture.with { fixture in
                 let room = try await fixture.createRoom(name: "Drift")
                 let event = try await fixture.send("counted", to: room)
                 let owner = try await fixture.acquire()
@@ -37,8 +38,12 @@ struct ScenarioAuditTests {
 
         // Assert
         let room = try #require(drifted.room)
-        #expect(findings.all.contains(.mismatch(projection: UnreadCounts.name, scope: .room(room))))
-        #expect(findings.all.allSatisfy { $0 == .mismatch(projection: UnreadCounts.name, scope: .room(room)) || Self.isRoomListOf(room, $0) })
+        let counts = findings.all.compactMap { Self.unreadRows(of: room, $0) }
+        let rows = try #require(counts.first)
+        #expect(counts.count == 1)
+        #expect(findings.all.allSatisfy { Self.unreadRows(of: room, $0) != nil || Self.isRoomListOf(room, $0) })
+        #expect(!rows.stored.isEmpty && rows.stored.allSatisfy { $0.description.contains("unread 99, notify 99, highlight 7,") })
+        #expect(!rows.rebuilt.isEmpty && !rows.rebuilt.contains { $0.description.contains("unread 99,") })
     }
 
     /// A scenario that ends while a room waits for its recount (a push rule muting it arrived through sync while it
@@ -46,7 +51,7 @@ struct ScenarioAuditTests {
     /// the owner runs no deferred jobs) differs from the rebuild only in that room's `UnreadCounts`, which the recount
     /// replaces with its rebuild; the end-of-scenario audit, which compares what production compares after the
     /// recount, reports nothing.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()
@@ -54,7 +59,7 @@ struct ScenarioAuditTests {
 
         // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
-            try await EngineFixture.with(suite: "bb-a9-recount") { fixture in
+            try await EngineFixture.with { fixture in
                 let bob = try await fixture.keyPeer("bob")
                 let owner = try await fixture.acquire()
                 let room = try await fixture.sharedRoom(with: bob, encrypted: false)
@@ -94,7 +99,15 @@ struct ScenarioAuditTests {
     /// Whether `finding` is the room list entry of `room`, which orders rooms by their counts and so differs from its
     /// rebuild whenever the counts do.
     private static func isRoomListOf(_ room: RoomId, _ finding: ScenarioAuditFinding) -> Bool {
-        finding == .mismatch(projection: RoomListOrder.name, scope: .room(room))
+        finding == .mismatch(projection: RoomListOrder.name, scope: .room(room), rows: .digestsOnly)
+    }
+
+    /// The stored and rebuilt rows `finding` carries when it is the unread counts mismatch of `room`.
+    private static func unreadRows(of room: RoomId, _ finding: ScenarioAuditFinding) -> UnreadAuditRows? {
+        guard case .mismatch(UnreadCounts.name, .room(room), .unreadCounts(let rows)) = finding else {
+            return nil
+        }
+        return rows
     }
 }
 

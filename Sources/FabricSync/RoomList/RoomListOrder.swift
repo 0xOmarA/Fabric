@@ -3,17 +3,23 @@ internal import FabricProtocol
 package import FabricStore
 
 /// The room-list order projection (DC 10.5, backbone 2.3): one `room_list_entry` row per listed room with
-/// its section and `RoomSortKey`.
+/// its section and `RoomSortKey`, and one `room_user_tag` row per listed room and user tag with its `TagOrderKey`.
 ///
-/// Listed are joined, invited and knocked rooms; left and banned rooms, predecessors whose successor the user
-/// has joined (one entry per upgrade chain, DC 9.8), invites `InviteVisibility` hides (ignored inviters, blocked
-/// invitations) and dismissed invites are not. The section is invites for an invite or knock, else the first of favourites, low priority and server
-/// notices the room's tags name, else rooms. It runs at the `crossRoom` stage on `summary`, `unreadCounts`,
+/// Listed are joined, invited and knocked rooms and the rooms held after a removal or a ban (`HeldRooms`); other
+/// left and banned rooms, predecessors whose successor the user has joined (one entry per upgrade chain, DC 9.8),
+/// invites `InviteVisibility` hides (ignored inviters, blocked invitations) and dismissed invites are not. The
+/// section is invites for an invite or knock, else the first of favourites, low priority and server notices the
+/// room's tags name, else rooms; inside favourites, low priority and server notices the rooms follow the `order` of
+/// the tag that chose the section (`tags.md`), then activity. Each user tag the room carries (`TagMeaning.user`)
+/// indexes the room under that tag by the tag's own `order`, then activity, so the per-tag query reads the rooms of
+/// one tag in that tag's order. An `m.tag` change of an `order` alone changes the room's summary tags, so the
+/// room's entry and tag rows are rewritten in the same commit. It runs at the `crossRoom` stage on `summary`, `unreadCounts`,
 /// `membership` and `accountData` and rewrites only the rooms named by dirty scopes, plus the rooms whose entry depends on one of
 /// them: every room whose successor chain reaches it within `chainLimit` links (`UpgradeLinks`), since a
 /// room's exclusion depends on its successor's membership and on the links that close or break a loop.
-/// Finding those reads the tombstone links once per commit, a scan of `room_summary` (one row per room) that
-/// returns only tombstoned rooms; the rewrites cost O(k log n) for k affected rooms.
+/// Finding those seeks the predecessors of each changed room and of each predecessor found
+/// (`room_summary_successor`), so neither the walk nor the rewrites read a row per stored room; the rewrites cost
+/// O(k log n) for k affected rooms (Law 11).
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RoomSummary(...), RoomListOrder(), ...])
@@ -49,9 +55,8 @@ package struct RoomListOrder: Projection {
         guard !changed.isEmpty else {
             return
         }
-        let links = UpgradeLinks(try txn.query(ListUpgradeLinkQuery.all, NoBindings()))
-        for room in links.dependents(of: changed, chainLimit: Self.chainLimit).sorted() {
-            try update(room, in: &txn)
+        for room in try UpgradeLinks.dependents(of: changed, chainLimit: Self.chainLimit, in: txn).sorted() {
+            try Self.update(room, in: &txn)
         }
     }
 
@@ -60,26 +65,32 @@ package struct RoomListOrder: Projection {
         guard case .inside(let roomId) = scope.room, case .interned(let nid) = try txn.lookup(roomId) else {
             return
         }
-        try update(nid, in: &txn)
+        try Self.update(nid, in: &txn)
     }
 
     /// The digest of the entry a rebuild would write.
     package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
         guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
-            return Self.digest(nil)
+            return Self.digest(nil, tags: [])
         }
         switch try Self.placement(of: nid, in: snapshot) {
-        case .listed(let entry): return Self.digest(entry)
-        case .excluded: return Self.digest(nil)
+        case .listed(let listed): return Self.digest(listed.entry, tags: listed.userTags)
+        case .excluded: return Self.digest(nil, tags: [])
         }
     }
 
-    /// The digest of the stored entry.
+    /// The digest of the stored entry and user-tag rows.
     package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
         guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
-            return Self.digest(nil)
+            return Self.digest(nil, tags: [])
         }
-        return Self.digest(try snapshot.query(StoredListEntryQuery.ofRoom, nid).first)
+        return Self.digest(try snapshot.query(StoredListEntryQuery.ofRoom, nid).first, tags: try snapshot.query(StoredUserTagsQuery.ofRoom, nid))
+    }
+
+    /// Writes `room`'s entry and user-tag rows again from its summary, membership, hold and invite: the rewrite
+    /// `RoomListRekeyJob` asks for after a migration changed the stored layout.
+    package static func rewrite(_ room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try update(room, in: &txn)
     }
 
     /// Where `room` belongs in the list, from its summary, membership and invite.
@@ -94,50 +105,101 @@ package struct RoomListOrder: Projection {
         }
         switch membership {
         case .left, .banned:
-            return .excluded(.notAMember)
+            guard case .held = try HeldRooms.hold(of: room, in: store) else {
+                return .excluded(.notAMember)
+            }
+            if try isSuperseded(room, summary: summary, in: store) {
+                return .excluded(.upgraded)
+            }
+            return listed(room, by: RoomTags(encoded: summary.tags) ?? .untagged, summary: summary)
         case .invited, .knocked:
             if let exclusion = try inviteExclusion(of: room, in: store) {
                 return .excluded(exclusion)
             }
-            return listed(room, in: .invites, summary: summary)
+            return .listed(
+                ListedRoom(
+                    entry: ListEntryRow(
+                        section: .invites,
+                        key: RoomSortKey(section: .invites, position: TagOrderKey(order: .unordered, activity: summary.activity, room: room))),
+                    userTags: []))
         case .joined:
             if try isSuperseded(room, summary: summary, in: store) {
                 return .excluded(.upgraded)
             }
-            return listed(room, in: section(of: RoomTags(encoded: summary.tags) ?? .untagged), summary: summary)
+            return listed(room, by: RoomTags(encoded: summary.tags) ?? .untagged, summary: summary)
         }
     }
 
-    /// The entry of `room` in `section`, positioned by its activity key.
-    private static func listed(_ room: RoomNid, in section: ListSection, summary: ListSummaryRow) -> RoomListPlacement {
-        .listed(ListEntryRow(section: section, key: RoomSortKey(section: section, activity: summary.activity, room: room)))
+    /// The entry of a joined or held `room` in the section its `tags` choose, positioned by the choosing tag's order
+    /// and its activity, with its user-tag rows.
+    private static func listed(_ room: RoomNid, by tags: RoomTags, summary: ListSummaryRow) -> RoomListPlacement {
+        let choice = section(of: tags)
+        let key = RoomSortKey(section: choice.section, position: TagOrderKey(order: choice.order, activity: summary.activity, room: room))
+        return .listed(ListedRoom(entry: ListEntryRow(section: choice.section, key: key), userTags: userTags(of: tags, summary: summary, room: room)))
     }
 
-    /// The first of favourites, low priority and server notices the tags name, else rooms (DC 10.5).
-    static func section(of tags: RoomTags) -> ListSection {
-        if tags.contains(.favourite) {
-            return .favourites
+    /// The first of favourites, low priority and server notices the tags name, with that tag's `order`, else rooms
+    /// without an order (DC 10.5).
+    static func section(of tags: RoomTags) -> SectionChoice {
+        if let entry = tags.entries.first(where: { $0.name == .favourite }) {
+            return SectionChoice(section: .favourites, order: TagSortOrder(text: entry.order))
         }
-        if tags.contains(.lowPriority) {
-            return .lowPriority
+        if let entry = tags.entries.first(where: { $0.name == .lowPriority }) {
+            return SectionChoice(section: .lowPriority, order: TagSortOrder(text: entry.order))
         }
-        return tags.contains(.serverNotice) ? .serverNotices : .rooms
+        if let entry = tags.entries.first(where: { $0.name == .serverNotice }) {
+            return SectionChoice(section: .serverNotices, order: TagSortOrder(text: entry.order))
+        }
+        return SectionChoice(section: .rooms, order: .unordered)
     }
 
-    /// Writes the room's entry when it changed.
-    private func update(_ room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// The user-tag rows of a listed room: one per distinct user tag (`TagMeaning.user`), keyed by that tag's order
+    /// and the room's activity, in the byte order of the names (`StoredUserTagsQuery`'s order). Names are told apart
+    /// by their bytes, not by Swift's canonical equivalence, since `m.tag` keys a precomposed and a decomposed accent
+    /// as two tags.
+    private static func userTags(of tags: RoomTags, summary: ListSummaryRow, room: RoomNid) -> [UserTagRow] {
+        var rows: [[UInt8]: UserTagRow] = [:]
+        for entry in tags.entries {
+            guard case .user(let tag) = entry.name.meaning else {
+                continue
+            }
+            let name = tag.name.wireValue
+            let bytes = Array(name.utf8)
+            guard rows[bytes] == nil else {
+                continue
+            }
+            rows[bytes] = UserTagRow(name: name, key: TagOrderKey(order: TagSortOrder(text: entry.order), activity: summary.activity, room: room))
+        }
+        return rows.sorted { $0.key.lexicographicallyPrecedes($1.key) }.map(\.value)
+    }
+
+    /// Writes the room's entry and user-tag rows where they changed.
+    private static func update(_ room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .interned(let roomId) = try txn.identifier(of: room) else {
             return
         }
         let stored = try txn.query(StoredListEntryQuery.ofRoom, room).first
+        let storedTags = try txn.query(StoredUserTagsQuery.ofRoom, room)
         let marks = StatementEffect.changes([.roomListOrder: [.room(roomId)]])
-        switch try Self.placement(of: room, in: txn) {
-        case .listed(let entry) where entry != stored:
-            try txn.execute(ListEntryUpsert.row, Parameters(room, entry.section, entry.key.bytes), effect: marks)
-        case .excluded where stored != nil:
-            try txn.execute(ListEntryDelete.row, room, effect: marks)
-        case .listed, .excluded:
+        let wantedTags: [UserTagRow]
+        switch try placement(of: room, in: txn) {
+        case .listed(let listed):
+            wantedTags = listed.userTags
+            if listed.entry != stored {
+                try txn.execute(ListEntryUpsert.row, Parameters(room, listed.entry.section, listed.entry.key.bytes), effect: marks)
+            }
+        case .excluded:
+            wantedTags = []
+            if stored != nil {
+                try txn.execute(ListEntryDelete.row, room, effect: marks)
+            }
+        }
+        guard wantedTags != storedTags else {
             return
+        }
+        try txn.execute(UserTagDelete.ofRoom, room, effect: marks)
+        for tag in wantedTags {
+            try txn.execute(UserTagInsert.row, Parameters(tag.name, room, tag.key.bytes), effect: marks)
         }
     }
 
@@ -222,8 +284,8 @@ package struct RoomListOrder: Projection {
         return Set(rooms).sorted()
     }
 
-    /// The digest of one entry, or of its absence.
-    private static func digest(_ entry: ListEntryRow?) -> ProjectionDigest {
+    /// The digest of one entry, or of its absence, and of the room's user-tag rows.
+    private static func digest(_ entry: ListEntryRow?, tags: [UserTagRow]) -> ProjectionDigest {
         var digester = ProjectionDigester()
         if let entry {
             digester.add(entry.section.rawValue)
@@ -231,16 +293,36 @@ package struct RoomListOrder: Projection {
         } else {
             digester.add(0)
         }
+        for tag in tags {
+            digester.add(tag.name)
+            digester.add(tag.key.bytes)
+        }
         return digester.finish()
     }
 }
 
 /// Where a room belongs in the list.
 enum RoomListPlacement: Sendable, Equatable {
-    /// Listed with this entry.
-    case listed(ListEntryRow)
+    /// Listed with this entry and these user-tag rows.
+    case listed(ListedRoom)
     /// Not listed, for this reason.
     case excluded(ListExclusion)
+}
+
+/// A listed room's rows: its entry and, for each user tag it carries, its position under that tag.
+struct ListedRoom: Sendable, Equatable {
+    /// The `room_list_entry` row.
+    let entry: ListEntryRow
+    /// The `room_user_tag` rows, in name order.
+    let userTags: [UserTagRow]
+}
+
+/// The section a room's tags choose and the `order` of the tag that chose it.
+struct SectionChoice: Sendable, Equatable {
+    /// The section.
+    let section: ListSection
+    /// The choosing tag's order; `unordered` for rooms.
+    let order: TagSortOrder
 }
 
 /// Why a room has no list entry (DC 10.5).

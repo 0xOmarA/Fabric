@@ -57,7 +57,7 @@ struct CallSession: Sendable {
     }
 
     /// Applies one input at `now` and returns the effects to carry out, in order.
-    mutating func handle(_ input: CallSessionInput, at now: CallInstant) -> [CallSessionEffect] {
+    mutating func handle(_ input: CallSessionInput, at now: ClockReading) -> [CallSessionEffect] {
         var out = EffectList()
         switch phase {
         case .ended:
@@ -69,11 +69,11 @@ struct CallSession: Sendable {
     }
 
     /// The earliest instant at which `handle(.timersDue, at:)` changes something.
-    var deadline: CallInstant? {
-        let phaseDeadline: CallInstant? =
+    var deadline: ClockReading? {
+        let phaseDeadline: ClockReading? =
             switch phase {
             case .preparingInvite(let setup): setup.step.gatheringDeadline
-            case .answering(let invite, let step): [invite.expires, step.gatheringDeadline].compactMap(\.self).min()
+            case .answering(let invite, let step, _): [invite.expires, step.gatheringDeadline].compactMap(\.self).min()
             case .inviting(let invite):
                 switch invite.delivery {
                 case .pending: nil
@@ -87,34 +87,40 @@ struct CallSession: Sendable {
                 case (.interrupted(let since), .available): since.advanced(by: Self.disconnectGrace)
                 case (.interrupted(let since), .spent): since.advanced(by: Self.recoveryTimeout)
                 }
-            case .renegotiating(_, let negotiation): negotiation.started.advanced(by: Self.recoveryTimeout)
+            case .renegotiating(_, let negotiation): negotiation.deadline
             case .ended: nil
             }
         return [phaseDeadline, signalling.deadline, batcher.deadline].compactMap(\.self).min()
     }
 
     /// Dispatches an input of a live session.
-    private mutating func apply(_ input: CallSessionInput, at now: CallInstant, _ out: inout EffectList) {
+    private mutating func apply(_ input: CallSessionInput, at now: ClockReading, _ out: inout EffectList) {
         switch input {
         case .user(let action): user(action, at: now, &out)
         case .invite(let invite): glare(invite, at: now, &out)
-        case .remote(let signal): remote(signal, at: now, &out)
+        case .remote(let signal, let arrival): remote(signal, arrival, at: now, &out)
         case .memberLeft(let user): memberLeft(user, &out)
         case .engine(let result): engine(result, at: now, &out)
         case .media(let session, let event): media(event, from: session, at: now, &out)
+        case .shareScreen(let selection, let ticket): shareScreen(selection, ticket, &out)
+        case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
         case .timersDue: timersDue(at: now, &out)
         }
     }
 
-    /// After the end only a media session created late needs anything: it is released at once.
+    /// After the end only a media session created late needs anything: it is released at once; a change asked for
+    /// meanwhile learns that the call ended.
     private func releaseLate(_ input: CallSessionInput, _ out: inout EffectList) {
         switch input {
         case .engine(.prepared(let session)):
             out.append(.endMedia(session))
-        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.failed), .user, .invite, .remote,
-            .memberLeft, .media, .signalling, .networkChanged, .timersDue:
+        case .change(_, let ticket):
+            out.append(.report(ticket, .failed(.callEnded)))
+        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
+            .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
+            .networkChanged, .timersDue:
             return
         }
     }
@@ -163,6 +169,9 @@ struct CallSession: Sendable {
     /// releases the media session the phase held.
     mutating func end(_ reason: CallEndReason, hangingUp hangup: CallHangupReason?, _ out: inout EffectList) {
         let media = phase.mediaSession
+        if case .renegotiating(_, let negotiation) = phase, let waiter = negotiation.waiter {
+            out.append(.report(waiter, .failed(.callEnded)))
+        }
         if let hangup {
             sendUntracked(.hangup(hangup), for: call, &out)
         }
@@ -184,7 +193,7 @@ struct CallSession: Sendable {
 
 extension PreparationStep {
     /// The end of the early-candidate window, while gathering.
-    var gatheringDeadline: CallInstant? {
+    var gatheringDeadline: ClockReading? {
         switch self {
         case .preparingMedia, .describing: nil
         case .gathering(_, _, let until): until

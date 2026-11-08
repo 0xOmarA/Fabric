@@ -7,9 +7,16 @@ package import FabricStore
 /// Every outcome maps to a retry, a wait or a continuity loss; the only exits are the typed ones the supervisor
 /// handles (ownership lost, session ended, storage unusable), so the loop has no terminal state while the session is
 /// valid. Delays come from `RetryPolicy.decide`; this type only counts attempts per cause and picks the profile.
+///
+/// Whether the homeserver can be reached at all is not the engine's to report: the coordinator counts the
+/// connection-level failures of every request to it (ES 1.3.7 `serverUnreachable`), and the account runtime shows
+/// that as `offline`. The engine's own health is about the answers it gets: `serverTrouble` for answers that refuse
+/// the request for the server's own reasons, attached only to the backoffs those answers cause, so a local storage
+/// fault never reports the server (CR-W13-169).
 struct FailurePolicy {
-    /// Consecutive failures that reached no answer (connectivity, outcome unknown, server errors, rate limits).
-    private var unreachable = 0
+    /// Consecutive answers that refused the request for the server's own reasons (5xx, rate limits, a 4xx with no
+    /// narrower meaning).
+    private var trouble = 0
     /// Consecutive unreadable responses.
     private var unreadable = 0
     /// Consecutive rejections of the stored position.
@@ -21,10 +28,20 @@ struct FailurePolicy {
 
     /// The answer of a request, read: every counter resets.
     mutating func succeeded() {
-        unreachable = 0
+        trouble = 0
         unreadable = 0
         positionRejections = 0
         other = 0
+        fastConnectivity = 0
+    }
+
+    /// A `/sync` answer arrived and its document was indexed, before any of its units commits: the server answered
+    /// and accepted the position, and the connection worked, so those streaks end here. A storage fault while the
+    /// response is applied then starts no streak of the server's (CR-W13-169). The unreadable streak goes on, since a
+    /// later unit's part can still fail to parse, and so does `other`, which a storage fault counts for its backoff.
+    mutating func answerIndexed() {
+        trouble = 0
+        positionRejections = 0
         fastConnectivity = 0
     }
 
@@ -40,9 +57,13 @@ struct FailurePolicy {
             guard fastConnectivity >= Self.spinLimit else {
                 return .retryNow(.connectivityRegained)
             }
-            return backoff(.connectivity, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: .offline)
-        case .outcomeUnknown, .serverUnavailable, .rateLimited:
-            return backoff(failure.failureClass ?? .serverTransient, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: nil)
+            return backoff(.connectivity, profile: .userVisible, counter: .spinning, jitter: jitter, blocker: .offline)
+        case .outcomeUnknown:
+            /* A write's lost answer; `/sync` is a read, whose lost answer is `connectivity(.lostAfterSend)`
+               (FailureClassifier), so this is no answer of the server's to count. */
+            return backoff(.outcomeUnknown, profile: .userVisible, counter: .other, jitter: jitter, blocker: nil)
+        case .serverUnavailable, .rateLimited:
+            return backoff(failure.failureClass ?? .serverTransient, profile: .userVisible, counter: .trouble, jitter: jitter, blocker: nil)
         case .rejected(let kind, let status):
             return rejected(kind, status: status, plan: plan, jitter: jitter)
         case .protocolViolation:
@@ -92,7 +113,7 @@ struct FailurePolicy {
 
     /// A definitive rejection: the stored position three times in a row is a continuity loss; a resource limit
     /// blocks under the maintenance profile; anything else (a proxy's 404 or 405 without a Matrix body included) is
-    /// retried as an unreachable server, never terminal (C52, server report mode 5).
+    /// retried as server trouble, never terminal (C52, server report mode 5).
     private mutating func rejected(_ kind: MatrixErrorKind, status: Int, plan: RequestPlan, jitter: Jitter) -> FailureDecision {
         let positionRefused: Bool =
             switch kind {
@@ -108,25 +129,34 @@ struct FailurePolicy {
             positionRejections = 0
             return .continuityLoss
         }
-        if case .resourceLimitExceeded = kind {
-            return backoff(.permanent, profile: .maintenance, counter: .other, jitter: jitter, blocker: .resourceLimit, health: .resourceLimited)
+        if case .resourceLimitExceeded(let limit) = kind {
+            return backoff(.permanent, profile: .maintenance, counter: .other, jitter: jitter, blocker: .resourceLimit, health: .resourceLimited(limit))
         }
-        return backoff(.serverTransient, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: nil)
+        return backoff(.serverTransient, profile: .userVisible, counter: .trouble, jitter: jitter, blocker: nil)
     }
 
-    /// A backoff under `profile`, counting the attempt in `counter`; `unreachable` failures report
-    /// `serverUnreachable` from the third attempt.
+    /// A backoff under `profile`, counting the attempt in `counter`. Only a `trouble` attempt reports
+    /// `serverTrouble`, from the third in a row: a backoff of another kind (storage, credentials, a spinning connection)
+    /// says nothing about the server's answers, so it carries no health but its own (before CR-W13-169 every backoff
+    /// carried the server's once its streak had reached three, so a storage fault after the server answered again
+    /// reported it once more).
     private mutating func backoff(
         _ failure: FailureClass, profile: RetryProfile, counter: FailureCounter, jitter: Jitter, blocker: SyncBlocker?, health: SyncHealth? = nil
     ) -> FailureDecision {
         let count: Int
+        let reported: SyncHealth?
         switch counter {
-        case .unreachable:
-            unreachable += 1
-            count = unreachable
+        case .trouble:
+            trouble += 1
+            count = trouble
+            reported = health ?? (trouble >= Self.troubleLimit ? .serverTrouble : nil)
+        case .spinning:
+            count = fastConnectivity - Self.spinLimit + 1
+            reported = health
         case .other:
             other += 1
             count = other
+            reported = health
         }
         let attempt = Self.attempt(count)
         let delay: Duration =
@@ -135,7 +165,6 @@ struct FailurePolicy {
             case .waitForConnectivity, .waitForCredentials, .park, .interpretRejection, .abandonOwnership, .failAsLocalFault, .giveUp:
                 RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: jitter)
             }
-        let reported = health ?? (unreachable >= Self.unreachableLimit ? .serverUnreachable : nil)
         return .backoff(delay, cause: .failure(failure), blocker: blocker, health: reported)
     }
 
@@ -144,8 +173,8 @@ struct FailurePolicy {
         (try? RetryAttempt(max(count, 1))) ?? .first
     }
 
-    /// Attempts after which an unreachable server is reported.
-    static let unreachableLimit = 3
+    /// Consecutive refusing answers after which server trouble is reported.
+    static let troubleLimit = 3
     /// Identical unreadable responses after which they are reported.
     static let unreadableLimit = 5
     /// Consecutive rejections of the position that make a continuity loss.
@@ -156,8 +185,10 @@ struct FailurePolicy {
 
 /// Which attempt counter a backoff counts in.
 private enum FailureCounter {
-    /// Failures that reached no answer.
-    case unreachable
+    /// Answers that refused the request for the server's own reasons; they report `serverTrouble`.
+    case trouble
+    /// Connectivity failures returning within a second, past the spin limit; counted by `fastConnectivity`.
+    case spinning
     /// Every other kind.
     case other
 }

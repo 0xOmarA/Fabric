@@ -9,7 +9,7 @@ internal import FabricWork
 /// | Step | Waits for |
 /// |------|-----------|
 /// | `awaitPrerequisites` after it found one unmet | a commit after which the prerequisites read differently on a snapshot, the custody mirror writable again, or 30 s |
-/// | `prepareShares` after EI answered `waiting` | a commit that changed more than outgoing rows, or EI's recheck time (at most 10 s) |
+/// | `prepareShares` after EI answered `waiting` | a commit after the step's own that changed more than outgoing rows, seen from the step's commit on by the send's latch (`ShareWaitWatches`), which keeps no record and ends when the send leaves the step; or EI's recheck time (at most 10 s) |
 /// | `encrypt` | the custody mirror writable and the identity gate confirmed (EI 1.7), then the key-share intents settled, each at most 60 s |
 /// | `transmit` of ciphertext | `CustodyMirror.ensure(atLeast:)` with the committed watermark (DC 12.2) |
 ///
@@ -27,13 +27,22 @@ struct SendReadiness {
     /// The longest custody or key-share wait before `encrypt`.
     static let encryptBound = Duration.seconds(60)
 
-    /// Waits until `step` of `payload` can make progress.
+    /// Waits until `step` of `payload` can make progress. Looks up the send's share watch first, whatever the step, so a
+    /// watch the send no longer needs leaves the feed, and every wait sweeps the watches of sends no longer pending
+    /// (`ShareWaitWatches`); a share wait hands its watch back when it ends.
     func await(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload) async {
+        let watches = context.shareWatches
+        let latch = await watches.latch(for: payload.transaction, since: Self.shareWait(of: step, payload.stage), readers: context.readers)
+        defer {
+            if let latch {
+                watches.finished(latch, of: payload.transaction)
+            }
+        }
         switch (step, payload.stage) {
         case (.awaitPrerequisites, .waiting):
             await prerequisites(payload)
         case (.prepareShares, .sharing(_, let recheck)):
-            await relevantCommit(within: Self.bound(recheck))
+            await relevantCommit(on: latch, within: Self.bound(recheck))
         case (.encrypt, .prepared(let shares)):
             await custodyWritable()
             await settled(shares.dependencies)
@@ -56,7 +65,7 @@ struct SendReadiness {
             return
         }
         let custody = context.custody
-        await SendRace.first(within: Self.prerequisiteBound, clock: context.time.continuous) {
+        let changed: @Sendable () async -> Void = {
             for await _ in subscription.wakeups {
                 guard Self.relevant(subscription.drain()) else {
                     continue
@@ -66,34 +75,44 @@ struct SendReadiness {
                     return
                 }
             }
-        } or: {
-            guard case .custodyMirrorWritable = unmet else {
-                await SendRace.never()
+        }
+        guard case .custodyMirrorWritable = unmet else {
+            await SendRace.first(within: Self.prerequisiteBound, time: context.time, changed)
+            return
+        }
+        await SendRace.first(within: Self.prerequisiteBound, time: context.time, changed, or: { await custody.awaitOutboundAllowed() })
+    }
+
+    /// Waits for the send's latch, which a commit later than the step's own that changed more than outgoing rows of rooms
+    /// sets (`ShareWaitWatches`), or `bound`: a relevant commit that came before this wait began ends it at once, and a
+    /// release of the watch (the send cancelled, edited or failed meanwhile) ends it too. Without a latch (the step ran in
+    /// another process, or the watch was released) nothing tells what happened since the step, so the step runs again at
+    /// once and opens one.
+    private func relevantCommit(on latch: CommitLatch?, within bound: Duration) async {
+        guard let latch, !latch.isSet else {
+            return
+        }
+        await SendRace.first(within: bound, time: context.time) {
+            for await _ in latch.wakeups where latch.isSet {
                 return
             }
-            await custody.awaitOutboundAllowed()
         }
     }
 
-    /// Waits for a commit that changed more than outgoing rows of rooms, or `bound`.
-    private func relevantCommit(within bound: Duration) async {
-        let subscription = context.feed.subscribeToEveryCommit()
-        await SendRace.first(within: bound, clock: context.time.continuous) {
-            for await _ in subscription.wakeups where Self.relevant(subscription.drain()) {
-                return
-            }
-        } or: {
-            await SendRace.never()
+    /// The commit a share wait of `step` at `stage` waits after: the `since` of a `prepareShares` wait, absent for every
+    /// other wait.
+    private static func shareWait(of step: SendRoomEventStep, _ stage: SendStage) -> CommitSeq? {
+        guard case .prepareShares = step, case .sharing(let since, _) = stage else {
+            return nil
         }
+        return since
     }
 
     /// Waits for the custody mirror and the identity gate, or the bound.
     private func custodyWritable() async {
         let custody = context.custody
-        await SendRace.first(within: Self.encryptBound, clock: context.time.continuous) {
+        await SendRace.first(within: Self.encryptBound, time: context.time) {
             await custody.awaitOutboundAllowed()
-        } or: {
-            await SendRace.never()
         }
     }
 
@@ -111,25 +130,26 @@ struct SendReadiness {
         guard await !check() else {
             return
         }
-        await SendRace.first(within: Self.encryptBound, clock: context.time.continuous) {
+        await SendRace.first(within: Self.encryptBound, time: context.time) {
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 if await check() {
                     return
                 }
             }
-        } or: {
-            await SendRace.never()
         }
     }
 
-    /// Whether any of `records` changed something besides outgoing rows of rooms: an intent's state outside a room
-    /// lane (EI's queries, claims and to-device sends mark `outgoing` at the account), sync, membership, trust.
+    /// Whether any of `records` changed something besides outgoing rows of rooms (`relevant(_:)` of one record).
     static func relevant(_ records: [CommitRecord]) -> Bool {
-        records.contains { record in
-            record.changes.marks.contains { kind, scopes in
-                kind != .outgoing || scopes.contains(.account)
-            }
+        records.contains { relevant($0) }
+    }
+
+    /// Whether `record` changed something besides outgoing rows of rooms: an intent's state outside a room lane (EI's
+    /// queries, claims and to-device sends mark `outgoing` at the account), sync, membership, trust.
+    static func relevant(_ record: CommitRecord) -> Bool {
+        record.changes.marks.contains { kind, scopes in
+            kind != .outgoing || scopes.contains(.account)
         }
     }
 
@@ -142,30 +162,32 @@ struct SendReadiness {
     }
 }
 
-/// Races two waits against a bound inside a task group: the first to finish ends the race and the others are
-/// cancelled (backbone 6.4: structured children only).
+/// Races waits against a bound inside a tracked task group: the first to finish ends the race and the others are
+/// cancelled (backbone 6.4: structured children only; 3.7: the children are tracked tasks of the injected time's
+/// activity, so a manual clock sees the race park and moves the bound only when the test advances it).
 enum SendRace {
-    /// Returns when `first`, `second` or the bound on `clock` finishes, whichever is first.
-    static func first(
-        within bound: Duration, clock: any Clock<Duration>, _ first: @escaping @Sendable () async -> Void,
-        or second: @escaping @Sendable () async -> Void
-    ) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await first() }
-            group.addTask { await second() }
-            group.addTask { try? await clock.sleep(for: bound) }
-            _ = await group.next()
-            group.cancelAll()
-        }
+    /// Returns when `wait` or the bound on `time`'s continuous clock finishes, whichever is first.
+    static func first(within bound: Duration, time: TimeSource, _ wait: @escaping @Sendable () async -> Void) async {
+        await race([wait], within: bound, time: time)
     }
 
-    /// Never returns until cancelled: the side of a race that has nothing to wait for.
-    static func never() async {
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
-        await withTaskCancellationHandler {
-            for await _ in stream {}
-        } onCancel: {
-            continuation.finish()
+    /// Returns when `first`, `second` or the bound on `time`'s continuous clock finishes, whichever is first.
+    static func first(
+        within bound: Duration, time: TimeSource, _ first: @escaping @Sendable () async -> Void, or second: @escaping @Sendable () async -> Void
+    ) async {
+        await race([first, second], within: bound, time: time)
+    }
+
+    /// The race of `waits` and the bound.
+    private static func race(_ waits: [@Sendable () async -> Void], within bound: Duration, time: TimeSource) async {
+        let clock = OpenedClock.continuous(of: time)
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            for wait in waits {
+                group.addTask("send.readiness.wait") { await wait() }
+            }
+            group.addTask("send.readiness.bound") { try? await clock.sleep(for: bound) }
+            _ = await group.next()
+            group.cancelAll()
         }
     }
 }

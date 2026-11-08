@@ -36,16 +36,21 @@ package actor SharedDatabase {
     /// write.
     private let checkpointer: BackgroundCheckpointer?
 
-    /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread.
+    /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread; the folder
+    /// that holds it is created only outside the account directories (`StoreFileKind.folder`). Its connections count in
+    /// `census`: compositions leave it standalone (backbone 6.4), and a test that must show a simulated process closed
+    /// every connection it opened passes one it reads (CR-W13-112). `checkpoints` decides when the background checkpointer
+    /// runs: every composition keeps `standard` (DC 2.1); a test of the checkpointer's connection passes a threshold a
+    /// small write reaches.
     package static func open(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
-        sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber
+        sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone(),
+        checkpoints: CheckpointPolicy = .standard
     ) async throws(StoreFailure) -> SharedDatabaseOpening {
-        let result = await DedicatedThread.run {
+        let settings = PreparationSettings(profile: profile, build: build, census: census, checkpoints: checkpoints)
+        let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in
-                SharedDatabase(
-                    url, kind: kind, sealing: sealing,
-                    prepared: try prepare(url, kind: kind, modules: modules, profile: profile, build: build))
+                SharedDatabase(url, kind: kind, sealing: sealing, prepared: try prepare(url, kind: kind, modules: modules, settings: settings))
             }
         }
         let database = try result.get()
@@ -68,7 +73,8 @@ package actor SharedDatabase {
     }
 
     /// Runs `body` in one `BEGIN IMMEDIATE` transaction; a database this build may not write throws
-    /// `schemaTooNew` before anything runs.
+    /// `schemaTooNew` before anything runs. The generic crash points `shared.<kind>.beforeCommit` and
+    /// `shared.<kind>.afterCommit` (DC 20.3) surround the `COMMIT`.
     package func write<Value: Sendable>(
         _ body: @Sendable (inout DatabaseTransaction) throws(StoreFailure) -> Value
     ) throws(StoreFailure) -> Value {
@@ -77,15 +83,18 @@ package actor SharedDatabase {
         case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
         }
         try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
+        let value: Value
         do {
             var transaction = DatabaseTransaction(connection: connection, sealing: sealing)
-            let value = try body(&transaction)
+            value = try body(&transaction)
+            try CrashSite.reach(CommitBoundary.shared(kind, .beforeCommit, file: url))
             try StatementRunner.script("COMMIT", on: connection)
-            return value
         } catch {
             try? StatementRunner.script("ROLLBACK", on: connection)
             throw error
         }
+        try CrashSite.reach(CommitBoundary.shared(kind, .afterCommit, file: url))
+        return value
     }
 
     /// Runs `body` in one read transaction.
@@ -109,11 +118,33 @@ package actor SharedDatabase {
         try DurabilityReport.read(connection)
     }
 
-    /// Integrity, creation, catalog check and pending additive steps.
+    /// Closes every connection of the database for good, as the end of the process that opened it does (CR-W13-112).
+    ///
+    /// A process keeps its shared databases until it exits, so no composition root calls this; a crash world's end
+    /// action does, because its simulated processes all live in the test process, whose descriptors only a close gives
+    /// back (docs/TESTING.md "Crash injection"). A background pass the last commit queued runs first, then the
+    /// checkpointer stops (a pass queued later runs nothing) and the writer's connection closes; the call returns once
+    /// the checkpointer's own connection is closed too, so every connection the open made counts as closed in its
+    /// census. Every later `read` or `write` fails as one on a closed connection (`SQLITE_MISUSE`). Closing again does
+    /// nothing more.
+    package func close() async {
+        if let checkpointer {
+            _ = await checkpointer.settled()
+            checkpointer.stop()
+        }
+        connection.close()
+        if let checkpointer {
+            _ = await checkpointer.settled()
+        }
+    }
+
+    /// Integrity, creation, catalog check and pending additive steps, on connections counted in the settings' census.
     private static func prepare(
-        _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber
+        _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, settings: PreparationSettings
     ) throws(StoreFailure) -> PreparedDatabase {
-        let opener = ConnectionOpener(kind: kind, profile: profile)
+        let profile = settings.profile
+        let build = settings.build
+        let opener = ConnectionOpener(kind: kind, profile: profile, census: settings.census)
         let recovery = try recoverIfDamaged(url, kind: kind, profile: profile)
         let exists = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let records: [SchemaModuleRecord]
@@ -132,23 +163,41 @@ package actor SharedDatabase {
             let connection = try opener.open(url, as: .inspection, mode: .existingOnly)
             return PreparedDatabase(access: verdict.access, connection: connection, checkpointer: nil, recovery: recovery)
         case .writable:
-            try createParent(of: url)
+            try prepareFolder(of: url, kind: kind)
             let connection = try opener.open(url, as: .writer, mode: .createIfMissing)
             if !exists {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
             }
-            let checkpointer = try BackgroundCheckpointer.attached(to: connection, file: url, kind: kind, profile: profile, policy: .standard)
-            try applyPending(verdict.pending, on: connection)
+            let checkpointer = try BackgroundCheckpointer.attached(
+                to: connection, file: url, kind: kind, profile: profile, policy: settings.checkpoints, census: opener.census)
+            try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
     }
 
-    /// Creates the folder that holds `url`.
-    private static func createParent(of url: URL) throws(StoreFailure) {
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        } catch {
-            throw StoreFailure(FileSystemFailure(.createDirectory, error: error))
+    /// Creates the folder that holds `url`, or requires it when it is an account directory (`StoreFolder`).
+    ///
+    /// An account directory that is missing was never created or was retired by the logout journal's wipe (EI 1.11),
+    /// so the open fails as an open of a file that cannot be opened (`io(code: 14)`) and creates nothing. A directory
+    /// that leaves after this check makes SQLite's own open fail the same way: SQLite never creates a folder.
+    private static func prepareFolder(of url: URL, kind: StoreFileKind) throws(StoreFailure) {
+        let folder = url.deletingLastPathComponent()
+        switch kind.folder {
+        case .accountDirectory:
+            switch FilePresence.of(folder) {
+            case .present:
+                return
+            case .absent:
+                throw StoreFailure(FileSystemFailure(.openFile, errno: ENOENT))
+            case .unknown(let failure):
+                throw failure
+            }
+        case .createdOnOpen:
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            } catch {
+                throw StoreFailure(FileSystemFailure(.createDirectory, error: error))
+            }
         }
     }
 
@@ -182,29 +231,34 @@ package actor SharedDatabase {
     }
 
     /// Creates the catalog and missing modules and runs additive steps, each in its own transaction.
-    private static func applyPending(_ pending: [PendingSchemaWork], on connection: SQLiteConnection) throws(StoreFailure) {
-        try inTransaction(connection) { () throws(StoreFailure) in
+    private static func applyPending(
+        _ pending: [PendingSchemaWork], on connection: SQLiteConnection, kind: StoreFileKind, file: URL
+    ) throws(StoreFailure) {
+        try inTransaction(connection, kind: kind, file: file) { () throws(StoreFailure) in
             try StatementRunner.script(SchemaCatalog.creation, on: connection)
         }
         for work in pending {
-            try inTransaction(connection) { () throws(StoreFailure) in
+            try inTransaction(connection, kind: kind, file: file) { () throws(StoreFailure) in
                 _ = try SchemaCatalog.apply(work, on: connection)
             }
         }
     }
 
-    /// Runs `body` in `BEGIN IMMEDIATE ... COMMIT`, rolling back on failure.
-    private static func inTransaction(_ connection: SQLiteConnection, _ body: () throws(StoreFailure) -> Void)
-        throws(StoreFailure)
-    {
+    /// Runs `body` in `BEGIN IMMEDIATE ... COMMIT`, rolling back on failure, with the same generic crash points
+    /// around the `COMMIT` as `write`.
+    private static func inTransaction(
+        _ connection: SQLiteConnection, kind: StoreFileKind, file: URL, _ body: () throws(StoreFailure) -> Void
+    ) throws(StoreFailure) {
         try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
         do {
             try body()
+            try CrashSite.reach(CommitBoundary.shared(kind, .beforeCommit, file: file))
             try StatementRunner.script("COMMIT", on: connection)
         } catch {
             try? StatementRunner.script("ROLLBACK", on: connection)
             throw error
         }
+        try CrashSite.reach(CommitBoundary.shared(kind, .afterCommit, file: file))
     }
 }
 
@@ -237,6 +291,18 @@ enum RecoveryPerformed: Sendable {
     case none
     /// The damaged file now lives at this URL.
     case renamedAside(URL)
+}
+
+/// How the blocking open makes its connections.
+private struct PreparationSettings: Sendable {
+    /// The process's connection sizes.
+    let profile: ConnectionProfile
+    /// The build the catalog is judged against.
+    let build: BuildNumber
+    /// Where the connections count.
+    let census: ResourceCensus
+    /// When the writer's log is checkpointed in the background.
+    let checkpoints: CheckpointPolicy
 }
 
 /// The outcome of the blocking open.

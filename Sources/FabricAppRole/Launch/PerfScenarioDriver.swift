@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricJSON
 package import FabricPresentation
 internal import FabricSync
@@ -10,16 +10,21 @@ internal import os
 /// Drives the window of a bench bundle through one `app.*` scenario after the first frame (ES 1.10, ES-S4) and returns
 /// its result: the window is driven in code as the user would drive it (rooms opened as a click opens them, the
 /// timeline's clip view moved each refresh, keys typed through `NSTextInputClient`, Return pressed through the text
-/// view's command), every time is read on `CLOCK_UPTIME_RAW`, frame times and per-refresh work come from the display
-/// link (`FrameMeter`), CPU time from the kernel's process clock and the footprint from the process's own
-/// `proc_pid_rusage` reading (`AppFootprint`, no tool inspects the app from outside).
+/// view's command), every time is read from `readings` (`CLOCK_UPTIME_RAW` in a bench bundle), frame times and
+/// per-refresh work come from the display link (`FrameMeter`), the scroll runs move by the meter's refresh dates (its
+/// pace), CPU time comes from `readings` (the kernel's process clock), the footprint from the process's own
+/// `proc_pid_rusage` reading (`AppFootprint`, no tool inspects the app from outside), and every pause and the typing
+/// run's load sleep on the continuous clock of `time`, whose activity counts the driver's tasks (backbone 3.7).
+///
+/// So an in-process test drives a scenario with hand-driven frames, a fixed refresh pace, scripted readings and a manual
+/// clock, and its sample counts never depend on how fast the machine is.
 ///
 /// Each scenario needs the seeded root its launcher writes (`SeededAppRoot` in the `gui` suite): the rooms it switches
 /// among, a room of 10,000 messages to scroll, a room of 10,000 members to type in beside a second room for the load,
 /// and a room of photos and voice messages whose thumbnails are in the account's media cache.
 ///
 /// ```swift
-/// let result = await PerfScenarioDriver(window: window, meter: meter, clock: time.continuous).run(.roomSwitchWarm)
+/// let result = await PerfScenarioDriver(window: window, meter: meter, time: time, readings: SystemPerfReadings()).run(.roomSwitchWarm)
 /// ```
 package final class PerfScenarioDriver {
     /// The speed the timeline scrolls at, in points per second.
@@ -35,19 +40,27 @@ package final class PerfScenarioDriver {
     /// How many samples each scenario takes and how long it waits.
     private let pacing: PerfScenarioPacing
     /// Whether windows go on screen (the occluded and minimised phases of `app.idleCPU` need them there).
-    private let presentation: WindowPresentation
+    private let presentation: SurfacePresentation
     /// The window driven.
     private let window: MainWindowController
     /// The display link's timings.
     private let meter: FrameMeter
     /// The clock the driver waits on.
-    private let clock: any Clock<Duration>
-    /// A driver of `window` timing refreshes with `meter`, waiting on `clock`, taking samples and pausing as `pacing`
-    /// says.
-    package init(window: MainWindowController, meter: FrameMeter, clock: any Clock<Duration>, pacing: PerfScenarioPacing = .bench) {
+    private let clock: OpenedClock
+    /// The activity the driver's typing load runs in.
+    private let activity: Activity
+    /// The instants and CPU times the samples are measured with.
+    private let readings: any PerfReadings
+    /// A driver of `window` timing refreshes with `meter`, waiting on the continuous clock of `time`, measuring with
+    /// `readings`, taking samples and pausing as `pacing` says.
+    package init(
+        window: MainWindowController, meter: FrameMeter, time: TimeSource, readings: any PerfReadings, pacing: PerfScenarioPacing = .bench
+    ) {
         self.window = window
         self.meter = meter
-        self.clock = clock
+        clock = OpenedClock.continuous(of: time)
+        activity = time.activity
+        self.readings = readings
         self.pacing = pacing
         presentation = window.parts.presentation
     }
@@ -138,14 +151,14 @@ package final class PerfScenarioDriver {
         let sends = session.surface.sends
         let clock = clock
         let keys = pacing.samples &* 10
-        let typed = await withTaskGroup(of: Void.self, returning: TypedKeys.self) { group in
-            group.addTask { await Self.sendLoad(into: other, sends: sends, clock: clock) }
+        let typed = await withTrackedTaskGroup(in: activity, of: Void.self, returning: TypedKeys.self) { group in
+            group.addTask("perfScenario.sendLoad") { await Self.sendLoad(into: other, sends: sends, clock: clock) }
             let typed = await typeKeys(keys, into: composer)
             group.cancelAll()
             return typed
         }
         let samples = meter.samples
-        let ends = Array(typed.starts.dropFirst()) + [UptimeInstant.now()]
+        let ends = Array(typed.starts.dropFirst()) + [readings.uptime()]
         let keystrokes = zip(zip(typed.starts, ends), typed.insertions).map { span, insertion in
             insertion &+ samples.work(from: span.0, to: span.1)
         }
@@ -160,9 +173,9 @@ package final class PerfScenarioDriver {
         var starts: [UptimeInstant] = []
         var insertions: [UInt64] = []
         for _ in 0..<count {
-            let start = UptimeInstant.now()
+            let start = readings.uptime()
             composer.textView.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0))
-            insertions.append(UptimeInstant.now().nanoseconds &- start.nanoseconds)
+            insertions.append(readings.uptime().nanoseconds &- start.nanoseconds)
             starts.append(start)
             await pause(Self.keyInterval)
         }
@@ -184,9 +197,9 @@ package final class PerfScenarioDriver {
         for index in 0..<pacing.samples {
             let body = "echo \(index)"
             composer.textView.insertText(body, replacementRange: NSRange(location: NSNotFound, length: 0))
-            let start = UptimeInstant.now()
+            let start = readings.uptime()
             composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            let shown = await RowWatch(scheduler: window.scheduler) { [timeline = window.timeline] in
+            let shown = await RowWatch(scheduler: window.scheduler, readings: readings) { [timeline = window.timeline] in
                 timeline.displayed.contains { item in
                     guard case .outgoing(let echo) = item.content else {
                         return false
@@ -270,7 +283,7 @@ package final class PerfScenarioDriver {
             return ["error": .string("the footprint could not be read: \(error)")]
         }
         let run = MediaScrollRun(
-            scheduler: window.scheduler, scrollView: scrollView, timeline: window.timeline, interest: window.mediaInterest, speed: Self.mediaScrollSpeed,
+            scheduler: window.scheduler, meter: meter, scrollView: scrollView, timeline: window.timeline, interest: window.mediaInterest, speed: Self.mediaScrollSpeed,
             limit: pacing.run * 3)
         let walk = await run.run()
         await pause(pacing.settle)
@@ -293,9 +306,9 @@ package final class PerfScenarioDriver {
 
     /// Opens `room` as a click in the list does and returns the time to the refresh that shows its rows.
     private func open(_ room: RoomId, in session: AccountSession) async -> UInt64 {
-        let start = UptimeInstant.now()
+        let start = readings.uptime()
         session.open(room, origin: .pointer)
-        let shown = await RowWatch(scheduler: window.scheduler) { [timeline = window.timeline] in
+        let shown = await RowWatch(scheduler: window.scheduler, readings: readings) { [timeline = window.timeline] in
             timeline.model?.room == room && !timeline.displayed.isEmpty
         }.wait()
         return shown.nanoseconds &- start.nanoseconds
@@ -308,16 +321,16 @@ package final class PerfScenarioDriver {
 
     /// The CPU and wall time of one idle phase.
     private func measureCPU() async -> CPUPhase {
-        let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
-        let wallStart = UptimeInstant.now()
+        let cpuStart = readings.processCPU()
+        let wallStart = readings.uptime()
         await pause(pacing.run)
         return CPUPhase(
-            cpuNanoseconds: clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) &- cpuStart,
-            wallNanoseconds: UptimeInstant.now().nanoseconds &- wallStart.nanoseconds)
+            cpuNanoseconds: readings.processCPU() &- cpuStart,
+            wallNanoseconds: readings.uptime().nanoseconds &- wallStart.nanoseconds)
     }
 
     /// Records 50 text sends a second into `room` until cancelled.
-    nonisolated private static func sendLoad(into room: RoomId, sends: SendSubmitter, clock: any Clock<Duration>) async {
+    nonisolated private static func sendLoad(into room: RoomId, sends: SendSubmitter, clock: OpenedClock) async {
         var index = 0
         while !Task.isCancelled {
             index &+= 1
@@ -396,25 +409,29 @@ nonisolated struct CPUPhase: Sendable {
     }
 }
 
-/// Waits for the display refresh at which a condition of the window holds, asking for refreshes until then.
+/// Waits for the display refresh at which a condition of the window holds, asking for refreshes until then. The
+/// scenario's wait is a tracked wait (backbone 3.7) that the refresh resumes.
 final class RowWatch: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
+    /// Where the refresh's instant is read.
+    private let readings: any PerfReadings
     /// The condition.
     private let holds: () -> Bool
     /// The waiting scenario.
-    private var waiter: CheckedContinuation<UptimeInstant, Never>?
+    private var waiter: TrackedResumer<UptimeInstant, Never>?
 
-    /// A watch of `holds` at `scheduler`'s refreshes.
-    init(scheduler: any FrameScheduling, holds: @escaping () -> Bool) {
+    /// A watch of `holds` at `scheduler`'s refreshes, dating the one that resolves it with `readings`.
+    init(scheduler: any FrameScheduling, readings: any PerfReadings, holds: @escaping () -> Bool) {
         self.scheduler = scheduler
+        self.readings = readings
         self.holds = holds
     }
 
     /// The instant of the first refresh at which the condition holds.
     func wait() async -> UptimeInstant {
-        await withCheckedContinuation { continuation in
-            waiter = continuation
+        await TrackedContinuation.wait { (resumer: TrackedResumer<UptimeInstant, Never>) in
+            waiter = resumer
             scheduler.requestFrame(for: self)
         }
     }
@@ -425,8 +442,8 @@ final class RowWatch: FrameClient {
             scheduler.requestFrame(for: self)
             return
         }
-        let instant = UptimeInstant.now()
-        waiter?.resume(returning: instant)
+        let instant = readings.uptime()
+        _ = waiter?.resume(returning: instant)
         waiter = nil
     }
 }
@@ -449,8 +466,8 @@ package final class ScrollRun: FrameClient {
     private let duration: Duration
     /// Where the run stands.
     private var progress = ScrollProgress.awaitingFirstRefresh
-    /// The waiting scenario.
-    private var waiter: CheckedContinuation<Void, Never>?
+    /// The waiting scenario, a tracked wait (backbone 3.7) the last refresh resumes.
+    private var waiter: TrackedResumer<Void, Never>?
 
     /// A run over `scrollView` at `speed` for `duration` of the refreshes `meter` dates.
     package init(scheduler: any FrameScheduling, meter: FrameMeter, scrollView: NSScrollView, speed: Double, duration: Duration) {
@@ -463,8 +480,8 @@ package final class ScrollRun: FrameClient {
 
     /// Scrolls until the time is up.
     package func run() async {
-        await withCheckedContinuation { continuation in
-            waiter = continuation
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            waiter = resumer
             progress = .awaitingFirstRefresh
             scheduler.requestFrame(for: self)
         }
@@ -487,7 +504,7 @@ package final class ScrollRun: FrameClient {
             progress = .scrolling(start: start, last: now)
             let total = Duration.nanoseconds(Int64(clamping: now.nanoseconds &- start.nanoseconds))
             guard total < duration else {
-                waiter?.resume()
+                _ = waiter?.resume(returning: ())
                 waiter = nil
                 return
             }
@@ -508,10 +525,14 @@ nonisolated private enum ScrollProgress {
 /// recording at each refresh the media interest the timeline holds and the rows one screen shows (ES-B14). Going up ends
 /// once the clip view is at the top and the timeline's window holds the oldest stored row (nothing more stored before
 /// it), going down once it is at the bottom and the window reaches the live end again; either end must hold for half a
-/// second of refreshes, so the last rows are laid out, and either direction stops when its time limit runs out.
+/// second of refreshes, so the last rows are laid out, and either direction stops when its time limit runs out. Distances
+/// and the time limit follow the meter's refresh dates (`FrameMeter`), as `ScrollRun`'s do: the display link's pace in a
+/// bench bundle, a fixed period for frames a test drives by hand.
 final class MediaScrollRun: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
+    /// Where each refresh's date comes from.
+    private let meter: FrameMeter
     /// The timeline's scroll view.
     private let scrollView: NSScrollView
     /// The timeline.
@@ -525,27 +546,31 @@ final class MediaScrollRun: FrameClient {
     /// The direction scrolled now.
     private var direction = MediaScrollDirection.towardsOldest
     /// When the current direction started.
-    private var started = UptimeInstant.now()
+    private var started: UptimeInstant
     /// The previous refresh.
-    private var last = UptimeInstant.now()
+    private var last: UptimeInstant
     /// Refreshes in a row at the end of the current direction with no new rows.
     private var settled = 0
     /// The rows shown at the previous refresh.
     private var previousRows = 0
     /// What the walk saw.
     private var walk = MediaScrollWalk()
-    /// The waiting scenario.
-    private var waiter: CheckedContinuation<MediaScrollWalk, Never>?
+    /// The waiting scenario, a tracked wait (backbone 3.7) the last refresh resumes.
+    private var waiter: TrackedResumer<MediaScrollWalk, Never>?
 
     /// Refreshes at an end before a direction counts as done: half a second at 60 Hz.
     private static let settledRefreshes = 30
 
-    /// A run over `scrollView` of `timeline` at `speed`, reading `interest`, each direction bounded by `limit`.
+    /// A run over `scrollView` of `timeline` at `speed` of the refreshes `meter` dates, reading `interest`, each direction
+    /// bounded by `limit`.
     init(
-        scheduler: any FrameScheduling, scrollView: NSScrollView, timeline: TimelineViewController, interest: WindowMediaInterest, speed: Double,
-        limit: Duration
+        scheduler: any FrameScheduling, meter: FrameMeter, scrollView: NSScrollView, timeline: TimelineViewController, interest: WindowMediaInterest,
+        speed: Double, limit: Duration
     ) {
         self.scheduler = scheduler
+        self.meter = meter
+        started = meter.refreshDate
+        last = meter.refreshDate
         self.scrollView = scrollView
         self.timeline = timeline
         self.interest = interest
@@ -555,9 +580,9 @@ final class MediaScrollRun: FrameClient {
 
     /// Scrolls to the oldest row and back; returns what it saw.
     func run() async -> MediaScrollWalk {
-        await withCheckedContinuation { continuation in
-            waiter = continuation
-            started = UptimeInstant.now()
+        await TrackedContinuation.wait { (resumer: TrackedResumer<MediaScrollWalk, Never>) in
+            waiter = resumer
+            started = meter.refreshDate
             last = started
             scheduler.requestFrame(for: self)
         }
@@ -565,7 +590,7 @@ final class MediaScrollRun: FrameClient {
 
     /// One refresh: records, moves the clip view, and turns or ends at the end of a direction.
     func frame(_ tick: FrameTick) {
-        let now = UptimeInstant.now()
+        let now = meter.refreshDate
         let elapsed = Double(now.nanoseconds &- last.nanoseconds) / 1_000_000_000
         last = now
         let clip = scrollView.contentView
@@ -602,7 +627,7 @@ final class MediaScrollRun: FrameClient {
             scheduler.requestFrame(for: self)
         case .towardsNewest:
             walk.reachedNewest = settled >= Self.settledRefreshes
-            waiter?.resume(returning: walk)
+            _ = waiter?.resume(returning: walk)
             waiter = nil
         }
     }

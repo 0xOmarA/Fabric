@@ -4,6 +4,8 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestHarness
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -14,6 +16,9 @@ import Synchronization
 final class ControlledCustody: SendCustody {
     /// The state and the parked waiters.
     private let state = Mutex(CustodyState())
+    /// The number of parked waits, stated inside the critical section that changed it, so a test waits for a send to
+    /// reach the mirror's wait (`untilParked(_:)`) instead of reading `parked` on a timer.
+    private let parkedWaits = CountWaiters()
 
     /// A writable mirror that holds nothing back.
     init() {}
@@ -65,12 +70,22 @@ final class ControlledCustody: SendCustody {
         state.withLock { $0.waiters.count }
     }
 
+    /// Returns `.reached` once at least `count` waits are parked at the mirror at the same time (at once when they
+    /// already are), `.cancelled` when the waiting task is cancelled first: the event a test races against the
+    /// request the wait should hold back. The wait is registered with `PendingWaits`, so a hang names it.
+    func untilParked(_ count: Int) async -> CountWait {
+        let parkedWaits = self.parkedWaits
+        return await PendingWaits.shared.awaiting("\(count) waits park at the custody mirror") { await parkedWaits.wait(atLeast: count) }
+    }
+
     /// Applies `update` and resumes the waiters it satisfies.
     private func change(_ update: (inout CustodyState) -> Void) {
+        let parkedWaits = self.parkedWaits
         let resumed = state.withLock { state -> [CheckedContinuation<Void, Never>] in
             update(&state)
             let ready = state.waiters.filter { $0.value.condition(state) }
             ready.keys.forEach { state.waiters[$0] = nil }
+            parkedWaits.update(to: state.waiters.count)
             return ready.values.map(\.continuation)
         }
         resumed.forEach { $0.resume() }
@@ -79,6 +94,7 @@ final class ControlledCustody: SendCustody {
     /// Waits until `condition` holds or the task is cancelled.
     private func wait(_ condition: @escaping @Sendable (CustodyState) -> Bool) async {
         let id = UUID()
+        let parkedWaits = self.parkedWaits
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let resumeNow = state.withLock { state -> Bool in
@@ -86,6 +102,7 @@ final class ControlledCustody: SendCustody {
                         return true
                     }
                     state.waiters[id] = CustodyWaiter(condition: condition, continuation: continuation)
+                    parkedWaits.update(to: state.waiters.count)
                     return false
                 }
                 if resumeNow {
@@ -93,7 +110,11 @@ final class ControlledCustody: SendCustody {
                 }
             }
         } onCancel: {
-            let waiter = state.withLock { $0.waiters.removeValue(forKey: id) }
+            let waiter = state.withLock { state -> CustodyWaiter? in
+                let removed = state.waiters.removeValue(forKey: id)
+                parkedWaits.update(to: state.waiters.count)
+                return removed
+            }
             waiter?.continuation.resume()
         }
     }
@@ -122,40 +143,29 @@ private struct CustodyWaiter: Sendable {
 /// The engine's path as a test switches it (backbone 4.6 `waitForConnectivity`): every engine run gets its own
 /// event stream, and a switch reaches every live stream.
 final class SwitchedConditions: WorkConditions {
-    /// The path and the live streams.
-    private let state = Mutex(ConditionState())
+    /// The path.
+    private let path = Mutex(PathStatus.satisfied)
+    /// The live streams.
+    private let streams = TrackedFanOut<WorkConditionEvent>(buffering: .unbounded)
 
     /// A satisfied path.
     init() {}
 
     /// The path now.
     func current() -> WorkConditionSnapshot {
-        WorkConditionSnapshot(path: state.withLock { $0.path }, credentials: CredentialEpoch(1))
+        WorkConditionSnapshot(path: path.withLock { $0 }, credentials: CredentialEpoch(1))
     }
 
     /// A stream of the changes from now on.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        let (stream, continuation) = AsyncStream<WorkConditionEvent>.makeStream()
-        state.withLock { $0.streams.append(continuation) }
-        return stream
+    func events() -> TrackedStream<WorkConditionEvent> {
+        streams.subscribe()
     }
 
     /// Switches the path.
     func set(_ path: PathStatus) {
-        let streams = state.withLock { state -> [AsyncStream<WorkConditionEvent>.Continuation] in
-            state.path = path
-            return state.streams
-        }
-        streams.forEach { $0.yield(.path(path)) }
+        self.path.withLock { $0 = path }
+        streams.publish(.path(path))
     }
-}
-
-/// The switched path and its streams.
-private struct ConditionState: Sendable {
-    /// The path.
-    var path = PathStatus.satisfied
-    /// The streams of live engines.
-    var streams: [AsyncStream<WorkConditionEvent>.Continuation] = []
 }
 
 /// The server's upload limit as a test sets it.
@@ -164,40 +174,60 @@ struct FixedUploadLimit: UploadLimitSource {
     let limit: UploadLimit
 
     /// The limit.
-    func uploadLimit() -> UploadLimit {
+    func uploadLimit(in txn: borrowing WriteTransaction) -> UploadLimit {
         limit
     }
 }
 
-/// The homeserver's clock read from this Mac's clock, which is tuwunel's (the harness runs it locally).
-struct LocalHomeserverClock: HomeserverClock {
-    /// Now on the shared clock.
-    func now() -> Knowledge<ServerInstant> {
-        .known(ServerInstant(milliseconds: Int64(Date().timeIntervalSince1970 * 1_000)))
+/// The versions the test's server advertises, asked of the server at each join or knock (`GET /versions`), as the
+/// owner's stored facts would hold them after a refresh: tuwunel's own list decides the parameter name of a join's
+/// servers (`JoinRouting`); a failed read knows nothing.
+struct ServerAskedVersions: SupportedVersionsReading {
+    /// The coordinator.
+    let sender: any RequestSender
+    /// The account the read is made for.
+    let scope: RequestScope
+
+    /// The server's answer, or unknown when it could not be read.
+    func supportedVersions() async -> Knowledge<SupportedVersions> {
+        do {
+            return .known(try await sender.read(GetVersions(), scope: scope, options: ReadOptions(base: SendOptions(trace: TraceID.random()))).value)
+        } catch {
+            return .unknown(.notYetLoaded)
+        }
     }
 }
 
 /// The coordinator with every room-event `PUT` and member-list read recorded, so tests compare the bytes of each
 /// attempt (C34) and count `GET /members` (C17); the recorder outlives an owner, so attempts across a kill and a
 /// restart land in one log.
+///
+/// A `PUT` is logged when it leaves for the coordinator and counted as come back when the coordinator's call returns,
+/// answered or failed (a killed owner's call ends cancelled): by then the proxy logged the request, so a test that
+/// waits here (`untilPuts(atLeast:)`, `untilPut(of:)`) can read the proxy's finished log entry for it next. The waits
+/// are continuation waiters (`CountWaiters`) registered with `PendingWaits`, never a poll.
 final class SendRecorder: RequestSender {
     /// The coordinator.
     private let base: any RequestSender
     /// What was sent.
     private let log = Mutex(SendLog())
+    /// How many `PUT`s came back, stated inside the critical section that recorded each.
+    private let cameBack = CountWaiters()
 
     /// A recorder in front of `base`.
     init(base: any RequestSender) {
         self.base = base
     }
 
-    /// Records a room-event `PUT`, then sends.
+    /// Records a room-event `PUT`, sends it, and records that it came back.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        if let put = endpoint as? SendMessage {
-            log.withLock {
-                $0.puts.append(RecordedPut(transaction: put.txnId, eventType: put.eventType, body: put.content.jsonValue().encoded()))
-            }
+        guard let put = endpoint as? SendMessage else {
+            return try await base.send(endpoint, scope: scope, options: options)
         }
+        log.withLock {
+            $0.puts.append(RecordedPut(transaction: put.txnId, eventType: put.eventType, body: put.content.jsonValue().encoded()))
+        }
+        defer { recordCameBack(put.txnId) }
         return try await base.send(endpoint, scope: scope, options: options)
     }
 
@@ -214,18 +244,67 @@ final class SendRecorder: RequestSender {
         log.withLock { $0.puts }
     }
 
+    /// How many room-event `PUT`s came back from the coordinator so far, answered or failed.
+    var cameBackCount: Int {
+        log.withLock { $0.cameBack.count }
+    }
+
     /// The `GET /members` reads issued.
     var memberReads: Int {
         log.withLock { $0.memberReads }
+    }
+
+    /// Returns `.reached` once at least `count` room-event `PUT`s came back from the coordinator, whatever their
+    /// transactions (at once when they already did), `.cancelled` when the waiting task is cancelled first. It never
+    /// ends when no further `PUT` comes, so a test waits through `SendOwner.untilPuts(atLeast:sending:_:)`, which also
+    /// ends when the send needs the user or the work went idle.
+    func untilPuts(atLeast count: Int) async -> CountWait {
+        let cameBack = self.cameBack
+        return await PendingWaits.shared.awaiting("\(count) room-event PUTs come back") { await cameBack.wait(atLeast: count) }
+    }
+
+    /// Returns `.reached` once a room-event `PUT` of `transaction` came back from the coordinator (at once when one
+    /// did), `.cancelled` when the waiting task is cancelled first; each `PUT` that comes back wakes it to look.
+    func untilPut(of transaction: TransactionId) async -> CountWait {
+        await PendingWaits.shared.awaiting("a PUT of \(transaction.rawValue) comes back") { () async -> CountWait in
+            while true {
+                let reading = self.log.withLock { log in PutReading(found: log.cameBack.contains(transaction), count: log.cameBack.count) }
+                if reading.found {
+                    return .reached
+                }
+                guard await self.cameBack.wait(atLeast: reading.count + 1) == .reached else {
+                    return .cancelled
+                }
+            }
+        }
+    }
+
+    /// Records that a `PUT` of `transaction` came back and wakes the waiters it satisfies.
+    private func recordCameBack(_ transaction: TransactionId) {
+        let cameBack = self.cameBack
+        log.withLock { log in
+            log.cameBack.append(transaction)
+            cameBack.update(to: log.cameBack.count)
+        }
     }
 }
 
 /// The recorder's log.
 private struct SendLog: Sendable {
-    /// The `PUT`s.
+    /// The `PUT`s, as they left.
     var puts: [RecordedPut] = []
+    /// The transactions of the `PUT`s that came back, in the order they did.
+    var cameBack: [TransactionId] = []
     /// The member reads.
     var memberReads = 0
+}
+
+/// What `SendRecorder.untilPut(of:)` read of the log in one look.
+private struct PutReading: Sendable {
+    /// Whether a `PUT` of the transaction came back.
+    let found: Bool
+    /// How many `PUT`s came back.
+    let count: Int
 }
 
 /// One room-event `PUT` attempt.
@@ -244,7 +323,7 @@ struct SendQuietSignals: ProcessSignals {
     func post(_ signal: FabricStore.ProcessSignal) {}
 
     /// No signals arrive.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }

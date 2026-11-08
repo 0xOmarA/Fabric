@@ -42,6 +42,22 @@ extension SignallingPayload where Value == SessionDescription {
         SessionDescriptionLines(value.sdp).sendsVideo ? .video : .voice
     }
 
+    /// The `a=mid` values of the description's audio sections that are not disabled (port 0).
+    package var audioSections: Set<String> {
+        Set(SessionDescriptionLines(value.sdp).audioSections.compactMap(\.mid))
+    }
+
+    /// Whether this offer holds the call from its sender's side (WebRTC's hold, CR-W14-17 (2)): every already
+    /// negotiated audio section, the ones named in `negotiatedAudio`, is send-only or inactive. A new section, such as
+    /// a send-only `m.screenshare` video, is a share and never a hold. When none of the named sections is in the offer
+    /// (a peer that writes no `a=mid`), its audio sections are judged instead; an offer without audio holds nothing.
+    package func holds(negotiatedAudio: Set<String>) -> Bool {
+        let audio = SessionDescriptionLines(value.sdp).audioSections
+        let negotiated = audio.filter { section in section.mid.map(negotiatedAudio.contains) ?? false }
+        let judged = negotiated.isEmpty ? audio : negotiated
+        return !judged.isEmpty && judged.allSatisfy { !$0.receives }
+    }
+
     /// The description with the early local candidates written into their media sections as `a=candidate`
     /// lines (spec "ICE Candidate Batching": candidates found within about 200 ms go in the invite or answer).
     ///
@@ -139,6 +155,7 @@ package struct OutgoingCallSignal: Sendable, Equatable {
         case .reject: "m.call.reject"
         case .hangup: "m.call.hangup"
         case .negotiate: "m.call.negotiate"
+        case .streamMetadataChanged: "m.call.sdp_stream_metadata_changed"
         }
     }
 
@@ -147,13 +164,13 @@ package struct OutgoingCallSignal: Sendable, Equatable {
         let identity = CallIdentity(callId: call.call, version: CallVersion.v1, partyId: party.rawValue)
         let content: JSONValue =
             switch kind {
-            case .invite(let offer, let lifetime, let target):
+            case .invite(let offer, let lifetime, let target, let streams):
                 CallInviteContent(
                     identity: identity, offer: offer.value, lifetime: lifetime.wholeMillisecondsSaturating,
-                    invitee: target.invitee
+                    invitee: target.invitee, streamMetadata: streams.metadata
                 ).jsonValue()
-            case .answer(let answer):
-                CallAnswerContent(identity: identity, answer: answer.value).jsonValue()
+            case .answer(let answer, let streams):
+                CallAnswerContent(identity: identity, answer: answer.value, streamMetadata: streams.metadata).jsonValue()
             case .candidates(let candidates):
                 CallCandidatesContent(identity: identity, candidates: candidates.value).jsonValue()
             case .selectAnswer(let selected):
@@ -162,22 +179,27 @@ package struct OutgoingCallSignal: Sendable, Equatable {
                 CallRejectContent(identity: identity).jsonValue()
             case .hangup(let reason):
                 CallHangupContent(identity: identity, reason: reason).jsonValue()
-            case .negotiate(let description, let lifetime):
+            case .negotiate(let description, let lifetime, let streams):
                 CallNegotiateContent(
                     identity: identity, sessionDescription: description.value,
-                    lifetime: lifetime.wholeMillisecondsSaturating
+                    lifetime: lifetime.wholeMillisecondsSaturating, streamMetadata: streams.metadata
                 ).jsonValue()
+            case .streamMetadataChanged(let streams):
+                CallStreamMetadataChangedContent(identity: identity, streamMetadata: streams.metadata).jsonValue()
             }
         return CallEventDraft(type: eventType, content: content)
     }
 }
 
 /// What an outgoing call event says.
+///
+/// The invite, the answer and every negotiation describe the streams they send in `sdp_stream_metadata`
+/// (spec "Streams"), and a mute change without renegotiation is `m.call.sdp_stream_metadata_changed`.
 package enum OutgoingSignalKind: Sendable, Equatable {
-    /// `m.call.invite` with the offer, its lifetime and who it is for.
-    case invite(offer: SignallingPayload<SessionDescription>, lifetime: Duration, target: InviteTarget)
-    /// `m.call.answer`.
-    case answer(SignallingPayload<SessionDescription>)
+    /// `m.call.invite` with the offer, its lifetime, who it is for and the streams it sends.
+    case invite(offer: SignallingPayload<SessionDescription>, lifetime: Duration, target: InviteTarget, streams: [DescribedStream])
+    /// `m.call.answer` with the streams it sends.
+    case answer(SignallingPayload<SessionDescription>, streams: [DescribedStream])
     /// `m.call.candidates`; the empty candidate ends the list.
     case candidates(SignallingPayload<[IceCandidate]>)
     /// `m.call.select_answer` naming the answer's party.
@@ -186,8 +208,10 @@ package enum OutgoingSignalKind: Sendable, Equatable {
     case reject
     /// `m.call.hangup` with its reason.
     case hangup(CallHangupReason)
-    /// `m.call.negotiate` with the new description and its lifetime.
-    case negotiate(SignallingPayload<SessionDescription>, lifetime: Duration)
+    /// `m.call.negotiate` with the new description, its lifetime and the streams it sends.
+    case negotiate(SignallingPayload<SessionDescription>, lifetime: Duration, streams: [DescribedStream])
+    /// `m.call.sdp_stream_metadata_changed` with the streams' new mute states.
+    case streamMetadataChanged([DescribedStream])
 }
 
 /// Who an invite is for.
@@ -266,6 +290,20 @@ private struct SessionDescriptionLines {
         }
     }
 
+    /// The audio sections that are not disabled, with their `a=mid` and whether they receive.
+    var audioSections: [AudioSection] {
+        let sessionDirection = Self.receiving(in: lines.prefix { !$0.hasPrefix("m=") }) ?? true
+        return sections.compactMap { section in
+            let fields = lines[section.start].dropFirst(2).split(separator: " ")
+            guard fields.first == "audio", fields.dropFirst().first != "0" else {
+                return nil
+            }
+            let body = lines[(section.start + 1)..<section.end]
+            let mid = body.first { $0.hasPrefix("a=mid:") }.map { String($0.dropFirst("a=mid:".count)) }
+            return AudioSection(mid: mid, receives: Self.receiving(in: body) ?? sessionDirection)
+        }
+    }
+
     /// Inserts `candidate` at the end of its media section, or reports that its section was not found so
     /// the caller sends it in the first candidate batch instead.
     mutating func insert(candidate: IceCandidate) -> CandidatePlacement {
@@ -292,6 +330,17 @@ private struct SessionDescriptionLines {
         }
     }
 
+    /// Whether the last direction attribute among `lines` receives (`sendrecv`, `recvonly`), if there is one.
+    private static func receiving(in lines: some Sequence<Substring>) -> Bool? {
+        lines.reduce(nil) { found, line in
+            switch line {
+            case "a=sendrecv", "a=recvonly": true
+            case "a=sendonly", "a=inactive": false
+            default: found
+            }
+        }
+    }
+
     /// The last direction attribute among `lines`, if any.
     private static func direction(in lines: some Sequence<Substring>) -> SectionDirection? {
         lines.reduce(nil) { found, line in
@@ -302,6 +351,14 @@ private struct SessionDescriptionLines {
             }
         }
     }
+}
+
+/// One audio section of a description as the hold rule reads it.
+private struct AudioSection {
+    /// Its `a=mid`, when it has one.
+    let mid: String?
+    /// Whether its sender receives on it: false for `sendonly` and `inactive`, which hold the call.
+    let receives: Bool
 }
 
 /// Whether an SDP's text ended with a line terminator, kept so an edited description ends the same way.

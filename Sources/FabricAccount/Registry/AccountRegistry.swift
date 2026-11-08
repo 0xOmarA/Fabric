@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricStore
 internal import FabricAPI
+internal import FabricJSON
 internal import os
 
 /// `registry.sqlite`: every account's row and its lifecycle compare-and-set (EI 1.8, backbone 3.1).
@@ -26,10 +27,16 @@ package actor AccountRegistry {
     private let database: SharedDatabase
     /// Where `accountsChanged` is posted.
     private let signals: any ProcessSignals
+    #if DEBUG
+        /// The test's observer of every committed write (`observeCommits(_:)`); none unless a test installs one.
+        private var commitObserver: RegistryCommitObserver?
+    #endif
 
-    /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module.
+    /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module; its connections
+    /// count in `census` (`SharedDatabase.open`: standalone in every composition, CR-W13-112).
     package static func open(
-        _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals
+        _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals,
+        census: ResourceCensus = .standalone()
     ) async throws(RegistryFailure) -> AccountRegistry {
         let modules: SchemaModuleSet
         do {
@@ -37,17 +44,17 @@ package actor AccountRegistry {
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "registry module set: \(error)")))
         }
-        return try await open(paths, writer: writer, profile: profile, signals: signals, modules: modules)
+        return try await open(paths, writer: writer, profile: profile, signals: signals, modules: modules, census: census)
     }
 
     /// Opens `registry.sqlite` with `modules`, the registry module and the ones other subsystems keep in the
-    /// same file (PN's `device_preference`).
+    /// same file (PN's `device_preference`); its connections count in `census`.
     package static func open(
         _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals,
-        modules: SchemaModuleSet
+        modules: SchemaModuleSet, census: ResourceCensus = .standalone()
     ) async throws(RegistryFailure) -> AccountRegistry {
         do throws(StoreFailure) {
-            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile)
+            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile, census: census)
             return AccountRegistry(database: opening.database, writer: writer, signals: signals)
         } catch {
             throw .store(error)
@@ -59,6 +66,42 @@ package actor AccountRegistry {
         self.database = database
         self.writer = writer
         self.signals = signals
+    }
+
+    /// Closes this instance's connections to `registry.sqlite` (`SharedDatabase.close()`), as the end of the process
+    /// that opened them does: a crash world's end action, so a simulated process gives its descriptors back (CR-W13-112).
+    /// No composition root calls it. Every later read or write fails with `.store`; closing again does nothing more.
+    package func close() async {
+        await database.close()
+    }
+
+    #if DEBUG
+        /// Calls `observer` after every write transaction of this registry commits, with every row as that transaction
+        /// left them (EI 1.8's invariants, checked at each commit instead of by sampling reads, run-17 CR-LIFECYCLE). Debug
+        /// builds only: a crash matrix judges every registry state a process ever committed, which a later read cannot
+        /// see once the next commit replaced it. A write that a crash point stops after its `COMMIT` is not reported; the
+        /// state it left is what the successor reads.
+        package func observeCommits(_ observer: @escaping @Sendable (RegistryCommit) -> Void) {
+            commitObserver = RegistryCommitObserver(observe: observer)
+        }
+    #endif
+
+    /// Runs `body` in one write transaction of the database; in debug builds with an observer installed, the transaction
+    /// also reads every row before its `COMMIT`, and the observer hears them once the commit returned.
+    private func committing<Value: Sendable>(
+        _ body: @escaping @Sendable (inout DatabaseTransaction) throws(StoreFailure) -> Value
+    ) async throws(StoreFailure) -> Value {
+        #if DEBUG
+            if let observer = commitObserver {
+                let observed = try await database.write { txn throws(StoreFailure) in
+                    let value = try body(&txn)
+                    return ObservedCommit(value: value, rows: try txn.query(RegistryAllQuery.all, NoBindings()).map(\.account))
+                }
+                observer.observe(RegistryCommit(rows: observed.rows))
+                return observed.value
+            }
+        #endif
+        return try await database.write(body)
     }
 
     /// Every account in display order.
@@ -96,7 +139,7 @@ package actor AccountRegistry {
             }
         let attempt: CreationAttempt
         do throws(StoreFailure) {
-            attempt = try await database.write { txn throws(StoreFailure) in
+            attempt = try await committing { txn throws(StoreFailure) in
                 guard try Self.row(registration.key, in: txn) == nil else {
                     return .exists
                 }
@@ -145,7 +188,7 @@ package actor AccountRegistry {
         let rooms = leaves.map(\.rawValue)
         let attempt: TransitionAttempt
         do throws(StoreFailure) {
-            attempt = try await database.write { txn throws(StoreFailure) in
+            attempt = try await committing { txn throws(StoreFailure) in
                 guard let current = try Self.row(key, in: txn) else {
                     return .notFound
                 }
@@ -189,7 +232,7 @@ package actor AccountRegistry {
         }
         let attempt: TransitionAttempt
         do throws(StoreFailure) {
-            attempt = try await database.write { txn throws(StoreFailure) in
+            attempt = try await committing { txn throws(StoreFailure) in
                 guard let current = try Self.row(key, in: txn) else {
                     return .notFound
                 }
@@ -234,7 +277,7 @@ package actor AccountRegistry {
         let retired = StoredStage(.retired(.replacedAtUpgrade), access: .guest)
         let attempt: ReplacementAttempt
         do throws(StoreFailure) {
-            attempt = try await database.write { txn throws(StoreFailure) in
+            attempt = try await committing { txn throws(StoreFailure) in
                 guard let current = try Self.row(row.key, in: txn) else {
                     return .notFound
                 }
@@ -286,7 +329,7 @@ package actor AccountRegistry {
     package func addPendingGuestLeaves(_ key: AccountKey, rooms: [RoomId]) async throws(RegistryFailure) {
         let texts = rooms.map(\.rawValue)
         do throws(StoreFailure) {
-            try await database.write { txn throws(StoreFailure) in
+            try await committing { txn throws(StoreFailure) in
                 for room in texts {
                     try txn.execute(PendingGuestLeaveInsert.insert, Parameters(key.rawValue, room))
                 }
@@ -300,12 +343,89 @@ package actor AccountRegistry {
     package func removePendingGuestLeave(_ key: AccountKey, room: RoomId) async throws(RegistryFailure) {
         let text = room.rawValue
         do throws(StoreFailure) {
-            try await database.write { txn throws(StoreFailure) in
+            try await committing { txn throws(StoreFailure) in
                 try txn.execute(PendingGuestLeaveDelete.one, Parameters(key.rawValue, text))
             }
         } catch {
             throw .store(error)
         }
+    }
+
+    /// Every stored account lock, by account (CR-W12-72): what the app's restriction board starts from at launch. A row
+    /// whose key does not parse is left out and logged, since a lock is never worth refusing the launch for.
+    package func locks() async throws(RegistryFailure) -> [AccountKey: AccountLock] {
+        let rows: [AccountLockRow]
+        do throws(StoreFailure) {
+            rows = try await database.read { txn throws(StoreFailure) in
+                try txn.query(AccountLockQuery.all, NoBindings())
+            }
+        } catch {
+            throw .store(error)
+        }
+        var locks: [AccountKey: AccountLock] = [:]
+        for row in rows {
+            guard let key = try? AccountKey(row.key) else {
+                Log.identity.error("a stored account lock names no valid account key")
+                continue
+            }
+            locks[key] = AccountLock(reason: row.reason.map(UserText.init))
+        }
+        return locks
+    }
+
+    /// The stored lock of `key` (CR-W12-72): what the account's restriction watch starts from when its process begins
+    /// to own it, so the first request the server answers proves the lock lifted.
+    package func lock(of key: AccountKey) async throws(RegistryFailure) -> StoredLock {
+        do throws(StoreFailure) {
+            let row = try await database.read { txn throws(StoreFailure) in
+                try txn.query(AccountLockByKeyQuery.byKey, key.rawValue).first
+            }
+            return row.map { StoredLock.locked(AccountLock(reason: $0.reason.map(UserText.init))) } ?? .unlocked
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    /// Stores that the server locked `key`, with its reason (either writer; CR-W12-72), and posts `accountsChanged` so
+    /// another process's session state reads it. An account the registry no longer lists stores nothing.
+    package func storeLock(_ lock: AccountLock, for key: AccountKey) async throws(RegistryFailure) {
+        let reason = lock.reason.flatMap(Self.storedText)
+        do throws(StoreFailure) {
+            try await committing { txn throws(StoreFailure) in
+                try txn.execute(AccountLockStatement.store, Parameters(key.rawValue, reason, key.rawValue))
+            }
+        } catch {
+            throw .store(error)
+        }
+        signals.post(.accountsChanged)
+    }
+
+    /// Removes the stored lock of `key`, if any (either writer; CR-W12-72): the lock was proven lifted, or the server
+    /// suspends the account instead. Posts `accountsChanged` only when a lock was removed.
+    package func clearLock(of key: AccountKey) async throws(RegistryFailure) {
+        let removed: Bool
+        do throws(StoreFailure) {
+            removed = try await committing { txn throws(StoreFailure) -> Bool in
+                guard try txn.query(AccountLockByKeyQuery.byKey, key.rawValue).first != nil else {
+                    return false
+                }
+                try txn.execute(AccountLockClear.one, key.rawValue)
+                return true
+            }
+        } catch {
+            throw .store(error)
+        }
+        if removed {
+            signals.post(.accountsChanged)
+        }
+    }
+
+    /// The text a reason is stored as: its JSON string, as every other server text Fabric keeps is written.
+    private static func storedText(_ reason: UserText) -> String? {
+        guard case .string(let text) = reason.jsonValue() else {
+            return nil
+        }
+        return text
     }
 
     /// Reports what a transition's transaction decided.
@@ -328,14 +448,14 @@ package actor AccountRegistry {
         }
     }
 
-    /// Removes `key`'s row at `expected`: either after its server logout (`loggingOut(.serverLogout)`, either
-    /// role, EI 1.11) or, by the app, after an interrupted creation (`creating`, EI 1.7). Nothing else is
-    /// removed: every other stage keeps its row.
+    /// Removes `key`'s row at `expected`, with its owed guest leaves and its stored lock: either after its server
+    /// logout (`loggingOut(.serverLogout)`, either role, EI 1.11) or, by the app, after an interrupted creation
+    /// (`creating`, EI 1.7). Nothing else is removed: every other stage keeps its row.
     package func remove(_ key: AccountKey, expected: StageSequence) async throws(RegistryFailure) -> RemovalOutcome {
         let writer = writer
         let attempt: TransitionAttempt
         do throws(StoreFailure) {
-            attempt = try await database.write { txn throws(StoreFailure) in
+            attempt = try await committing { txn throws(StoreFailure) in
                 guard let current = try Self.row(key, in: txn) else {
                     return .notFound
                 }
@@ -349,6 +469,7 @@ package actor AccountRegistry {
                 }
                 try txn.execute(RegistryRemoveStatement.remove, Parameters(key.rawValue, expected.value))
                 try txn.execute(PendingGuestLeaveClear.all, key.rawValue)
+                try txn.execute(AccountLockClear.one, key.rawValue)
                 return .applied(current)
             }
         } catch {
@@ -406,3 +527,25 @@ private enum TransitionAttempt: Sendable {
     /// No writer may make the change.
     case invalid(StageChange)
 }
+
+#if DEBUG
+    /// The registry as one committed write left it, for a test's `AccountRegistry.observeCommits(_:)` (debug builds only).
+    package struct RegistryCommit: Sendable {
+        /// Every row after the commit, in display order.
+        package let rows: [RegisteredAccount]
+    }
+
+    /// A test's observer of the registry's commits.
+    private struct RegistryCommitObserver: Sendable {
+        /// Called after each commit.
+        let observe: @Sendable (RegistryCommit) -> Void
+    }
+
+    /// What an observed write transaction returned, with the rows it read before its `COMMIT`.
+    private struct ObservedCommit<Value: Sendable>: Sendable {
+        /// The body's value.
+        let value: Value
+        /// Every row before the `COMMIT`.
+        let rows: [RegisteredAccount]
+    }
+#endif

@@ -15,12 +15,16 @@ internal import Synchronization
 /// chunks:
 ///
 /// 1. forgotten rooms: their events, timeline, search and relation rows (`ForgottenRooms`);
-/// 2. pruning: old negative `event_fetch` rows, hierarchy pages of spaces no longer joined (`StoragePruning`);
+/// 2. pruning: old negative `event_fetch` rows, hierarchy pages of spaces no longer joined (`StoragePruning`), then
+///    the participants' rows kept by count beyond their share of the budget in force (PN's history records and
+///    suppressed rings, `EvictionParticipant.budgetTrimmed`);
 /// 3. eviction, while the store is over budget: whole pages of rooms not opened recently, oldest-touched first
 ///    (`RoomEviction`), encrypted rooms too unless the user keeps all encrypted history;
-/// 4. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
-/// 5. maintenance: one step of each participant (FabricSearch's FTS `merge`);
-/// 6. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
+/// 4. interning residue: the `event_ref` rows of deleted events that a kept row named when they went, released once
+///    nothing names them any more (`InterningResidue`);
+/// 5. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
+/// 6. maintenance: one step of each participant (FabricSearch's FTS `merge`);
+/// 7. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
 ///    record: the commit it finished at, `checkpointDeferred` when a reader held the log, and
 ///    `BudgetStanding.overBudget(reached:commit:)` when the store is still over the budget in force (nothing more was
 ///    evictable), which keeps the budget trigger quiet until the store has grown 5% past that size.
@@ -162,9 +166,16 @@ package struct CompactionJob: DeferredJob {
         case .forgottenRooms:
             return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, scan: &progress.forgotten, in: &txn)
         case .pruning:
-            return try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
+            let pruned = try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
+            guard case .finished = pruned else {
+                return pruned
+            }
+            return try budgetTrimChunk(in: &txn)
         case .eviction:
             return try evictionChunk(progress: &progress, in: &txn)
+        case .interningResidue:
+            return try InterningResidue.releaseChunk(
+                limit: policy.rowsPerChunk, after: &progress.residueCursor, participants: participants, in: &txn)
         case .vacuum:
             let before = try StoreSpace.measure(in: txn)
             guard before.needsVacuum else {
@@ -191,8 +202,24 @@ package struct CompactionJob: DeferredJob {
         }
     }
 
+    /// One chunk of the participants' trim to the budget in force, the chunk's row bound shared among them; finished
+    /// once none deletes anything.
+    private func budgetTrimChunk(in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
+        let budget = budget(of: try CompactionRecord.read(in: txn))
+        var deleted = 0
+        for participant in participants {
+            let left = policy.rowsPerChunk &- deleted
+            guard left > 0 else {
+                break
+            }
+            deleted &+= min(max(try participant.budgetTrimmed(BudgetTrimChunk(budget: budget, limit: left), in: &txn), 0), left)
+        }
+        return deleted > 0 ? .worked(deleted) : .finished
+    }
+
     /// One eviction chunk: the next room, oldest-touched first, that still has an admissible range, while the store
-    /// is over budget.
+    /// is over budget. A room whose bounded window held none (only held items, gaps or refused ranges) ends the chunk
+    /// with its walk's cursor kept, so the next chunk reads on past them instead of giving the room up.
     private func evictionChunk(progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         let record = try CompactionRecord.read(in: txn)
         guard try StoreSpace.measure(in: txn).live > budget(of: record) else {
@@ -217,10 +244,15 @@ package struct CompactionJob: DeferredJob {
             }
             examined += 1
             let eviction = RoomEviction(room: room, account: account, policy: policy, participants: participants)
-            switch try eviction.run(in: &txn) {
-            case .evicted(let summary):
+            switch try eviction.run(resuming: progress.walks[room.nid], in: &txn) {
+            case .evicted(let summary, let cursor):
+                progress.walks[room.nid] = cursor
                 return .worked(max(summary.events, 1))
+            case .walked(let cursor):
+                progress.walks[room.nid] = cursor
+                return .scanned
             case .nothingEvictable:
+                progress.walks[room.nid] = nil
                 progress.exhausted.insert(room.nid)
             }
         }
@@ -265,6 +297,8 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
     case pruning
     /// Eviction.
     case eviction
+    /// Interning residue.
+    case interningResidue
     /// Free pages.
     case vacuum
     /// Participants' maintenance.
@@ -285,10 +319,15 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
 struct RunProgress: Sendable, Equatable {
     /// Rooms with nothing more to evict in this run.
     var exhausted: Set<RoomNid> = []
+    /// Where each room's eviction walk reads on in its next chunk (DC 16: held items never stop the walk); a room
+    /// without an entry is walked from its oldest end.
+    var walks: [RoomNid: EvictionCursor] = [:]
     /// Where the deletion of the forgotten room being deleted stands; absent before its first chunk.
     var forgotten: ForgottenScan?
     /// Whether the maintenance step ran.
     var maintained = false
+    /// The last interning-residue mark this run looked at and kept, absent before the phase's first chunk.
+    var residueCursor: [UInt8]?
 }
 
 /// Where the current run stands, shared by the job's chunks (the drain calls them one at a time).

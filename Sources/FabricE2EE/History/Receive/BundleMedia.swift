@@ -1,6 +1,6 @@
 package import FabricAPI
 package import FabricCore
-package import Foundation
+internal import Foundation
 
 /// Where a history bundle's encrypted bytes come from (EI 1.30, 1.36): the account's `MediaLocator`, never an endpoint
 /// named here, so a guest on a server below v1.12 reads the legacy download, which carries no token, and every other
@@ -22,14 +22,14 @@ package struct LocatorBundleMedia: BundleMedia {
     private let transfers: any TransferSender
     /// The account's scope.
     private let scope: RequestScope
-    /// The folder downloads land in.
-    private let staging: URL
+    /// The folder downloads land in, created when missing but never with the account directory.
+    private let staging: AccountFolder
     /// The generation the account's locator uses now.
     private let generation: @Sendable () async -> MediaEndpointGeneration
 
     /// Bundle media of `scope` through `transfers`, downloading into `staging`, with the locator of `generation`.
     package init(
-        transfers: any TransferSender, scope: RequestScope, staging: URL, generation: @escaping @Sendable () async -> MediaEndpointGeneration
+        transfers: any TransferSender, scope: RequestScope, staging: AccountFolder, generation: @escaping @Sendable () async -> MediaEndpointGeneration
     ) {
         self.transfers = transfers
         self.scope = scope
@@ -40,10 +40,10 @@ package struct LocatorBundleMedia: BundleMedia {
     /// Downloads `uri` through the locator into a staging file and returns its bytes.
     package func ciphertext(of uri: MxcUri, trace: TraceID) async throws(NetworkFailure) -> [UInt8] {
         let locator = MediaLocator(generation: await generation())
-        let file = staging.appending(path: "bundle-\(UUID().uuidString)", directoryHint: .notDirectory)
+        let file = staging.url.appending(path: "bundle-\(UUID().uuidString)", directoryHint: .notDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
-        do {
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        do throws(AccountFolderFailure) {
+            try staging.create(.standard)
         } catch {
             throw .localFault(.unclassifiedTransportOutcome)
         }

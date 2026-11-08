@@ -6,12 +6,19 @@ package enum APIBase: String, Sendable, Hashable, CaseIterable {
     case clientV1
     /// `/_matrix/client/v3`.
     case clientV3
+    /// `/_matrix/client/unstable`: MSC endpoints a server lists in `unstable_features` before it advertises the version
+    /// that made them stable (only `GetRoomSummaryUnstable`).
+    case clientUnstable
     /// The v1 media prefix (only `createContent`).
     case mediaV1
     /// The v3 media prefix (uploads, and legacy reads for pre-1.11 servers).
     case mediaV3
     /// `/.well-known/matrix`.
     case wellKnown
+    /// `/_matrix/identity` without version on an identity server (`/versions` and the `/v2` status check).
+    case identityUnversioned
+    /// `/_matrix/identity/v2` on an identity server.
+    case identityV2
 
     /// The literal prefix of every path of the family, without a trailing slash.
     package var prefix: String {
@@ -19,9 +26,20 @@ package enum APIBase: String, Sendable, Hashable, CaseIterable {
         case .clientUnversioned: "/_matrix/client"
         case .clientV1: "/_matrix/client/v1"
         case .clientV3: "/_matrix/client/v3"
+        case .clientUnstable: "/_matrix/client/unstable"
         case .mediaV1: MediaPathPrefix.v1
         case .mediaV3: MediaPathPrefix.v3
         case .wellKnown: "/.well-known/matrix"
+        case .identityUnversioned: "/_matrix/identity"
+        case .identityV2: "/_matrix/identity/v2"
+        }
+    }
+
+    /// Whether the family lives on an identity server rather than the homeserver (ES 1.2.8).
+    package var isIdentityService: Bool {
+        switch self {
+        case .identityUnversioned, .identityV2: true
+        case .clientUnversioned, .clientV1, .clientV3, .clientUnstable, .mediaV1, .mediaV3, .wellKnown: false
         }
     }
 }

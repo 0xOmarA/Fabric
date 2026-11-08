@@ -1,39 +1,42 @@
 internal import Foundation
 
-/// The `tuwunel.toml` of one instance, rendered from its variant (ES 1.13.1).
+/// The `tuwunel.toml` of one server, rendered from its `ServerConfiguration` (ES 1.13.1).
 ///
 /// The base keys keep tests fast and quiet: cheap password hashing, a small database thread pool (about 36
 /// threads instead of about 1,000), no federation, no background checks, and `client_sync_timeout_min = 0`
-/// because tuwunel otherwise clamps `timeout=0` up to 5,000 ms. Variant fields add keys after the base ones;
-/// tables (`[global.well_known]`, `[[global.identity_provider]]`) come last because TOML scalars cannot follow
-/// a table header.
-struct TuwunelConfiguration: Sendable, Equatable {
-    /// The variant being configured.
-    let variant: InstanceVariant
+/// because tuwunel otherwise clamps `timeout=0` up to 5,000 ms.
+///
+/// They also make one server safe to share between the tenants of many tests (`ServerFarm`), whose requests all come
+/// from 127.0.0.1 and whose timers run on the wall clock while tests advance manual ones: the per-IP throttles of the
+/// OAuth and rendezvous endpoints are off or out of reach, so no tenant gets a 429 another tenant's traffic caused;
+/// presence never turns idle or offline, typing never expires before its stop, and login and OpenID tokens never
+/// expire within a process's life, so no outcome depends on how long a run took; and the refresh-token reuse grace
+/// is written explicitly (never tuwunel's 15 s, which a slow run could cross). Configuration fields add keys after
+/// the base ones; tables (`[global.well_known]`, `[[global.identity_provider]]`) come last because TOML scalars
+/// cannot follow a table header.
+package struct TuwunelConfiguration: Sendable, Equatable {
+    /// The configuration being rendered.
+    let configuration: ServerConfiguration
     /// The instance folder; the database lives in `<directory>/db`.
     let directory: URL
     /// The port to bind; `nil` asks tuwunel for an ephemeral one.
     let port: UInt16?
     /// The registration token users register with.
     let registrationToken: String
-    /// The upstream provider of a legacy SSO variant, registered before start; `nil` for every other variant.
+    /// The upstream provider of a legacy SSO variant, registered before start; `nil` for every other configuration.
     let identityProvider: IdentityProviderSettings?
-    /// The address the server tells clients to use (`[global.well_known] client`, which native OAuth's issuer
-    /// follows).
-    let advertised: AdvertisedAddress
 
-    /// The configuration of `variant` in `directory`; a legacy SSO variant also needs its `identityProvider`, and a
-    /// server behind a sweep's proxy advertises the proxy.
+    /// The configuration of a server of `configuration` in `directory`; a legacy SSO configuration also needs its
+    /// `identityProvider`.
     init(
-        variant: InstanceVariant, directory: URL, port: UInt16?, registrationToken: String,
-        identityProvider: IdentityProviderSettings? = nil, advertised: AdvertisedAddress = .ownAddress
+        configuration: ServerConfiguration, directory: URL, port: UInt16?, registrationToken: String,
+        identityProvider: IdentityProviderSettings? = nil
     ) {
-        self.variant = variant
+        self.configuration = configuration
         self.directory = directory
         self.port = port
         self.registrationToken = registrationToken
         self.identityProvider = identityProvider
-        self.advertised = advertised
     }
 
     /// The file the configuration is written to.
@@ -56,7 +59,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
     private var baseLines: [String] {
         [
             "[global]",
-            "server_name = \(Self.string(variant.serverName))",
+            "server_name = \(Self.string(configuration.serverName))",
             "database_path = \(Self.string(directory.appending(path: "db").path()))",
             "address = [\"127.0.0.1\"]",
             "port = \(port.map(String.init) ?? "0")",
@@ -64,8 +67,8 @@ struct TuwunelConfiguration: Sendable, Equatable {
             "registration_token = \(Self.string(registrationToken))",
             "allow_federation = false",
             "allow_encryption = true",
-            "allow_legacy_media = \(variant.media == .legacyReadsAllowed)",
-            "create_admin_room = \(variant.adminRoom == .created)",
+            "allow_legacy_media = \(configuration.media == .legacyReadsAllowed)",
+            "create_admin_room = \(configuration.adminRoom == .created)",
             "grant_admin_to_first_user = true",
             "admin_room_notices = false",
             "startup_netburst = false",
@@ -80,8 +83,34 @@ struct TuwunelConfiguration: Sendable, Equatable {
             "trusted_servers = []",
             "log = \"warn,tuwunel_router::serve=info\"",
             "log_colors = false",
+            "oidc_rc_per_second = 0",
+            "oidc_rc_burst_count = 0",
+            "rendezvous_rc_per_second = \(Self.unreachableRate)",
+            "rendezvous_rc_burst_count = \(Self.unreachableRate)",
+            "presence_idle_timeout_s = \(Self.beyondAnyProcess)",
+            "presence_offline_timeout_s = \(Self.beyondAnyProcess)",
+            "typing_client_timeout_min_s = \(Self.beyondAnyProcess)",
+            "typing_client_timeout_max_s = \(Self.beyondAnyProcess)",
+            "login_token_ttl = \(Self.loginTokenLifetimeMs)",
+            "openid_token_ttl = \(Self.beyondAnyProcess)",
         ]
     }
+
+    /// A lifetime in seconds that no test process reaches: one year.
+    static let beyondAnyProcess = 31_536_000
+
+    /// tuwunel's `login_token_ttl` (milliseconds), the lifetime of a token `POST /login/get_token` issues: one year, so
+    /// no test reaches a real expiry.
+    package static let loginTokenLifetimeMs = Int64(beyondAnyProcess) * 1000
+
+    /// A per-second refill and burst so large that the tenants of one process, all on one IP, never drain it.
+    static let unreachableRate = 1_000_000
+
+    /// tuwunel's `refresh_token_reuse_grace` (seconds) where the configuration names no token policy: a replayed refresh
+    /// token whose successor was never used is answered with a fresh access token for a day, the spec's "the old refresh
+    /// token remains valid until the new one is used" and longer than any process, so a retried refresh never depends on
+    /// how long the run took.
+    static let defaultReuseGrace = 86_400
 
     /// The scalar keys of the variant's optional behaviours.
     private func variantLines() throws(HarnessFailure) -> [String] {
@@ -91,7 +120,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// Guest registration.
     private var guestLines: [String] {
-        switch variant.guests {
+        switch configuration.guests {
         case .refused: []
         case .allowed, .allowedWithOperator: ["allow_guest_registration = true"]
         }
@@ -99,7 +128,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// The token-less reads (EI T6).
     private var tokenlessLines: [String] {
-        switch variant.tokenlessReads {
+        switch configuration.tokenlessReads {
         case .serverDefaults: []
         case .allowed: ["allow_public_room_directory_without_auth = true"]
         case .profilesNeedAToken: ["require_auth_for_profile_requests = true"]
@@ -113,7 +142,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// `appservice_dir`, when the variant registers a bridge.
     private var appserviceLines: [String] {
-        switch variant.appservice {
+        switch configuration.appservice {
         case .none: []
         case .registered: ["appservice_dir = \(Self.string(appserviceDirectory.path(percentEncoded: false)))"]
         }
@@ -121,7 +150,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// The files written beside the configuration: the registration YAML of a registered bridge.
     var files: [ConfigurationFile] {
-        switch variant.appservice {
+        switch configuration.appservice {
         case .none:
             []
         case .registered(let registration):
@@ -131,7 +160,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// Native OAuth.
     private var oauthLines: [String] {
-        switch variant.oauth {
+        switch configuration.oauth {
         case .disabled: []
         case .native: ["oidc_native_auth = true"]
         }
@@ -139,9 +168,9 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// Token lifetimes.
     private var tokenLines: [String] {
-        switch variant.tokens {
+        switch configuration.tokens {
         case .serverDefaults:
-            []
+            ["refresh_token_reuse_grace = \(Self.defaultReuseGrace)"]
         case .shortLived(let access, let refresh, let grace, let expired):
             [
                 "access_token_ttl = \(Self.seconds(access))",
@@ -154,7 +183,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// TURN servers.
     private var turnLines: [String] {
-        switch variant.turn {
+        switch configuration.turn {
         case .none:
             []
         case .configured(let ttl):
@@ -166,10 +195,21 @@ struct TuwunelConfiguration: Sendable, Equatable {
         }
     }
 
-    /// Media limits. tuwunel refuses to start with a request limit below 10 MiB (federation needs room), so a
-    /// smaller one is refused here with a clear reason instead of a ten second startup timeout.
+    /// Refuses `configuration` when tuwunel would refuse to start with it, before a start spends a slot, a run folder
+    /// or a launch on it.
+    static func checkStartable(_ configuration: ServerConfiguration) throws(HarnessFailure) {
+        _ = try mediaLines(for: configuration.media)
+    }
+
+    /// Media limits.
     private func mediaLines() throws(HarnessFailure) -> [String] {
-        switch variant.media {
+        try Self.mediaLines(for: configuration.media)
+    }
+
+    /// The lines of `media`. tuwunel refuses to start with a request limit below 10 MiB (federation needs room), so
+    /// a smaller one is refused here with a clear reason instead of a server that exits while it starts.
+    private static func mediaLines(for media: MediaPolicy) throws(HarnessFailure) -> [String] {
+        switch media {
         case .serverDefaults:
             return []
         case .uploadLimit(let bytes):
@@ -186,7 +226,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// URL previews.
     private var previewLines: [String] {
-        switch variant.previews {
+        switch configuration.previews {
         case .disabled:
             []
         case .localFixtures:
@@ -196,7 +236,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// Relation bundling.
     private var bundlingLines: [String] {
-        switch variant.bundling {
+        switch configuration.bundling {
         case .serverDefaults:
             []
         case .editsAndReferences:
@@ -211,30 +251,23 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// `[global.well_known]`, which native OAuth requires.
     private func wellKnownLines() throws(HarnessFailure) -> [String] {
-        switch variant.oauth {
+        switch configuration.oauth {
         case .disabled:
             return []
         case .native:
-            let client: URL
-            switch advertised {
-            case .ownAddress:
-                guard let baseURL else {
-                    throw .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved")
-                }
-                client = baseURL
-            case .proxy(let url):
-                client = url
+            guard let client = baseURL else {
+                throw .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved")
             }
             return ["", "[global.well_known]", "client = \(Self.string(client.absoluteString))"]
         }
     }
 
-    /// The upstream identity provider of a legacy SSO variant. The brand is `appleoidc` because tuwunel's
+    /// The upstream identity provider of a legacy SSO configuration. The brand is `appleoidc` because tuwunel's
     /// userinfo endpoint answers only tokens of devices an upstream provider authenticated (`is_oidc_device`,
     /// tuwunel 1.9.3), never a native account's, and for that brand the broker reads the identity from the signed
     /// ID token instead, as it does for Apple; `name` keeps the provider shown as tuwunel.
     private func identityProviderLines() throws(HarnessFailure) -> [String] {
-        switch variant.sso {
+        switch configuration.sso {
         case .none:
             return []
         case .upstream(let issuer):
@@ -264,13 +297,4 @@ struct TuwunelConfiguration: Sendable, Equatable {
     private static func seconds(_ duration: Duration) -> Int {
         max(1, Int(duration.components.seconds))
     }
-}
-
-/// The address a server tells its clients (`[global.well_known] client`).
-enum AdvertisedAddress: Sendable, Equatable {
-    /// Its own listening address.
-    case ownAddress
-    /// The fault-matrix sweep's proxy in front of it (`ProfileSweep`), so clients that follow the server's metadata
-    /// (well-known discovery, the OAuth issuer's endpoints) stay behind the profile.
-    case proxy(URL)
 }

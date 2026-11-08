@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -76,7 +77,7 @@ struct ChangeFeedTests {
         let subscription = readerFeed.subscribe([.summary])
         let watcher = CrossProcessCommitWatcher(
             readers: readers, feed: readerFeed, signals: SilentSignals(), account: fixture.account,
-            clock: ContinuousClock(), baseline: baseline)
+            time: ManualTimeSource().timeSource, baseline: baseline)
         let unchanged = try await watcher.check()
         let written = try await writer.insertProbe(label: "from the owner")
 
@@ -154,7 +155,7 @@ private struct SilentSignals: ProcessSignals {
     func post(_ signal: ProcessSignal) {}
 
     /// A stream that finishes at once.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }

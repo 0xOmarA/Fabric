@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 
 /// Alice's `/sync` against tuwunel, applied to her store the way DC's batch applier does it for joined rooms
@@ -50,7 +51,7 @@ actor SyncDriver {
         if let since {
             query["since"] = since
         }
-        let response = try await net.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query), as: net.alice)
+        let response = try await net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query), as: net.alice)
             .requiring(status: 200..<300, path: "sync")
         let document = try response.document()
         let root = document.root
@@ -61,7 +62,7 @@ actor SyncDriver {
         let failing = self.failing
         let me = net.alice.userID
         let quarantine = self.quarantine
-        let now = ContinuousClock.now
+        let now = net.clocks.timeSource.continuousNow
         let applied = try await writer.write(
             .syncBatch(.random(), kind, .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 0, count: 32))),
             context: CommitContext(attention: .none, now: now, receivedAt: now)

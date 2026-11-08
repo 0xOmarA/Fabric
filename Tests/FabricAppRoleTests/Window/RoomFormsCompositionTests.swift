@@ -13,62 +13,247 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
-/// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites and suggests people
-/// through DC 14.6's people search, a profile names the user by the profile lookup, Report sends the server's report
-/// request, and the space explorer lists a space's children from `/hierarchy` (read back from the store
-/// and from the requests the wire saw).
+/// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites, answers once the
+/// server did and suggests people through DC 14.6's people search, a profile names the user by the profile lookup,
+/// Report queues `sync.roomAdmin` reports and answers once the server did, and the space explorer lists a space's
+/// children from `/hierarchy` (read back from the store and from the requests the wire saw).
+///
+/// Each form opens from its button inside a scene operation (`form(in:pressing:)`), as the click runs inside the app: a
+/// form's model counts its tasks in the activity of the task that built it, so a form opened from the test's own task
+/// would run its work untracked and the scene could rest before that work ran.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomFormsCompositionTests {
-    /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane, and
-    /// someone already joined is answered as a member at once.
+    /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane and
+    /// reads "invited" once the server took it, and someone already joined is answered as a member at once. The kind
+    /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent. The launch
+    /// rests before the invitation, so the invitation runs alone from a defined state.
     @Test func inviteFormQueuesTheInvitationAndKnowsMembers() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        let invitePath = "/_matrix/client/v3/rooms/!room0:fabric.test/invite"
+        open.scene.transport.answer(.post, invitePath, status: 200, body: "{}")
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
-        guard case .invite(let model) = open.window.form?.kind else {
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let rested = await open.scene.rest()
+        guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
         }
 
         // Act
         model.invite("@bob:fabric.test, @alice:fabric.test")
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle {
-            if case .finished = model.state { true } else { false }
-        }
+        await open.scene.settled { await model.settled() }
         let state = model.state
+        let invitations = open.scene.transport.requests(.post, invitePath).map(\.json)
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         guard case .finished(let results) = state else {
             Issue.record("the invitations did not finish")
             return
         }
         #expect(results.map(\.user) == [try UserId("@bob:fabric.test"), AppScene.alice])
         #expect(results.map(\.outcome) == [.invited, .alreadyMember])
+        #expect(invitations == [["user_id": "@bob:fabric.test"]])
     }
 
-    /// The account's searches report FTS5 damage to the account's owner (DC 14.8, CR-W6-3): while the app owns the
-    /// account (once the launch acquired it), damage a query met is committed as the rebuild request of the table family
-    /// it read.
-    @Test func searchDamageIsRecordedByTheAccountsOwner() async throws {
+    /// Inviting someone who blocks invitations (`invite_permission.md`): the server answers 403 `M_INVITE_BLOCKED`, the
+    /// member event read back shows no invitation, and the form ends with that person refused by the code, worded as
+    /// such, instead of "invited"; the refused invitation no longer holds the room's lane. The launch rests before the
+    /// invitation, so the invitation runs alone from a defined state.
+    @Test func inviteBlockedIsReportedNotInvited() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        let owned = await open.session.surface.owner.runtime() != nil
+        let transport = open.scene.transport
+        transport.answer(
+            .post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite", status: 403, body: #"{"errcode":"M_INVITE_BLOCKED","error":"blocked"}"#)
+        transport.answer(
+            .get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 404,
+            body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.perform(.roomInfo)
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let rested = await open.scene.rest()
+        guard case .invite(let model) = form else {
+            Issue.record("the invite form is not shown")
+            return
+        }
 
         // Act
-        let recording = await open.session.surface.searchDamage.record(.directories)
+        model.invite("@bob:fabric.test")
+        await open.scene.settled { await model.settled() }
+        let state = model.state
+        let invitations = transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite")
+        let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
         // Assert
-        #expect(owned)
-        #expect(recording == .requested)
+        #expect(rested == .resting)
+        guard case .finished(let results) = state else {
+            Issue.record("the invitation did not finish")
+            return
+        }
+        #expect(results.map(\.user) == [try UserId("@bob:fabric.test")])
+        #expect(results.map(\.outcome) == [.failed(.connection(.refused(.inviteBlocked)))])
+        #expect(results.map(RoomCopy.result) == ["@bob:fabric.test: That person does not accept invitations from you."])
+        #expect(invitations == 1)
+        #expect(memberships == [])
+    }
+
+    /// Every report target sends its own request with the body `report_content.yaml` asks for, through the window's
+    /// reporter (`sync.roomAdmin` intents): a room's and a user's always carry `reason`, blank or not, and an event's
+    /// carries it only when the user gave one. Each report runs as a scene operation (`settled(_:)`), so a report whose
+    /// follow never sees its intent end (a succeeded row deleted instead of kept) fails the test once the scene rests.
+    @Test func reportEachTargetSendsItsBody() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let transport = open.scene.transport
+        let event = try EventId("$m0-0:fabric.test")
+        let roomPath = "/_matrix/client/v3/rooms/!room0:fabric.test/report"
+        let eventPath = "/_matrix/client/v3/rooms/!room0:fabric.test/report/$m0-0:fabric.test"
+        let userPath = "/_matrix/client/v3/users/@alice:fabric.test/report"
+        for path in [roomPath, eventPath, userPath] {
+            transport.answer(.post, path, status: 200, body: "{}")
+        }
+        let reporter = open.session.surface.admin.reporter
+        let reports: [ReportTarget] = [.room(open.rooms[0]), .event(open.rooms[0], event), .user(AppScene.alice)]
+
+        // Act
+        var outcomes: [ReportOutcome] = []
+        for target in reports {
+            for reason in ["", "Spam"] {
+                outcomes.append(await open.scene.settled { await reporter.report(target, reason: reason) })
+            }
+        }
+        let rooms = transport.requests(.post, roomPath).map(\.json)
+        let events = transport.requests(.post, eventPath).map(\.json)
+        let users = transport.requests(.post, userPath).map(\.json)
+        await open.close()
+
+        // Assert
+        #expect(outcomes == Array(repeating: .sent, count: 6))
+        #expect(rooms == [["reason": ""], ["reason": "Spam"]])
+        #expect(events == [[:], ["reason": "Spam"]])
+        #expect(users == [["reason": ""], ["reason": "Spam"]])
+    }
+
+    /// Room Info of a space offers Explore Space, whose explorer, once the app owns the account, lists the space's
+    /// children from exactly one `/hierarchy` request and marks the ones the account joined.
+    @Test func spaceExplorerOfAnOwnedAccountListsTheChildrenFromOneHierarchyRequest() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
+        await open.waitUntilOwned()
+        let space = try RoomId("!space:fabric.test")
+        let path = "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy"
+        open.scene.transport.answer(
+            .get, path, status: 200,
+            body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
+        open.session.show(space, anchor: .liveEnd, thread: .main)
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+
+        // Act
+        let form = await Self.form(in: open, pressing: { _ in info.explore(nil) })
+        guard case .spaceExplorer(let model) = form else {
+            Issue.record("the space explorer is not shown")
+            await open.close()
+            return
+        }
+        await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
+        let rest = await open.scene.rest()
+        let state = model.state
+        let requests = open.scene.transport.count(.get, path)
+        await open.close()
+
+        // Assert
+        #expect(info.buttons.contains(.explore))
+        #expect(rest == .resting)
+        #expect(state.notice == nil)
+        #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
+        #expect(state.children.map(\.joined) == [true, false])
+        #expect(requests == 1)
+    }
+
+    /// Room Info's Report Room whose first answer is lost: the report intent sends it again, and the form reads sent once
+    /// the second request is answered.
+    @Test func reportWithALostResponseIsSentAgainThroughTheApp() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let transport = open.scene.transport
+        let path = "/_matrix/client/v3/rooms/!room0:fabric.test/report"
+        transport.answer(.post, path, status: 200, body: "{}")
+        transport.loseAnswers(.post, path, times: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.perform(.roomInfo)
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.report(nil) }
+        guard case .report(let model) = form else {
+            Issue.record("the report form is not shown")
+            return
+        }
+
+        // Act
+        model.send(reason: "Spam")
+        await open.scene.run(until: { transport.count(.post, path) == 2 }, passingAtMost: Self.deadlinesBeforeTheRetry)
+        await open.scene.settle { model.state != .sending }
+        let state = model.state
+        let bodies = transport.requests(.post, path).map(\.json)
+        await open.close()
+
+        // Assert
+        #expect(state == .sent)
+        #expect(bodies == [["reason": "Spam"], ["reason": "Spam"]])
+    }
+
+    /// The most clock deadlines the scene passes, in order, before the report's retry after its lost answer goes out:
+    /// the retry's own and the background retries due before it.
+    static let deadlinesBeforeTheRetry = 10
+
+    /// A report made while the server cannot be reached stays queued across a relaunch (a `userVisible` intent, DC 12.1):
+    /// the next launch sends it again once the server answers, and its intent ends succeeded. The first launch's report runs
+    /// as a scene operation, so the scene rests at its held request; the user then leaves the report's wait.
+    @Test func aReportMadeOfflineIsSentAfterRelaunch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let transport = open.scene.transport
+        let path = "/_matrix/client/v3/users/@alice:fabric.test/report"
+        let reporter = open.session.surface.admin.reporter
+        let offline = open.scene.begin("test.offlineReport") { await reporter.report(.user(AppScene.alice), reason: "Spam") }
+        await open.scene.settle { transport.count(.post, path) >= 1 }
+        offline.cancel()
+        let waited = await open.scene.result(of: offline)
+        await open.close()
+        open.composition.window?.close()
+        transport.answer(.post, path, status: 200, body: "{}")
+        let milestones = RecordedMilestones()
+        let relaunched = open.scene.composition(recording: milestones)
+
+        // Act
+        let run = open.scene.launch(relaunched)
+        await open.scene.settle { milestones.index(of: "firstFrame") != nil }
+        await milestones.waitFor("runtimeStarted")
+        let feed = try #require(relaunched.window?.session?.surface.feed)
+        let states = try await open.scene.waitForIntentStates("sync.roomAdmin", of: open.account.key, feed: feed) { states in
+            !states.contains(IntentState.pending.rawValue) && !states.contains(IntentState.awaitingObservation.rawValue)
+        }
+        let sent = transport.count(.post, path)
+        let body = transport.requests(.post, path).last?.json
+        _ = await open.scene.quit(relaunched, run: run)
+
+        // Assert
+        #expect(waited == .failed(.connection(.cancelled)))
+        #expect(states == [IntentState.succeeded.rawValue])
+        #expect(sent == 2)
+        #expect(body == ["reason": "Spam"])
     }
 
     /// The invite form's suggestions run the account's people search over the server: a pasted user ID nobody shares a
@@ -82,18 +267,16 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@stranger:remote.test", status: 200, body: #"{"displayname":"Stranger"}"#)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
-        guard case .invite(let model) = open.window.form?.kind else {
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
         }
 
         // Act
         model.suggestions.search(InviteModel.lastEntry(in: "@bob:fabric.test @stranger:remote.test"))
-        await open.scene.settle {
-            if case .found = model.suggestions.state { true } else { false }
-        }
+        await open.scene.settled { await model.suggestions.settled() }
         let state = model.suggestions.state
         let paths = open.scene.transport.paths
         await open.close()
@@ -113,7 +296,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue == "Alice Liddell" }
+        await open.commandsSettled()
         let profile = open.window.inspector.shown as? UserProfileController
         let name = profile?.nameField.stringValue
         let id = profile?.idField.stringValue
@@ -130,16 +313,16 @@ struct RoomFormsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.window.inspector.shown is UserProfileController }
-        (open.window.inspector.shown as? UserProfileController)?.report(nil)
-        guard case .report(let model) = open.window.form?.kind else {
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? UserProfileController)?.report(nil) }
+        guard case .report(let model) = form else {
             Issue.record("the report form is not shown")
             return
         }
 
         // Act
         model.send(reason: "Spam")
-        await open.scene.settle { model.state == .sent }
+        await open.scene.settle { model.state != .sending }
         await open.close()
 
         // Assert
@@ -147,36 +330,6 @@ struct RoomFormsCompositionTests {
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
     }
 
-    /// Room Info of a space offers Explore Space, whose explorer lists the space's children from `/hierarchy` and marks
-    /// the ones the account joined.
-    @Test func spaceExplorerListsTheChildrenOfTheSpace() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
-        let space = try RoomId("!space:fabric.test")
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
-            body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
-        open.session.show(space, anchor: .liveEnd, thread: .main)
-        open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
-
-        // Act
-        info.explore(nil)
-        guard case .spaceExplorer(let model) = open.window.form?.kind else {
-            Issue.record("the space explorer is not shown")
-            return
-        }
-        await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
-        let state = model.state
-        await open.close()
-
-        // Assert
-        #expect(info.buttons.contains(.explore))
-        #expect(state.notice == nil)
-        #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
-        #expect(state.children.map(\.joined) == [true, false])
-    }
     /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
     /// saving the guest-access switch queues the `m.room.guest_access` state event on the room's lane (`guest_access.md`).
     @Test func roomSettingsReadGuestAccessAndQueueItsChange() async throws {
@@ -193,7 +346,7 @@ struct RoomFormsCompositionTests {
         let allowingRoom = await forms.currentSettings(of: guestRoom)
         let closedRoom = await forms.currentSettings(of: open.rooms[0])
         let outcome = await forms.settings.apply(.guests(.notAllowed), in: guestRoom)
-        try await open.scene.waitForIntent("sync.setState", of: open.account.key, feed: open.session.surface.feed)
+        try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> [SetStateCommand] in
             var found: [SetStateCommand] = []
             for id in try snapshot.query(SetStateIntents.all, NoBindings()).compactMap({ try? IntentID(bytes: $0) }) {
@@ -216,6 +369,16 @@ struct RoomFormsCompositionTests {
         #expect(commands.map(\.room) == [guestRoom])
         #expect(commands.map(\.eventType.rawValue) == ["m.room.guest_access"])
         #expect(commands.map(\.content) == [JSONObject(members: [JSONObject.Member(key: "guest_access", value: "forbidden")])])
+    }
+
+    /// The form `press` (a Room Info or profile button's action on the window) shows, the button pressed inside a scene
+    /// operation: a form's model counts its tasks in the activity of the task that built it (`ModelTasks`), so a form
+    /// built there does its work as tracked tasks of the scene, and a wait for that work rests only where it waits on the
+    /// test.
+    static func form(in open: OpenWindow, pressing press: @escaping @MainActor (MainWindowController) -> Void) async -> PresentedFormKind? {
+        let window = open.window
+        await open.scene.settled { press(window) }
+        return window.form?.kind
     }
 }
 

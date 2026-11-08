@@ -1,37 +1,301 @@
 import AppKit
+import FabricPresentation
 import FabricUI
 import Foundation
 import Testing
 
-/// The glass controls, content card and empty states of DESIGN.md C15, C20 and C21, and the display options the
-/// production drawing reads.
+/// The components W14.16 builds (DESIGN.md C28 to C70 and 3.0's inline error line), over the production view classes.
 @MainActor
 @Suite
 struct ComponentTests {
-    /// Glass circles take the four sizes as circles (corner radius half the size) holding a borderless button that
-    /// carries its label and tooltip and takes keyboard focus (it does not refuse first responder); the floating buttons read "Go Up" and "Jump to
-    /// Mention"; the capsule reads "1 New Message" and "12 New Messages" and widens with its words.
-    @Test func glassControlsCarryTheirSizesLabelsAndKeyboardReach() {
+    /// C28's table: 3.5 at 14, 4 at 16, 4.5 at 18, 5 at 20, 6 at 24, 7 at 28, 7.5 at 32, 8 at 36, 9 at 40, 12 at 72, 14
+    /// at 96, other sizes between their neighbours rounded to 0.5; an avatar view takes its side's radius and is a
+    /// rounded square, never a circle; the presence dot follows its table and is none below 18 pt.
+    @Test func avatarRadiusFollowsTheTable() {
         // Arrange
-        let circles = GlassCircleSize.allCases.map { GlassCircleButton(size: $0, symbol: .add, label: "Add") }
-        let goUp = GlassCircleButton(size: .size32, symbol: .goUp, label: FloatingJump.goUp.label)
+        let sides: [CGFloat] = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96, 29, 56]
 
         // Act
-        let capsule = NewMessagesCapsule(count: 1)
-        let oneLabel = capsule.button.accessibilityLabel()
-        let oneWidth = capsule.frame.width
-        capsule.update(count: 12)
+        let radii = sides.map(FabricMetric.avatarRadius(side:))
+        let dots = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96].map { FabricMetric.presenceDot(side: CGFloat($0)) }
+        let view = AvatarView(side: 36, surface: .card)
 
         // Assert
-        #expect(circles.map(\.cornerRadius) == [9, 12, 15, 16])
-        #expect(circles.map(\.frame.width) == [18, 24, 30, 32])
-        #expect(circles.allSatisfy { !$0.button.isBordered && $0.contentView === $0.button && !$0.button.refusesFirstResponder })
-        #expect(goUp.button.accessibilityLabel() == "Go Up" && goUp.button.toolTip == "Go Up")
+        #expect(radii == [3.5, 4, 4.5, 5, 6, 7, 7.5, 8, 9, 12, 14, 7, 10.5])
+        #expect(dots == [nil, nil, 7, 8, 9, 10, 11, 12, 13, 18, 22])
+        #expect(view.cornerRadius == 8 && view.cornerRadius < view.side / 2)
+    }
+
+    /// A presence mark and a corner badge are cut out of the avatar under them: rendered over the list pane, a selected
+    /// pill, a card and the field, the gap pixels between the mark and the tile equal the surface behind within ΔE 1,
+    /// and an avatar with no mark has no hole.
+    @Test(arguments: GalleryBackground.allCases)
+    func cutOutsShowTheSurfaceBehind(on background: GalleryBackground) throws {
+        // Arrange
+        let surfaceColour = background.colour(in: .dark)
+        let host = SurfaceHost(colour: surfaceColour, size: CGSize(width: 60, height: 60))
+        let avatar = AvatarView(side: 36, surface: background.avatarSurface)
+        avatar.show(.personMonogram(userID: "@ava:example.org", name: "Ava Chen"))
+        avatar.mark = .presence(.online)
+        avatar.frame.origin = CGPoint(x: 12, y: 12)
+        host.addSubview(avatar)
+        host.appearance = NSAppearance(named: .darkAqua)
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let dot = try #require(avatar.presenceFrame)
+        let cut = FabricMetric.cutOutWidth(side: 36)
+        let centre = CGPoint(x: 12 + dot.midX, y: 60 - (12 + dot.midY))
+        let toward = CGPoint(x: -1 / 2.squareRoot(), y: -1 / 2.squareRoot())
+        let distance = dot.width / 2 + cut / 2
+        let gap = CGPoint(x: centre.x + toward.x * distance, y: centre.y + toward.y * distance)
+        let plain = AvatarView(side: 36, surface: background.avatarSurface)
+
+        // Assert
+        #expect(Double(grid.colour(atPoint: gap).deltaE(to: surfaceColour)) <= 1, "\(String(grid.colour(atPoint: gap).hex, radix: 16))")
+        #expect(plain.cutOut == nil)
+    }
+
+    /// C29: 1 to 99 in the locale's digits and "99+" above, nothing at 0 (en_US, de_DE, ar_EG).
+    @Test func countFormatCapsAt99() {
+        // Arrange
+        let counts = [0, 1, 9, 10, 99, 100, 5_000]
+
+        // Act
+        let english = counts.map { CountFormat.badge($0, locale: Locale(identifier: "en_US")) }
+        let german = counts.map { CountFormat.badge($0, locale: Locale(identifier: "de_DE")) }
+        let arabic = counts.map { CountFormat.badge($0, locale: Locale(identifier: "ar_EG")) }
+
+        // Assert
+        #expect(english == [nil, "1", "9", "10", "99", "99+", "99+"])
+        #expect(german == [nil, "1", "9", "10", "99", "99+", "99+"])
+        #expect(arabic == [nil, "١", "٩", "١٠", "٩٩", "٩٩+", "٩٩+"])
+    }
+
+    /// C29's geometry: a list pill 18 pt high and at least as wide (one, two and three characters and "99+"), a rail
+    /// badge 17 pt, each dot its size, and the presence dot's centre 0.3 of its diameter inside the corner.
+    @Test func markGeometryMatchesSpec() {
+        // Arrange
+        let pills = [1, 12, 140].map { CountPillView(style: .list(.unselected), count: $0) }
+
+        // Act
+        let heights = pills.map(\.frame.height)
+        let widths = pills.map(\.frame.width)
+        let rail = CountPillView(style: .rail, count: 7)
+        let dots = DotKind.allCases.map { UnreadDotView(kind: $0).frame.size.width }
+        let avatar = AvatarView(side: 36, surface: .card)
+        let presence = avatar.presenceFrame ?? .zero
+
+        // Assert
+        #expect(heights == [18, 18, 18])
+        #expect(widths[0] == 18 && widths[1] > 18 && widths[2] > widths[1], "\(widths)")
+        #expect(rail.frame.height == 17 && rail.frame.width >= 17)
+        #expect(dots == [6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 10, 6])
+        #expect(abs(presence.midX - (36 - 0.3 * 12)) < 0.01 && abs(presence.midY - 0.3 * 12) < 0.01 && presence.width == 12)
+    }
+
+    /// On the selected row the pill inverts: its fill is `listSelectedText` and its digits `listSelected`, the icon-only
+    /// `@` mark as well; every list dot takes `listSelectedText` (the receded pair while the window is not key) and
+    /// keeps its own shape and size, so the hollow dot stays a ring; the not-delivered glyph's dark value matches.
+    @Test func selectedRowMarksTakeTheSelectedPair() {
+        // Arrange
+        let pills = [CountPillStyle.list(.selected), .iconOnly(.selected), .list(.selectedInactive), .iconOnly(.selectedInactive)]
+
+        // Act
+        let roles = pills.map { CountPillView(style: $0, count: 4, isMention: true).roles }
+        let selected = ListDot.allCases.map { DotKind.list($0, on: .selected) }
+        let receded = ListDot.allCases.map { DotKind.list($0, on: .selectedInactive) }
+        let plain = ListDot.allCases.map { DotKind.list($0, on: .unselected) }
+
+        // Assert
+        #expect(roles.map(\.fill) == [.listSelectedText, .listSelectedText, .listSelectedInactiveText, .listSelectedInactiveText])
+        #expect(roles.map(\.ink) == [.listSelected, .listSelected, .listWashOpaque, .listWashOpaque])
+        #expect(selected.allSatisfy { $0.role == .theme(.listSelectedText) })
+        #expect(receded.allSatisfy { $0.role == .theme(.listSelectedInactiveText) })
+        #expect(selected.map(\.diameter) == plain.map(\.diameter) && receded.map(\.diameter) == plain.map(\.diameter))
+        #expect(selected.map(\.isHollow) == [false, true, false, false] && receded.map(\.isHollow) == [false, true, false, false])
+        #expect(FabricTheme.aubergine.colours.listFailureOnSelected.dark == FabricTheme.aubergine.colours.listSelectedText.dark)
+    }
+
+    /// A banner's buttons sit beside the text from 560 pt and under it below, and none takes Return: a banner never
+    /// takes Return from the composer.
+    @Test func bannerButtonsMoveUnderTheTextWhenNarrowAndNeverTakeReturn() {
+        // Arrange
+        let banner = BannerCardView(
+            kind: .warning, text: BannerText(title: "Your session ended", body: "Your messages and keys stay on this Mac."),
+            actions: [StateAction(title: "Sign In Again") {}], close: nil, appearance: .light)
+
+        // Act
+        banner.setFrameSize(NSSize(width: 560, height: 80))
+        banner.layoutSubtreeIfNeeded()
+        let wide = banner.buttonsUnderText
+        banner.setFrameSize(NSSize(width: 559, height: 80))
+        banner.layoutSubtreeIfNeeded()
+        let narrow = banner.buttonsUnderText
+
+        // Assert
+        #expect(!wide && narrow)
+        #expect(banner.buttons.allSatisfy { $0.keyEquivalent.isEmpty })
+    }
+
+    /// A local notice's buttons have no key equivalent, so an inline notice never takes Return from the composer.
+    @Test func localNoticeNeverTakesReturn() {
+        // Arrange
+        let actions = [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava Chen…") {}]
+
+        // Act
+        let band = LocalNoticeBandView(notice: .identityChange, sentence: "Ava Chen's identity changed", detail: nil, actions: actions, appearance: .light)
+
+        // Assert
+        #expect(band.buttons.count == 2)
+        #expect(band.buttons.allSatisfy { $0.keyEquivalent.isEmpty })
+    }
+
+    /// C38: a card text state holds no image view; the full page exists only for a locked account and a store that
+    /// cannot open; skeletons carry no animation and expose one "Loading" element.
+    @Test func cardStatesAreTextOnlyAndSkeletonsNeverAnimate() {
+        // Arrange
+        let state = TextStateView(title: "No Results", body: "Check the spelling or try a new search.", appearance: .light)
+        let skeleton = SkeletonView(shapes: SkeletonView.rows(count: 3, block: 36, width: 300), surface: .card, label: "Loading", frame: CGRect(x: 0, y: 0, width: 300, height: 170))
+
+        // Act
+        let images = Self.descendants(of: state).filter { $0 is NSImageView }
+        let keys = skeleton.shapeLayers.flatMap { $0.animationKeys() ?? [] }
+
+        // Assert
+        #expect(images.isEmpty)
+        #expect(FullPageKind.allCases == [.lockedAccount, .storeUnavailable])
+        #expect(keys.isEmpty)
+        #expect(skeleton.shapeLayers.count == 9)
+        #expect(skeleton.accessibilityLabel() == "Loading")
+    }
+
+    /// C67: the green button is the default (Return) and the sheet header's close cell cancels as Escape does; a
+    /// static value row is one static-text element outside the key-view loop.
+    @Test func returnTriggersThePrimaryEscapeCancelsAndStaticRowsAreOneElement() {
+        // Arrange
+        let green = ContentButton(title: "Create", style: .green)
+        let outlined = ContentButton(title: "Cancel", style: .outlined)
+        let header = SheetHeaderView(title: "Create a Room", body: nil, closeLabel: "Close", appearance: .light)
+
+        // Act
+        let card = ContentCardView(rows: [.staticValue(title: "Local time", value: "4:12 PM")], width: 420, appearance: .light)
+        let row = card.rowViews[0]
+
+        // Assert
+        #expect(green.keyEquivalent == "\r" && outlined.keyEquivalent.isEmpty)
+        #expect(header.close.action == #selector(NSResponder.cancelOperation(_:)) && header.close.keyEquivalent == "\u{1b}")
+        #expect(row.isAccessibilityElement() && row.accessibilityRole() == .staticText && row.accessibilityLabel() == "Local time, 4:12 PM")
+        #expect(!row.canBecomeKeyView && row.subviews.allSatisfy { !$0.isAccessibilityElement() })
+    }
+
+    /// C65: destructive items move to a last group in `destructive`; images show in the message and header menus and
+    /// keep the macOS 27 default elsewhere; section headers are headers.
+    @Test func destructiveItemsAreLastAndRedAndImagesOnlyInTheirMenus() throws {
+        // Arrange
+        let groups = [
+            FabricMenu.Group(header: "Reactions", items: [FabricMenu.Item(title: "Add Reaction…", symbol: .fabricFaceSmilingBadgePlus, action: nil)]),
+            FabricMenu.Group(items: [
+                FabricMenu.Item(title: "Remove…", symbol: .trash, isDestructive: true, action: nil), FabricMenu.Item(title: "Reply", symbol: .arrowshapeTurnUpLeft, action: nil),
+            ]),
+        ]
+
+        // Act
+        let message = FabricMenu.menu(.message, groups: groups)
+        let other = FabricMenu.menu(.other, groups: groups)
+        let last = try #require(message.items.last)
+
+        // Assert
+        #expect(message.items.map(\.title) == ["Reactions", "Add Reaction…", "", "Reply", "", "Remove…"])
+        #expect(message.items.first?.isSectionHeader == true)
+        #expect(last.title == "Remove…")
+        let colour = last.attributedTitle.flatMap(Self.foreground)
+        #expect(colour == FabricColor.color(.destructive))
+        if #available(macOS 27.0, *) {
+            #expect(message.items.filter { !$0.isSeparatorItem && !$0.isSectionHeader }.allSatisfy { $0.preferredImageVisibility == .visible })
+            #expect(other.items.filter { !$0.isSeparatorItem && !$0.isSectionHeader }.allSatisfy { $0.preferredImageVisibility != .visible })
+        }
+    }
+
+    /// C70: a new toast replaces the one showing, each is announced once with its words, it carries no button and is
+    /// not focusable, and it leaves when the injected clock's departure fires.
+    @Test func toastReplacesThePreviousOneAndIsAnnounced() {
+        // Arrange
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        var announced: [String] = []
+        var departures: [() -> Void] = []
+        let presenter = ToastPresenter(
+            host: host, words: { toast in
+                switch toast {
+                case .linkCopied: "Link copied"
+                case .codeCopied: "Copied"
+                case .forwarded(let destination): "Forwarded to \(destination)"
+                }
+            }, schedule: { _, fire in departures.append(fire); return ToastDeparture {} }, announce: { announced.append($0) })
+
+        // Act
+        presenter.show(.linkCopied, bottomInset: 60, options: .standard)
+        let first = presenter.showing
+        presenter.show(.codeCopied, bottomInset: 60, options: .standard)
+        let toasts = host.subviews.compactMap { $0 as? ToastView }
+        let buttons = toasts.flatMap { Self.descendants(of: $0).filter { $0 is NSButton } }
+        departures.last?()
+        let afterDeparture = presenter.showing
+
+        // Assert
+        #expect(first?.isDescendant(of: host) == false)
+        #expect(toasts.count == 1 && toasts.first?.toast == .codeCopied)
+        #expect(announced == ["Link copied", "Copied"])
+        #expect(buttons.isEmpty)
+        #expect(toasts.first?.acceptsFirstResponder == false)
+        #expect(afterDeparture == nil)
+    }
+
+    /// The inline error line is never red: its triangle and sentence are `metaText`; Try Again sits beside the sentence
+    /// when both fit and under it otherwise.
+    @Test func inlineErrorLineIsNeverRed() {
+        // Arrange
+        let line = InlineErrorLineView(sentence: "Fabric couldn't load the members.", retry: StateAction(title: "Try Again") {}, appearance: .light)
+        let meta = FabricColor.resolved(.metaText, in: .light)
+
+        // Act
+        line.setFrameSize(NSSize(width: 420, height: 40))
+        line.layoutSubtreeIfNeeded()
+        let wide = line.retryBesideSentence
+        line.setFrameSize(NSSize(width: 200, height: 60))
+        line.layoutSubtreeIfNeeded()
+        let narrow = line.retryBesideSentence
+        let ink = Self.foreground(of: line.sentence.attributedStringValue)
+        let glyph = line.glyph.contentTintColor
+
+        // Assert
+        #expect(wide && !narrow)
+        #expect(ink.map { FabricColor.components(of: $0, in: .light) } == meta)
+        #expect(glyph.map { FabricColor.components(of: $0, in: .light) } == meta)
+    }
+
+    /// C62's floating jumps say where they go: the capsule's words, tooltip and VoiceOver label read "1 New Message"
+    /// for one and "12 New Messages" after an update to twelve, it widens to fit the longer words and stays a 28 pt
+    /// capsule, its button takes keyboard focus without a bezel; Go Up and the mention jump read "Go Up" and
+    /// "Jump to Mention".
+    @Test func floatingJumpsNameTheirTargetsAndTheCapsuleGrowsWithItsCount() {
+        // Arrange
+        let capsule = NewMessagesCapsule(count: 1)
+        let one = JumpReading(capsule)
+
+        // Act
+        capsule.update(count: 12)
+        let twelve = JumpReading(capsule)
+
+        // Assert
+        #expect(one == JumpReading(label: "1 New Message", title: "1 New Message", toolTip: "1 New Message", width: one.width))
+        #expect(twelve == JumpReading(label: "12 New Messages", title: "12 New Messages", toolTip: "12 New Messages", width: twelve.width))
+        #expect(twelve.width > one.width + 5, "\(one.width) to \(twelve.width)")
+        #expect(capsule.frame.height == FabricMetric[.jumpPill] && capsule.cornerRadius == capsule.frame.height / 2)
+        #expect(!capsule.button.isBordered && !capsule.button.refusesFirstResponder)
+        #expect(FloatingJump.goUp.label == "Go Up")
         #expect(FloatingJump.mention.label == "Jump to Mention")
-        #expect(oneLabel == "1 New Message")
-        #expect(capsule.button.accessibilityLabel() == "12 New Messages")
-        #expect(capsule.frame.width > oneWidth)
-        #expect(capsule.cornerRadius == NewMessagesCapsule.height / 2)
+        #expect(FloatingJump.newMessages(count: 3).label == "3 New Messages")
     }
 
     /// The new-messages capsule holds its words and arrow inside the glass with the same padding on both sides, for one
@@ -54,15 +318,14 @@ struct ComponentTests {
             #expect(abs(leading - trailing) <= 1 && min(leading, trailing) >= NewMessagesCapsule.padding - 0.5, "\(index): \(leading) \(trailing)")
             #expect(capsule.title.frame.intersection(capsule.arrow.frame).isEmpty, "\(index)")
             #expect(capsule.button.frame == capsule.bounds, "\(index)")
+            #expect(capsule.frame.height == 28, "\(index)")
         }
         #expect(capsules[1].arrow.frame.minX > capsules[1].title.frame.maxX)
         #expect(capsules[2].arrow.frame.maxX < capsules[2].title.frame.minX)
     }
 
-    /// The capsule's arrow takes its words' size (2.8: a symbol's size and weight match the text beside it): the words
-    /// are 13 pt regular, the arrow is framed at its own image size, so nothing squeezes it into its alignment
-    /// rectangle, and its drawn ink is at least 0.85 of the words' point size high (`arrow.down`'s ink is 0.92 of its
-    /// point size: an 11 pt arrow, or one scaled into its alignment rectangle, falls short); it is tinted as the words.
+    /// The capsule's arrow is 2.8's 12 pt semibold `arrow.down` beside the 13 pt semibold `jumpPill` label (C62), drawn
+    /// at its image size and tinted as the words.
     @Test func newMessagesArrowMatchesItsWords() throws {
         // Arrange
         let capsule = NewMessagesCapsule(count: 12)
@@ -70,327 +333,13 @@ struct ComponentTests {
         // Act
         capsule.layoutSubtreeIfNeeded()
         let image = try #require(capsule.arrow.image)
-        let ink = try #require(SymbolInk.bounds(of: image))
-        let drawnHeight = ink.height * capsule.arrow.frame.height / image.size.height
         let font = try #require(capsule.title.font)
 
         // Assert
-        #expect(font.pointSize == 13)
-        #expect(NewMessagesCapsule.weight == .regular)
+        #expect(font.pointSize == 13 && font == FabricFont.font(.jumpPill))
+        #expect(NewMessagesCapsule.arrowSymbol == SymbolUse(.arrowDown, 12, .semibold))
         #expect(capsule.arrow.frame.size == image.size)
-        #expect(drawnHeight >= 0.85 * font.pointSize, "\(drawnHeight)")
         #expect(capsule.arrow.contentTintColor == capsule.title.textColor)
-    }
-
-    /// A waiting bubble fades as a whole (2.6 `bubblePending`, "the bubble at 60% opacity"): the view holding the fill
-    /// and the text takes 0.6, or 0.8 under Increase Contrast, as one group, the bubble layer itself stays opaque so the
-    /// fill is not faded twice, and the text is inside the faded view; a settled bubble is opaque.
-    @Test func pendingBubbleFadesWithItsText() throws {
-        // Arrange
-        let stops = BubbleStops(top: SRGBValue(hex: 0x409CFF), bottom: SRGBValue(hex: 0x0091FF))
-        let pending = BubbleStyle(side: .sent, tail: .curled, variant: .own(.sent, stops), waiting: .pending)
-        var settled = pending
-        settled.waiting = .settled
-        let views = [
-            GalleryBubbleView(bubble: pending, text: "On my way", options: .standard),
-            GalleryBubbleView(bubble: pending, text: "On my way", options: DisplayOptions(contrast: .increased)),
-            GalleryBubbleView(bubble: settled, text: "On my way", options: .standard),
-        ]
-
-        // Act
-        for view in views {
-            view.layoutSubtreeIfNeeded()
-        }
-
-        // Assert
-        #expect(abs(views[0].alphaValue - 0.6) < 0.001)
-        #expect(abs(views[1].alphaValue - 0.8) < 0.001)
-        #expect(views[2].alphaValue == 1)
-        #expect(views.allSatisfy { $0.bubble.opacity == 1 })
-        #expect(views.allSatisfy { view in view.subviews.contains { subview in view.label.map { subview === $0 } == true } })
-    }
-
-    /// The sidebar's search empty state draws as 40 [M 40, M66]: three bands of ink, the symbol 51 pt high and about
-    /// 50 wide in `tertiaryLabelColor`, the title "No Results" 86 pt wide (17 bold, no query after it) at label
-    /// strength, and the text 203 pt wide (11 regular; 13 regular is 234) in `secondaryLabelColor`, 18.5 pt of ink under the symbol and 12
-    /// under the title; `ContentUnavailableView`'s own styling (secondary title, 15 to 17 pt text, a 35 pt symbol)
-    /// fails it.
-    @Test func searchEmptyStateDrawsAsMessages() throws {
-        // Arrange
-        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 420, height: 260))
-        let host = FabricUnavailableView.hosting(.search)
-        host.frame = backdrop.bounds
-        backdrop.addSubview(host)
-        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.appearance = DesignAppearance.dark.appearance
-        window.contentView = backdrop
-        window.layoutIfNeeded()
-        backdrop.layoutSubtreeIfNeeded()
-        backdrop.displayIfNeeded()
-
-        // Act
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
-        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: FabricColor.resolved(.overlayOpaque, in: .dark))
-        window.contentView = nil
-        window.close()
-        let label = FabricColor.resolved(.label, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
-        let secondary = FabricColor.resolved(.secondaryLabel, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
-        let tertiary = FabricColor.resolved(.tertiaryLabel, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
-
-        // Assert
-        try #require(bands.count == 3, "\(bands)")
-        let symbol = bands[0], title = bands[1], text = bands[2]
-        #expect(abs(symbol.height - 51) <= 1.5 && abs(symbol.width - 50) <= 2, "\(symbol)")
-        #expect(abs(title.width - 86) <= 3, "\(title)")
-        #expect(abs(text.width - 203) <= 8, "\(text)")
-        #expect(abs(title.top - symbol.bottom - 18.5) <= 1.5, "\(bands)")
-        #expect(abs(text.top - title.bottom - 12) <= 1.5, "\(bands)")
-        #expect(title.peak.deltaE(to: label) <= 6, "\(title.peak.hex)")
-        #expect(text.peak.deltaE(to: secondary) <= 6, "\(text.peak.hex)")
-        #expect(symbol.peak.deltaE(to: tertiary) <= 6, "\(symbol.peak.hex)")
-    }
-
-    /// The horizontal bands of a render whose pixels differ from `background`, top first, in points (y down) at `scale`
-    /// pixels per point, with the colour of each band's brightest pixel.
-    static func inkBands(in bitmap: NSBitmapImageRep, scale: CGFloat, background: SRGBValue) -> [InkBand] {
-        var bands: [InkBand] = []
-        var open: InkBand?
-        for y in 0...bitmap.pixelsHigh {
-            var row: InkBand?
-            if y < bitmap.pixelsHigh {
-                for x in 0..<bitmap.pixelsWide {
-                    guard let colour = bitmap.colorAt(x: x, y: y) else {
-                        continue
-                    }
-                    let value = SRGBValue(red: colour.redComponent, green: colour.greenComponent, blue: colour.blueComponent)
-                    guard abs(value.red - background.red) > 0.08 || abs(value.green - background.green) > 0.08 || abs(value.blue - background.blue) > 0.08 else {
-                        continue
-                    }
-                    let point = CGFloat(x) / scale, top = CGFloat(y) / scale
-                    let brighter = row.map { value.red > $0.peak.red } ?? true
-                    row = InkBand(
-                        top: top, bottom: top + 1 / scale, minX: min(row?.minX ?? point, point), maxX: max(row?.maxX ?? point, point + 1 / scale),
-                        peak: brighter ? value : row?.peak ?? value)
-                }
-            }
-            switch (open, row) {
-            case (nil, let row?): open = row
-            case (let band?, let row?):
-                open = InkBand(
-                    top: band.top, bottom: row.bottom, minX: min(band.minX, row.minX), maxX: max(band.maxX, row.maxX),
-                    peak: row.peak.red > band.peak.red ? row.peak : band.peak)
-            case (let band?, nil):
-                bands.append(band)
-                open = nil
-            case (nil, nil): break
-            }
-        }
-        return bands
-    }
-
-    /// A bubble whose text wraps is as wide as its widest laid-out line plus the two insets, not as wide as the wrap
-    /// limit, so its trailing padding equals its leading one (C5 Size, M26); its words start at the inset, and the label
-    /// draws them in as many lines as were measured, so a one-line bubble's words stay on one line; a photo bubble holds no
-    /// text view. The sample's long last word cannot join the first line, which therefore ends well short of the wrap
-    /// limit at both scales.
-    @Test func wrappedBubbleIsAsWideAsItsWidestLine() throws {
-        // Arrange
-        let scales: [TranscriptScale] = [.standard, .size26]
-        let text = "Bring the extra rope and cams: Llanfairpwllgwyngyll"
-
-        // Act
-        let views = scales.map { scale in
-            GalleryBubbleView(
-                bubble: GalleryBubble.received.style(side: .received, position: .single, scale: scale, appearance: .dark), text: text, options: .standard)
-        }
-        let oneLiners = scales.map { scale in
-            GalleryBubbleView(
-                bubble: GalleryBubble.sent.style(side: .sent, position: .single, scale: scale, appearance: .dark), text: GalleryBubble.sent.text,
-                options: .standard)
-        }
-        let photo = GalleryBubbleView(
-            bubble: GalleryBubble.media.style(side: .sent, position: .single, scale: .standard, appearance: .dark), text: "", options: .standard)
-        for view in views + oneLiners {
-            view.layoutSubtreeIfNeeded()
-        }
-
-        // Assert
-        for (scale, view) in zip(scales, views) {
-            let font = FabricFont.font(.bubbleBody, scale: scale)
-            let limit = BubbleGeometry.textWidthLimit(transcriptWidth: GalleryBubbleView.transcriptWidth * scale.factor, scale: scale)
-            let lines = GalleryBubbleView.measure(text, font: font, limit: limit)
-            let oneLine = GalleryBubbleView.measure(text, font: font, limit: .greatestFiniteMagnitude)
-            let inset = FabricMetric[.bubbleInsetH, scale: scale]
-            #expect(lines.height > oneLine.height && lines.width < limit - 1, "\(scale): the sample must wrap")
-            let firstLine = GalleryBubbleView.measure("Bring the extra rope and cams:", font: font, limit: .greatestFiniteMagnitude)
-            #expect(lines.width == firstLine.width, "\(scale): the widest line is \(lines.width) pt with the space it wraps at")
-            #expect(view.bodySize.width == lines.width + 2 * inset, "\(scale): \(view.bodySize.width) vs \(lines.width)")
-            let label = try #require(view.label)
-            let padding = TextFieldPadding.horizontal
-            #expect(label.frame.width == lines.width + 2 * padding && label.frame.minX + padding - view.bodyFrame.minX == inset, "\(scale)")
-            let cell = try #require(label.cell)
-            let needed = cell.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height
-            #expect(needed <= label.frame.height + 0.5, "\(scale): the text needs \(needed) pt, the label has \(label.frame.height)")
-        }
-        for (scale, view) in zip(scales, oneLiners) {
-            let label = try #require(view.label)
-            let cell = try #require(label.cell)
-            let needed = cell.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height
-            let line = GalleryBubbleView.measure(GalleryBubble.sent.text, font: FabricFont.font(.bubbleBody, scale: scale), limit: .greatestFiniteMagnitude)
-            #expect(needed <= line.height + 0.5 && label.frame.height == line.height, "\(scale): one line needs \(needed) pt")
-        }
-        #expect(photo.label == nil && photo.subviews.isEmpty)
-    }
-
-    /// Every gallery bubble with text, on each side and at both gallery scales, gives its label room for the lines it
-    /// was measured in (the field's own padding included), so no word moves to a line the body has no room for: an
-    /// emoji-only message keeps both emoji, a one-line bubble its whole sentence.
-    @Test func everyGalleryBubbleKeepsItsTextOnItsMeasuredLines() throws {
-        // Arrange
-        let scales: [TranscriptScale] = [.standard, .size26]
-
-        // Act
-        let views = scales.flatMap { scale in
-            GalleryBubble.allCases.flatMap { bubble in
-                bubble.sides.map { side in
-                    GalleryBubbleView(
-                        bubble: bubble.style(side: side, position: .single, scale: scale, appearance: .dark), text: bubble.text, options: .standard)
-                }
-            }
-        }
-        for view in views {
-            view.layoutSubtreeIfNeeded()
-        }
-
-        // Assert
-        let labelled = views.filter { $0.label != nil }
-        #expect(labelled.count == 2 * 7)
-        for view in labelled {
-            let label = try #require(view.label)
-            let cell = try #require(label.cell)
-            let needed = cell.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height
-            #expect(needed <= label.frame.height + 0.5, "\(view.style.variant) \(view.style.side) \(view.style.scale): needs \(needed), has \(label.frame.height)")
-        }
-    }
-
-    /// A content card is at most 520 pt wide, its trailing button is the primary one (Return) and a destructive button
-    /// says so; pressing a button runs its action; the card is never glass; an empty state shows at most two small
-    /// buttons; skeletons wait 150 ms before they appear.
-    @Test func cardsAndEmptyStatesFollowTheirLimits() {
-        // Arrange
-        var pressed: [String] = []
-        let content = ContentCardContent(symbol: .warning, title: "Title", body: "Body", buttons: [
-            CardButton(title: "Remove", role: .destructive) { pressed.append("remove") }, CardButton(title: "Try Again", role: .primary) { pressed.append("retry") },
-        ])
-        let card = ContentCardView(content: content, options: .standard)
-        let buttons = (0..<3).map { CardButton(title: "B\($0)", role: .secondary) {} }
-
-        // Act
-        let size = card.fittingSize(forWidth: 900)
-        card.buttonViews[1].performClick(nil)
-        let empty = TextOnlyEmptyStateView(title: "No Conversation Selected", body: nil, buttons: buttons)
-
-        // Assert
-        #expect(size.width == 520)
-        #expect(card.buttonViews.allSatisfy { $0.keyEquivalent.isEmpty })
-        #expect(card.buttonViews[0].hasDestructiveAction)
-        #expect(pressed == ["retry"])
-        #expect(card.subviews.allSatisfy { !($0 is NSGlassEffectView) })
-        #expect(empty.buttonViews.count == 2)
-        #expect(empty.buttonViews.allSatisfy { $0.controlSize == .small })
-        #expect(SkeletonView.delay == .milliseconds(150))
-    }
-
-    /// The text-only empty state draws as 44 [M 44, M72]: two bands of ink, the body's capitals 23 pt below the title's
-    /// baseline (an 8 pt gap between the fields gives about 16), each in `secondaryLabelColor`.
-    @Test func textOnlyEmptyStateSpacesItsBodyAsMessages() throws {
-        // Arrange
-        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
-        let empty = TextOnlyEmptyStateView(title: "No Conversation Selected", body: "Messages you receive appear here.", buttons: [])
-        empty.frame = backdrop.bounds
-        backdrop.addSubview(empty)
-        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.appearance = DesignAppearance.dark.appearance
-        window.contentView = backdrop
-        window.layoutIfNeeded()
-        backdrop.layoutSubtreeIfNeeded()
-        backdrop.displayIfNeeded()
-
-        // Act
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
-        let background = FabricColor.resolved(.overlayOpaque, in: .dark)
-        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: background)
-        window.contentView = nil
-        window.close()
-        let secondary = FabricColor.resolved(.secondaryLabel, in: .dark).over(background)
-
-        // Assert
-        try #require(bands.count == 2, "\(bands)")
-        let title = bands[0], text = bands[1]
-        #expect(abs(text.top - title.bottom - FabricMetric[.emptyTitleToBody]) <= 1, "\(bands)")
-        #expect(FabricMetric[.emptyTitleToBody] == 23)
-        #expect(title.peak.deltaE(to: secondary) <= 6, "\(title.peak.hex)")
-        #expect(text.peak.deltaE(to: secondary) <= 6, "\(text.peak.hex)")
-    }
-
-    /// Renders draw label roles on glass at full opacity (DESIGN.md 5.4): a glass circle's `labelColor` symbol, #DCDCDC
-    /// at the role's alpha offscreen, draws white in dark, while the live button keeps the role until a render.
-    @Test func glassLabelsDrawOpaqueInRenders() throws {
-        // Arrange
-        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 60, height: 60))
-        let circle = GlassCircleButton(size: .size30, symbol: .add, label: "Add")
-        circle.frame = CGRect(x: 15, y: 15, width: 30, height: 30)
-        backdrop.addSubview(circle)
-        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.appearance = DesignAppearance.dark.appearance
-        window.contentView = backdrop
-        window.layoutIfNeeded()
-        backdrop.layoutSubtreeIfNeeded()
-        let liveTint = circle.button.contentTintColor
-
-        // Act
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
-        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: SRGBValue(hex: 0x000000))
-        window.contentView = nil
-        window.close()
-
-        // Assert
-        #expect(liveTint == FabricColor.color(.label))
-        let brightest = try #require(bands.map(\.peak).max { $0.red < $1.red })
-        #expect(min(brightest.red, brightest.green, brightest.blue) >= 0.98, "\(brightest.hex)")
-    }
-
-    /// The gallery's content cards carry the words, symbols and buttons the spec gives each use (3.14, 3.20), so the
-    /// packages that copy them copy the spec: the identity change with the warning triangle, its sentence, Not Now and
-    /// Verify Alice…; another person's request as its title alone with Verify… and not the verified seal; a server
-    /// notice titled with its server and Show Notice trailing; no card takes Return.
-    @Test func galleryCardsSayWhatTheSpecSays() throws {
-        // Arrange
-        let spec = try SpecTables.design().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-
-        // Act
-        let identity = GalleryCard.identityChange.content
-        let request = GalleryCard.verificationRequest.content
-        let notice = GalleryCard.serverNotice.content
-
-        // Assert
-        #expect(identity.symbol == .warning)
-        #expect(spec.contains("title \"\(identity.title)\""))
-        #expect(spec.contains("body \"\(identity.body ?? "")\""))
-        #expect(identity.buttons.map(\.title) == ["Not Now", "Verify Alice…"] && identity.buttons.last?.role == .primary)
-        #expect(spec.contains("buttons Not Now and Verify Alice…"))
-        #expect(request.symbol == .verificationRequest && request.symbol != .verified)
-        #expect(spec.contains("\"\(request.title)\"") && request.body == nil)
-        #expect(request.buttons.last?.title == "Verify…" && request.buttons.last?.role == .primary)
-        #expect(spec.contains("the title \"\(notice.title)\""))
-        #expect(spec.contains("text reads \"\(notice.body ?? "")\""))
-        #expect(notice.buttons.last?.title == "Show Notice" && notice.buttons.last?.role == .primary)
-        for card in GalleryCard.allCases {
-            #expect(ContentCardView(content: card.content, options: .standard).buttonViews.allSatisfy { $0.keyEquivalent.isEmpty }, "\(card)")
-        }
     }
 
     /// The process's shared source is the system source over `NSWorkspace.shared`: it reads the Mac's settings and
@@ -407,47 +356,100 @@ struct ComponentTests {
         #expect(reading == DisplayOptions.reading(NSWorkspace.shared))
         #expect(shared.options == reading)
     }
+
+    /// Renders draw label roles on glass at full opacity (DESIGN.md 5.4): the new-messages capsule's words, in
+    /// `glassLabel` (#DCDCDC at the role's alpha offscreen), draw white in dark, while the live label keeps the role.
+    @Test func glassLabelsDrawOpaqueInRenders() throws {
+        // Arrange
+        let backdrop = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 200, height: 60))
+        let capsule = NewMessagesCapsule(count: 12)
+        capsule.frame.origin = CGPoint(x: 10, y: 16)
+        backdrop.addSubview(capsule)
+        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.dark.appearance
+        window.contentView = backdrop
+        window.layoutIfNeeded()
+        backdrop.layoutSubtreeIfNeeded()
+        let liveColour = capsule.title.textColor
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
+        let title = capsule.convert(capsule.title.frame, to: backdrop)
+        var brightest = SRGBValue(red: 0, green: 0, blue: 0)
+        for y in stride(from: backdrop.bounds.height - title.maxY, to: backdrop.bounds.height - title.minY, by: 0.5) {
+            for x in stride(from: title.minX, to: title.maxX, by: 0.5) {
+                let colour = grid.colour(atPoint: CGPoint(x: x, y: y))
+                if colour.relativeLuminance > brightest.relativeLuminance {
+                    brightest = colour
+                }
+            }
+        }
+        window.contentView = nil
+        window.close()
+
+        // Assert
+        #expect(liveColour == FabricColor.color(.glassLabel))
+        #expect(min(brightest.red, brightest.green, brightest.blue) >= 0.98, "\(String(brightest.hex, radix: 16))")
+    }
+
+    /// The foreground colour of the first run of `text`.
+    static func foreground(of text: NSAttributedString) -> NSColor? {
+        (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor
+    }
+
+    /// Every view under `root`, `root` included.
+    static func descendants(of root: NSView) -> [NSView] {
+        [root] + root.subviews.flatMap(descendants)
+    }
 }
 
-/// A horizontal band of ink in a render, in points (y down).
-struct InkBand: CustomStringConvertible {
-    /// The band's top.
-    let top: CGFloat
-    /// The band's bottom.
-    let bottom: CGFloat
-    /// The leftmost ink.
-    let minX: CGFloat
-    /// The rightmost ink.
-    let maxX: CGFloat
-    /// The brightest pixel's colour.
-    let peak: SRGBValue
+/// An opaque view of one colour, for cut-out renders.
+@MainActor
+final class SurfaceHost: NSView {
+    /// The colour.
+    let colour: SRGBValue
 
-    /// The band's height.
-    var height: CGFloat {
-        bottom - top
+    /// A host of `colour` and `size`.
+    init(colour: SRGBValue, size: CGSize) {
+        self.colour = colour
+        super.init(frame: CGRect(origin: .zero, size: size))
     }
 
-    /// The band's width.
-    var width: CGFloat {
-        maxX - minX
+    /// Hosts are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
     }
 
-    /// The band for test messages.
-    var description: String {
-        "y \(top)...\(bottom) x \(minX)...\(maxX) peak \(String(peak.hex, radix: 16))"
-    }
-}
-
-/// An opaque backdrop in the window background colour, for render probes of views that draw no background.
-final class OpaqueBackdrop: NSView {
-    /// Lays out top to bottom.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Fills the window background.
+    /// Fills the bounds.
     override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.overlayOpaque).setFill()
-        dirtyRect.fill()
+        colour.color.setFill()
+        bounds.fill()
+    }
+}
+
+/// What a new-messages capsule shows and says.
+struct JumpReading: Equatable {
+    /// The button's VoiceOver label.
+    let label: String?
+    /// The words drawn.
+    let title: String
+    /// The tooltip.
+    let toolTip: String?
+    /// The capsule's width.
+    let width: CGFloat
+
+    /// The reading of `capsule` now.
+    @MainActor
+    init(_ capsule: NewMessagesCapsule) {
+        self.init(label: capsule.button.accessibilityLabel(), title: capsule.title.stringValue, toolTip: capsule.button.toolTip, width: capsule.frame.width)
+    }
+
+    /// A reading of these values.
+    init(label: String?, title: String, toolTip: String?, width: CGFloat) {
+        self.label = label
+        self.title = title
+        self.toolTip = toolTip
+        self.width = width
     }
 }

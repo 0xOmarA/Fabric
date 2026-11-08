@@ -19,7 +19,7 @@ struct AccountOperationIntegrationTests {
     /// flow; the intent parks with the challenge in its payload, the process is killed, and in the next process
     /// the sheet answers from the stored challenge. The new owner resends with the same UIA session and tuwunel
     /// publishes the new master key (A10; the full 13-step reset journal is W8.2's).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test
     func crossSigningResetKilledAfterUia401ResumesToCompletion() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -54,7 +54,7 @@ struct AccountOperationIntegrationTests {
     /// right one deletes alice's second device, which the deletion's read-back of `GET /devices` confirms, and
     /// tuwunel no longer accepts that device's token. The request reaches the operation through ES's
     /// `edge.deviceManagement` command.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test
     func wrongPasswordRepromptsThenDeviceDeletionIsReadBack() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -84,7 +84,7 @@ struct AccountOperationIntegrationTests {
 
     /// Token-only edits run in the account-security lane in the order the user made them: two display-name edits
     /// end with the second one on the server, and a device rename shows in `GET /devices`; none of them parks.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -109,12 +109,14 @@ struct AccountOperationIntegrationTests {
     }
 
     /// A password change behind UIA keeps the other sessions (`logout_devices: false`, EI 3.1): afterwards the new
-    /// password signs in, the old one does not, and Fabric's own token still works.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    /// password signs in, the old one does not, and both Fabric's own token and a second device alice signed in before
+    /// the change still work. Each run of the engine waits on the store's commits, never on a clock.
+    @Test
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
-            let change = ChangePasswordOperation(newPassword: Passphrase("a-new-password-for-alice"), otherSessions: .keep)
+            let other = try await harness.secondDevice()
+            let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let intent = try await harness.submit(AccountOperationCommand(change))
             try await harness.run(until: intent, settles: .parked)
             try await harness.answer(intent, as: ChangePasswordOperation.self, with: .password(Passphrase(harness.alice.password)))
@@ -124,25 +126,28 @@ struct AccountOperationIntegrationTests {
 
             // Assert
             #expect(settled == .gone)
-            #expect(try await harness.passwordLogin("a-new-password-for-alice") == 200)
+            #expect(try await harness.passwordLogin("A-new-password-for-alice-1") == 200)
             #expect(try await harness.passwordLogin(harness.alice.password) == 403)
             #expect(try await harness.tokenAccepted(harness.alice))
+            #expect(try await harness.tokenAccepted(other))
         }
     }
 
-    /// Server moderation (`admin.yaml`, ES 3.1): alice, the server's administrator, locks and suspends bob through
+    /// Server moderation (`admin.yaml`, ES 3.1): the owner, signed in as the server's operator (its administrator), locks and suspends bob through
     /// `edge.adminModeration` intents run by the engine, and the account reads show each state tuwunel then holds
     /// (on after the lock or suspension, off after it is lifted); the whois read answers for bob with his
     /// session's connection (tuwunel 1.9.3 keys every session of the answer by the empty text instead of the
     /// device ID, so the session is unattributed). Bob, who is no administrator, gets the typed `M_FORBIDDEN` from the reads and from
-    /// the operation's request.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    /// the operation's request, which his facts claim `m.account_moderation` grants so that it reaches tuwunel (the
+    /// operator's operations read tuwunel's own capabilities, which grant it both actions).
+    @Test
     func adminBehavesAgainstTuwunel() async throws {
-        try await AccountOperationHarness.with { harness in
+        try await AccountOperationHarness.with(owner: .serverOperator) { harness in
             // Arrange
-            let bob = try await harness.instance.registerUser(prefix: "bob")
+            let bob = try await harness.server.registerUser(prefix: "bob")
             let reads = AccountReads(context: harness.context)
-            let bobContext = try harness.context(of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"))
+            let bobContext = try harness.context(
+                of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"), facts: FixedPolicyFacts(.moderating))
             let trace = TraceID.random()
 
             // Act
@@ -184,7 +189,7 @@ struct AccountOperationIntegrationTests {
 
     /// One device of the Sessions view (`GET /devices/{deviceId}`): after a rename through `edge.deviceManagement`
     /// the read shows the new name, and a device tuwunel does not know is the typed `M_NOT_FOUND`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test
     func deviceReadShowsTheRenameAndAnUnknownDeviceIsNotFound() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -212,24 +217,32 @@ struct AccountOperationIntegrationTests {
     /// contacts is empty; tuwunel has no mail or SMS sender, so the email token request is the typed
     /// `M_THREEPID_DENIED` and the phone one `M_THREEPID_MEDIUM_NOT_SUPPORTED`; an add through
     /// `edge.threePid` ends with tuwunel's `M_THREEPID_DENIED`, and once the user dismissed it a removal succeeds
-    /// with the address in its body.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    /// with the address in its body. tuwunel itself lists `m.3pid_changes: false`, which withholds both operations
+    /// before they are sent (EI 1.34), so the proxy answers `/capabilities` as a server that allows contact changes
+    /// for the operations to reach tuwunel's endpoints.
+    @Test
     func contactsListTokenRequestsAddAndDeleteAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
+            let listed = try await harness.raw(.get, "/_matrix/client/v3/capabilities", as: harness.alice).requiring(status: 200..<300, path: "capabilities")
+            let tuwunelAllows = try listed.document().root.member("capabilities").member("m.3pid_changes").decode(Bool.self, at: "enabled")
+            _ = try await harness.proxy.addRule(
+                .exactPath("/_matrix/client/v3/capabilities", method: .get),
+                .replace(ReplacementResponse(status: 200, body: .json(["capabilities": ["m.3pid_changes": ["enabled": true]]])), forward: .never))
             let reads = AccountReads(context: harness.context)
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
             let add = try await harness.submit(ThreePidCommand(.add(ValidatedContact(sid: "no-such-session", clientSecret: "secret123"))))
             let remove = try await harness.submit(ThreePidCommand(.remove(medium: .email, address: "alice@example.org")))
+            let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
-            let listed = try await reads.contacts(trace: TraceID.random())
+            let contacts = try await reads.contacts(trace: TraceID.random())
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.contactEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
             let phone = await netOutcome { () async throws(NetworkFailure) in
-                try await tokens.contactPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
+                try await tokens.contactPhone(number, at: homeserver, trace: TraceID.random())
             }
             try await harness.run(until: add, settles: .gone)
             let addReason = try await harness.terminalReason(of: add)
@@ -238,7 +251,8 @@ struct AccountOperationIntegrationTests {
 
             // Assert
             let emailBody = try JSONDocument.parse(harness.sender.requests(.requestTokenTo3PIDEmail).first?.body ?? []).root
-            #expect(listed.isEmpty)
+            #expect(tuwunelAllows == false)
+            #expect(contacts.isEmpty)
             #expect(email.networkFailure == .rejected(.threepidDenied, status: 403))
             #expect(phone.networkFailure == .rejected(.threepidMediumNotSupported, status: 400))
             #expect(try emailBody.decode(String.self, at: "email") == "alice@example.org")
@@ -253,13 +267,12 @@ struct AccountOperationIntegrationTests {
 
     /// tuwunel does not serve binding or unbinding (ES 3.1 tuwunel ✗): both requests reach it through
     /// `edge.threePid` and end with the typed `M_UNRECOGNIZED` the intent records.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test
     func bindAndUnbindAreRefusedAsUnrecognizedByTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
             let binding = IdentityServerBinding(
-                contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), identityServer: "example.org",
-                identityServerToken: "abc123_OpaqueString")
+                contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), server: try IdentityServerURL(validating: "https://example.org"))
             let bind = try await harness.submit(ThreePidCommand(.bind(binding)))
             let unbind = try await harness.submit(ThreePidCommand(.unbind(medium: .email, address: "alice@example.org", identityServer: .remembered)))
 
@@ -282,19 +295,20 @@ struct AccountOperationIntegrationTests {
     /// "Forgot password" against tuwunel (`password_management.yaml`): the email token request is served but
     /// tuwunel sends no mail, so it answers the typed `M_THREEPID_DENIED`; the phone token request has no route
     /// (ES 3.1 tuwunel ✗) and is the typed `M_UNRECOGNIZED` 404. Neither carries a token.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test
     func passwordResetTokenRequestsAnswerTypedErrorsFromTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
+            let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.passwordResetEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
             let phone = await netOutcome { () async throws(NetworkFailure) in
-                try await tokens.passwordResetPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
+                try await tokens.passwordResetPhone(number, at: homeserver, trace: TraceID.random())
             }
 
             // Assert
@@ -321,7 +335,7 @@ struct AccountOperationIntegrationTests {
 extension AccountOperationHarness {
     /// The master key tuwunel publishes for alice, as another user sees it.
     func publishedMasterKey() async throws -> String {
-        let observer = try await instance.registerUser(prefix: "observer")
+        let observer = try await server.registerUser(prefix: "observer")
         let response = try await raw(
             .post, "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(alice.userID.rawValue): .array([])]], as: observer
         ).requiring(status: 200..<300, path: "keys/query")
@@ -336,7 +350,7 @@ extension AccountOperationHarness {
     /// A second device of alice, signed in with her password.
     func secondDevice() async throws -> TestAccount {
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: ["type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(localpart)], "password": .string(alice.password)]),
@@ -351,7 +365,7 @@ extension AccountOperationHarness {
     /// The status of a password login with `password`.
     func passwordLogin(_ password: String) async throws -> Int {
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        return try await instance.request(
+        return try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: ["type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(localpart)], "password": .string(password)]),

@@ -63,9 +63,14 @@ final class LockDescriptor: Sendable {
     /// The lock file while open.
     private let state: Mutex<LockDescriptorState>
 
-    /// Takes ownership of an open lock file whose descriptor holds the lock.
+    /// Takes ownership of an open lock file whose descriptor holds the lock; in a debug build the calling task's crash
+    /// world records it, so abandoning that world (an in-process rig member that is gone) releases it as a dead
+    /// process's lock is released.
     init(_ handle: FileHandle) {
         state = Mutex(.open(handle))
+        #if DEBUG
+            CrashPoints.scope?.hold(self)
+        #endif
     }
 
     /// Unlocks and closes the file once; later calls do nothing. The unlock is explicit (see `LockFile.unlock`),
@@ -99,6 +104,23 @@ final class LockDescriptor: Sendable {
 
     /// Unlocks and closes the file if nobody released it.
     deinit {
+        release()
+    }
+}
+
+extension LockDescriptor: WorldHeldLock {
+    /// Whether the file is still open and locked.
+    var isHeldInWorld: Bool {
+        state.withLock { state in
+            guard case .open = state else {
+                return false
+            }
+            return true
+        }
+    }
+
+    /// Releases the lock as `release()` does: the world that took it was abandoned.
+    func releaseWithWorld() {
         release()
     }
 }

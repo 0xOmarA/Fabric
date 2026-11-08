@@ -48,9 +48,9 @@ extension MediaRepository {
     /// Runs the fetch until it finishes or its cancellation switch trips, whichever comes first; a tripped
     /// switch cancels the download.
     private nonisolated func fetchUnlessCancelled(_ order: FetchOrder) async -> FetchOutcome {
-        await withTaskGroup(of: FetchOutcome.self) { group in
-            group.addTask { await self.fetchBytes(order) }
-            group.addTask {
+        await withTrackedTaskGroup(in: dependencies.time.activity, of: FetchOutcome.self) { group in
+            group.addTask("media.fetch") { await self.fetchBytes(order) }
+            group.addTask("media.fetch.cancellation") {
                 await order.cancellation.wait()
                 return .cancelled
             }
@@ -144,11 +144,10 @@ extension MediaRepository {
             return nil
         }
         let cache = dependencies.cache
-        let temporary = cache.directory.appending(path: "tmp", directoryHint: .isDirectory)
-            .appending(path: RandomName.make(), directoryHint: .notDirectory)
+        let temporary = cache.importFolder.url.appending(path: RandomName.make(), directoryHint: .notDirectory)
         let imported: CachedFile
         do {
-            try FileManager.default.createDirectory(at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try cache.importFolder.create(.standard)
             switch key.source {
             case .encrypted(let file):
                 guard file.encryption.ciphertextSHA256 == staged.encryption.ciphertextSHA256 else {
@@ -157,7 +156,7 @@ extension MediaRepository {
                 try FileManager.default.copyItem(at: staged.file.url, to: temporary)
                 imported = try await cache.importFile(temporary, as: key.digest, pool: order.pool, content: .ciphertext)
             case .plain:
-                try Self.decrypt(staged, into: temporary)
+                try Self.decrypt(staged, into: temporary, census: dependencies.census)
                 imported = try await cache.importFile(temporary, as: key.digest, pool: order.pool, content: .plainBytes)
             }
         } catch {
@@ -181,7 +180,8 @@ extension MediaRepository {
         }
         defer { gate.leave() }
         do {
-            let plaintext = try await AttachmentReader.plaintext(of: order.media, use: .decodeImage, area: dependencies.temporary)
+            let plaintext = try await AttachmentReader.plaintext(
+                of: order.media, use: .decodeImage, area: dependencies.temporary, census: dependencies.census)
             defer { plaintext.close() }
             let result = try await Self.decoded(plaintext, target: order.target)
             await decoded.insert(result.reference, cost: result.cost, for: entry)
@@ -216,21 +216,22 @@ extension MediaRepository {
         }
     }
 
-    /// Decrypts staged ciphertext into `destination` (plain media Fabric sent to an unencrypted room).
-    private static func decrypt(_ staged: StagedCiphertext, into destination: URL) throws(MediaFailure) {
+    /// Decrypts staged ciphertext into `destination` (plain media Fabric sent to an unencrypted room), counting the open
+    /// file and the chunks held in the repository's `census`.
+    private static func decrypt(_ staged: StagedCiphertext, into destination: URL, census: ResourceCensus) throws(MediaFailure) {
         let source: FileByteSource
         let sink: FileAttachmentSink
         do {
             source = try FileByteSource(url: staged.file.url)
-            sink = try FileAttachmentSink.create(at: destination)
-        } catch let failure as MediaStorageFailure {
-            throw .storage(failure)
+            sink = try FileAttachmentSink.create(at: destination, census: census)
+        } catch let failure as FileWriteFailure {
+            throw .storage(MediaStorageFailure(failure))
         } catch {
             throw .storage(.io)
         }
         let verdict: AttachmentVerdict<FileAttachmentSink>
         do {
-            verdict = try AttachmentCipher.decrypt(source: source, encryption: staged.encryption, into: sink)
+            verdict = try AttachmentCipher.decrypt(source: source, encryption: staged.encryption, into: sink, census: census)
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw .decryptionFailed(.cipher)
@@ -240,7 +241,7 @@ extension MediaRepository {
             do {
                 try finished.finish()
             } catch {
-                throw .storage(error)
+                throw .storage(MediaStorageFailure(error))
             }
         case .hashMismatch:
             throw .hashMismatch

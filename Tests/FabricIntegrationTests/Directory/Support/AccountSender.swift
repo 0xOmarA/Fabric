@@ -20,6 +20,18 @@ struct AccountSender: RequestSender {
         self.account = account
     }
 
+    /// A sender for `account` straight at a scenario's server.
+    init(server: ScenarioServer, account: TestAccount?) throws {
+        executor = try EndpointExecutor(server: server)
+        self.account = account
+    }
+
+    /// A sender for `account` against the homeserver at `base` (a fault proxy in front of an instance).
+    init(base: URL, account: TestAccount?) throws {
+        executor = try EndpointExecutor(base: base)
+        self.account = account
+    }
+
     /// Sends one request.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         try await perform(endpoint, trace: options.trace)

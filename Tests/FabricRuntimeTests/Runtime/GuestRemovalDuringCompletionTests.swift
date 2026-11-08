@@ -3,33 +3,42 @@ import FabricAccount
 import FabricCore
 import FabricRuntime
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PLAN W12.4 build note (a): `GuestRemoval` never resolves a creation still running in this process, a `replacingGuest`
 /// completion that Add Account started included; Remove is unavailable while such a completion runs (EI 1.9, 1.36).
-@Suite(.serialized, .scratchDirectory)
+@Suite(.scratchDirectory)
 struct GuestRemovalDuringCompletionTests {
     /// A member sign-in of a stored guest's user, completed as `replacingGuest` through the production `GrantCompletion`,
     /// is held in its custody check right after its binding transaction (`creation.afterBinding`): the guest's removal
     /// confirmation and the removal itself answer unavailable, and once the Keychain answers the creation completes, its
     /// row `active` replacing the guest and the guest `retired(.replacedAtUpgrade)`.
-    @Test(.timeLimit(.minutes(2)))
-    func removalIsUnavailableWhileAReplacingGuestSignInIsHeldAfterItsBinding() async throws {
+    @Test
+    func aGuestCannotBeRemovedWhileItsReplacingSignInIsHeldAfterItsBinding() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
         let guest = try await creation.create(for: .guest(try Self.guestSession(), .serverDefault))
         let completion = GrantCompletion(creation: creation, registry: unit.registry, queue: unit.environment.guestUpgrades)
         let removal = try unit.processRuntime().guestRemoval()
         unit.keychain.holdReads()
-        let signIn = Task { try await completion.complete(.member(try Self.memberSession())) }
+        let member = try Self.memberSession()
+        let signIn = time.activity.root("test.signIn") { () async -> Result<AccountKey, AccountCreationFailure> in
+            do throws(AccountCreationFailure) {
+                return .success(try await completion.complete(.member(member)))
+            } catch {
+                return .failure(error)
+            }
+        }
         await unit.keychain.waitForHeldRead()
 
         // Act
         let offered = await removal.confirmation(of: guest)
         let removed = await removal.remove(guest, consent: DestructiveConsent(confirming: .account(guest)), leaveConversations: true)
         unit.keychain.openReads()
-        let created = try await signIn.value
+        let created = try await signIn.value.get()
         let rows = try await unit.registry.accounts()
 
         // Assert

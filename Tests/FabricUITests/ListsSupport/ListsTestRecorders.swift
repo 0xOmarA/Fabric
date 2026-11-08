@@ -15,42 +15,27 @@ final class RecordingPoster: AccessibilityPosting {
     private(set) var posts: [PostedNotification] = []
     /// Each announcement's text, in order.
     private(set) var announcements: [String] = []
-    /// Tests waiting for a number of announcements.
-    private var waiters: [AnnouncementWaiter] = []
+    /// The reading of `stamp` at each announcement, in order; empty while no stamp is set.
+    private(set) var announcedAt: [ContinuousClock.Instant] = []
+    /// Reads the test's clock when an announcement is made, so a test sees when the announcer spoke rather than when
+    /// the test next looked.
+    var stamp: (@MainActor () -> ContinuousClock.Instant)?
 
     /// A recorder with nothing posted.
     init() {}
-
-    /// Suspends until at least `count` announcements were made.
-    func untilAnnouncements(_ count: Int) async {
-        guard announcements.count < count else {
-            return
-        }
-        await withCheckedContinuation { waiters.append(AnnouncementWaiter(count: count, continuation: $0)) }
-    }
 
     /// Records a notification.
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {
         posts.append(PostedNotification(notification: notification, element: element))
     }
 
-    /// Records an announcement and wakes tests waiting for it.
+    /// Records an announcement.
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)
-        let due = waiters.filter { $0.count <= announcements.count }
-        waiters.removeAll { $0.count <= announcements.count }
-        for waiter in due {
-            waiter.continuation.resume()
+        if let stamp {
+            announcedAt.append(stamp())
         }
     }
-}
-
-/// A test waiting for announcements.
-struct AnnouncementWaiter {
-    /// How many it waits for.
-    let count: Int
-    /// What wakes it.
-    let continuation: CheckedContinuation<Void, Never>
 }
 
 /// One recorded notification.
@@ -118,12 +103,12 @@ final class RecordingAttentionSink: AttentionSink {
 /// for the first evaluation at or after an instant.
 final class DecisionRecorder: ReceiptSink {
     /// The clock decisions are stamped with.
-    private let clock: SteppedClock
+    private let clock: any InstantClock
     /// The decisions and the waiting tests.
     private let state = Mutex(DecisionState())
 
     /// A recorder stamping with `clock`.
-    init(clock: SteppedClock) {
+    init(clock: any InstantClock) {
         self.clock = clock
     }
 
@@ -221,5 +206,32 @@ final class ListsPagination: PaginationRequesting {
     func paginate(_ demand: PaginationDemand) async -> PaginationResult {
         received.withLock { $0.append(demand) }
         return .nothingToFill
+    }
+}
+
+/// The system-wide input idle time as a test drives it: the time since the last input the test recorded, read
+/// against the test's clock, so idleness grows with the clock and no real input reaches the test.
+final class SteppedIdle: InputIdleSource {
+    /// The clock idleness is measured on.
+    private let clock: any InstantClock
+    /// The last input anywhere in the session.
+    private let lastInput: Mutex<ContinuousClock.Instant>
+
+    /// Idleness measured on `clock`, with input at the clock's current instant.
+    init(clock: any InstantClock) {
+        self.clock = clock
+        lastInput = Mutex(clock.now())
+    }
+
+    /// Records input elsewhere in the session now.
+    func inputNow() {
+        let now = clock.now()
+        lastInput.withLock { $0 = now }
+    }
+
+    /// The time since the last recorded input.
+    func idleNow() -> Duration {
+        let last = lastInput.withLock { $0 }
+        return clock.now() - last
     }
 }

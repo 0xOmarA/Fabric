@@ -13,6 +13,13 @@ package import FabricWork
 /// | summaries and quarantine alerts | never: their generation counter must never be reused |
 /// | terminal candidates | placed more than 10,000 commits ago (candidate identifiers use event nids, never reused) |
 /// | ended rings | once their invite's candidate is pruned |
+/// | history records (`notify_history`) | beyond the newest 5,000 of their kind by the event's time (CR-W7-19) |
+/// | suppressed-ring rows (`notify_ring_ignored`) | beyond the newest 2,000 invites (CR-W7-21) |
+///
+/// The history and the suppressed rings are counted, not aged: neither is derived from a presented row, and the
+/// Mentions list and the timeline's annotations keep their newest rows however long the account was idle. These counts
+/// are those of the default store budget (`LedgerRetention.counted`); the compaction job's pruning phase trims both
+/// further to a smaller budget's share (`LedgerRetention.under`, DC 16 "Store budget").
 ///
 /// Every input is in the same power-safe store, so no prune can outrun a cursor kept elsewhere.
 ///
@@ -33,12 +40,28 @@ package struct NotifyPruneJob: DeferredJob {
     private let retainedCommits: Int64
     /// Rows of each table one chunk deletes at most.
     private let chunkRows: Int64
+    /// History records of each kind kept.
+    private let retainedRecords: Int64
+    /// Suppressed-ring rows kept.
+    private let retainedIgnoredRings: Int64
 
-    /// A prune with PN 1.7.1's retention; tests lower the windows.
-    package init(retainedDecisions: Int64 = 10_000, retainedCommits: Int64 = 10_000, chunkRows: Int64 = 500) {
+    /// A prune with PN 1.7.1's retention; tests lower the windows and counts.
+    package init(
+        retainedDecisions: Int64 = 10_000, retainedCommits: Int64 = 10_000, chunkRows: Int64 = 500,
+        retainedRecords: Int64 = LedgerRetention.counted.recordsPerKind,
+        retainedIgnoredRings: Int64 = LedgerRetention.counted.ignoredRings
+    ) {
         self.retainedDecisions = retainedDecisions
         self.retainedCommits = retainedCommits
         self.chunkRows = chunkRows
+        self.retainedRecords = retainedRecords
+        self.retainedIgnoredRings = retainedIgnoredRings
+    }
+
+    /// The windows and the chunk size this prune keeps and deletes by, read by tests to pin PN 1.7.1's defaults
+    /// without running a prune of 20,000 decisions; it decides nothing.
+    package var windows: PruneWindows {
+        PruneWindows(decisions: retainedDecisions, commits: retainedCommits, chunkRows: chunkRows)
     }
 
     /// The bounds of the next chunk, when anything is old enough.
@@ -48,7 +71,14 @@ package struct NotifyPruneJob: DeferredJob {
         let bounds = PruneBounds(decisionBelow: nextDecision &- retainedDecisions, commitAtMost: commit &- retainedCommits)
         let presented = try snapshot.query(PrunePresentedQuery.terminal, Parameters(bounds.decisionBelow, Int64(1)))
         let candidates = try snapshot.query(PruneCandidatesQuery.terminal, Parameters(bounds.commitAtMost, Int64(1)))
-        return presented.isEmpty && candidates.isEmpty ? .drained : .chunk(bounds)
+        var counted = false
+        for kind in HistoryKind.allCases where !(try snapshot.query(HistoryExcessQuery.beyond, Parameters(kind, retainedRecords))).isEmpty {
+            counted = true
+        }
+        if !(try snapshot.query(IgnoredRingExcessQuery.beyond, retainedIgnoredRings)).isEmpty {
+            counted = true
+        }
+        return presented.isEmpty && candidates.isEmpty && !counted ? .drained : .chunk(bounds)
     }
 
     /// Nothing to compute.
@@ -77,7 +107,36 @@ package struct NotifyPruneJob: DeferredJob {
             processed += 1
         }
         try txn.execute(PruneRingsDelete.orphaned, NoBindings(), effect: .bookkeeping)
+        for kind in HistoryKind.allCases {
+            for record in try txn.query(HistoryPruneQuery.oldest, Parameters(kind, retainedRecords, chunkRows)) {
+                try txn.execute(HistoryDelete.row, record, effect: .bookkeeping)
+                processed &+= 1
+            }
+        }
+        for invite in try txn.query(IgnoredRingPruneQuery.oldest, Parameters(retainedIgnoredRings, chunkRows)) {
+            try txn.execute(IgnoredRingDelete.row, invite, effect: .bookkeeping)
+            processed &+= 1
+        }
         return processed == 0 ? .drained : .progressed(processed: processed)
+    }
+}
+
+/// The retention of a `NotifyPruneJob` (PN 1.7.1): a terminal presented row is kept while its `decision_seq` is within
+/// `decisions` of the next one, a terminal candidate while it was placed within `commits` commits of the last one, and
+/// one chunk deletes at most `chunkRows` rows of each table.
+package struct PruneWindows: Sendable, Equatable {
+    /// Decisions a terminal presented row is kept for.
+    package let decisions: Int64
+    /// Commits a terminal candidate is kept for.
+    package let commits: Int64
+    /// Rows of each table one chunk deletes at most.
+    package let chunkRows: Int64
+
+    /// Windows from their parts.
+    package init(decisions: Int64, commits: Int64, chunkRows: Int64) {
+        self.decisions = decisions
+        self.commits = commits
+        self.chunkRows = chunkRows
     }
 }
 

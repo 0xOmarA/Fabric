@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+package import FabricSync
 
 /// What a composer asks of the room view that hosts it: the parts of a key's effect that reach beyond the composer.
 package protocol ComposerHost: AnyObject {
@@ -16,9 +17,10 @@ package protocol ComposerHost: AnyObject {
     func composer(_ composer: ComposerController, sendAsFile text: String)
     /// The attachment chips changed.
     func composerAttachmentsChanged(_ composer: ComposerController)
-    /// The user sent the composer with these attachment chips: the host sends each as a file (ES 1.5.7); the chips are
-    /// already gone from the composer.
-    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment])
+    /// The user sent the composer with these attachment chips: the host sends each as a file (ES 1.5.7) placed as
+    /// `placement` says (the thread, or the reply being written), so a file relates as the text beside it would; the
+    /// chips are already gone from the composer.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement)
     /// The user reached for `action`, which the account is not offered (a guest pasting or dropping a file, ES 1.4.7):
     /// the host shows the explanation sheet.
     func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction)
@@ -87,23 +89,23 @@ package struct ComposerConfiguration {
     package let suggestions: any AutocompleteSource
     /// Fonts and paragraph styles.
     package let typography: ComposerTypography
-    /// How the draft saver waits (`Task.sleep` in the app).
-    package let wait: @Sendable (Duration) async -> Void
-    /// The clock instants composing signals are measured with.
-    package let now: @MainActor () -> ContinuousClock.Instant
+    /// The clocks the draft saver waits on and composing signals are measured with (backbone 3.7, CR-W13-41).
+    package let time: TimeSource
+    /// Whether the autocomplete popup goes on screen or is recorded off screen.
+    package let presentation: SurfacePresentation
 
-    /// A configuration from its parts, waiting with `Task.sleep` and reading the continuous clock by default.
+    /// A configuration from its parts, its draft delay and signal instants on `time`, its popup shown as
+    /// `presentation` says.
     package init(
         model: ComposerModel, draftKey: DraftKey, drafts: any DraftStoring, suggestions: any AutocompleteSource,
-        typography: ComposerTypography = .standard, wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
+        typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation
     ) {
         self.model = model
         self.draftKey = draftKey
         self.drafts = drafts
         self.suggestions = suggestions
         self.typography = typography
-        self.wait = wait
-        self.now = now
+        self.time = time
+        self.presentation = presentation
     }
 }

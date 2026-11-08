@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import os
 
@@ -13,11 +13,11 @@ internal import os
 /// App: `instanceLock` (500 ms; a held lock makes this instance an activator that yields to the running UI and
 /// exits), `readers` (first frame), then `registration` (15 s) and `ownership` (10 s without agent liveness)
 /// beside the UI. Agent: `launching` (`agent.lock`; a second instance exits 0), `status` (1 s; a fault continues
-/// with defaults), `wanted` (dormant when not wanted or not the registered copy), `accounts` (unbounded, per
-/// account health).
+/// with defaults), `wanted` (dormant when not wanted or not the registered copy, serving when only agent access wants
+/// it), `accounts` (unbounded, per account health).
 ///
 /// ```swift
-/// let machine = StartupMachine(clock: time.continuous, progress: sink)
+/// let machine = StartupMachine(time: time, progress: sink)
 /// switch await machine.runApp(steps) {
 /// case .interactive: showMainWindow()
 /// case .activator: yieldActivationAndExit()
@@ -38,13 +38,16 @@ package struct StartupMachine: Sendable {
     package static let statusBound: Duration = .seconds(1)
 
     /// The clock bounds are measured on.
-    private let clock: MeasuredClock
+    private let clock: OpenedClock
+    /// The activity a phase and its bound race in, so a tracked caller parks while a phase waits (backbone 3.7).
+    private let activity: Activity
     /// Where progress goes.
     private let progress: any StartupProgressSink
 
-    /// A machine timing phases on `clock` (continuous) and publishing to `progress`.
-    package init(clock: any Clock<Duration>, progress: any StartupProgressSink) {
-        self.clock = MeasuredClock(clock)
+    /// A machine timing phases on `time`'s continuous clock and publishing to `progress`.
+    package init(time: TimeSource, progress: any StartupProgressSink) {
+        clock = OpenedClock.continuous(of: time)
+        activity = time.activity
         self.progress = progress
     }
 
@@ -103,6 +106,8 @@ package struct StartupMachine: Sendable {
         switch await steps.readWanted() {
         case .wanted:
             break
+        case .serving(let mode):
+            return .serving(mode)
         case .dormant(let reason):
             return .dormant(reason)
         }
@@ -117,14 +122,14 @@ package struct StartupMachine: Sendable {
         _ phase: StartupPhase, _ bound: Duration, _ work: @escaping @Sendable () async -> Value
     ) async -> Bounded<Value> {
         let clock = clock
-        let result = await withTaskGroup(of: Bounded<Value>.self) { group in
-            group.addTask {
-                switch await AbandonableWork.run(work, disposingLate: { _ in }) {
+        let result = await withTrackedTaskGroup(in: activity, of: Bounded<Value>.self) { group in
+            group.addTask("startup.\(phase.name)") {
+                switch await AbandonableWork.run("startup.\(phase.name).work", work, disposingLate: { _ in }) {
                 case .finished(let value): .finished(value)
                 case .abandoned: .timedOut
                 }
             }
-            group.addTask {
+            group.addTask("startup.\(phase.name).bound") {
                 do {
                     try await clock.sleep(for: bound)
                     return .timedOut
@@ -212,8 +217,20 @@ package enum AgentStartupMilestone: Sendable, Equatable {
     case exitDuplicate
     /// Not wanted or not the registered copy: owning nothing, syncing and posting nothing.
     case dormant(AgentDormancy)
+    /// Serving agent access without delivering notifications (agent access 2.3); the lifecycle's standing decides what
+    /// it owns.
+    case serving(ServingMode)
     /// Accounts are loaded and standby begins.
     case running
+}
+
+/// How a serving agent serves (agent access 2.3): the two standings in which agent access keeps the agent registered
+/// although background delivery is not wanted.
+package enum ServingMode: Sendable, Hashable {
+    /// No ownable account exists: the listener is up and nothing is owned (`list_accounts` answers `[]`).
+    case noAccounts
+    /// Background delivery is off and accounts exist: an episode owns the accounts agent work demands, silently.
+    case onDemand
 }
 
 /// Why the headless role stays dormant (PN 1.2.4 `DormantReason`, without `responderOnly`).
@@ -278,10 +295,12 @@ package enum StatusOutcome: Sendable, Equatable {
     case failed(StoreFailure)
 }
 
-/// Whether the agent should run.
+/// Whether the agent should run, and how (PN 1.2.4, agent access 2.3).
 package enum WantedOutcome: Sendable, Equatable {
-    /// Wanted and the registered copy.
+    /// Background delivery is wanted and this is the registered copy.
     case wanted
+    /// Delivery is not wanted (or no account exists), but agent access is on: the agent stays registered and serves.
+    case serving(ServingMode)
     /// Dormant for this reason.
     case dormant(AgentDormancy)
 }

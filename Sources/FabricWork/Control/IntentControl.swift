@@ -45,6 +45,41 @@ package struct IntentControl: Sendable {
         return .cancelled
     }
 
+    /// Cancels as `cancel` does, and also removes an intent parked `accountRestricted` whatever its step's
+    /// editability (CR-W12-72): the server refused its latest request with a lock or a suspension, so, like a failed
+    /// intent, it is dismissed once its owner showed the refusal, and its lane is free; another attempt is a new intent.
+    package func dismiss(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .parked = header.state,
+            case .known(.accountRestricted) = header.parkReason
+        else {
+            return try cancel(id, in: &txn)
+        }
+        guard case .known = kinds.compatibility(of: header) else {
+            return .notThisBuild
+        }
+        try IntentWrites.delete(header, kinds: kinds, in: &txn)
+        return .cancelled
+    }
+
+    /// Cancels as `cancel` does, and also removes a pending intent that a live row of its serial lane is ahead of,
+    /// whatever its step's editability (CR-W5-21): the engine starts only a lane's head, and a row written later never
+    /// moves ahead of one written before it, so such an intent never sent anything (4.4: an item waiting behind another
+    /// item has no frozen bytes). A user's Cancel of a departure queued behind another account operation removes it this
+    /// way (EI 1.34, CR-W14-25), so it never sends later.
+    package func withdraw(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state,
+            case .serial(let lane, let position) = header.lane,
+            !(try txn.query(IntentLaneAheadQuery.ahead, Parameters(lane, position)).isEmpty)
+        else {
+            return try cancel(id, in: &txn)
+        }
+        guard case .known = kinds.compatibility(of: header) else {
+            return .notThisBuild
+        }
+        try IntentWrites.delete(header, kinds: kinds, in: &txn)
+        return .cancelled
+    }
+
     /// Puts a parked or failed intent back to pending with its attempts reset (the user's "retry").
     package func reopen(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> ReopenOutcome {
         guard case .found(let header) = try IntentRecords.header(of: id, in: txn) else {
@@ -128,7 +163,7 @@ extension IntentEngine {
         let control = IntentControl(kinds: kinds)
         beginControl(of: id)
         defer { endControl(of: id) }
-        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context(on: time)) {
             txn throws(StoreFailure) in try control.cancel(id, in: &txn)
         }.value
         if case .cancelled = outcome {
@@ -140,7 +175,7 @@ extension IntentEngine {
     /// Reopens a parked or failed intent (see `IntentControl.reopen`).
     package func reopen(_ id: IntentID) async throws(StoreFailure) -> ReopenOutcome {
         let control = IntentControl(kinds: kinds)
-        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context(on: time)) {
             txn throws(StoreFailure) in try control.reopen(id, in: &txn)
         }.value
         poke()
@@ -152,7 +187,7 @@ extension IntentEngine {
         _ id: IntentID, as kind: Kind.Type, _ change: @escaping @Sendable (Kind.Payload) -> Kind.Payload
     ) async throws(StoreFailure) -> AmendOutcome {
         let control = IntentControl(kinds: kinds)
-        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context(on: time)) {
             txn throws(StoreFailure) in try control.amend(id, as: kind, in: &txn, change)
         }.value
         poke()

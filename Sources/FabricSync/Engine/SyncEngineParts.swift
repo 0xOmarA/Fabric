@@ -10,7 +10,7 @@ package import FabricWork
 ///
 /// ```swift
 /// let parts = SyncEngineParts(store: location, writer: writer, readers: readers, sender: coordinator, bytes: board,
-///                             crypto: ingest, verification: flows, kinds: kinds, user: me, role: .app, time: .system,
+///                             crypto: ingest, verification: flows, kinds: kinds, user: me, role: .app, time: time,
 ///                             observer: watchdog)
 /// ```
 package struct SyncEngineParts: Sendable {
@@ -52,17 +52,32 @@ package struct SyncEngineParts: Sendable {
     package let absentRooms: AbsentRoomReconciliation
     /// How an accepted direct invite the stream delivers stays direct (DC 9.5; a guest holds it, DC 9.10).
     package let directAcceptance: DirectAcceptance
+    /// The bounds of one transaction of a response or a bootstrap chunk (backbone 2.1); `standard` in production.
+    package let budget: SegmentBudget
+    /// The size above which a bootstrap chunk's body goes to `staging/spill/bootstrap.json` before its units read it
+    /// (backbone 2.1, DC 6.5); `standard` in production.
+    package let bootstrapSpill: SpillThreshold
+    /// The long poll's server timeout (DC 6.3 step 2); `standard` in production.
+    package let timing: SyncTiming
+    /// Where the engine's per-unit log lines go (backbone 7.1); the unified log in production.
+    package let log: SyncLogSink
+    /// The process's census, where each response's cursor meters the to-device events it holds (backbone 6.4).
+    package let census: ResourceCensus
 
     /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
     /// `machine` stamps nothing unless it passes the machine's clock (every receipt of another engine instance then
-    /// starts an `unobserved` window).
+    /// starts an `unobserved` window). `budget`, `bootstrapSpill`, `timing` and `log` are the production values unless a
+    /// test lowers a bound to exercise it with a handful of events or kilobytes, or records the log lines.
     package init(
         store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
         crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
         contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random,
         activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable,
-        absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData
+        absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData,
+        budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard, timing: SyncTiming = .standard,
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.store = store
         self.writer = writer
         self.readers = readers
@@ -82,6 +97,10 @@ package struct SyncEngineParts: Sendable {
         self.machine = machine
         self.absentRooms = absentRooms
         self.directAcceptance = directAcceptance
+        self.budget = budget
+        self.bootstrapSpill = bootstrapSpill
+        self.timing = timing
+        self.log = log
     }
 }
 
@@ -102,9 +121,14 @@ extension SyncEngineParts {
 
 /// The coordinator's received byte counts by request trace (declared here so FabricSync needs nothing above FabricAPI;
 /// the runtime adapts FabricNet's `TransferProgressBoard`, backbone 6.4).
+///
+/// The engine hands the totals to its own sink rather than reading a stream the source made, so the wait for the next
+/// total is whatever wait the source's totals arrive on (backbone 3.7, CR-W13-37): a tracked wait once the
+/// coordinator's board is tracked, none at all for a source with nothing to report.
 package protocol ResponseByteSource: Sendable {
-    /// The running totals of response bytes received by requests carrying `trace`, newest only.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int>
+    /// Hands each running total of response bytes received by requests carrying `trace` to `receive`, newest only,
+    /// until the totals end (the request completed) or the calling task is cancelled.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async
     /// Whether the request carrying `trace` has received a response byte now (its head or body bytes), asked when a
     /// yield arrives: the published totals are rate-limited body counts that a yield can outrun.
     func hasResponseBytes(of trace: TraceID) async -> Bool
@@ -115,10 +139,8 @@ package struct NoResponseBytes: ResponseByteSource {
     /// The source.
     package init() {}
 
-    /// A stream that finishes at once.
-    package func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        AsyncStream { $0.finish() }
-    }
+    /// Returns at once: there are no totals.
+    package func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {}
 
     /// Never.
     package func hasResponseBytes(of trace: TraceID) async -> Bool {
@@ -166,43 +188,8 @@ package struct SyncJitter: Sendable {
     /// Always 1: the full backoff delay.
     package static let none = SyncJitter { Jitter.none }
 
-    /// The next factor.
-    func next() -> Jitter {
+    /// The next factor; the account runtime draws the intent engine's factors from the same source.
+    package func next() -> Jitter {
         draw()
-    }
-}
-
-/// Elapsed time and sleeps on an injected continuous clock (backbone 3.7): instants of an existential clock cannot
-/// be compared directly, so the engine measures every instant as the duration since its own start.
-struct SyncClock: Sendable {
-    /// The duration since this clock was made.
-    let elapsed: @Sendable () -> Duration
-    /// Sleeps for a duration; throws when the task is cancelled.
-    let sleep: @Sendable (Duration) async throws(CancellationError) -> Void
-
-    /// A clock over `clock`, starting now.
-    init(_ clock: any Clock<Duration>) {
-        self = Self.opened(clock)
-    }
-
-    /// Builds the closures over the concrete clock type; any error a clock's sleep throws ends the wait as a
-    /// cancellation, since every caller stops waiting either way.
-    private static func opened<Concrete: Clock<Duration>>(_ clock: Concrete) -> SyncClock {
-        let start = clock.now
-        return SyncClock(
-            elapsed: { start.duration(to: clock.now) },
-            sleep: { duration throws(CancellationError) in
-                do {
-                    try await clock.sleep(until: clock.now.advanced(by: duration), tolerance: nil)
-                } catch {
-                    throw CancellationError()
-                }
-            })
-    }
-
-    /// A clock from its closures.
-    private init(elapsed: @escaping @Sendable () -> Duration, sleep: @escaping @Sendable (Duration) async throws(CancellationError) -> Void) {
-        self.elapsed = elapsed
-        self.sleep = sleep
     }
 }

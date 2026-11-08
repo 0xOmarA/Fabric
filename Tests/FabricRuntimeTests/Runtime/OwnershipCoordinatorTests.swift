@@ -3,27 +3,30 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
 /// The ownership coordinator against real stores and locks (backbone 3.2, 3.3; PN 1.3.2; EI 1.7, 1.11): the stage
 /// re-check under the lock, the wipe's lease handed over without a second open, the immediate yield of an account
 /// entering `loggingOut`, and the custody mirror finishing before the writer closes. The homeserver never answers,
-/// so every request the runtime makes waits until the runtime cancels it.
+/// so every request the runtime makes waits until the runtime cancels it. Every clock is a manual source the test
+/// alone moves, so no Keychain or teardown deadline passes unless a test advances past it.
 @Suite(.scratchDirectory)
 struct OwnershipCoordinatorTests {
     /// Another process holds the lock; the app asks it to yield and blocks for the lock. While it blocks the account
     /// enters `loggingOut`; when the holder lets go the app takes the lock, reads the stage again under it and
     /// releases it without ever owning the account.
-    @Test(.timeLimit(.minutes(1)))
-    func acquisitionRefusesAccountThatIsLoggingOut() async throws {
+    @Test
+    func aLockTakenAfterTheAccountEnteredLogoutIsReleasedWithoutOwning() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         let holder = try await unit.holdLockElsewhere(account.key)
         let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
         let recorder = OwnershipRecorder(coordinator, account: account.key)
-        let running = Task { await coordinator.run(account) }
+        let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
         await recorder.waitFor { $0 == .observing(.waitingForYield) }
         try await unit.beginLogout(account.key)
 
@@ -44,14 +47,15 @@ struct OwnershipCoordinatorTests {
     /// The account is owned in this process when the journal's wipe asks for its lease: the runtime tears down and
     /// hands over its held lock, so no second `owner.lock` is opened, no yield is requested, and the lock stays held
     /// until the wipe releases it.
-    @Test(.timeLimit(.minutes(1)))
-    func acquireForWipeConsumesOwnLeaseWithoutSecondOpen() async throws {
+    @Test
+    func theWipeTakesOverTheOwnersHeldLockWithoutASecondOpen() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
         let recorder = OwnershipRecorder(coordinator, account: account.key)
-        let running = Task { await coordinator.run(account) }
+        let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
         await recorder.waitForOwning()
         try await unit.beginLogout(account.key)
 
@@ -77,17 +81,18 @@ struct OwnershipCoordinatorTests {
     /// item, so only the owner's own yield can act: it yields at once as a logout (its requests cancelled by the stop,
     /// never by a requested yield's byte-less cancellation, and no reconciler last pass reads the delivered list again).
     /// Then the journal of the same process takes the lock and wipes the account locally.
-    @Test(.timeLimit(.minutes(1)))
-    func ownerYieldsAtOnceWhenItsAccountEntersLoggingOut() async throws {
+    @Test
+    func anOwnerYieldsAsALogoutAtOnceWhenItsAccountEntersLoggingOut() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         let pendingLogout = unit.namespace.pendingLogoutItem(account.key)
         unit.keychain.holdWrites(to: pendingLogout)
         unit.presenter.listings.hold(after: 1)
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         await unit.server.waitForRequests(1)
         await unit.presenter.listings.waitForReads(2)
@@ -116,24 +121,61 @@ struct OwnershipCoordinatorTests {
     }
 
     /// The store's watermark is ahead of the Keychain item, so the new owner's custody mirror writes it at once; the
-    /// write is in flight (held at the Keychain) when the process quits: the owner's loops stop, but the writer keeps
-    /// the lock until the write lands; then the lock is released and the item records the store's watermark.
-    @Test(.timeLimit(.minutes(1)))
-    func custodyMirrorFinishesBeforeWriterCloses() async throws {
+    /// write is in flight (held at the Keychain, its 2 s deadline never reached on the manual clock) when the process
+    /// quits. Once the teardown has gone as far as it can (the tracked tasks settled, the held write the only wait left),
+    /// the owner's loops have stopped but the writer keeps the lock until the write lands; then the lock is released and
+    /// the item records the store's watermark.
+    @Test
+    func aQuitKeepsTheLockUntilTheInFlightCustodyMirrorLands() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.advanceStoreWatermark(account.key)
         unit.keychain.hold()
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         await unit.keychain.waitForHeldUpdate()
 
         // Act
         await runtime.quit(.terminating)
-        await unit.server.waitUntilNoneWaiting()
+        await time.settle()
+        let lockedWhileWriting = try await !unit.lockIsFree(account.key)
+        let mirroredWhileWriting = unit.mirroredWatermark(of: account.key)
+        unit.keychain.open()
+        await running.value
+
+        // Assert
+        #expect(lockedWhileWriting)
+        #expect(mirroredWhileWriting == 0)
+        #expect(try await unit.lockIsFree(account.key))
+        #expect(unit.mirroredWatermark(of: account.key) >= 1)
+    }
+
+    /// As above, and the mirror write's caller waits past its 2 s background deadline on the runtime's clock (the
+    /// caller hears `unavailable`) before the process quits: a Keychain call is never cancelled, so the teardown still
+    /// waits for the running write once the tasks settled, the lock stays held until it lands, and then the item records
+    /// the watermark.
+    @Test
+    func aMirrorWritePastItsDeadlineStillHoldsTheLockUntilItLands() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
+        let account = try await unit.signIn()
+        try await unit.advanceStoreWatermark(account.key)
+        unit.keychain.hold()
+        let runtime = try unit.processRuntime()
+        let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
+        let running = time.activity.root("test.runtime") { await runtime.run() }
+        await recorder.waitForOwning()
+        await unit.keychain.waitForHeldUpdate()
+        await time.advance(by: .seconds(2))
+
+        // Act
+        await runtime.quit(.terminating)
+        await time.settle()
         let lockedWhileWriting = try await !unit.lockIsFree(account.key)
         let mirroredWhileWriting = unit.mirroredWatermark(of: account.key)
         unit.keychain.open()
@@ -149,14 +191,15 @@ struct OwnershipCoordinatorTests {
     /// Every intent kind the account's runtime registers passes the registration checks of backbone 4.3 (lint L13: no
     /// kind that may park on the user in an automatic lane), so the composition builds and the owner runs with every
     /// kind of DC, EI and ES registered.
-    @Test(.timeLimit(.minutes(1)))
-    func registrationOfEveryKindPassesLaneCheck() async throws {
+    @Test
+    func theOwnerRegistersEveryExpectedIntentKindPastTheLaneCheck() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
         let recorder = OwnershipRecorder(coordinator, account: account.key)
-        let running = Task { await coordinator.run(account) }
+        let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
 
         // Act
         let history = await recorder.waitFor { state in state.isOwning || state == .observing(.blocked(.composition)) }
@@ -173,14 +216,15 @@ struct OwnershipCoordinatorTests {
     /// PN 1.3.2: an owner asked to yield is published as `yielding(.requested)` as soon as its run sees the request,
     /// between its `owning` state and what follows the release (here the app's next acquisition), so the host's
     /// ownership events and `agent.sqlite` show the yield while the lease still tears down.
-    @Test(.timeLimit(.minutes(1)))
-    func requestedYieldIsPublishedBetweenOwningAndTheNextAcquisition() async throws {
+    @Test
+    func aRequestedYieldIsPublishedOnceBetweenTwoOwnings() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make()
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
         let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
         let recorder = OwnershipRecorder(coordinator, account: account.key)
-        let running = Task { await coordinator.run(account) }
+        let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
         let owned = await recorder.waitForOwning()
 
         // Act

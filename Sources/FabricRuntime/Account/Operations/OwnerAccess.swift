@@ -1,6 +1,15 @@
+package import FabricAPI
 package import FabricCore
 
 package import FabricStore
+
+/// What a settings flow reads to name the restriction that refused its operation (CR-W12-72): an operation parked
+/// `accountRestricted` says only that a restriction refused it, and the account's `AccountRestrictionWatch` in the owner
+/// knows which.
+package protocol RestrictionReading: Sendable {
+    /// The restriction the account's owner last learned, none when it knows of none or this process does not own it.
+    func currentRestriction() async -> AccountRestriction?
+}
 
 /// Where an account's owner runs, if this process owns the account (backbone 3.3: the app owns every account while it
 /// runs and is able to): the window's operations that EI, PN and DC run only in the owner (identity operations, device
@@ -42,8 +51,8 @@ package struct OwnerAccess: Sendable {
         self.feed = feed
     }
 
-    /// The account's runtime while this process owns it, waiting up to `ownerWait` for an acquisition under way; nil when
-    /// the account is not owned here by then.
+    /// The account's runtime while this process owns it, waiting up to `ownerWait` of `time`'s continuous clock for an
+    /// acquisition under way; nil when the account is not owned here by then.
     package func runtime() async -> AccountRuntime? {
         if let runtime = await coordinator.runtime(of: account) {
             return runtime
@@ -51,12 +60,13 @@ package struct OwnerAccess: Sendable {
         let coordinator = coordinator
         let account = account
         let feed = feed
-        return await withTaskGroup(of: AccountRuntime?.self) { group in
-            group.addTask {
+        let clock = OpenedClock.continuous(of: time)
+        return await withTrackedTaskGroup(in: time.activity, of: AccountRuntime?.self) { group in
+            group.addTask("ownerAccess.owner") {
                 await CommitWait.until(feed: feed) { await coordinator.runtime(of: account) }
             }
-            group.addTask {
-                try? await Task.sleep(for: Self.ownerWait)
+            group.addTask("ownerAccess.bound") {
+                try? await clock.sleep(for: Self.ownerWait)
                 return nil
             }
             let first = await group.next() ?? nil
@@ -88,4 +98,15 @@ package enum OwnerWriteFailure: Error, Sendable, Equatable {
     case notOwned
     /// The owner's transaction failed.
     case store(StoreFailure)
+}
+
+/// The owner's restriction watch answers which restriction refused an operation.
+extension OwnerAccess: RestrictionReading {
+    /// The owner's watch's restriction, none when this process does not own the account.
+    package func currentRestriction() async -> AccountRestriction? {
+        guard let runtime = await runtime(), case .restricted(let restriction) = runtime.restrictions.current else {
+            return nil
+        }
+        return restriction
+    }
 }

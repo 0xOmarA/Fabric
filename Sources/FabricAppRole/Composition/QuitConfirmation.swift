@@ -79,31 +79,30 @@ extension MainWindowController {
     }
 }
 
-/// Waits for a quit sheet's decision through Observation.
+/// Waits for a quit sheet's decision through Observation. The decision is the user's (a button of the sheet), so the
+/// wait is an external wait on `app.quitDecision` (backbone 3.7): a manual clock's `settle` does not wait for it, and a
+/// test that decides for the user awaits the decision itself.
 @MainActor
 private enum QuitDecisionWait {
     /// The decision `model` reaches.
     static func decision(of model: QuitSheetModel) async -> QuitDecision {
-        await withCheckedContinuation { continuation in
-            watch(model, continuation: continuation)
+        let activity = Activity.current
+        return await ExternalWait.wait(on: "app.quitDecision") { (resumer: TrackedResumer<QuitDecision, Never>) in
+            watch(model, resumer: resumer, in: activity)
         }
     }
 
-    /// Resumes `continuation` once `model` decided, watching its state until then.
-    private static func watch(_ model: QuitSheetModel, continuation: CheckedContinuation<QuitDecision, Never>) {
+    /// Resumes `resumer` once `model` decided, watching its state until then; each re-read after a change is a task of
+    /// `activity` (the quit's, tracked on a manual clock) on a later main-actor turn.
+    private static func watch(_ model: QuitSheetModel, resumer: TrackedResumer<QuitDecision, Never>, in activity: Activity) {
         let state = withObservationTracking {
             model.state
         } onChange: {
-            MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        watch(model, continuation: continuation)
-                    }
-                }
-            }
+            let rewatch: @MainActor () async -> Void = { watch(model, resumer: resumer, in: activity) }
+            activity.root("app.quitDecision.watch", operation: rewatch)
         }
         if case .decided(let decision) = state {
-            continuation.resume(returning: decision)
+            _ = resumer.resume(returning: decision)
         }
     }
 }

@@ -2,6 +2,16 @@ extension SyncTables {
     /// DC 3.2: the stream position, per-room metadata, current state, members, encryption, invites and
     /// server hints.
     ///
+    /// `accepted_invite_token` (DC 9.9, backbone 10.6 change record of AG:members) holds, per room, every
+    /// `third_party_invite.signed.token` seen in an `m.room.member` event or its `unsigned.prev_content`, from any path
+    /// that ingests member events (sync state and timeline, `/members`, `/state`, scrollback, `/context`). A token is
+    /// never removed while the room is kept; the forgotten room's deletion drops the set. A pending third-party
+    /// invitation is an `m.room.third_party_invite` whose state key is not in the set (DESIGN 3.13's Invited group).
+    ///
+    /// `held_room` keeps a room the user was removed or banned from in the room list until it is forgotten or removed
+    /// from the list (DC 10.5, owner decision 16, answer 18): the kind, the sender of the membership event and its
+    /// stated reason, as the room list, the Conversation menu, Details and the composer bar show them.
+    ///
     /// `room_encryption`'s `rotation_period_ms` and `rotation_period_msgs` (backbone 10.6, CR-W2-1) hold the
     /// rotation limits of the room's first valid `m.room.encryption`, captured when the room becomes encrypted.
     /// A redaction rewrites the settings event's stored bytes in place (DC 8.7), so limits read back from those
@@ -63,6 +73,15 @@ extension SyncTables {
         ) STRICT
         """,
         """
+        CREATE TABLE held_room (
+          room_nid      INTEGER PRIMARY KEY,
+          kind          INTEGER NOT NULL,         -- HeldKind
+          sender_nid    INTEGER NOT NULL,
+          reason        TEXT,                     -- present iff the membership event states a string reason
+          held_commit   INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
         CREATE TABLE room_parts_coverage (
           room_nid               INTEGER PRIMARY KEY,
           member_coverage        INTEGER NOT NULL,  -- MemberCoverage
@@ -70,6 +89,13 @@ extension SyncTables {
           member_partial_reason  INTEGER,           -- UnknownReason code; present iff partial
           CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
         ) STRICT
+        """,
+        """
+        CREATE TABLE accepted_invite_token (
+          room_nid   INTEGER NOT NULL,
+          token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
+          PRIMARY KEY (room_nid, token)
+        ) STRICT, WITHOUT ROWID
         """,
         """
         CREATE TABLE room_state (

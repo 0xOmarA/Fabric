@@ -7,7 +7,8 @@ internal import FabricStore
 
 /// A room's send-queue state (DC 12.3): whether any outgoing item is blocked or failed, and whether any item
 /// exists (hot, `outgoing_room`). In-room verification items (kind 11) do not count: the flow is what the user
-/// sees of them, and their failures go to EI instead of waiting in the room (CR-W7-9).
+/// sees of them, and their failures go to EI instead of waiting in the room (CR-W7-9). Nor does a refused redaction
+/// (kind 5, failed): it left the room's lane as it was refused, and the window's alert is what says it (CR-W14-20).
 ///
 /// Two `EXISTS` probes on the room's index, so the read stops at the first matching row and needs no
 /// temporary b-tree; a `DISTINCT` over the phases opened and freed one for every summarised room, which made
@@ -24,8 +25,8 @@ enum SendQueueQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase IN (?2, ?3)),
-               EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11)
+        SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase IN (?2, ?3) AND NOT (kind = 5 AND phase = ?3)),
+               EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND NOT (kind = 5 AND phase = ?3))
         """
     }
     /// `sync`.

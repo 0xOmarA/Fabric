@@ -1,0 +1,139 @@
+internal import FabricCore
+internal import FabricPresentation
+package import FabricStore
+internal import FabricSync
+package import FabricWork
+internal import os
+
+/// Settings › Accounts' "Show when I'm online" (`presence.md`, DC 12.1 `sync.presence`; R095, DESIGN 3.24.2): the
+/// backend W14.9's checkbox binds, without views, offered to members and guests alike (a guest's choice rides on
+/// `/sync` as `set_presence`, ES 1.4.7).
+///
+/// The choice is the account's `presence_outbox` row (`PresenceOutbox.chosen`, `online` until the user chooses), read
+/// when the setting starts following and again at every commit of the account's feed, so a choice made on this Mac's
+/// other windows or recorded after a relaunch shows as stored. Turning it off submits `sync.setPresence` with
+/// `offline` through the account's inbox, which the owner imports: the app's `/sync` requests send
+/// `set_presence=offline` from then on, and a full account also publishes it; turning it on submits `online`. The
+/// status message is left as it is.
+///
+/// ```swift
+/// let presence = settings.presence
+/// presence.startFollowing()
+/// _ = await presence.setShowOnline(false)
+/// ```
+package final class PresenceSetting {
+    /// Called after `showOnline` changed (the checkbox redraws).
+    package var changed: () -> Void = {}
+    /// The account's store.
+    private let readers: ReaderPool
+    /// The account's feed, whose commits read the choice again.
+    private let feed: ChangeFeed
+    /// The account's inbox.
+    private let commands: any CommandSubmitter
+    /// The follower, counted in the account feed's census (backbone 6.4).
+    private let tasks: ModelTasks
+    /// The choice as last read, or as the user just made it.
+    package private(set) var showOnline = OnlineVisibility.notRead
+    /// The user's choice the store does not hold yet: reads that still show the earlier choice are not shown, so the
+    /// checkbox does not flip back while the owner imports the command.
+    private var pending: OnlineVisibility?
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = PresenceSettingStatistics()
+
+    /// The setting of the account whose store `readers` and `feed` reach, submitting through `commands`.
+    package init(readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter) {
+        self.readers = readers
+        self.feed = feed
+        self.commands = commands
+        tasks = ModelTasks(census: feed.census)
+    }
+
+    /// Reads the stored choice now and after every commit of the account's feed. It subscribes before the first read,
+    /// so a choice committed in between wakes it.
+    package func startFollowing() {
+        let subscription = feed.subscribeToEveryCommit()
+        tasks.spawn { [weak self] in
+            await self?.read()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.read()
+            }
+        }
+    }
+
+    /// Records the user's choice: shown online (`online`) or offline (`offline`).
+    package func setShowOnline(_ show: Bool) async -> PresenceChoiceOutcome {
+        let presence: OwnPresence = show ? .online : .offline
+        do throws(CommandSubmitFailure) {
+            _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: presence)))
+        } catch {
+            Log.ui.error("the presence choice could not be recorded: \(String(describing: error), privacy: .public)")
+            return .notRecorded(error)
+        }
+        pending = show ? .shown : .hidden
+        apply(show ? .shown : .hidden)
+        return .recorded
+    }
+
+    /// Reads the stored choice.
+    private func read() async {
+        do {
+            let chosen = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
+            statistics.reads += 1
+            let stored: OnlineVisibility = chosen == .offline ? .hidden : .shown
+            if let pending, pending != stored {
+                return
+            }
+            pending = nil
+            apply(stored)
+        } catch {
+            Log.ui.error("the presence choice could not be read: \(String(describing: error), privacy: .public)")
+            statistics.reads += 1
+            apply(.unreadable)
+        }
+    }
+
+    /// Shows `visibility`, telling the checkbox when it changed.
+    private func apply(_ visibility: OnlineVisibility) {
+        guard visibility != showOnline else {
+            return
+        }
+        showOnline = visibility
+        changed()
+    }
+
+    /// The command of `payload` from the interface.
+    private static func command(_ payload: SetPresenceCommand) throws(CommandSubmitFailure) -> Command {
+        do {
+            return try Command(payload, lane: .independent, origin: .ui)
+        } catch {
+            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "\(SetPresenceCommand.kind) declares invalid payload versions")))
+        }
+    }
+}
+
+/// Whether the user is shown online, as the setting reads it.
+package enum OnlineVisibility: Sendable, Equatable {
+    /// Not read yet.
+    case notRead
+    /// Shown online (the stored choice is `online` or `unavailable`, or the user never chose).
+    case shown
+    /// Shown offline (`offline`).
+    case hidden
+    /// The account's store could not be read.
+    case unreadable
+}
+
+/// How recording the user's presence choice ended.
+package enum PresenceChoiceOutcome: Sendable, Equatable {
+    /// The command is in the account's inbox; the owner imports it.
+    case recorded
+    /// It could not be recorded; nothing changed.
+    case notRecorded(CommandSubmitFailure)
+}
+
+/// Counts of one account's presence setting.
+package struct PresenceSettingStatistics: Sendable, Equatable {
+    /// Reads of the stored choice that ended.
+    package var reads = 0
+}

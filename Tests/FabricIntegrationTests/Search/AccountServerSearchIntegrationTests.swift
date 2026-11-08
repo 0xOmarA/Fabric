@@ -8,6 +8,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -24,7 +25,7 @@ struct AccountServerSearchIntegrationTests {
     /// event once; opening the oldest result finds it placed in that island with no `/context` request; and the next
     /// local-only query finds all twenty.
     @Test func serverResultsStoredAsIndexedIslandsOpenWithoutRequest() async throws {
-        try await ServerSearchFixture.with(suite: "search-adapter") { fixture in
+        try await ServerSearchFixture.with { fixture in
             // Arrange
             let room = try await fixture.net.createRoom(name: "Budgets")
             var sent: [EventId] = []
@@ -48,7 +49,7 @@ struct AccountServerSearchIntegrationTests {
             var pages: [[ServerSearchResult]] = []
             pagination: while true {
                 switch await pager.next() {
-                case .page(let results, _): pages.append(results)
+                case .page(let page, _): pages.append(page.results)
                 case .end: break pagination
                 case .failed(let failure): throw failure
                 case .stoppedAfterFailure: throw SearchIntegrationError.stopped
@@ -102,8 +103,8 @@ struct ServerSearchFixture: Sendable {
     let focus: ContextLoader
 
     /// Runs `body` with a fresh server and store.
-    static func with(suite: String, body: @Sendable (ServerSearchFixture) async throws -> Void) async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: suite)) { net in
+    static func with(body: @Sendable (ServerSearchFixture) async throws -> Void) async throws {
+        try await NetFixture.with { net in
             let fixture = try await make(net: net)
             do {
                 try await body(fixture)
@@ -133,7 +134,7 @@ struct ServerSearchFixture: Sendable {
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: ChangeFeed())
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
-        let time = IntegrationClock().timeSource
+        let time = net.clocks.timeSource
         let islands = ServerSearchIslands(writer: writer, settlement: settlement, time: time)
         return ServerSearchFixture(
             net: net, writer: writer, readers: readers,

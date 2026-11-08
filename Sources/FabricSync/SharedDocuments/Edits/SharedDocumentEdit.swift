@@ -35,19 +35,29 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case powerLevels(RoomId, PowerLevelPatch, ElevatedCreators)
     /// `m.room.pinned_events` of a room.
     case pinnedEvents(RoomId, PinnedPatch)
-    /// `m.room.server_acl` of a room.
-    case serverACL(RoomId, ServerACLPatch)
+    /// The `m.room.image_pack` event of a room under a state key: one image pack.
+    case imagePack(RoomId, StateKey, ImagePackPatch)
+    /// `m.room.server_acl` of a room, refused when its result would shut out the server the guard keeps (DC 13.3).
+    case serverACL(RoomId, ServerACLPatch, ServerACLGuard)
+    /// `m.room.canonical_alias` of a room.
+    case canonicalAlias(RoomId, CanonicalAliasPatch)
     /// The `m.space.child` event of `child` in `space`.
     case spaceChild(space: RoomId, child: RoomId, SpaceChildPatch)
+    /// The `m.space.parent` event of `parent` in `child` (`m.space.parent.yaml`: the state key is the parent's ID).
+    case spaceParent(child: RoomId, parent: RoomId, SpaceParentPatch)
     /// `m.room.topic` of a room.
     case topic(RoomId, TopicPatch)
     /// One push rule.
     case pushRule(PushRuleTarget, PushRulePatch)
     /// A room's tags.
     case roomTags(RoomId, TagPatch)
+    /// `m.identity_server`.
+    case identityServer(IdentityServerPatch)
+    /// `m.accepted_terms`.
+    case acceptedTerms(AcceptedTermsPatch)
 
     /// The document's key; an event type that does not validate (never the case for the types Fabric
-    /// names, all non-empty constants or a validated ID appended to one) throws.
+    /// names, all non-empty constants or a validated ID appended to one), or a room tag longer than 255 bytes, throws.
     package func documentKey() throws(IdentifierError) -> SharedDocumentKey {
         switch self {
         case .direct: .globalAccountData(try EventType("m.direct"))
@@ -62,12 +72,31 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .rollbackMarker(let device, _): .globalAccountData(try EventType("app.fabric.rollback_marker.\(device.rawValue)"))
         case .powerLevels(let room, _, _): .state(room, try EventType(StateTypes.powerLevels), StateKey(""))
         case .pinnedEvents(let room, _): .state(room, try EventType("m.room.pinned_events"), StateKey(""))
-        case .serverACL(let room, _): .state(room, try EventType("m.room.server_acl"), StateKey(""))
+        case .imagePack(let room, let key, _): .state(room, try EventType("m.room.image_pack"), key)
+        case .serverACL(let room, _, _): .state(room, try EventType("m.room.server_acl"), StateKey(""))
+        case .canonicalAlias(let room, _): .state(room, try EventType("m.room.canonical_alias"), StateKey(""))
         case .spaceChild(let space, let child, _): .state(space, try EventType("m.space.child"), StateKey(child.rawValue))
+        case .spaceParent(let child, let parent, _): .state(child, try EventType("m.space.parent"), StateKey(parent.rawValue))
         case .topic(let room, _): .state(room, try EventType("m.room.topic"), StateKey(""))
         case .pushRule(let target, _): .pushRule(target.kind, target.rule)
-        case .roomTags(let room, _): .roomTags(room)
+        case .roomTags(let room, let patch): .roomTags(try Self.withinTagLimit(room, patch))
+        case .identityServer: .globalAccountData(try EventType("m.identity_server"))
+        case .acceptedTerms: .globalAccountData(try EventType("m.accepted_terms"))
         }
+    }
+
+    /// `room`, once `patch` names a tag within the spec's 255 bytes (`tags.md`): a longer name is refused before any
+    /// command carries it, so nothing the spec forbids reaches the server.
+    private static func withinTagLimit(_ room: RoomId, _ patch: TagPatch) throws(IdentifierError) -> RoomId {
+        let name: TagName =
+            switch patch {
+            case .add(let tag, _), .remove(let tag): tag
+            }
+        let bytes = name.wireValue.utf8.count
+        guard bytes <= TagName.maximumBytes else {
+            throw .tooLong(bytes: bytes, limit: TagName.maximumBytes)
+        }
+        return room
     }
 
     /// Decodes `[document, parts..., patch]`.
@@ -89,12 +118,19 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("powerLevels", 3):
             self = .powerLevels(try RoomId(json: parts[0]), try PowerLevelPatch(json: parts[1]), try ElevatedCreators(json: parts[2]))
         case ("pinnedEvents", 2): self = .pinnedEvents(try RoomId(json: parts[0]), try PinnedPatch(json: parts[1]))
-        case ("serverACL", 2): self = .serverACL(try RoomId(json: parts[0]), try ServerACLPatch(json: parts[1]))
+        case ("imagePack", 3): self = .imagePack(try RoomId(json: parts[0]), try StateKey(json: parts[1]), try ImagePackPatch(json: parts[2]))
+        case ("serverACL", 3):
+            self = .serverACL(try RoomId(json: parts[0]), try ServerACLPatch(json: parts[1]), ServerACLGuard(keeping: try ServerName(json: parts[2])))
+        case ("canonicalAlias", 2): self = .canonicalAlias(try RoomId(json: parts[0]), try CanonicalAliasPatch(json: parts[1]))
         case ("spaceChild", 3):
             self = .spaceChild(space: try RoomId(json: parts[0]), child: try RoomId(json: parts[1]), try SpaceChildPatch(json: parts[2]))
+        case ("spaceParent", 3):
+            self = .spaceParent(child: try RoomId(json: parts[0]), parent: try RoomId(json: parts[1]), try SpaceParentPatch(json: parts[2]))
         case ("topic", 2): self = .topic(try RoomId(json: parts[0]), try TopicPatch(json: parts[1]))
         case ("pushRule", 2): self = .pushRule(try PushRuleTarget(json: parts[0]), try PushRulePatch(json: parts[1]))
         case ("roomTags", 2): self = .roomTags(try RoomId(json: parts[0]), try TagPatch(json: parts[1]))
+        case ("identityServer", 1): self = .identityServer(try IdentityServerPatch(json: parts[0]))
+        case ("acceptedTerms", 1): self = .acceptedTerms(try AcceptedTermsPatch(json: parts[0]))
         default: throw tagged.unknown()
         }
     }
@@ -114,11 +150,16 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .rollbackMarker(let device, let patch): ["rollbackMarker", device.jsonValue(), patch.jsonValue()]
         case .powerLevels(let room, let patch, let creators): ["powerLevels", room.jsonValue(), patch.jsonValue(), creators.jsonValue()]
         case .pinnedEvents(let room, let patch): ["pinnedEvents", room.jsonValue(), patch.jsonValue()]
-        case .serverACL(let room, let patch): ["serverACL", room.jsonValue(), patch.jsonValue()]
+        case .imagePack(let room, let key, let patch): ["imagePack", room.jsonValue(), key.jsonValue(), patch.jsonValue()]
+        case .serverACL(let room, let patch, let guarding): ["serverACL", room.jsonValue(), patch.jsonValue(), guarding.server.jsonValue()]
+        case .canonicalAlias(let room, let patch): ["canonicalAlias", room.jsonValue(), patch.jsonValue()]
         case .spaceChild(let space, let child, let patch): ["spaceChild", space.jsonValue(), child.jsonValue(), patch.jsonValue()]
+        case .spaceParent(let child, let parent, let patch): ["spaceParent", child.jsonValue(), parent.jsonValue(), patch.jsonValue()]
         case .topic(let room, let patch): ["topic", room.jsonValue(), patch.jsonValue()]
         case .pushRule(let target, let patch): ["pushRule", target.jsonValue(), patch.jsonValue()]
         case .roomTags(let room, let patch): ["roomTags", room.jsonValue(), patch.jsonValue()]
+        case .identityServer(let patch): ["identityServer", patch.jsonValue()]
+        case .acceptedTerms(let patch): ["acceptedTerms", patch.jsonValue()]
         }
     }
 }

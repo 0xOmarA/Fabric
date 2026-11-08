@@ -1,0 +1,23 @@
+# Allowlist of lint L21 (docs/TESTING.md section 3). One `path:symbol  # reason` per line; an entry that lifts
+# no finding is itself a finding.
+Sources/FabricTestScratchTesting/ReportRun.swift:ReportFigure  # opt-in report suite: the .reportRun trait runs *ReportTests only under scripts/test.sh report
+Tests/FabricAccountTests/KeychainSuiteTests.swift:KeychainSuiteTests  # opt-in keychain suite (scripts/test.sh keychain)
+Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:childRunsItsWorkloadUntilItsParentKillsIt  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
+Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
+Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus  # tool the owner or a builder runs by hand (FABRIC_MERGE_SWEEP=1) to sweep 3,000 seeds and choose the merge corpora; no gating test
+Tests/FabricSystemTests/AgentRole/AgentAllocatorModeReportTests.swift:MallocSpaceEfficient  # the report of F-PN33 runs its allocator probe in the default mode next to the agent's; a figure, never a gate (docs/TESTING.md rule 4)
+Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:MallocSpaceEfficient  # the launch environment check: the agent role's hosts get the plist's allocator variable; it reads no footprint (PN 1.15)
+Tests/FabricSystemTests/AgentRole/AgentBundleGuiReportTests.swift:AgentBundleGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
+Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AgentRole/AgentSoakGuiReportTests.swift:AgentSoakGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
+Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AppRole/AppHardeningGuiTests.swift:AppHardeningGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:AppRoleGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricToolingTests/AgentPlistEnvironmentTests.swift:MallocSpaceEfficient  # pins the production launch-agent plist's environment (BB 1.4), not an allocator mode of a test run
+Tests/FabricToolingTests/LintMeasurementRuleTests.swift:FABRIC_QUIET  # lint's own test of L21 names the marker in the finding it expects
+Tests/FabricToolingTests/RunnerPreflightTests.swift:FABRIC_PROXY_PROFILE  # proves that scripts/test.sh refuses the variable before anything runs
+Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRenderFolder  # generator the owner runs by hand (FABRIC_DESIGN_RENDERS) to write the gallery renders; no gating test
+Tests/Platform/PermissionChecks.swift:onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer  # opt-in platform suite: PN-M8 runs once per machine (PN 4.2)
+Tests/Platform/PlatformChecks.swift:PlatformChecks  # opt-in platform suite (scripts/test.sh platform --opt-in)

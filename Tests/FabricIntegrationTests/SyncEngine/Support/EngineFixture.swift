@@ -31,17 +31,15 @@ struct EngineFixture: Sendable {
     /// The store's sealing key.
     let keys: TestSealingKey
 
-    /// Runs `body` against a fresh server and store.
+    /// Runs `body` against a fresh server and store, the proxy showing the server to Fabric as `face`.
     ///
-    /// The test must already hold the engine gate in a mode that covers `gate` (its `engineGate` trait took it before
-    /// the time limit started); otherwise the scenario fails at once with `EngineGateFailure` instead of waiting for
-    /// the gate inside the limit.
+    /// Scenarios run side by side with every other test of the process: crash points are armed only in the scope of
+    /// the task that arms them (`CrashPoints.withRules`), so no engine of another test ever reaches them.
     static func with(
-        suite: String, proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
+        proxyClock: ProxyClock = .real, face: ServerFace = .asIs, spill: SpillHandling = .memoryOnly,
         schema: EngineSchema = .syncAndCrypto, body: @Sendable (EngineFixture) async throws -> Void
     ) async throws {
-        try EngineTestGate.require(gate)
-        try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: proxyClock, spill: try spill.location()) { net in
+        try await NetFixture.with(proxyClock: proxyClock, face: face, spill: try spill.location()) { net in
             let fixture = try Self.make(net: net, root: try spill.root(), schema: schema)
             try await body(fixture)
         }
@@ -56,13 +54,15 @@ struct EngineFixture: Sendable {
     }
 
     /// Acquires ownership as the app and builds the owner's parts; the first acquisition also writes the identity
-    /// binding and Alice's Olm account. Every waiting encrypted event counts as a notification candidate and Alice's
-    /// membership at every event is unknown unless the test passes its own `relevance` and `membership`.
+    /// binding and Alice's Olm account. Every waiting encrypted event counts as a notification candidate, Alice's
+    /// membership at every event is unknown and a transaction decrypts the production number of waiting events inline,
+    /// unless the test passes its own `relevance`, `membership` and `inline` budget.
     func acquire(
-        relevance: any NotificationRelevance = NotifyingRelevance(), membership: any EventMembershipSource = UnknownMembershipAtEvent()
+        relevance: any NotificationRelevance = NotifyingRelevance(), membership: any EventMembershipSource = UnknownMembershipAtEvent(),
+        inline: DecryptionBudget = .standard
     ) async throws -> EngineOwner {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let owner = try EngineOwner.make(fixture: self, lease: lease, relevance: relevance, membership: membership)
+        let owner = try EngineOwner.make(fixture: self, lease: lease, relevance: relevance, membership: membership, inline: inline)
         try await owner.prepareIdentity()
         return owner
     }
@@ -81,7 +81,7 @@ struct EngineFixture: Sendable {
                 ])
             body = .object(object)
         }
-        let response = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: net.alice)
+        let response = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: net.alice)
             .requiring(status: 200..<300, path: "createRoom")
         return try RoomId(try response.document().root.decode(String.self, at: "room_id"))
     }
@@ -95,7 +95,7 @@ struct EngineFixture: Sendable {
     /// Sends a state event as Alice directly on the server.
     @discardableResult
     func sendState(_ type: String, key: String = "", content: JSONValue, to room: RoomId) async throws -> EventId {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/\(key)", body: content), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try EventId(try response.document().root.decode(String.self, at: "event_id"))
@@ -103,7 +103,7 @@ struct EngineFixture: Sendable {
 
     /// Registers another user and starts a nio peer for them.
     func peer(_ prefix: String) async throws -> NioPeer {
-        try await NioPeer.start(account: try await net.instance.registerUser(prefix: prefix), homeserver: net.instance.baseURL)
+        try await NioPeer.start(account: try await net.server.registerUser(prefix: prefix), homeserver: net.server.serverURL)
     }
 
     /// The server's own order of `room`'s events, oldest first, paged with `/messages` as Alice.
@@ -115,7 +115,7 @@ struct EngineFixture: Sendable {
             if let from {
                 query["from"] = from
             }
-            let response = try await net.instance.request(
+            let response = try await net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: net.alice
             ).requiring(status: 200..<300, path: "messages")
             let root = try response.document().root

@@ -2,7 +2,7 @@ package import Foundation
 
 /// Whether the instance loads an application service registration (ES 1.13.1), so the third-party lookups
 /// (`third_party_lookup.yaml`) reach a bridge the test controls instead of answering empty lists.
-package enum AppserviceSupport: Sendable, Equatable {
+package enum AppserviceSupport: Sendable, Hashable {
     /// No application service: every third-party lookup answers what a server without bridges answers.
     case none
     /// One registration, written as a YAML file into the instance's `appservice_dir`, the way an operator
@@ -15,7 +15,7 @@ package enum AppserviceSupport: Sendable, Equatable {
 ///
 /// tuwunel reads the registration at startup; its third-party routes then forward each lookup of a declared
 /// protocol to `url` under `/_matrix/app/v1/thirdparty/...`, authorised with `hsToken`.
-package struct AppserviceRegistration: Sendable, Equatable {
+package struct AppserviceRegistration: Sendable, Hashable {
     /// The registration's ID, also the file name.
     package let id: String
     /// Where tuwunel sends the bridge's requests.
@@ -28,11 +28,14 @@ package struct AppserviceRegistration: Sendable, Equatable {
     package let senderLocalpart: String
     /// The third-party protocols the bridge declares; only these are forwarded to it.
     package let protocols: [String]
+    /// The users the application service may act as.
+    package let users: AppserviceUsers
 
-    /// A registration from its parts; the tokens default to fixed test values, which nothing outside the test reads.
+    /// A registration from its parts; the tokens default to fixed test values, which nothing outside the test reads,
+    /// and the service claims no user unless `users` names some.
     package init(
         id: String, url: URL, protocols: [String], senderLocalpart: String = "fixturebridge", asToken: String = "fabric-test-as-token",
-        hsToken: String = "fabric-test-hs-token"
+        hsToken: String = "fabric-test-hs-token", users: AppserviceUsers = .none
     ) {
         self.id = id
         self.url = url
@@ -40,12 +43,19 @@ package struct AppserviceRegistration: Sendable, Equatable {
         self.hsToken = hsToken
         self.senderLocalpart = senderLocalpart
         self.protocols = protocols
+        self.users = users
     }
 
-    /// The registration YAML: flow style, every string quoted, so no value is read as another YAML type. The
-    /// namespaces are empty, so the bridge claims no user, alias or room and receives no transactions.
+    /// The registration YAML: flow style, every string quoted, so no value is read as another YAML type. The alias
+    /// and room namespaces are empty; the user namespace is empty unless `users` shares one, so by default the bridge
+    /// claims nothing and receives no transactions.
     var yaml: String {
         let protocolList = protocols.map(Self.quoted).joined(separator: ", ")
+        let userList: String =
+            switch users {
+            case .none: ""
+            case .shared(let regex): "{\(Self.quoted("exclusive")): false, \(Self.quoted("regex")): \(Self.quoted(regex))}"
+            }
         return [
             "id: \(Self.quoted(id))",
             "url: \(Self.quoted(url.absoluteString))",
@@ -55,7 +65,7 @@ package struct AppserviceRegistration: Sendable, Equatable {
             "rate_limited: false",
             "protocols: [\(protocolList)]",
             "namespaces:",
-            "  users: []",
+            "  users: [\(userList)]",
             "  aliases: []",
             "  rooms: []",
         ].joined(separator: "\n") + "\n"
@@ -66,6 +76,15 @@ package struct AppserviceRegistration: Sendable, Equatable {
         let escaped = text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
         return "\"\(escaped)\""
     }
+}
+
+/// The users an application service registration claims (application service API, "Registration": `namespaces.users`).
+package enum AppserviceUsers: Sendable, Hashable {
+    /// None: the service acts only as its own sender.
+    case none
+    /// The users whose IDs match `regex`, non-exclusively: they still register and act on their own, and the service
+    /// may also act as any of them with `user_id` (and, for an event, set its `origin_server_ts` with `ts`).
+    case shared(regex: String)
 }
 
 /// A file the instance needs beside its configuration, written before tuwunel starts.

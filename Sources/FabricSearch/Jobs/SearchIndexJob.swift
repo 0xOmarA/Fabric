@@ -5,8 +5,8 @@ internal import os
 internal import Synchronization
 
 /// The `searchIndex` back-fill job (DC 14.4, 5.5: `appOnly`, priority 3): drains `search_pending` in chunks of
-/// 200 events, then the job's work marks (room reconciles, people-directory refreshes, and the room-directory
-/// recomputation after a directory rebuild).
+/// 200 events (`SearchIndexChunk.standard`; a test composes a smaller one), then the job's work marks (room
+/// reconciles, people-directory refreshes, and the room-directory recomputation after a directory rebuild).
 ///
 /// A document chunk reads plaintext and effective content in a snapshot (`prepareChunk`), tokenises and hashes off
 /// the writer (`compute`, `@concurrent`), and commits each row whose `content_version` is still the one it read;
@@ -29,22 +29,24 @@ package struct SearchIndexJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 3.
     package static let priority = JobPriority.elevated
-    /// Pending rows per chunk.
-    static let documentsPerChunk = 200
     /// Work marks per chunk.
     static let marksPerChunk = 4
 
     /// The classifier.
     let classifier: SearchClassifier
+    /// How many pending rows one chunk takes.
+    let chunk: SearchIndexChunk
     /// The clock that bounds document timestamps.
     let clock: any SearchReceiveClock
     /// Counts committed chunks for the `search.inIndexChunk(k)` crash point.
     private let chunks = ChunkCounter()
 
-    /// The job for one account's store.
-    package init(plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock) {
+    /// The job for one account's store; `chunk` is production's 200 documents unless a test needs more chunks from a
+    /// small corpus.
+    package init(plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, chunk: SearchIndexChunk = .standard) {
         classifier = SearchClassifier(plaintext: plaintext)
         self.clock = clock
+        self.chunk = chunk
     }
 
     /// Adds the mark that reconciles `room`'s documents with its events from the start.
@@ -73,7 +75,7 @@ package struct SearchIndexJob: DeferredJob {
         guard try SearchVerificationJob.requestedRebuilds(in: snapshot).isEmpty else {
             return .drained
         }
-        let pending = try snapshot.query(DrainablePendingQuery.next, Int64(Self.documentsPerChunk))
+        let pending = try snapshot.query(DrainablePendingQuery.next, Int64(chunk.documents))
         if !pending.isEmpty {
             let key = try snapshot.derivedKey(.searchIndex)
             var items: [PlannedDocument] = []
@@ -166,7 +168,7 @@ package struct SearchIndexJob: DeferredJob {
         }
         let blind = BlindTokenizer(key: key)
         let tokenized = items.map { item in
-            guard case .indexable(_, let text) = item.classification, let room = item.room else {
+            guard case .indexable(_, let text, _) = item.classification, let room = item.room else {
                 return item
             }
             return item.with(tokens: DocumentTokens.column(of: text, room: room, blind: blind))
@@ -302,5 +304,20 @@ enum SearchCrashSite {
             return
         }
         throw .constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at \(point.text)"))
+    }
+}
+
+/// How many pending documents one chunk of the `searchIndex` back-fill indexes: a count, so a corpus splits into the
+/// same chunks on every machine and in every run, and at least one, so every chunk makes progress.
+package struct SearchIndexChunk: Sendable, Equatable {
+    /// Production's chunk (DC 14.4): 200 documents, sized for the 50 ms budget of a job chunk.
+    package static let standard = SearchIndexChunk(documents: 200)
+
+    /// The documents per chunk, at least 1.
+    package let documents: Int
+
+    /// A chunk of `documents` documents, raised to 1 when smaller.
+    package init(documents: Int) {
+        self.documents = max(documents, 1)
     }
 }

@@ -25,10 +25,10 @@ extension DocumentWriter {
             let start = output.markStart()
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
-        case .mention(let target, let children):
+        case .mention(let target, let children, let action):
             let start = output.markStart()
             output.append(pillText(target, children), attributes)
-            output.addSpan(.mention(target), from: start)
+            output.addSpan(.mention(target, action: action), from: start)
         case .colored(let colors, let children):
             let start = output.markStart()
             inlines(children, colors.foregroundColor.map { attributes.colored(.declared($0)) } ?? attributes)
@@ -45,12 +45,38 @@ extension DocumentWriter {
             let start = output.markStart()
             let reserved = imageSize(kind)
             output.append(Self.objectReplacement, attributes.reserving(reserved))
-            output.addSpan(.inlineImage(source, alt: alt, size: reserved), from: start)
-        case .maths(let source, _):
-            output.append(source.revealForDisplay(), attributes.family(.monospace))
+            output.addSpan(.inlineImage(InlineImage(source: source, alt: alt, kind: kind), size: reserved), from: start)
+        case .maths(let source, let fallback):
+            maths(source: source, fallback: fallback, attributes)
         case .lineBreak:
             output.append("\u{2028}", attributes)
         }
+    }
+
+    /// Writes an inline formula (`span data-mx-maths`, W12.6): typeset in text style in the size and colour of the text
+    /// around it, as one object character the formula's box is drawn over; or, when the typesetter cannot set its source,
+    /// the sender's fallback in the surrounding style, or the source in monospace when the fallback shows nothing
+    /// (`MathsDisplay`). Either way a span keeps the source.
+    private mutating func maths(source: UserText, fallback: [RichInline], _ attributes: TextAttributes) {
+        let start = output.markStart()
+        let presentation: MathsSpanPresentation
+        do {
+            let formula = try MathsFormula.typeset(
+                source.revealForDisplay(), mode: .inline, size: attributes.font.size, color: attributes.color, metrics: metrics,
+                availableWidth: textWidth)
+            output.append(Self.objectReplacement, attributes.reservingFormula(formula.extent))
+            presentation = .typeset(formula)
+        } catch {
+            switch MathsDisplay.of(source: source, fallback: fallback) {
+            case .fallback(let shown):
+                presentation = .fallback
+                inlines(shown, attributes)
+            case .source(let shown):
+                presentation = .source
+                output.append(shown.revealForDisplay(), attributes.family(.monospace))
+            }
+        }
+        output.addSpan(.maths(MathsSpan(source: source, presentation: presentation)), from: start)
     }
 
     /// Writes styled children: bold and italic change the font, underline is drawn by Core Text, superscript and
@@ -158,6 +184,12 @@ extension TextAttributes {
     /// The same attributes reserving `size` for an inline object.
     func reserving(_ size: LayoutSize) -> TextAttributes {
         TextAttributes(font: font, color: color, underline: underline, baseline: baseline, content: .object(size))
+    }
+
+    /// The attributes of a formula's object character: `extent` reserved on the baseline, neither underlined nor
+    /// shifted, so the formula's box is where its drawing goes.
+    func reservingFormula(_ extent: FormulaExtent) -> TextAttributes {
+        TextAttributes(font: font, color: color, underline: .none, baseline: .none, content: .formula(extent))
     }
 
     /// The same attributes in `font`.

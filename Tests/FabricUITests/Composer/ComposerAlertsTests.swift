@@ -23,15 +23,16 @@ struct ComposerAlertsTests {
         #expect(file.buttons.map(\.title) == [L10n.composerSendAsFile(), L10n.composerCancel()])
     }
 
-    /// The composer reports a caret rectangle once laid out in a window, at the caret's line.
+    /// The composer reports a caret rectangle once laid out in a window, at the caret's line. The two lines are one
+    /// committed insertion: the caret's place, not the typing, is the subject.
     @Test func caretRectFollowsTheCaret() throws {
         // Arrange
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let harness = ComposerHarness()
         window.contentView = harness.view
-        harness.type("one\ntwo")
+        harness.commit("one\ntwo")
 
         // Act
         let end = try #require(harness.view.caretRect())

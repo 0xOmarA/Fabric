@@ -1,58 +1,94 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
-import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
 /// A slow but flowing response is never cut by Fabric (backbone 6.4, 3.3; PN 1.10.2; C2, C82; attacks R1-P1, R1-P2):
 /// the agent role with its watchdog, ledger and poster waits for a skeleton whose first byte comes after 90 s and whose
-/// body then arrives at 20 KB/s.
-@Suite(.serialized, .scratchDirectory)
+/// body then flows at 4 KB per second, all on the in-process rig's server clock (`MemoryHomeserver.pace`), which moves
+/// with the agent's clocks as one timeline, so the body's last byte comes at a known second and nothing races.
+@Suite(.scratchDirectory)
 struct FlowingResponseSystemTests {
-    /// BB-A24 (full variant, moved here from W6.1 because it needs the agent role, the watchdog, the ledger and the
-    /// poster): a new device of a user in a room with about 5 MB of skeleton state (`m.space.child` events, a type the
-    /// skeleton filter lists) signs in through an agent host; the proxy holds the skeleton's first byte for 90 s and then
-    /// throttles its body to 20 KB/s. Every request carrying the skeleton filter is marked at the proxy (a zero delay
-    /// that never runs out), so a skeleton Fabric cut and asked for again shows as a second marked request, and the
-    /// proxy counts only the body bytes it handed to the connection, so a cut one shows short of the body. The agent asks
-    /// for the skeleton once and receives all of it, the store reaches `initialized`, and health shows progress (catching
-    /// up) and never a stall.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(12)))
-    func flowingResponseIsNeverCutByFabric() async throws {
-        try await SystemScenario.with { scenario in
+    /// How much skeleton state the room holds: sixteen `m.space.child` events of about 64 KB, about 1 MB in all, so
+    /// the body flows for over four minutes, longer than every silence the watchdog measures.
+    static let stateEvents = 16
+    /// The padding of each state event.
+    static let padding = 64_000
+
+    /// BB-A24: a new device of a user in a room with about 1 MB of skeleton state signs in through an agent member;
+    /// the server answers the skeleton's head after 90 s and then its body at 4 KB per second. The rig then moves on
+    /// past ten minutes. The agent asks for the skeleton once and receives all of it, the store reaches `initialized`,
+    /// and health shows progress (catching up) and never a stall.
+    @Test func flowingBodyOnTheServerClockIsNeverCut() async throws {
+        try await HostRig.with(named: "flowing") { rig in
             // Arrange
-            let creator = try await scenario.instance.registerUser(prefix: "creator")
-            let user = try await scenario.instance.registerUser(prefix: "flowing")
-            let heavy = try await scenario.createRoom(named: "heavy", by: creator, inviting: user)
-            try await scenario.join(heavy, user: user)
-            try await scenario.fillState(of: heavy, by: creator, count: 90, size: 58_000, type: "m.space.child")
-            let skeleton = ProxyMatch(path: SystemSync.any.path, since: .absent, query: ["filter": SyncFilter.skeleton(.initialLogin).text])
-            try await scenario.proxy.addRule(skeleton, .delay(.seconds(90), at: .firstByte), times: 1)
-            try await scenario.proxy.addRule(skeleton, .throttle(bytesPerSecond: 20_000), times: 1)
-            try await scenario.proxy.addRule(skeleton, .delay(.zero, at: .request))
-            let agent = try await scenario.launch(.agent)
+            IdleServer.answer(rig.server)
+            let user = try rig.model.registerUser("flowing")
+            let creatorAccount = try rig.model.registerUser("creator")
+            let creator = try InProcessPeer(connection: rig.server, account: creatorAccount)
+            let firstDevice = try InProcessPeer(connection: rig.server, account: user)
+            let room = try await creator.createRoom(inviting: [user.userId], encrypted: false)
+            try await firstDevice.join(room)
+            for index in 0..<Self.stateEvents {
+                try await FlowingState.putChild(index, padding: Self.padding, in: room, as: creatorAccount, on: rig.server)
+            }
+            let pacing = try BodyPacing(firstByte: .seconds(90), bytesPerSecond: 4_096)
+            rig.server.pace(FlowingState.initialSync, pacing)
+            let agent = try await rig.launch(.agent)
+            let device = try rig.model.addDevice(for: user)
 
             // Act
-            let account = try await agent.provision(user, homeserver: scenario.homeserver)
-            try await agent.waitForOwning(account.key)
-            let lifecycle = try await eventuallyFinds("the store is initialized", timeout: .seconds(600), interval: .seconds(1)) {
-                let value = try? await agent.probe("position", account: account.key).decode(String.self, at: "lifecycle")
-                return value == "initialized" ? value : nil
-            }
-            let skeletons = try await scenario.proxy.log().filter { $0.path == SystemSync.path && $0.faults.contains("delay") }
-            let health = agent.channel.events(named: "health").compactMap { try? $0.data.decode(String.self, at: "health") }
+            let account = try await FlowingState.provision(device, through: agent)
+            _ = try await agent.waitForOwning(account)
+            try await rig.time.advance(by: .seconds(700))
+            let bodies = rig.server.pacedBodies
+            let initialSyncs = rig.server.sincelessSyncs(after: 0)
+            let lifecycle = try await agent.probe("position", account: account).decode(String.self, at: "lifecycle")
+            let health = agent.healthReports
 
             // Assert
+            #expect(bodies.count == 1)
+            #expect(bodies.first?.flow == .completed)
+            #expect(bodies.first?.delivered == bodies.first?.size)
+            #expect((bodies.first?.size ?? 0) > Self.stateEvents * Self.padding)
+            #expect(initialSyncs.count == 1)
             #expect(lifecycle == "initialized")
-            #expect(skeletons.count == 1)
-            #expect(skeletons.first?.faults.contains("throttle") == true)
-            #expect(skeletons.first?.status == 200)
-            #expect(skeletons.first?.progress == .finished)
-            #expect((skeletons.first?.bytesOut ?? 0) > 90 * 58_000)
-            #expect(health.contains { $0.hasPrefix("catchingUp") })
-            #expect(!health.contains { $0.contains("syncStalled") })
+            #expect(health.anyHasPrefix("catchingUp"))
+            #expect(!health.anyContains("syncStalled"))
         }
+    }
+}
+
+/// The room state and sign-in of the flowing-response test.
+enum FlowingState {
+    /// `GET /sync` with no `since`, whatever its caller: the skeleton, the first request of a new device. The
+    /// pattern names the path only; the test paces the first answer, the skeleton.
+    static let initialSync = RequestPattern.sync
+
+    /// Writes the `m.space.child` state event number `index`, its content padded to about `padding` bytes, as `account`.
+    static func putChild(_ index: Int, padding: Int, in room: RoomId, as account: ModelAccount, on server: MemoryHomeserver) async throws {
+        let content: JSONValue = ["via": ["fabric.test"], "pad": .string(String(repeating: "x", count: padding))]
+        let request = ServerRequest(
+            .put, "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/state/m.space.child/\(RigPath.segment("!child\(index):fabric.test"))",
+            body: .bytes(content.encoded()), caller: .bearer(account.accessToken))
+        guard case .answered(let answer) = await server.exchange(request), answer.status == 200 else {
+            throw RigCatchUpFailure.refused("state m.space.child \(index)")
+        }
+    }
+
+    /// Signs `device`, a new device of an existing user, in through `host` (`provision`); returns the account key.
+    static func provision(_ device: ModelAccount, through host: RigHost) async throws -> AccountKey {
+        let result = try await host.command(
+            "provision",
+            [
+                "user": .string(device.userId.rawValue), "device": .string(device.deviceId.rawValue),
+                "accessToken": .string(device.accessToken.revealForAuthorizationHeader()), "homeserver": .string(HostRig.homeserver),
+            ])
+        return try result.decode(AccountKey.self, at: "account")
     }
 }

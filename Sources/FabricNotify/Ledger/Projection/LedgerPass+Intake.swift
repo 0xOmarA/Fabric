@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricPush
 internal import FabricStore
@@ -55,11 +56,13 @@ extension LedgerPass {
         if account.ignoredNids.contains(event.sender) || reduction.membership != .joined {
             return .suppressed(.notApplicable)
         }
+        let seen: SuppressionReason?
         if try reduction.coverage(order: row.order, thread: row.threadRoot, in: txn) != nil {
-            return .suppressed(.readBeforeShown)
-        }
-        if case .visibleGap(let shownRoom) = origin, shownRoom == roomId, isShowing(roomId) {
-            return .suppressed(.viewedInTimeline)
+            seen = .readBeforeShown
+        } else if case .visibleGap(let shownRoom) = origin, shownRoom == roomId, isShowing(roomId) {
+            seen = .viewedInTimeline
+        } else {
+            seen = nil
         }
         let facts = try facts(of: row.room, in: txn)
         guard
@@ -68,7 +71,14 @@ extension LedgerPass {
                 ownUser: configuration.account, in: txn)
         else {
             Log.notifications.error("a placed event's stored bytes did not parse; it is not evaluated")
-            return .suppressed(.silentByRules)
+            return seen.map(CandidateState.suppressed) ?? .suppressed(.silentByRules)
+        }
+        arrivalReadings[event.nid.value] = ArrivalReading(evaluation)
+        if let seen {
+            if let presentation = evaluation.provisionalPresentation {
+                try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
+            }
+            return .suppressed(seen)
         }
         return try decide(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)
     }
@@ -101,6 +111,7 @@ extension LedgerPass {
         guard let presentation = evaluation.provisionalPresentation else {
             return evaluation.form == .undecryptable ? .awaitingDecryption : .suppressed(.silentByRules)
         }
+        try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
         if state.delivery == .off {
             return .suppressed(.deviceDeliveryOff)
         }
@@ -110,8 +121,23 @@ extension LedgerPass {
         if case .app = attention, attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now) {
             return .suppressed(.focused)
         }
+        if provisional == .afterGraceOnly, try awaitsSenderDevices(event.nid, sender: sender, evaluation: evaluation, in: txn) {
+            return .awaitingContext
+        }
         try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
         return evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)
+    }
+
+    /// Whether a decrypted message reads as `notCrossSigned` only because its sender's device list still waits for a
+    /// query (PN 1.7.6): its notification, live or catch-up, and a placeholder's update wait for the list, bounded by the
+    /// context grace, rather than carrying the 1.7.10 sentence for good.
+    func awaitsSenderDevices(_ event: EventNid, sender: UserId, evaluation: LedgerEvaluation, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard evaluation.form == .decrypted, evaluation.role == .message else {
+            return false
+        }
+        return try configuration.authenticity.awaitsSenderDevices(of: event, sentBy: sender, in: txn)
     }
 
     /// Drafts the present of a shown candidate: its own notification, a placeholder for an undecryptable event, or
@@ -121,7 +147,10 @@ extension LedgerPass {
         _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, presentation: NotifyPresentation,
         facts: RoomPushFacts, claim: SoundClaim, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        guard let request = try messageRequest(row, event: event, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, in: txn) else {
+        guard
+            let request = try messageRequest(
+                row, event: event, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, authenticity: .fresh, in: txn)
+        else {
             return
         }
         draft(request, lane: .messages, claim: claim)
@@ -130,10 +159,12 @@ extension LedgerPass {
         }
     }
 
-    /// The request of a message-like candidate as its content stands now (the effective content after edits).
+    /// The request of a message-like candidate as its content stands now (the effective content after edits), with the
+    /// authenticity of the event whose content it shows (PN 1.7.10, CR-W7-22): computed afresh for a new present, or
+    /// for an update the authenticity its posted text carries, made stricter only by an encrypted edit's own.
     func messageRequest(
         _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, highlight: HighlightTweak, facts: RoomPushFacts,
-        in txn: borrowing WriteTransaction
+        authenticity basis: AuthenticityBasis, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> PresentationRequest? {
         guard case .interned(let roomId) = try txn.identifier(of: row.room), let eventNid = row.event else {
             return nil
@@ -149,8 +180,53 @@ extension LedgerPass {
             return try builder.unsupportedCall(subject, sender: label)
         case (.clear, _), (.decrypted, _):
             let effective = try effectiveContent(of: eventNid, evaluation: evaluation, serverNotices: facts.serverNotices, in: txn)
-            return try builder.message(subject, sender: label, type: evaluation.type, content: effective?.root)
+            let edit = try editAuthenticity(of: eventNid, sender: sender, room: row.room, in: txn)
+            let authenticity: NotificationAuthenticity
+            switch basis {
+            case .fresh:
+                let original =
+                    evaluation.form == .decrypted ? try notificationAuthenticity(of: eventNid, sender: sender, room: row.room, in: txn) : .standard
+                authenticity = original.combined(with: edit)
+            case .posted(let posted):
+                authenticity = posted.combined(with: edit)
+            }
+            return try builder.message(subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity)
         }
+    }
+
+    /// The notification authenticity of the decrypted `event` sent by `sender` in `room`: another user's session names
+    /// its owner with DC's label for them in the room (the user ID while none is known).
+    func notificationAuthenticity(of event: EventNid, sender: UserId, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> NotificationAuthenticity
+    {
+        switch try configuration.authenticity.authenticity(of: event, sentBy: sender, in: txn) {
+        case .otherUsersDevice(let owner)?:
+            var label = SenderLabel.userId(owner)
+            if case .interned(let ownerNid) = try txn.lookup(owner),
+                case .known(let known) = try EventReads.senderLabel(room: room, sender: ownerNid, senderId: owner, in: txn)
+            {
+                label = known
+            }
+            return .otherUsersDevice(SessionOwner(label: label, user: owner))
+        case .notCrossSigned?:
+            return .notCrossSigned
+        case .verified?, .crossSignedUnverifiedUser?, .identitylessDevice?, .unauthenticatedSource?, .sharedByInviter?, .deletedDevice?,
+            .senderIdentityChanged?, nil:
+            return .standard
+        }
+    }
+
+    /// The authenticity of `event`'s latest edit when that edit is encrypted and decrypted: its content is what the
+    /// notification shows, so a bridged or unverified edit carries its own exception.
+    private func editAuthenticity(of event: EventNid, sender: UserId, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> NotificationAuthenticity
+    {
+        guard let edit = try EventReads.latestEdit(of: event, in: txn), let stored = try EventReads.event(edit, in: txn),
+            stored.type == "m.room.encrypted"
+        else {
+            return .standard
+        }
+        return try notificationAuthenticity(of: edit, sender: sender, room: room, in: txn)
     }
 
     /// The thread selection of a candidate for the focus predicate.
@@ -254,6 +330,15 @@ extension LedgerPass {
 
     /// The most live candidates that wait for decryption per room.
     static let decryptionWaitCap = 50
+}
+
+/// Which authenticity a message request carries (PN 1.7.10, CR-W7-22).
+enum AuthenticityBasis: Sendable, Equatable {
+    /// The event's authenticity now: a new present, or a placeholder's update after its late decryption.
+    case fresh
+    /// The authenticity of the posted notification: an update keeps it, so a later trust change never adds content a
+    /// notification withheld, nor removes a warning it carried.
+    case posted(NotificationAuthenticity)
 }
 
 /// When an undetermined evaluation may use its provisional decision (PN 1.7.6).

@@ -1,15 +1,47 @@
 /// Interactive regions and decorations from the spans and paragraph frames of a typeset text.
 enum SpanGeometry {
+    /// The formulas of `spans` (W12.6): each one's source, range, rectangles and presentation, and the typeset ones
+    /// placed where Core Text put their object character, in document order (a formula before one inside its
+    /// fallback, whose span the writer closes first).
+    static func maths(of spans: [Span], glyphs: GlyphMap, boundaries: GraphemeBoundaries, metrics: StyleMetrics) -> PlacedMaths {
+        var regions: [MathsRegion] = []
+        var formulas: [PlacedFormula] = []
+        for span in spans {
+            guard case .maths(let maths) = span.kind else {
+                continue
+            }
+            let range = boundaries.snap(span.range)
+            let presentation: MathsPresentation
+            switch maths.presentation {
+            case .typeset(let formula):
+                presentation = .typeset
+                if let piece = glyphs.pieces(covering: range).first {
+                    formulas.append(PlacedFormula(formula, at: LayoutPoint(x: piece.x, y: piece.line.origin.y), metrics: metrics))
+                }
+            case .fallback:
+                presentation = .fallback
+            case .source:
+                presentation = .source
+            }
+            regions.append(MathsRegion(source: maths.source, range: range, rects: glyphs.rects(covering: range), presentation: presentation))
+        }
+        let ordered = regions.sorted { first, second in
+            first.range.lowerBound != second.range.lowerBound
+                ? first.range.lowerBound < second.range.lowerBound : first.range.upperBound > second.range.upperBound
+        }
+        return PlacedMaths(regions: ordered, formulas: formulas)
+    }
+
     /// The interactive regions of `spans`: links, pills, spoilers and disclosure summaries, in document order.
     static func regions(of spans: [Span], glyphs: GlyphMap, boundaries: GraphemeBoundaries) -> [InteractiveRegion] {
         spans.compactMap { span in
             let target: RegionTarget? =
                 switch span.kind {
                 case .link(let link): .link(link)
-                case .mention(let mention): .mention(mention)
+                case .mention(let mention, let action): .mention(mention, action: action)
                 case .spoiler(let id): .spoiler(id)
                 case .disclosure(let id): .disclosure(id)
-                case .inlineCode, .highlight, .strikethrough, .inlineImage: nil
+                case .inlineCode, .highlight, .strikethrough, .inlineImage, .maths: nil
                 }
             return target.map { target in
                 let range = boundaries.snap(span.range)
@@ -27,8 +59,8 @@ enum SpanGeometry {
             let range = boundaries.snap(span.range)
             let boxes = { glyphs.rects(covering: range) }
             return switch span.kind {
-            case .link, .disclosure: nil
-            case .mention(let target): TextDecoration(kind: .pill(target), rects: boxes())
+            case .link, .disclosure, .maths: nil
+            case .mention(let target, _): TextDecoration(kind: .pill(target), rects: boxes())
             case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: boxes())
             case .inlineCode: TextDecoration(kind: .inlineCode, rects: boxes())
             case .highlight(let color): TextDecoration(kind: .highlight(color), rects: boxes())
@@ -39,9 +71,9 @@ enum SpanGeometry {
                         x: piece.x, y: piece.line.origin.y - metrics.strikethroughRise - thickness / 2, width: piece.width,
                         height: thickness)
                 })
-            case .inlineImage(let source, let alt, let size):
+            case .inlineImage(let image, let size):
                 TextDecoration(
-                    kind: .inlineImage(InlineImage(source: source, alt: alt)),
+                    kind: .inlineImage(image),
                     rects: glyphs.pieces(covering: range).map { piece in
                         LayoutRect(x: piece.x, y: piece.line.origin.y - size.height, width: piece.width, height: size.height)
                     })
@@ -126,4 +158,12 @@ private struct QuoteBarRuns {
     func finish() -> [LayoutRect] {
         closed + open
     }
+}
+
+/// The formulas of a typeset text.
+struct PlacedMaths {
+    /// Every formula's region, typeset or not.
+    let regions: [MathsRegion]
+    /// The typeset formulas, placed.
+    let formulas: [PlacedFormula]
 }

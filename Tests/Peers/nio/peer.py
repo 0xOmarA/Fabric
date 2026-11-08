@@ -1,40 +1,56 @@
 """The matrix-nio base peer: an independent Matrix client driven over JSON lines (ES 1.13.2).
 
-One peer is one user on one device. Requests arrive on standard input, answers and events leave on
-standard output, logs go to standard error, and the peer exits when standard input closes (the lifeline of
-the harness, so a crashed test leaves no peer behind).
+One ``Peer`` is one user on one device. It runs inside the peer host (``peer_host.py``), one Python process per
+test process that hosts many peers at once, each with its own nio client and its own store folder. Requests
+name the peer they are for, and answers and events name the peer they come from:
 
-    -> {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
-    <- {"id": 7, "ok": true, "result": {"event_id": "$e"}}
-    <- {"id": 8, "ok": false, "error": {"kind": "matrix", "errcode": "M_FORBIDDEN", "status": 403}}
-    <- {"event": "room_message", "data": {...}}
+    -> {"id": 7, "peer": "p3", "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
+    <- {"id": 7, "peer": "p3", "ok": true, "result": {"event_id": "$e"}}
+    <- {"id": 8, "peer": "p3", "ok": false, "error": {"kind": "matrix", "errcode": "M_FORBIDDEN", "status": 403}}
+    <- {"event": "room_message", "peer": "p3", "data": {...}}
 
-Events are written as they happen from the moment of launch; the harness buffers them, so a test never
+Events are written as they happen from the moment the peer opens; the harness buffers them, so a test never
 misses an early one.
 
 Users are registered by the harness with raw UIA (nio's ``register_with_token`` fails on tuwunel) and
 handed to ``login`` as an access token and device id, or with a password.
 
-Commands: login, whoami, sync_once, start_sync, stop_sync, create_room, invite, join, leave, send_text,
-send_html, send_event, redact, room_messages, joined_rooms, raw_request, status, shutdown.
+Commands: login, whoami, sync_once, start_sync, stop_sync, create_room, invite, join, leave, kick, ban, unban,
+send_text, send_html, send_event, redact, room_messages, joined_rooms, raw_request, status.
 
-Other owners add commands in ``ext_<owner>_*.py`` modules next to this file (or in folders named by
-``--extensions``): each defines ``register(peer)`` and adds ``async def command(peer, args)`` functions to
-``peer.commands`` under names that start with ``ext_``.
+Nothing here waits on real time (TESTING.md rule 2, lint L28). nio is configured not to either: a refused
+connection or a 429 answer is reported at once instead of being slept out and retried, and no request carries
+a wall-clock deadline (the runner's no-progress watchdog is the only hang guard). A sync of the background loop
+(``start_sync``) that fails is reported as a ``sync_failed`` event, and the loop then rests until the next
+command for this peer arrives, which starts the next sync; nothing retries on a timer.
+
+Other owners add commands in ``ext_<owner>_*.py`` modules in folders the harness names when it opens the peer:
+each defines ``register(peer)`` and adds ``async def command(peer, args)`` functions to ``peer.commands`` under
+names that start with ``ext_``. The host loads each module once and calls its ``register`` for every peer that
+names its folder, so a module keeps per-peer state on the peer, never in module globals.
 """
 
-import argparse
 import asyncio
-import importlib.util
 import json
 import logging
-import sys
-import tempfile
-from pathlib import Path
 
 import nio
+from nio.store import DefaultStore
+from peewee import SqliteDatabase
 
 LOG = logging.getLogger("nio-peer")
+
+
+class ScratchStore(DefaultStore):
+    """nio's default store without flushes: a peer's store is scratch, deleted when the peer closes and never
+    reopened after a crash, so its SQLite commits need not wait for the disk (nio's default flushes on every one,
+    which made a login cost a fifth of a second)."""
+
+    def _create_database(self):
+        return SqliteDatabase(
+            self.database_path,
+            pragmas={"foreign_keys": 1, "secure_delete": 1, "synchronous": 0, "journal_mode": "memory"},
+        )
 
 
 class PeerError(Exception):
@@ -49,33 +65,45 @@ class PeerError(Exception):
         return {"kind": self.kind, "message": str(self), **self.details}
 
 
-class Peer:
-    """One nio client and the command table around it."""
+class PeerLog(logging.LoggerAdapter):
+    """The peer's log lines, each prefixed with the peer's name, since every peer of the host writes one log."""
 
-    def __init__(self, store_directory):
+    def process(self, msg, kwargs):
+        return f"[{self.extra['peer']}] {msg}", kwargs
+
+
+class Peer:
+    """One nio client and the command table around it, hosted by ``peer_host.PeerHost``.
+
+    ``emit`` writes one output line for the host; ``store_directory`` is this peer's own nio store folder.
+    """
+
+    def __init__(self, name, store_directory, emit):
+        self.name = name
         self.store_directory = store_directory
         self.client = None
         self.sync_task = None
+        self.sync_state = "stopped"
+        self.sync_failures = 0
+        self.log = PeerLog(LOG, {"peer": name})
+        self._emit = emit
+        self._wake = asyncio.Event()
         self.commands = {
             name[4:]: getattr(self, name) for name in dir(self) if name.startswith("cmd_")
         }
 
     def emit_event(self, name, data):
-        emit({"event": name, "data": data})
-
-    def load_extensions(self, folders):
-        for folder in folders:
-            for path in sorted(Path(folder).glob("ext_*.py")):
-                spec = importlib.util.spec_from_file_location(path.stem, path)
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                module.register(self)
+        """Writes the event ``name`` with ``data`` for the harness, naming this peer."""
+        self._emit({"event": name, "peer": self.name, "data": data})
 
     async def call(self, name, args):
+        """Runs command ``name``; every command except ``status`` also wakes a sync loop resting after a failure."""
         handler = self.commands.get(name)
         if handler is None:
             raise PeerError("unknown_command", f"unknown command {name!r}")
-        if name not in ("login", "shutdown", "status") and self.client is None:
+        if name != "status":
+            self._wake.set()
+        if name not in ("login", "status") and self.client is None:
             raise PeerError("not_logged_in", f"{name} needs a prior login")
         if name.startswith("ext_"):
             return await handler(self, args)
@@ -97,7 +125,16 @@ class Peer:
     async def cmd_login(self, args):
         if self.client is not None:
             raise PeerError("already_logged_in", "this peer already has a session")
-        config = nio.AsyncClientConfig(store_sync_tokens=True, encryption_enabled=True, request_timeout=60)
+        # No wall-clock behaviour inside nio either: 0 is aiohttp's "no deadline", and with no retry allowed a
+        # refused connection raises and a 429 comes back as the error it is, instead of nio sleeping and retrying.
+        config = nio.AsyncClientConfig(
+            store_sync_tokens=True,
+            encryption_enabled=True,
+            request_timeout=0,
+            max_timeouts=0,
+            max_limit_exceeded=0,
+            store=ScratchStore,
+        )
         user_id = args["user_id"]
         device_id = args.get("device_id")
         self.client = nio.AsyncClient(
@@ -157,6 +194,18 @@ class Peer:
         self.require(await self.client.room_leave(args["room"]))
         return {}
 
+    async def cmd_kick(self, args):
+        self.require(await self.client.room_kick(args["room"], args["user_id"], reason=args.get("reason")))
+        return {}
+
+    async def cmd_ban(self, args):
+        self.require(await self.client.room_ban(args["room"], args["user_id"], reason=args.get("reason")))
+        return {}
+
+    async def cmd_unban(self, args):
+        self.require(await self.client.room_unban(args["room"], args["user_id"]))
+        return {}
+
     async def cmd_send_text(self, args):
         return await self._send(args["room"], "m.room.message", {"msgtype": "m.text", "body": args["body"]})
 
@@ -210,11 +259,10 @@ class Peer:
         return {
             "logged_in": client is not None,
             "syncing": self.sync_task is not None,
+            "sync_state": self.sync_state,
+            "sync_failures": self.sync_failures,
             "next_batch": None if client is None else client.next_batch,
         }
-
-    async def cmd_shutdown(self, args):
-        return {}
 
     async def _send(self, room, event_type, content, transaction=None):
         if room not in self.client.rooms:
@@ -225,7 +273,9 @@ class Peer:
         return {"event_id": response.event_id}
 
     async def _sync_and_keys(self, timeout_ms, full_state):
-        response = self.require(await self.client.sync(timeout=timeout_ms, full_state=full_state))
+        # nio sends no `timeout` at all for 0 (`timeout or None`), and the server then long-polls for its own default
+        # (30 s on tuwunel) whenever nothing is new: a sync meant to return at once asks for 1 ms instead.
+        response = self.require(await self.client.sync(timeout=max(timeout_ms, 1), full_state=full_state))
         if self.client.should_upload_keys:
             self.require(await self.client.keys_upload())
         if self.client.should_query_keys:
@@ -239,15 +289,24 @@ class Peer:
         }
 
     async def _sync_loop(self, timeout_ms):
+        """Syncs again and again; after a failure it reports ``sync_failed`` and rests until the next command."""
         while True:
+            self.sync_state = "running"
             try:
                 await self._sync_and_keys(timeout_ms, None)
-            except PeerError as error:
-                LOG.warning("sync failed: %s", error)
-                await asyncio.sleep(1)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # any failure ends this sync; the harness sees it as an event
+                self.sync_failures += 1
+                self.sync_state = "resting"
+                self._wake.clear()
+                self.log.warning("sync failed: %s", error)
+                self.emit_event("sync_failed", {"attempt": self.sync_failures, **describe_failure(error)})
+                await self._wake.wait()
 
     async def _stop_sync(self):
         task, self.sync_task = self.sync_task, None
+        self.sync_state = "stopped"
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -286,59 +345,8 @@ def describe_event(event):
     }
 
 
-def emit(message):
-    sys.stdout.write(json.dumps(message, separators=(",", ":"), default=str) + "\n")
-    sys.stdout.flush()
-
-
-async def serve(peer):
-    reader = asyncio.StreamReader(limit=1024**3)
-    loop = asyncio.get_running_loop()
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
-    pending = set()
-
-    async def handle(message):
-        identifier = message.get("id")
-        try:
-            result = await peer.call(message["cmd"], message.get("args") or {})
-            emit({"id": identifier, "ok": True, "result": result})
-        except PeerError as error:
-            emit({"id": identifier, "ok": False, "error": error.describe()})
-        except Exception as error:  # reported to the harness; one bad command never stops the peer
-            LOG.exception("command failed")
-            emit({"id": identifier, "ok": False, "error": {"kind": type(error).__name__, "message": str(error)}})
-
-    while True:
-        line = await reader.readline()
-        if not line:
-            break
-        try:
-            message = json.loads(line)
-            command = message["cmd"]
-        except (ValueError, KeyError, TypeError):
-            emit({"id": None, "ok": False, "error": {"kind": "bad_request", "message": "not a command line"}})
-            continue
-        if command == "shutdown":
-            emit({"id": message.get("id"), "ok": True, "result": {}})
-            break
-        task = asyncio.create_task(handle(message))
-        pending.add(task)
-        task.add_done_callback(pending.discard)
-    await peer.close()
-
-
-def main():
-    logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--store")
-    parser.add_argument("--extensions", nargs="*", default=[])
-    arguments = parser.parse_args()
-    here = Path(__file__).resolve().parent
-    with tempfile.TemporaryDirectory(prefix="nio-peer-") as scratch:
-        peer = Peer(arguments.store or scratch)
-        peer.load_extensions([here, *arguments.extensions])
-        asyncio.run(serve(peer))
-
-
-if __name__ == "__main__":
-    main()
+def describe_failure(error):
+    """The ``error`` object the harness sees for a failed command or sync."""
+    if isinstance(error, PeerError):
+        return error.describe()
+    return {"kind": type(error).__name__, "message": str(error)}

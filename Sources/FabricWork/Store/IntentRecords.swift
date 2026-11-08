@@ -14,6 +14,13 @@ package enum IntentRecords {
         IntentLookup(try snapshot.query(IntentRecordQuery.byID, id.bytes).first?.header)
     }
 
+    /// Whether the command whose intent is `id` was imported, by its `imported_command` tombstone (backbone 4.2): the
+    /// evidence the engine's own waits read for an intent without a row, since a succeeded row may be deleted in its
+    /// recording transaction. The tombstone stays until the next import pass after the one that imported the command.
+    package static func wasImported(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try (snapshot.query(TombstonePresenceQuery.count, id.bytes).first ?? 0) > 0
+    }
+
     /// The source of an intent in a snapshot, readable whatever the row's payload version.
     package static func source(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> IntentLookup<IntentSource>
@@ -59,6 +66,21 @@ package enum IntentRecords {
         }
     }
 
+    /// The intent holding `key` in a snapshot: the row with the key that is neither failed nor cancelled, as
+    /// `liveHolder(of:in:)` reads it inside a write transaction; `nil` when none holds it. A subsystem that waits on
+    /// another's work by its key (EI 1.12: an identity operation's device signature on `e2ee.uploadKeys`) reads here
+    /// whether that work can still land.
+    package static func liveHolder(of key: IdempotencyKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentID? {
+        guard let bytes = try snapshot.query(IntentLiveKeyQuery.holder, key.bytes).first else {
+            return nil
+        }
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+        }
+    }
+
     /// The header of an intent inside a write transaction.
     package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
@@ -74,6 +96,20 @@ package enum IntentRecords {
             return .noRow
         }
         return .found(loaded.source)
+    }
+
+    /// The intent holding `key` inside a write transaction: the row with the key that is neither failed nor cancelled
+    /// (the `intent_live_key` index, so at most one), which `IntentCreator.insert` answers `alreadyLive` with; `nil` when
+    /// none holds it.
+    package static func liveHolder(of key: IdempotencyKey, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        guard let bytes = try txn.query(IntentLiveKeyQuery.holder, key.bytes).first else {
+            return nil
+        }
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+        }
     }
 
     /// The record of an intent inside a write transaction, unsealed; `nil` when no row exists.

@@ -17,7 +17,10 @@ package import FabricStore
 ///
 /// Views express demand through the repository; layout never requests. A focused view goes to the
 /// `ContextLoader`; a thread view's gap goes to the `ThreadLoader` (DC 8.5), one request per thread gap in flight, a
-/// failed thread gap waiting for its retry instant like a room gap.
+/// failed thread gap waiting for its retry instant like a room gap. A thread's first open seeds its order with one
+/// gap and fills it (`threadStart`). A jump to date (DC 9.9) asks `/timestamp_to_event`, focuses the event it names
+/// and centres the nearest message in the asked direction, paging into the gap the placed rows reach first within the
+/// demand's budget of 10 requests.
 ///
 /// ```swift
 /// let result = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30)))
@@ -44,6 +47,8 @@ package actor PaginationController {
     /// Each thread gap's failed or non-progressing requests since its last placed page, in this process: the
     /// retry policy's attempt, so its waits grow.
     private var threadAttempts: [ThreadGapID: Int64] = [:]
+    /// Callers of `awaitWaitingDemands` and `awaitWaitingThreadDemands` waiting for demands to join a flight.
+    private var joinWatches: [FlightJoinWatch] = []
 
     /// The most requests one demand sends (DC 7.4 "up to 10 requests per demand").
     private static let requestBudget = 10
@@ -61,8 +66,12 @@ package actor PaginationController {
         switch demand {
         case .focus(let room, let event):
             return .focused(await focusLoader.focus(on: event, in: room, trace: .random()))
+        case .focusDate(let room, let instant, let direction):
+            return .focusedDate(await focusDate(instant, direction: direction, in: room))
         case .threadGap(let gap, let target):
             return await fillThread(gap, target: target)
+        case .threadStart(let room, let root, let target):
+            return await startThread(root, in: room, target: target)
         case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill:
             break
         }
@@ -75,6 +84,12 @@ package actor PaginationController {
         guard let target else {
             return .nothingToFill
         }
+        return await fill(target, for: demand)
+    }
+
+    /// Pages into `target` for `demand`, one load per room and direction: a demand for a room and direction already
+    /// loading waits for that load's result.
+    private func fill(_ target: GapTarget, for demand: PaginationDemand) async -> PaginationResult {
         if case .unavailable = target.record.fill {
             return .unavailable(target.gap)
         }
@@ -83,12 +98,99 @@ package actor PaginationController {
         }
         let key = PaginationKey(room: target.room, direction: target.plan.direction)
         guard case .leading = flights.lead(key) else {
-            return await withCheckedContinuation { flights.wait(for: key, $0) }
+            return await TrackedContinuation.wait { resumer in
+                flights.wait(for: key, resumer)
+                resumeJoinWatches()
+            }
         }
         states[key] = .loading(target.gap)
         let result = await run(demand, from: target, key: key)
         flights.finish(key, with: result)
         return result
+    }
+
+    /// Jump to date (DC 9.9): the event `/timestamp_to_event` names, placed as it is (an edit is not resolved to its
+    /// original, which may lie on the other side of the instant), then the nearest message from it in `direction`,
+    /// paging one page at a time into the gap the placed rows reach first until a message is found, the sequence ends,
+    /// or the demand's budget of requests is spent.
+    private func focusDate(_ instant: ServerInstant, direction: PaginationDirection, in room: RoomId) async -> DateFocusResult {
+        let trace = TraceID.random()
+        let named: EventId
+        switch await focusLoader.event(at: instant, direction: direction, in: room, trace: trace) {
+        case .event(let event): named = event
+        case .noEventInDirection: return .noEventInDirection
+        case .forbidden: return .forbidden
+        case .unavailable(let failure): return .unavailable(failure)
+        }
+        let placement: FocusPlacement
+        switch await focusLoader.place(named, in: room, trace: trace) {
+        case .placed(let placed): placement = placed
+        case .notFound: return .notFound
+        case .forbidden: return .forbidden
+        case .unavailable(let failure): return .unavailable(failure)
+        case .storeFailed(let failure): return .storeFailed(failure)
+        }
+        let demand = PaginationDemand.focusDate(room, instant, direction)
+        var requests = 0
+        while true {
+            let step: DateScanStep
+            do {
+                step = try await readers.read { snapshot throws(StoreFailure) in
+                    try DateScan.step(from: placement.event, direction: direction, in: room, snapshot)
+                }.value
+            } catch {
+                return .storeFailed(error)
+            }
+            let gap: GapID
+            switch step {
+            case .found(let message, let timestamp): return .centred(DateFocus(placement: message, timestamp: timestamp, asked: instant))
+            case .end: return .noEventInDirection
+            case .notPlaced: return .notFound
+            case .gap(let found): gap = found
+            }
+            guard requests < Self.requestBudget else {
+                return .nothingShownNearby(placement)
+            }
+            let target: GapTarget?
+            do {
+                target = try await readers.read { snapshot throws(StoreFailure) in try GapTargets.read(gap, in: snapshot) }.value
+            } catch {
+                return .storeFailed(error)
+            }
+            guard let target else {
+                continue
+            }
+            switch await fill(target, for: demand) {
+            case .paged(let report):
+                requests += max(report.requests, 1)
+            case .nothingToFill:
+                requests += 1
+            case .unavailable:
+                return .nothingShownNearby(placement)
+            case .failing(_, let failure), .threadFailing(_, let failure), .threadNotStarted(let failure):
+                return .unavailable(failure)
+            case .storeFailed(let failure):
+                return .storeFailed(failure)
+            case .focused, .focusedDate:
+                return .nothingShownNearby(placement)
+            }
+        }
+    }
+
+    /// The first open of the thread of `root` (DC 8.5 "First open"): seeds its order with one open gap when the store
+    /// holds none, then fills that gap like a `threadGap` demand. A thread whose order exists already (a live reply
+    /// committed first) has nothing to start; its own gap rows are what the view fills.
+    private func startThread(_ root: EventId, in room: RoomId, target: VisibleItemTarget) async -> PaginationResult {
+        let seed: ThreadSeed
+        do {
+            seed = try await threads.seed(root, in: room, trace: .random())
+        } catch {
+            return .storeFailed(error)
+        }
+        switch seed {
+        case .seeded(let gap): return await fillThread(gap, target: target)
+        case .alreadyOrdered, .notStreaming: return .nothingToFill
+        }
     }
 
     /// The state of `room`'s pagination in `direction`.
@@ -104,6 +206,47 @@ package actor PaginationController {
     /// How many demands of `gap` wait for the thread fill in flight (diagnostics and tests).
     package func waitingThreadDemands(of gap: ThreadGapID) -> Int {
         threadFlights.waiters(of: gap)
+    }
+
+    /// Returns once at least `count` demands of `room` in `direction` wait for the load in flight (at once when they
+    /// already do), so a test acts on a joined demand without polling. The wait is a tracked wait, resumed by the
+    /// demand that makes the count when it joins; a count never reached leaves the caller parked for the test runner's
+    /// hang guard rather than reading a count early.
+    package func awaitWaitingDemands(of room: RoomId, _ direction: PaginationDirection, count: Int) async {
+        await awaitJoins(.room(PaginationKey(room: room, direction: direction)), count: count)
+    }
+
+    /// Returns once at least `count` demands of `gap` wait for the thread fill in flight, as `awaitWaitingDemands` does
+    /// for a room's load.
+    package func awaitWaitingThreadDemands(of gap: ThreadGapID, count: Int) async {
+        await awaitJoins(.thread(gap), count: count)
+    }
+
+    /// Parks the caller until `flight` has at least `count` waiting demands.
+    private func awaitJoins(_ flight: FlightJoinKey, count: Int) async {
+        guard joinedDemands(of: flight) < count else {
+            return
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            joinWatches.append(FlightJoinWatch(flight: flight, count: count, resumer: resumer))
+        }
+    }
+
+    /// Resumes every join watch whose flight now has its count of waiting demands.
+    private func resumeJoinWatches() {
+        let reached = joinWatches.filter { joinedDemands(of: $0.flight) >= $0.count }
+        joinWatches.removeAll { joinedDemands(of: $0.flight) >= $0.count }
+        for watch in reached {
+            watch.resumer.resume(returning: ())
+        }
+    }
+
+    /// The demands waiting for `flight`.
+    private func joinedDemands(of flight: FlightJoinKey) -> Int {
+        switch flight {
+        case .room(let key): flights.waiters(of: key)
+        case .thread(let gap): threadFlights.waiters(of: gap)
+        }
     }
 
     /// The user's retry of a gap shown as "history unavailable here": the gap is `idle` with no attempts again
@@ -122,7 +265,10 @@ package actor PaginationController {
             return .threadFailing(gap, retry.failure)
         }
         guard case .leading = threadFlights.lead(gap) else {
-            return await withCheckedContinuation { threadFlights.wait(for: gap, $0) }
+            return await TrackedContinuation.wait { resumer in
+                threadFlights.wait(for: gap, resumer)
+                resumeJoinWatches()
+            }
         }
         let result = await runThread(gap, target: target)
         threadFlights.finish(gap, with: result)
@@ -297,7 +443,7 @@ package actor PaginationController {
         case .visibleGap(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
         case .unreadGap(let room): try GapTargets.newestInMain(of: room, in: snapshot)
         case .searchBackfill(let room): try GapTargets.oldestInMain(of: room, in: snapshot)
-        case .focus, .threadGap: nil
+        case .focus, .focusDate, .threadGap, .threadStart: nil
         }
     }
 
@@ -318,6 +464,24 @@ struct PaginationKey: Hashable, Sendable {
     let room: RoomId
     /// The direction.
     let direction: PaginationDirection
+}
+
+/// A flight demands can join: a room's load in one direction or a thread gap's fill.
+private enum FlightJoinKey: Hashable, Sendable {
+    /// The load of a room in one direction.
+    case room(PaginationKey)
+    /// The fill of a thread gap.
+    case thread(ThreadGapID)
+}
+
+/// A caller waiting until a flight has `count` waiting demands.
+private struct FlightJoinWatch: Sendable {
+    /// The flight.
+    let flight: FlightJoinKey
+    /// The waiting demands that end the watch.
+    let count: Int
+    /// Resumes the caller.
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// When a failing gap may be requested again.
@@ -374,7 +538,9 @@ private struct DemandProfile {
             self.init(purpose: .notificationGapFill, size: .gapFill, priority: .prefetch, goal: .onePage)
         case .unreadGap:
             self.init(purpose: .unreadPrefetch, size: .gapFill, priority: .prefetch, goal: .untilGapEnds)
-        case .searchBackfill, .focus, .threadGap:
+        case .focusDate:
+            self.init(purpose: .focus, size: .visible, priority: .visible, goal: .onePage)
+        case .searchBackfill, .focus, .threadGap, .threadStart:
             self.init(purpose: .searchBackfill, size: .gapFill, priority: .maintenance, goal: .untilGapEnds)
         }
     }

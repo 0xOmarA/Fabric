@@ -23,6 +23,12 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     case invalidVariant(reason: String)
     /// A condition did not hold within its timeout (see `eventually`).
     case timedOut(what: String)
+    /// A wait that has no deadline ended because its task was cancelled (the test's time limit or the run's
+    /// watchdog); `what` names what it waited for.
+    case cancelled(what: String)
+    /// A command or wait reached a peer of a `PeerHost` after the test closed that peer (`JSONLinePeer.stop()`); the
+    /// host itself still runs. `name` is the peer's name on its host.
+    case peerClosed(name: String)
     /// A request could not be sent or its response not read.
     case transport(reason: String)
     /// A server answered with a status the harness did not expect.
@@ -33,11 +39,12 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     case counterpart(CounterpartFailure)
     /// A disk image command failed.
     case diskImage(command: String, reason: String)
-    /// A test asked to reserve fewer than one server slot or more than the pool has, which could never be granted.
-    case reservationRefused(requested: Int, poolSize: Int)
-    /// A test started a server while every slot of its reservation was in use (it runs more servers at once than
-    /// it reserved) or after the reservation ended.
-    case reservationExhausted(reserved: Int)
+    /// A test asked `ServerFarm` for a tenant of a configuration no shared server may have
+    /// (`ServerConfiguration.sharing`); such a test owns its server through `TuwunelInstance.start`.
+    case unshareable(ExclusiveReason)
+    /// A tenant's operator command named a user or room the tenant neither registered nor claimed
+    /// (`TestTenant.operatorCommand`), which on a shared server may be another test's.
+    case outsideTenant(identifier: String)
     /// The test scratch facility could not provide the folder of this process, where the run folder lives when
     /// no runner named one.
     case scratchUnavailable(ScratchFailure)
@@ -81,6 +88,9 @@ package struct CounterpartFailure: Sendable, Equatable {
         case ruleError
         /// The spec checker (`check_spec.py`) failed to run.
         case checkSpec
+        /// The proxy refused a listener's counters: its shared server ends its `/sync` long polls
+        /// (`LongPollMode.realLongPoll(reason:)`), so the counts could be another tenant's doing.
+        case syncCountsRefused
         /// A kind this harness does not know, with the wire value.
         case unknown(String)
 
@@ -95,6 +105,7 @@ package struct CounterpartFailure: Sendable, Equatable {
                 case "already_logged_in": .alreadyLoggedIn
                 case "RuleError": .ruleError
                 case "check_spec": .checkSpec
+                case "SyncCountsRefused": .syncCountsRefused
                 default: .unknown(name)
                 }
         }

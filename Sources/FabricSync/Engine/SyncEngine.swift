@@ -32,20 +32,22 @@ package actor SyncEngine {
     let stop: SyncStopSwitch
     /// Applies units.
     let applier: BatchApplier
-    /// The injected continuous clock.
-    let clock: SyncClock
+    /// The injected continuous clock, opened when the engine was made (backbone 3.7).
+    let clock: OpenedClock
     /// The live filter's digest.
     let liveDigest: [UInt8]
     /// The request timing state.
-    var timing = RequestTiming()
+    var timing: RequestTiming
     /// The failure counters.
     var failures = FailurePolicy()
     /// The last response this engine instance received, for observation windows (backbone 2.3).
     var lastReceipt: ObservedReceipt?
     /// Consecutive immediate non-advancing responses to long polls (DC 6.3 step 6).
     var nonAdvancing = 0
-    /// The health last reported.
-    var reportedHealth = SyncHealth.healthy
+    /// The health this run last reported; nothing at first, so the run's first answer reports `healthy` and an
+    /// observer that outlives runs (the lease's watchdog and `AccountFreshness`, FabricRuntime) drops what an earlier
+    /// run reported (CR-W13-164).
+    var reportedHealth = HealthReport.unreported
     /// The freshness last reported.
     var reportedFreshness = FreshnessReport.unreported
 
@@ -55,7 +57,8 @@ package actor SyncEngine {
         self.stop = stop
         applier = BatchApplier(
             account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds, acceptance: parts.directAcceptance)
-        clock = SyncClock(parts.time.continuous)
+        clock = OpenedClock.continuous(of: parts.time)
+        timing = RequestTiming(parts.timing)
         liveDigest = SyncFilter.live(parts.role).digest
     }
 
@@ -79,9 +82,7 @@ package actor SyncEngine {
                 try await loseContinuity(.filterChanged)
                 continue
             }
-            if case .neverLoaded = snapshot.freshness {
-                report(freshness: .neverLoaded)
-            }
+            reportStored(snapshot.stream)
             let plan = timing.plan(
                 snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, issuedAt: snapshot.commit)
             parts.observer.activity(.polling(plan.phase))
@@ -167,26 +168,7 @@ package actor SyncEngine {
 
     /// Waits `delay` on the injected clock, or until a stop is requested.
     func wait(_ delay: Duration) async throws(SyncEngineFailure) {
-        let sleep = clock.sleep
-        let stop = self.stop
-        let cancelled = await withTaskGroup(of: Bool.self) { group in
-            group.addTask {
-                do {
-                    try await sleep(delay)
-                    return false
-                } catch {
-                    return true
-                }
-            }
-            group.addTask {
-                await stop.waitForStop()
-                return false
-            }
-            let first = await group.next() ?? true
-            group.cancelAll()
-            return first
-        }
-        if cancelled, Task.isCancelled {
+        if case .cancelled = await stop.sleep(for: delay, on: clock), Task.isCancelled {
             throw .cancelled
         }
     }
@@ -201,13 +183,29 @@ package actor SyncEngine {
             position: read.value.position, lifecycle: read.value.lifecycle, presence: read.value.presence, commit: read.version.commitSeq)
     }
 
-    /// Reports `health` when it changed.
+    /// Reports `health` when this run has not reported it last: once per change within a run, and the first value of
+    /// every run whatever an earlier run reported. Before CR-W13-164 a run started as if it had reported `healthy`, so
+    /// a run after one that ended with a problem (a watchdog restart, a loop restarted after `sessionEnded` or
+    /// `storageUnavailable`) never said it was healthy: after the server's trouble (then `serverUnreachable`) the lease
+    /// kept the stream `offline`, and after `unreadableResponses` the watchdog kept `serverResponsesUnreadable`, while
+    /// sync worked.
     func report(health: SyncHealth) {
-        guard health != reportedHealth else {
+        guard reportedHealth != .reported(health) else {
             return
         }
-        reportedHealth = health
+        reportedHealth = .reported(health)
         parts.observer.health(health)
+    }
+
+    /// Reports what the store shows before a request (DC 6.3): `neverLoaded` at every request until the skeleton's final
+    /// segment commits, and for a loaded store, before this run reported anything, `catchingUp` since the snapshot's
+    /// commit, because a new run (an acquisition, or the watchdog's restart of a silent loop) has not yet heard from the
+    /// server and the stored position may be stale (STARTUP-06). The first applied response reports `live`.
+    private func reportStored(_ stream: StoredStream) {
+        switch (stream, reportedFreshness) {
+        case (.neverLoaded, _), (.loaded, .unreported): report(freshness: stream.freshness)
+        case (.loaded, .reported): break
+        }
     }
 
     /// Reports `freshness` when it changed.
@@ -226,6 +224,14 @@ struct ObservedReceipt: Sendable {
     let token: SyncToken
     /// When it was received.
     let at: ContinuousClock.Instant
+}
+
+/// Whether a run reported its health yet.
+enum HealthReport: Equatable {
+    /// Nothing reported yet this run.
+    case unreported
+    /// The value last reported.
+    case reported(SyncHealth)
 }
 
 /// Whether a freshness was reported yet.
@@ -256,12 +262,9 @@ struct PositionSnapshot {
         }
     }
 
-    /// The freshness the snapshot alone shows.
-    var freshness: StreamFreshness? {
-        switch (position, lifecycle) {
-        case (.notStarted, _), (_, .awaitingFirstSync), (_, .creating): .neverLoaded
-        case (.stored, .initialized), (.stored, .retired): nil
-        }
+    /// What the snapshot alone shows of the stream.
+    var stream: StoredStream {
+        StoredStream(position: position, lifecycle: lifecycle, commit: commit)
     }
 }
 

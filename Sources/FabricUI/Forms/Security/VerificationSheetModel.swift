@@ -52,6 +52,15 @@ nonisolated package enum VerificationNotice: Sendable, Equatable {
     case noResponse
 }
 
+/// Whether the user has acted on a sheet: a sheet nobody touched may close by itself when its request ends elsewhere,
+/// one the user acted on keeps its result (EI 1.24, R033).
+nonisolated package enum SheetInteraction: Sendable, Equatable {
+    /// No action was recorded from this sheet.
+    case untouched
+    /// The user pressed one of its buttons.
+    case acted
+}
+
 /// What the verification sheet shows.
 nonisolated package struct VerificationSheetState: Sendable, Equatable {
     /// The screen of the flow's phase.
@@ -85,19 +94,28 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
     /// The user's languages, for the names of the emoji.
     private let languages: [String]
     /// Measures the response wait.
-    private let clock: any Clock<Duration>
-    /// The task root.
+    private let clock: OpenedClock
+    /// The activity the response wait is counted in.
+    private let activity: Activity
+    /// The task root of the submissions.
     private let tasks = ModelTasks()
+    /// The task root of the response waits, apart from the submissions so that `settled()` waits for a submission and
+    /// never for the clock.
+    private let waits = ModelTasks()
     /// The number of the action whose wait may still end in `noResponse`.
     private var attempt = 0
+    /// Whether the user has acted on this sheet.
+    package private(set) var interaction = SheetInteraction.untouched
 
     /// A sheet for `flow`.
-    package init(flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], clock: any Clock<Duration> = ContinuousClock()) {
+    package init(flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], time: TimeSource) {
         self.flow = flow
         self.gateway = gateway
         self.languages = languages
-        self.clock = clock
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil))
+        settles(on: tasks)
     }
 
     /// The flow the sheet shows.
@@ -105,9 +123,9 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         flow.id
     }
 
-    /// The number of tasks still running (tests and diagnostics).
+    /// The number of tasks still running (tests and diagnostics): the submission's and the response wait's.
     package var runningTasks: Int {
-        tasks.count
+        tasks.count + waits.count
     }
 
     /// Shows the newer state of the flow. A changed phase ends the wait of the pending action and clears the notice.
@@ -118,6 +136,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         if moved {
             attempt += 1
             tasks.cancelAll()
+            waits.cancelAll()
         }
         move(
             to: VerificationSheetState(
@@ -129,24 +148,36 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         guard state.pending == nil else {
             return
         }
+        interaction = .acted
         attempt += 1
         let mine = attempt
         move(to: VerificationSheetState(step: state.step, pending: action, notice: nil))
         let gateway = gateway
         let id = flow.id
-        let clock = clock
         tasks.spawn { [weak self] in
             switch await gateway.submit(action, to: id) {
             case .failed(let failure):
                 self?.settle(.submissionFailed(failure), attempt: mine)
             case .accepted:
-                do {
-                    try await clock.sleep(for: Self.responseWait)
-                } catch {
-                    return
-                }
-                self?.settle(.noResponse, attempt: mine)
+                self?.awaitResponse(attempt: mine)
             }
+        }
+    }
+
+    /// Starts the wait of the accepted action `mine` for the flow to move: `noResponse` once `responseWait` passes on the
+    /// clock, unless the flow moved or a newer action came first.
+    private func awaitResponse(attempt mine: Int) {
+        guard mine == attempt, state.pending != nil else {
+            return
+        }
+        let clock = clock
+        waits.spawn(tracked: activity, "form.verificationResponseWait") { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.responseWait)
+            } catch {
+                return
+            }
+            self?.settle(.noResponse, attempt: mine)
         }
     }
 

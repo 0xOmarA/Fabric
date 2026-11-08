@@ -1,5 +1,5 @@
 package import FabricAPI
-import FabricCore
+package import FabricCore
 
 /// The one sender of homeserver requests in a process (Law 13, ES 1.3).
 ///
@@ -21,8 +21,8 @@ import FabricCore
 package actor RequestCoordinator {
     /// The configuration.
     let configuration: CoordinatorConfiguration
-    /// The continuous clock, opened once.
-    let clock: NetClock
+    /// The continuous clock, opened once; its races run as tracked children of the configuration's activity.
+    let clock: OpenedClock
     /// Per-server breakers, also asked by EI before key batches.
     package nonisolated let breakers: RemoteServerBreakers
     /// Live byte counts for transfers and request traces.
@@ -30,9 +30,9 @@ package actor RequestCoordinator {
     /// Concurrency slots.
     let slots = RateClassGate()
     /// Exchanges in flight.
-    let inFlight = InFlightTable()
-    /// Wakes admission waits.
-    let signal = ChangeSignal()
+    let inFlight: InFlightTable
+    /// Wakes admission waits: a tracked wait (backbone 3.7), raced against a gate's deadline by `OpenedClock.wait`.
+    let signal = WakeSignal()
     /// Connectivity change subscribers.
     let connectivityUpdates = Broadcaster<ConnectivityChange>()
     /// Epoch advance subscribers.
@@ -40,7 +40,15 @@ package actor RequestCoordinator {
     /// Per-operation pauses.
     var pauses = RateLimitGate()
     /// Remembered failures of keyed reads.
-    var negativeCache = NegativeCache()
+    var negativeCache: NegativeCache
+    /// Requests parked at an admission gate now (`net.admissionWaiters`, backbone 6.4).
+    let admissionWaiters: LiveCounter
+    /// Deadline watches running now, one per exchange being waited for (`net.deadlineWatches`, backbone 6.4).
+    let deadlineWatches: LiveCounter
+    /// The guest-token requests refused before any exchange because their operation is not on the guest list, by
+    /// operation (`net.guestRefusals`, a run tally of the census, CR-W13-145): each is a defect of a guest profile (PN
+    /// 1.3.7), which a test that records the tally sees by name.
+    let guestRefusals: RunTally
     /// Reachability per homeserver.
     var connectivityModel = ConnectivityModel()
     /// The path and the epoch debounce.
@@ -50,14 +58,19 @@ package actor RequestCoordinator {
     /// The network observations `follow` has applied, reported through `networkFollowProgress`.
     var observationsApplied = 0
     /// When retry attempt counters last reset, so a flapping path resets them at most once per 60 s.
-    var lastAttemptReset: NetInstant?
+    var lastAttemptReset: ClockReading?
     /// The generation of attempt resets: retry loops restart their count when it moves.
     var attemptResetGeneration = 0
 
     /// A coordinator over `configuration`.
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
-        clock = NetClock(configuration.time)
+        clock = OpenedClock.continuous(of: configuration.time).counted(in: configuration.census)
+        inFlight = InFlightTable(census: configuration.census)
+        negativeCache = NegativeCache(census: configuration.census)
+        admissionWaiters = configuration.census.counter(CensusName("net.admissionWaiters"))
+        deadlineWatches = configuration.census.counter(CensusName("net.deadlineWatches"))
+        guestRefusals = configuration.census.tally(CensusName("net.guestRefusals"))
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }
@@ -70,15 +83,19 @@ package actor RequestCoordinator {
         connectivityModel.connectivity(of: homeserver)
     }
 
-    /// Connectivity changes from now on, one value per change.
-    package nonisolated func connectivityChanges() -> AsyncStream<ConnectivityChange> {
+    /// Connectivity changes from now on, one value per change; a tracked stream (backbone 3.7).
+    package nonisolated func connectivityChanges() -> TrackedStream<ConnectivityChange> {
         connectivityUpdates.subscribe()
     }
 
-    /// Epoch advances from now on.
-    package nonisolated func epochAdvances() -> AsyncStream<EpochAdvance> {
+    /// Epoch advances from now on; a tracked stream (backbone 3.7).
+    package nonisolated func epochAdvances() -> TrackedStream<EpochAdvance> {
         epochUpdates.subscribe()
     }
+
+    /// The source every caller of an exchange on the wire waits on (`ExternalWait`, backbone 3.7): a test host's `settle`
+    /// lets the host settle while its requests wait at the server, and not while any other external wait runs.
+    package static let exchangeWaitSource = Exchange.waitSource
 
     /// The number of exchanges on the wire, for tests and the idle budget (ES 1.3.9).
     package nonisolated var exchangesInFlight: Int {

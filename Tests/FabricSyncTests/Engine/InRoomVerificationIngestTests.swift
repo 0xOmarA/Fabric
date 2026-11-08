@@ -1,5 +1,6 @@
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
@@ -36,7 +37,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: try Self.own(local))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let flows = try await local.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
 
         // Assert
@@ -70,7 +71,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: own)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
 
         // Assert
@@ -99,7 +100,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: own)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
 
         // Assert
@@ -107,13 +108,13 @@ struct InRoomVerificationIngestTests {
         #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
     }
 
-    /// Bob's in-room ready for a request of this device that is not recorded yet waits in an initiator placeholder.
-    /// The next live response re-delivers that ready beside a new message, which this merge places in main: the
-    /// ready is already in main, so it is not handed to EI again and the placeholder still holds it once. EI keeps
-    /// no digest for a placeholder's buffered message, so a second hand-over would buffer it twice.
+    /// Bob's in-room ready for a request of this device that is on its way and not recorded yet waits in an
+    /// initiator placeholder. The next live response re-delivers that ready beside a new message, which this merge
+    /// places in main: the ready is already in main, so it is not handed to EI again and the placeholder still holds
+    /// it once. EI keeps no digest for a placeholder's buffered message, so a second hand-over would buffer it twice.
     @Test func readyRedeliveredBesideANewEventIsNotHandedToEIAgain() async throws {
         // Arrange
-        let local = try await LocalEngine.make()
+        let local = try await LocalEngine.make(room: OwnRequestOnItsWay())
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
             do {
@@ -133,7 +134,7 @@ struct InRoomVerificationIngestTests {
         let id = FlowID(event: try EventId("$ownRequest"))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
         let laterPlaced = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$later").first ?? 0 }
 
@@ -147,7 +148,7 @@ struct InRoomVerificationIngestTests {
     /// once, not once per copy.
     @Test func readyListedTwiceInOneResponseIsHandedToEIOnce() async throws {
         // Arrange
-        let local = try await LocalEngine.make()
+        let local = try await LocalEngine.make(room: OwnRequestOnItsWay())
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
             do {
@@ -165,7 +166,7 @@ struct InRoomVerificationIngestTests {
         let id = FlowID(event: try EventId("$ownRequest"))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
 
         // Assert
@@ -181,8 +182,7 @@ struct InRoomVerificationIngestTests {
         let state = SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)]
         let latest = SyntheticSync.message("$latest", sender: me, body: "latest", ts: Self.requestTime + 100)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [latest])])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         local.server.answerChunk(of: Self.room, with: SyntheticSync.room(Self.room, state: state, timeline: [Self.request("$request", to: me), latest]))
         let reader = VerificationFlowReader(device: try Self.own(local))
 
@@ -267,4 +267,25 @@ private enum MainPlacement: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// An in-room transport whose every request of this device is still on its way, so an in-room event for an unknown
+/// flow waits in a placeholder (EI 1.24's fan-out race); it sends nothing.
+private struct OwnRequestOnItsWay: VerificationRoomTransport {
+    /// Queues nothing.
+    func send(_ type: VerificationEventType, content: JSONValue, to peer: UserId, in room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        .unavailable
+    }
+
+    /// Queues nothing.
+    func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomTransportOutcome {
+        .unavailable
+    }
+
+    /// A request to `user` is on its way in every room.
+    func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend {
+        .unrecorded
+    }
 }

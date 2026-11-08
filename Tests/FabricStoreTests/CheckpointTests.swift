@@ -1,5 +1,6 @@
 import FabricCore
-import FabricStore
+import FabricSQLite
+@testable import FabricStore
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -8,39 +9,44 @@ import Testing
 /// background checkpointer runs `PASSIVE` passes on its own connection, and compaction truncates.
 @Suite(.scratchDirectory)
 struct CheckpointTests {
-    /// R1-IC-13 with a reader in another OS process: while it holds a snapshot, a `TRUNCATE` checkpoint on the
-    /// separate connection returns `deferred` at once instead of waiting; once the reader is done the next
-    /// checkpoint truncates the WAL. The reader is Fabric's own `ReaderPool` in the child, a weaker oracle
-    /// than a third-party reader, which none of the sanctioned counterparts provides.
-    @Test func truncateCheckpointDefersWhileOtherProcessReads() async throws {
+    /// R1-IC-13: while a second connection holds a read snapshot, which SQLite's WAL index locks treat as they treat a
+    /// reader in another process, the compaction job's `TRUNCATE` checkpoint returns `deferred` without waiting (its
+    /// connection's `busy_timeout` is 0) and leaves the log in place; once the reader ends its snapshot the next
+    /// checkpoint truncates the log, and the reader saw exactly the rows committed before its snapshot.
+    @Test func truncateCheckpointDefersWhileASecondConnectionReads() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         for index in 0..<20 {
             try await writer.insertProbe(label: "before \(index)")
         }
-        let child = try ChildProcess.start(.holdReadSnapshot, root: fixture.root.root)
-        try await child.waitForMarker(ChildMarker.ready)
+        let opener = ConnectionOpener(kind: .accountStore, profile: .host)
+        let reader = try opener.open(fixture.store.paths.store, as: .reader, mode: .existingOnly)
+        defer { reader.close() }
+        try reader.execute("BEGIN")
+        let seen = try Self.single(reader, "SELECT count(*) FROM probe_item")
         for index in 0..<20 {
             try await writer.insertProbe(label: "during \(index)")
         }
+        let probe = try opener.open(fixture.store.paths.store, as: .checkpoint, mode: .existingOnly)
+        let busyTimeout = try Self.single(probe, "PRAGMA busy_timeout")
+        probe.close()
         let checkpointer = WALCheckpointer(store: fixture.store, profile: .host)
-        let clock = ContinuousClock()
 
         // Act
-        let start = clock.now
         let whileReading = try await checkpointer.truncate()
-        let waited = clock.now - start
-        try child.signal(ChildMarker.release)
-        let childResult = try await child.result()
+        let logWhileReading = try Self.walSize(fixture)
+        try reader.execute("COMMIT")
         let afterwards = try await checkpointer.truncate()
 
         // Assert
+        #expect(seen == .integer(20))
+        #expect(busyTimeout == .integer(0))
         #expect(whileReading == .deferred)
-        #expect(waited < .seconds(1))
-        #expect(childResult == "rows=20")
+        #expect(logWhileReading > 0)
         #expect(afterwards == .truncated)
         #expect(try Self.walSize(fixture) == 0)
+        #expect(try await fixture.labels().count == 40)
     }
 
     /// With no reader holding a snapshot, the compaction job's `TRUNCATE` checkpoint empties the log and keeps every
@@ -126,6 +132,15 @@ struct CheckpointTests {
         case .copied(let pass): pass.logFrames > 0 && pass.copiedFrames == pass.logFrames
         case .deferred, .failed: false
         }
+    }
+
+    /// The first column of the one row `sql` returns on `connection`.
+    private static func single(_ connection: SQLiteConnection, _ sql: String) throws -> SQLiteValue {
+        let statement = try connection.prepareUncached(sql)
+        guard try statement.step() == .row else {
+            return .null
+        }
+        return statement.column(at: 0)
     }
 
     /// The size of the store's write-ahead log.

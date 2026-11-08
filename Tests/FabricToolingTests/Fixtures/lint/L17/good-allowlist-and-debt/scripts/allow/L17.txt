@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricSystemTests/Backbone/CatchUpReportTests.swift  # report suite: wall-clock figures that never gate

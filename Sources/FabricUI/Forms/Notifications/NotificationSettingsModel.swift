@@ -174,15 +174,17 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     private let capabilities: LiveCapabilities
 
     /// A pane showing `snapshot`, applying changes through `controller`, for an account of `capabilities` (a full
-    /// account's unless said otherwise).
+    /// account's unless said otherwise), its change counted in `census` (the account's composition's when the
+    /// composition builds it).
     package init(
         snapshot: NotificationSettingsSnapshot, controller: any NotificationSettingsControlling, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        time: TimeSource, census: ResourceCensus = .standalone()
     ) {
         self.controller = controller
         self.capabilities = capabilities
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time, census: census)
         super.init(NotificationSettingsState(snapshot: snapshot, pending: nil, notice: nil))
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).

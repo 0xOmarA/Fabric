@@ -1,5 +1,6 @@
 internal import FabricMedia
 internal import FabricProtocol
+internal import FabricSync
 internal import Foundation
 
 /// The FabricMedia scenario of ES-B9 (`media.decode`): a 4000 × 3000 JPEG decoded to 400 px (ES 1.10).
@@ -12,33 +13,45 @@ package enum MediaScenarios {
 
 /// Decodes a 4000 × 3000 JPEG, as a camera photo arrives, to a 400 px display size through `ImageDecoder` (the
 /// same path a timeline cell takes, `media.decode` signpost included), from memory so the disk is not measured.
-/// Budget: median 15 ms (ES-B9).
+/// Target: median 15 ms (ES-B9). The photo is made in `prepare`, so building the catalog (which `list` and every
+/// lookup by name do) declares the scenario without synthesising 36 MB of pixels.
 package struct MediaDecode: BenchScenario {
     /// `media.decode`.
     package let name: ScenarioName
-    /// Gating, median within 15 ms.
-    package let gate: ScenarioGate
+    /// Reported against a median of 15 ms.
+    package let budget: Budget?
     /// Enough runs for a stable median of a millisecond-scale operation.
     package let plan: MeasurementPlan
-    /// The photo every run decodes, generated once outside the timed part.
-    private let photo: Data
+    /// The photo every run decodes, generated once by `prepare`, outside the timed part.
+    private let photo = BenchSlot<Data>()
 
     /// The width of the photo.
     static let width = 4_000
     /// The height of the photo.
     static let height = 3_000
 
-    /// The scenario with its budget and its photo.
+    /// The scenario with its target.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("media.decode")
-        gate = .gating(budget: try Budget.declared(.median, limit: .milliseconds(15)))
+        budget = try Budget.declared(.median, limit: .milliseconds(15))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 5, measuredRuns: 60)) ?? .standard
-        photo = (try? ImageRewriter.jpeg(.data(Self.bitmap(width: Self.width, height: Self.height)), quality: 0.85)) ?? Data()
+    }
+
+    /// Generates the photo: a bitmap re-encoded as a JPEG of quality 0.85.
+    package func prepare() async throws(BenchFailure) {
+        do {
+            photo.set(try ImageRewriter.jpeg(Self.bitmap(width: Self.width, height: Self.height), quality: 0.85))
+        } catch {
+            throw .preparation(.inputUnavailable)
+        }
     }
 
     /// Decodes the photo and checks it came out 400 × 300.
     package func iterate() async throws(BenchFailure) {
+        guard let photo = photo.get() else {
+            throw .iteration(.inputUnavailable)
+        }
         let decoding: ImageDecoding
         do {
             decoding = try await ImageDecoder.decode(.data(photo), target: try TargetPixels(400))
@@ -55,9 +68,19 @@ package struct MediaDecode: BenchScenario {
 
     /// An uncompressed 24-bit BMP of `width` × `height` with smooth gradients and a little sensor-like noise,
     /// which ImageIO re-encodes at quality 0.85 into about 2.7 MB: the size of a 12-megapixel camera JPEG, since
-    /// entropy decoding, not scaling, dominates the decode.
+    /// entropy decoding, not scaling, dominates the decode. The 64 distinct band rows are computed once and copied
+    /// into one preallocated buffer, so `prepare` costs a copy per row rather than a computation per byte.
     private static func bitmap(width: Int, height: Int) -> Data {
-        Data(bitmapHeader(width: width, height: height) + (0..<height).flatMap { row(band: ($0 / 47) % 64, width: width) })
+        let header = bitmapHeader(width: width, height: height)
+        let stride = rowBytes(width)
+        let bands = (0..<64).map { row(band: $0, width: width) }
+        var bytes = [UInt8](repeating: 0, count: header.count + stride * height)
+        bytes.replaceSubrange(0..<header.count, with: header)
+        for line in 0..<height {
+            let start = header.count + line * stride
+            bytes.replaceSubrange(start..<(start + stride), with: bands[(line / 47) % 64])
+        }
+        return Data(bytes)
     }
 
     /// The file and info headers of a bottom-up 24-bit BMP.

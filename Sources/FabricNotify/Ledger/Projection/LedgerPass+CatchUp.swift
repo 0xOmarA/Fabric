@@ -68,17 +68,19 @@ extension LedgerPass {
     /// The few candidates granted an individual present are evaluated again when it is drafted (`apply`).
     private mutating func rankPending(of episodeId: Int64, into episode: inout EpisodeContext, in txn: inout WriteTransaction) throws(StoreFailure) {
         var ranker = FinalSegmentRanker(
-            policy: configuration.policy, budget: EpisodeBudget(used: Int(episode.individualUsed), perRoom: [:], sound: episode.sound))
+            policy: configuration.policy, budget: EpisodeBudget(used: Int(episode.individualUsed), perRoom: [:], sound: episode.sound),
+            census: configuration.census)
         var rooms: [RoomNid: RoomId] = [:]
         for room in try txn.query(PendingRoomsQuery.ofEpisode, episodeId) {
             var views: [CatchUpCandidate] = []
             for row in try txn.query(CandidateQuery.pendingOfEpisodeRoom, Parameters(episodeId, room.value)) {
-                guard let ranked = try rankable(row.key, in: &txn) else {
+                guard let ranked = try rankable(row.key, for: .ranking, in: &txn) else {
                     continue
                 }
                 views.append(ranked.view)
                 rooms[row.room] = ranked.roomId
             }
+            memory.heldRoomViews(views.count)
             guard let roomId = rooms[room] else {
                 continue
             }
@@ -103,7 +105,7 @@ extension LedgerPass {
             var views: [CatchUpCandidate] = []
             var rooms: [RoomNid: RoomId] = [:]
             for member in members {
-                guard let ranked = try rankable(member.row.key, in: &txn) else {
+                guard let ranked = try rankable(member.row.key, for: .ranking, in: &txn) else {
                     continue
                 }
                 views.append(ranked.view)
@@ -123,7 +125,15 @@ extension LedgerPass {
 
     /// The pending candidate `key` evaluated for ranking, or `nil` after deciding it outside the ranking: too old,
     /// silent (an undecryptable silent envelope waits for its key), or ended by a reduction meanwhile.
-    private mutating func rankable(_ key: CandidateKey, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
+    ///
+    /// A decrypted message whose sender's device list waits for a query (PN 1.7.6) is ranked like any other, with its
+    /// sound, so the ranking is the one it would be without the wait; if it is granted an individual present, `apply`
+    /// holds that present, and the episode's sound when granted, for the list. The list is read there, for the few
+    /// individual grants only, never for a candidate the ranking summarises.
+    ///
+    /// Each evaluation counts in the owner's memory as `purpose` says (`LedgerMemory.catchUpWork`), so tests check by
+    /// count that a ranking evaluates each candidate once and evaluates again only its individual grants.
+    private mutating func rankable(_ key: CandidateKey, for purpose: CatchUpEvaluation, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
         guard let current = try txn.query(CandidateQuery.bySubject, Parameters(key.room.value, key.subject)).first, current.state == .pendingCatchUp,
             case .interned(let roomId) = try txn.identifier(of: current.room), let event = current.event, let stored = try EventReads.event(event, in: txn),
             case .interned(let sender) = try txn.identifier(of: stored.sender)
@@ -131,10 +141,12 @@ extension LedgerPass {
             return nil
         }
         if configuration.policy.isTooOld(current.age) {
+            try recordEvaluated(current, event: stored, sender: sender, roomId: roomId, in: &txn)
             try settle(current.with(state: .suppressed(.tooOld)), roomId: roomId, in: &txn)
             return nil
         }
         let facts = try facts(of: current.room, in: txn)
+        memory.evaluated(for: purpose)
         guard
             let evaluation = try LedgerEvaluation.evaluate(
                 stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
@@ -154,6 +166,7 @@ extension LedgerPass {
             try settle(current.with(state: state), roomId: roomId, in: &txn)
             return nil
         }
+        try recordDecision(current, evaluation: evaluation, presentation: presentation, in: &txn)
         if state.delivery == .off {
             try settle(current.with(state: .suppressed(.deviceDeliveryOff)), roomId: roomId, in: &txn)
             return nil
@@ -161,12 +174,15 @@ extension LedgerPass {
         let view = CatchUpCandidate(
             room: current.room, subject: current.subject, order: current.order, highlight: presentation.highlight, sound: presentation.sound,
             roomSize: facts.roomSize, age: current.age)
-        return RankedRow(row: current, roomId: roomId, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, view: view, facts: facts)
+        return RankedRow(
+            row: current, roomId: roomId, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, view: view, facts: facts)
     }
 
     /// The individual slot of a catch-up highlight that decrypted after its response's ranking (PN 1.7.6: "a
     /// highlight takes an individual slot if its episode is still open and has budget"), or `nil` when its episode
     /// ended or its budget (per room, per episode, the individual age) refuses one, so it joins the summary instead.
+    /// A highlight whose sender's device list waits for a query takes its slot, and the episode's unused sound, as
+    /// any other, and its present waits for the list in `awaitingContext`.
     ///
     /// The slot is granted by the gap-page rule, which grants individual slots only to highlights from the same
     /// budget and gives the episode's unused sound only to a highlight; the grant is recorded in the episode (the
@@ -184,6 +200,7 @@ extension LedgerPass {
         } else {
             return nil
         }
+        let held = try awaitsSenderDevices(late.event.nid, sender: late.sender, evaluation: late.evaluation, in: txn)
         let view = CatchUpCandidate(
             room: late.row.room, subject: late.row.subject, order: late.row.order, highlight: late.presentation.highlight,
             sound: late.presentation.sound, roomSize: late.facts.roomSize, age: late.row.age)
@@ -191,9 +208,13 @@ extension LedgerPass {
         guard let grant = ranking.grants.first, grant.presentation == .individual else {
             return nil
         }
-        try draftPresent(
-            late.row, event: late.event, sender: late.sender, evaluation: late.evaluation, presentation: late.presentation, facts: late.facts,
-            claim: .catchUp(grant.sound, late.presentation.sound), in: &txn)
+        if held {
+            memory.holdGrant(late.row.key, sounds: grant.sound == .sounds)
+        } else {
+            try draftPresent(
+                late.row, event: late.event, sender: late.sender, evaluation: late.evaluation, presentation: late.presentation, facts: late.facts,
+                claim: .catchUp(grant.sound, late.presentation.sound), in: &txn)
+        }
         var granted = open
         granted.record(ranking.budget)
         if isCurrent {
@@ -201,7 +222,7 @@ extension LedgerPass {
         } else {
             try granted.store(in: &txn)
         }
-        return .shown(.individual)
+        return held ? .awaitingContext : .shown(.individual)
     }
 
     /// The budget an episode has spent, with the per-room individual grants of `rooms`.
@@ -217,13 +238,21 @@ extension LedgerPass {
     /// episode's sound when granted; the rest join their room's summary with the highlight their view ranked by.
     ///
     /// An individual grant's candidate is evaluated again here, in the same transaction and so with the same result
-    /// as when it was ranked, because the ranking keeps only views (`rankPending`).
+    /// as when it was ranked, because the ranking keeps only views (`rankPending`). A granted message whose sender's
+    /// device list waits for a query keeps its grant in `awaitingContext` (PN 1.7.6), where it counts against its
+    /// room's allowance (`EpisodeRoomGrantsQuery`): it is presented when the list is settled or the context grace
+    /// expires, with the episode's sound when the ranking granted it, and the other grants are presented now.
     private mutating func apply(_ ranking: CatchUpRanking, rooms: [RoomNid: RoomId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for grant in ranking.grants {
             let key = CandidateKey(room: grant.candidate.room, subject: grant.candidate.subject)
             switch grant.presentation {
             case .individual, .placeholder, .ring:
-                guard let ranked = try rankable(key, in: &txn) else {
+                guard let ranked = try rankable(key, for: .grant, in: &txn) else {
+                    continue
+                }
+                if try awaitsSenderDevices(ranked.event.nid, sender: ranked.sender, evaluation: ranked.evaluation, in: txn) {
+                    memory.holdGrant(key, sounds: grant.sound == .sounds)
+                    try settle(ranked.row.with(state: .awaitingContext), roomId: ranked.roomId, in: &txn)
                     continue
                 }
                 try draftPresent(

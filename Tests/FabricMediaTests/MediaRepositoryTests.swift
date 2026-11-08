@@ -3,13 +3,14 @@ import FabricCore
 import FabricCrypto
 import FabricMedia
 import FabricProtocol
+import FabricTestTime
 import Foundation
 import Testing
 
 /// The media repository's fetch state machine (ES 1.5.2) over a scripted transfer sender and a manual clock.
 struct MediaRepositoryTests {
     /// Two views of one resource share one fetch: one download, and both receive the same decoded image.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func twoViewsOfOneResourceShareOneDownloadAndOneDecode() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -38,7 +39,7 @@ struct MediaRepositoryTests {
 
     /// A download nobody wants any more is cancelled 2 s after the last view released it, and not before:
     /// a view that comes back within the delay keeps it running.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func scrolledAwayDownloadIsCancelledAfterTwoSecondsUnlessViewReturns() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -48,23 +49,25 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file,
                 priority: .visible, demand: .automatic)
             let first = await harness.repository.subscribe(request, for: MediaConsumer())
-            await harness.transfers.waitForRequests(1)
+            await harness.time.settle()
+            let requestsWhileHeld = harness.transfers.requests.count
             await harness.repository.release(first)
-            await harness.clock.waitForSleeper(dueWithin: .seconds(2))
-            await harness.clock.advance(by: .milliseconds(1_500), step: .milliseconds(500))
+            await harness.time.settle()
+            await harness.time.advance(by: .milliseconds(1_500))
             let returned = await harness.repository.subscribe(request, for: MediaConsumer())
-            await harness.clock.advance(by: .seconds(5), step: .milliseconds(500))
+            await harness.time.settle()
+            await harness.time.advance(by: .seconds(5))
             let cancellationsWhileWanted = harness.transfers.cancellations
 
             // Act
             await harness.repository.release(returned)
-            await harness.clock.waitForSleeper(dueWithin: .seconds(2))
-            await harness.clock.advance(by: .milliseconds(1_900), step: .milliseconds(100))
+            await harness.time.settle()
+            await harness.time.advance(by: .milliseconds(1_999))
             let cancellationsBeforeDelay = harness.transfers.cancellations
-            await harness.clock.advance(by: .milliseconds(200), step: .milliseconds(100))
-            await settle()
+            await harness.time.advance(by: .milliseconds(1))
 
             // Assert
+            #expect(requestsWhileHeld == 1)
             #expect(cancellationsWhileWanted == 0)
             #expect(cancellationsBeforeDelay == 0)
             #expect(harness.transfers.cancellations == 1)
@@ -74,7 +77,7 @@ struct MediaRepositoryTests {
 
     /// A thumbnail that answers 500 is requested at most five times in an hour of awake time; a network epoch
     /// forgets the budget and requests it again at once (C75, MEDIA-03).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func thumbnailAnswering500IsRequestedAtMostFiveTimesPerHourAndAgainAfterEpoch() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -85,17 +88,15 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(.scale320x240, .still)), role: .content,
                 target: .image(try TargetPixels(320)), priority: .visible, demand: .automatic)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
-            await harness.transfers.waitForRequests(1)
+            let states = harness.record(subscription)
+            await harness.time.settle()
 
             // Act
-            for _ in 0..<59 {
-                await harness.clock.advance(by: .seconds(60), step: .seconds(60))
-                await settle()
-            }
+            await harness.time.advance(by: .seconds(59 * 60))
             let withinTheHour = harness.transfers.requests.count
             await harness.repository.networkChanged()
-            await harness.transfers.waitForRequests(withinTheHour + 1)
-            let state = await firstState(of: subscription, where: isFailed)
+            await harness.time.settle()
+            let state = states.latest
 
             // Assert
             #expect(withinTheHour == 5)
@@ -109,7 +110,7 @@ struct MediaRepositoryTests {
 
     /// An encrypted attachment whose served bytes differ from the event's hash fails as a hash mismatch, is
     /// not cached, and leaves no plaintext anywhere (C61).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func corruptedEncryptedDownloadFailsAsHashMismatchWithoutCachingOrPlaintext() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -137,7 +138,7 @@ struct MediaRepositoryTests {
 
     /// An encrypted original above the automatic limit waits for the user without any request; asking for it
     /// downloads, verifies and decrypts it.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func largeEncryptedOriginalWaitsForUserThenDownloadsOnRequest() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -173,7 +174,7 @@ struct MediaRepositoryTests {
 
     /// Media this device sent is imported from its staged ciphertext instead of being downloaded again: the
     /// cache holds the ciphertext for an encrypted reference, and DC is told the import happened (MEDIA-10).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func sentImageIsImportedFromStagedCiphertextWithoutDownload() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -208,7 +209,7 @@ struct MediaRepositoryTests {
 
     /// `M_NOT_YET_UPLOADED` is shown as such with a retry instant, and the next attempt after that instant
     /// fetches the bytes once the uploader finished.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func notYetUploadedRetriesAndLoadsOnceUploaded() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -219,12 +220,14 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file,
                 priority: .visible, demand: .automatic)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
-            let pending = await firstState(of: subscription, where: isFailed)
+            let states = harness.record(subscription)
+            await harness.time.settle()
+            let pending = states.latest
 
             // Act
             harness.transfers.answer(path, with: .bytes(Data("finished".utf8)))
-            await harness.clock.advance(by: .seconds(3), step: .seconds(1))
-            let ready = await firstState(of: subscription, where: isReady)
+            await harness.time.advance(by: .seconds(3))
+            let ready = states.latest
 
             // Assert
             guard case .failed(.notYetUploaded, .at) = pending else {
@@ -243,7 +246,7 @@ struct MediaRepositoryTests {
     /// With the server's endpoint family unknown (never fetched `versions`), a download the authenticated
     /// endpoint answers `M_UNRECOGNIZED` is fetched again from the legacy endpoint and cached, and the
     /// repository keeps the legacy family: the next resource goes straight to the legacy endpoint (ES 1.2.5).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -286,7 +289,7 @@ struct MediaRepositoryTests {
 
     /// A server known to serve authenticated media that answers `M_UNRECOGNIZED` fails the download as that
     /// rejection, waiting for the user, and never falls back to the legacy endpoint (C92).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func authenticatedGenerationFailsOnUnrecognizedWithoutLegacyFallback() async throws {
         try await RepositoryHarness.with(generation: .authenticated) { harness in
             // Arrange
@@ -313,7 +316,7 @@ struct MediaRepositoryTests {
     /// A repository that started without known facts and is then told the stored facts name the authenticated family
     /// (a v1.11 server's `/versions` arrived) fails an unrecognised download as that rejection and never asks the legacy
     /// endpoint (C92, ES 1.2.5).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func authenticatedFactsArrivingLaterStopTheLegacyFallback() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -339,7 +342,7 @@ struct MediaRepositoryTests {
 
     /// Stored facts naming the legacy family (a server that advertises only versions before v1.11) send the first
     /// download straight to the legacy endpoint, without an authenticated request first (ES 1.2.5).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func legacyFactsSendTheFirstDownloadToTheLegacyEndpoint() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -366,7 +369,7 @@ struct MediaRepositoryTests {
 
     /// Facts that still say nothing about `/versions` keep the legacy family the server taught the repository through
     /// an unrecognised authenticated read, so the next download is not sent to the authenticated endpoint again.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func unknownFactsKeepTheLegacyFamilyTheServerTaught() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -390,7 +393,7 @@ struct MediaRepositoryTests {
 
     /// Bytes that are not an image fail the image view as an unsupported format named by sniffing, while a
     /// file view of the same resource gets the cached file.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func bytesImageIOCannotDecodeFailImageViewButServeFileView() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -419,7 +422,7 @@ struct MediaRepositoryTests {
 
     /// A redaction evicts every cached representation of the event's media from disk; a view that still shows
     /// it fetches it again.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func evictionRemovesCachedRepresentationsOfRedactedURIs() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -448,6 +451,75 @@ struct MediaRepositoryTests {
             #expect(avatarAfter == nil)
             #expect(try await harness.cache.bytes(in: .originals) == 0)
             #expect(try await harness.cache.bytes(in: .avatars) == 0)
+        }
+    }
+
+    /// Once the logout wipe moved the account's cache directory away, a sent image the repository would import from its
+    /// staged ciphertext and a plain resource it would download both fail as storage `io`: nothing is requested or
+    /// imported, and the cache directory is never made again, whether the cache's index was still closed or already open
+    /// when the wipe ran (backbone 3.1, ES 1.5.3).
+    @Test(arguments: [IndexAtWipe.closed, .open])
+    func noFetchMakesTheCacheDirectoryAgainAfterTheWipeMovedIt(index: IndexAtWipe) async throws {
+        try await RepositoryHarness.with { harness in
+            // Arrange
+            let cacheDirectory = harness.root.appending(path: "cache", directoryHint: .isDirectory)
+            var expectedRequests: [String] = []
+            if case .open = index {
+                harness.transfers.answer(RepositoryHarness.downloadPath("before"), with: .bytes(Data("before".utf8)))
+                let before = await harness.repository.subscribe(
+                    MediaRequest(
+                        key: try MediaResourceKey(source: .plain(try RepositoryHarness.uri("before")), variant: .original), role: .content,
+                        target: .file, priority: .visible, demand: .automatic),
+                    for: MediaConsumer())
+                _ = await firstState(of: before, where: isSettled)
+                expectedRequests = [RepositoryHarness.downloadPath("before")]
+            }
+            let tombstone = harness.root.appending(path: ".wipe-cache", directoryHint: .isDirectory)
+            try FileManager.default.moveItem(at: cacheDirectory, to: tombstone)
+            try FileManager.default.removeItem(at: tombstone)
+            let fixture = try encryptAttachment(ImageFixtures.png(width: 20, height: 10))
+            let stagedURL = harness.root.appending(path: "staged.bin", directoryHint: .notDirectory)
+            try fixture.ciphertext.write(to: stagedURL)
+            let sentURI = try RepositoryHarness.uri("sent")
+            harness.outgoing.stage(
+                StagedCiphertext(file: StagedFile(url: stagedURL, byteCount: UInt64(fixture.ciphertext.count)), encryption: fixture.encryption),
+                for: sentURI)
+            harness.transfers.answer(RepositoryHarness.downloadPath("plain"), with: .bytes(Data("plain".utf8)))
+            let sent = MediaRequest(
+                key: try MediaResourceKey(source: .encrypted(EncryptedFileRef(uri: sentURI, encryption: fixture.encryption)), variant: .original),
+                role: .content, target: .file, priority: .visible, demand: .automatic)
+            let plain = MediaRequest(
+                key: try MediaResourceKey(source: .plain(try RepositoryHarness.uri("plain")), variant: .original), role: .content,
+                target: .file, priority: .visible, demand: .automatic)
+
+            // Act
+            let sentState = await firstState(of: await harness.repository.subscribe(sent, for: MediaConsumer()), where: isSettled)
+            let plainState = await firstState(of: await harness.repository.subscribe(plain, for: MediaConsumer()), where: isSettled)
+
+            // Assert
+            guard case .failed(.storage(.io), _) = sentState, case .failed(.storage(.io), _) = plainState else {
+                Issue.record("expected storage failures, got \(String(describing: sentState)) and \(String(describing: plainState))")
+                return
+            }
+            #expect(harness.transfers.requests == expectedRequests)
+            #expect(harness.outgoing.imported.isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: cacheDirectory.path(percentEncoded: false)))
+        }
+    }
+}
+
+/// Whether the media cache had opened its index when the logout wipe moved the account's cache directory away.
+enum IndexAtWipe: Sendable, CustomTestStringConvertible {
+    /// The cache had not been used yet.
+    case closed
+    /// A resource had been cached, so the index is open on the moved file.
+    case open
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        switch self {
+        case .closed: "closed"
+        case .open: "open"
         }
     }
 }

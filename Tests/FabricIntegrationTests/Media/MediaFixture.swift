@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 import ImageIO
 
@@ -28,22 +29,24 @@ struct MediaFixture: Sendable {
 
     /// Runs `body` with a repository whose cache lives in `cacheFolder` (a scratch folder when `nil`).
     static func with<Result: Sendable>(
-        variant: InstanceVariant, cacheFolder: URL? = nil, body: @Sendable (MediaFixture) async throws -> Result
+        configuration: ServerConfiguration = .standard, cacheFolder: URL? = nil, body: @Sendable (MediaFixture) async throws -> Result
     ) async throws -> Result {
-        try await NetFixture.with(variant: variant) { net in
+        try await NetFixture.with(configuration: configuration) { net in
             let scratch = try TestScratch.newFolder(named: "media-it")
-            let cache = DiskMediaCache(
-                directory: (cacheFolder ?? scratch).appending(path: "Caches/\(net.account.rawValue)/media", directoryHint: .isDirectory))
+            // The account's cache directory, which the owner makes at acquisition; the cache makes only `media/` in it.
+            let accountCaches = (cacheFolder ?? scratch).appending(path: "Caches/\(net.account.rawValue)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: accountCaches, withIntermediateDirectories: true)
+            let cache = DiskMediaCache(directory: accountCaches.appending(path: "media", directoryHint: .isDirectory))
             let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)
             let clocks = TestTimeSource()
             let repository = MediaRepository(
                 MediaDependencies(
-                    scope: net.scope, homeserver: try ServerName(net.instance.serverName), generation: .authenticated,
+                    scope: net.scope, homeserver: try ServerName(net.server.serverName), generation: .authenticated,
                     transfers: net.coordinator, cache: cache, decoded: DecodedImageCache(), gate: DecodeGate(),
                     outgoing: NothingStaged(), temporary: area, time: clocks.timeSource))
             let fixture = MediaFixture(net: net, repository: repository, cache: cache, area: area, clocks: clocks, scratch: scratch)
             return try await withThrowingTaskGroup(of: Void.self) { group in
-                group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
+                group.addTask { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
                 do {
                     let result = try await body(fixture)
                     group.cancelAll()
@@ -58,7 +61,7 @@ struct MediaFixture: Sendable {
 
     /// Uploads `data` as alice directly to tuwunel with `contentType` and returns its content URI.
     func upload(_ data: Data, contentType: String) async throws -> MxcUri {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/media/v3/upload", upload: RawAdminRequest.Upload(data: data, contentType: contentType)),
             as: net.alice
         ).requiring(status: 200..<300, path: "upload")
@@ -67,9 +70,9 @@ struct MediaFixture: Sendable {
 
     /// Starts a nio peer as a new user with the media commands of `Tests/Peers/media`.
     func startNio() async throws -> NioPeer {
-        let bob = try await net.instance.registerUser(prefix: "bob")
+        let bob = try await net.server.registerUser(prefix: "bob")
         return try await NioPeer.start(
-            account: bob, homeserver: net.instance.baseURL,
+            account: bob, homeserver: net.server.serverURL,
             extensions: [HarnessEnvironment.current.peersDirectory.appending(path: "media", directoryHint: .isDirectory)])
     }
 
@@ -111,14 +114,17 @@ struct NothingStaged: OutgoingMediaReader {
 }
 
 /// FixtureHTTP (ES 1.13.5): a folder served on 127.0.0.1 for tuwunel's URL previews and for the application service
-/// a registered bridge names (`AppserviceSupport`), reporting every request it answers.
+/// a registered bridge names (`AppserviceSupport`), reporting every request it answers. A stray request (another
+/// `Host` than `127.0.0.1:<port>`, or a Fetch-metadata header, as local processes probing new loopback ports send) is
+/// answered 421 and reported apart, in `strays()`.
 struct FixtureHTTP: Sendable {
     /// The server process.
     let process: ManagedProcess
     /// Its port.
     let port: Int
 
-    /// Serves `folder` until `stop()`.
+    /// Serves `folder` until `stop()`. The port is the server's first output line, waited for as an event (the line,
+    /// the end of the output or a cancellation, never a time), as `TuwunelLauncher` waits for tuwunel's listening line.
     static func serve(_ folder: URL) async throws -> FixtureHTTP {
         let environment = HarnessEnvironment.current
         let process = try ManagedProcess.launch(
@@ -127,10 +133,20 @@ struct FixtureHTTP: Sendable {
                 arguments: [environment.peersDirectory.appending(path: "media/fixture_http.py").path(percentEncoded: false), folder.path(percentEncoded: false)],
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"],
                 logFile: folder.appending(path: "fixture-http.log"), input: .commands, output: .lines))
-        let port = try await eventuallyFinds("fixture-http to print its port") { () async throws -> Int? in
-            try process.output.lines.first.map { try JSONDocument.parse(Array($0.utf8)).root.decode(Int.self, at: "port") }
+        let portLine = await PendingWaits.shared.awaiting("fixture-http to print its port") {
+            await process.output.firstLine(where: { _ in true })
         }
-        return FixtureHTTP(process: process, port: port)
+        switch portLine {
+        case .found(let line):
+            return FixtureHTTP(process: process, port: try JSONDocument.parse(Array(line.utf8)).root.decode(Int.self, at: "port"))
+        case .ended:
+            let exit = await process.exited()
+            throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
+        case .cancelled:
+            process.closeInput()
+            _ = await process.exited()
+            throw HarnessFailure.cancelled(what: "fixture-http to print its port")
+        }
     }
 
     /// The URL of `name` on the server.
@@ -148,18 +164,28 @@ struct FixtureHTTP: Sendable {
         }
     }
 
-    /// The GET requests answered so far, in arrival order (every output line after the port line).
+    /// The GET requests answered so far, in arrival order (the output lines after the port line that report one).
     func requests() throws -> [FixtureRequest] {
-        try process.output.lines.dropFirst().map { line in
+        try process.output.lines.dropFirst().compactMap { line in
             let root = try JSONDocument.parse(Array(line.utf8)).root
-            return FixtureRequest(target: try root.decode(String.self, at: "request"), authorization: try? root.member("authorization").string())
+            guard let target = try? root.decode(String.self, at: "request") else {
+                return nil
+            }
+            return FixtureRequest(target: target, authorization: try? root.member("authorization").string())
+        }
+    }
+
+    /// The targets of the stray requests answered 421 so far, in arrival order.
+    func strays() -> [String] {
+        process.output.lines.dropFirst().compactMap { line in
+            try? JSONDocument.parse(Array(line.utf8)).root.decode(String.self, at: "stray")
         }
     }
 
     /// Stops the server.
     func stop() async {
         process.closeInput()
-        _ = await process.waitForExit(timeout: .seconds(5))
+        _ = await process.exited()
     }
 }
 

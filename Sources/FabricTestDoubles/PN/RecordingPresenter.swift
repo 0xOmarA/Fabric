@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricNotify
+internal import FabricTestStore
 
 /// A `NotificationPresenter` that records into a `SharedNotificationCenter` instead of UserNotifications (PN 4.1,
 /// 4.3, 4.4): every presenter over one center lists and removes the same notifications and reads one permission,
@@ -17,6 +18,13 @@ package import FabricNotify
 /// | `holdNextAdd()` | a slow add: decisions commit after the OS was given a revision and before the pass records it |
 /// | `failAdds(_:)`, `refuse(_:)`, `failListings(_:)` | presenter rejection and a long presenter failure |
 /// | `listing: .codeIdentityBoundList` | a rebuilt app that lists nothing of the previous build (W0-6, other outcome) |
+/// | `center.afterAdd` (`afterAdd`, a crash point) | a process that dies, or an add that reports a failure, after the center recorded the add |
+///
+/// The center outlives a simulated kill, as the system's notification center outlives a process: every call from a
+/// crash-world incarnation that is no longer alive (`CrashWorld.current`) is dropped, as a dead process's calls never
+/// arrive (docs/TESTING.md "Crash injection"). A crash matrix over the poster (PN-S4) halts at `center.afterAdd`
+/// after each add the center recorded and before the reconciler learns of it; a `fail` rule there makes that add
+/// report `unavailable` although the center holds it.
 ///
 /// ```swift
 /// let center = SharedNotificationCenter()
@@ -24,6 +32,10 @@ package import FabricNotify
 /// let hold = await presenter.holdNextListing()
 /// ```
 package actor RecordingPresenter: NotificationPresenter {
+    /// The boundary after the center recorded an add and before `add(_:)` returns (PN 4.3's kill points, seen from
+    /// the presenter).
+    package static let afterAdd = CrashPoint("center.afterAdd")
+
     /// The center.
     package nonisolated let center: SharedNotificationCenter
     /// The build this presenter adds as.
@@ -73,6 +85,9 @@ package actor RecordingPresenter: NotificationPresenter {
 
     /// Records the request and applies the configured answer while the permission is `notDetermined`.
     package func requestAuthorization() async -> AuthorizationRequestOutcome {
+        guard Self.callerIsAlive else {
+            return .failed
+        }
         requests += 1
         do {
             try center.append(.request(presenter: label))
@@ -97,6 +112,9 @@ package actor RecordingPresenter: NotificationPresenter {
 
     /// The delivered list (only this build's adds under `codeIdentityBoundList`); waits on a hold when one is set.
     package func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        guard Self.callerIsAlive else {
+            throw .unavailable(.centerError)
+        }
         if !listingFailures.isEmpty {
             throw listingFailures.removeFirst()
         }
@@ -118,8 +136,12 @@ package actor RecordingPresenter: NotificationPresenter {
         return list
     }
 
-    /// Records the add, unless a failure or refusal is configured.
+    /// Records the add, unless a failure or refusal is configured, then reaches `center.afterAdd`: an armed `fail`
+    /// rule makes the recorded add report `unavailable`.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        guard Self.callerIsAlive else {
+            throw .unavailable(.centerError)
+        }
         if refused.contains(request.identifier) {
             throw .refused(.invalidRequest)
         }
@@ -134,7 +156,10 @@ package actor RecordingPresenter: NotificationPresenter {
         addCount += 1
         let due = addWaiters.filter { $0.count <= addCount }
         addWaiters.removeAll { $0.count <= addCount }
-        due.forEach { $0.continuation.resume() }
+        due.forEach { $0.resumer.resume(returning: ()) }
+        if case .fail = Self.afterAdd.reach() {
+            throw .unavailable(.centerError)
+        }
         if let hold = addHold {
             addHold = nil
             await hold.pause()
@@ -142,19 +167,21 @@ package actor RecordingPresenter: NotificationPresenter {
     }
 
     /// Returns once this presenter has made `count` adds: the signal a test waits on while the reconciler runs its
-    /// own loop.
+    /// own loop. The wait is a tracked wait (backbone 3.7): the add that makes the count wakes it.
     package func addsReached(_ count: Int) async {
         guard addCount < count else {
             return
         }
-        await withCheckedContinuation { addWaiters.append(AddWaiter(count: count, continuation: $0)) }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            addWaiters.append(AddWaiter(count: count, resumer: resumer))
+        }
     }
 
     /// Records the removal of the listed identifiers among `identifiers`. It asks the center which of them are
     /// delivered rather than listing every delivered notification (a reconciler removes a few identifiers while
     /// thousands are delivered); only a presenter listing its own build's notifications reads the full list.
     package func remove(_ identifiers: [NotificationIdentifier]) async {
-        guard let delivered = try? center.delivered(among: identifiers) else {
+        guard Self.callerIsAlive, let delivered = try? center.delivered(among: identifiers) else {
             return
         }
         let removable: [NotificationIdentifier]
@@ -224,6 +251,12 @@ package actor RecordingPresenter: NotificationPresenter {
         requests
     }
 
+    /// Whether the caller is outside every crash world or in an incarnation that is still alive: a dead incarnation's
+    /// calls never reach the center.
+    private static var callerIsAlive: Bool {
+        CrashWorld.current?.isAlive ?? true
+    }
+
     /// Whether this presenter lists a delivered notification.
     private func isListed(_ notification: ListedNotification) -> Bool {
         switch listing {
@@ -238,7 +271,7 @@ private struct AddWaiter {
     /// The count it waits for.
     let count: Int
     /// How to wake it.
-    let continuation: CheckedContinuation<Void, Never>
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// How the user answers a permission prompt.
@@ -252,21 +285,26 @@ package enum PromptAnswer: Sendable, Equatable {
 }
 
 /// A pause of one `delivered()`, `authorization()` or `add(_:)` call between its effect and its return, so a test can
-/// commit decisions between two steps of the reconciler (PN-T13).
+/// commit decisions between two steps of the reconciler (PN-T13). Both waits are tracked streams (backbone 3.7): the
+/// paused reconciler is idle while it waits for `release()`, so a manual clock's `settle()` returns with it held.
 package final class ListingHold: Sendable {
     /// Signalled when the listing pauses.
-    private let reachedStream: AsyncStream<Void>
+    private let reachedStream: TrackedStream<Void>
     /// Feeds `reachedStream`.
-    private let reachedFeed: AsyncStream<Void>.Continuation
+    private let reachedFeed: TrackedStream<Void>.Continuation
     /// Signalled by `release()`.
-    private let releaseStream: AsyncStream<Void>
+    private let releaseStream: TrackedStream<Void>
     /// Feeds `releaseStream`.
-    private let releaseFeed: AsyncStream<Void>.Continuation
+    private let releaseFeed: TrackedStream<Void>.Continuation
 
     /// A hold not yet reached.
     init() {
-        (reachedStream, reachedFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        (releaseStream, releaseFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let reached = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let release = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        reachedStream = reached.stream
+        reachedFeed = reached.continuation
+        releaseStream = release.stream
+        releaseFeed = release.continuation
     }
 
     /// Returns once the listing paused.
@@ -278,12 +316,12 @@ package final class ListingHold: Sendable {
 
     /// Lets the listing return.
     package func release() {
-        releaseFeed.yield()
+        releaseFeed.yield(())
     }
 
     /// Pauses the listing until released.
     func pause() async {
-        reachedFeed.yield()
+        reachedFeed.yield(())
         for await _ in releaseStream {
             return
         }

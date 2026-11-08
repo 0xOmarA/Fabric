@@ -111,13 +111,18 @@ extension JournalParts {
     }
 
     /// `wipingLocal`: under the wipe lease, the account's delivered notifications are removed and its directory
-    /// leaves its place; then the tombstone, the caches and the sealing-key item are deleted.
+    /// leaves its place; then the tombstone, the caches and the sealing-key item are deleted. A lease that finds the
+    /// directory gone (another process's journal retired it after the presence check here) re-reads the registry, and
+    /// the step then runs on as for a directory already gone.
     private func wipeLocal(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
         if wipe.directoryPresent(of: row.key) {
             let lease: any WipeLease
             do throws(WipeLeaseFailure) {
                 lease = try await leases.acquireForWipe(row.key)
             } catch {
+                if error == .alreadyWiped {
+                    return .advanced
+                }
                 return .settled(.waiting(.lease(error)))
             }
             let underLease = await wipeUnderLease(row, consent: consent)
@@ -125,8 +130,8 @@ extension JournalParts {
             if case .settled = underLease {
                 return underLease
             }
-        } else {
-            await notifications.removeDelivered(account: row.key)
+        } else if case .interrupted = await notifications.removeDelivered(account: row.key) {
+            return .settled(.interrupted(.afterNotificationsRemoved))
         }
         do throws(LocalWipeFailure) {
             try wipe.removeRemains(of: row.key, consent: consent)
@@ -164,7 +169,9 @@ extension JournalParts {
             return .settled(.waiting(.registry(error)))
         }
         await refreshPendingItem(of: row)
-        await notifications.removeDelivered(account: row.key)
+        if case .interrupted = await notifications.removeDelivered(account: row.key) {
+            return .settled(.interrupted(.afterNotificationsRemoved))
+        }
         if LogoutCrashPoint.afterNotificationsRemoved.stops {
             return .settled(.interrupted(.afterNotificationsRemoved))
         }
@@ -270,7 +277,7 @@ extension JournalParts {
                 switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
                 case .wait(let delay):
                     do {
-                        try await time.continuous.sleep(for: delay)
+                        try await OpenedClock.continuous(of: time).sleep(for: delay)
                     } catch {
                         return .stopped(.waiting(.cancelled))
                     }
@@ -328,7 +335,7 @@ extension JournalParts {
                     switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
                     case .wait(let delay):
                         do {
-                            try await time.continuous.sleep(for: delay)
+                            try await OpenedClock.continuous(of: time).sleep(for: delay)
                         } catch {
                             return .stopped(.waiting(.cancelled))
                         }

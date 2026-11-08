@@ -1,34 +1,50 @@
 package import FabricAccount
 internal import FabricCore
 package import FabricStore
+internal import FabricSync
 internal import Foundation
 internal import os
 
 /// The coordinator's waits and bookkeeping: the registry stage check, the waits for the app to quit and for a
-/// change, the `ownershipUnavailable` timer, the hand-over to a waiting wipe, and the published state.
+/// change or a backoff, the `ownershipUnavailable` timer, the hand-over to a waiting wipe, and the published state.
 extension OwnershipCoordinator {
-    /// Whether `account`'s registry stage lets a process own it (`active` or `softLoggedOut`, with an access this build
-    /// knows).
-    func stageIsOwnable(_ account: AccountKey) async -> Bool {
-        await ownableRow(account) != nil
-    }
-
-    /// `account`'s registry row when its stage lets a process own it (`active` or `softLoggedOut`) and this build knows
-    /// its access (an access a newer build wrote is not loadable, backbone 3.8, EI 1.36); the row read under the lock is
-    /// the one the owner is built for (PN 1.3.2, 1.3.7).
-    func ownableRow(_ account: AccountKey) async -> RegisteredAccount? {
-        guard case .found(let row) = try? await environment.registry.account(account) else {
-            return nil
+    /// `account`'s registry row as the stage check reads it, through the environment's account-set source (the registry
+    /// in every composition root): ownable when its stage lets a process own it (`active` or `softLoggedOut`) and this
+    /// build knows its access (an access a newer build wrote is not loadable, backbone 3.8, EI 1.36); the row read
+    /// under the lock is the one the owner is built for (PN 1.3.2, 1.3.7). A read that fails says so, so the caller
+    /// waits on the failure and its backoff, never on a stage it did not read (C15, CR-W13-163).
+    func ownableRow(_ account: AccountKey) async -> RowRead {
+        let lookup: RegistryLookup
+        do throws(RegistryFailure) {
+            lookup = try await environment.accountSetSource.account(account)
+        } catch {
+            Log.ownership.error("the account's registry row could not be read: \(String(describing: error), privacy: .public)")
+            return .unreadable(error)
+        }
+        guard case .found(let row) = lookup else {
+            return .notOwnable
         }
         switch (row.stage, row.access) {
-        case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): return row
-        case (.creating, _), (.retired, _), (.loggingOut, _), (.unknown, _), (_, .unknown): return nil
+        case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): return .ownable(row)
+        case (.creating, _), (.retired, _), (.loggingOut, _), (.unknown, _), (_, .unknown): return .notOwnable
+        }
+    }
+
+    /// The stage check before an attempt takes the lease: whether `account`'s row lets a process own it, and when it
+    /// does not, what the account waits for (a change of the stage, or the backoff after a failed read).
+    func stageCheck(_ account: AccountKey) async -> StageCheck {
+        switch await ownableRow(account) {
+        case .ownable: .pass
+        case .notOwnable: .stop(.until(.blocked(.stageNotOwnable)))
+        case .unreadable(let failure): .stop(AttemptWait(reason: .blocked(.registryUnreadable(failure)), cause: WaitCause(registry: failure)))
         }
     }
 
     /// Readers of `context`'s store (any process may read).
     nonisolated func openReaders(_ context: AccountContext) throws(StoreFailure) -> ReaderPool {
-        try ReaderPool(store: context.store, connections: context.role.readerCount, profile: context.role.connectionProfile, sealing: context.sealing)
+        try ReaderPool(
+            store: context.store, connections: context.role.readerCount, profile: context.role.connectionProfile, sealing: context.sealing,
+            census: environment.resources)
     }
 
     /// Waits until no UI role holds `app.lock`, or the loop is woken or cancelled.
@@ -36,61 +52,46 @@ extension OwnershipCoordinator {
         let paths = environment.paths
         let changed = slot.changed
         let generation = changed.generation
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await RoleLock.waitForAppToQuit(paths) }
-            group.addTask { await changed.wait(since: generation) }
+        await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
+            group.addTask("ownership.appQuit") { await RoleLock.waitForAppToQuit(paths) }
+            group.addTask("ownership.appQuit.change") { await changed.wait(since: generation) }
             await group.next()
             group.cancelAll()
         }
     }
 
-    /// Waits for a change of what the account waits on; in the agent, `ownershipUnavailable` is reported after two
-    /// minutes of awake time without owning while no UI role runs (PN 1.10.2).
-    func waitForChange(slot: AccountSlot, since generation: Int, unavailableAfter: Duration?) async {
+    /// Waits for a change of what `account` waits on, or until the backoff's deadline when a transient failure stopped
+    /// the attempt (CR-W13-163); in the agent, `ownershipUnavailable` is reported at the unavailable deadline (two
+    /// minutes of awake time without owning, PN 1.10.2) while no UI role runs, and the wait goes on. The backoff runs on
+    /// the loop's continuous clock and the unavailable timer on its suspending clock (backbone 3.7); the one due sooner
+    /// is waited for first, and a sleep that moves only the continuous clock ends in a wake, which wakes every loop.
+    func waitForChange(slot: AccountSlot, account: AccountKey, since generation: Int, deadlines: WaitDeadlines, clocks: LoopClocks) async {
         let changed = slot.changed
-        guard let unavailableAfter else {
+        if let unavailable = deadlines.unavailable, clocks.unavailableComesFirst(unavailable, before: deadlines.retry) {
+            guard case .deadline = await clocks.awake.wait(until: unavailable, or: changed, since: generation) else {
+                return
+            }
+            slot.retry.unavailableDeadlinePassed()
+            if case .notRunning = RoleLock.isAppRunning(environment.paths) {
+                await environment.board.report(.problem(.ownershipUnavailable), from: .ownership, account: account)
+            }
+        }
+        guard let retry = deadlines.retry else {
             await changed.wait(since: generation)
             return
         }
-        let awake = MeasuredClock(environment.time.suspending)
-        let reported = await withTaskGroup(of: UnavailabilityTimer.self) { group in
-            group.addTask {
-                await changed.wait(since: generation)
-                return .changed
-            }
-            group.addTask {
-                do {
-                    try await awake.sleep(for: unavailableAfter)
-                    return .elapsed
-                } catch {
-                    return .changed
-                }
-            }
-            let first = await group.next() ?? .changed
-            if case .elapsed = first {
-                return UnavailabilityTimer.elapsed
-            }
-            group.cancelAll()
-            return .changed
-        }
-        guard case .elapsed = reported else {
-            return
-        }
-        if case .notRunning = RoleLock.isAppRunning(environment.paths), let key = slots.first(where: { $0.value === slot })?.key {
-            await environment.board.report(.problem(.ownershipUnavailable), from: .ownership, account: key)
-        }
-        await changed.wait(since: generation)
+        _ = await clocks.backoff.wait(until: retry, or: changed, since: generation)
     }
 
-    /// The `ownershipUnavailable` timer of a wait: the agent's waits on custody, the crash loop or an acquisition
-    /// failure; never a wait for a logging-out stage or a UI role.
+    /// The `ownershipUnavailable` timer of a wait: the agent's waits on custody, the crash loop, an unreadable registry
+    /// row or an acquisition failure; never a wait for a logging-out stage or a UI role.
     func unavailableTimer(for reason: ObservingReason) -> Duration? {
         guard case .agent = environment.role.behaviour, case .blocked(let block) = reason else {
             return nil
         }
         switch block {
-        case .stageNotOwnable: return nil
-        case .acquisition, .custody, .catchUpKeepsFailing, .composition: return Self.ownershipUnavailableAfter
+        case .stageNotOwnable, .outOfScope: return nil
+        case .acquisition, .registryUnreadable, .custody, .catchUpKeepsFailing, .composition: return Self.ownershipUnavailableAfter
         }
     }
 
@@ -135,9 +136,13 @@ final class AccountSlot {
     /// Notified once when the process quits, ending any wait for the lock (its generation is 0 until then).
     let quit = WakeSignal()
     /// Wipes waiting for the runtime's hand-over.
-    var wipeWaiters: [CheckedContinuation<HandOver, Never>] = []
+    var wipeWaiters: [TrackedResumer<HandOver, Never>] = []
     /// Whether the process quits: no new acquisition.
     var quitting = false
+    /// The account's arrival-journal switch (agent access 8.2), shared by every lease of the slot's context.
+    var recording: ArrivalRecording?
+    /// The loop's backoff after transient failures and the agent's unavailable timer (CR-W13-163).
+    var retry = OwnershipRetry()
 
     /// An empty slot.
     init() {}
@@ -163,28 +168,59 @@ enum HandOver: Sendable {
 enum AttemptOutcome: Sendable {
     /// Try again at once.
     case retry
-    /// Observe for this reason until something changes.
-    case wait(ObservingReason)
+    /// Observe until something changes or, after a transient failure, the backoff passes.
+    case wait(AttemptWait)
     /// A lease ran and ended.
     case ended(AccountRunEnd)
+}
+
+/// Why an attempt stopped short of owning: the published reason and what ends the wait (CR-W13-163).
+struct AttemptWait: Sendable, Equatable {
+    /// The state's reason.
+    let reason: ObservingReason
+    /// Whether a backoff tries again, or only a change.
+    let cause: WaitCause
+
+    /// A stop that only a change ends.
+    static func until(_ reason: ObservingReason) -> AttemptWait {
+        AttemptWait(reason: reason, cause: .condition)
+    }
 }
 
 /// What the custody check allows.
 enum CustodyStanding: Sendable {
     /// Usable with this identity.
     case usable(BoundIdentity)
-    /// Not usable now.
-    case refused
+    /// Not usable now, for a condition or a failed read of the store's binding.
+    case refused(WaitCause)
 }
 
 /// What taking the lock led to.
 enum LeaseOutcome: Sendable {
     /// Held.
     case acquired(LeaseHolder)
-    /// Refused for this reason.
-    case refused(ObservingReason)
+    /// Refused: the reason and what ends the wait.
+    case refused(AttemptWait)
     /// Try again.
     case retry
+}
+
+/// What reading the account's registry row found (the stage check before the lease and under it).
+enum RowRead: Sendable {
+    /// A row whose stage and access a process may own.
+    case ownable(RegisteredAccount)
+    /// No row, or one whose stage or access rules ownership out.
+    case notOwnable
+    /// The read failed: nothing is known about the stage.
+    case unreadable(RegistryFailure)
+}
+
+/// What the stage check before the lease decided.
+enum StageCheck: Sendable {
+    /// The stage lets the attempt go on.
+    case pass
+    /// The attempt stops and waits so.
+    case stop(AttemptWait)
 }
 
 /// How a blocking acquisition ended.
@@ -195,12 +231,4 @@ enum BlockingAcquisition: Sendable {
     case failed(OwnershipFailure)
     /// The wait was cancelled.
     case cancelled
-}
-
-/// How an `ownershipUnavailable` timer ended.
-enum UnavailabilityTimer: Sendable {
-    /// Something changed first.
-    case changed
-    /// Two minutes passed.
-    case elapsed
 }

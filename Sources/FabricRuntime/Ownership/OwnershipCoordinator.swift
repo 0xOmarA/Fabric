@@ -2,6 +2,7 @@ package import FabricAccount
 package import FabricCore
 internal import FabricE2EE
 internal import FabricStore
+internal import FabricSync
 internal import Foundation
 internal import os
 
@@ -10,7 +11,8 @@ internal import os
 ///
 /// One loop per account (`run(_:)`, a child of the process runtime) drives `OwnershipState`:
 ///
-/// 1. the registry stage must be `active` or `softLoggedOut`;
+/// 1. the process's ownership plan must admit the account (agent access 2.4: a serving agent owns only demanded
+///    accounts), and the registry stage must be `active` or `softLoggedOut`;
 /// 2. the agent waits on a dedicated thread while a UI role holds `app.lock`, and refuses an account whose crash-loop
 ///    count reached three at the store's current position and this build (`catchUpKeepsFailing`, PN 1.10.2);
 /// 3. EI's custody check (`StoreCustody.check`) must find the store usable;
@@ -22,6 +24,14 @@ internal import os
 ///    agent checks `app.lock` once more; the owner is built for the access of the row read here (PN 1.3.7), so an
 ///    access the upgrade changed is composed at the next acquisition (`YieldReason.accessChanged`);
 /// 6. `AccountRuntime.start` builds the owner components and the lease runs until the runtime ends.
+///
+/// An attempt that stops waits for a change of what stopped it (the registry, the scope, the sealing key, a released
+/// lock, a wake). When a transient failure stopped it (the registry row, the custody check's binding read, the lease's
+/// open or the owner's first store work failed `busy`, `io` or with a full disk), it also tries again after backbone
+/// 4.6's `mustSucceed` backoff on the process's continuous clock, in both roles (`OwnershipRetry`, CR-W13-163): no
+/// signal says when such a failure passes, and a failed read is never taken for a stage, a key or a lock it did not
+/// read. A refusal that waits for a change (a newer schema, a store not initialised, a missing key, a corrupt store)
+/// stays one.
 ///
 /// `acquireForWipe` (EI's `WipeLeaseProvider`) hands the journal's `wipingLocal` step the account's lease without
 /// opening `owner.lock` a second time in this process: when this process owns the account, its runtime tears down
@@ -55,7 +65,10 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// `run(_:)` had not reached the coordinator yet.
     var phase = CoordinatorPhase.running
     /// Ownership changes.
-    let changes = RuntimeBroadcast<OwnershipChange>()
+    let changes = TrackedFanOut<OwnershipChange>(buffering: .bufferingNewest(64))
+    /// Which accounts this process may acquire and how their owners post (agent access 2.3, 2.4); every ownable
+    /// account, posting as usual, until the process's standing says otherwise.
+    private(set) var plan = OwnershipPlan.everyOwnable
 
     /// A coordinator for one process.
     package init(
@@ -73,7 +86,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     }
 
     /// Every later ownership change.
-    package nonisolated func stateChanges() -> AsyncStream<OwnershipChange> {
+    package nonisolated func stateChanges() -> TrackedStream<OwnershipChange> {
         changes.subscribe()
     }
 
@@ -105,9 +118,37 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
     }
 
+    /// Applies the process's ownership plan (agent access 2.4): an owned account the new scope leaves out, or whose
+    /// owner posts with another profile, yields with `planChanged`; every loop re-reads, so an account the scope now
+    /// admits is acquired and one it left waits `outOfScope`. Nothing restarts: the episode keeps running.
+    package func apply(_ next: OwnershipPlan) {
+        guard next != plan else {
+            return
+        }
+        plan = next
+        for (key, slot) in slots {
+            if let runtime = slot.runtime, !next.scope.admits(key) || runtime.composedPosting != next.posting {
+                runtime.requestTeardown(TeardownRequest(reason: .planChanged, lock: .release))
+            }
+            slot.changed.notify()
+        }
+    }
+
     /// Yields `account` for `reason` if this process owns it (a `yieldRequested` in the agent, a `loggingOut` stage).
     package func yield(_ account: AccountKey, reason: YieldReason) {
         slots[account]?.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
+    }
+
+    /// Agent access changed (`agentAccessChanged`, agent access 8.2): each account's arrival journal is switched on or
+    /// off as the registry's grant rows say now, so a newly granted account records from its next commit and a revoked
+    /// one stops (and has its journal deleted by the next write).
+    package func agentAccessChanged() async {
+        for (account, slot) in slots {
+            guard let recording = slot.recording else {
+                continue
+            }
+            recording.set(await environment.grantPresence.journal(for: account))
+        }
     }
 
     /// Yields every owned account and keeps every loop from acquiring again (the app quits, the agent stops); a
@@ -132,20 +173,25 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         let key = registered.key
         let slot = AccountSlot()
         slots[key] = slot
-        let context = AccountContext(account: registered, role: environment.role, environment: environment)
+        let context = AccountContext(account: registered, role: environment.role, environment: environment, lock: await storedLock(of: key))
+        slot.recording = context.arrivals.recording
+        let clocks = LoopClocks(time: environment.time)
         while !Task.isCancelled, !slot.quitting {
             let generation = slot.changed.generation
             switch await attempt(context: context, slot: slot) {
             case .retry:
                 continue
-            case .wait(let reason):
-                set(.observing(reason), for: key)
-                await waitForChange(slot: slot, since: generation, unavailableAfter: unavailableTimer(for: reason))
+            case .wait(let wait):
+                set(.observing(wait.reason), for: key)
+                let deadlines = slot.retry.deadlines(
+                    after: wait.cause, timer: unavailableTimer(for: wait.reason), clocks: clocks, jitter: environment.syncJitter.next())
+                await waitForChange(slot: slot, account: key, since: generation, deadlines: deadlines, clocks: clocks)
             case .ended(let end):
+                slot.retry.restart()
                 switch end {
                 case .released(.loggingOut):
                     set(.observing(.blocked(.stageNotOwnable)), for: key)
-                    await waitForChange(slot: slot, since: generation, unavailableAfter: nil)
+                    await waitForChange(slot: slot, account: key, since: generation, deadlines: .changeOnly, clocks: clocks)
                 case .released, .fenced, .handedOver:
                     continue
                 }
@@ -155,57 +201,88 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         slots[key] = nil
     }
 
-    /// One acquisition attempt and, when it succeeds, the lease's run.
+    /// The lock the registry stores for `account` (CR-W12-72), which its restriction watch starts from; a registry that
+    /// cannot be read is taken as storing none, which the account's next refused request corrects.
+    private func storedLock(of account: AccountKey) async -> StoredLock {
+        do throws(RegistryFailure) {
+            return try await environment.registry.lock(of: account)
+        } catch {
+            Log.ownership.error("the stored account lock could not be read: \(String(describing: error), privacy: .public)")
+            return .unlocked
+        }
+    }
+
+    /// One acquisition attempt and, when it succeeds, the lease's run. A stop says what keeps the account from being
+    /// owned and whether a backoff tries again (`AttemptWait`, CR-W13-163).
     private func attempt(context: AccountContext, slot: AccountSlot) async -> AttemptOutcome {
         let key = context.key
-        guard await stageIsOwnable(key) else {
-            return .wait(.blocked(.stageNotOwnable))
+        guard plan.scope.admits(key) else {
+            return .wait(.until(.blocked(.outOfScope)))
+        }
+        if case .stop(let wait) = await stageCheck(key) {
+            return .wait(wait)
         }
         if case .agent = environment.role.behaviour {
             if case .running = RoleLock.isAppRunning(environment.paths) {
                 set(.observing(.lowerPriority), for: key)
+                slot.retry.restart()
                 await waitForApp(slot: slot)
                 return .retry
             }
             if let readers = try? openReaders(context), case .blocked = await crashLoop.isBlocked(key, readers: readers) {
                 await environment.board.report(.problem(.catchUpKeepsFailing), from: .ownership, account: key)
-                return .wait(.blocked(.catchUpKeepsFailing))
+                return .wait(.until(.blocked(.catchUpKeepsFailing)))
             }
         }
         let identity: BoundIdentity
         switch await custody(context) {
         case .usable(let bound): identity = bound
-        case .refused: return .wait(.blocked(.custody))
+        case .refused(let cause): return .wait(AttemptWait(reason: .blocked(.custody), cause: cause))
         }
         set(.acquiring, for: key)
         let holder: LeaseHolder
         switch await lease(context: context, slot: slot) {
         case .acquired(let acquired): holder = acquired
-        case .refused(let block): return .wait(block)
+        case .refused(let wait): return .wait(wait)
         case .retry: return .retry
         }
-        guard let row = await ownableRow(key) else {
+        let row: RegisteredAccount
+        switch await ownableRow(key) {
+        case .ownable(let read):
+            row = read
+        case .notOwnable:
             holder.release()
-            return .wait(.blocked(.stageNotOwnable))
+            return .wait(.until(.blocked(.stageNotOwnable)))
+        case .unreadable(let failure):
+            holder.release()
+            return .wait(AttemptWait(reason: .blocked(.registryUnreadable(failure)), cause: WaitCause(registry: failure)))
         }
         if case .agent = environment.role.behaviour, case .running = RoleLock.isAppRunning(environment.paths) {
             holder.release()
             return .retry
         }
+        guard plan.scope.admits(key) else {
+            holder.release()
+            return .wait(.until(.blocked(.outOfScope)))
+        }
         guard let lease = holder.take() else {
             return .retry
         }
+        context.arrivals.recording.set(await environment.grantPresence.journal(for: key))
         let runtime: AccountRuntime
         do {
             runtime = try await AccountRuntime.start(
-                context: context.reading(row), environment: environment, lease: lease, identity: identity, conditions: conditions,
+                context: context.reading(row, posting: plan.posting), environment: environment, lease: lease, identity: identity, conditions: conditions,
                 crashLoop: crashLoop)
         } catch {
             Log.ownership.fault("the account runtime could not start: \(String(describing: error), privacy: .public)")
-            if case .store(let failure) = error, let problem = StorageProblem(failure) {
+            guard case .store(let failure) = error else {
+                return .wait(.until(.blocked(.composition)))
+            }
+            if let problem = StorageProblem(failure) {
                 await environment.board.report(.problem(.storageUnavailable(problem)), from: .ownership, account: key)
             }
-            return .wait(.blocked(.composition))
+            return .wait(AttemptWait(reason: .blocked(.composition), cause: WaitCause(store: failure)))
         }
         await environment.board.report(.clear, from: .ownership, account: key)
         environment.census.enroll(runtime)
@@ -230,7 +307,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
 
     /// The custody check (EI 1.7) and what its verdict means for health and the registry. A check that cannot read
     /// the store's binding because the store cannot be read (a full disk, an I/O failure, a damaged file) shows that
-    /// storage problem until a later check finds the store usable (backbone 5.2: storage failures are visible).
+    /// storage problem until a later check finds the store usable (backbone 5.2: storage failures are visible), and a
+    /// `busy`, `io` or full-disk failure is checked again after the backoff (CR-W13-163). Every other refusal waits
+    /// for a change: the sealing key's answer, unlock or wake (EI 1.6), the user's choice, a registry change.
     private func custody(_ context: AccountContext) async -> CustodyStanding {
         let check = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
         let deadline: KeychainDeadline =
@@ -245,13 +324,13 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             await board.report(.clear, from: .custody, account: key)
             return .usable(identity)
         case .waitingForKey(.locked):
-            return .refused
+            return .refused(.condition)
         case .waitingForKey(let reason):
             await board.report(.problem(.sealingKeyUnavailable(reason)), from: .custody, account: key)
-            return .refused
+            return .refused(.condition)
         case .keyMissing(let loss):
             await board.report(.problem(.storeIntegrity(.keyMissing(loss))), from: .custody, account: key)
-            return .refused
+            return .refused(.condition)
         case .retired(let reason):
             await board.report(.problem(.storeIntegrity(.retired(reason))), from: .custody, account: key)
             do {
@@ -259,14 +338,14 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             } catch {
                 Log.identity.error("a custody retirement could not be recorded: \(String(describing: error), privacy: .public)")
             }
-            return .refused
+            return .refused(.condition)
         case .undecided(.binding(.store(let failure))):
             if let problem = StorageProblem(failure) {
                 await board.report(.problem(.storageUnavailable(problem)), from: .custody, account: key)
             }
-            return .refused
+            return .refused(WaitCause(store: failure))
         case .undecided:
-            return .refused
+            return .refused(.condition)
         }
     }
 }

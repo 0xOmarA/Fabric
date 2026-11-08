@@ -1,12 +1,16 @@
-internal import FabricCore
-internal import FabricStore
+package import FabricCore
+package import FabricStore
 
 /// The `x-fabric-open` URL a notification carries in `userInfo["x-fabric-open"]` and the headless role's relay
 /// hands to the UI (PN 1.8.6, 1.8.7): store nids and digests only, so no Matrix identifier reaches the OS
 /// notification database or the activation table.
 ///
 /// Format `x-fabric-open://n?v=1&k=<kind>&a=<AccountKey>[&r=<room nid>][&e=<event nid>][&t=<thread root nid>]
-/// [&d=<alert digest>]`, with exactly the parameters its kind needs, in that order. Decoding is strict: an unknown
+/// [&d=<alert digest>]`, with exactly the parameters its kind needs, in that order. Agent access's notices (agent
+/// access 4.4, 4.7; CR-W14-29) add three kinds that name no Matrix identifier either: `agentRequest` with the request
+/// code and the notice's activation token (`c`, `o`), `agentStep` with the step id and its activation token (`s`, `o`),
+/// and `agentOperation` with the account and the operation's command (`a`, `c`); only a token the app verifies opens a
+/// sheet, so a URL from anywhere else only selects the row in Settings > Agents. Decoding is strict: an unknown
 /// version, kind or parameter, a repeated or missing parameter, or a nid that is not a positive integer throws,
 /// so a stale or forged URL never opens a default place. The codec lives beside the presenter, which writes it, so
 /// both the poster and the runtime's router and relay use one definition (change record, see `designChanges`).
@@ -68,6 +72,83 @@ package enum ActivationDestination: Sendable, Equatable {
     case notification(NotificationDestination)
     /// The fix for a health notice of this scope.
     case healthFix(HealthScope)
+    /// An agent-access notice's sheet (agent access 4.4, 4.7).
+    case agentAccess(AgentAccessActivation)
+}
+
+/// Where an agent-access notice's click goes (agent access 4.4 steps 3 and 4, 4.7; CR-W14-29): the approval sheet of a
+/// request, the step sheet of a step, or the sheet an operation's needs-user destination names. The tokens are the
+/// notices' 16 random activation bytes; the app opens the sheet only when the token matches what the agent stored.
+package enum AgentAccessActivation: Sendable, Equatable {
+    /// `fab1.a.request`: the request `code` (`K7Q-42F`) with the notice's activation `token`.
+    case request(code: ActivationRequestCode, token: ActivationBytes)
+    /// `fab1.a.step`: the step `step` (16 bytes) with its activation `token`.
+    case step(step: ActivationBytes, token: ActivationBytes)
+    /// `fab1.a.attention`: the operation `command` of `account`.
+    case operation(account: AccountKey, command: CommandID)
+}
+
+/// Sixteen bytes an activation URL carries in hex: a notice's activation token or a step id (agent access 4.4).
+package struct ActivationBytes: Sendable, Hashable {
+    /// Exactly 16 bytes.
+    package let bytes: [UInt8]
+
+    /// Wraps 16 bytes; any other count is refused.
+    package init?(bytes: [UInt8]) {
+        guard bytes.count == 16 else {
+            return nil
+        }
+        self.bytes = bytes
+    }
+
+    /// The 32 lower-case hex digits.
+    var hex: String {
+        String(decoding: bytes.flatMap { [Self.digits[Int($0 >> 4)], Self.digits[Int($0 & 0x0F)]] }, as: UTF8.self)
+    }
+
+    /// The lower-case hex digits.
+    private static let digits = Array("0123456789abcdef".utf8)
+
+    /// Decodes 32 lower-case hex digits; anything else is `malformed`.
+    init(hex: String) throws(ActivationURLError) {
+        let values = hex.utf8.map { digit in Self.digits.firstIndex(of: digit) }
+        var bytes: [UInt8] = []
+        var high: Int?
+        for value in values {
+            guard let value else {
+                throw .malformed
+            }
+            if let first = high {
+                bytes.append(UInt8(truncatingIfNeeded: first << 4 | value))
+                high = nil
+            } else {
+                high = value
+            }
+        }
+        guard high == nil, let token = ActivationBytes(bytes: bytes) else {
+            throw .malformed
+        }
+        self = token
+    }
+}
+
+/// A request code as an activation URL carries it (agent access 4.4): upper-case letters, digits and hyphens, 1 to
+/// 16 of them, so it needs no escaping.
+package struct ActivationRequestCode: Sendable, Hashable {
+    /// The code's text.
+    package let text: String
+
+    /// Validates a code.
+    package init?(_ text: String) {
+        let bytes = Array(text.utf8)
+        let allowed = bytes.allSatisfy { byte in
+            (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte) || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || byte == UInt8(ascii: "-")
+        }
+        guard (1...16).contains(bytes.count), allowed else {
+            return nil
+        }
+        self.text = text
+    }
 }
 
 /// The URL parameters of a destination, and their decoding.
@@ -90,6 +171,12 @@ private struct ActivationFields {
             parameters = [Parameter(name: "k", value: "health")]
         case .healthFix(.account(let key)):
             parameters = [Parameter(name: "k", value: "health"), Parameter(name: "a", value: key.rawValue)]
+        case .agentAccess(.request(let code, let token)):
+            parameters = [Parameter(name: "k", value: "agentRequest"), Parameter(name: "c", value: code.text), Parameter(name: "o", value: token.hex)]
+        case .agentAccess(.step(let step, let token)):
+            parameters = [Parameter(name: "k", value: "agentStep"), Parameter(name: "s", value: step.hex), Parameter(name: "o", value: token.hex)]
+        case .agentAccess(.operation(let account, let command)):
+            parameters = [Parameter(name: "k", value: "agentOperation"), Parameter(name: "a", value: account.rawValue), Parameter(name: "c", value: command.description)]
         case .notification(let destination):
             let account = Parameter(name: "a", value: destination.account.rawValue)
             switch destination.target {
@@ -128,6 +215,23 @@ private struct ActivationFields {
                 return .healthFix(.agent)
             }
             return .healthFix(.account(try account(key)))
+        }
+        switch kind {
+        case "agentRequest":
+            guard let code = ActivationRequestCode(try required("c", parameters)) else {
+                throw .malformed
+            }
+            return .agentAccess(.request(code: code, token: try ActivationBytes(hex: try required("o", parameters))))
+        case "agentStep":
+            return .agentAccess(.step(step: try ActivationBytes(hex: try required("s", parameters)), token: try ActivationBytes(hex: try required("o", parameters))))
+        case "agentOperation":
+            let command = try ActivationBytes(hex: try required("c", parameters))
+            guard let id = try? CommandID(bytes: command.bytes) else {
+                throw .malformed
+            }
+            return .agentAccess(.operation(account: try account(try required("a", parameters)), command: id))
+        default:
+            break
         }
         let destination = try account(try required("a", parameters))
         let target: DestinationTarget

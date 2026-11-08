@@ -1,0 +1,56 @@
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The fault proxy's Python unit checks (`Tests/Peers/proxy/test_*.py`, ES 1.13.3): its virtual clock's checkpoint
+/// table, `Date` and parked sleepers, how long its real clock sleeps, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages, a forwarded
+/// answer's `Date`, the virtual long poll against a scripted server and the port holder of a refusing listener. Each
+/// module runs in the shared venv's Python (which has aiohttp), isolated and without writing bytecode into the
+/// repository, and must run exactly its number of checks, so a module whose checks stopped being discovered fails too.
+@Suite(.scratchDirectory)
+struct ProxyUnitCheckTests {
+    /// The proxy's folder, where the checks import its modules from.
+    private static let proxyFolder = Tooling.repositoryRoot.appending(path: "Tests/Peers/proxy", directoryHint: .isDirectory)
+
+    /// Every check of the module passes, and the module ran as many checks as it holds.
+    @Test(arguments: ProxyCheckModule.allCases)
+    func proxyCheckModulePassesEveryCheck(module: ProxyCheckModule) async throws {
+        // Arrange
+        let python = Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
+        let folder = Self.proxyFolder.path(percentEncoded: false)
+
+        // Act
+        let result = try await Tooling.run(
+            python, arguments: ["-I", "-B", "-m", "unittest", "discover", "-s", folder, "-t", folder, "-p", "\(module.rawValue).py"])
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(result.standardError.contains("\nRan \(module.checks) tests in "), "\(result.standardError)")
+    }
+}
+
+/// A module of the proxy's Python unit checks and how many checks it holds.
+enum ProxyCheckModule: String, CaseIterable, Sendable {
+    /// `test_clock.py`: the checkpoint table, the virtual `Date`, which sleepers count as parked and the real clock's
+    /// sleeps.
+    case clock = "test_clock"
+    /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket, virtual ages and a forwarded
+    /// answer's `Date`.
+    case timers = "test_timers"
+    /// `test_virtual_long_poll.py`: the listener's virtual long poll (parked only while the server's last empty answer
+    /// was built after every write it had answered, asked again after each write of its tenant), its re-asks for torn
+    /// answers against a scripted server, and the end of a removed rule's rewrites.
+    case virtualLongPoll = "test_virtual_long_poll"
+    /// `test_refusal.py`: a refusing listener's port holder.
+    case refusal = "test_refusal"
+
+    /// The number of checks the module holds.
+    var checks: Int {
+        switch self {
+        case .clock: 12
+        case .timers: 17
+        case .virtualLongPoll: 47
+        case .refusal: 3
+        }
+    }
+}

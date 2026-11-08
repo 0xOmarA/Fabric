@@ -2,11 +2,12 @@ package import FabricCore
 internal import FabricNotify
 package import FabricStore
 
-/// The background-delivery preference and the registration stamp in `registry.sqlite` (PN 1.2.3), over a connection
-/// of its own with the registry's module and PN's `device_preference` module.
+/// The background-delivery preference, the agent access preference (agent access 2.3) and the registration stamp in
+/// `registry.sqlite` (PN 1.2.3), over a connection of its own with the registry's module and PN's `device_preference`
+/// module.
 ///
-/// The app writes both: the preference when the user changes it (every write posts `agentStatusChanged`, which makes a
-/// dormant agent re-read it), the stamp before every `register()` (no signal: the only agent that must read a new stamp
+/// The app writes all three: each preference when the user changes it (every write posts `agentStatusChanged`, which
+/// makes a dormant or serving agent re-read it), the stamp before every `register()` (no signal: the only agent that must read a new stamp
 /// is the one that registration starts, and it reads the stamp at launch). The agent only reads them.
 ///
 /// ```swift
@@ -54,6 +55,25 @@ package actor DevicePreferences {
     package func setBackgroundDelivery(_ preference: BackgroundDeliveryPreference) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(PreferenceStatement.upsert, preference.rawValue)
+        }
+        signals.post(.agentStatusChanged)
+    }
+
+    /// The agent access preference (agent access 2.3); `on` while no row exists.
+    package func agentAccess() async throws(StoreFailure) -> AgentAccessReading {
+        let code = try await database.read { txn throws(StoreFailure) in
+            try txn.query(AccessPreferenceQuery.current, NoBindings()).first
+        }
+        guard let code else {
+            return .known(.on)
+        }
+        return AgentAccessPreference(rawValue: code).map(AgentAccessReading.known) ?? .unrecognized(code)
+    }
+
+    /// Writes the agent access preference and posts `agentStatusChanged`, so a running agent re-reads its standing.
+    package func setAgentAccess(_ preference: AgentAccessPreference) async throws(StoreFailure) {
+        try await database.write { txn throws(StoreFailure) in
+            try txn.execute(AccessPreferenceStatement.upsert, preference.rawValue)
         }
         signals.post(.agentStatusChanged)
     }

@@ -2,9 +2,11 @@ internal import FabricAccount
 internal import FabricAPI
 package import FabricCore
 internal import FabricMedia
+internal import FabricNet
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
+internal import FabricSync
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
@@ -49,10 +51,11 @@ package final class AppComposition {
     package private(set) var process: AppProcess?
     /// Where the composition stands.
     package private(set) var phase = CompositionPhase.launching
-    /// Starts each opened account's feed relay and call work inside the running task group.
-    private let helpers: AsyncStream<AccountHelper>
+    /// Starts each opened account's feed relay and call work inside the running task group; a tracked wait (backbone
+    /// 3.7), so the loop that starts them is idle between sessions.
+    private let helpers: TrackedStream<AccountHelper>
     /// Its continuation.
-    private let helperStarts: AsyncStream<AccountHelper>.Continuation
+    private let helperStarts: TrackedStream<AccountHelper>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
     /// The sign-in, while the window shows it.
@@ -63,8 +66,6 @@ package final class AppComposition {
     private let suiteCall: SuiteCallChoice
     /// The benchmark scenario a bench bundle drives (ES-S4).
     private let scenario: PerfScenarioRun
-    /// The freshness reports of the accounts.
-    private let freshness = FreshnessBoard()
     /// The suite's own work (its call).
     private let suiteTasks = ModelTasks()
     /// Whether the first frame was drawn: sessions opened from then on start watching at once.
@@ -89,7 +90,9 @@ package final class AppComposition {
         suiteCall = call
         self.scenario = scenario
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
-        (helpers, helperStarts) = AsyncStream.makeStream(of: AccountHelper.self)
+        let pair = TrackedStream<AccountHelper>.makeStream()
+        helpers = pair.stream
+        helperStarts = pair.continuation
     }
 
     /// The window shell, created once (`applicationWillFinishLaunching`).
@@ -182,7 +185,8 @@ package final class AppComposition {
         phase = .failed
     }
 
-    /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
+    /// The app is quitting (`applicationShouldTerminate`): the shown account's typing stops and the stops are in its
+    /// inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
     package func quit() async -> QuitProgress {
@@ -192,6 +196,7 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            await window?.session?.composing.stopAll()
             guard let process else {
                 return .nothingToStop
             }
@@ -236,7 +241,7 @@ package final class AppComposition {
 
     /// Shows the sign-in in place of an account (no account is signed in on this Mac).
     private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
-        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler) { [weak self] account in
+        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { [weak self] account in
             await self?.signedIn(account)
         }
         signIn = surface
@@ -299,11 +304,13 @@ package final class AppComposition {
             estimate: ServerClockEstimate(time: environment.time), time: environment.time)
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
-            settings: SettingsContext(environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows),
+            settings: SettingsContext(
+                environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows,
+                timeZone: parts.timeZone, journal: process.runtime.journal),
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
-                journal: process.runtime.journal, preferences: process.preferences, agent: agent, systemEvents: process.system.systemEvents,
-                time: environment.time),
+                restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
+                systemEvents: process.system.systemEvents, time: environment.time),
             reauthentication: reauthentication)
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
@@ -313,8 +320,9 @@ package final class AppComposition {
             drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication)
     }
 
-    /// The session of `account`, opened once: its surface over the process, its relay started in the running group.
-    /// The session is about to be shown, so drafts are sealed with its account's key from now on.
+    /// The session of `account`, opened once: its surface over the process, its relay started in the running group, and
+    /// the freshness board seeded from its store before any of its models reads it. The session is about to be shown,
+    /// so drafts are sealed with its account's key from now on.
     private func session(for account: AccountKey) async -> AccountSession? {
         guard let process else {
             return nil
@@ -329,19 +337,25 @@ package final class AppComposition {
         guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
             return nil
         }
-        let services = window.services(drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database), freshness: freshness)
+        await Self.seedFreshness(of: surface, on: process.freshness)
+        let services = window.services(
+            drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database),
+            freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
         if let open = sessions[account] {
             return open
         }
+        let capabilities = LiveCapabilities(
+            AccountCapabilities(
+                access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
-            sender: process.environment.network.sender, recording: parts.recording, start: start)
+            sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)
         guard let sessionParts, let bannerActions else {
             return nil
         }
         let session = AccountSession(
-            surface: surface, services: services, calls: calls,
+            surface: surface, services: services, calls: calls, capabilities: capabilities,
             context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
         window.attach(session)
         sessions[account] = session
@@ -352,6 +366,19 @@ package final class AppComposition {
         helperStarts.yield(.calls(calls.runner))
         helperStarts.yield(.media(surface.media))
         return session
+    }
+
+    /// Seeds `board` with what `surface`'s store alone shows (DC 6.3, STARTUP-06; CR-W13-164), read before the first
+    /// frame: `catchingUp` for a store that was loaded, so the window never shows stored data as current before the
+    /// account's runtime has heard from the server, and `neverLoaded` before the first sync. The seed never replaces
+    /// what the runtime already reported (`FreshnessBoard.seed(_:for:)`). A store that cannot be read now leaves the
+    /// board as it is: `neverLoaded` until the runtime reports.
+    private static func seedFreshness(of surface: AccountSurface, on board: FreshnessBoard) async {
+        do throws(StoreFailure) {
+            board.seed(try await StoredStream.read(from: surface.readers), for: surface.key)
+        } catch {
+            Log.launch.error("the stored stream could not be read for the freshness board: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// A suite bundle's call (ES-S5): a voice call in the room the suite names, of the shown account, once that room is
@@ -378,10 +405,10 @@ package final class AppComposition {
 
     /// A bench bundle's scenario (ES-S4): driven in the window once the runtime runs; its result ends the app.
     private func driveScenario(in window: MainWindowController, process: AppProcess) {
-        guard case .drive(let name, let recording, let meter, let pacing) = scenario else {
+        guard case .drive(let name, let recording, let meter, let pacing, let readings) = scenario else {
             return
         }
-        let driver = PerfScenarioDriver(window: window, meter: meter, clock: process.environment.time.continuous, pacing: pacing)
+        let driver = PerfScenarioDriver(window: window, meter: meter, time: process.environment.time, readings: readings, pacing: pacing)
         suiteTasks.spawn {
             recording.complete(await driver.run(name))
         }
@@ -390,9 +417,9 @@ package final class AppComposition {
     /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown.
     private func firstFrame(in window: MainWindowController) async -> Int {
         let interval = interval
-        return await withCheckedContinuation { continuation in
+        return await TrackedContinuation.wait { (resumer: TrackedResumer<Int, Never>) in
             let gate = FirstFrameGate(scheduler: window.scheduler, interval: interval, readiness: { window.firstFrameReadiness }) { rooms in
-                continuation.resume(returning: rooms)
+                resumer.resume(returning: rooms)
             }
             gate.arm()
         }
@@ -404,24 +431,29 @@ package final class AppComposition {
         let queue = queue
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
-        await withTaskGroup(of: RuntimeChild.self) { group in
-            group.addTask {
+        let activity = process.environment.time.activity
+        await withTrackedTaskGroup(in: activity, of: RuntimeChild.self) { group in
+            group.addTask("app.runtime") {
                 await process.runtime.run()
                 return .runtime
             }
-            group.addTask {
-                await withTaskGroup(of: Void.self) { started in
+            group.addTask("app.helpers") {
+                await withTrackedDiscardingTaskGroup(in: activity) { started in
                     for await helper in helpers {
-                        started.addTask { await helper.run() }
+                        started.addTask("app.helper") { await helper.run() }
                     }
                 }
                 return .helper
             }
-            group.addTask {
+            group.addTask("app.receipts") {
                 await receipts.run()
                 return .helper
             }
-            group.addTask {
+            group.addTask("app.restrictions") {
+                await process.followRestrictions()
+                return .helper
+            }
+            group.addTask("app.signals") {
                 for await signal in signals {
                     switch signal {
                     case .activationRequested:
@@ -431,7 +463,8 @@ package final class AppComposition {
                         await self.accountsChanged(process)
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
-                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested:
+                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
+                        .agentAccessChanged:
                         break
                     }
                 }
@@ -439,13 +472,13 @@ package final class AppComposition {
             }
             if let registrar, let agent = agentStatus {
                 let states = await registrar.states()
-                group.addTask {
+                group.addTask("app.agentStates") {
                     for await state in states {
                         agent.record(state)
                     }
                     return .helper
                 }
-                group.addTask {
+                group.addTask("app.agentReconcile") {
                     await registrar.reconcileLogging()
                     return .helper
                 }
@@ -475,7 +508,7 @@ package final class AppComposition {
         }
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
-            probe: process.system.probe, own: own, awake: process.system.time.suspending)
+            probe: process.system.probe, own: own, time: process.system.time)
     }
 }
 

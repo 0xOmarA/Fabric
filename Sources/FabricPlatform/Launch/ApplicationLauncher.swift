@@ -1,6 +1,6 @@
 package import AppKit
+package import FabricCore
 package import FabricRuntime
-internal import FabricCore
 internal import os
 
 /// The platform side of `ActivationRelay` (PN 1.8.7): the cold launch of a fresh UI-role instance from the headless
@@ -11,7 +11,9 @@ internal import os
 /// can never start the headless role, which needs the agent argument (backbone 1.4.1). macOS activates the process a
 /// notification response was delivered to, the headless role included, possibly after the launch (F-PN18), so once
 /// the launch returns the process this process hands its activation to the launched one (`yieldActivation(to:)`, then
-/// `activate(from:)`) and repeats the hand-over each time it becomes active during the next 5 s.
+/// `activate(from:)`) and repeats the hand-over each time it becomes active during the next 5 s, measured on the
+/// continuous clock of the role's `TimeSource`. The launch itself is an external wait on `platform.openApplication`
+/// (backbone 3.7): LaunchServices answers it, not a tracked task.
 ///
 /// Warm path (`yieldToRunningInterface`): a UI-role process that found `app.lock` held is an activator; it yields
 /// to the running UI role (this bundle, `.regular`, another pid) and asks for its activation
@@ -19,8 +21,8 @@ internal import os
 /// attention itself (ES).
 ///
 /// ```swift
-/// let launcher = ApplicationLauncher()
-/// let relay = ActivationRelay(store: agentStore, signals: signals, launcher: launcher, awake: time.suspending)
+/// let launcher = ApplicationLauncher(time: time)
+/// let relay = ActivationRelay(store: agentStore, signals: signals, launcher: launcher, time: time)
 /// ```
 @MainActor
 package final class ApplicationLauncher: FreshInstanceLauncher {
@@ -31,11 +33,14 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
     private let bundle: URL
     /// Finds the running UI role.
     private let probe: RunningProcessProbe
+    /// The clocks the hand-over window is measured on.
+    private let time: TimeSource
     /// The hand-over in progress, if any.
     private var handOver: ActivationHandOver?
 
-    /// A launcher of `bundle` (the running bundle by default).
-    package init(bundle: URL = Bundle.main.bundleURL, probe: RunningProcessProbe = RunningProcessProbe()) {
+    /// A launcher of `bundle` (the running bundle by default) whose hand-over window runs on `time`.
+    package init(time: TimeSource, bundle: URL = Bundle.main.bundleURL, probe: RunningProcessProbe = RunningProcessProbe()) {
+        self.time = time
         self.bundle = bundle
         self.probe = probe
     }
@@ -62,16 +67,35 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
     /// Opens the bundle as a new instance and starts the hand-over to it.
     private func launch(_ activation: ActivationLaunch) async -> LaunchOutcome {
         let configuration = LaunchConfiguration(activation).openConfiguration()
-        do {
-            let launched = try await NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+        let bundle = bundle
+        let opened = await ExternalWait.wait(on: "platform.openApplication") { (resumer: TrackedResumer<OpenedApplication, Never>) in
+            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { application, error in
+                switch (application, error) {
+                case (.some(let application), .none): resumer.resume(returning: .launched(pid: application.processIdentifier))
+                case (_, .some(let error)): resumer.resume(returning: .failed(code: (error as NSError).code))
+                case (.none, .none): resumer.resume(returning: .failed(code: NSFileReadUnknownError))
+                }
+            }
+        }
+        switch opened {
+        case .launched(let pid):
             handOver?.stop()
-            handOver = ActivationHandOver.start(to: launched, for: Self.handOverWindow)
-            Log.platform.notice("launched a UI-role instance, pid \(launched.processIdentifier, privacy: .public)")
+            handOver = NSRunningApplication(processIdentifier: pid).map { ActivationHandOver.start(to: $0, for: Self.handOverWindow, on: time) }
+            Log.platform.notice("launched a UI-role instance, pid \(pid, privacy: .public)")
             return .launched
-        } catch {
-            return .failed(code: (error as NSError).code)
+        case .failed(let code):
+            return .failed(code: code)
         }
     }
+}
+
+/// What LaunchServices answered a cold launch: the launched process by its pid, which the main actor looks up again for
+/// the hand-over (a process that already ended gets none).
+private enum OpenedApplication: Sendable {
+    /// The launched process.
+    case launched(pid: Int32)
+    /// The launch failed with this Cocoa error code.
+    case failed(code: Int)
 }
 
 /// What an activator's yield did.
@@ -125,21 +149,26 @@ package enum ActivationChoice: Sendable, Equatable {
 
 /// Hands this process's activation to a launched UI-role process: at once, and again each time macOS activates this
 /// process during the window, because the activation macOS gives the process a notification response was delivered
-/// to can arrive after the launched process asked for its own (F-PN18).
+/// to can arrive after the launched process asked for its own (F-PN18). The window ends on the continuous clock of the
+/// role's `TimeSource`, as a tracked root of its activity (backbone 3.7, 6.4), so a test on a manual clock closes it by
+/// advancing.
 @MainActor
 final class ActivationHandOver {
     /// The launched UI-role process.
     private let target: NSRunningApplication
     /// The observer of this process's activation while the window is open.
     private var observer: (any NSObjectProtocol)?
+    /// The task that ends the window.
+    private var closing: Task<Void, Never>?
 
     /// A hand-over to `target` that has not started.
     private init(target: NSRunningApplication) {
         self.target = target
     }
 
-    /// Hands activation to `target` now and on every activation of this process within `window`.
-    static func start(to target: NSRunningApplication, for window: Duration) -> ActivationHandOver {
+    /// Hands activation to `target` now and on every activation of this process within `window` of `time`'s continuous
+    /// clock.
+    static func start(to target: NSRunningApplication, for window: Duration, on time: TimeSource) -> ActivationHandOver {
         let handOver = ActivationHandOver(target: target)
         handOver.perform()
         handOver.observer = NotificationCenter.default.addObserver(
@@ -149,18 +178,28 @@ final class ActivationHandOver {
                 autoreleasepool { handOver.perform() }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Int(window.components.seconds))) {
-            MainActor.assumeIsolated {
-                handOver.stop()
-            }
-        }
+        handOver.closeWindow(after: window, on: OpenedClock.continuous(of: time), in: time.activity)
         return handOver
     }
 
-    /// Stops watching this process's activation.
+    /// Starts the tracked root that ends the window `window` from now on `clock`, unless `stop()` cancels it first. It
+    /// holds the hand-over until then, at most the window's length.
+    private func closeWindow(after window: Duration, on clock: OpenedClock, in activity: Activity) {
+        let handOver = self
+        closing = activity.root("platform.activationHandOver") {
+            guard (try? await clock.sleep(for: window)) != nil else {
+                return
+            }
+            await handOver.stop()
+        }
+    }
+
+    /// Stops watching this process's activation and the window's timer.
     func stop() {
         observer.map(NotificationCenter.default.removeObserver)
         observer = nil
+        closing?.cancel()
+        closing = nil
     }
 
     /// Lets `target` take the activation and asks for it on its behalf.

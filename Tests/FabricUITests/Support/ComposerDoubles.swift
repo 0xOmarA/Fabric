@@ -4,9 +4,11 @@ import FabricPresentation
 import FabricRichText
 import FabricStore
 import FabricSync
-import FabricUI
+import FabricTestTime
 import FabricWork
 import Synchronization
+
+@testable import FabricUI
 
 /// Identifiers the composer tests share.
 enum ComposerFixture {
@@ -245,14 +247,24 @@ private struct SaveWatcher {
 final class ListSuggestions: AutocompleteSource {
     /// The names offered.
     private let names: [String]
+    /// Where each request waits before it answers (open unless the test holds the answers).
+    private let gate: ClockFreeLatch
     /// Whether any request ran on the main thread.
     private let ranOnMain = Mutex(false)
     /// The number of requests.
     private let requests = Mutex(0)
 
-    /// Suggestions of `names`.
-    init(names: [String]) {
+    /// Suggestions of `names`, each request answered once `gate` is open (at once by default).
+    init(names: [String], answeringAt gate: ClockFreeLatch = ListSuggestions.openGate()) {
         self.names = names
+        self.gate = gate
+    }
+
+    /// A gate open from the start: requests answer at once.
+    static func openGate() -> ClockFreeLatch {
+        let gate = ClockFreeLatch()
+        gate.open()
+        return gate
     }
 
     /// Whether any request ran on the main thread.
@@ -270,11 +282,15 @@ final class ListSuggestions: AutocompleteSource {
         Thread.isMainThread
     }
 
-    /// The names starting with the query, as user pills, at most `limit`.
+    /// The names starting with the query, as user pills, at most `limit`, once the gate lets the request answer; a
+    /// request cancelled at the gate answers nothing.
     @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
         let onMain = Self.isOnMainThread()
         ranOnMain.withLock { $0 = $0 || onMain }
         requests.withLock { $0 += 1 }
+        guard case .opened = await gate.pass() else {
+            return []
+        }
         let lowered = query.text.lowercased()
         return names.lazy.filter { $0.lowercased().hasPrefix(lowered) }.prefix(limit).compactMap { name in
             (try? UserId("@\(name.lowercased()):example.org")).map {
@@ -331,9 +347,13 @@ final class RecordingComposerHost: ComposerHost {
         requests.append("needsFullAccount")
     }
 
-    /// Records the attachments sent.
-    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment]) {
+    /// The placement of each attachment send, in order.
+    private(set) var attachmentPlacements: [MessagePlacement] = []
+
+    /// Records the attachments sent and where they go.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
         sentAttachments.append(attachments)
+        attachmentPlacements.append(placement)
     }
 }
 
@@ -373,34 +393,42 @@ struct ComposerControllerFixture {
     let sender: GatedSender
     /// The drafts.
     let drafts: RecordingDrafts
-    /// Where draft saves wait.
-    let draftWait: ComposerGate
+    /// The clocks the draft saves wait on and composing signals are measured with.
+    let time: ManualTimeSource
+    /// Where the autocomplete popup is recorded instead of ordered on screen.
+    let surfaces = SurfaceRecorder()
     /// The host.
     let host = RecordingComposerHost()
     /// The prompts.
     let prompts = ScriptedComposerPrompts()
 
-    /// A controller whose sends end with `failure` once `sendGate` opens (open by default), measuring composing signals
-    /// with `clock`.
+    /// A controller whose sends end with `failure` once `sendGate` opens (open by default), waiting for draft saves
+    /// and measuring composing signals on `time`.
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
-        suggestions: ListSuggestions = ListSuggestions(names: []), clock: ComposerSignalClock = ComposerSignalClock()
+        suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource()
     ) {
         if openSends {
             sendGate.open()
         }
         let sender = GatedSender(failing: failure, gate: sendGate)
-        let draftWait = ComposerGate()
         let model = ComposerModel(room: ComposerFixture.room, sender: sender)
         controller = ComposerController(
             configuration: ComposerConfiguration(
-                model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions,
-                wait: { _ in await draftWait.pass() }, now: { clock.now }))
+                model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions, time: time.timeSource,
+                presentation: .offscreen(surfaces)))
         self.sender = sender
         self.drafts = drafts
-        self.draftWait = draftWait
+        self.time = time
         controller.host = host
         controller.prompts = prompts
+    }
+
+    /// Waits until `count` draft saves wait for their delay, then moves the clock past it: every one of them wakes, and
+    /// only the latest change's saves.
+    func passDraftDelay(afterWaiting count: Int) async {
+        await time.clock(of: .continuous).sleepers(atLeast: count)
+        await time.advance(by: DraftSaveScheduler.delay)
     }
 
     /// Types `text` into the composer one committed character at a time; a newline is Option-Return.
@@ -420,28 +448,32 @@ struct ComposerControllerFixture {
     }
 }
 
-/// The instants a composer's signals are measured with, moved only by the test.
-@MainActor
-final class ComposerSignalClock {
-    /// The current instant.
-    private(set) var now = ContinuousClock.now
-
-    /// Moves the clock `duration` forward.
-    func advance(by duration: Duration) {
-        now += duration
-    }
-}
-
 /// A composing signal sink that keeps what it hears.
 @MainActor
 final class RecordingSignalSink: ComposingSignalSink {
     /// The signals heard, in order, with their room.
     private(set) var delivered: [RoomSignal] = []
 
+    /// The idle deadlines heard, in order, with their room.
+    private(set) var deadlines: [RoomDeadline] = []
+
     /// Keeps `signal`.
     func deliver(_ signal: ComposingSignal, in room: RoomId) {
         delivered.append(RoomSignal(room: room, signal: signal))
     }
+
+    /// Keeps the deadline.
+    func typed(in room: RoomId, by composer: any TypingComposer, stopsAt deadline: TypingStopDeadline) {
+        deadlines.append(RoomDeadline(room: room, deadline: deadline))
+    }
+}
+
+/// One idle deadline a composer reported and its room.
+struct RoomDeadline: Equatable {
+    /// The room.
+    let room: RoomId
+    /// When the room's idle stop falls due.
+    let deadline: TypingStopDeadline
 }
 
 /// One composing signal and its room.
@@ -450,4 +482,26 @@ struct RoomSignal: Equatable {
     let room: RoomId
     /// The signal.
     let signal: ComposingSignal
+}
+
+/// A process-signal sink that drops everything (the composer tests over a real inbox have no owner to wake).
+struct ComposerSilentSignals: ProcessSignals {
+    /// Drops the signal.
+    func post(_ signal: ProcessSignal) {}
+
+    /// No signals ever arrive.
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
+    }
+}
+
+/// A sealing key that is always available.
+struct ComposerBenchKey: SealingKeyProvider {
+    /// The key: 32 fixed bytes.
+    private let key = try! SealingKey(SecretBytes(Array(repeating: 9, count: 32)))
+
+    /// The key.
+    func currentSealingKey() -> SealingKeyRead {
+        .available(key)
+    }
 }

@@ -45,8 +45,10 @@ struct PreparedRequest: Sendable {
     /// How the request may go when the account's token is a guest's (ES 1.2.7, 1.3.7).
     let guestAdmission: GuestAdmission
 
-    /// A request for `endpoint`.
-    init<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions, negativeKey: NegativeCacheKey?) {
+    /// A request for `endpoint`; `.localFault(.misroutedRequest)` when the endpoint and the scope name different hosts
+    /// (an identity endpoint outside an identity server's scope or another endpoint inside one, ES 1.2.8), before
+    /// anything is sent.
+    init<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions, negativeKey: NegativeCacheKey?) throws(NetworkFailure) {
         self.scope = scope
         operation = E.operation
         method = E.method
@@ -56,10 +58,7 @@ struct PreparedRequest: Sendable {
         profile = endpoint.timeout
         family = EndpointFamily.of(endpoint)
         let query = endpoint.query
-        switch endpoint.location {
-        case .path(let path): target = .homeserver(path: path.encoded, query: query)
-        case .absolute(let url): target = .absolute(url: url.text, query: query)
-        }
+        target = try Self.target(of: endpoint.location, query: query, auth: E.auth, scope: scope)
         body = Self.transportBody(endpoint.body)
         contentType = endpoint.body.contentType
         self.options = options
@@ -104,18 +103,45 @@ struct PreparedRequest: Sendable {
         guestAdmission = GuestAdmission.of(operation: operation, auth: auth, effect: .read, profileField: nil)
     }
 
+    /// Where a request at `location` goes in `scope`: an identity family path goes to the identity server of an
+    /// `identityServer` scope as an absolute address (so it never counts as an answer of the homeserver), every other
+    /// location stays where it was; any other pairing, or an identity endpoint that asks for a homeserver token, is
+    /// misrouted.
+    private static func target(of location: EndpointLocation, query: [QueryItem], auth: AuthRequirement, scope: RequestScope)
+        throws(NetworkFailure) -> RequestTarget
+    {
+        switch (location, scope) {
+        case (.path(let path), .identityServer(let identity)) where path.base.isIdentityService:
+            switch auth {
+            case .none, .identityToken: return .absolute(url: identity.server.baseText + path.encoded, query: query)
+            case .optionalToken, .accessToken: throw .localFault(.misroutedRequest)
+            }
+        case (.path, .identityServer), (.absolute, .identityServer):
+            throw .localFault(.misroutedRequest)
+        case (.path(let path), .account), (.path(let path), .anonymous), (.path(let path), .provisional):
+            guard !path.base.isIdentityService else {
+                throw .localFault(.misroutedRequest)
+            }
+            return .homeserver(path: path.encoded, query: query)
+        case (.absolute(let url), .account), (.absolute(let url), .anonymous), (.absolute(let url), .provisional):
+            return .absolute(url: url.text, query: query)
+        }
+    }
+
     /// A copy that reports progress as `transfer` (uploads).
     func reporting(_ transfer: TransferTarget) -> PreparedRequest {
         PreparedRequest(copying: self, transfer: transfer)
     }
 
-    /// The absolute URL on `homeserver`.
-    func url(on homeserver: HomeserverURL) throws(RequestBuildError) -> URL {
-        let text =
-            switch target {
-            case .homeserver(let path, let query): homeserver.baseText + path + Self.queryText(query)
-            case .absolute(let url, let query): url + Self.queryText(query)
-            }
+    /// The absolute URL at `origin`: a homeserver path under the homeserver's base URL, an absolute target as it is. A
+    /// homeserver path without a homeserver cannot be built (`PreparedRequest.init` never makes one).
+    func url(on origin: RequestOrigin) throws(RequestBuildError) -> URL {
+        let text: String
+        switch (target, origin) {
+        case (.homeserver(let path, let query), .homeserver(let homeserver)): text = homeserver.baseText + path + Self.queryText(query)
+        case (.homeserver, .identityServer): throw .invalidURL
+        case (.absolute(let url, let query), _): text = url + Self.queryText(query)
+        }
         guard let url = URL(string: text) else {
             throw .invalidURL
         }

@@ -18,7 +18,7 @@ HMAC-SHA-256 keyed by HKDF with info "Pickle", over a serde JSON document), so t
 real types with chosen contents: a twin of a Fabric session decides every later message by vodozemac's
 rules, from exactly the state Fabric holds.
 
-Commands: account_new, account_from_secrets, session_outbound, session_inbound, session_encrypt,
+Commands: account_new, account_from_secrets, account_sign, session_outbound, session_inbound, session_encrypt,
 session_decrypt, session_from_state, session_state, session_id, group_new, group_encrypt, group_session_key,
 inbound_group_new, inbound_group_import, inbound_group_decrypt, inbound_group_export, ed25519_verify,
 ed25519_parse, curve25519_parse, sas_new, sas_establish, sas_codes, sas_mac, sas_verify_mac, sas_commitment,
@@ -144,6 +144,10 @@ class Oracle:
             "identity_key": account.curve25519_key.to_base64(),
             "ed25519_key": account.ed25519_key.to_base64(),
         }
+
+    def cmd_account_sign(self, args):
+        signature = self.get(args["account"]).sign(unb64(args["message"]))
+        return {"signature": signature.to_base64()}
 
     # Olm sessions
 

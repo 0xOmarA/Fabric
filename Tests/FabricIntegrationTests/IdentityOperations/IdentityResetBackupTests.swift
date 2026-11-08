@@ -13,7 +13,7 @@ extension IdentityOperationTests {
     /// version still holds 1,000 keys and carries the new master's signature, and `m.megolm_backup.v1` under N
     /// opens it with no copy under any other key (the checker, given only N); the reset never asked for a restore
     /// or adopted a version, and sent no version create or delete, only the one signature update.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test
     func resetIdentityCarriesBackupForwardWithoutRestore() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -22,8 +22,7 @@ extension IdentityOperationTests {
             let current = try await scenario.driver.send("get_backup_version").member("version")
             let publicKey = try current.member("auth_data").decode(String.self, at: "public_key")
             try await scenario.driver.send(
-                "upload_backup_keys", ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": 1000, "room": "!backup:fabric.test"],
-                timeout: .seconds(300))
+                "upload_backup_keys", ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": 1000, "room": "!backup:fabric.test"])
             let callsBefore = scenario.device.jobs.recorded.count
             let mark = scenario.device.sender.requests.count
             let reset = try PreparedIdentityOperation.resetIdentity()

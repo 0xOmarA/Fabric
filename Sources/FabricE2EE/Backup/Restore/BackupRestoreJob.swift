@@ -33,9 +33,6 @@ package struct BackupRestoreJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 4: background maintenance.
     package static let priority = JobPriority.normal
-    /// Copies merged per transaction.
-    package static let sessionsPerCommit = 250
-
     /// This device.
     private let device: OwnDevice
     /// The request coordinator.
@@ -46,14 +43,20 @@ package struct BackupRestoreJob: DeferredJob {
     private let reads: BackupVersionReads
     /// Decrypted copies of the room in progress that did not fit in one transaction.
     private let held = RestoreHeldCopies()
+    /// How many copies one transaction merges.
+    package let limits: BackupRestoreLimits
 
-    /// A job restoring for `device` through `sender`, merging through `decryption`; `creator`'s registry holds
-    /// `ReadBackupVersionKind`.
-    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService, creator: IntentCreator) {
+    /// A job restoring for `device` through `sender`, merging through `decryption` `limits.sessionsPerCommit` copies
+    /// per transaction; `creator`'s registry holds `ReadBackupVersionKind`.
+    package init(
+        device: OwnDevice, sender: any RequestSender, decryption: DecryptionService, creator: IntentCreator,
+        limits: BackupRestoreLimits = .standard
+    ) {
         self.device = device
         self.sender = sender
         self.decryption = decryption
         reads = BackupVersionReads(creator: creator)
+        self.limits = limits
     }
 
     /// The next chunk: seeding the rooms, or the pending room with the newest activity. Held copies of rooms
@@ -66,6 +69,12 @@ package struct BackupRestoreJob: DeferredJob {
         }
         try releaseSettledRooms(of: version.version, in: snapshot)
         guard try RestoreProgressStore.isSeeded(version.version, in: snapshot) else {
+            // A store that knows no room has nothing to seed: a seed would write no row, the version would still read
+            // as not seeded, and every pass would seed again without end. The first room the store learns of makes
+            // the next plan seed.
+            guard try RestoreProgressStore.hasRoomsToSeed(in: snapshot) else {
+                return .drained
+            }
             return .chunk(.seed(version.version))
         }
         guard let room = try RestoreProgressStore.nextPending(version.version, in: snapshot) else {
@@ -83,7 +92,7 @@ package struct BackupRestoreJob: DeferredJob {
         case .seed(let version):
             return .seed(version)
         case .room(let room):
-            if let left = held.next(room.version, room.room.room, progress: room.room.counts, limit: Self.sessionsPerCommit) {
+            if let left = held.next(room.version, room.room.room, progress: room.room.counts, limit: limits.sessionsPerCommit) {
                 return .room(RestoreRoomBatch(plan: room, sessions: left.taken, position: left.position))
             }
             let fetched: [RestoredSession]
@@ -93,8 +102,8 @@ package struct BackupRestoreJob: DeferredJob {
             case .wrongVersion: return .wrongVersion(room.version)
             }
             held.store(fetched, for: room.version, room.room.room)
-            let position: BatchPosition = fetched.count <= Self.sessionsPerCommit ? .last : .more
-            return .room(RestoreRoomBatch(plan: room, sessions: Array(fetched.prefix(Self.sessionsPerCommit)), position: position))
+            let position: BatchPosition = fetched.count <= limits.sessionsPerCommit ? .last : .more
+            return .room(RestoreRoomBatch(plan: room, sessions: Array(fetched.prefix(limits.sessionsPerCommit)), position: position))
         }
     }
 
@@ -259,4 +268,19 @@ private enum RoomFetch {
     case refused
     /// The version is no longer current.
     case wrongVersion
+}
+
+/// How much one transaction of a backup restore merges (EI 1.27, C72): the full restore's chunks and a history share's
+/// restore merges (`ShareHistoryKind`) take the same count, so neither holds the writer longer than the other.
+package struct BackupRestoreLimits: Sendable, Equatable {
+    /// Copies merged per transaction.
+    package let sessionsPerCommit: Int
+
+    /// Production: 250 copies per transaction.
+    package static let standard = BackupRestoreLimits(sessionsPerCommit: 250)
+
+    /// Limits of `sessionsPerCommit`, raised to one when below, so every transaction makes progress.
+    package init(sessionsPerCommit: Int) {
+        self.sessionsPerCommit = max(sessionsPerCommit, 1)
+    }
 }

@@ -5,6 +5,7 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -52,32 +53,67 @@ struct AgentRolePartsTests {
         // Arrange
         let production = try Self.bundle(named: "Production", suite: .none)
         let suite = try Self.bundle(named: "Suite", suite: "gui")
-        let environment = ["FABRIC_TIMING": "accelerated", "FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7"]
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7", "FABRIC_DATA_JOB": "footprint"]
+        let time = ManualTimeSource().timeSource
 
         // Act
-        let productionOptions = AgentLaunchOptions.read(bundle: production, environment: environment)
-        let suiteOptions = AgentLaunchOptions.read(bundle: suite, environment: environment)
-        let suiteDefaults = AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root"])
+        let productionOptions = AgentLaunchOptions.read(bundle: production, environment: environment, time: time)
+        let suiteOptions = AgentLaunchOptions.read(bundle: suite, environment: environment, time: time)
+        let suiteDefaults = AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root"], time: time)
 
         // Assert
-        #expect(productionOptions == .production)
-        #expect(suiteOptions.timing == .accelerated)
+        #expect(productionOptions.root == .channel)
+        #expect(productionOptions.keychain == .channel)
+        #expect(productionOptions.dataJob == .released)
+        #expect(suiteOptions.dataJob == .footprintFixture)
         #expect(suiteOptions.root == .folder(URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
         #expect(suiteOptions.namespace.prefix == "app.fabric.test.run7")
         #expect(try suiteOptions.paths().root.path(percentEncoded: false) == "/Volumes/Scratch/root/")
-        #expect(suiteDefaults == .production)
+        #expect(suiteDefaults.root == .channel)
+        #expect(suiteDefaults.keychain == .channel)
+        #expect(suiteDefaults.dataJob == .released)
     }
 
-    /// Each phase maps to its own `agent_status.phase` code, the dormant reason folded in.
+    /// Each phase maps to its own `agent_status.phase` code, the dormant reason and the serving mode folded in.
     @Test func everyPhaseHasItsOwnStoredCode() {
         // Arrange
-        let phases: [AgentPhase] = [.launching, .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy), .running, .stopping]
+        let phases: [AgentPhase] = [
+            .launching, .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy), .running, .serving(.noAccounts),
+            .serving(.onDemand), .stopping,
+        ]
 
         // Act
         let codes = phases.map(\.code)
 
         // Assert
-        #expect(codes == [.launching, .dormantUserTurnedOff, .dormantNoAccounts, .dormantNotTheRegisteredCopy, .running, .stopping])
+        #expect(
+            codes == [
+                .launching, .dormantUserTurnedOff, .dormantNoAccounts, .dormantNotTheRegisteredCopy, .running, .servingNoAccounts, .servingOnDemand,
+                .stopping,
+            ])
+    }
+
+    /// A serving phase is written to the status row the registrar reads under its own code (agent access 2.3), so the
+    /// app reads a serving agent, not a dormant or running one.
+    @Test func servingPhasesAreWrittenToTheStatusRow() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-root"))
+        let store = try await AgentStatusStore.open(paths, profile: .host)
+        let recorder = AgentStatusRecorder(store: store, build: BuildStamp(bytes: Array(repeating: 1, count: 16)), presenter: FixedPermissionPresenter(.alertsOff))
+
+        // Act
+        _ = await recorder.record(.serving(.noAccounts))
+        let noAccounts = try await store.status()
+        _ = await recorder.record(.serving(.onDemand))
+        let onDemand = try await store.status()
+
+        // Assert
+        guard case .reported(let first) = noAccounts, case .reported(let second) = onDemand else {
+            Issue.record("no status row was written")
+            return
+        }
+        #expect(first.phase == .known(.servingNoAccounts))
+        #expect(second.phase == .known(.servingOnDemand))
     }
 
     /// An `x-fabric-open:` URL is relayed to its destination; any other URL opens the UI on its last state.
@@ -103,11 +139,12 @@ struct AgentRolePartsTests {
         let production = try Self.bundle(named: "ProductionJob", suite: .none)
         let suite = try Self.bundle(named: "SuiteJob", suite: "gui")
         let environment = ["FABRIC_DATA_JOB": "footprint"]
+        let time = ManualTimeSource().timeSource
 
         // Act
-        let productionJob = AgentLaunchOptions.read(bundle: production, environment: environment).dataJob
-        let suiteJob = AgentLaunchOptions.read(bundle: suite, environment: environment).dataJob
-        let suiteDefault = AgentLaunchOptions.read(bundle: suite, environment: [:]).dataJob
+        let productionJob = AgentLaunchOptions.read(bundle: production, environment: environment, time: time).dataJob
+        let suiteJob = AgentLaunchOptions.read(bundle: suite, environment: environment, time: time).dataJob
+        let suiteDefault = AgentLaunchOptions.read(bundle: suite, environment: [:], time: time).dataJob
 
         // Assert
         #expect(productionJob == .released)

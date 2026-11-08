@@ -15,10 +15,15 @@ internal import FabricWork
 /// | In-room event before our request event is recorded | buffered in `requested`, replayed when recorded |
 /// | Both sides start the same method | the start from the larger user ID, then device ID, is ignored |
 /// | Both start different methods | cancel `m.unexpected_message` |
-/// | No progress for 10 minutes | `done(.timedOut)` and `m.timeout` |
+/// | A device starts another attempt while one with it is open | every open attempt with it cancels `m.unexpected_message` (`repeatedAttempt`) |
+/// | A request nobody answered by its prompt deadline | `done(.timedOut)`, nothing sent |
+/// | No progress for 10 minutes, or 10 minutes since the flow began | `done(.timedOut)` and `m.timeout` |
 /// | One of our in-room events failed for good before the keys were verified | `done(.failed(.notSent))`, nothing sent |
 /// | One own device accepts a fan-out request | the others get `m.accepted` |
 /// | User declines | `m.user` to every device asked |
+/// | A start to accept (a request-less one the user accepts, or one received in `ready`), the user's SAS start or QR scan, or the peer's `m.reciprocate.v1`, its peer device not listed while a query of its user's list is due | the step is held until that query is answered |
+/// | A `ready` from a device the store does not list | the peer's list is marked due, as a received request marks it |
+/// | The code a ready flow shows, a key its mode needs not stored | no code (never mode 0x02 from a device that trusts the master key); built when a query of the peer's list is answered with the key |
 /// | Starting SAS | needs a user action on this side (`startSas`, `accept`); never automatic |
 ///
 /// Unknown flow IDs and request age are decided before a flow exists (`VerificationService`).
@@ -55,6 +60,25 @@ package enum VerificationMachine {
             return deadlinePassed(phase, context: context)
         case .sendFailed(let reason):
             return sendFailed(reason, in: phase)
+        case .repeatedAttempt:
+            return repeatedAttempt(in: phase, context: context)
+        case .deviceListAnswered:
+            return deviceListAnswered(in: phase, context: context)
+        }
+    }
+
+    /// The peer device started another attempt while this one is open (spec "Key verification framework": "When the
+    /// same device attempts to initiate multiple verification attempts, the recipient should cancel all attempts with
+    /// that device"): a flow whose keys are not verified yet cancels with `m.unexpected_message`, the spec naming no
+    /// code; one already past the checks keeps its result.
+    private static func repeatedAttempt(in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
+        switch phase {
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
+            return cancelling(.unexpectedMessage, cause: .repeatedAttempt, in: phase, context: context)
+        case .confirmingSignatures, .awaitingSecrets:
+            return .ignoring(phase, .notApplicable)
+        case .done:
+            return .ignoring(phase, .flowClosed)
         }
     }
 
@@ -62,7 +86,7 @@ package enum VerificationMachine {
     /// cancellation the same chat could not carry either; once the keys are verified a lost event changes nothing.
     private static func sendFailed(_ reason: TerminalReason, in phase: VerificationPhase) -> VerificationTransition {
         switch phase {
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return .moving(to: .done(.failed(.notSent(reason))))
         case .confirmingSignatures, .awaitingSecrets:
             return .ignoring(phase, .notApplicable)
@@ -110,7 +134,7 @@ package enum VerificationMachine {
                 return unexpected(in: phase, context: context)
             }
             return checkMac(mac, agreement: confirmation.agreement, theirKey: confirmation.theirKey, context: context)
-        case .qrExchanging:
+        case .qrExchanging, .qrHeld:
             return unexpected(in: phase, context: context)
         case .confirmingSignatures, .awaitingSecrets, .done:
             return .ignoring(phase, .notApplicable)
@@ -129,7 +153,7 @@ package enum VerificationMachine {
         case (.confirmSas, .sasComparing(let display)):
             return confirmSas(display, context: context)
         case (.rejectSas, .sasComparing):
-            return cancelling(.mismatchedSas, in: phase, context: context)
+            return cancelling(.mismatchedSas, cause: .codesDiffer, in: phase, context: context)
         case (.scanQR(let bytes), .ready(let ready)):
             return scanned(bytes, ready: ready, context: context)
         case (.confirmQRScanned, .qrExchanging(let exchange)):
@@ -138,9 +162,11 @@ package enum VerificationMachine {
             return retrySecrets(missing, context: context)
         case (.cancel, .awaitingSecrets(let pending)):
             return .moving(to: .done(.verifiedWithoutSecrets(missing: pending.missing)))
+        case (.cancel, .requested(let request)) where request.origin == .awaitingOwnRequest:
+            return .moving(to: .done(.cancelled(by: .local(.user), code: .user)))
         case (.cancel, .requested), (.cancel, .ready), (.cancel, .sasNegotiating), (.cancel, .sasComparing),
-            (.cancel, .sasConfirmed), (.cancel, .qrExchanging):
-            return cancelling(.user, in: phase, context: context)
+            (.cancel, .sasConfirmed), (.cancel, .qrExchanging), (.cancel, .qrHeld):
+            return cancelling(.user, cause: .user, in: phase, context: context)
         case (.accept, _), (.startSas, _), (.confirmSas, _), (.rejectSas, _), (.scanQR, _), (.confirmQRScanned, _),
             (.retrySecretTransfer, _), (.cancel, _):
             return .ignoring(phase, phase.isOpen ? .notApplicable : .flowClosed)
@@ -159,24 +185,24 @@ package enum VerificationMachine {
         case .requested(let request) where context.flow.role == .initiator && !request.targets.isEmpty:
             let notice = VerificationBody.cancel(VerificationCancel(code: .user, reason: "Declined on another device"))
             return .moving(to: .done(.cancelled(by: .peer, code: code)), [.send(notice, to: .devices(request.targets))])
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return .moving(to: .done(.cancelled(by: .peer, code: code)))
         }
     }
 
-    /// This device cancels with `code`: the cancellation goes to the peer (or every device asked) and the flow
-    /// ends cancelled locally.
-    static func cancelling(_ code: VerificationCancelCode, in phase: VerificationPhase, context: VerificationContext)
-        -> VerificationTransition
-    {
+    /// This device cancels with `code` because of `cause`: the cancellation goes to the peer (or every device asked)
+    /// and the flow ends cancelled locally with that cause.
+    static func cancelling(
+        _ code: VerificationCancelCode, cause: LocalCancelCause, in phase: VerificationPhase, context: VerificationContext
+    ) -> VerificationTransition {
         .moving(
-            to: .done(.cancelled(by: .local, code: code)),
+            to: .done(.cancelled(by: .local(cause), code: code)),
             [.send(.cancel(VerificationCancel(code: code, reason: reason(for: code))), to: recipients(in: phase, context: context))])
     }
 
     /// A message that does not fit the phase: `m.unexpected_message`.
     static func unexpected(in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
-        cancelling(.unexpectedMessage, in: phase, context: context)
+        cancelling(.unexpectedMessage, cause: .protocolViolation, in: phase, context: context)
     }
 
     /// Who the flow's events go to now: every device asked while a to-device fan-out is unanswered, else the
@@ -188,7 +214,9 @@ package enum VerificationMachine {
         return .peer
     }
 
-    /// The deadline passed (10 minutes without progress, S9).
+    /// The deadline passed: a request's prompt deadline, 10 minutes without progress, or 10 minutes since the flow
+    /// began (S9). A request this device was asked for and never answered ends without a word to the requester (the
+    /// spec only dismisses the prompt); a placeholder never sends anything.
     private static func deadlinePassed(_ phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
         switch phase {
         case .requested(let request):
@@ -198,7 +226,7 @@ package enum VerificationMachine {
             case (.initiator, _):
                 return timingOut(phase, context: context)
             }
-        case .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return timingOut(phase, context: context)
         case .confirmingSignatures:
             return .ignoring(phase, .notApplicable)

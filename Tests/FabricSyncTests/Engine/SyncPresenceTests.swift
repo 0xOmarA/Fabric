@@ -16,14 +16,13 @@ struct SyncPresenceTests {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: .system) { server.requests.count >= 2 }
+        try await local.apply(through: "s1")
 
         // Assert
-        #expect(server.requests.prefix(2).map(\.presence) == [.online, .online])
+        #expect(server.requests.map(\.presence) == [.online, .online])
     }
 
     /// After the user chose `offline` or `unavailable`, every request of the app's stream, the skeleton and the polls
@@ -36,14 +35,13 @@ struct SyncPresenceTests {
             try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
         }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: .system) { server.requests.count >= 2 }
+        try await local.apply(through: "s1")
 
         // Assert
-        #expect(server.requests.prefix(2).map(\.presence) == [expected, expected])
+        #expect(server.requests.map(\.presence) == [expected, expected])
     }
 
     /// A bootstrap chunk sends the same `set_presence` as the app's stream: `online` without a choice, else the
@@ -54,7 +52,7 @@ struct SyncPresenceTests {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
-        try await local.sync { snapshot throws(StoreFailure) in try BootstrapPlanStore.pending(limit: 1, in: snapshot).isEmpty == false }
+        try await local.apply(through: "s1")
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
                 try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
@@ -82,14 +80,13 @@ struct SyncPresenceTests {
             }
         }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
 
         // Act
-        _ = try await local.run(role: .agent, observer: LoopObserver(), time: .system) { server.requests.count >= 2 }
+        try await local.apply(through: "s1", role: .agent)
 
         // Assert
-        #expect(server.requests.prefix(2).map(\.presence) == [.offline, .offline])
+        #expect(server.requests.map(\.presence) == [.offline, .offline])
     }
 
     /// An agent's bootstrap chunk sends `offline` like the agent's stream, whatever the user chose: tuwunel sets the
@@ -100,7 +97,7 @@ struct SyncPresenceTests {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
-        try await local.sync { snapshot throws(StoreFailure) in try BootstrapPlanStore.pending(limit: 1, in: snapshot).isEmpty == false }
+        try await local.apply(through: "s1")
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
                 try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)

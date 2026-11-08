@@ -9,11 +9,15 @@ internal import Observation
 /// The model opens one target at a time. A newer `open` makes the older one stale, so the summary or peek of a
 /// room the user already left behind never replaces what the pane shows (the sequence rule of Law 19). The
 /// summary arrives first and the pane shows it at once; a world-readable room is then peeked and its events appear
-/// below the summary. Everything is held in memory: nothing is written to the account store, so a preview never
-/// touches the room's membership epochs.
+/// below the summary. While the peek is shown the model follows the room, as `room_previews.md` asks of a client
+/// viewing a room without joining it ("call GET /rooms/:room_id/initialSync, followed by GET /events"): it long-polls
+/// `GET /events?room_id=&from=` with the `end` token of the previous answer (`peeking_events.yaml`: the `end` "should
+/// be used in the next request to /events"), appends what arrives, and stops on `close()` or a newer `open`. A failed
+/// poll keeps the events shown and tries again after a growing pause; a refusal ends the following. Everything is held
+/// in memory: nothing is written to the account store, so a preview never touches the room's membership epochs.
 ///
 /// ```swift
-/// let preview = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
+/// let preview = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader), time: time)
 /// preview.open(.alias(alias), via: [])
 /// ```
 package final class RoomPreviewModel: Observable {
@@ -23,6 +27,13 @@ package final class RoomPreviewModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The tasks of the opens.
     private let tasks = ModelTasks()
+    /// The task following the shown room through `GET /events`, cancelled by a newer open and by `close()`.
+    private let following = ModelTasks()
+    /// The following tasks that have not returned yet, cancelled ones included, counted here so that observers of
+    /// `runningTasks` hear when a following starts and when it returns.
+    private var followers = 0
+    /// Times the pause after a failed poll.
+    private let clock: OpenedClock
     /// The sequence of the newest open.
     private var newest: UInt64 = 0
     /// What the pane shows.
@@ -30,9 +41,11 @@ package final class RoomPreviewModel: Observable {
     /// Answers that arrived for an older open and were not shown.
     private var storedDiscarded = 0
 
-    /// A model reading through `source`.
-    package init(source: any RoomPreviewing) {
+    /// A model reading through `source`, pausing after a failed poll on the continuous clock of `time` (backbone 3.7,
+    /// CR-W13-41).
+    package init(source: any RoomPreviewing, time: TimeSource) {
         self.source = source
+        clock = .continuous(of: time)
     }
 
     /// What the pane shows.
@@ -47,14 +60,18 @@ package final class RoomPreviewModel: Observable {
         return storedDiscarded
     }
 
-    /// The number of tasks still running (tests and diagnostics).
+    /// The number of tasks still running, the following included until it returned (tests and diagnostics). Observers
+    /// are told when a following starts and when it returns, so a driver without a view waits for the following to end
+    /// instead of polling; the open's own tasks end with the state change that completes them.
     package var runningTasks: Int {
-        tasks.count
+        registrar.access(self, keyPath: \.runningTasks)
+        return tasks.count &+ followers
     }
 
     /// Opens `target`; `via` names servers to ask when the user's homeserver knows nothing of the room.
     package func open(_ target: RoomOrAlias, via: [ServerName]) {
         newest &+= 1
+        following.cancelAll()
         let sequence = newest
         setState(.loading(target))
         let source = source
@@ -72,6 +89,7 @@ package final class RoomPreviewModel: Observable {
     /// Closes whatever is shown and makes every answer still on its way stale.
     package func close() {
         newest &+= 1
+        following.cancelAll()
         setState(.idle)
     }
 
@@ -104,15 +122,96 @@ package final class RoomPreviewModel: Observable {
         }
     }
 
-    /// Takes a peek's end: shown only when it belongs to the newest open.
+    /// Takes a peek's end: shown only when it belongs to the newest open; a peek with an `end` token is then followed.
     private func peeked(_ summary: RoomPreviewSummary, sequence: UInt64, _ result: Result<RoomPeek, NetworkFailure>) {
         guard sequence == newest else {
             discard()
             return
         }
         switch result {
-        case .success(let peek): setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
+        case .success(let peek):
+            setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
+            if let end = peek.end {
+                follow(summary, sequence: sequence, from: end)
+            }
         case .failure(let failure): setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peekFailed(RoomPreviewFailure(failure)))))
+        }
+    }
+
+    /// Long-polls `GET /events` for the room of `summary` from `token` until the open of `sequence` is no longer the
+    /// newest, the task is cancelled, or the following ends (a refusal, or an answer that gives no token to go on from).
+    /// The task holds the model weakly between polls, so a model that goes away stops it.
+    private func follow(_ summary: RoomPreviewSummary, sequence: UInt64, from token: String) {
+        let source = source
+        let clock = clock
+        let room = summary.id
+        let delays = Self.retryDelays
+        countFollowers(by: 1)
+        following.spawn { [weak self] in
+            defer { self?.countFollowers(by: -1) }
+            var token = token
+            var pauses = delays[...]
+            while !Task.isCancelled {
+                let result: Result<RoomPeek, NetworkFailure>
+                do throws(NetworkFailure) {
+                    result = .success(try await source.peekNext(room, from: token))
+                } catch {
+                    result = .failure(error)
+                }
+                switch self?.followed(summary, sequence: sequence, after: token, result) ?? .stop {
+                case .stop:
+                    return
+                case .continueFrom(let next):
+                    token = next
+                    pauses = delays[...]
+                case .retry:
+                    let pause = pauses.first ?? .seconds(60)
+                    if pauses.count > 1 {
+                        pauses = pauses.dropFirst()
+                    }
+                    do throws(CancellationError) {
+                        try await clock.sleep(for: pause)
+                    } catch {
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes one poll's answer for the open of `sequence`, asked from `token`: new events are appended to the shown
+    /// peek; a stale open or a cancelled poll stops; a refusal stops and keeps what is shown; any other failure keeps
+    /// what is shown and is tried again.
+    private func followed(_ summary: RoomPreviewSummary, sequence: UInt64, after token: String, _ result: Result<RoomPeek, NetworkFailure>)
+        -> FollowStep
+    {
+        guard sequence == newest, case .showing(let preview) = storedState, case .peeked(let shown) = preview.content else {
+            return .stop
+        }
+        switch result {
+        case .success(let next):
+            if !next.events.isEmpty {
+                let peek = RoomPeek(events: shown.events + next.events, state: shown.state, end: next.end ?? shown.end)
+                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
+            }
+            return FollowStep(after: token, next)
+        case .failure(.cancelled):
+            return .stop
+        case .failure(.rejected):
+            return .stop
+        case .failure(.connectivity), .failure(.outcomeUnknown), .failure(.rateLimited), .failure(.serverUnavailable), .failure(.authentication),
+            .failure(.interactiveAuthRequired), .failure(.protocolViolation), .failure(.localFault):
+            return .retry
+        }
+    }
+
+    /// The pauses after one, two, three and more failed polls in a row; the last one repeats.
+    static let retryDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)]
+
+    /// Moves the count of following tasks by `step`, telling the observers of `runningTasks`.
+    private func countFollowers(by step: Int) {
+        registrar.withMutation(of: self, keyPath: \.runningTasks) {
+            followers &+= step
         }
     }
 
@@ -131,16 +230,43 @@ package final class RoomPreviewModel: Observable {
     }
 }
 
+/// What the following of a peeked room does after one poll.
+private enum FollowStep {
+    /// Poll again from this token.
+    case continueFrom(String)
+    /// Poll again from the same token after a pause.
+    case retry
+    /// Stop following.
+    case stop
+
+    /// The step after a poll from `token` answered `next`: its `end` is the next token; an answer without one that
+    /// carried no events is read from the same token again (`peeking_events.yaml`: `start` "is usually the same token
+    /// supplied to `from=`"), and one without a token after events leaves nothing to go on from without repeating them.
+    init(after token: String, _ next: RoomPeek) {
+        switch next.end {
+        case let end?: self = .continueFrom(end)
+        case nil: self = next.events.isEmpty ? .continueFrom(token) : .stop
+        }
+    }
+}
+
 /// Where the preview pane's data comes from: the directory reader, or a double.
 nonisolated package protocol RoomPreviewing: Sendable {
     /// What `target` looks like to someone who has not joined it.
     func summary(of target: RoomOrAlias, via: [ServerName]) async throws(NetworkFailure) -> RoomPreviewSummary
     /// The recent events and state of a world-readable room.
     func peek(_ room: RoomId) async throws(NetworkFailure) -> RoomPeek
+    /// The events of a world-readable room that arrived after `token` (a peek's or an earlier answer's `end`), waiting
+    /// on the server when none has yet (`GET /events?room_id=`).
+    func peekNext(_ room: RoomId, from token: String) async throws(NetworkFailure) -> RoomPeek
 }
 
 /// The directory reader as the preview pane's source.
 nonisolated package struct DirectoryReaderPreviews: RoomPreviewing {
+    /// How long the server may hold one `GET /events` poll open when nothing has arrived: a long poll near the 35 s
+    /// `timeout` of `peeking_events.yaml`'s example, so an idle room costs one request every half minute.
+    package static let followWait = Duration.seconds(30)
+
     /// The reader.
     private let reader: DirectoryReader
 
@@ -158,6 +284,11 @@ nonisolated package struct DirectoryReaderPreviews: RoomPreviewing {
     /// The reader's peek.
     package func peek(_ room: RoomId) async throws(NetworkFailure) -> RoomPeek {
         try await reader.peek(room)
+    }
+
+    /// The reader's `/events` poll, held open for `followWait` at most.
+    package func peekNext(_ room: RoomId, from token: String) async throws(NetworkFailure) -> RoomPeek {
+        try await reader.peekNext(room, after: token, wait: Self.followWait)
     }
 }
 
@@ -211,6 +342,9 @@ package enum RoomPreviewAction: Sendable, Equatable {
     /// Join it through the room's restriction: the server lets the user in when they are in one of the allowed
     /// rooms, which only the server can tell.
     case joinRestricted(allowedRooms: [RoomId])
+    /// Join it through the room's restriction or ask to join (`knock_restricted`): a member of one of the allowed rooms
+    /// joins, anyone else may knock (`_index.md` "Join rules"); the allowed rooms are kept so the bar can tell which.
+    case joinRestrictedOrKnock(allowedRooms: [RoomId])
     /// Ask to join (`knock`).
     case knock
     /// Accept the invitation the user holds.
@@ -232,13 +366,20 @@ package enum RoomPreviewAction: Sendable, Equatable {
         }
     }
 
-    /// The action for a user who holds no membership that decides it.
+    /// The action for a user who holds no membership that decides it: the join rule's, as `DirectoryJoinAction`
+    /// gives it to the directory too.
     private static func byRule(_ summary: RoomPreviewSummary) -> RoomPreviewAction {
-        switch summary.joinRule {
-        case nil, .public?: .join
-        case .knock?, .knockRestricted?: .knock
-        case .restricted?: .joinRestricted(allowedRooms: summary.allowedRooms)
-        case .invite?, .private?, .unknown?: .needsInvitation
+        RoomPreviewAction(DirectoryJoinAction(joinRule: summary.joinRule, allowedRooms: summary.allowedRooms))
+    }
+
+    /// The preview's action for the join rule's `action`.
+    package init(_ action: DirectoryJoinAction) {
+        switch action {
+        case .join: self = .join
+        case .joinRestricted(let allowed): self = .joinRestricted(allowedRooms: allowed)
+        case .joinRestrictedOrKnock(let allowed): self = .joinRestrictedOrKnock(allowedRooms: allowed)
+        case .knock: self = .knock
+        case .needsInvitation: self = .needsInvitation
         }
     }
 }

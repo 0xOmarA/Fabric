@@ -5,6 +5,8 @@ import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -43,16 +45,20 @@ struct SearchStore {
         try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self])
     }
 
-    /// A fresh store in a new scratch folder.
+    /// A fresh store in a new scratch folder, cloned from the process's template of these modules (`StoreTemplates`),
+    /// off the cooperative pool.
     static func make(named name: String = "search") async throws -> SearchStore {
         let root = try TestScratch.newFolder(named: name)
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
-        _ = try AccountStoreFile.create(location, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(location, modules: try modules(), creator: .app)
         return try await open(root: root)
     }
 
-    /// The store in `root`, opened again with a new writer and readers (a relaunch).
-    static func open(root: URL, plaintext: TestPlaintext = TestPlaintext()) async throws -> SearchStore {
+    /// The store in `root`, opened again with a new writer and readers (a relaunch); `checkpoints` is the writer's
+    /// background checkpointing (a crash world passes `.manual`, so nothing writes the files between its boundaries).
+    static func open(
+        root: URL, plaintext: TestPlaintext = TestPlaintext(), checkpoints: CheckpointPolicy = .standard
+    ) async throws -> SearchStore {
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let keys = FixedKeys()
         let registry = try ProjectionRegistry([
@@ -60,15 +66,18 @@ struct SearchStore {
         ])
         let lease = try await FileLeaseAcquirer(modules: try modules(), build: BuildIdentity.buildNumber)
             .acquire(location, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
+        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
         return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
     }
 
-    /// The deferred jobs of FabricSearch.
-    func jobs(sampler: any VerificationSampler = SystemVerificationSampler()) throws -> DeferredJobRegistry {
+    /// The deferred jobs of FabricSearch, the back-fill taking `chunk` documents a chunk; the verification job samples
+    /// from a fixed seed, so a verification run checks the same documents on every run.
+    func jobs(
+        sampler: any VerificationSampler = SeededVerificationSampler(seed: 14_8), chunk: SearchIndexChunk = .standard
+    ) throws -> DeferredJobRegistry {
         var jobs = DeferredJobRegistry()
-        try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit)))
+        try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit), chunk: chunk))
         try jobs.register(SearchVerificationJob(sampler: sampler))
         return jobs
     }
@@ -180,6 +189,19 @@ struct SearchStore {
         }
     }
 
+    /// Deletes every event of `events` as eviction does, in one transaction, marking `timeline` at each event.
+    func evict(_ events: [TestEvent], in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            for event in events {
+                guard case .interned(let target) = try txn.lookup(event.id) else {
+                    continue
+                }
+                try txn.execute(EventEviction.event, target.nid, effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
+                try txn.execute(EventEviction.effective, target.nid, effect: .changes([.relations: [.event(room, event.id)]]))
+            }
+        }
+    }
+
     /// Makes `top` the first item of `room`'s main sequence.
     func setTop(_ top: TopItem, of room: RoomId) async throws {
         try await write { txn throws(StoreFailure) in
@@ -274,9 +296,13 @@ struct SearchStore {
     /// Drains every FabricSearch job until a pass commits nothing (a job settled early in a pass, such as the
     /// index job before a rebuild queued work for it, runs again in the next pass, as the runtime's next wakeup
     /// would run it); returns every pass's chunks. Throws `drainDidNotSettle` after `passLimit` passes that all
-    /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it.
-    func drain(passLimit: Int = 1_000) async throws -> [JobName] {
-        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app)
+    /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it. The back-fill
+    /// takes `chunk` documents a chunk.
+    ///
+    /// The drain runs on a manual clock nobody advances and without jitter: a chunk that fails starts a backoff that
+    /// never ends inside this drain, so the failed job settles for the rest of it, whatever the machine's speed.
+    func drain(passLimit: Int = 1_000, chunk: SearchIndexChunk = .standard) async throws -> [JobName] {
+        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(chunk: chunk), role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         var chunks: [JobName] = []
         for _ in 0..<passLimit {
             let pass = try await drain.drainAvailable()
@@ -298,10 +324,14 @@ struct SearchStore {
         await writer.release()
     }
 
+    /// The instant every commit of `context` is stamped with: one never-advanced manual clock's continuous reading,
+    /// never the system clock (docs/TESTING.md rule 2), as `CommitInstants` stamps the notify fixtures' commits. A test
+    /// that orders commits by instant names later ones with `commitInstant.advanced(by:)`.
+    static let commitInstant = ManualTimeSource().continuous.continuousInstant
+
     /// A commit context for tests.
     static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+        CommitContext(attention: .none, now: commitInstant, receivedAt: commitInstant)
     }
 
     /// A content version: SHA-256 of the stored bytes and the decryption bytes.
@@ -423,6 +453,22 @@ final class RequestingDamage: SearchDamageSink {
         _ = try? await store.write { txn throws(StoreFailure) in
             try SearchVerificationJob.requestRebuild(of: target, in: &txn)
         }
+    }
+}
+
+/// A verification sampler drawing from a fixed seed, so every run of a test samples the same documents.
+final class SeededVerificationSampler: VerificationSampler {
+    /// The generator, advanced by every draw.
+    private let generator: Mutex<SeededGenerator>
+
+    /// A sampler starting at `seed`.
+    init(seed: UInt64) {
+        generator = Mutex(SeededGenerator(seed: seed))
+    }
+
+    /// The next seeded value in `range`.
+    func position(in range: ClosedRange<Int64>) -> Int64 {
+        generator.withLock { Int64.random(in: range, using: &$0) }
     }
 }
 

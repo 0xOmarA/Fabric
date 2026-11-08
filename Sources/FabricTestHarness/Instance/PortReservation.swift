@@ -7,9 +7,9 @@ internal import Synchronization
 /// Used by variants that must know their URL before the server starts (`Listening.reserved`, OAuth). The port
 /// is free when this returns and only the caller's retry (ES 1.13.1: up to three attempts on a bind error)
 /// covers another process taking it in between.
-enum PortReservation {
+package enum PortReservation {
     /// Binds `127.0.0.1:0`, reads the assigned port and closes the listener before returning.
-    static func reserve() async throws(HarnessFailure) -> UInt16 {
+    package static func reserve() async throws(HarnessFailure) -> UInt16 {
         let outcome = await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)

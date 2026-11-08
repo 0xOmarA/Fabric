@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -10,27 +11,26 @@ import Testing
 /// `sync.repairRoom` against a scripted `/state` (DC 6.9): it never touches the timeline, refetches a missing
 /// snapshot, leaves no spill file, restores state and quarantine, and stops after two unsuccessful repairs. The
 /// scripted server is a weaker oracle; `RepairIntegrationTests` checks the restored state against tuwunel.
-@Suite(.serialized, .scratchDirectory)
+@Suite(.scratchDirectory)
 struct RoomRepairTests {
     /// R3-INTEGRITY-02 (property): repairs run step by step with sync batches and `/context` islands committed
     /// between their steps; no repair step changes a timeline row, and the final order of every sequence equals
     /// the order the same batches and islands produce without any repair (weaker oracle: the merge itself is
-    /// checked against the reference model by `MergePropertyTests`).
-    @Test func repairNeverMergesTimelineAtLiveEnd() async throws {
+    /// checked against the reference model by `MergePropertyTests`). Each of the twelve seeds is its own case with its
+    /// own two stores.
+    @Test(arguments: Array(UInt64(1)...12))
+    func repairNeverMergesTimelineAtLiveEnd(seed: UInt64) async throws {
         // Arrange
-        let seeds: [UInt64] = Array(1...12)
+        let run = { () async throws -> RepairPropertyOutcome in try await RepairProperty.run(seed: seed) }
 
         // Act
-        var outcomes: [RepairPropertyOutcome] = []
-        for seed in seeds {
-            outcomes.append(try await RepairProperty.run(seed: seed))
-        }
+        let outcome = try await run()
 
         // Assert
-        #expect(outcomes.allSatisfy { $0.repairStepsThatChangedTimeline == 0 })
-        #expect(outcomes.allSatisfy { $0.withRepair == $0.withoutRepair })
-        #expect(outcomes.allSatisfy { $0.repairsCompleted >= 1 })
-        #expect(outcomes.allSatisfy { $0.withRepair.main.contains { $0.event != nil } })
+        #expect(outcome.repairStepsThatChangedTimeline == 0)
+        #expect(outcome.withRepair == outcome.withoutRepair)
+        #expect(outcome.repairsCompleted >= 1)
+        #expect(outcome.withRepair.main.contains { $0.event != nil })
     }
 
     /// R3-INTEGRITY-06: a spill file deleted between `fetchState` and `applyState` (an ownership acquisition
@@ -104,6 +104,57 @@ struct RoomRepairTests {
         #expect(driver.transactions.map(\.step) == [.capture, .fetchState, .applyState, .replay, .rebuild, .verify])
     }
 
+    /// DC 18 "terminal intents block successors" (backbone 4.2): the first repair's `GET /state` is refused for good
+    /// (403 `M_FORBIDDEN`), so it fails with that rejection and leaves the room degraded after one repair; the next
+    /// report queues a new repair under the same key, which reads the snapshot, succeeds and leaves the room healthy
+    /// with the snapshot's state. The server is asked for the state twice in all.
+    @Test func refusedSnapshotFailsTheRepairAndTheNextReportQueuesOneThatRestoresTheState() async throws {
+        // Arrange
+        let room = try ServerRoom(tag: "rf", head: 11)
+        let fixture = try await PaginationFixture.make(room)
+        try await fixture.createRoom()
+        try await fixture.applySync(try room.sync(since: nil, limit: 20, epoch: 1))
+        await fixture.server.setState(ScriptedState.room(room, members: 3, name: "Restored"))
+        await fixture.server.script(.state, .failure(.rejected(.forbidden, status: 403)))
+        let anomalies = fixture.anomalies
+        let roomID = room.room
+
+        // Act
+        let firstReport = try await fixture.write { txn throws(StoreFailure) in
+            try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
+        }
+        guard case .repairQueued(let firstRepair) = firstReport else {
+            Issue.record("no repair queued: \(firstReport)")
+            return
+        }
+        let first = try await fixture.run(firstRepair)
+        let degraded = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let secondReport = try await fixture.write { txn throws(StoreFailure) in
+            try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
+        }
+        guard case .repairQueued(let secondRepair) = secondReport else {
+            Issue.record("the failed repair blocked the next one: \(secondReport)")
+            return
+        }
+        let second = try await fixture.run(secondRepair)
+        let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventQuery.ofType, "m.room.name").first }
+        let snapshotReads = await fixture.server.requests(.state).count
+
+        // Assert
+        #expect(first == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
+        guard case .degraded(let record) = degraded else {
+            Issue.record("the failed repair left the room \(degraded)")
+            return
+        }
+        #expect(record.repairs == 1)
+        #expect(secondRepair != firstRepair)
+        #expect(second == .succeeded)
+        #expect(health == .healthy)
+        #expect(name == "$rfname")
+        #expect(snapshotReads == 2)
+    }
+
     /// DC 6.9 "no repair loop": an anomaly no snapshot cures (a redacted `m.room.encryption`) degrades the room
     /// again after each repair; the repair it queued repairs once more after its first unsuccessful verify and
     /// ends after the second, after which the anomaly no longer queues an automatic repair, while the user's
@@ -130,7 +181,7 @@ struct RoomRepairTests {
             }
             outcomes.append(outcome)
             if case .repairQueued(let intent) = outcome {
-                _ = await fixture.run(intent)
+                _ = try await fixture.run(intent)
             }
             let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
             if case .degraded(let record) = health {

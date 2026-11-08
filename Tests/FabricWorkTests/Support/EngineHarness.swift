@@ -1,34 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
-/// One owner process with an engine running in a task, as the tests drive it.
-final class RunningEngine: Sendable {
-    /// The engine.
-    let engine: IntentEngine
-    /// The task running it.
-    private let task: Task<Void, any Error>
-
-    /// Starts `engine.run()`.
-    init(_ engine: IntentEngine) {
-        self.engine = engine
-        task = Task { try await engine.run() }
-    }
-
-    /// Cancels the run without waiting for it to end.
-    func cancel() {
-        task.cancel()
-    }
-
-    /// Cancels the run and waits for it to end.
-    func stop() async {
-        task.cancel()
-        _ = await task.result
-    }
-}
-
-/// Builds engines and importers for one owner.
+/// Builds engines and importers for one owner, on the clocks the test passes: a test builds one `ManualTimeSource` and
+/// moves time only through it, so every engine here can be driven to quiescence (`IntentEngine.runUntilQuiescent()`).
 struct EngineHarness {
     /// The owner process.
     let owner: Owner
@@ -40,9 +17,7 @@ struct EngineHarness {
     let time: TimeSource
 
     /// A harness over `owner` with the test kinds on `server`.
-    init(owner: Owner, server: FakeServer, conditions: TestConditions = TestConditions(), time: TimeSource = .system)
-        throws
-    {
+    init(owner: Owner, server: FakeServer, conditions: TestConditions = TestConditions(), time: TimeSource) throws {
         self.init(owner: owner, kinds: try TestRegistry.kinds(server: server), conditions: conditions, time: time)
     }
 
@@ -54,26 +29,18 @@ struct EngineHarness {
         self.time = time
     }
 
-    /// Starts an engine over the owner.
-    func startEngine() -> RunningEngine {
-        RunningEngine(
-            IntentEngine(
-                writer: owner.writer, readers: owner.readers, feed: owner.feed, kinds: kinds, conditions: conditions,
-                time: time, jitter: .none))
+    /// An engine over the owner that has not started, with `limits` on its remote steps, counting its scheduling
+    /// snapshots in `census`.
+    func engine(limits: RemoteStepLimits = .standard, census: ResourceCensus = .standalone()) -> IntentEngine {
+        IntentEngine(
+            writer: owner.writer, readers: owner.readers, feed: owner.feed, kinds: kinds, conditions: conditions,
+            time: time, jitter: .none, limits: limits, census: census)
     }
 
     /// Inserts an intent in its own transaction.
     func insert<Kind: IntentKind>(_ new: NewIntent<Kind>) async throws -> IntentInsertion {
         let creator = IntentCreator(kinds: kinds)
         return try await owner.write { txn throws(StoreFailure) in try creator.insert(new, in: &txn) }
-    }
-}
-
-/// A manual clock as the engine's time source.
-extension TimeSource {
-    /// Both clocks are `clock`.
-    static func manual(_ clock: ManualClock) -> TimeSource {
-        TimeSource(continuous: clock, suspending: clock)
     }
 }
 
@@ -84,23 +51,4 @@ func newIntent<Kind: IntentKind>(
     NewIntent<Kind>(
         id: IntentID.random(), payload: payload, key: IdempotencyKey(kind: Kind.id, naturalText: key),
         source: .internalWork, dependencies: dependencies, trace: TraceID.random())
-}
-
-/// Polls `condition` until it holds, failing after `timeout`.
-func eventually(
-    _ description: String, timeout: Duration = .seconds(20), _ condition: @Sendable () async throws -> Bool
-) async throws {
-    let deadline = ContinuousClock.now + timeout
-    while try await !condition() {
-        guard ContinuousClock.now < deadline else {
-            throw WaitTimedOut(description: description)
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-}
-
-/// A condition that never held.
-struct WaitTimedOut: Error {
-    /// What was awaited.
-    let description: String
 }

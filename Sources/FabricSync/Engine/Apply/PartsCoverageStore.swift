@@ -5,7 +5,9 @@ internal import FabricStore
 /// parts (DC 6.4 step 5a, 6.7), kept durably so a kill between parts changes nothing.
 ///
 /// The first part marks the member list partial so no encrypted send uses a half-applied list; the room's final
-/// part puts the earlier coverage back, since a delta's parts prove nothing new about coverage. When the engine
+/// part puts the earlier coverage back at its own commit, since a delta's parts prove nothing new about coverage, and
+/// a member read planned before it, answered at the position before the delta, plans again (`MemberCapture.admits`).
+/// While a row exists no member read is planned for the room (`holds`). When the engine
 /// stops after some parts committed, the response is requested again from the same `since` and its first part runs
 /// again, by which time `room_meta` holds that first part's `partial`: reading "before" from there would leave a
 /// complete room partial for good. So the first part records the coverage only when no row exists, and the
@@ -28,6 +30,14 @@ enum PartsCoverageStore {
                 MemberCompleteness.code(of: coverage), MemberCompleteness.commit(of: coverage, otherwise: try PendingCommit.read(in: txn)),
                 MemberCompleteness.reasonCode(of: coverage), nid),
             effect: .bookkeeping)
+    }
+
+    /// Whether a stream delta of the room is being applied in state parts: its first part recorded the coverage from
+    /// before them and neither its final part nor a write of `sync_position` has taken the row yet. No whole member list
+    /// read is planned meanwhile (`MemberFetchPlan.planned`, `SendGate`, `StatePartsWait`): it would be answered at the
+    /// position before the delta, older than the member keys the earlier parts wrote.
+    static func holds<T: RoomStateQuerying & ~Copyable>(nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
+        try !txn.query(PartsCoverageQuery.ofRoom, nid).isEmpty
     }
 
     /// Removes and returns the room's recorded coverage, when its parts recorded one.

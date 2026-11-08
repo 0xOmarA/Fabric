@@ -18,9 +18,9 @@ struct DownloadResumeIntegrationTests {
     /// asks only for the rest (`Range` from the partial file's end, `If-Range` with the entity tag of the first
     /// answer), the proxy sends exactly those bytes with 206, and the installed file equals the uploaded one,
     /// with no partial file or record left.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test
     func downloadInterruptedAtSixtyPercentResumesWithOnlyTheRemainingBytes() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()))
@@ -49,9 +49,9 @@ struct DownloadResumeIntegrationTests {
     /// When the representation's validator changed between the interruption and the next request, the server
     /// answers the conditional range request with the whole body: the download writes it from the first byte
     /// (never splicing the new tail onto the old head) and installs exactly the server's bytes.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test
     func changedValidatorRestartsTheDownloadFromTheFirstByte() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume-changed")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v1\"")), times: 1)
@@ -78,9 +78,9 @@ struct DownloadResumeIntegrationTests {
 
     /// A 206 whose `Content-Range` does not start where the partial file ends is never appended: the download
     /// asks once more for the whole body without `Range` and installs exactly the server's bytes.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test
     func rangeAnsweredFromAnotherOffsetIsNeverSplicedAndRestartsWhole() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume-misreport")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()), times: 1)
@@ -105,9 +105,9 @@ struct DownloadResumeIntegrationTests {
 
     /// tuwunel itself offers no ranges: the bytes of an interrupted download are not kept (nothing could make
     /// a continuation safe), and the next download asks for the whole body again.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test
     func interruptedDownloadFromServerWithoutRangesRestartsWhole() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume-none")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)

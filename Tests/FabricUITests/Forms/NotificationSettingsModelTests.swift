@@ -2,6 +2,7 @@ import FabricAPI
 import FabricNotify
 import FabricRuntime
 import Synchronization
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -23,11 +24,6 @@ final class ScriptedNotificationController: NotificationSettingsControlling, Sen
         log.withLock { $0 }
     }
 
-    /// Returns once `count` changes arrived.
-    func waitForChanges(_ count: Int) async {
-        await yieldUntil { changes.count >= count }
-    }
-
     /// Records the change and answers.
     func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
         log.withLock { $0.append(change) }
@@ -44,19 +40,20 @@ struct NotificationSettingsModelTests {
         groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: ["fabric"], everythingOff: false)
 
     /// A pane over `controller`.
-    private static func model(_ controller: ScriptedNotificationController, clock: ManualTestClock = ManualTestClock()) -> NotificationSettingsModel {
-        NotificationSettingsModel(snapshot: snapshot, controller: controller, clock: clock)
+    private static func model(_ controller: ScriptedNotificationController, time: ManualTimeSource = ManualTimeSource()) -> NotificationSettingsModel {
+        NotificationSettingsModel(snapshot: snapshot, controller: controller, time: time.timeSource)
     }
 
     /// An applied change clears its wait and leaves no notice; the pane still shows the snapshot read back.
-    @Test(.timeLimit(.minutes(1))) func appliedChangeClearsItsWaitAndLeavesTheSnapshotToTheReadBack() async {
+    @Test func appliedChangeClearsItsWaitAndLeavesTheSnapshotToTheReadBack() async {
         // Arrange
         let controller = ScriptedNotificationController { .applied }
         let model = Self.model(controller)
 
         // Act
         model.apply(.backgroundDelivery(.off))
-        let state = await awaitState(of: model) { $0.pending == nil && controller.changes.count == 1 }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(controller.changes == [.backgroundDelivery(.off)])
@@ -64,14 +61,15 @@ struct NotificationSettingsModelTests {
     }
 
     /// A refused change names the change and the reason, and the controls come back.
-    @Test(.timeLimit(.minutes(1))) func refusedChangeNamesTheChangeAndTheReason() async {
+    @Test func refusedChangeNamesTheChangeAndTheReason() async {
         // Arrange
         let controller = ScriptedNotificationController { .failed(.registration(.failed(code: 1))) }
         let model = Self.model(controller)
 
         // Act
         model.apply(.backgroundDelivery(.on))
-        let state = await awaitState(of: model) { $0.notice != nil }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state.notice == .failed(.backgroundDelivery(.on), .registration(.failed(code: 1))))
@@ -79,32 +77,38 @@ struct NotificationSettingsModelTests {
     }
 
     /// A change nobody answers ends as timed out at the limit, and its late answer changes nothing.
-    @Test(.timeLimit(.minutes(1))) func silentChangeTimesOutAndItsLateAnswerIsDiscarded() async {
+    @Test func silentChangeTimesOutAndItsLateAnswerIsDiscarded() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let controller = ScriptedNotificationController {
             await release.wait()
             return .applied
         }
-        let model = Self.model(controller, clock: clock)
+        let model = Self.model(controller, time: time)
         model.apply(.rule(.calls(.off)))
-        await controller.waitForChanges(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await model.awaitHeld(at: release)
+        await time.settle()
 
         // Act
-        clock.advance(by: NotificationSettingsModel.limit)
-        let timedOut = await awaitState(of: model) { $0.notice != nil }
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        await time.advance(by: NotificationSettingsModel.limit - .seconds(1))
+        let beforeLimit = model.state
+        await time.advance(by: .seconds(1))
+        let timedOut = model.state
+        release.open()
+        await model.settled()
 
         // Assert
+        #expect(beforeLimit.notice == nil)
+        #expect(beforeLimit.pending == .rule(.calls(.off)))
         #expect(timedOut.notice == .timedOut(.rule(.calls(.off))))
         #expect(model.state == timedOut)
+        #expect(model.discardedResults == 1)
+        #expect(time.sleeperCount == 0)
     }
 
     /// A second change while one is in flight is ignored.
-    @Test(.timeLimit(.minutes(1))) func secondChangeWhileOneIsInFlightIsIgnored() async {
+    @Test func secondChangeWhileOneIsInFlightIsIgnored() async {
         // Arrange
         let release = Gate()
         let controller = ScriptedNotificationController {
@@ -113,19 +117,20 @@ struct NotificationSettingsModelTests {
         }
         let model = Self.model(controller)
         model.apply(.deviceDelivery(.off))
-        await controller.waitForChanges(1)
+        await model.awaitHeld(at: release)
 
         // Act
         model.apply(.privacy(.hidden))
-        await release.open()
-        _ = await awaitState(of: model) { $0.pending == nil }
+        release.open()
+        await model.settled()
 
         // Assert
         #expect(controller.changes == [.deviceDelivery(.off)])
+        #expect(model.state.pending == nil)
     }
 
     /// A newer snapshot replaces what the pane shows without touching the change in flight.
-    @Test(.timeLimit(.minutes(1))) func newerSnapshotReplacesWhatIsShown() async {
+    @Test func newerSnapshotReplacesWhatIsShown() async {
         // Arrange
         let release = Gate()
         let controller = ScriptedNotificationController {
@@ -134,7 +139,7 @@ struct NotificationSettingsModelTests {
         }
         let model = Self.model(controller)
         model.apply(.deviceDelivery(.off))
-        await controller.waitForChanges(1)
+        await model.awaitHeld(at: release)
         let changed = NotificationSettingsSnapshot(
             effective: .off(.deviceDeliveryOff), deviceDelivery: .off, privacy: .full, receipts: .publicReceipt, background: .on, agent: .running,
             groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: ["fabric"], everythingOff: false)
@@ -142,8 +147,8 @@ struct NotificationSettingsModelTests {
         // Act
         model.update(changed)
         let whileInFlight = model.state
-        await release.open()
-        _ = await awaitState(of: model) { $0.pending == nil }
+        release.open()
+        await model.settled()
 
         // Assert
         #expect(whileInFlight == NotificationSettingsState(snapshot: changed, pending: .deviceDelivery(.off), notice: nil))

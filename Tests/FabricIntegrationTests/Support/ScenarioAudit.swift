@@ -9,7 +9,8 @@ import Testing
 /// BB-A9 `incrementalProjectionsEqualRebuild` at the end of every integration scenario (backbone 2.3, 10.6; C23):
 /// once a scenario's body returns, every account store opened inside it is audited with `ProjectionAudit` over the
 /// projections its writers maintained, for every room the store has interned and for `.account`, and each mismatch
-/// fails the test as an issue naming the projection and the scope.
+/// fails the test as an issue naming the projection and the scope, and for `UnreadCounts` the stored and the rebuilt
+/// rows, so a mismatch seen once names its difference.
 ///
 /// The scenario fixtures open the scope (`NetFixture.with`, which every tuwunel fixture runs inside;
 /// `RuntimeScenario.with`; the `.scenarioAudit` trait for suites whose fixtures run without a server) and the code
@@ -86,11 +87,26 @@ enum ScenarioAudit {
             let scopes = [DirtyScope.account] + (try rooms.map { DirtyScope.room(try RoomId($0)) })
             let report = try await ProjectionAudit(registry: try ProjectionRegistry(store.projections), readers: readers).audit(scopes)
             let recounting = try await readers.read { snapshot throws(StoreFailure) in try QueuedRecounts.rooms(in: snapshot) }.value
-            return report.mismatches.filter { $0.projection != UnreadCounts.name || !recounting.contains($0.scope) }
-                .map { .mismatch(projection: $0.projection, scope: $0.scope) }
+            let counts = store.projections.lazy.compactMap { $0 as? UnreadCounts }.first
+            var findings: [ScenarioAuditFinding] = []
+            for mismatch in report.mismatches where mismatch.projection != UnreadCounts.name || !recounting.contains(mismatch.scope) {
+                let rows = try await difference(of: mismatch, counts: counts, readers: readers)
+                findings.append(.mismatch(projection: mismatch.projection, scope: mismatch.scope, rows: rows))
+            }
+            return findings
         } catch {
             return [.unreadable(String(describing: error))]
         }
+    }
+
+    /// What a finding says of `mismatch`'s rows: the stored and the rebuilt unread count rows when the counts differ,
+    /// so a rare flip names its difference; the digests alone for every other projection.
+    private static func difference(of mismatch: ProjectionMismatch, counts: UnreadCounts?, readers: ReaderPool) async throws -> MismatchRows {
+        guard mismatch.projection == UnreadCounts.name, let counts else {
+            return .digestsOnly
+        }
+        let scope = mismatch.scope
+        return .unreadCounts(try await readers.read { snapshot throws(StoreFailure) in try counts.auditRows(scope, from: snapshot) }.value)
     }
 
     /// Hands `findings` to the current reporting.
@@ -124,8 +140,9 @@ enum ScenarioAuditReporting: Sendable {
 
 /// One thing the end-of-scenario audit found.
 enum ScenarioAuditFinding: Sendable, Hashable, CustomStringConvertible {
-    /// A projection's stored rows for a scope differ from its rebuild from primary data.
-    case mismatch(projection: ProjectionName, scope: DirtyScope)
+    /// A projection's stored rows for a scope differ from its rebuild from primary data, with what the audit read of
+    /// the two.
+    case mismatch(projection: ProjectionName, scope: DirtyScope, rows: MismatchRows)
     /// The store could not be audited (opening, reading or the registry failed); the error's description.
     case unreadable(String)
     /// A store (its file name) was registered outside any scenario's scope, so nothing would audit it.
@@ -134,10 +151,28 @@ enum ScenarioAuditFinding: Sendable, Hashable, CustomStringConvertible {
     /// The issue's text.
     var description: String {
         switch self {
-        case .mismatch(let projection, let scope):
-            "BB-A9: projection \(projection.rawValue) of \(scope.encoded) differs from its rebuild at the end of the scenario"
+        case .mismatch(let projection, let scope, let rows):
+            "BB-A9: projection \(projection.rawValue) of \(scope.encoded) differs from its rebuild at the end of the scenario\(rows.description)"
         case .unreadable(let error): "BB-A9: the store could not be audited at the end of the scenario: \(error)"
         case .outsideScenario(let file): "BB-A9: store \(file) was opened outside a scenario's audit scope"
+        }
+    }
+}
+
+/// What a mismatch finding carries of the rows that differ.
+enum MismatchRows: Sendable, Hashable, CustomStringConvertible {
+    /// Only the digests are compared: the projection has no row reading for findings.
+    case digestsOnly
+    /// The room's stored unread count rows and the rows a rebuild sets against them (`UnreadCounts.auditRows`).
+    case unreadCounts(UnreadAuditRows)
+
+    /// The finding's text after the projection and scope: empty for digests, else both row lists.
+    var description: String {
+        switch self {
+        case .digestsOnly:
+            ""
+        case .unreadCounts(let rows):
+            "; stored rows [\(rows.stored.map(\.description).joined(separator: "; "))]; rebuilt rows [\(rows.rebuilt.map(\.description).joined(separator: "; "))]"
         }
     }
 }

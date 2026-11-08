@@ -82,7 +82,7 @@ struct SendSteps {
         else {
             return .failed(.localFault)
         }
-        if case .bytes(let limit) = context.uploadLimit.uploadLimit(), uploads.file.staged.size > limit {
+        if case .bytes(let limit) = try context.uploadLimit.uploadLimit(in: txn), uploads.file.staged.size > limit {
             try OutgoingRows.setPhase(.blocked(.fileTooLarge(limit: limit)), of: record, in: &txn)
             return .failed(SendCodes.terminal(SendCodes.tooLarge))
         }
@@ -107,7 +107,9 @@ struct SendSteps {
             return .next(.encrypt, payload.at(.prepared(PreparedShares(session: session, dependencies: dependencies))))
         case .waiting(let wait, let recheck):
             try showPhase(.waiting(Self.prerequisite(of: wait)), of: record, in: &txn)
-            return .next(.prepareShares, payload.at(.sharing(since: try PendingCommit.read(in: txn), recheck: recheck)))
+            let since = try PendingCommit.read(in: txn)
+            try context.shareWatches.open(for: payload.transaction, intent: record.intent, since: since, on: context.feed, in: txn)
+            return .next(.prepareShares, payload.at(.sharing(since: since, recheck: recheck)))
         case .blocked:
             try OutgoingRows.setPhase(.blocked(.trustPolicy), of: record, in: &txn)
             return .park(.blockedByPolicy)

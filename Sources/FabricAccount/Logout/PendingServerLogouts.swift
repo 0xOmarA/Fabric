@@ -26,8 +26,9 @@ package actor PendingServerLogouts {
         self.database = database
     }
 
-    /// Opens (creating if missing) `registry.sqlite` under `paths` with the registry's modules.
-    package static func open(_ paths: FabricPaths, profile: ConnectionProfile) async throws(RegistryFailure)
+    /// Opens (creating if missing) `registry.sqlite` under `paths` with the registry's modules; its connections count in
+    /// `census` (`SharedDatabase.open`: standalone in every composition, CR-W13-112).
+    package static func open(_ paths: FabricPaths, profile: ConnectionProfile, census: ResourceCensus = .standalone()) async throws(RegistryFailure)
         -> PendingServerLogouts
     {
         let modules: SchemaModuleSet
@@ -37,11 +38,18 @@ package actor PendingServerLogouts {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "registry module set: \(error)")))
         }
         do throws(StoreFailure) {
-            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile)
+            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile, census: census)
             return PendingServerLogouts(database: opening.database)
         } catch {
             throw .store(error)
         }
+    }
+
+    /// Closes this instance's connections to `registry.sqlite` (`SharedDatabase.close()`), as the end of the process
+    /// that opened them does: a crash world's end action, so a simulated process gives its descriptors back (CR-W13-112).
+    /// No composition root calls it. Every later read or write throws; closing again does nothing more.
+    package func close() async {
+        await database.close()
     }
 
     /// The account's row.
@@ -83,8 +91,8 @@ package actor PendingServerLogouts {
         }
     }
 
-    /// Ends the journal of `account`: deletes its pending row and its account row in one transaction, if the
-    /// account row still holds `loggingOut(.serverLogout)` at `expected`.
+    /// Ends the journal of `account`: deletes its pending row, its account row, its owed guest leaves and its stored
+    /// lock in one transaction, if the account row still holds `loggingOut(.serverLogout)` at `expected`.
     package func complete(_ account: AccountKey, expected: StageSequence) async throws(StoreFailure) -> JournalCompletion {
         try await database.write { txn throws(StoreFailure) in
             guard let current = try txn.query(RegistryRowQuery.byKey, account.rawValue).first?.account else {
@@ -96,6 +104,7 @@ package actor PendingServerLogouts {
             try txn.execute(PendingLogoutDelete.byKey, account.rawValue)
             try txn.execute(RegistryRemoveStatement.remove, Parameters(account.rawValue, expected.value))
             try txn.execute(PendingGuestLeaveClear.all, account.rawValue)
+            try txn.execute(AccountLockClear.one, account.rawValue)
             return .removed
         }
     }

@@ -11,18 +11,23 @@ internal import FabricWork
 /// input (`othersReceipts`), so a busy room's receipt traffic never runs it (attack R1-P5).
 ///
 /// `apply` is incremental (DC 11.4). Events placed at the live end of a scope whose read position did not
-/// move are classified and added (O(k)). A scope whose position may have moved (an own receipt, an own
-/// message, the own join), whose events changed (a late decryption, a redaction, a thread assignment that
-/// moved an event) or whose row is uncertain (a gap, an unloaded own receipt) is counted again from its read
-/// position, bounded by the 1,000-event cap; events placed anywhere but the live end, and a write of the room's
+/// move are classified and added (O(k)), also to a row with a gap or an unloaded own receipt while its flags still
+/// hold (`AddableRows`), and a gap appended with them flags every such row; so a new event costs the same whatever
+/// the room's unread count. A scope whose position may have moved (an own receipt, an own message, the own join),
+/// whose events changed (a late decryption, a redaction, a thread assignment that moved an event) or whose row
+/// cannot take a delta (its oldest gap closed, its bootstrap done, a main row the server's counts may floor) is
+/// counted again from its read position, walking down to it or to the 1,000th counted event. So is every scope of a
+/// room whose timeline changed with no event placed in main, since an eviction's gap or an empty limited batch's gap
+/// can lie after a position without any append. Events placed anywhere but the live end, and a write of the room's
 /// own member state key (where the own-join term starts), rebuild the room. A
 /// push-rule change recounts nothing in the delivering transaction: rooms with unread events get the
 /// `rulesChanged` flag and a `recount` job mark (DC 4.2, attack R1-P6). `rebuild` counts every scope from
 /// primary data with the same `RoomCounter`, so a rescanned scope equals a rebuilt one.
 ///
 /// `room_unread` keeps no read position, so a moved position is handled by counting the scope again rather
-/// than by subtracting the events it covers (the subtraction of DC 11.4 needs the old position); the cost
-/// stays bounded by the cap either way.
+/// than by subtracting the events it covers (the subtraction of DC 11.4 needs the old position). Apart from that
+/// walk a recount reads point lookups and, for an own join no unsigned field classifies, the user's own member events
+/// (`JoinTerm`), so its cost never grows with the rest of the room's history.
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RelationsIndex(...), UnreadCounts(account: account, plaintext: payloads)])
@@ -71,13 +76,27 @@ package struct UnreadCounts: Projection {
         try rebuildRoom(room, in: &txn)
     }
 
-    /// The digest of the rows `rebuild` would write for the scope's room.
+    /// The digest of the rows `rebuild` would write for the scope's room, compared on what the stored rows record: a
+    /// stored row with the `gap` flag but no oldest gap (one a build before the gap bits wrote, before or after this
+    /// one) is set against the rebuilt row without its oldest gap, since its counts and flags are what decide, and this
+    /// build counts such a row again on its next append. A stored oldest gap is always compared.
     package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        Self.digest(of: try auditRows(scope, from: snapshot).rebuilt)
+    }
+
+    /// The rows stored for the scope's room and the rows `digest` sets against them, in stored order: what a finding of
+    /// the audit names, since the digests only say that the two differ (the integration scenarios' end-of-scenario
+    /// audit, BB-A9). Both are empty for a scope outside a room and for a room the store never interned.
+    package func auditRows(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadAuditRows {
         guard case .inside(let room) = scope.room, case .interned(let nid) = try snapshot.lookup(room) else {
-            return Self.digest(of: [])
+            return UnreadAuditRows(stored: [], rebuilt: [])
         }
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
-        return Self.digest(of: try computedRows(room: room, nid: nid, facts: facts, in: snapshot))
+        let stored = try snapshot.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
+        let unkept = Set(stored.filter { $0.flags.contains(.gap) && $0.firstGap == nil }.map(\.scope))
+        let rows = try computedRows(room: room, nid: nid, facts: facts, in: snapshot)
+        return UnreadAuditRows(
+            stored: Self.ordered(stored), rebuilt: Self.ordered(rows.map { unkept.contains($0.scope) ? $0.withoutKeptGap() : $0 }))
     }
 
     /// The digest of the rows stored for the scope's room.
@@ -147,11 +166,25 @@ package struct UnreadCounts: Projection {
     /// The digest of a room's rows, in stored order.
     private static func digest(of rows: [UnreadRow]) -> ProjectionDigest {
         var digester = ProjectionDigester()
-        for row in rows.sorted(by: { ($0.scope.code.rawValue, $0.scope.rootValue) < ($1.scope.code.rawValue, $1.scope.rootValue) }) {
+        for row in ordered(rows) {
             row.digest(into: &digester)
         }
         return digester.finish()
     }
+
+    /// A room's rows in stored order: by scope code, then by thread root.
+    private static func ordered(_ rows: [UnreadRow]) -> [UnreadRow] {
+        rows.sorted(by: { ($0.scope.code.rawValue, $0.scope.rootValue) < ($1.scope.code.rawValue, $1.scope.rootValue) })
+    }
+}
+
+/// One room's stored count rows and the rows a rebuild sets against them (`UnreadCounts.auditRows`), each in stored
+/// order, so a mismatch the audit reports names the columns that differ.
+package struct UnreadAuditRows: Sendable, Hashable {
+    /// The rows `room_unread` holds.
+    package let stored: [UnreadRow]
+    /// The rows a rebuild from primary data writes, as the audit's digest compares them.
+    package let rebuilt: [UnreadRow]
 }
 
 /// Writes the rows of one room, marking `unreadCounts` at the room for each write.
@@ -170,7 +203,8 @@ struct UnreadRowWriter {
             UnreadRowUpsert.row,
             Parameters(
                 nid, row.scope.code, row.scope.rootValue, Int64(row.tally.unread), Int64(row.tally.notify), Int64(row.tally.highlight),
-                StoredCertainty(flags: row.flags, undecryptable: row.tally.undecryptable).value, row.markedUnread),
+                StoredCertainty(flags: row.flags, undecryptable: row.tally.undecryptable, firstGap: row.firstGap).value,
+                row.markedUnread),
             effect: effect)
     }
 

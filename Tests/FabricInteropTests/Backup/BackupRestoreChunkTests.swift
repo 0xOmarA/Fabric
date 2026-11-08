@@ -5,34 +5,40 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
 
-/// The restore job's chunks around transactions that fail (EI 1.27): a room's sessions are merged 250 per
-/// transaction, and a transaction that rolls back must leave its sessions for the next chunk.
+/// The restore job's chunks around transactions that fail (EI 1.27): a room's sessions are merged one batch per
+/// transaction, and a transaction that rolls back must leave its sessions for the next chunk. The job runs with a
+/// batch of two (`BackupRestoreJob(limits:)`), so eight or nine sessions cross every batch boundary;
+/// `BatchLimitTests` pins the production batch of 250.
 @Suite(.scratchDirectory, .serialized)
 struct BackupRestoreChunkTests {
-    /// A room with 1,000 backed-up sessions is restored with two chunks whose transactions roll back after the
-    /// job's writes: the first, which fetched the room, and the third, which merges sessions held from that
+    /// A room with eight or nine backed-up sessions is restored with two chunks whose transactions roll back after
+    /// the job's writes: the first, which fetched the room, and the third, which merges sessions held from that
     /// fetch; neither is the room's last batch, so nothing makes the job fetch the room again. The drain that
-    /// follows still merges every one of the 1,000 sessions, records the room done with 1,000 imported, and
-    /// never fetches the room a second time.
-    @Test func chunkWhoseCommitFailsKeepsItsSessionsForTheNextChunk() async throws {
+    /// follows still merges every session, the last batch partial for nine, records the room done with every
+    /// session imported, and never fetches the room a second time.
+    @Test(arguments: [8, 9])
+    func chunkWhoseCommitFailsKeepsItsSessionsForTheNextChunk(sessions: Int) async throws {
         // Arrange
         let key = try BackupPrivateKey.generate()
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
-        let made = try FabricBackedUpSessions.make(1_000, sender: try await core.keys(), key: key)
+        let made = try FabricBackedUpSessions.make(sessions, sender: try await core.keys(), key: key)
         let room = try RoomId("!chunks:fabric.test")
         let version = try BackupVersion("1")
         try await RestoreFixture.prepare(core, room: room, version: version, key: key)
         let server = CannedBackupServer(sessions: made.sessions)
         var kinds = IntentKindRegistry()
         try kinds.register(ReadBackupVersionKind(device: core.own, sender: server))
-        let job = BackupRestoreJob(device: core.own, sender: server, decryption: core.ingest.decryption, creator: IntentCreator(kinds: kinds))
+        let job = BackupRestoreJob(
+            device: core.own, sender: server, decryption: core.ingest.decryption, creator: IntentCreator(kinds: kinds),
+            limits: BackupRestoreLimits(sessionsPerCommit: 2))
         var jobs = DeferredJobRegistry()
         try jobs.register(job)
-        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, jitter: .none)
+        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         let chunks = ManualRestoreChunks(job: job, core: core)
 
         // Act
@@ -46,9 +52,9 @@ struct BackupRestoreChunkTests {
         // Assert
         let held = try await FabricBackedUpSessions.heldFromBackup(made.ids, on: core)
         let summary = try await core.read { txn throws(StoreFailure) in try RestoreProgressStore.summary(version, in: txn) }
-        #expect(results == [.committed(.progressed(processed: 0)), .rolledBack, .committed(.progressed(processed: 250)), .rolledBack])
-        #expect(held == 1_000)
-        #expect(summary == RestoreSummary(pending: 0, done: 1, failed: 0, imported: 1_000, rejected: 0))
+        #expect(results == [.committed(.progressed(processed: 0)), .rolledBack, .committed(.progressed(processed: 2)), .rolledBack])
+        #expect(held == sessions)
+        #expect(summary == RestoreSummary(pending: 0, done: 1, failed: 0, imported: Int64(sessions), rejected: 0))
         #expect(server.fetchCount == 1)
     }
 }
