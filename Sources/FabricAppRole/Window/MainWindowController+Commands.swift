@@ -303,6 +303,7 @@ extension MainWindowController: MenuCommandHandling {
 
     /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
     func inspect(_ content: InspectorContent, controller: NSViewController) {
+        releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
         split.showRightCard(true)
@@ -316,6 +317,7 @@ extension MainWindowController: MenuCommandHandling {
         case .threads: L10n.sideCardThreads()
         case .search: L10n.sideCardSearch()
         case .profile: L10n.sideCardProfile()
+        case .thread: L10n.threadCardTitle()
         }
     }
 

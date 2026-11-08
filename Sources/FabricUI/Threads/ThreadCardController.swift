@@ -6,8 +6,8 @@ internal import FabricTextLayout
 internal import FabricStrings
 
 /// The thread card (DESIGN.md C54, Slack's thread pane): a second card beside the conversation, holding one thread: its
-/// 78 pt header ("Thread", the room's name, the ⋯ and close capsule), the root and every reply in a timeline of their
-/// own, and a composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), so everything typed there
+/// 78 pt header ("Thread", the room's name, the ⋯ and close capsule) for the right card's header slot, the root and every
+/// reply in a timeline of their own, and a composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), so everything typed there
 /// goes into the thread. Nothing dims: both cards stay live.
 ///
 /// Rows of the card act on the card's composer: Reply answers within the thread (an `m.thread` relation with
@@ -23,6 +23,8 @@ package final class ThreadCardController: NSViewController {
     package let timeline: TimelineViewController
     /// The header.
     package let header = ThreadCardHeader()
+    /// The header as the right card's header slot holds it, level with the conversation header (3.3.3).
+    package let headerSlot = NSViewController()
     /// The composer's scroll view.
     private let composerScroll = NSScrollView()
     /// The rounded box around the composer, with its placeholder.
@@ -75,7 +77,7 @@ package final class ThreadCardController: NSViewController {
         }
         addChild(timeline)
         container.addSubview(timeline.view)
-        container.addSubview(header)
+        headerSlot.view = header
         composerScroll.hasVerticalScroller = true
         composerScroll.autohidesScrollers = true
         composerScroll.borderType = .noBorder
@@ -98,13 +100,11 @@ package final class ThreadCardController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let headerHeight = ThreadCardHeader.height
-        header.frame = CGRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
         let composerHeight = composer == nil ? 0 : Self.composerHeight
         composerBox.isHidden = composer == nil
         composerBox.frame = CGRect(x: 16, y: 12, width: max(bounds.width - 32, 0), height: max(composerHeight - 24, 0))
         composerScroll.frame = composerBox.bounds.insetBy(dx: 10, dy: 6)
-        timeline.view.frame = CGRect(x: 0, y: composerHeight, width: bounds.width, height: max(bounds.height - headerHeight - composerHeight, 0))
+        timeline.view.frame = CGRect(x: 0, y: composerHeight, width: bounds.width, height: max(bounds.height - composerHeight, 0))
     }
 
     /// Shows the thread of `content`: `model` (the thread's timeline) in the card's timeline, with `composer`, which

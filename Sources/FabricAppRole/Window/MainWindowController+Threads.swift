@@ -79,6 +79,7 @@ extension MainWindowController {
         let content = ThreadCardContent(room: timeline.room, root: root, roomName: header.content?.name ?? "", kind: kind, repliesWords: replies)
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
+        sideCard.slots.fill(.header, with: threadCard.headerSlot)
         split.showRightCard(true)
         threadCard.focusComposer()
     }
@@ -89,9 +90,20 @@ extension MainWindowController {
             return
         }
         split.showRightCard(false)
+        sideCard.slots.clear(.header)
         inspector.clear()
         threadCard.clear()
         window?.makeFirstResponder(timeline.table)
+    }
+
+    /// Lets go of the thread before the right card shows something else: its header leaves the slot and its timeline and
+    /// composer their thread.
+    func releaseThreadForOtherContent() {
+        guard case .thread = inspector.content else {
+            return
+        }
+        sideCard.slots.clear(.header)
+        threadCard.clear()
     }
 
     /// Closes the thread card when the conversation shown is not the thread's room any more.
