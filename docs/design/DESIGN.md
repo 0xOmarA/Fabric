@@ -3997,6 +3997,14 @@ Room intro (3.8.1, 3.15.2, 3.15.8; `messages/032`, `messages/052`, `channel-head
 - API: `ConversationIntroView`, an AppKit view hosted as the transcript's first row, configured from a
   `ConversationIntroContent` value (avatar, kind, name, invited line, topic, address, member count, preview line,
   encryption) that 3.8 and 3.15 build. It draws what it is handed and reads no room state itself.
+- A one-to-one conversation's intro is Slack's DM intro (`owner/02`, measured at its 1x scale, SM67): the person's
+  100 pt avatar; 12 pt after it the name in `introPersonTitle` (18 pt Bold `bodyText`) over the user ID in the
+  body's 15 pt and colour, 23.5 pt between the baselines, the block centred on the avatar (the name alone while the
+  person is unknown); 14 pt under the avatar the sentence "This conversation is just between @name and you. Check
+  out their profile to learn more about them." on 22 pt lines, the name as a mention pill, in `introSentenceText`;
+  the encryption line; 17 pt under the text the 36 pt View Profile button (1 pt `controlEdge`, radius 8,
+  `introButton` 13 pt from either side), which opens the person's profile as a pill of them does; 40 pt under it.
+  Checks: `directIntroIsSlacksWithItsViewProfileButton`.
 - Checks: 3.8.1's `introStatesEncryptionOnce`; `introGeometryMatchesSpec` (the insets, the gaps, the 72 pt avatar,
   the two-line title); 2.8's `SymbolAudit` (shields on the encryption line, `lock` only as the kind glyph); gallery
   of an encrypted room, an unencrypted room, encryption unknown, a one-to-one conversation, an invite, a preview with
@@ -4740,8 +4748,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   from the event's). The removed message leaves no row of its own. When it
   was a thread root, the removal row takes its place and keeps the replies
   bar [C53] under it, so the thread stays reachable (`messages/022`).
-- A collapsed run is one row, "3 people joined · 1 left", with
-  `chevron.down` that discloses the members inline, names only.
+- A collapsed run is Slack's quiet row in words (`messages/013`, `034`):
+  one sentence per kind of change in the order the kinds first happen,
+  each naming one person, two, or the first and how many others ("Ava Chen
+  and 7 others joined. Cy left."), in 13 pt `metaText`, then the run's
+  first time 6 pt after it; the first kind's glyph (`person.badge.plus`,
+  `person.badge.minus`, `pencil`) sits in the avatar column. A person who
+  joined in the run is named only as joining. A direct conversation's
+  opening (its creation, the creator's setup, the invitation, the joins and
+  the names both take) shows nothing: Slack's DMs open on the intro alone.
 - Call events: "Video call · 12 min", "Missed call from Alice" with "Call
   Back" in `link`; a MatrixRTC call that Fabric cannot join is "Call started
   in an unsupported app" (ES 1.6.1).
