@@ -285,6 +285,10 @@ struct SecurityStatusLine: View {
     /// The quiet link.
     let link: SlotControl?
 
+    /// The line's height: a regular push button's, so a sentence sits at the same place whether or not its row has a
+    /// button.
+    static let lineHeight: CGFloat = 24
+
     /// The line.
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -293,6 +297,7 @@ struct SecurityStatusLine: View {
                 Spacer(minLength: 12)
                 controls
             }
+            .frame(minHeight: Self.lineHeight)
             VStack(alignment: .leading, spacing: 8) {
                 text
                 if button != nil || link != nil {
