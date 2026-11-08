@@ -135,6 +135,18 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
         case .field: .theme(.presenceOnTheme)
         }
     }
+
+    /// The away ring's role on this surface: on the list pane the row's own text colour, as Slack rings a person who is
+    /// not active in the sidebar's text colour (owner-02, sidebar/036, 056), never the active green; elsewhere the
+    /// presence role.
+    package var awayRole: PaintRole {
+        switch self {
+        case .listPane: .theme(.listText)
+        case .listSelected: .theme(.listSelectedText)
+        case .listSelectedInactive: .theme(.listSelectedInactiveText)
+        case .card, .field: presenceRole
+        }
+    }
 }
 
 /// A room's or space's monogram text (C28's initials rules); people show Slack's default avatar instead.
@@ -328,6 +340,12 @@ package final class AvatarView: NSView {
         return CGRect(x: centreX - diameter / 2, y: inset.y - diameter / 2, width: diameter, height: diameter)
     }
 
+    /// The presence mark's colour as drawn, the dot's fill or the ring's stroke; nil while none shows (tests read it
+    /// back).
+    package var presenceColour: CGColor? {
+        presence.isHidden ? nil : (presence.fillColor ?? presence.strokeColor)
+    }
+
     /// The corner badge's frame (C28): 40 percent of the side, at least 10 pt, overhanging the corner by 2 pt.
     package var badgeFrame: CGRect {
         let badgeSide = FabricMetric.cornerBadge(side: side)
@@ -395,7 +413,7 @@ package final class AvatarView: NSView {
                 break
             }
             presence.isHidden = false
-            let colour = FabricColor.resolved(surface.presenceRole, in: appearance).color.cgColor
+            let colour = FabricColor.resolved(state == .away ? surface.awayRole : surface.presenceRole, in: appearance).color.cgColor
             switch state {
             case .online:
                 presence.path = Shapes.ellipse(frame)
