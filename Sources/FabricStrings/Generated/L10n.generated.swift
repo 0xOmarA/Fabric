@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "e1f614ebde78b84ab6c1091ae90fcd86903393be1e06957fd70af81560387825"
+    package static let baseDigest = "31992359b303ef6c7f623c1455f4b0bcde10ee5af343336bd047927422f0f90d"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1234,6 +1234,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Part of a room's VoiceOver label: a message could not be delivered.
     case a11yNotDelivered
+
+    /// The list pane's capsule that scrolls to a conversation with an unread mention out of view.
+    case listUnreadMentions
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie below the visible rows.
+    case a11yUnreadMentionsBelow
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
+    case a11yUnreadMentionsAbove
 
     /// List status line while Fabric catches up with what happened while it was away.
     case listCatchingUp
@@ -3120,6 +3129,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yNotDelivered:
             L10nTemplate(segments: [
                 .literal("not delivered"),
+            ])
+        case .listUnreadMentions:
+            L10nTemplate(segments: [
+                .literal("Unread mentions"),
+            ])
+        case .a11yUnreadMentionsBelow:
+            L10nTemplate(segments: [
+                .literal("Unread mentions below"),
+            ])
+        case .a11yUnreadMentionsAbove:
+            L10nTemplate(segments: [
+                .literal("Unread mentions above"),
             ])
         case .listCatchingUp:
             L10nTemplate(segments: [
@@ -6668,6 +6689,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yNotDelivered(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yNotDelivered, arguments: [])
+    }
+
+    /// The list pane's capsule that scrolls to a conversation with an unread mention out of view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listUnreadMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listUnreadMentions, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie below the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMentionsBelow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMentionsBelow, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMentionsAbove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMentionsAbove, arguments: [])
     }
 
     /// List status line while Fabric catches up with what happened while it was away.

@@ -1,0 +1,136 @@
+package import AppKit
+internal import FabricStrings
+
+/// Where the rows with an unread mention lie relative to the visible rows (DESIGN.md 3.4.8).
+nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
+    /// A row whose count carries "@" lies below the visible rows: "↓ Unread mentions".
+    case below
+    /// Every such row lies above them: "↑ Unread mentions".
+    case above
+
+    /// The direction of the mention rows `rows` (table rows) for the visible rows `visible`; nil when none is out of
+    /// view, so the capsule shows only while a mention is scrolled away.
+    package static func of(mentionRows rows: [Int], visible: Range<Int>) -> UnreadMentionsDirection? {
+        if rows.contains(where: { $0 >= visible.upperBound }) {
+            return .below
+        }
+        if rows.contains(where: { $0 < visible.lowerBound }) {
+            return .above
+        }
+        return nil
+    }
+
+    /// The nearest out-of-view mention row in this direction.
+    package func nearest(of rows: [Int], visible: Range<Int>) -> Int? {
+        switch self {
+        case .below: rows.filter { $0 >= visible.upperBound }.min()
+        case .above: rows.filter { $0 < visible.lowerBound }.max()
+        }
+    }
+}
+
+/// The "Unread mentions" capsule ([C34]'s list capsule, 3.4.8): a 28 pt glass capsule centred at the bottom of the
+/// list pane, 8 pt above it, with `arrow.down` or `arrow.up` before the words, its glass tinted with the count pills'
+/// lilac as Slack's capsule is (`sidebar/041`, `sidebar/042`). A click scrolls the nearest row with an unread mention
+/// into view and leaves the selection alone.
+package final class UnreadMentionsCapsule: NSGlassEffectView {
+    /// The button over the capsule: it takes the click, focus and VoiceOver.
+    package let button = NSButton(title: "", target: nil, action: nil)
+    /// The words.
+    private let title = NSTextField(labelWithString: L10n.listUnreadMentions())
+    /// The arrow before the words.
+    private let arrow = NSImageView()
+    /// The capsule's content: the lilac fill under the arrow and the words.
+    private let content = NSView()
+    /// The direction shown.
+    package private(set) var direction = UnreadMentionsDirection.below
+    /// The capsule's height (2.5 `jumpPill`).
+    package static var height: CGFloat {
+        FabricMetric[.jumpPill]
+    }
+    /// The space between the capsule and the pane's bottom.
+    package static let bottomGap: CGFloat = 8
+    /// The padding inside the capsule.
+    private static let padding: CGFloat = 12
+    /// The space between the arrow and the words.
+    private static let arrowSpacing: CGFloat = 4
+
+    /// A capsule pointing down.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 160, height: Self.height))
+        cornerRadius = Self.height / 2
+        if #available(macOS 27.0, *) {
+            effectIsInteractive = true
+        }
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        content.wantsLayer = true
+        content.layer?.cornerRadius = Self.height / 2
+        content.layer?.cornerCurve = .continuous
+        for view in [arrow, title, button] as [NSView] {
+            content.addSubview(view)
+        }
+        contentView = content
+        title.font = FabricFont.font(.jumpPill)
+        title.setAccessibilityElement(false)
+        arrow.imageScaling = .scaleNone
+        arrow.setAccessibilityElement(false)
+        button.isBordered = false
+        button.isTransparent = true
+        show(.below)
+    }
+
+    /// Capsules are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `direction`.
+    package func show(_ direction: UnreadMentionsDirection) {
+        self.direction = direction
+        arrow.image = FabricSymbol.image(SymbolUse(direction == .below ? .arrowDown : .arrowUp, 12, .semibold))
+        let label = direction == .below ? L10n.a11yUnreadMentionsBelow() : L10n.a11yUnreadMentionsAbove()
+        button.setAccessibilityLabel(label)
+        button.toolTip = label
+        restyle()
+        setFrameSize(intrinsicContentSize)
+        needsLayout = true
+    }
+
+    /// The capsule takes the lilac of the list's count pills (`listCountPill`, Slack's capsule over the aubergine pane in
+    /// both modes) over the glass, and the words and the arrow its digits' colour (`listCountText`).
+    private func restyle() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        content.layer?.backgroundColor = FabricColor.resolved(.listCountPill, in: appearance).color.withAlphaComponent(0.92).cgColor
+        let ink = FabricColor.resolved(.listCountText, in: appearance).color
+        title.textColor = ink
+        arrow.contentTintColor = ink
+    }
+
+    /// Re-resolves the tint and the ink in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        restyle()
+    }
+
+    /// The capsule's natural size: the arrow, the spacing and the words, with the padding on both sides.
+    override package var intrinsicContentSize: NSSize {
+        let words = title.attributedStringValue.size().width.rounded(.up)
+        let arrowWidth = arrow.image?.size.width ?? 0
+        return NSSize(width: words + Self.arrowSpacing + arrowWidth + 2 * Self.padding, height: Self.height)
+    }
+
+    /// Centres the arrow and the words as one line under the button.
+    override package func layout() {
+        super.layout()
+        let words = title.attributedStringValue.size()
+        let arrowSize = arrow.image?.size ?? .zero
+        let width = words.width.rounded(.up) + Self.arrowSpacing + arrowSize.width
+        var x = ((bounds.width - width) / 2).rounded(.down)
+        arrow.frame = CGRect(x: x, y: ((bounds.height - arrowSize.height) / 2).rounded(), width: arrowSize.width, height: arrowSize.height)
+        x = arrow.frame.maxX + Self.arrowSpacing
+        title.frame = TextFieldPadding.frame(
+            around: CGRect(x: x, y: ((bounds.height - words.height) / 2).rounded(), width: words.width.rounded(.up), height: words.height.rounded(.up)))
+        button.frame = bounds
+    }
+}

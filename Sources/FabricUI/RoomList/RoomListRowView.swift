@@ -108,6 +108,14 @@ package final class RoomListRowView: NSTableRowView {
         return windowKey == .key ? .selected : .selectedInactive
     }
 
+    /// The trailing dot drawn, if any (tests read it back).
+    package var trailingDot: ListDot? {
+        guard case .list(let dot, _)? = dot?.kind else {
+            return nil
+        }
+        return dot
+    }
+
     /// The name's weight as drawn (tests read it back).
     package var nameWeight: RowNameWeight {
         RowNameWeight(item: item, selected: isSelected)
@@ -239,7 +247,7 @@ package final class RoomListRowView: NSTableRowView {
             addSubview(view)
             return view
         }
-        let mark = CountMark(item.badge)
+        let mark = Self.countMark(of: item)
         if pill?.style != .list(row) || pill?.listSize != listSize {
             pill?.removeFromSuperview()
             let made = CountPillView(style: .list(row), count: 0, listSize: listSize)
@@ -257,6 +265,22 @@ package final class RoomListRowView: NSTableRowView {
         alphaValue = Self.muted(item) ? CGFloat(FabricTheme.current.listMuted.value(in: appearance)) : 1
         needsLayout = true
         needsDisplay = true
+    }
+
+    /// The count a row shows (C29): its highlight count as "@ 2", otherwise its notification count; a row with
+    /// alerts hidden shows only a highlight count (its other unread states are the hollow dot), a held row none.
+    static func countMark(of item: RoomListItem) -> CountMark {
+        if case .held = item.standing {
+            return .none
+        }
+        let mark = CountMark(item.badge)
+        guard item.alerts == .hidden else {
+            return mark
+        }
+        if case .mention = mark {
+            return mark
+        }
+        return .none
     }
 
     /// Whether a row draws at `listMuted`: alerts hidden, or a held row (3.4.4).
@@ -279,8 +303,8 @@ package final class RoomListRowView: NSTableRowView {
             return nil
         }
         switch item.badge {
-        case .highlight, .notify, .quiet, .markedUnread: return .hollow
-        case .none, .notCounted: return nil
+        case .notify, .quiet, .markedUnread: return .hollow
+        case .highlight, .none, .notCounted: return nil
         }
     }
 

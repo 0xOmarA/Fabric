@@ -169,6 +169,49 @@ struct SidebarListTests {
         #expect(weights == cases.map(\.2))
     }
 
+    /// The capsule shows "↓" while a row with a mention lies below the visible rows (whatever lies above), "↑" while
+    /// they all lie above, and nothing while every one is in view or there is none; a click goes to the nearest.
+    @Test func unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView() {
+        // Arrange
+        let visible = 10..<20
+
+        // Act
+        let below = UnreadMentionsDirection.of(mentionRows: [2, 15, 30, 25], visible: visible)
+        let above = UnreadMentionsDirection.of(mentionRows: [2, 7, 12], visible: visible)
+        let inView = UnreadMentionsDirection.of(mentionRows: [10, 19], visible: visible)
+        let none = UnreadMentionsDirection.of(mentionRows: [], visible: visible)
+
+        // Assert
+        #expect(below == .below && below?.nearest(of: [2, 15, 30, 25], visible: visible) == 25)
+        #expect(above == .above && above?.nearest(of: [2, 7, 12], visible: visible) == 7)
+        #expect(inView == nil)
+        #expect(none == nil)
+    }
+
+    /// A row with alerts hidden shows its mention count as "@ 2" and otherwise the hollow dot, never a plain count; a
+    /// row with alerts on shows its count; an invitation its dot.
+    @Test func mutedRowShowsMentionsAndOtherwiseTheHollowDot() throws {
+        // Arrange
+        let cases = [
+            try Self.item("Muted mention", badge: .highlight(.exact(2)), alerts: .hidden),
+            try Self.item("Muted count", badge: .notify(.exact(5)), alerts: .hidden),
+            try Self.item("Count", badge: .notify(.exact(5))),
+            try Self.item("Invite", section: .invites),
+        ]
+
+        // Act
+        let marks = cases.map { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            return (row.partFrames.pill != nil, row.trailingDot)
+        }
+
+        // Assert
+        #expect(marks.map(\.0) == [true, false, true, false])
+        #expect(marks.map(\.1) == [nil, .hollow, nil, .invitation])
+    }
+
     /// The compact glyph follows the join rule, never encryption: `public` and `restricted` give `number`;
     /// `invite`, `knock`, `knock_restricted` and a room with no readable rule give `lock`.
     @Test func rowGlyphFollowsTheJoinRule() {

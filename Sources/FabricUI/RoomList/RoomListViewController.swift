@@ -28,6 +28,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The window-wide services.
     private let environment: RoomListEnvironment
+    /// The row density (View > Use Compact Rows).
+    package private(set) var density: RoomListDensity
     /// The list header.
     package let header = ListHeaderView()
     /// The scroll view.
@@ -38,6 +40,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let table = RoomListTableView(identifier: "rooms")
     /// The status line.
     private let status = RowTextView()
+    /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
+    package let mentionsCapsule = UnreadMentionsCapsule()
     /// The timer task of a pointer hold.
     private let tasks = ModelTasks()
     /// The list shown.
@@ -80,6 +84,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// A controller over the window's services.
     package init(environment: RoomListEnvironment) {
         self.environment = environment
+        density = environment.density
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -121,6 +126,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(header)
         container.addSubview(scrollView)
         container.addSubview(status)
+        mentionsCapsule.isHidden = true
+        mentionsCapsule.button.target = self
+        mentionsCapsule.button.action = #selector(scrollToUnreadMention(_:))
+        container.addSubview(mentionsCapsule)
         view = container
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
@@ -144,6 +153,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         scrollView.addTrackingArea(area)
         tracking = area
+        updateMentionsCapsule()
     }
 
     /// Shows `model`'s list.
@@ -363,6 +373,64 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         restoringSelection = .idle
         restoreSelection()
+        updateMentionsCapsule()
+    }
+
+    /// Shows standard or compact rows (View > Use Compact Rows): every row is drawn again at the new height.
+    package func setDensity(_ density: RoomListDensity) {
+        guard density != self.density else {
+            return
+        }
+        self.density = density
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
+        table.reloadData()
+        restoreSelection()
+        updateMentionsCapsule()
+    }
+
+    /// The table rows whose count carries "@".
+    private var mentionRows: [Int] {
+        rows.indices.filter { index in
+            guard let item = rows[index].item, case .highlight = item.badge else {
+                return false
+            }
+            return true
+        }
+    }
+
+    /// The table rows in view.
+    private var visibleRows: Range<Int> {
+        let range = table.rows(in: scrollView.contentView.documentVisibleRect)
+        return range.location..<(range.location + range.length)
+    }
+
+    /// Shows the capsule while a row with an unread mention is out of view, pointing at it, centred 8 pt above the
+    /// list's bottom (above the status line when it shows).
+    private func updateMentionsCapsule() {
+        guard isViewLoaded, let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visibleRows) else {
+            mentionsCapsule.isHidden = true
+            return
+        }
+        if mentionsCapsule.direction != direction || mentionsCapsule.isHidden {
+            mentionsCapsule.show(direction)
+        }
+        mentionsCapsule.isHidden = false
+        let size = mentionsCapsule.intrinsicContentSize
+        mentionsCapsule.frame = NSRect(
+            x: ((view.bounds.width - size.width) / 2).rounded(), y: scrollView.frame.minY + UnreadMentionsCapsule.bottomGap, width: size.width,
+            height: size.height)
+    }
+
+    /// Scrolls the nearest row with an unread mention into view; the selection stays.
+    @objc private func scrollToUnreadMention(_ sender: Any?) {
+        let visible = visibleRows
+        guard let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visible),
+            let row = direction.nearest(of: mentionRows, visible: visible)
+        else {
+            return
+        }
+        table.scrollRowToVisible(row)
+        updateMentionsCapsule()
     }
 
     /// Selects the selected room's row, or none.
@@ -381,12 +449,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Configures a room row view.
     private func configure(_ view: RoomListRowView, with item: RoomListItem) {
         let time: String
-        switch environment.density {
+        switch density {
         case .standard: time = RoomListText.time(of: item, style: environment.timeStyle, now: environment.now())
         case .compact: time = ""
         }
         view.windowKey = windowKey
-        view.configure(item, density: environment.density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars)
+        view.configure(item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars)
     }
 
     /// What the header shows: the scope's name and topic, and the filter that is on.
@@ -484,6 +552,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
+        updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
         if table.bounds.height - visible.maxY < visible.height {
             model?.loadMore()
@@ -534,14 +603,14 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         statistics.heightLookups += 1
         guard rows.indices.contains(row) else {
-            return environment.density.rowHeight(environment.listSize)
+            return density.rowHeight(environment.listSize)
         }
         let kind: RowHeightKind =
             switch rows[row] {
             case .header(let header): header.first ? .firstHeader : .header
             case .room: .room
             }
-        return heights.height(of: kind, density: environment.density, listSize: environment.listSize)
+        return heights.height(of: kind, density: density, listSize: environment.listSize)
     }
 
     /// Section headers are never selected: a click collapses them, and the keyboard moves past them.

@@ -1338,6 +1338,15 @@
 /* Part of a room's VoiceOver label: a message could not be delivered. */
 "a11yNotDelivered" = "not delivered";
 
+/* The list pane's capsule that scrolls to a conversation with an unread mention out of view. */
+"listUnreadMentions" = "Unread mentions";
+
+/* VoiceOver label of the list's capsule while the unread mentions lie below the visible rows. */
+"a11yUnreadMentionsBelow" = "Unread mentions below";
+
+/* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
+"a11yUnreadMentionsAbove" = "Unread mentions above";
+
 /* List status line while Fabric catches up with what happened while it was away. */
 "listCatchingUp" = "Updating…";
 
