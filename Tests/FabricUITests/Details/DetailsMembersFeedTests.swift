@@ -1,0 +1,105 @@
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricUI
+import Testing
+
+/// The Members tab's rows from the member list (DESIGN.md 3.13.5) through `DetailsMembersFeed.rows`, the function the
+/// production feed hands the tab: the groups in 3.13.5's order, the joined ranked by role, the role words, "(you)",
+/// the photos, and every group counted in full while the list is paged.
+@MainActor
+@Suite
+struct DetailsMembersFeedTests {
+    /// The user.
+    nonisolated static let me = try! UserId("@me:example.org")
+    /// The room's creator.
+    nonisolated static let alice = try! UserId("@alice:example.org")
+
+    /// The user's capabilities in a room version 11 room created by Alice with `users` as the power levels' users.
+    static func capabilities(users: [String: Int]) throws -> RoomCapabilities {
+        let rules = KnownRoomVersion.v11.rules
+        let creators = try rules.creators(createSender: alice, content: try JSONDocument.parse(Array(#"{"room_version":"11"}"#.utf8)).root)
+        let members = users.map { #""\#($0.key)":\#($0.value)"# }.joined(separator: ",")
+        let levels = try rules.powerLevels(from: try JSONDocument.parse(Array(#"{"users":{\#(members)},"invite":0,"kick":50,"ban":50}"#.utf8)).root, creators: creators)
+        return RoomCapabilities(
+            user: me, powerReading: .known(RoomPowerFacts(rules: rules, creators: creators, levels: levels)), membership: .joined, encryption: .unencrypted)
+    }
+
+    /// A member list item of `name` with `membership`.
+    static func item(_ name: String, _ membership: Membership, photo: String? = nil) throws -> MemberListItem {
+        MemberListItem(
+            id: try UserId("@\(name.lowercased()):example.org"), membership: membership, label: .named(UserText(name)),
+            avatar: try photo.map { .media(try MxcUri($0)) } ?? .none)
+    }
+
+    /// A loaded page of `items` and `knocking`.
+    static func output(
+        _ items: [MemberListItem], knocking: [MemberListItem] = [], present: MemberCount? = nil, invited: Int? = nil, knocks: Int? = nil,
+        more: PageMore = .complete
+    ) -> MemberListContent {
+        .loaded(
+            MemberListOutput(
+                items: items, knocking: knocking, diff: ListDiff(removals: [], insertions: [], moves: [], updates: []), coverage: .complete,
+                present: present ?? .counted(Int64(items.count)), invited: invited ?? items.filter { $0.membership == .invite }.count,
+                knocks: knocks ?? knocking.count, more: more, pendingInvites: PendingThirdPartyInvites(entries: [])))
+    }
+
+    /// Asked to Join, Joined and Invited in that order; the joined ranked creators and admins first, then moderators,
+    /// then the rest, each rank in the list's order; "Admin" and "Moderator" trailing, nothing for a member; "(you)"
+    /// on the user's own row; a member event's avatar as the row's photo.
+    @Test func membersFeedGroupsRanksAndNamesTheRoles() throws {
+        // Arrange
+        let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: ["@dan:example.org": 100, "@eve:example.org": 50]))
+        let content = Self.output(
+            [
+                try Self.item("Ben", .join, photo: "mxc://example.org/ben"), try Self.item("Dan", .join), try Self.item("Eve", .join),
+                try Self.item("Me", .join), try Self.item("Ivy", .invite),
+            ], knocking: [try Self.item("Kim", .knock)])
+
+        // Act
+        let rows = DetailsMembersFeed.rows(of: content, facts: facts)
+        let joined = rows.groups.first { $0.kind == .joined }?.members ?? []
+
+        // Assert
+        #expect(rows.groups.map(\.kind) == [.askedToJoin, .joined, .invited])
+        #expect(rows.groups.map { $0.members.map(\.name) } == [["Kim"], ["Dan", "Eve", "Ben", "Me"], ["Ivy"]])
+        #expect(joined.map(\.role) == ["Admin", "Moderator", nil, nil])
+        #expect(joined.map(\.isYou) == [false, false, false, true])
+        #expect(joined.first { $0.name == "Ben" }?.photo == (try MxcUri("mxc://example.org/ben")))
+        #expect(joined.first { $0.name == "Dan" }?.photo == nil)
+        #expect(rows.addPeople)
+        #expect(rows.count == 6)
+        #expect(rows.requests == 1)
+    }
+
+    /// A list paged at its first 200 joined members of a room with 250 joined, 10 invited and 2 asking to join counts
+    /// everyone (262) and heads each group with its whole count; the Invited group waits for its rows, and the content
+    /// says more follow.
+    @Test func membersTabCountsEveryGroupInFullWhilePaged() throws {
+        // Arrange
+        let facts = DetailsMemberFacts(own: Self.me, canInvite: false, capabilities: try Self.capabilities(users: [:]))
+        let page = try (0..<200).map { try Self.item("M\(1_000 + $0)", .join) }
+        let content = Self.output(
+            page, knocking: [try Self.item("Kim", .knock), try Self.item("Lee", .knock)], present: .counted(260), invited: 10, knocks: 2,
+            more: .available)
+
+        // Act
+        let rows = DetailsMembersFeed.rows(of: content, facts: facts)
+        let headers: [String] = rows.rows.compactMap { row in
+            guard case .header(let kind, let count) = row else {
+                return nil
+            }
+            return "\(kind) \(count)"
+        }
+
+        // Assert
+        #expect(rows.count == 262)
+        #expect(rows.requests == 2)
+        #expect(headers == ["askedToJoin 2", "joined 250"])
+        #expect(rows.more)
+        #expect(!rows.addPeople)
+    }
+}

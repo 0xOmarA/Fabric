@@ -1,0 +1,277 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricNotify
+import FabricPresentation
+import FabricProtocol
+import FabricStrings
+import FabricSync
+import FabricUI
+import Foundation
+import ImageIO
+import Testing
+
+/// What the details show for a conversation's facts (DESIGN.md 3.13.2 to 3.13.4, 3.13.6), through `DetailsPlan`, the
+/// one statement of the rows' gates the production window builds the sheet and the panel from: each gated row is
+/// present exactly when the room's power and the account allow it, and the notification level reads the room's rules.
+@MainActor
+@Suite
+struct DetailsPlanTests {
+    /// The user.
+    nonisolated static let me = try! UserId("@me:fabric.test")
+    /// The room's creator.
+    nonisolated static let alice = try! UserId("@alice:fabric.test")
+    /// The room.
+    nonisolated static let room = try! RoomId("!room0:fabric.test")
+
+    /// A member account, or a guest one, on a server advertising `version`.
+    static func account(_ access: AccountAccess = .member, version: String = "v1.11") -> AccountCapabilities {
+        AccountCapabilities(access: access, versions: .known(SupportedVersions(versions: [version])))
+    }
+
+    /// The facts of a joined room version 11 room created by Alice where the user's power is `power` and the power
+    /// levels say `levels` besides.
+    static func facts(
+        power: Int, levels: String = #""invite":50,"state_default":50,"events":{"m.room.name":50,"m.space.child":100}"#, isSpace: Bool = false,
+        membership: DetailsMembership = .joined, favourite: Bool = false, notifications: RoomNotificationState? = nil
+    ) throws -> DetailsRoomFacts {
+        let rules = KnownRoomVersion.v11.rules
+        let creators = try rules.creators(createSender: alice, content: try JSONDocument.parse(Array(#"{"room_version":"11"}"#.utf8)).root)
+        let json = #"{"users":{"@me:fabric.test":\#(power),"@alice:fabric.test":100},\#(levels)}"#
+        let parsed = try rules.powerLevels(from: try JSONDocument.parse(Array(json.utf8)).root, creators: creators)
+        let capabilities = RoomCapabilities(
+            user: me, powerReading: .known(RoomPowerFacts(rules: rules, creators: creators, levels: parsed)), membership: .joined, encryption: .unencrypted)
+        return DetailsRoomFacts(
+            topic: "", alias: nil, encryption: .unencrypted, capabilities: capabilities, isSpace: isSpace, membership: membership, joinedCount: 2,
+            favourite: favourite, notifications: notifications)
+    }
+
+    /// The sheet of `facts` for `account`.
+    static func sheet(_ facts: DetailsRoomFacts, account: AccountCapabilities = account()) -> DetailsSheetContent {
+        DetailsPlan.sheet(name: "Design Review", room: room, facts: facts, access: .restricted, account: account, isGroup: false, members: nil)
+    }
+
+    /// The titles of every row of `cards`.
+    static func titles(_ cards: [DetailsCard]) -> [String] {
+        cards.flatMap(\.rows).map { row in
+            switch row {
+            case .label(let label): label.label
+            case .toggle(let title, _, _), .notificationLevel(let title, _, _), .staticValue(_, let title, _), .action(let title, _, _, _): title
+            case .disclosure(let disclosure): disclosure.title
+            }
+        }
+    }
+
+    /// The Name row's Edit link shows only where the user may change the name or the photo (`m.room.name` at 50 here):
+    /// absent at power 0, present at 50, and absent again for a guest on a server older than v1.2 (3.13.6).
+    @Test func changeNameHiddenWhenNameStateDenied() throws {
+        // Arrange
+        let below = try Self.facts(power: 0)
+        let reaching = try Self.facts(power: 50)
+
+        // Act
+        let link = { (content: DetailsSheetContent) -> DetailsCommand? in
+            guard case .label(let name) = content.about.first?.rows.first else {
+                return nil
+            }
+            return name.link?.command
+        }
+        let denied = link(Self.sheet(below))
+        let allowed = link(Self.sheet(reaching))
+        let oldGuest = link(Self.sheet(reaching, account: Self.account(.guest, version: "v1.1")))
+
+        // Assert
+        #expect(denied == nil)
+        #expect(allowed == .editName)
+        #expect(oldGuest == nil)
+    }
+
+    /// Add People (the Members tab's first row) needs the room's `invite` level: absent at power 0 with `invite` at 50,
+    /// present at 50; a guest on v1.1 never gets it.
+    @Test func addCellNeedsTheInviteLevel() throws {
+        // Arrange
+        let below = try Self.facts(power: 0)
+        let reaching = try Self.facts(power: 50)
+        let rows = { (canInvite: Bool) in
+            DetailsMembersFeed.rows(
+                of: .loading, facts: DetailsMemberFacts(own: Self.me, canInvite: canInvite, capabilities: reaching.capabilities))
+        }
+
+        // Act
+        let denied = DetailsPlan.canInvite(facts: below, account: Self.account())
+        let allowed = DetailsPlan.canInvite(facts: reaching, account: Self.account())
+        let oldGuest = DetailsPlan.canInvite(facts: reaching, account: Self.account(.guest, version: "v1.1"))
+
+        // Assert
+        #expect(!denied)
+        #expect(allowed)
+        #expect(!oldGuest)
+        #expect(rows(allowed).rows.first == .addPeople)
+        #expect(rows(denied).rows.isEmpty)
+    }
+
+    /// A space's Invite People… shows where the user's power reaches its `invite` level and not below.
+    @Test func spaceInvitePeopleNeedsTheInviteLevel() throws {
+        // Arrange
+        let below = try Self.facts(power: 0, isSpace: true)
+        let reaching = try Self.facts(power: 50, isSpace: true)
+
+        // Act
+        let denied = Self.titles(Self.sheet(below).about)
+        let allowed = Self.titles(Self.sheet(reaching).about)
+
+        // Assert
+        #expect(!denied.contains(L10n.detailsInvitePeople()))
+        #expect(allowed.contains(L10n.detailsInvitePeople()))
+    }
+
+    /// A space's Browse Conversations is a full account's (the space hierarchy, ES 1.4.7): absent for a guest, present
+    /// for a member.
+    @Test func browseConversationsAbsentForGuests() throws {
+        // Arrange
+        let space = try Self.facts(power: 0, isSpace: true)
+
+        // Act
+        let guest = Self.titles(Self.sheet(space, account: Self.account(.guest)).about)
+        let member = Self.titles(Self.sheet(space).about)
+
+        // Assert
+        #expect(!guest.contains(L10n.detailsBrowseConversations()))
+        #expect(member.contains(L10n.detailsBrowseConversations()))
+    }
+
+    /// A space's Add Conversations… shows where the user may send `m.space.child` (100 here): to an admin, not to a
+    /// moderator.
+    @Test func spaceInfoOffersAddConversationsToAdmins() throws {
+        // Arrange
+        let moderator = try Self.facts(power: 50, isSpace: true)
+        let admin = try Self.facts(power: 100, isSpace: true)
+
+        // Act
+        let moderatorRows = Self.titles(Self.sheet(moderator).about)
+        let adminRows = Self.titles(Self.sheet(admin).about)
+
+        // Assert
+        #expect(!moderatorRows.contains(L10n.detailsAddConversations()))
+        #expect(adminRows.contains(L10n.detailsAddConversations()))
+    }
+
+    /// For a guest the sheet's notification pill, the Person kind's Notifications row and Send Read Receipts are absent
+    /// (per-room notification levels and receipts need a full account, ES 1.4.7); a member has all three.
+    @Test func notificationLevelAndReceiptsAbsentForGuests() throws {
+        // Arrange
+        let room = try Self.facts(power: 0)
+        let guest = Self.account(.guest)
+
+        // Act
+        let guestSheet = Self.sheet(room, account: guest)
+        let memberSheet = Self.sheet(room)
+        let guestPanel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: guest)
+        let memberPanel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account())
+
+        // Assert
+        #expect(guestSheet.notifications == nil)
+        #expect(!Self.titles(guestSheet.about).contains(L10n.detailsSendReadReceipts()))
+        #expect(!Self.titles(guestPanel.cards).contains(L10n.detailsNotifications()))
+        #expect(!Self.titles(guestPanel.cards).contains(L10n.detailsSendReadReceipts()))
+        #expect(memberSheet.notifications != nil)
+        #expect(Self.titles(memberSheet.about).contains(L10n.detailsSendReadReceipts()))
+        #expect(Self.titles(memberPanel.cards).contains(L10n.detailsNotifications()))
+        #expect(Self.titles(memberPanel.cards).contains(L10n.detailsSendReadReceipts()))
+    }
+
+    /// The level and the menu follow the room's rules: no rule reads the default level, and Hide Alerts then says
+    /// nothing will notify, which is what it writes (the override); a room hidden through the room rule reads Hide
+    /// Alerts with mentions still notifying; one hidden through the override reads Hide Alerts with nothing notifying;
+    /// a notifying room rule over a mentions-only default reads Notify for Every Message, which only that default offers.
+    @Test func notificationLevelFollowsTheRoomsRules() throws {
+        // Arrange
+        let state = { (setting: RoomNotificationSetting, base: RoomDefaultLevel) in
+            DetailsPlan.notifications(RoomNotificationState(room: Self.room, setting: setting, defaultLevel: base))
+        }
+        let subtitle = { (shown: (level: DetailsNotificationLevel, menu: DetailsNotificationMenu)) -> String? in
+            let menu = DetailsNotificationMenuBuilder.menu(shown.menu, current: shown.level, title: shown.level.title)
+            return menu.items.first { $0.title == L10n.detailsHideAlerts() }?.subtitle
+        }
+
+        // Act
+        let plain = state(.defaultSetting, .everyMessage)
+        let roomRule = state(.mentionsAndKeywords, .everyMessage)
+        let muted = state(.mute, .everyMessage)
+        let lifted = state(.allMessages, .mentionsAndKeywordsOnly)
+        let sheet = Self.sheet(try Self.facts(power: 0, notifications: RoomNotificationState(room: Self.room, setting: .mute, defaultLevel: .everyMessage)))
+
+        // Assert
+        #expect(plain.level == .defaultLevel(.everyMessage))
+        #expect(subtitle(plain) == L10n.detailsHideAlertsNothingSubtitle())
+        #expect(roomRule.level == .hidden)
+        #expect(subtitle(roomRule) == L10n.detailsHideAlertsMentionsSubtitle())
+        #expect(muted.level == .hidden)
+        #expect(subtitle(muted) == L10n.detailsHideAlertsNothingSubtitle())
+        #expect(lifted.level == .everyMessage)
+        #expect(lifted.menu.levels == [.defaultLevel(.mentionsAndKeywords), .everyMessage, .hidden])
+        #expect(plain.menu.levels == [.defaultLevel(.everyMessage), .hidden])
+        #expect(DetailsPlan.setting(for: .hidden) == .mute)
+        #expect(DetailsPlan.setting(for: .everyMessage) == .allMessages)
+        #expect(DetailsPlan.setting(for: .defaultLevel(.everyMessage)) == .defaultSetting)
+        #expect(sheet.notifications == .hidden)
+        #expect(sheet.notificationMenu == muted.menu)
+    }
+
+    /// The favourite pill reads the room's tag: the filled star on a favourite, the outlined one otherwise, none over a
+    /// conversation the user left or for a guest.
+    @Test func favouritePillFollowsTheTag() throws {
+        // Act
+        let on = Self.sheet(try Self.facts(power: 0, favourite: true)).star
+        let off = Self.sheet(try Self.facts(power: 0, favourite: false)).star
+        let held = Self.sheet(try Self.facts(power: 0, membership: .held, favourite: true)).star
+        let guest = Self.sheet(try Self.facts(power: 0, favourite: true), account: Self.account(.guest)).star
+
+        // Assert
+        #expect(on == .on)
+        #expect(off == .off)
+        #expect(held == .absent)
+        #expect(guest == .absent)
+    }
+
+    /// A delivered photo takes the monogram's place: the profile panel's and the person page's photo, and the Name row's
+    /// and a group's title avatar; without one each keeps its monogram.
+    @Test func photosReplaceTheMonograms() throws {
+        // Arrange
+        let photo = try #require(DetailsPlanTests.image())
+        let room = try Self.facts(power: 0)
+
+        // Act
+        let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account(), photo: photo).photo
+        let bare = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account()).photo
+        let page = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account(), photo: photo).photo
+        let group = DetailsPlan.sheet(
+            name: "Trail Planning", room: Self.room, facts: room, access: .restricted, account: Self.account(), isGroup: true, members: nil, photo: photo)
+        let nameRow: AvatarContent?
+        if case .label(let name) = group.about.first?.rows.first {
+            nameRow = name.avatar
+        } else {
+            nameRow = nil
+        }
+
+        // Assert
+        #expect(panel == .photo(photo))
+        #expect(bare == .personMonogram(userID: Self.alice.rawValue, name: "Alice"))
+        #expect(page == .photo(photo))
+        #expect(group.kind == .group(.photo(photo)))
+        #expect(nameRow == .photo(photo))
+    }
+
+    /// A one-pixel image.
+    static func image() -> CGImage? {
+        guard let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
+            let source = CGImageSourceCreateWithData(png as CFData, nil)
+        else {
+            return nil
+        }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+}

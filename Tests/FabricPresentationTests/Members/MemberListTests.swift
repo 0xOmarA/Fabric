@@ -71,6 +71,43 @@ struct MemberListTests {
         await store.release()
     }
 
+    /// A room of 201 joined members (the user, Alice and 199 more), one invited and one asking to join: the list's page
+    /// holds the first 200 joined in user order with more to come, the request to join apart from the page, and the
+    /// invited and knocking counted in full though the page never reached them (DESIGN.md 3.13.5's Members tab counts
+    /// everyone and leads with Asked to Join).
+    @Test func memberListReadsRequestsToJoinAndCountsEveryGroupPastItsPage() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let room = try RoomId("!big:example.org")
+        let crowd = try (0..<199).map { try UserId("@m\(1_000 + $0):example.org") }
+        let member = { (user: String, membership: String, index: Int) in
+            #"{"event_id":"$big-extra\#(index)","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1700000000000,"content":{"membership":"\#(membership)"}}"#
+        }
+        try await store.join(
+            room, name: "Big", members: [PresentationStore.alice] + crowd,
+            state: [member("@ivy:example.org", "invite", 0), member("@kim:example.org", "knock", 1)])
+        let frames = TestFrames()
+
+        // Act
+        let list = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        await frames.run { list.statistics.applications == 1 }
+        guard case .loaded(let output) = list.content else {
+            Issue.record("the list did not load")
+            await store.release()
+            return
+        }
+
+        // Assert
+        #expect(output.items.count == 200)
+        #expect(output.items.allSatisfy { $0.membership == .join })
+        #expect(output.more == .available)
+        #expect(output.knocking.map(\.id) == [try UserId("@kim:example.org")])
+        #expect(output.knocks == 1)
+        #expect(output.invited == 1)
+        #expect(output.present == .counted(202))
+        await store.release()
+    }
+
     /// The labels a list shows, in its order.
     static func labels(_ list: MemberListModel) -> [SenderLabel] {
         guard case .loaded(let output) = list.content else {

@@ -1,0 +1,164 @@
+import AppKit
+import FabricCore
+import FabricUI
+import Testing
+
+/// The Members tab's table (DESIGN.md 3.13.5) as the pointer and the scroll drive it: the hover follows the pointer over
+/// member rows, and a paged list asks for its next page once a row near its end appears.
+@MainActor
+@Suite(.serialized)
+struct DetailsMembersViewTests {
+    /// Members named "Member n", joined.
+    static func content(members count: Int, more: Bool = false) throws -> DetailsMembersContent {
+        let members = try (0..<count).map { index in
+            DetailsMember(
+                id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .personMonogram(userID: "@m\(index):example.org", name: "Member \(index)"))
+        }
+        return DetailsMembersContent(addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: members)], more: more)
+    }
+
+    /// The tab in a window `height` tall, laid out.
+    static func shown(_ view: DetailsMembersView, height: CGFloat) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: height), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = view
+        view.frame = CGRect(x: 0, y: 0, width: 560, height: height)
+        view.layoutSubtreeIfNeeded()
+        view.table.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    /// A pointer event at the middle of `row`, in window coordinates (an exit is handed a move there: the tab reads only
+    /// that the pointer left).
+    static func pointer(_ type: NSEvent.EventType, overRow row: Int, of view: DetailsMembersView, in window: NSWindow) throws -> NSEvent {
+        let rect = view.table.rect(ofRow: row)
+        let point = view.table.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        return try #require(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 0, pressure: 0))
+    }
+
+    /// The pointer over a member row hovers it (the `rowHover` fill and the ⋯ button); over the group header nothing is
+    /// hovered; leaving the tab clears the hover.
+    @Test func memberRowHoverFollowsThePointer() throws {
+        // Arrange
+        let view = DetailsMembersView { _ in }
+        view.show(try Self.content(members: 5))
+        let window = Self.shown(view, height: 500)
+
+        // Act
+        view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 3, of: view, in: window))
+        let overMember = view.hoveredRow
+        let cell = view.table.view(atColumn: 0, row: 3, makeIfNecessary: false)
+        cell?.layoutSubtreeIfNeeded()
+        let more = cell?.subviews.compactMap { $0 as? DetailsPillButton }.first
+        view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 1, of: view, in: window))
+        let overHeader = view.hoveredRow
+        view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 2, of: view, in: window))
+        view.mouseExited(with: try Self.pointer(.mouseMoved, overRow: 2, of: view, in: window))
+        let afterExit = view.hoveredRow
+        view.updateTrackingAreas()
+
+        // Assert
+        #expect(view.rows[1] == .header(.joined, count: 5))
+        #expect(overMember == 3)
+        #expect(more?.isHidden == false)
+        #expect(overHeader == nil)
+        #expect(afterExit == nil)
+        #expect(view.trackingAreas.contains { $0.options.contains(.mouseMoved) })
+    }
+
+    /// A list of 100 loaded members with more to come asks for the next page once, when a row within the paging margin
+    /// of its end appears, and again once the next page is shown and its end appears; a list with nothing more never
+    /// asks.
+    @Test func membersTabAsksForTheNextPageNearItsEnd() throws {
+        // Arrange
+        let view = DetailsMembersView { _ in }
+        var asks = 0
+        view.onNearEnd = { asks += 1 }
+        view.show(try Self.content(members: 100, more: true))
+        _ = Self.shown(view, height: 400)
+        let atTop = asks
+
+        // Act
+        view.table.scrollRowToVisible(view.rows.count - 1)
+        view.table.layoutSubtreeIfNeeded()
+        let atEnd = asks
+        view.table.scrollRowToVisible(view.rows.count - 2)
+        view.table.layoutSubtreeIfNeeded()
+        let sameEnd = asks
+        view.show(try Self.content(members: 200, more: true))
+        view.table.layoutSubtreeIfNeeded()
+        view.table.scrollRowToVisible(view.rows.count - 1)
+        view.table.layoutSubtreeIfNeeded()
+        let nextEnd = asks
+        view.show(try Self.content(members: 250, more: false))
+        view.table.layoutSubtreeIfNeeded()
+        view.table.scrollRowToVisible(view.rows.count - 1)
+        view.table.layoutSubtreeIfNeeded()
+        let complete = asks
+
+        // Assert
+        #expect(atTop == 0)
+        #expect(atEnd == 1)
+        #expect(sameEnd == 1)
+        #expect(nextEnd == 2)
+        #expect(complete == 2)
+    }
+
+    /// A member whose member event names an avatar gets its photo in place of the monogram, asked for once at the row's
+    /// 36 pt crop and released when the row leaves the table; a member without one keeps the monogram and asks nothing.
+    @Test func memberRowsShowTheirPhotos() throws {
+        // Arrange
+        let photos = try DeliveringAvatars()
+        let view = DetailsMembersView { _ in }
+        view.avatars = photos
+        let uri = try MxcUri("mxc://example.org/ben")
+        let ben = DetailsMember(id: try UserId("@ben:example.org"), name: "Ben", avatar: .personMonogram(userID: "@ben:example.org", name: "Ben"), photo: uri)
+        let ivy = DetailsMember(id: try UserId("@ivy:example.org"), name: "Ivy", avatar: .personMonogram(userID: "@ivy:example.org", name: "Ivy"))
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [ben, ivy])]))
+
+        // Act
+        _ = Self.shown(view, height: 400)
+        let faces = (1...2).map { row in
+            view.table.view(atColumn: 0, row: row, makeIfNecessary: false)?.subviews.compactMap { $0 as? AvatarView }.first?.content
+        }
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: []))
+        view.table.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(photos.asked.map(\.uri) == [uri])
+        #expect(photos.asked.first.map { $0.pixels >= 36 } == true)
+        #expect(faces.first == .photo(photos.image))
+        #expect(faces.last == .personMonogram(userID: "@ivy:example.org", name: "Ivy"))
+        #expect(photos.released.count == 1)
+    }
+}
+
+/// An avatar source that delivers one image at once to every subscription and records what was asked and released.
+@MainActor
+final class DeliveringAvatars: RoomAvatarImages {
+    /// The image delivered.
+    let image: CGImage
+    /// The subscriptions asked for, in order.
+    private(set) var asked: [(uri: MxcUri, pixels: Int)] = []
+    /// The tokens released, in order.
+    private(set) var released: [MediaInterestToken] = []
+
+    /// A source delivering a one-pixel image.
+    init() throws {
+        image = try RoomListAvatarTests.image()
+    }
+
+    /// Records the ask and delivers the image.
+    func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        asked.append((uri, pixels))
+        deliver(image)
+        return MediaInterestToken(value: UInt64(asked.count))
+    }
+
+    /// Records the release.
+    func release(_ token: MediaInterestToken) {
+        released.append(token)
+    }
+}

@@ -256,8 +256,10 @@ package final class DetailsSheetHeaderView: NSView {
 
     /// The level menu for the current `level`, without the pull-down's title item.
     private func menuFor(_ level: DetailsNotificationLevel) -> NSMenu? {
-        let menu = DetailsNotificationMenuBuilder.menu(
-            DetailsNotificationMenu(defaultLevel: Self.defaultLevel(of: level), hideKeepsMentions: true), current: level, title: level.title)
+        guard case .tabs(let content, _) = mode else {
+            return nil
+        }
+        let menu = DetailsNotificationMenuBuilder.menu(content.notificationMenu, current: level, title: level.title)
         menu.removeItem(at: 0)
         for item in menu.items {
             item.target = self
@@ -266,20 +268,12 @@ package final class DetailsSheetHeaderView: NSView {
         return menu
     }
 
-    /// The default level a level implies: Notify for Every Message is offered only over a mentions-only default.
-    private static func defaultLevel(of level: DetailsNotificationLevel) -> DetailsDefaultLevel {
-        switch level {
-        case .defaultLevel(let base): base
-        case .everyMessage, .hidden: .mentionsAndKeywords
-        }
-    }
-
     /// A level was chosen from the pill's menu.
     @objc private func levelChosen(_ sender: NSMenuItem) {
-        guard case .tabs(let content, _) = mode, let level = content.notifications else {
+        guard case .tabs(let content, _) = mode, content.notifications != nil else {
             return
         }
-        let levels = DetailsNotificationMenu(defaultLevel: Self.defaultLevel(of: level), hideKeepsMentions: true).levels
+        let levels = content.notificationMenu.levels
         if levels.indices.contains(sender.tag) {
             command(.notificationLevel(levels[sender.tag]))
         }

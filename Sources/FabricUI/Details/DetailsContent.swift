@@ -20,6 +20,8 @@ nonisolated package struct DetailsSheetContent: Sendable, Hashable {
     package let star: HeaderStar
     /// The notification pill's level, nil where it is absent (a guest, a held conversation, a space).
     package let notifications: DetailsNotificationLevel?
+    /// What the pill's menu offers: the room's default level and what Hide Alerts does there.
+    package let notificationMenu: DetailsNotificationMenu
     /// The Members tab, nil for a space.
     package let members: DetailsMembersTab?
     /// The Settings tab, nil where the user may change nothing there.
@@ -27,16 +29,18 @@ nonisolated package struct DetailsSheetContent: Sendable, Hashable {
     /// The About tab's cards, top to bottom.
     package let about: [DetailsCard]
 
-    /// A sheet showing these parts.
+    /// A sheet showing these parts; without a `notificationMenu`, the menu the level implies, its Hide Alerts silencing
+    /// everything.
     package init(
-        title: String, kind: DetailsSheetKind, notEncrypted: Bool, star: HeaderStar, notifications: DetailsNotificationLevel?, members: DetailsMembersTab?,
-        settings: DetailsSettingsTab?, about: [DetailsCard]
+        title: String, kind: DetailsSheetKind, notEncrypted: Bool, star: HeaderStar, notifications: DetailsNotificationLevel?,
+        notificationMenu: DetailsNotificationMenu? = nil, members: DetailsMembersTab?, settings: DetailsSettingsTab?, about: [DetailsCard]
     ) {
         self.title = title
         self.kind = kind
         self.notEncrypted = notEncrypted
         self.star = star
         self.notifications = notifications
+        self.notificationMenu = notificationMenu ?? DetailsNotificationMenu(implying: notifications ?? .defaultLevel(.everyMessage))
         self.members = members
         self.settings = settings
         self.about = about
@@ -262,6 +266,16 @@ nonisolated package struct DetailsNotificationMenu: Sendable, Hashable {
         self.hideKeepsMentions = hideKeepsMentions
     }
 
+    /// The menu a level implies when nothing else is known: Notify for Every Message is offered only over a mentions-only
+    /// default, and Hide Alerts writes the override.
+    package init(implying level: DetailsNotificationLevel) {
+        switch level {
+        case .defaultLevel(let base): defaultLevel = base
+        case .everyMessage, .hidden: defaultLevel = .mentionsAndKeywords
+        }
+        hideKeepsMentions = false
+    }
+
     /// The items in order: the default, Notify for Every Message where the default is mentions-only, Hide Alerts.
     package var levels: [DetailsNotificationLevel] {
         [.defaultLevel(defaultLevel)] + (defaultLevel == .mentionsAndKeywords ? [.everyMessage] : []) + [.hidden]
@@ -304,13 +318,13 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case addConversations
     /// Leave Space….
     case leaveSpace
-    /// Verify the person.
+    /// Verify the person: the one-to-one conversation's other person, or the person page's.
     case verify
     /// The Shared Conversations page.
     case sharedConversations
     /// The Server Administration page.
     case serverAdministration
-    /// The person page's Message button.
+    /// The person page's Message button: a one-to-one conversation with the page's person.
     case message
     /// The profile's call button.
     case call

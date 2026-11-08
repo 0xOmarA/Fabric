@@ -3,7 +3,9 @@ package import Foundation
 internal import FabricStrings
 
 /// The Members tab's rows (DESIGN.md 3.13.5): Add People where the user may invite, the partial-list line, then the
-/// groups in order (Asked to Join, Joined, Invited), each under its header.
+/// groups in 3.13.5's order (Asked to Join, Joined, Invited) whatever order they are given in, each under its header
+/// with the group's whole count. A long list is paged: the rows hold what is loaded, `more` says more follow, and the
+/// counts are every member's, loaded or not.
 ///
 /// ```swift
 /// let members = DetailsMembersContent(addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: joined)])
@@ -13,24 +15,24 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     package let addPeople: Bool
     /// Whether the member list is partial: "Loading all members…" sits under Add People.
     package let partial: Bool
-    /// The groups with members, in order.
+    /// The groups with members loaded, in 3.13.5's order.
     package let groups: [DetailsMemberGroup]
+    /// Whether more members follow the loaded rows: the table asks for them as it nears its end.
+    package let more: Bool
+    /// Everyone the tab lists, loaded or not, which the tab's count shows.
+    package let count: Int
+    /// The requests to join waiting, loaded or not.
+    package let requests: Int
 
-    /// Rows of these parts; empty groups are left out.
-    package init(addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup]) {
+    /// Rows of these parts; groups with no member loaded are left out, though their members count.
+    package init(addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false) {
         self.addPeople = addPeople
         self.partial = partial
-        self.groups = groups.filter { !$0.members.isEmpty }
-    }
-
-    /// Everyone the tab lists, which the tab's count shows.
-    package var count: Int {
-        groups.reduce(0) { $0 + $1.members.count }
-    }
-
-    /// The requests to join waiting.
-    package var requests: Int {
-        groups.first { $0.kind == .askedToJoin }?.members.count ?? 0
+        self.more = more
+        let order = DetailsMemberGroupKind.allCases
+        self.groups = groups.filter { !$0.members.isEmpty }.sorted { (order.firstIndex(of: $0.kind) ?? 0) < (order.firstIndex(of: $1.kind) ?? 0) }
+        count = groups.reduce(0) { $0 + $1.total }
+        requests = groups.filter { $0.kind == .askedToJoin }.reduce(0) { $0 + $1.total }
     }
 
     /// The table's rows, top to bottom.
@@ -43,7 +45,7 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
             rows.append(.loadingAll)
         }
         for group in groups {
-            rows.append(.header(group.kind, count: group.members.count))
+            rows.append(.header(group.kind, count: group.total))
             rows += group.members.map(DetailsMemberListRow.member)
         }
         return rows
@@ -75,13 +77,16 @@ nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
 nonisolated package struct DetailsMemberGroup: Sendable, Hashable {
     /// Which group.
     package let kind: DetailsMemberGroupKind
-    /// Its people, in order.
+    /// Its people loaded so far, in order.
     package let members: [DetailsMember]
+    /// How many people the group holds, loaded or not; never fewer than `members`.
+    package let total: Int
 
-    /// A group of `members`.
-    package init(kind: DetailsMemberGroupKind, members: [DetailsMember]) {
+    /// A group of `members` out of `total` (all of them when nil).
+    package init(kind: DetailsMemberGroupKind, members: [DetailsMember], total: Int? = nil) {
         self.kind = kind
         self.members = members
+        self.total = max(total ?? members.count, members.count)
     }
 }
 
@@ -110,8 +115,10 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package let id: UserId
     /// The disambiguated name.
     package let name: String
-    /// The 36 pt avatar.
+    /// The 36 pt avatar: the monogram the row draws until the photo arrives, and in its place without one.
     package let avatar: AvatarContent
+    /// The person's photo, from their member event, if any.
+    package let photo: MxcUri?
     /// Whether this is the user: "(you)" follows the name.
     package let isYou: Bool
     /// Whether the person is verified: the seal follows the name.
@@ -125,12 +132,13 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
 
     /// A member row.
     package init(
-        id: UserId, name: String, avatar: AvatarContent, isYou: Bool = false, isVerified: Bool = false, presence: DetailsPresence? = nil,
-        status: String? = nil, role: String? = nil
+        id: UserId, name: String, avatar: AvatarContent, photo: MxcUri? = nil, isYou: Bool = false, isVerified: Bool = false,
+        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil
     ) {
         self.id = id
         self.name = name
         self.avatar = avatar
+        self.photo = photo
         self.isYou = isYou
         self.isVerified = isVerified
         self.presence = presence
@@ -219,6 +227,15 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
         self.localTime = localTime
         self.buttons = buttons
         self.cards = cards
+    }
+}
+
+extension ProfileContent {
+    /// This profile with `photo` in place of its photo.
+    package func with(photo: AvatarContent) -> ProfileContent {
+        ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: buttons, cards: cards)
     }
 }
 

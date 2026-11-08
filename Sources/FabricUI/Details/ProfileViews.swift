@@ -436,8 +436,9 @@ package final class ProfilePanelController: NSViewController {
     package private(set) lazy var headerController = ProfilePanelHeaderController(header: header)
     /// Whether the panel draws its header itself rather than in the right card's header slot.
     package let embedsHeader: Bool
-    /// The scroll view of the body.
-    package let scrollView = NSScrollView()
+    /// The scroll view of the body, which keeps the body as wide as its clip view through every change of width, the
+    /// scroller style's included.
+    package let scrollView: NSScrollView
     /// The body.
     package let body: ProfileBodyView
     /// What the panel's controls ask.
@@ -449,6 +450,7 @@ package final class ProfilePanelController: NSViewController {
         self.embedsHeader = embedsHeader
         self.command = command
         body = ProfileBodyView(content: content, inset: DetailsMetrics.panelInset, command: command)
+        scrollView = DetailsPageScrollView(body: body)
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
         header.show(content.context)
@@ -468,9 +470,6 @@ package final class ProfilePanelController: NSViewController {
     override package func loadView() {
         let container = ProfilePanelView(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
         container.wantsLayer = true
-        scrollView.documentView = body
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
         container.addSubview(scrollView)
         if embedsHeader {
             container.addSubview(header)
@@ -498,8 +497,7 @@ package final class ProfilePanelController: NSViewController {
             header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: DetailsMetrics.panelHeader)
         }
         scrollView.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
-        let bodyWidth = scrollView.contentSize.width
-        body.frame = CGRect(x: 0, y: 0, width: bodyWidth, height: max(body.height(forWidth: bodyWidth), scrollView.contentSize.height))
+        scrollView.tile()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         view.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: DesignAppearance(view.effectiveAppearance)).color.cgColor

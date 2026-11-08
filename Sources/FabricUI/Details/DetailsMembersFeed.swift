@@ -6,9 +6,11 @@ internal import FabricStrings
 internal import SwiftUI
 
 /// Feeds the Members tab from the room's live member list (DESIGN.md 3.13.5, DC 9.3): at most once per frame it reads
-/// the model's content and hands the tab its rows, the joined members (admins and moderators first, then the rest in
-/// the list's order) and the invited ones, each with the role `RoomCapabilities.role(of:)` gives, and the partial-list
-/// line while the list is partial. The model asks for the whole list when it opens on a partial one.
+/// the model's content and hands the tab its rows: the requests to join, the joined members (creators and admins first,
+/// then moderators, then the rest in the list's order) and the invited ones, each with the role
+/// `RoomCapabilities.role(of:)` gives and its photo, every group counted in full though the joined and invited are
+/// paged, and the partial-list line while the list is partial. The model asks for the whole list when it opens on a
+/// partial one; the tab asks for the next page (`loadMore()`) as it scrolls near the end of the rows loaded.
 ///
 /// ```swift
 /// let feed = DetailsMembersFeed(model: members, facts: facts, scheduler: scheduler) { rows in sheet.showMembers(rows) }
@@ -60,6 +62,11 @@ package final class DetailsMembersFeed: FrameClient {
         show(rows)
     }
 
+    /// Grows the page by one when more members follow the rows shown.
+    package func loadMore() {
+        model.loadMore()
+    }
+
     /// Asks for one frame unless one is asked for.
     private func requestFrame() {
         guard case .idle = frameRequest else {
@@ -71,38 +78,55 @@ package final class DetailsMembersFeed: FrameClient {
 
     /// The Members tab's rows for `content` and `facts`.
     package static func rows(of content: MemberListContent, facts: DetailsMemberFacts) -> DetailsMembersContent {
-        let items: [MemberListItem]
-        let partial: Bool
-        switch content {
-        case .loaded(let output), .failedKeeping(let output, _):
-            items = output.items
-            if case .partial = output.coverage { partial = true } else { partial = false }
-        case .loading, .failed:
-            items = []
-            partial = false
+        guard case .loaded(let output) = content else {
+            if case .failedKeeping(let output, _) = content {
+                return rows(of: output, facts: facts)
+            }
+            return DetailsMembersContent(addPeople: facts.canInvite, partial: false, groups: [])
         }
+        return rows(of: output, facts: facts)
+    }
+
+    /// The Members tab's rows for one page of the list.
+    private static func rows(of output: MemberListOutput, facts: DetailsMemberFacts) -> DetailsMembersContent {
+        let partial: Bool
+        if case .partial = output.coverage { partial = true } else { partial = false }
+        let items = output.items
         let members = items.map { member(of: $0, facts: facts) }
         let joined = zip(items, members).filter { $0.0.membership == .join }.map(\.1)
         let invited = zip(items, members).filter { $0.0.membership == .invite }.map(\.1)
-        let knocking = zip(items, members).filter { $0.0.membership == .knock }.map(\.1)
+        let knocking = output.knocking.filter { $0.membership == .knock }.map { member(of: $0, facts: facts) }
         let ranked = joined.enumerated().sorted { left, right in
             let leftRank = rank(of: left.element.id, facts: facts)
             let rightRank = rank(of: right.element.id, facts: facts)
             return leftRank == rightRank ? left.offset < right.offset : leftRank < rightRank
         }.map(\.element)
+        let more: Bool
+        if case .available = output.more { more = true } else { more = false }
+        let joinedTotal: Int
+        switch output.present {
+        case .counted(let present): joinedTotal = max(Int(present) - output.invited, 0)
+        case .notCounted: joinedTotal = joined.count
+        }
         return DetailsMembersContent(
             addPeople: facts.canInvite, partial: partial,
             groups: [
-                DetailsMemberGroup(kind: .askedToJoin, members: knocking), DetailsMemberGroup(kind: .joined, members: ranked),
-                DetailsMemberGroup(kind: .invited, members: invited),
-            ])
+                DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: output.knocks),
+                DetailsMemberGroup(kind: .joined, members: ranked, total: joinedTotal),
+                DetailsMemberGroup(kind: .invited, members: invited, total: output.invited),
+            ], more: more)
     }
 
     /// A member row of `item`.
     static func member(of item: MemberListItem, facts: DetailsMemberFacts) -> DetailsMember {
         let name = SenderText.text(of: item.label).revealForDisplay()
+        let photo: MxcUri?
+        switch item.avatar {
+        case .media(let uri): photo = uri
+        case .none: photo = nil
+        }
         return DetailsMember(
-            id: item.id, name: name, avatar: .personMonogram(userID: item.id.rawValue, name: name), isYou: item.id == facts.own,
+            id: item.id, name: name, avatar: .personMonogram(userID: item.id.rawValue, name: name), photo: photo, isYou: item.id == facts.own,
             role: roleWords(of: item.id, facts: facts))
     }
 

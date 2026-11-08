@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricStore
 import FabricUI
 import Testing
 
@@ -105,22 +106,16 @@ struct DetailsSheetTests {
         #expect(view.frame.height == rows.reduce(0) { $0 + $1.frame.height })
     }
 
-    /// The Members tab is the second tab, after About and before Settings; its count is everyone it lists (asked to
-    /// join, joined, invited), and while requests wait VoiceOver reads them; a space's sheet has no Members tab.
+    /// The Members tab is the second tab, after About and before Settings; its count is everyone the member list holds
+    /// (asked to join, joined, invited), read through the production feed's rows, its groups in 3.13.5's order (Asked
+    /// to Join, Joined, Invited), and while requests wait VoiceOver reads them; a space's sheet has no Members tab.
     @Test func membersTabIsSecondAndCountsEveryone() throws {
         // Arrange
-        let user = { (name: String) in try UserId("@\(name):example.org") }
-        let members = try DetailsMembersContent(
-            addPeople: true, partial: false,
-            groups: [
-                DetailsMemberGroup(kind: .invited, members: [DetailsMember(id: try user("ivy"), name: "Ivy", avatar: .personMonogram(userID: "@ivy:example.org", name: "Ivy"))]),
-                DetailsMemberGroup(
-                    kind: .askedToJoin,
-                    members: [DetailsMember(id: try user("kim"), name: "Kim", avatar: .personMonogram(userID: "@kim:example.org", name: "Kim"))]),
-                DetailsMemberGroup(
-                    kind: .joined,
-                    members: try ["ava", "ben"].map { DetailsMember(id: try user($0), name: $0, avatar: .personMonogram(userID: "@\($0):example.org", name: $0)) }),
-            ])
+        let facts = DetailsMemberFacts(own: DetailsMembersFeedTests.me, canInvite: true, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
+        let list = DetailsMembersFeedTests.output(
+            [try DetailsMembersFeedTests.item("Ava", .join), try DetailsMembersFeedTests.item("Ben", .join), try DetailsMembersFeedTests.item("Ivy", .invite)],
+            knocking: [try DetailsMembersFeedTests.item("Kim", .knock)])
+        let members = DetailsMembersFeed.rows(of: list, facts: facts)
         let room = DetailsSheetController(
             content: Self.roomContent(members: DetailsMembersTab(count: members.count, requests: members.requests)), settings: nil) { _ in }
         let space = DetailsSheetController(content: Self.roomContent(kind: .space(.roomMonogram(roomID: "!s:example.org", name: "S")), members: nil), settings: nil) { _ in }
@@ -143,7 +138,7 @@ struct DetailsSheetTests {
             }
             return kind
         }
-        #expect(headers == [.invited, .askedToJoin, .joined])
+        #expect(headers == [.askedToJoin, .joined, .invited])
         #expect(space.header.tabButtons.map(\.tab) == [.about, .settings])
     }
 
@@ -193,5 +188,29 @@ struct DetailsSheetTests {
         #expect(abs(wide.body.name.frame.minY - (16 + 240 + 16)) < 0.5)
         #expect(wide.body.name.frame.minX == 20)
         #expect(narrowPhoto?.frame.width == 220)
+    }
+
+    /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the
+    /// panel laying out again, a change of scroller style or a narrower scroll view, so its cards keep equal side insets
+    /// and its photo stays centred.
+    @Test func profilePanelBodyFollowsItsClipView() {
+        // Arrange
+        let content = ProfileContent(
+            context: .person("Alice Chen"), photo: .personMonogram(userID: "@alice:example.org", name: "Alice Chen"), name: "Alice Chen",
+            userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.overflow], cards: [])
+        let panel = ProfilePanelController(content: content) { _ in }
+        panel.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        panel.view.layoutSubtreeIfNeeded()
+
+        // Act
+        panel.scrollView.scrollerStyle = .legacy
+        let legacy = (clip: panel.scrollView.contentView.bounds.width, body: panel.body.frame.width)
+        panel.scrollView.setFrameSize(CGSize(width: 320, height: panel.scrollView.frame.height))
+        let narrow = (clip: panel.scrollView.contentView.bounds.width, body: panel.body.frame.width)
+
+        // Assert
+        #expect(legacy.body == legacy.clip)
+        #expect(narrow.clip <= 320)
+        #expect(narrow.body == narrow.clip)
     }
 }

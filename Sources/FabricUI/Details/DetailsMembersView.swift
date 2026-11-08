@@ -6,13 +6,19 @@ internal import FabricStrings
 /// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 52 pt with
 /// 24 pt side insets: the 36 pt avatar with its presence mark, the name in 14 pt Bold with "(you)" and the seal, the
 /// short presence and status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
-/// role moving before it. A click or Return on a member sends `.member`.
+/// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
+/// scrolls under a still pointer). A click or Return on a member sends `.member`. Members' photos come from `avatars`
+/// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
+/// follow, the view asks `onNearEnd` once for the next page.
 ///
 /// ```swift
 /// let members = DetailsMembersView { command in sheet.handle(command) }
+/// members.onNearEnd = { feed.loadMore() }
 /// members.show(DetailsMembersContent(addPeople: true, partial: false, groups: groups))
 /// ```
 package final class DetailsMembersView: NSView {
+    /// How close to the last loaded row a row must appear for the next page to be asked for.
+    package static let pagingMargin = 20
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The member table.
@@ -21,6 +27,20 @@ package final class DetailsMembersView: NSView {
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
     package private(set) var hoveredRow: Int?
+    /// Asks for the next page of members.
+    package var onNearEnd: (@MainActor () -> Void)?
+    /// Where members' photos come from; none draws monograms only.
+    package var avatars: (any RoomAvatarImages)?
+    /// Whether more members follow the rows shown.
+    private var more = false
+    /// Whether the next page was asked for since the rows last changed.
+    private var askedForMore = false
+    /// The photos delivered so far, by URI, so a row made again shows its photo at once.
+    private var photos: [MxcUri: CGImage] = [:]
+    /// The pointer's tracking area.
+    private var tracking: NSTrackingArea?
+    /// Where the pointer was last seen over the tab, in the tab's coordinates, while it is over it.
+    private var pointer: CGPoint?
     /// What a row asks.
     private let command: @MainActor (DetailsCommand) -> Void
 
@@ -49,7 +69,10 @@ package final class DetailsMembersView: NSView {
         scrollView.drawsBackground = false
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
+        scrollView.contentView.postsBoundsChangedNotifications = true
         addSubview(scrollView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
     }
 
     /// Views are built in code only.
@@ -60,17 +83,72 @@ package final class DetailsMembersView: NSView {
     /// Shows `content`'s rows.
     package func show(_ content: DetailsMembersContent) {
         let next = content.rows
+        more = content.more
         guard next != rows else {
             return
         }
         rows = next
+        askedForMore = false
         hoveredRow = nil
         table.reloadData()
+    }
+
+    /// The pointer moves over the rows: the hover follows it.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer entered the tab.
+    override package func mouseEntered(with event: NSEvent) {
+        hover(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// The pointer moved.
+    override package func mouseMoved(with event: NSEvent) {
+        hover(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// The pointer left the tab: no row is hovered.
+    override package func mouseExited(with event: NSEvent) {
+        pointer = nil
+        showHover(atRow: nil)
+    }
+
+    /// The list scrolled under the still pointer: the hover moves to the row now under it.
+    @objc private func scrolled(_ notification: Notification) {
+        guard let pointer else {
+            return
+        }
+        hover(at: pointer)
+    }
+
+    /// Hovers the row under `point` (the tab's coordinates): a member row or Add People, else none.
+    private func hover(at point: CGPoint) {
+        let inside = bounds.contains(point)
+        pointer = inside ? point : nil
+        let row = table.row(at: convert(point, to: table))
+        guard inside, rows.indices.contains(row) else {
+            showHover(atRow: nil)
+            return
+        }
+        switch rows[row] {
+        case .member, .addPeople: showHover(atRow: row)
+        case .header, .loadingAll: showHover(atRow: nil)
+        }
     }
 
     /// Shows the hover of row `row` (the pointer over it, or keyboard focus on its ⋯), or none.
     package func showHover(atRow row: Int?) {
         let old = hoveredRow
+        guard row != old else {
+            return
+        }
         hoveredRow = row
         for index in [old, row].compactMap({ $0 }) where rows.indices.contains(index) {
             (table.rowView(atRow: index, makeIfNecessary: false) as? DetailsMemberRowView)?.isHovered = index == row
@@ -147,10 +225,14 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         return view
     }
 
-    /// The cell of each row kind.
+    /// The cell of each row kind; a row near the end of the loaded ones asks for the next page.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard rows.indices.contains(row) else {
             return nil
+        }
+        if more, !askedForMore, row >= rows.count - Self.pagingMargin {
+            askedForMore = true
+            onNearEnd?()
         }
         switch rows[row] {
         case .addPeople: return DetailsAddPeopleCell()
@@ -161,8 +243,18 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
                 self?.command(.member(member.id))
             }
             cell.isHovered = row == hoveredRow
+            showPhoto(of: member, in: cell)
             return cell
         }
+    }
+
+    /// A row left the table: its photo subscription ends.
+    package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        guard let cell = rowView.view(atColumn: 0) as? DetailsMemberCell, let token = cell.photoToken else {
+            return
+        }
+        cell.photoToken = nil
+        avatars?.release(token)
     }
 
     /// Typing a name selects the first match (AppKit type-select): a member's name, nothing for other rows.
@@ -171,6 +263,28 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             return nil
         }
         return member.name
+    }
+}
+
+extension DetailsMembersView {
+    /// Shows `member`'s photo in `cell`: at once when it was delivered before, else when it arrives.
+    private func showPhoto(of member: DetailsMember, in cell: DetailsMemberCell) {
+        guard let uri = member.photo else {
+            return
+        }
+        if let image = photos[uri] {
+            cell.showPhoto(image)
+            return
+        }
+        guard let avatars else {
+            return
+        }
+        let side = DetailsMetrics.memberAvatar
+        let pixels = Int(max(convertToBacking(CGSize(width: side, height: side)).width, side * 2).rounded(.up))
+        cell.photoToken = avatars.subscribe(uri, pixels: pixels) { [weak self, weak cell] image in
+            self?.photos[uri] = image
+            cell?.showPhoto(image)
+        }
     }
 }
 
@@ -311,6 +425,8 @@ final class DetailsMemberCell: NSView {
     }
     /// What the ⋯ does.
     private let openMenu: @MainActor () -> Void
+    /// The subscription of the member's photo, while one is asked for.
+    var photoToken: MediaInterestToken?
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
@@ -348,6 +464,11 @@ final class DetailsMemberCell: NSView {
     /// The ⋯ button.
     @objc private func moreClicked(_ sender: Any?) {
         openMenu()
+    }
+
+    /// Shows the member's photo in place of the monogram.
+    func showPhoto(_ image: CGImage) {
+        avatar.show(.photo(image))
     }
 
     /// The name with "(you)" in `metaText` and the seal in `accent`.

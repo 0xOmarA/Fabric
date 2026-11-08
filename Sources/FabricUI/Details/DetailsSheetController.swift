@@ -246,11 +246,14 @@ package struct DetailsPage {
     package let title: String
     /// The page's body.
     package let body: NSView
+    /// The person page's profile, which the window updates as the person's photo arrives; nil for other pages.
+    package let profile: ProfileBodyView?
 
     /// A page titled `title` showing `body`.
-    package init(title: String, body: NSView) {
+    package init(title: String, body: NSView, profile: ProfileBodyView? = nil) {
         self.title = title
         self.body = body
+        self.profile = profile
     }
 
     /// The person page (3.13.3): `profile`'s body in a scroll view, its controls sending `command`.
@@ -258,7 +261,7 @@ package struct DetailsPage {
     package static func person(_ profile: ProfileContent, command: @escaping @MainActor (DetailsCommand) -> Void) -> DetailsPage {
         let body = ProfileBodyView(content: profile, inset: DetailsMetrics.sideInset, command: command)
         let scroll = DetailsPageScrollView(body: body)
-        return DetailsPage(title: L10n.detailsProfile(), body: scroll)
+        return DetailsPage(title: L10n.detailsProfile(), body: scroll, profile: body)
     }
 }
 
@@ -281,7 +284,7 @@ final class DetailsPageScrollView: NSScrollView {
         nil
     }
 
-    /// Sizes the body to the width.
+    /// Sizes the body to the clip view's width (the scroll view's less a legacy scroller's), at every change of either.
     override func tile() {
         super.tile()
         let width = contentSize.width

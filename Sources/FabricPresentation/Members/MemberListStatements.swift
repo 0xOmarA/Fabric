@@ -11,6 +11,8 @@ internal import FabricSync
 nonisolated enum MemberPageQuery: StoreQuery {
     /// Joined and invited members, in membership then user order.
     case present
+    /// Members whose membership is `knock` (requests to join), in user order.
+    case knocking
 
     /// The room integer and the probe limit.
     typealias Bindings = Parameters<Int64, Int64>
@@ -19,14 +21,48 @@ nonisolated enum MemberPageQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        """
-        SELECT m.user_id, m.membership, d.name, m.avatar_mxc
-        FROM room_member AS m
-        LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
-        WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
-        ORDER BY m.membership, m.user_id
-        LIMIT ?2
-        """
+        switch self {
+        case .present:
+            """
+            SELECT m.user_id, m.membership, d.name, m.avatar_mxc
+            FROM room_member AS m
+            LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+            WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
+            ORDER BY m.membership, m.user_id
+            LIMIT ?2
+            """
+        case .knocking:
+            """
+            SELECT m.user_id, m.membership, d.name, m.avatar_mxc
+            FROM room_member AS m
+            LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+            WHERE m.room_nid = ?1 AND m.membership = 3
+            ORDER BY m.user_id
+            LIMIT ?2
+            """
+        }
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at every member-list update.
+    var heat: StatementHeat { .hot }
+}
+
+/// How many of a room's members hold one membership: the invited and the knocking, which the Members tab counts in full
+/// while it pages through the joined. Seeks `room_member_by_membership`, so it reads only that membership's entries.
+nonisolated enum MemberShareQuery: StoreQuery {
+    /// One room's members of one membership.
+    case ofMembership
+
+    /// The room integer and the membership code.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = ?2"
     }
 
     /// `sync`.
