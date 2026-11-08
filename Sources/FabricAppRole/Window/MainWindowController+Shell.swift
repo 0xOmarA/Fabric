@@ -446,7 +446,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// An account item's subtitle: the user ID under a display name, " · Guest" after it for a guest; under the user ID
     /// itself, nothing, or "Guest" for a guest.
-    static func accountSubtitle(user: String, named: Bool, guest: Bool) -> String? {
+    package static func accountSubtitle(user: String, named: Bool, guest: Bool) -> String? {
         switch (named, guest) {
         case (true, false): user
         case (true, true): L10n.accountMenuGuestSubtitle(user: user)
@@ -530,7 +530,7 @@ extension MainWindowController: MenuBarFacts {
     /// What the profile menu shows of the Show When I'm Online choice as last read: shown is "Online" and checked,
     /// hidden "Offline" and unchecked; a choice not read yet or unreadable claims neither, and its item is disabled (a
     /// fact not yet known, 3.29.2) and unchecked.
-    static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
+    package static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
         switch visibility {
         case .shown: ProfileMenuPresence(line: L10n.profileMenuOnline(), checked: true, isKnown: true)
         case .hidden: ProfileMenuPresence(line: L10n.profileMenuOffline(), checked: false, isKnown: true)
@@ -613,6 +613,9 @@ extension MainWindowController: MenuBarFacts {
     /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +).
     func followLock(_ presentation: SessionPresentation) {
         let locked: LockedAccountState = presentation == .restricted(.locked) ? .locked : .active
+        if statistics.lockStatesShown.last != locked {
+            statistics.lockStatesShown.append(locked)
+        }
         lockedSlots.apply(locked)
         let isLocked = locked == .locked
         toolbar.isLocked = isLocked
@@ -727,7 +730,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The header's ⋯ menu's Conversation Details… (3.29.3): opens the details the header's title opens.
-    @objc func openConversationDetails(_ sender: Any?) {
+    @objc package func openConversationDetails(_ sender: Any?) {
         showDetails()
     }
 
@@ -946,13 +949,20 @@ final class HeaderSlotController: NSViewController {
 }
 
 /// What the profile menu shows of the Show When I'm Online choice.
-nonisolated struct ProfileMenuPresence: Sendable, Equatable {
+nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
     /// The header's presence line, when the choice is known.
-    let line: String?
+    package let line: String?
     /// Whether Show When I'm Online is checked.
-    let checked: Bool
+    package let checked: Bool
     /// Whether the choice was read, so the item acts.
-    let isKnown: Bool
+    package let isKnown: Bool
+
+    /// A presence from its parts.
+    package init(line: String?, checked: Bool, isKnown: Bool) {
+        self.line = line
+        self.checked = checked
+        self.isKnown = isKnown
+    }
 }
 
 extension String {
