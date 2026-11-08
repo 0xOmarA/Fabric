@@ -1,21 +1,23 @@
 package import FabricE2EE
 
 /// The This Mac row of Settings › Privacy & Security's encryption card (DESIGN.md 3.24.6, 3.14.11, 3.14.15): one status
-/// sentence for this Mac's standing in its account's identity, at most one button, and Reset Identity… as a quiet link
-/// for a verified Mac. The sheet behind Verify This Mac… holds Reset Identity… for an unverified one, so the row never
-/// shows both.
+/// sentence for this Mac's standing in its account's identity, at most one button, and quiet links after it. Every way
+/// out of a state stays on the row: an unverified Mac offers verification with another device only when one can verify
+/// it (`VerificationOptions.verifiers`), the recovery key whenever secret storage exists, and Reset Identity… always,
+/// for the user who lost the recovery key and every other device; a changed own identity offers Accept New Identity, the
+/// way out its banner sends the user here for.
 ///
 /// ```swift
 /// let row = ThisMacRowContent(overview.identity)
-/// if row.button == .verifyThisMac { showVerifyThisMac() }
+/// if row.button == .verifyWithAnotherDevice { requestVerification() }
 /// ```
 nonisolated package struct ThisMacRowContent: Sendable, Equatable {
     /// The status sentence, ending with a period.
     package let sentence: String
     /// The row's one button, when its state calls for one.
     package let button: ThisMacAction?
-    /// The quiet link after the line, when its state names one.
-    package let link: ThisMacAction?
+    /// The quiet links after the button, in Tab order.
+    package let links: [ThisMacAction]
     /// Whether the row's controls wait (the first read has not finished).
     package let isLoading: Bool
 
@@ -23,50 +25,66 @@ nonisolated package struct ThisMacRowContent: Sendable, Equatable {
     package init(_ state: OwnIdentityState) {
         switch state {
         case .loading:
-            self.init(SecurityRowCopy.thisMacLoading, button: nil, link: nil, isLoading: true)
+            self.init(SecurityRowCopy.thisMacLoading, button: nil, links: [], isLoading: true)
         case .noIdentity:
-            self.init(SecurityRowCopy.noIdentity, button: .setUpEncryption, link: nil, isLoading: false)
-        case .thisDeviceUnverified:
-            self.init(SecurityRowCopy.thisMacUnverified, button: .verifyThisMac, link: nil, isLoading: false)
+            self.init(SecurityRowCopy.noIdentity, button: .setUpEncryption, links: [], isLoading: false)
+        case .thisDeviceUnverified(let options):
+            let anotherDevice = !options.verifiers.isEmpty
+            let recovery = options.recovery == .configured
+            let button: ThisMacAction? = anotherDevice ? .verifyWithAnotherDevice : recovery ? .enterRecoveryKey : nil
+            let links: [ThisMacAction] = (anotherDevice && recovery ? [.enterRecoveryKey] : []) + [.resetIdentity]
+            self.init(SecurityRowCopy.thisMacUnverified, button: button, links: links, isLoading: false)
         case .verified:
-            self.init(SecurityRowCopy.thisMacVerified, button: nil, link: .resetIdentity, isLoading: false)
+            self.init(SecurityRowCopy.thisMacVerified, button: nil, links: [.resetIdentity], isLoading: false)
         case .identityChanged:
-            self.init(SecurityRowCopy.ownIdentityChanged, button: .verifyThisMac, link: nil, isLoading: false)
+            self.init(SecurityRowCopy.ownIdentityChanged, button: .acceptNewIdentity, links: [.resetIdentity], isLoading: false)
         }
     }
 
+    /// Whether the row's button or one of its links is `action`.
+    package func offers(_ action: ThisMacAction) -> Bool {
+        button == action || links.contains(action)
+    }
+
     /// A row from its parts.
-    private init(_ sentence: String, button: ThisMacAction?, link: ThisMacAction?, isLoading: Bool) {
+    private init(_ sentence: String, button: ThisMacAction?, links: [ThisMacAction], isLoading: Bool) {
         self.sentence = sentence
         self.button = button
-        self.link = link
+        self.links = links
         self.isLoading = isLoading
     }
 }
 
-/// What the This Mac row's button or link does.
+/// What the This Mac row's button or a link does.
 nonisolated package enum ThisMacAction: Sendable, Equatable {
-    /// Verify This Mac… (3.14.11's sheet: another device, the recovery key, or Reset Identity…).
-    case verifyThisMac
+    /// Verify This Mac…: asks the account's other verified devices to verify this one (`startVerification(.ownDevices)`).
+    case verifyWithAnotherDevice
+    /// Enter Recovery Key…: the recovery key or passphrase adopts the identity, which verifies this Mac.
+    case enterRecoveryKey
     /// Set Up Encryption…, which creates the account's cross-signing identity.
     case setUpEncryption
+    /// Accept New Identity: pins the account's changed identity (`acknowledgeIdentityChange`).
+    case acceptNewIdentity
     /// Reset Identity…, through the destructive consent [S30].
     case resetIdentity
 
     /// The control's title.
     package var title: String {
         switch self {
-        case .verifyThisMac: "Verify This Mac…"
+        case .verifyWithAnotherDevice: "Verify This Mac…"
+        case .enterRecoveryKey: "Enter Recovery Key…"
         case .setUpEncryption: "Set Up Encryption…"
+        case .acceptNewIdentity: "Accept New Identity"
         case .resetIdentity: "Reset Identity…"
         }
     }
 }
 
 /// The key storage line of the Recovery row (DESIGN.md 3.14.12): the configuration verdict's one sentence (EI 1.26,
-/// never the default-key pointer alone), the verdict's one fix as the row's button, and Reset Key Backup… as the quiet
-/// link only for the two backup verdicts. The switch is exhaustive over the verdict, so a new verdict cannot reach the
-/// pane without its line.
+/// never the default-key pointer alone), the verdict's one fix as the row's button, and one quiet link: Reset Key Backup…
+/// only for the two backup verdicts, and Enter Recovery Key… beside Change Recovery Key… when recovery is set up. A
+/// verdict whose repair no action performs (`publicKeysNotPublished`, whose journal resumes by itself) offers no button.
+/// The switch is exhaustive over the verdict, so a new verdict cannot reach the pane without its line.
 ///
 /// ```swift
 /// let line = KeyStorageLine(overview.keyStorage)
@@ -77,8 +95,8 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
     package let sentence: String
     /// The verdict's fix, when it has one.
     package let fix: KeyStorageFix?
-    /// Whether Reset Key Backup… sits beside the fix: only for `backupKeyMismatchesBackupVersion` and `backupUntrusted`.
-    package let offersBackupReset: Bool
+    /// The quiet link after the fix, when the verdict has one.
+    package let link: KeyStorageLink?
     /// Whether the row waits for the verdict (at most one frame, 3.14.12).
     package let isLoading: Bool
 
@@ -88,7 +106,7 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
         case .loading:
             self.init(SecurityRowCopy.recoveryLoading, fix: nil, isLoading: true)
         case .consistent, .backupDisabledByPreference:
-            self.init(SecurityRowCopy.recoverySetUp, fix: nil)
+            self.init(SecurityRowCopy.recoverySetUp, fix: .changeRecoveryKey, link: .enterRecoveryKey)
         case .noSecretStorage:
             self.init(SecurityRowCopy.recoveryMissing, fix: .setUpRecovery)
         case .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage:
@@ -98,30 +116,35 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
         case .secretAlsoEncryptedUnderOtherKeys:
             self.init(SecurityRowCopy.recoveryOtherCopies, fix: .removeOtherCopies)
         case .backupKeyMismatchesBackupVersion, .backupUntrusted:
-            self.init(SecurityRowCopy.backupNotTrusted, fix: .enterRecoveryKey, offersBackupReset: true)
+            self.init(SecurityRowCopy.backupNotTrusted, fix: .enterRecoveryKey, link: .resetKeyBackup)
         case .publicKeysNotPublished:
-            self.init(SecurityRowCopy.setupUnfinished, fix: .finishSettingUp)
+            self.init(SecurityRowCopy.setupUnfinished, fix: nil)
         case .privateKeysMismatchPublished:
             self.init(SecurityRowCopy.identityResetElsewhere, fix: .verifyThisMac)
         }
     }
 
-    /// A line from its parts.
-    private init(_ sentence: String, fix: KeyStorageFix?, offersBackupReset: Bool = false, isLoading: Bool = false) {
-        self.sentence = sentence
-        self.fix = fix
-        self.offersBackupReset = offersBackupReset
-        self.isLoading = isLoading
+    /// The line without its quiet link: the card drops Enter Recovery Key… here when the This Mac row offers it already.
+    package var withoutLink: KeyStorageLine {
+        KeyStorageLine(sentence, fix: fix, link: nil, isLoading: isLoading)
     }
 
-    /// The quiet link's title.
-    package static let resetKeyBackup = "Reset Key Backup…"
+    /// A line from its parts.
+    private init(_ sentence: String, fix: KeyStorageFix?, link: KeyStorageLink? = nil, isLoading: Bool = false) {
+        self.sentence = sentence
+        self.fix = fix
+        self.link = link
+        self.isLoading = isLoading
+    }
 }
 
-/// The one fix a key storage verdict offers (3.14.12), each a security action the user completes in a sheet.
+/// The one fix a key storage verdict offers (3.14.12), each a security action the user completes in a sheet or a
+/// confirmation; the pane runs the verdict's own repair (`SecurityRepairOffer`) for the repairs.
 nonisolated package enum KeyStorageFix: Sendable, Equatable {
     /// Set Up Recovery….
     case setUpRecovery
+    /// Change Recovery Key…, when recovery is set up.
+    case changeRecoveryKey
     /// Finish Setting Up…: asks for the recovery key or passphrase and writes the held secrets.
     case finishSettingUp
     /// Update Recovery…: asks for the current key (and the older one when this Mac lacks the secret).
@@ -137,11 +160,29 @@ nonisolated package enum KeyStorageFix: Sendable, Equatable {
     package var title: String {
         switch self {
         case .setUpRecovery: "Set Up Recovery…"
+        case .changeRecoveryKey: "Change Recovery Key…"
         case .finishSettingUp: "Finish Setting Up…"
         case .updateRecovery: "Update Recovery…"
         case .removeOtherCopies: "Remove Other Copies…"
         case .enterRecoveryKey: "Enter Recovery Key…"
         case .verifyThisMac: "Verify This Mac…"
+        }
+    }
+}
+
+/// The Recovery row's quiet link (3.14.12).
+nonisolated package enum KeyStorageLink: Sendable, Equatable {
+    /// Reset Key Backup…, only for `backupKeyMismatchesBackupVersion` and `backupUntrusted`, through the destructive
+    /// consent [S30].
+    case resetKeyBackup
+    /// Enter Recovery Key…, when recovery is set up.
+    case enterRecoveryKey
+
+    /// The link's title.
+    package var title: String {
+        switch self {
+        case .resetKeyBackup: "Reset Key Backup…"
+        case .enterRecoveryKey: "Enter Recovery Key…"
         }
     }
 }

@@ -49,6 +49,26 @@ nonisolated package struct OwnDeviceRequestLine: Sendable, Equatable {
         return trimmed.prefix(1).uppercased() + trimmed.dropFirst()
     }
 
+    /// The rests the line tries after the quoted name, widest first: the whole rest, then for the unsupported form a
+    /// shorter one that still says Fabric can't, so the name stays on a narrower pane. The last is also tried with the
+    /// name truncated.
+    package var namedRests: [String] {
+        switch action {
+        case .verify: [rest]
+        case .ignore: [rest, " wants to verify, but Fabric can't."]
+        }
+    }
+
+    /// The sentences the line falls back to, widest first, when not even a truncated name fits: the rest from the verb,
+    /// then for the unsupported form shorter sentences that still say Fabric can't verify, so the line fits the 200 pt
+    /// minimum pane beside Ignore. The tooltip and VoiceOver keep the whole sentence.
+    package var namelessForms: [String] {
+        switch action {
+        case .verify: [restWithoutName]
+        case .ignore: ["Wants to verify, but Fabric can't.", "Fabric can't verify it.", "Can't verify."]
+        }
+    }
+
     /// The sentence as the line shows it when nothing truncates.
     package var sentence: String {
         quotedName + rest

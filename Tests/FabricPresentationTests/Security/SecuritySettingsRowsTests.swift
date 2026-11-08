@@ -1,4 +1,5 @@
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
@@ -10,24 +11,25 @@ import Testing
 /// (DESIGN.md 3.14.8, 3.14.11, 3.14.12): each comes from the one fact it reads, so a wrong mapping shows the user a line
 /// or a fix that does not match their account.
 struct SecuritySettingsRowsTests {
-    /// `keyStorageLineAndRepairFollowTheVerdict`: every verdict gives its own sentence and at most one fix, and Reset Key
-    /// Backup… sits beside the fix only for the two backup verdicts; a backup turned off by preference reads as set up
-    /// with no fix.
+    /// `keyStorageLineAndRepairFollowTheVerdict`: every verdict gives its own sentence and at most one fix; Reset Key
+    /// Backup… is the link only for the two backup verdicts; recovery that is set up (a backup turned off by preference
+    /// included) offers Change Recovery Key… with Enter Recovery Key… as its link; an unfinished setup, whose repair no
+    /// action performs, offers no button.
     @Test func keyStorageLineAndRepairFollowTheVerdict() throws {
         // Arrange
         let key = try SecretStorageKeyId("k1")
-        let expected: [(CryptoConfigurationVerdict, String, KeyStorageFix?, Bool)] = [
-            (.consistent, "Recovery is set up.", nil, false),
-            (.backupDisabledByPreference, "Recovery is set up.", nil, false),
-            (.noSecretStorage, "Recovery isn't set up.", .setUpRecovery, false),
-            (.crossSigningMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet.", .finishSettingUp, false),
-            (.backupKeyMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet.", .finishSettingUp, false),
-            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, key), "Some keys are stored under an older recovery key.", .updateRecovery, false),
-            (.secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]), "Copies of your keys are also stored under another key.", .removeOtherCopies, false),
-            (.backupKeyMismatchesBackupVersion, "Key backup can't be trusted on this Mac.", .enterRecoveryKey, true),
-            (.backupUntrusted, "Key backup can't be trusted on this Mac.", .enterRecoveryKey, true),
-            (.publicKeysNotPublished(try IntentID(bytes: Array(repeating: 7, count: 16))), "Setting up encryption didn't finish.", .finishSettingUp, false),
-            (.privateKeysMismatchPublished([]), "Your identity was reset on another device.", .verifyThisMac, false),
+        let expected: [(CryptoConfigurationVerdict, String, KeyStorageFix?, KeyStorageLink?)] = [
+            (.consistent, "Recovery is set up.", .changeRecoveryKey, .enterRecoveryKey),
+            (.backupDisabledByPreference, "Recovery is set up.", .changeRecoveryKey, .enterRecoveryKey),
+            (.noSecretStorage, "Recovery isn't set up.", .setUpRecovery, nil),
+            (.crossSigningMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet.", .finishSettingUp, nil),
+            (.backupKeyMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet.", .finishSettingUp, nil),
+            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, key), "Some keys are stored under an older recovery key.", .updateRecovery, nil),
+            (.secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]), "Copies of your keys are also stored under another key.", .removeOtherCopies, nil),
+            (.backupKeyMismatchesBackupVersion, "Key backup can't be trusted on this Mac.", .enterRecoveryKey, .resetKeyBackup),
+            (.backupUntrusted, "Key backup can't be trusted on this Mac.", .enterRecoveryKey, .resetKeyBackup),
+            (.publicKeysNotPublished(try IntentID(bytes: Array(repeating: 7, count: 16))), "Setting up encryption didn't finish.", nil, nil),
+            (.privateKeysMismatchPublished([]), "Your identity was reset on another device.", .verifyThisMac, nil),
         ]
 
         // Act
@@ -35,16 +37,16 @@ struct SecuritySettingsRowsTests {
         let loading = KeyStorageLine(.loading)
 
         // Assert
-        for (line, (verdict, sentence, fix, reset)) in zip(lines, expected) {
+        for (line, (verdict, sentence, fix, link)) in zip(lines, expected) {
             #expect(line.sentence == sentence, "\(verdict)")
             #expect(line.fix == fix, "\(verdict)")
-            #expect(line.offersBackupReset == reset, "\(verdict)")
+            #expect(line.link == link, "\(verdict)")
             #expect(line.sentence.hasSuffix("."), "\(verdict)")
             #expect(!line.isLoading, "\(verdict)")
         }
         #expect(loading.isLoading)
         #expect(loading.fix == nil)
-        #expect(!loading.offersBackupReset)
+        #expect(loading.link == nil)
     }
 
     /// `keyBackupCheckboxFollowsThePreference`: a stored `enabled` checks the box and a stored `disabled` clears it
@@ -99,30 +101,52 @@ struct SecuritySettingsRowsTests {
         #expect(absent == .notBackingUp)
     }
 
-    /// The This Mac row: an unverified Mac and a changed own identity offer Verify This Mac…; a verified Mac offers
-    /// only Reset Identity… as the quiet link; an account with no identity offers Set Up Encryption…; the first read
-    /// waits with no control.
-    @Test func thisMacRowFollowsTheIdentityState() throws {
+    /// `thisMacRowKeepsEveryWayToRecover`: an unverified Mac offers Verify This Mac… only when another of the account's
+    /// devices can verify it, the recovery key whenever secret storage exists (as the button when no device can verify),
+    /// and Reset Identity… always, so a user with neither keeps a way out; a changed own identity offers Accept New
+    /// Identity; a verified Mac offers Reset Identity… as the link; an account with no identity offers Set Up
+    /// Encryption…; the first read waits with no control.
+    @Test func thisMacRowKeepsEveryWayToRecover() throws {
         // Arrange
-        let options = VerificationOptions(verifiers: [], recovery: .notConfigured)
+        let phone = try DeviceId("PHONE")
+        let change = IdentityChange(
+            previous: try Ed25519PublicKey(validating: [0x58] + Array(repeating: 0x66, count: 31)),
+            current: try Ed25519PublicKey(validating: [
+                0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23,
+                0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+            ]), previousStanding: .pinned)
 
         // Act
-        let unverified = ThisMacRowContent(.thisDeviceUnverified(options))
+        let both = ThisMacRowContent(.thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)))
+        let deviceOnly = ThisMacRowContent(.thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .notConfigured)))
+        let recoveryOnly = ThisMacRowContent(.thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)))
+        let neither = ThisMacRowContent(.thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .notConfigured)))
+        let changed = ThisMacRowContent(.identityChanged(change))
         let verified = ThisMacRowContent(.verified)
         let none = ThisMacRowContent(.noIdentity)
         let loading = ThisMacRowContent(.loading)
 
         // Assert
-        #expect(unverified.sentence == "This Mac isn't verified.")
-        #expect(unverified.button == .verifyThisMac)
-        #expect(unverified.link == nil)
+        #expect(both.sentence == "This Mac isn't verified.")
+        #expect(both.button == .verifyWithAnotherDevice)
+        #expect(both.links == [.enterRecoveryKey, .resetIdentity])
+        #expect(deviceOnly.button == .verifyWithAnotherDevice)
+        #expect(deviceOnly.links == [.resetIdentity])
+        #expect(recoveryOnly.button == .enterRecoveryKey)
+        #expect(recoveryOnly.links == [.resetIdentity])
+        #expect(neither.button == nil)
+        #expect(neither.links == [.resetIdentity])
+        #expect(changed.sentence == "Your identity changed on another device.")
+        #expect(changed.button == .acceptNewIdentity)
+        #expect(changed.links == [.resetIdentity])
         #expect(verified.sentence == "This Mac is verified.")
         #expect(verified.button == nil)
-        #expect(verified.link == .resetIdentity)
+        #expect(verified.links == [.resetIdentity])
         #expect(none.button == .setUpEncryption)
+        #expect(none.links.isEmpty)
         #expect(loading.isLoading)
-        #expect(loading.button == nil && loading.link == nil)
-        #expect(ThisMacAction.verifyThisMac.title == "Verify This Mac…")
+        #expect(loading.button == nil && loading.links.isEmpty)
+        #expect(ThisMacAction.verifyWithAnotherDevice.title == "Verify This Mac…")
     }
 
     /// The own-device line (3.14.8): a named device with a supported method reads "“Work iPhone” wants to verify." with
@@ -151,6 +175,10 @@ struct SecuritySettingsRowsTests {
         #expect(unsupported.action == .ignore)
         #expect(unsupported.help == "Your other device “Work iPhone” wants to verify, but it doesn't offer a method Fabric supports.")
         #expect(supported.restWithoutName == "Wants to verify.")
+        #expect(supported.namelessForms == ["Wants to verify."])
+        #expect(supported.namedRests == [" wants to verify."])
+        #expect(unsupported.namedRests == [" wants to verify, but Fabric doesn't support its methods.", " wants to verify, but Fabric can't."])
+        #expect(unsupported.namelessForms == ["Wants to verify, but Fabric can't.", "Fabric can't verify it.", "Can't verify."])
     }
 
     /// Device glyphs come from the words of the display name: phones and tablets take the phone, Mac laptops the

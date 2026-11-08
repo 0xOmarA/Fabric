@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricPresentation
 import FabricProtocol
@@ -28,6 +29,9 @@ struct SecuritySettingsRenders {
         let states: [(String, SecurityEncryptionContent, SecuritySlot?)] = [
             ("encryption-unverified", Self.content(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp), nil),
             ("encryption-verified", Self.content(.verified, .consistent, .enabled, .upToDate), nil),
+            ("encryption-unverified-every-way", Self.content(.thisDeviceUnverified(try Self.everyWay()), .consistent, .enabled, .notBackingUp), nil),
+            ("encryption-unverified-no-way", Self.content(.thisDeviceUnverified(Self.noWay), .noSecretStorage, .unset, .notBackingUp), nil),
+            ("encryption-identity-changed", Self.content(.identityChanged(try Self.change()), .consistent, .enabled, .upToDate), nil),
             ("encryption-backup-untrusted", Self.content(.verified, .backupUntrusted, .enabled, .notBackingUp), nil),
             ("encryption-backing-up", Self.content(.verified, .consistent, .unset, .backingUp(remaining: 120)), nil),
             ("encryption-turning-on-backup", Self.content(.verified, .consistent, .unset, .notBackingUp), .keyBackup),
@@ -123,8 +127,9 @@ struct SecuritySettingsRenders {
     }
 
     /// `ownDeviceRequestLineKeepsItsVerb` (3.14.8): at the 200 pt minimum list width with a 40-character device name the
-    /// line still ends with "wants to verify." and its button reads whole, light and dark; the unnamed and unsupported
-    /// forms render at 260 pt.
+    /// line still ends with "wants to verify." and its button reads whole, light and dark; in every form and width,
+    /// down to the unsupported form at 200 pt, the button ends 16 pt from the pane's edge (its focus ring's frame in the
+    /// sidecar).
     @Test func ownDeviceRequestLineKeepsItsVerb() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-line")
@@ -135,6 +140,9 @@ struct SecuritySettingsRenders {
             ("own-device-truncated", OwnDeviceRequestLine(deviceName: "Ava Chen's Work iPhone", methods: .supported), 300),
             ("own-device-unnamed", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 260),
             ("own-device-unsupported", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 420),
+            ("own-device-unsupported-300", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 300),
+            ("own-device-unsupported-200", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 200),
+            ("own-device-unnamed-200", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 200),
         ]
 
         // Act
@@ -150,8 +158,16 @@ struct SecuritySettingsRenders {
             longWords.append(try await RenderedWords.lines(in: output.png))
         }
 
+        let buttons = outputs.map { output in
+            output.sidecar.views.filter { $0.className.contains("FocusRingView") }.map { $0.frame.x + $0.frame.width }
+        }
+
         // Assert
         #expect(long.name?.count == 40)
+        for (index, ends) in buttons.enumerated() {
+            let (state, _, width) = states[index / RenderSet.a.appearances.count]
+            #expect(ends == [Double(width - OwnDeviceRequestLineView.buttonTrailing)], "\(state) at \(width) pt: the button ends at \(ends)")
+        }
         for words in longWords {
             #expect(RenderedWords.contains("wants to verify.", in: words), "\(words)")
             #expect(RenderedWords.contains("Verify", in: words.filter { !$0.contains("wants") }), "\(words)")
@@ -160,6 +176,23 @@ struct SecuritySettingsRenders {
 
     /// Verification choices of an unverified Mac.
     static let options = VerificationOptions(verifiers: [], recovery: .configured)
+    /// An unverified Mac with no other device and no recovery: only Reset Identity… is left.
+    static let noWay = VerificationOptions(verifiers: [], recovery: .notConfigured)
+
+    /// An unverified Mac another device can verify, with recovery set up.
+    static func everyWay() throws -> VerificationOptions {
+        VerificationOptions(verifiers: [try DeviceId("PIXELEIGHT")], recovery: .configured)
+    }
+
+    /// The account's own identity changed on another device.
+    static func change() throws -> IdentityChange {
+        IdentityChange(
+            previous: try Ed25519PublicKey(validating: [0x58] + Array(repeating: 0x66, count: 31)),
+            current: try Ed25519PublicKey(validating: [
+                0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23,
+                0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+            ]), previousStanding: .pinned)
+    }
 
     /// Every key storage verdict.
     static var verdicts: [CryptoConfigurationVerdict] {
@@ -173,12 +206,19 @@ struct SecuritySettingsRenders {
         }
     }
 
-    /// The card's content for a member account.
+    /// The card's content for a member account, composed as the pane composes it from its overview.
     static func content(_ identity: OwnIdentityState, _ verdict: CryptoConfigurationVerdict, _ choice: KeyBackupChoice, _ activity: KeyBackupActivity)
         -> SecurityEncryptionContent
     {
-        SecurityEncryptionContent(
-            thisMac: ThisMacRowContent(identity), recovery: KeyStorageLine(verdict), keyBackup: KeyBackupRowContent(choice: choice, activity: activity))
+        let preference: FabricE2EE.BackupPreference =
+            switch choice {
+            case .unset: .unset
+            case .enabled: .enabled
+            case .disabled: .disabled
+            }
+        let overview = SecurityOverview(
+            identity: identity, recovery: .loaded(.configured), keyStorage: verdict, flows: [], backup: KeyBackupFacts(preference: preference, activity: activity))
+        return SecurityEncryptionContent(overview, fullAccount: true)
     }
 
     /// This Mac, a verified phone seen two days ago and an unverified laptop seen five hours ago, at a fixed now.

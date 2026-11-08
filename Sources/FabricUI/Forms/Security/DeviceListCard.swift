@@ -106,7 +106,9 @@ nonisolated package enum DeviceListAction: Sendable, Equatable {
 /// radius, 1 pt `hairline`), 52 pt rows separated by hairlines inset 56 pt, This Mac first; each row a 32 pt
 /// `glyphTileFill` tile (radius 8) with the device's glyph at 17 pt, 12 pt, the name in 14 pt Semibold over the detail in
 /// 13 pt `metaText`, and the 13 pt seal in `accent` trailing for a cross-signed device. The selected row takes the
-/// system's selected-content fill with white text, as Slack's modal lists do (`preferences/027`). Under the card,
+/// system's selected-content fill with white text, as Slack's modal lists do (`preferences/027`). The list takes keyboard
+/// focus as a list does, by click or Tab, and the Up and Down arrows move the selection, so Rename… and Sign Out… are
+/// reachable without a pointer; VoiceOver selects a row with its press action. Under the card,
 /// Rename… and, for another device, Sign Out…, side by side at their natural width, 8 pt apart; under them, at the
 /// leading inset, Get Sign-In Code… when its gate holds (3.14.14).
 ///
@@ -130,6 +132,8 @@ package struct DeviceListCard: View {
     @Environment(\.fabricContrast) private var contrast
     /// Whether the window is key.
     @Environment(\.controlActiveState) private var activeState
+    /// Whether the list has keyboard focus.
+    @FocusState private var focused: Bool
 
     /// A list card.
     package init(
@@ -186,7 +190,33 @@ package struct DeviceListCard: View {
         .background(colour(.cardBackground))
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
+        .focusable(!listedRows.isEmpty, interactions: .edit)
+        .focused($focused)
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: selection = Self.selection(after: selection, moving: -1, in: listedRows)
+            case .down: selection = Self.selection(after: selection, moving: 1, in: listedRows)
+            default: break
+            }
+        }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The rows the list shows, empty while it loads or after a failed read.
+    private var listedRows: [DeviceRowContent] {
+        if case .listed(let rows) = state { rows } else { [] }
+    }
+
+    /// The selection after an arrow key moves it `step` rows from `current` in `rows`: with nothing selected Down selects
+    /// the first row and Up the last, and the selection stops at either end, as a list's does.
+    package static func selection(after current: String?, moving step: Int, in rows: [DeviceRowContent]) -> String? {
+        guard !rows.isEmpty else {
+            return current
+        }
+        guard let index = rows.firstIndex(where: { $0.id == current }) else {
+            return step > 0 ? rows[0].id : rows[rows.count - 1].id
+        }
+        return rows[min(max(index + step, 0), rows.count - 1)].id
     }
 
     /// A hairline inset to the rows' text.
@@ -244,10 +274,14 @@ package struct DeviceListCard: View {
             RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous).fill(selected ? selectionFill : Color.clear)
                 .padding(.horizontal, Self.selectionInset).padding(.vertical, 2))
         .contentShape(Rectangle())
-        .onTapGesture { selection = row.id }
+        .onTapGesture {
+            selection = row.id
+            focused = true
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.isVerified ? "\(row.name), \(row.detail), verified" : "\(row.name), \(row.detail)")
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAction { selection = row.id }
     }
 
     /// The selection's inset from the card's sides, as Slack's Preferences list selection sits inside its column.

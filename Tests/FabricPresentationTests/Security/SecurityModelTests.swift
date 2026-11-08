@@ -1,5 +1,6 @@
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricPresentation
 import FabricStore
 import FabricTestScratchTesting
@@ -41,6 +42,67 @@ struct SecurityModelTests {
         #expect(security.overview?.recovery == .loaded(.configured))
         await store.release()
     }
+
+    /// The Key backup row's facts come from the store (3.14.12): the stored `m.key_backup` choice and, while Fabric backs
+    /// up to a version this Mac trusts, the number of keys still to upload. Three sessions never uploaded to a trusted
+    /// version read "backing up, 3 left" under a stored `enabled`; the same store with the choice turned `disabled` reads
+    /// not backing up.
+    @Test func overviewReadsTheStoredBackupChoiceAndTheKeysLeft() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let frames = TestFrames()
+        let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
+        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames)
+        await frames.run { security.statistics.applications == 1 }
+        let room = try RoomId("!backup:fabric.test")
+        let version = try KnownBackupVersion(
+            version: try BackupVersion("1"),
+            rawAuthData: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "public_key", value: .string(String(repeating: "A", count: 43)))])).encoded())
+
+        // Act
+        try await store.write { txn throws(StoreFailure) in
+            _ = try txn.intern(room)
+            try BackupStateStore.recordRead(.known(version), trust: .signedByMaster, in: &txn)
+            try BackupStateStore.setPreference(.enabled, in: &txn)
+            try txn.execute(SecurityPlantedSessions.insert, 3, effect: .changes([.keyBackup: [.account]]))
+        }
+        await frames.run { security.statistics.applications == 2 }
+        let backingUp = security.overview?.backup
+        try await store.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.disabled, in: &txn) }
+        await frames.run { security.statistics.applications == 3 }
+        let turnedOff = security.overview?.backup
+
+        // Assert
+        #expect(backingUp == KeyBackupFacts(preference: .enabled, activity: .backingUp(remaining: 3)))
+        #expect(turnedOff == KeyBackupFacts(preference: .disabled, activity: .notBackingUp))
+        await store.release()
+    }
+}
+
+/// Inbound sessions planted in SQL, never uploaded to any backup (`backed_up_gen` NULL), complete except for a ratchet
+/// nothing opens: the backup's eligibility count reads no ratchet.
+enum SecurityPlantedSessions: StoreStatement {
+    /// The insert.
+    case insert
+
+    /// The count.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+        INSERT INTO inbound_megolm
+          (session_id, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index, ratchet, capability,
+           provenance, provenance_ref, shared_history, backed_up_gen, row_version)
+        SELECT 'planted-' || i, (SELECT room_nid FROM room_ref LIMIT 1), zeroblob(32), 1, zeroblob(32), zeroblob(32), 0, zeroblob(64), 2, 2,
+               X'7B7D', 2, NULL, 1
+        FROM n
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }
 
 /// The overview shown, if loaded.

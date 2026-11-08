@@ -1,3 +1,4 @@
+internal import FabricE2EE
 package import FabricPresentation
 package import SwiftUI
 
@@ -17,6 +18,26 @@ nonisolated package struct SecurityEncryptionContent: Sendable, Equatable {
         self.recovery = recovery
         self.keyBackup = keyBackup
     }
+
+    /// The card's rows for `overview` (nil while the first read runs); without a full account the This Mac, Recovery and
+    /// Key backup slots report nothing (3.24.6, guests have no secret storage or `room_keys`). Enter Recovery Key… shows
+    /// once: on the This Mac row when an unverified Mac offers it, otherwise as the Recovery row's link.
+    package init(_ overview: SecurityOverview?, fullAccount: Bool) {
+        guard fullAccount else {
+            self.init(thisMac: nil, recovery: nil, keyBackup: nil)
+            return
+        }
+        guard let overview else {
+            self.init(
+                thisMac: ThisMacRowContent(.loading), recovery: KeyStorageLine(.loading), keyBackup: KeyBackupRowContent(choice: .unset, activity: .notBackingUp))
+            return
+        }
+        let thisMac = ThisMacRowContent(overview.identity)
+        let line = KeyStorageLine(overview.keyStorage)
+        self.init(
+            thisMac: thisMac, recovery: thisMac.offers(.enterRecoveryKey) && line.link == .enterRecoveryKey ? line.withoutLink : line,
+            keyBackup: KeyBackupRowContent(choice: KeyBackupChoice(overview.backup.preference, disabledBy: .thisMac), activity: overview.backup.activity))
+    }
 }
 
 /// What a control of the encryption card asks for; the pane that hosts the card carries it out.
@@ -25,8 +46,8 @@ nonisolated package enum SecuritySlotAction: Sendable, Equatable {
     case thisMac(ThisMacAction)
     /// The key storage verdict's fix.
     case repair(KeyStorageFix)
-    /// Reset Key Backup…, beside the backup verdicts' fix.
-    case resetKeyBackup
+    /// The Recovery row's quiet link.
+    case recoveryLink(KeyStorageLink)
     /// The Key backup checkbox was set to the value.
     case setKeyBackup(Bool)
     /// Export Keys….
@@ -38,28 +59,32 @@ nonisolated package enum SecuritySlotAction: Sendable, Equatable {
 /// Settings › Privacy & Security's encryption section (3.24.6): one list card as wide as the measure with This Mac,
 /// Recovery, Key backup and Message keys separated by hairlines, in the row anatomy 3.24.6 gives (14 pt above and below,
 /// 16 pt at the sides, the title in `prefsLabel`, 4 pt, the slot's view). It is content: no glass, no shadow. While an
-/// operation runs every control waits and the running row shows a small spinner after its line.
+/// operation runs, or a destructive one waits for its confirmation, every control waits (the model would ignore what
+/// they start), and the running row shows a small spinner after its line.
 ///
 /// The card stands in for W14.9's slot card until the Settings window hosts these slot views itself; the slot views are
 /// the parts W14.9's card places (`ThisMacSlot`, `RecoverySlot`, `KeyBackupSlot`, `MessageKeysSlot`).
 ///
 /// ```swift
-/// SecurityEncryptionCard(content: content, running: nil) { action in perform(action) }
+/// SecurityEncryptionCard(content: content, running: nil, locked: actions.isBusy) { action in perform(action) }
 /// ```
 package struct SecurityEncryptionCard: View {
     /// The rows' content.
     let content: SecurityEncryptionContent
     /// The row whose operation runs, if any.
     let running: SecuritySlot?
+    /// Whether every control waits: an action runs or waits for its confirmation.
+    let locked: Bool
     /// Carries a control's request out.
     let perform: (SecuritySlotAction) -> Void
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A card over `content`.
-    package init(content: SecurityEncryptionContent, running: SecuritySlot?, perform: @escaping (SecuritySlotAction) -> Void) {
+    /// A card over `content`, its controls waiting while `locked` or while a row's operation runs.
+    package init(content: SecurityEncryptionContent, running: SecuritySlot?, locked: Bool = false, perform: @escaping (SecuritySlotAction) -> Void) {
         self.content = content
         self.running = running
+        self.locked = locked || running != nil
         self.perform = perform
     }
 
@@ -83,7 +108,7 @@ package struct SecurityEncryptionCard: View {
         .background(colour(.cardBackground))
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
-        .disabled(running != nil)
+        .disabled(locked)
         .accessibilityElement(children: .contain)
     }
 
@@ -137,8 +162,8 @@ nonisolated package enum SecuritySlot: Sendable, Hashable {
     case messageKeys
 }
 
-/// The This Mac slot (3.14.11, 3.24.6): the status line, Verify This Mac… or Set Up Encryption… trailing, and Reset
-/// Identity… as a quiet link for a verified Mac.
+/// The This Mac slot (3.14.11, 3.24.6): the status line, the state's button trailing, and its quiet links after it
+/// (Enter Recovery Key…, Reset Identity…).
 package struct ThisMacSlot: View {
     /// The row.
     let row: ThisMacRowContent
@@ -159,14 +184,14 @@ package struct ThisMacSlot: View {
         SecurityStatusLine(
             sentence: row.sentence, busy: busy || row.isLoading,
             button: row.button.map { action in SlotControl(action.title) { perform(.thisMac(action)) } },
-            link: row.link.map { action in SlotControl(action.title) { perform(.thisMac(action)) } }
+            links: row.links.map { action in SlotControl(action.title) { perform(.thisMac(action)) } }
         )
         .disabled(row.isLoading)
     }
 }
 
-/// The Recovery slot (3.14.12): the key storage line, the verdict's fix trailing, and Reset Key Backup… as the quiet
-/// link for the two backup verdicts.
+/// The Recovery slot (3.14.12): the key storage line, the verdict's fix trailing, and its quiet link: Reset Key Backup…
+/// for the two backup verdicts, Enter Recovery Key… when recovery is set up.
 package struct RecoverySlot: View {
     /// The line.
     let line: KeyStorageLine
@@ -187,7 +212,7 @@ package struct RecoverySlot: View {
         SecurityStatusLine(
             sentence: line.sentence, busy: busy || line.isLoading,
             button: line.fix.map { fix in SlotControl(fix.title) { perform(.repair(fix)) } },
-            link: line.offersBackupReset ? SlotControl(KeyStorageLine.resetKeyBackup) { perform(.resetKeyBackup) } : nil
+            links: line.link.map { link in [SlotControl(link.title) { perform(.recoveryLink(link)) }] } ?? []
         )
         .disabled(line.isLoading)
     }
@@ -272,9 +297,9 @@ struct SlotControl {
 }
 
 /// A slot's status line (3.24.6): one sentence in `prefsDescription`, a small spinner after it while an operation runs,
-/// at most one push button at `.regular` size trailing on the line and a quiet link after it; a button that does not fit
-/// beside the line moves under it, at the leading edge. VoiceOver reads the line, then the button with the line as its
-/// hint, then the link with the link role.
+/// at most one push button at `.regular` size trailing on the line and quiet links after it; controls that do not fit
+/// beside the line move under it, at the leading edge. VoiceOver reads the line, then the button with the line as its
+/// hint, then each link with the link role.
 struct SecurityStatusLine: View {
     /// The sentence.
     let sentence: String
@@ -282,8 +307,8 @@ struct SecurityStatusLine: View {
     let busy: Bool
     /// The push button.
     let button: SlotControl?
-    /// The quiet link.
-    let link: SlotControl?
+    /// The quiet links, in Tab order.
+    let links: [SlotControl]
 
     /// The line's height: a regular push button's, so a sentence sits at the same place whether or not its row has a
     /// button.
@@ -300,7 +325,7 @@ struct SecurityStatusLine: View {
             .frame(minHeight: Self.lineHeight)
             VStack(alignment: .leading, spacing: 8) {
                 text
-                if button != nil || link != nil {
+                if button != nil || !links.isEmpty {
                     HStack(spacing: 12) { controls }
                 }
             }
@@ -317,12 +342,12 @@ struct SecurityStatusLine: View {
         }
     }
 
-    /// The button, then the link.
+    /// The button, then the links.
     @ViewBuilder private var controls: some View {
         if let button {
             Button(button.title, action: button.action).controlSize(.regular).accessibilityLabel(button.title).accessibilityHint(sentence)
         }
-        if let link {
+        ForEach(links, id: \.title) { link in
             PrefsQuietLink(link.title, action: link.action).fixedSize()
         }
     }

@@ -7,7 +7,10 @@ package import SwiftUI
 /// the sentence from x 42 in 12.5 pt `listText`, and one small push button whose trailing edge is 16 pt from the pane's
 /// edge, its appearance the list pane's tone ([C32]'s rule), so it reads on light mode's dark aubergine too. Only the
 /// device name truncates, in the middle and inside its quotes; "wants to verify." never does, and the tooltip and
-/// VoiceOver hold the whole sentence.
+/// VoiceOver hold the whole sentence. The line is never wider than its pane: when the name does not fit it goes, the
+/// unsupported form takes its shorter sentences, then the glyph goes so the sentence starts at the glyph's 16 pt edge,
+/// and only past that, below any width the pane allows, does the sentence's tail truncate; the button always stays
+/// whole, 16 pt from the edge.
 ///
 /// W14.13's health area places the line among the account's tier-2 lines; until its `HealthLine` view lands this view
 /// draws the line itself in the same anatomy.
@@ -48,21 +51,50 @@ package struct OwnDeviceRequestLineView: View {
     /// The text's size ([C36]'s `healthLine`).
     package static let textSize: CGFloat = 12.5
 
-    /// The line.
+    /// The line: the widest form that fits the pane, the last form shrinking to any width.
     package var body: some View {
-        HStack(spacing: 0) {
-            glyph.frame(width: Self.glyphColumn).padding(.leading, Self.glyphLeading)
-            sentence.padding(.leading, Self.textLeading - Self.glyphLeading - Self.glyphColumn).layoutPriority(1)
-            Spacer(minLength: Self.buttonGap)
-            Button(line.action.title) { perform(line.action) }.controlSize(.small).fixedSize().accessibilityLabel(line.action.title)
-                .environment(\.colorScheme, buttonScheme)
-                .accessibilityHint(line.help)
-                .padding(.trailing, Self.buttonTrailing)
+        let forms = line.namelessForms
+        let rests = line.namedRests
+        ViewThatFits(in: .horizontal) {
+            ForEach(rests, id: \.self) { rest in
+                row(glyph: true) { named(rest, capped: false) }
+            }
+            if line.name != nil {
+                row(glyph: true) { named(rests[rests.count - 1], capped: true) }
+            }
+            ForEach(forms, id: \.self) { form in
+                row(glyph: true) { text(form).fixedSize() }
+            }
+            row(glyph: false) { text(forms[forms.count - 1]).fixedSize() }
+            row(glyph: false) { text(forms[forms.count - 1]).truncationMode(.tail) }
         }
         .frame(height: Self.height)
         .help(line.help)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(line.sentence)
+    }
+
+    /// One form of the line: the glyph in its column (or the sentence from the column's edge without it), the sentence,
+    /// at least `buttonGap`, and the button 16 pt from the edge.
+    private func row(glyph shown: Bool, @ViewBuilder sentence: () -> some View) -> some View {
+        HStack(spacing: 0) {
+            if shown {
+                glyph.frame(width: Self.glyphColumn).padding(.leading, Self.glyphLeading)
+                sentence().accessibilityHidden(true).padding(.leading, Self.textLeading - Self.glyphLeading - Self.glyphColumn).layoutPriority(1)
+            } else {
+                sentence().accessibilityHidden(true).padding(.leading, Self.glyphLeading).layoutPriority(1)
+            }
+            Spacer(minLength: Self.buttonGap)
+            button
+        }
+    }
+
+    /// The line's one small button, in the list pane's tone.
+    private var button: some View {
+        Button(line.action.title) { perform(line.action) }.controlSize(.small).fixedSize().accessibilityLabel(line.action.title)
+            .environment(\.colorScheme, buttonScheme)
+            .accessibilityHint(line.help)
+            .padding(.trailing, Self.buttonTrailing)
     }
 
     /// The device glyph in `listMeta`.
@@ -72,22 +104,9 @@ package struct OwnDeviceRequestLineView: View {
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 
-    /// The sentence: the quoted name, which alone truncates (in the middle, inside its quotes), then the rest, which
-    /// never does. The whole name shows when it fits; otherwise the name truncates; when not even its quotes and an
-    /// ellipsis fit beside the rest, the name goes and the sentence reads from the verb, so the verb and the button stay
-    /// whole at the 200 pt minimum pane (the tooltip and VoiceOver keep the whole sentence).
-    private var sentence: some View {
-        ViewThatFits(in: .horizontal) {
-            named(capped: false)
-            named(capped: true)
-            text(line.restWithoutName).fixedSize()
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// The quoted name and the rest; `capped` offers the name only a short ideal width, so the form fits when a middle
+    /// The quoted name and `rest`; `capped` offers the name only a short ideal width, so the form fits when a middle
     /// truncation of the name does.
-    private func named(capped: Bool) -> some View {
+    private func named(_ rest: String, capped: Bool) -> some View {
         HStack(spacing: 0) {
             if let name = line.name {
                 text("“").fixedSize()
@@ -100,7 +119,7 @@ package struct OwnDeviceRequestLineView: View {
             } else {
                 text(line.quotedName).fixedSize()
             }
-            text(line.rest).fixedSize()
+            text(rest).fixedSize()
         }
     }
 

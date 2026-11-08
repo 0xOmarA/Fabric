@@ -9,8 +9,9 @@ internal import SwiftUI
 /// the configuration verdict, the stored `m.key_backup` choice and what the backup does).
 ///
 /// Buttons that need input open a sheet (`SecurityInputSheet`); everything else starts its action directly, and the
-/// strip above the card shows each action to its typed end. Until W14.9's Privacy & Security pane hosts the slot views
-/// in its own card, this view draws the section itself in the pane's layout.
+/// strip above the card shows each action to its typed end. A key storage fix runs the verdict's own repair
+/// (`SecurityRepairOffer`). While an action runs or waits for its confirmation the card waits. Until W14.9's Privacy &
+/// Security pane hosts the slot views in its own card, this view draws the section itself in the pane's layout.
 ///
 /// ```swift
 /// SecuritySettingsView(overview: security, actions: actions, chooser: PanelFileChooser())
@@ -41,7 +42,7 @@ struct SecuritySettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SecurityActionStatusView(model: actions).frame(maxWidth: PreferencesRows.measure, alignment: .leading)
                 PrefsSection(SecurityRowCopy.sectionTitle) {
-                    SecurityEncryptionCard(content: content, running: running, perform: perform)
+                    SecurityEncryptionCard(content: content, running: running, locked: actions.isBusy, perform: perform)
                 }
             }
             .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 32)
@@ -73,21 +74,9 @@ struct SecuritySettingsView: View {
         return Self.content(of: loaded, fullAccount: actions.availability(of: .enableBackup) != .needsFullAccount)
     }
 
-    /// The card's rows for `overview` (nil while the first read runs); without a full account the This Mac, Recovery and
-    /// Key backup slots report nothing (3.24.6, guests have no secret storage or `room_keys`).
+    /// The card's rows for `overview` (nil while the first read runs) (`SecurityEncryptionContent`).
     static func content(of overview: SecurityOverview?, fullAccount: Bool) -> SecurityEncryptionContent {
-        guard fullAccount else {
-            return SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: nil)
-        }
-        guard let overview else {
-            return SecurityEncryptionContent(
-                thisMac: ThisMacRowContent(.loading), recovery: KeyStorageLine(.loading),
-                keyBackup: KeyBackupRowContent(choice: .unset, activity: .notBackingUp))
-        }
-        return SecurityEncryptionContent(
-            thisMac: ThisMacRowContent(overview.identity), recovery: KeyStorageLine(overview.keyStorage),
-            keyBackup: KeyBackupRowContent(
-                choice: KeyBackupChoice(overview.backup.preference, disabledBy: .thisMac), activity: overview.backup.activity))
+        SecurityEncryptionContent(overview, fullAccount: fullAccount)
     }
 
     /// The row whose action runs.
@@ -110,27 +99,58 @@ struct SecuritySettingsView: View {
 
     /// Carries a control's request out.
     private func perform(_ action: SecuritySlotAction) {
-        switch action {
-        case .thisMac(.verifyThisMac), .repair(.verifyThisMac): actions.begin(.startVerification(.ownDevices))
-        case .thisMac(.setUpEncryption): actions.begin(.bootstrapCrossSigning)
-        case .thisMac(.resetIdentity): actions.begin(.resetIdentity)
-        case .repair(.setUpRecovery): sheet = .setUpRecovery
-        case .repair(.enterRecoveryKey), .repair(.finishSettingUp), .repair(.updateRecovery): sheet = .enterRecovery
-        case .repair(.removeOtherCopies): removeOtherCopies()
-        case .resetKeyBackup: actions.begin(.resetBackup)
+        let verdict: CryptoConfigurationVerdict? =
+            switch overview.content {
+            case .loading, .failed: nil
+            case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.keyStorage
+            }
+        switch Self.step(for: action, keyStorage: verdict) {
+        case .begin(let action): actions.begin(action)
+        case .sheet(let next): sheet = next
         case .setKeyBackup(let on): toggle.set(on)
-        case .exportKeys: sheet = .exportKeys
-        case .importKeys: sheet = .importKeys
+        case nil: break
         }
     }
 
-    /// Remove Other Copies…: the verdict names the secret and the other keys; the action asks for consent first.
-    private func removeOtherCopies() {
-        guard case .loaded(let loaded) = overview.content,
-            let action = SecurityRepairOffer(loaded.keyStorage.repair).actions(recovery: nil, otherKey: nil, choice: nil).first
-        else {
-            return
+    /// What the pane does for a control's request while the key storage verdict is `keyStorage` (nil before the first
+    /// read): a This Mac control starts its action or opens the recovery entry; a key storage fix runs the verdict's own
+    /// repair, through the sheet that collects the key it needs.
+    static func step(for action: SecuritySlotAction, keyStorage: CryptoConfigurationVerdict?) -> SecurityPaneStep? {
+        switch action {
+        case .thisMac(.verifyWithAnotherDevice): .begin(.startVerification(.ownDevices))
+        case .thisMac(.enterRecoveryKey), .recoveryLink(.enterRecoveryKey): .sheet(.enterRecovery)
+        case .thisMac(.setUpEncryption): .begin(.bootstrapCrossSigning)
+        case .thisMac(.acceptNewIdentity): .begin(.acknowledgeIdentityChange)
+        case .thisMac(.resetIdentity): .begin(.resetIdentity)
+        case .repair(.changeRecoveryKey): .sheet(.changeRecoveryKey)
+        case .repair: keyStorage.flatMap(Self.repair(of:))
+        case .recoveryLink(.resetKeyBackup): .begin(.resetBackup)
+        case .setKeyBackup(let on): .setKeyBackup(on)
+        case .exportKeys: .sheet(.exportKeys)
+        case .importKeys: .sheet(.importKeys)
         }
-        actions.begin(action)
     }
+
+    /// The verdict's repair (EI 1.26: every repair comes from the verdict): one that needs the recovery key or a new
+    /// key's choice opens its sheet, one that needs nothing more starts (Remove Other Copies… through its consent), and
+    /// one no action performs offers nothing.
+    static func repair(of verdict: CryptoConfigurationVerdict) -> SecurityPaneStep? {
+        let offer = SecurityRepairOffer(verdict.repair)
+        switch offer {
+        case .nothing, .waitForData, .notYetAvailable: return nil
+        case .setUpRecovery: return .sheet(.setUpRecovery)
+        case .storeHeldSecrets, .reencryptUnderDefault, .enterRecoveryOrResetBackup: return .sheet(.repair(offer))
+        case .removeOtherCopies, .verifyThisDevice: return offer.actions(recovery: nil, otherKey: nil, choice: nil).first.map(SecurityPaneStep.begin)
+        }
+    }
+}
+
+/// What the security pane does for one control's request.
+enum SecurityPaneStep: Equatable {
+    /// Start the action (a destructive one asks for its confirmation first).
+    case begin(SecurityAction)
+    /// Open the sheet that collects the action's input.
+    case sheet(SecurityInputSheet)
+    /// Set the Key backup checkbox, which asks before turning backup off.
+    case setKeyBackup(Bool)
 }
