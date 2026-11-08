@@ -125,7 +125,7 @@ package enum AgentAccess {
             activity: AgentStoreActivity(store: parts.agentStore, sealing: keys, clock: clocks, signal: signal))
         let events = EventHub(
             catalog: catalog, journal: ProcessArrivalJournals(access: access), ignored: ProcessIgnoredSenders(access: access), visibility: grants,
-            reads: { account in AccountDerivationReads(account: account) }, keys: keys, time: time)
+            reads: { account in AccountDerivationReads(account: account, access: access) }, keys: keys, time: time)
         let transfers = BridgeTransferDirectory()
         let files = FileServices(
             policy: FileReadPolicy.ofThisMac(dataRoot: access.paths), quota: quotas, transfers: RelayFileTransfers(directory: transfers),

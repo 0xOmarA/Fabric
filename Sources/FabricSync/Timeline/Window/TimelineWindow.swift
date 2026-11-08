@@ -90,7 +90,8 @@ package enum TimelineItemID: Sendable, Hashable {
     case dateSeparator(DayStamp, after: AnchorID)
 }
 
-/// A calendar day in the user's time zone, as presentation computes it for a date separator.
+/// A calendar day in the user's time zone, as presentation computes it for a date separator: its Gregorian year, month
+/// and day, whatever calendar the user reads dates in.
 package struct DayStamp: Sendable, Hashable {
     /// The year.
     package let year: Int
@@ -137,6 +138,12 @@ package struct WindowCursor: Sendable, Hashable {
     package let sequence: SequenceID
     /// The key.
     package let order: OrderKey
+
+    /// The position `order` in `sequence` (a cursor a caller kept, such as agent access's sealed message cursor).
+    package init(sequence: SequenceID, order: OrderKey) {
+        self.sequence = sequence
+        self.order = order
+    }
 }
 
 /// Which rows a window holds.

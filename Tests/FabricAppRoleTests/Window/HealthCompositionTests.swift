@@ -22,7 +22,8 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct HealthCompositionTests {
-    /// A delivery problem the health board reports for the shown account puts its banner above the timeline.
+    /// A delivery problem the health board reports for the shown account puts its card in the conversation card's status
+    /// slot (DESIGN.md 3.20.3).
     @Test func deliveryProblemOfTheShownAccountShowsItsBanner() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -33,14 +34,44 @@ struct HealthCompositionTests {
         let health = open.session.health
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
-        let banner = open.session.banner
-        let view = health.view
+        let window = try #require(open.composition.window)
+        let card = window.windowHealth.card.card
+        let slotted = window.slots.controller(in: .statusCard)?.view
         await open.close()
 
         // Assert
         #expect(state == .banner(.delivery(.sessionEnded)))
-        #expect(banner != nil)
-        #expect(banner === view)
+        #expect(card?.fact == .health(.delivery(.sessionEnded)))
+        #expect(card?.buttons == [.reauthenticate])
+        #expect(slotted === window.windowHealth.card)
+    }
+
+    /// A full disk reported while the login item waits for approval (the board's shown problem, which outranks it in
+    /// PN's order) puts the storage card in the status slot with the login item as the line under it (DESIGN.md 3.20.4):
+    /// the window reads every problem of the account and hears of one its published health hides.
+    @Test func fullDiskUnderAHigherProblemShowsTheStorageCard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let health = open.session.health
+        await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+        await open.scene.settle { health.tiers.lines.contains(.delivery(.loginItemNeedsApproval)) }
+
+        // Act
+        await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: key)
+        await open.scene.settle { health.tiers.card == .storage(.unavailable(.full)) }
+        let tiers = health.tiers
+        let window = try #require(open.composition.window)
+        let card = window.windowHealth.card.card
+        let lines = window.windowHealth.footer.lines.map(\.text)
+        await open.close()
+
+        // Assert
+        #expect(tiers.card == .storage(.unavailable(.full)))
+        #expect(tiers.lines.contains(.delivery(.loginItemNeedsApproval)))
+        #expect(card?.fact == .health(.storage(.unavailable(.full))))
+        #expect(lines.contains(HealthLine.of(.delivery(.loginItemNeedsApproval), wording: HealthWording(user: open.account.userId)).text))
     }
 
     /// The agent's registration problem counts as a delivery problem only while background delivery is on.

@@ -76,4 +76,37 @@ struct HealthBoardTests {
         #expect(following.current.map(\.health) == [.degraded(.syncStalled)])
         #expect(next?.account == marker)
     }
+
+    /// Every problem of an account is read and announced, not only the one its health shows: a full disk reported while
+    /// the denied permission is the shown problem changes no published health, but `problems(of:)` lists both, most
+    /// important first, and `detailChanges()` names the account, so the window can draw the full disk's card under the
+    /// permission's line (DESIGN.md 3.20.4); the catch-up is read beside the problems.
+    @Test
+    func problemsHiddenByTheShownOneAreReadAndAnnounced() async throws {
+        // Arrange
+        let board = HealthBoard()
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let marker = try AccountKey("fedcba9876543210fedcba9876543210")
+        await board.authorizationChanged(.denied)
+        await board.report(.clear, from: .sync, account: account)
+        let changes = board.changes()
+        let details = board.detailChanges()
+
+        // Act
+        await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: account)
+        await board.forget(marker)
+        let published = await changes.first { _ in true }
+        let announced = await details.first { _ in true }
+        await board.reportCatchUp(.catchingUp(.slowLink), account: account)
+        let problems = await board.problems(of: account)
+        let catchUp = await board.catchUp(of: account)
+        let health = await board.health(of: account)
+
+        // Assert
+        #expect(published?.account == marker)
+        #expect(announced == account)
+        #expect(problems == [.notificationsNotAuthorized(.denied), .storageUnavailable(.full)])
+        #expect(catchUp == .slowLink)
+        #expect(health == .degraded(.notificationsNotAuthorized(.denied)))
+    }
 }

@@ -242,6 +242,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textObservers = []
         measured = nil
         shownHint = nil
+        // The fitted placeholder also names the bound text view for VoiceOver, so a new text view needs it again.
+        fittedPlaceholder = nil
         guard let composer else {
             textScroll.documentView = nil
             refresh()

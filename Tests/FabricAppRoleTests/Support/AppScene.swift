@@ -93,6 +93,8 @@ final class AppScene {
     let callMedia = ScriptedCallMedia()
     /// The System Settings panes the window asked for.
     let systemSettings = RecordedSettingsPanes()
+    /// What the window announced to VoiceOver.
+    let announcements = RecordedAnnouncements()
     /// The Mac's time zone as the scene sets it (Berlin until a test moves it) and the center its changes are posted to.
     let macZone = HandTimeZone(AppScene.berlin)
     /// The operating-system parts.
@@ -175,7 +177,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, appActivity: ActiveApplication())
+            timeZone: macZone.parts, appActivity: ActiveApplication(), poster: announcements)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -255,7 +257,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts)
+            timeZone: macZone.parts, poster: announcements)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -267,7 +269,7 @@ final class AppScene {
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts)
+            timeZone: macZone.parts, poster: announcements)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,

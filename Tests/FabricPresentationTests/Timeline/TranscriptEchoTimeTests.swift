@@ -115,6 +115,39 @@ struct TranscriptEchoTimeTests {
         await store.release()
     }
 
+    /// A thread's view shows the echoes of its own replies after its rows, as the main timeline's live end does: one
+    /// on its way and one that failed (so its failure line and fixes have a row), while the main timeline shows neither.
+    @Test func threadViewShowsItsRepliesEchoes() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        let root = try EventId("$root")
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "shall we meet?", at: Self.mine),
+            Self.reply("$theirs", to: "$root", from: PresentationStore.alice, at: Self.mine + 1_000),
+        ])
+        try await ServerNoticeThreadTests.append(["$theirs"], toThreadOf: "$root", in: Self.room, store: store)
+        let echoes = SteppedEchoes(room: Self.room)
+        echoes.set([
+            echoes.item("going", .sending, .running, thread: .thread(root: root)), echoes.item("failed", .failed(.noAnswer), .failed(.gaveUp), thread: .thread(root: root)),
+        ])
+        let frames = TestFrames()
+        let clock = FixedEchoClock(ServerInstant(milliseconds: Self.mine + 60_000))
+
+        // Act
+        let thread = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: clock), room: Self.room, thread: .thread(root: root))
+        let main = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: clock), room: Self.room, thread: .main)
+        await frames.run { thread.echoes.count == 2 && thread.statistics.applications >= 1 && main.statistics.applications >= 1 }
+        let threadEchoes = thread.rows.compactMap { row -> String? in if case .outgoing(let echo) = row.content { echo.transaction.rawValue } else { nil } }
+        let mainEchoes = main.rows.filter { if case .outgoing = $0.content { true } else { false } }
+
+        // Assert
+        #expect(!thread.reachesLiveEnd)
+        #expect(threadEchoes == ["going", "failed"])
+        #expect(mainEchoes.isEmpty)
+        await store.release()
+    }
+
     /// The echo of transaction `id` among `rows`.
     static func echo(_ id: String, in rows: [TimelineItem]) -> OutgoingEchoItem? {
         rows.lazy.compactMap { row -> OutgoingEchoItem? in
@@ -251,10 +284,11 @@ final class SteppedEchoes: EchoSource {
         self.items.withLock { $0 = items }
     }
 
-    /// A text message of transaction `id` in `phase`, its queue at `queue`.
-    func item(_ id: String, _ phase: OutgoingPhase, _ queue: OutgoingQueueState) -> OutgoingItem {
+    /// A text message of transaction `id` in `phase`, its queue at `queue`, in the main timeline unless `thread` names one.
+    func item(_ id: String, _ phase: OutgoingPhase, _ queue: OutgoingQueueState, thread: SendThread = .main) -> OutgoingItem {
         let send = SendRoomEventCommand(
-            room: room, transaction: try! TransactionId(id), eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "after"])
+            room: room, transaction: try! TransactionId(id), eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "after"],
+            thread: thread)
         return OutgoingItem(submitted: send, phase: phase, queue: queue)
     }
 

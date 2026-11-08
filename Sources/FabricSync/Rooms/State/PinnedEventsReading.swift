@@ -158,15 +158,21 @@ package struct ActiveServerNotice: Sendable, Equatable {
     package let adminContact: String?
     /// Its `limit_type`, when given.
     package let limitType: UsageLimitType?
+    /// Its `origin_server_ts` in milliseconds, by which the notices card picks the newest (DESIGN.md 3.20.5).
+    package let originServerTimestamp: Int64
 
     /// A notice from its members.
-    package init(room: RoomId, event: EventId, body: UserText, noticeType: ServerNoticeType, adminContact: String?, limitType: UsageLimitType?) {
+    package init(
+        room: RoomId, event: EventId, body: UserText, noticeType: ServerNoticeType, adminContact: String?, limitType: UsageLimitType?,
+        originServerTimestamp: Int64
+    ) {
         self.room = room
         self.event = event
         self.body = body
         self.noticeType = noticeType
         self.adminContact = adminContact
         self.limitType = limitType
+        self.originServerTimestamp = originServerTimestamp
     }
 }
 
@@ -206,7 +212,7 @@ struct PinClassifier: Sendable {
         return .activeNotice(
             ActiveServerNotice(
                 room: room, event: event, body: UserText(message.body), noticeType: notice.noticeType, adminContact: notice.adminContact,
-                limitType: notice.limitType))
+                limitType: notice.limitType, originServerTimestamp: stored.originTimestamp))
     }
 
     /// The standing of an event the store lacks: what the event loader remembered of it, else unknown.

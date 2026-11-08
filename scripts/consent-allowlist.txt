@@ -15,7 +15,8 @@ Sources/FabricUI/Forms/Storage/StorageSettingsModel.swift
 Sources/FabricHostKit/Control/HostController+Lifecycle.swift
 # FabricHost: the removeAccount control line stands for the Accounts pane's guest removal confirmation (W12.4, EI 1.36).
 Sources/FabricHostKit/Control/HostController+Guests.swift
-# FabricAppRole: confirming Clear Media Cache builds the consent for deleting every opened account's media cache (W12.1).
+# FabricAppRole: confirming Clear Media Cache builds the consent for deleting every opened account's media cache (W12.1);
+# confirming Settings' Sign Out… or Remove Guest Account… builds the consent for that account's departure (W14.9).
 Sources/FabricAppRole/Settings/LocalPanes.swift
 # FabricRuntime: the step-consent submitter builds the consent for an allowed agent step of a needsConsent kind, after StepAllowCheck (AA 4.7, W12.7c).
 Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift

@@ -1943,6 +1943,9 @@
 /* Grey suffix after the name of a conversation the user was banned from. */
 "listRowBanned" = "banned";
 
+/* Grey suffix after the name of a conversation the user asked to join, and its preview line, until the request is answered. */
+"listRowRequestSent" = "Request sent";
+
 /* Tooltip and label of the list header's Filter button while no filter is on. */
 "listFilter" = "Filter";
 
@@ -1966,6 +1969,9 @@
 
 /* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
 "spaceMenuBrowse" = "Browse Conversations";
+
+/* The space menu's item that opens the space's details on their Settings tab. */
+"spaceMenuSettings" = "Space Settings…";
 
 /* VoiceOver label of the list header's space name in a space scope, a menu button that opens the space menu ("Fabric Design, space menu"). */
 /* @args space:text */

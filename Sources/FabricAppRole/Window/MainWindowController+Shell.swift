@@ -153,7 +153,7 @@ extension MainWindowController: MenuBarFacts {
         applyCallSurfaces()
         toolbar.history(
             ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
-        guard let session, let room = session.shownRoom else {
+        guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
             peerPresenceWatch = nil
@@ -439,26 +439,6 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// The space menu the list header's name and chevron open in a space scope (3.5.2): Browse Conversations, the
-    /// space browser on that space, absent for a guest, who cannot browse spaces (ES 1.4.7).
-    package func spaceMenu(of space: RoomId) -> NSMenu {
-        let menu = NSMenu()
-        let browse = NSMenuItem(title: L10n.spaceMenuBrowse(), action: #selector(MainWindowController.browseSpace(_:)), keyEquivalent: "")
-        browse.target = self
-        browse.representedObject = space.rawValue
-        browse.isHidden = session?.capabilities.availability(of: .browseSpace) != .offered
-        menu.addItem(browse)
-        return menu
-    }
-
-    /// The space menu's Browse Conversations: the space browser on the menu's space.
-    @objc func browseSpace(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let space = try? RoomId(raw) else {
-            return
-        }
-        presentSpaceExplorer(of: space)
-    }
-
     /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
     /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
     package func createMenu() -> NSMenu {
@@ -505,7 +485,7 @@ extension MainWindowController: MenuBarFacts {
         if !signedInAccounts.isEmpty {
             menu.addItem(.separator())
         }
-        let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
         add.target = self
         menu.addItem(add)
         let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
@@ -564,9 +544,35 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Add Account…, Settings… and Status…: Settings > Accounts.
-    @objc func openAccountsSettings(_ sender: Any?) {
-        openSettings(.accounts)
+    /// Add Account…: the sign-in window for another account (3.19, [S22]), as Settings' Add Account… row opens it.
+    @objc package func addAccountFromMenu(_ sender: Any?) {
+        statistics.addAccountRequests += 1
+        processParts?.addAccount()
+    }
+
+    /// The account menu's and the profile menu's Settings…: Settings on the shown account's row, on the tab it showed
+    /// last (3.24, the account rows replace revision 2's Accounts pane); Notifications while no account is shown.
+    @objc package func openAccountsSettings(_ sender: Any?) {
+        openShownAccountSettings()
+    }
+
+    /// The profile menu's Status…: the shown account's Account Information with its Status field focused (3.24).
+    @objc package func openStatusSettings(_ sender: Any?) {
+        guard let account = session?.surface.key else {
+            openSettings(.notifications)
+            return
+        }
+        openSettings(.account(account, tab: .accountInformation), focus: .statusField)
+    }
+
+    /// The profile menu's Sign Out… and Remove Guest Account…: the shown account's Account Information, whose
+    /// account-ending group starts the departure (3.3.4, 3.24.2).
+    @objc package func openDepartureSettings(_ sender: Any?) {
+        guard let account = session?.surface.key else {
+            openSettings(.notifications)
+            return
+        }
+        openSettings(.account(account, tab: .accountInformation))
     }
 
     /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
@@ -589,7 +595,7 @@ extension MainWindowController: MenuBarFacts {
         head.image = menuAvatar(of: user, name: name)
         menu.addItem(head)
         menu.addItem(.separator())
-        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
         status.target = self
         menu.addItem(status)
         let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
@@ -600,11 +606,13 @@ extension MainWindowController: MenuBarFacts {
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
         menu.addItem(profile)
-        menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
+        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         menu.addItem(.separator())
         let guest = session.capabilities.current.tokenAccess == .guest
         let leave = NSMenuItem(
-            title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openAccountsSettings(_:)),
+            title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")
         leave.target = self
         menu.addItem(leave)
@@ -665,7 +673,7 @@ extension MainWindowController: MenuBarFacts {
             self?.shell.rail.hasSpaces = any
         }
         spaces.spaceMenu = { [weak self] space in
-            self?.spaceMenu(space)
+            self?.spaceMenu(of: space)
         }
         session.filterChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
@@ -673,13 +681,6 @@ extension MainWindowController: MenuBarFacts {
             }
             self.followListScope()
         }
-        session.health.presentationChanged = { [weak self, weak session] presentation in
-            guard let self, let session, self.session === session else {
-                return
-            }
-            self.followLock(presentation)
-        }
-        followLock(session.health.presentation)
         followListScope()
         toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
     }
@@ -728,9 +729,10 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
-    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +).
-    func followLock(_ presentation: SessionPresentation) {
-        let locked: LockedAccountState = presentation == .restricted(.locked) ? .locked : .active
+    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +). `WindowHealth` calls it
+    /// from the restriction board's fact, the one source of the lock: the session's presentation can show another state
+    /// over the lock (credentials that need the user), and the lock still holds then.
+    func applyLock(_ locked: LockedAccountState) {
         if statistics.lockStatesShown.last != locked {
             statistics.lockStatesShown.append(locked)
         }
@@ -934,6 +936,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// View › Show Details (⌥⌘I): opens the shown conversation's details in their form, or closes them (3.13.1).
     func toggleDetails() {
+        guard lockedSlots.state == .active else {
+            return
+        }
         toggleConversationDetails()
     }
 }

@@ -376,6 +376,189 @@ struct SidebarListControllerTests {
         #expect(!homeHasChevron && chevron)
     }
 
+    /// A room the account knocked on is read from the store as a request, not an invitation (3.4.3): its row stands
+    /// `knocked` with the "Request sent" preview, after the invitation in Invitations, and not unread.
+    @Test func knockedRoomsReadFromTheStoreListAfterInvitations() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let asked = Self.id("asked"), invited = Self.id("invited")
+        try await store.knock(asked)
+        try await store.invite(invited, stripped: [])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+
+        // Act
+        let item = list.displayed.first { $0.id == asked }
+        let drawn = Self.drawn(list)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(item?.standing == .knocked && item?.preview == .requestSent)
+        #expect(drawn == [invited, asked])
+        #expect(item.map(SidebarLayout.isUnread) == false)
+    }
+
+    /// A collapsed section lists its unread rooms that sort past the page without the Unread filter (3.4.3), so the list
+    /// asks its model for them while one is collapsed: in the whole account a collapsed Rooms (Low Priority alone is
+    /// read apart), in a space scope any collapsed section (Low Priority starts collapsed). The read then adds them in a
+    /// space scope, and in the DMs view (its Unread filter), past the first page, and not without the ask.
+    @Test func collapsedSectionsReachUnreadRoomsPastThePage() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let plain = (0...RoomListModel.pageRows).map { Self.id("plain\($0)") }
+        let people = (0...RoomListModel.pageRows).map { Self.id("dm\($0)") }
+        let stale = Self.id("stale"), late = Self.id("zlate"), club = Self.id("club")
+        try await store.joinAll(
+            plain.enumerated().map { ListsRoom(room: $1, name: "Plain \($0)") }
+                + people.enumerated().map { ListsRoom(room: $1, name: "Person \($0)", members: [ListsStore.alice]) }
+                + [ListsRoom(room: club, name: "Club", kind: .space, children: plain + [stale])]
+                + [ListsRoom(room: stale, name: "Stale"), ListsRoom(room: late, name: "Late", members: [ListsStore.alice])])
+        let direct = (people + [late]).map { #""\#($0.rawValue)""# }.joined(separator: ",")
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":[\#(direct)]}"#)
+        for room in [stale, late] {
+            try await store.syncRoomAccountData(room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        }
+        let definition = RoomListDefinition(own: ListsStore.own)
+        let read = { (filter: RoomListFilter, unread: Bool) in
+            try await store.readers.read { snapshot throws(StoreFailure) in
+                try definition.read(
+                    RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: Locale(identifier: "en_US_POSIX"), unreadRows: unread), in: snapshot)
+                    .entries.map(\.row.room)
+            }.value
+        }
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { Self.drawn(list).contains(plain[0]) && window.scheduler.state == .paused }
+        let home = window.model.unreadRows
+
+        // Act
+        list.toggle(.rooms)
+        let collapsedHome = window.model.unreadRows
+        list.toggle(.rooms)
+        let expandedHome = window.model.unreadRows
+        window.model.setFilter(.space(club))
+        await window.run { list.header.title == "Club" && window.scheduler.state == .paused }
+        let space = window.model.unreadRows
+        window.close()
+        let spaceReads = (try await read(.space(club), false).contains(stale), try await read(.space(club), true).contains(stale))
+        let dmReads = (try await read(.people, false).contains(late), try await read(.people, true).contains(late))
+        await store.release()
+
+        // Assert
+        #expect(!home && collapsedHome && !expandedHome && space)
+        #expect(spaceReads == (false, true))
+        #expect(dmReads == (false, true))
+    }
+
+    /// A space's subspace sections follow its `m.space.child` order (3.5.4, `spaces.md`: by `order`), not their names
+    /// or room IDs: Zulu (order "a") before Alpha (order "b").
+    @Test func subspaceSectionsFollowTheChildOrder() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), alpha = Self.id("alpha"), zulu = Self.id("zulu"), inAlpha = Self.id("inalpha"), inZulu = Self.id("inzulu")
+        try await store.joinAll([
+            ListsRoom(room: inAlpha, name: "In Alpha"), ListsRoom(room: inZulu, name: "In Zulu"),
+            ListsRoom(room: alpha, name: "Alpha", kind: .space, children: [inAlpha]), ListsRoom(room: zulu, name: "Zulu", kind: .space, children: [inZulu]),
+            ListsRoom(room: club, name: "Club", kind: .space, children: [alpha, zulu], childOrders: [alpha: "b", zulu: "a"]),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 5 && window.scheduler.state == .paused }
+
+        // Act
+        window.model.setFilter(.space(club))
+        await window.run { list.header.title == "Club" && list.displayed.count == 4 && window.scheduler.state == .paused }
+        let headers = list.rows.compactMap { row -> String? in
+            if case .header(let header) = row { header.section.title } else { nil }
+        }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(headers == ["Zulu", "Alpha"])
+    }
+
+    /// Left collapses the selected row's section and Right expands it again (3.4.3, 3.4.10), the row staying
+    /// selected; Left on a collapsed section is the table's own key.
+    @Test func leftAndRightCollapseAndExpandTheSelectedRowsSection() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta")
+        try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+        let row = try #require(Self.index(of: alpha, in: .rooms, list))
+        list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let key = { (code: Int) in
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: 0, context: nil,
+                characters: String(UnicodeScalar(code)!), charactersIgnoringModifiers: String(UnicodeScalar(code)!), isARepeat: false,
+                keyCode: code == NSLeftArrowFunctionKey ? 123 : 124)!
+        }
+
+        // Act
+        list.table.keyDown(with: key(NSLeftArrowFunctionKey))
+        let collapsed = (list.collapsed.contains(.rooms), Self.drawn(list), Self.selectedRow(list))
+        let again = list.disclose(.collapse)
+        list.table.keyDown(with: key(NSRightArrowFunctionKey))
+        let expanded = (list.collapsed.contains(.rooms), Self.drawn(list))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(collapsed.0 && collapsed.1 == [alpha] && collapsed.2 == .room(alpha, .rooms))
+        #expect(!again)
+        #expect(!expanded.0 && Set(expanded.1) == [alpha, beta])
+    }
+
+    /// Up and Down stop on section headers (C33), so Left and Right reach a section whatever rows it lists: Rooms,
+    /// collapsed and left by its selected row, shows only its header and is expanded from it, as is Low Priority,
+    /// which starts collapsed with no row of its own.
+    @Test func upAndDownReachSectionHeadersSoAnyCollapsedSectionExpands() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta"), zed = Self.id("zed")
+        try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta"), ListsRoom(room: zed, name: "Zed")])
+        try await store.syncRoomAccountData(zed, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && list.displayed.contains { $0.section == .lowPriority } && window.scheduler.state == .paused }
+        let row = try #require(Self.index(of: alpha, in: .rooms, list))
+        list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let key = { (code: Int, keyCode: UInt16) in
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: 0, context: nil,
+                characters: String(UnicodeScalar(code)!), charactersIgnoringModifiers: String(UnicodeScalar(code)!), isARepeat: false,
+                keyCode: keyCode)!
+        }
+        let left = key(NSLeftArrowFunctionKey, 123), right = key(NSRightArrowFunctionKey, 124)
+        let down = key(NSDownArrowFunctionKey, 125), up = key(NSUpArrowFunctionKey, 126)
+
+        // Act
+        list.table.keyDown(with: left)
+        list.table.keyDown(with: down)
+        let onLowPriority = (list.focusedHeader, Self.selectedRow(list))
+        list.table.keyDown(with: right)
+        list.table.keyDown(with: down)
+        let onZed = (list.focusedHeader, Self.selectedRow(list), Self.drawn(list))
+        list.table.keyDown(with: up)
+        list.table.keyDown(with: up)
+        let onRooms = list.focusedHeader
+        list.table.keyDown(with: right)
+        let expanded = (list.collapsed.contains(.rooms), Self.drawn(list))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(onLowPriority.0 == .lowPriority && onLowPriority.1 == .room(alpha, .rooms))
+        #expect(onZed.0 == nil && onZed.1 == .room(zed, .lowPriority) && onZed.2 == [zed])
+        #expect(onRooms == .rooms)
+        #expect(!expanded.0 && Set(expanded.1) == [alpha, beta, zed])
+    }
+
     /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
     /// the account, Alice and Bob; a named room counts none.
     @Test func unnamedRoomCountsTheOtherMembersItsTitleLists() async throws {

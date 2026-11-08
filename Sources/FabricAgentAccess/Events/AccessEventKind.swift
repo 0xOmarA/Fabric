@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricJSON
 internal import FabricMCP
+package import FabricSync
 
 /// A kind of event agents can wait for or be told about (agent access 8.3). Registered in the catalog like a tool: a
 /// conforming type in `Events/Kinds/` is its whole registration, and the generated index lists it.
@@ -66,6 +67,16 @@ package struct EventFoldKey: Sendable, Hashable {
 package protocol DerivationReads: Sendable {
     /// The account the arrival belongs to.
     var account: AccountKey { get }
+    /// The readable parts of the stored event `id` (its content decrypted when its decryption is stored), `nil` when
+    /// the store does not hold it or cannot be read.
+    func event(_ id: EventId) async -> ArrivalEventParts?
+}
+
+extension DerivationReads {
+    /// No stored event: reads that derive from the journal row alone.
+    package func event(_ id: EventId) async -> ArrivalEventParts? {
+        nil
+    }
 }
 
 /// A Fabric-written channel line (agent access 8.7): one fixed sentence per kind naming only the user's own account.

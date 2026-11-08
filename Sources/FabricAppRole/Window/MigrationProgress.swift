@@ -1,4 +1,3 @@
-package import AppKit
 internal import FabricCore
 internal import FabricPresentation
 package import FabricStore
@@ -8,10 +7,10 @@ internal import FabricUI
 /// The deferred data migrations of the shown account as the window renders them (DC 2.6, ES C84): data transforms run
 /// as resumable jobs after the first frame, one bounded chunk per fenced transaction, in whichever process owns the
 /// account, so the UI never waits for them. This model reads the running jobs' progress rows (`migration_job`) through
-/// the UI's reader after every commit and the window shows one non-blocking banner while any runs.
+/// the UI's reader after every commit and the window shows the footer's migration line while any runs (DESIGN.md 3.20.2).
 ///
 /// ```swift
-/// let progress = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { banner.show($0) }
+/// let progress = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { _ in health.changed() }
 /// ```
 package final class MigrationProgressModel {
     /// The UI's reader pool.
@@ -83,57 +82,5 @@ nonisolated package enum MigrationProgress: Sendable, Equatable {
         case .none: 1
         case .running(let processed, let total): total > 0 ? min(1, Double(processed) / Double(total)) : 1
         }
-    }
-}
-
-/// The banner of a running data migration: a sentence and a determinate progress bar, never blocking input.
-package final class MigrationBannerView: NSView {
-    /// The sentence.
-    private let label = NSTextField(labelWithString: AppCopy.migrationRunning)
-    /// The bar.
-    private let bar = NSProgressIndicator()
-
-    /// A banner showing no progress yet.
-    package init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 32))
-        bar.isIndeterminate = false
-        bar.minValue = 0
-        bar.maxValue = 1
-        bar.style = .bar
-        label.textColor = LegacyStyle.color(.secondaryLabel)
-        addSubview(label)
-        addSubview(bar)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.progressIndicator)
-        setAccessibilityLabel(AppCopy.migrationRunning)
-    }
-
-    /// Banners are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The fraction shown.
-    package var fraction: Double {
-        bar.doubleValue
-    }
-
-    /// Shows `progress`.
-    package func show(_ progress: MigrationProgress) {
-        bar.doubleValue = progress.fraction
-        setAccessibilityValue(NSNumber(value: progress.fraction))
-    }
-
-    /// The banner's preferred height.
-    package override var fittingSize: NSSize {
-        NSSize(width: 400, height: 32)
-    }
-
-    /// Lays the sentence out left of the bar.
-    package override func layout() {
-        super.layout()
-        let barWidth = min(240, bounds.width / 3)
-        label.frame = NSRect(x: 12, y: (bounds.height - 18) / 2, width: max(bounds.width - barWidth - 36, 0), height: 18)
-        bar.frame = NSRect(x: bounds.width - barWidth - 12, y: (bounds.height - 12) / 2, width: barWidth, height: 12)
     }
 }

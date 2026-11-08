@@ -81,6 +81,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The stand-ins of a locked account.
     package let lockedSlots: LockedAccountSlots
+    /// The shown account's card, footer lines and locked views (DESIGN.md 3.20).
+    package private(set) lazy var windowHealth = WindowHealth(window: self)
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
@@ -130,8 +132,10 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
-    /// The quit sheet while it asks.
+    /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
+    /// The quit alert while it asks (DESIGN.md 3.30.4).
+    package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The timeline's image interest, sent to the shown account's media repository.
@@ -148,8 +152,8 @@ package final class MainWindowController: NSWindowController {
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
     package internal(set) var settings: SettingsWindowController?
-    /// The settings model the Settings window shows.
-    package let settingsModel = SettingsModel()
+    /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
+    package let settingsModel: SettingsModel
     /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
     /// for before then opens now.
     package var processParts: WindowProcessParts? {
@@ -158,7 +162,7 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             settingsPending = false
-            openSettings(settingsModel.pane)
+            showSettingsWindow(on: settingsModel.pane)
         }
     }
     /// Whether Settings was asked for before the process was open.
@@ -189,6 +193,7 @@ package final class MainWindowController: NSWindowController {
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
+        settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false
@@ -199,7 +204,7 @@ package final class MainWindowController: NSWindowController {
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: content))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
-        let poster = SystemAccessibilityPoster()
+        let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
@@ -214,7 +219,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
+                today: ClockTranscriptDay(clock: parts.echoClock)))
         pane = RoomPaneController(timeline: timeline)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
@@ -233,7 +238,7 @@ package final class MainWindowController: NSWindowController {
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
-        lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
+        lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -312,6 +317,9 @@ package final class MainWindowController: NSWindowController {
         pane.sendFiles = { [weak self] files, placement in
             self?.sendFiles(files, placement: placement)
         }
+        pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
+            self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
+        }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
         }
@@ -353,10 +361,11 @@ package final class MainWindowController: NSWindowController {
     /// The parts every account session of this window uses.
     package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
         SessionServices(
-            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
+            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations,
+            echoClock: parts.echoClock)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -391,13 +400,14 @@ package final class MainWindowController: NSWindowController {
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }
+        applyRowDensity()
         showRail(of: session)
         clearInspector()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
-        pane.showBanner(session.banner)
-        settings?.show(account: session.settings)
+        windowHealth.show(session)
+        settings?.showAccounts()
         if restoring, let room = session.shownRoom {
             session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
         } else {
@@ -433,10 +443,11 @@ package final class MainWindowController: NSWindowController {
         leaveShownAccount(for: nil)
         session = nil
         shell.rail.showSpaces(nil)
-        settings?.show(account: nil)
+        settings?.showAccounts()
         clearInspector()
         sidebar.showStatus(text)
         pane.showStatus(text)
+        windowHealth.show(nil)
         followShownConversation()
     }
 
@@ -490,7 +501,7 @@ package final class MainWindowController: NSWindowController {
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
-        settings?.show(account: nil)
+        settings?.showAccounts()
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
@@ -566,8 +577,8 @@ extension MainWindowController: DestinationNavigating {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
             }
-        case .settings(let pane):
-            openSettings(pane)
+        case .settings(let pane, let account):
+            openSettings(pane, account: account)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
         case .room(let account, .alias(let alias), let via):
             openLink(RoomLink(room: .alias(alias), event: nil, via: via, intent: .open), of: account)
@@ -629,29 +640,35 @@ package final class SidebarController: NSViewController {
     package private(set) var shown: NSViewController?
     /// The status line.
     private let status = NSTextField(wrappingLabelWithString: "")
+    /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
+    /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
+    package let body = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
 
-    /// Builds the container and its status line.
+    /// Builds the container, its body and the status line.
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
+        body.autoresizingMask = [.width, .height]
+        container.addSubview(body)
         status.alignment = .center
         status.textColor = LegacyStyle.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
-        container.addSubview(status)
+        body.addSubview(status)
         view = container
     }
 
-    /// Frames the shown controller or the status line.
+    /// Frames the body, the shown controller and the status line.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        shown?.view.frame = view.bounds
-        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+        body.frame = view.bounds
+        shown?.view.frame = body.bounds
+        status.frame = NSRect(x: 12, y: body.bounds.height / 2 - 20, width: max(body.bounds.width - 24, 0), height: 40)
     }
 
     /// Shows `controller` in the sidebar.
     package func show(_ controller: NSViewController) {
         remove()
         addChild(controller)
-        view.addSubview(controller.view)
+        body.addSubview(controller.view)
         shown = controller
         status.isHidden = true
         view.needsLayout = true
@@ -743,6 +760,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var exportSheetsPresented = 0
     /// Times Settings was opened.
     package var settingsOpened = 0
+    /// Times the account menu asked for the sign-in of another account.
+    package var addAccountRequests = 0
+    /// Sign Out… or Remove Guest Account… confirmed in Settings.
+    package var departuresConfirmed = 0
     /// Times Help was opened.
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).

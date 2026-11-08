@@ -1,0 +1,409 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricRuntime
+import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// Who and what Settings opens on, over the production composition (DESIGN.md 3.24): the opener's account or the main
+/// window's for the panes that belong to one account; the kept account row across the registry's first answer; the
+/// account menu's and the profile menu's items; the panes of an account whose session is not open; Storage's figures
+/// for every account; Agents read again when chosen; and the account form's actions and failed writes.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SettingsOpenersCompositionTests {
+    /// A second account the registry lists before the window's.
+    static let ben = try! AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+
+    /// Launches over one room, then lets the registry's listing and the session opener be scripted: Ben's row (no store
+    /// of its own) is listed before the window's account unless `benFirst` is false.
+    static func launch(
+        benFirst: Bool = true, access: TokenAccess = .member, prepare: @escaping (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+    ) async throws -> (OpenWindow, ScriptedAccounts, WindowProcessParts) {
+        let listing = ScriptedAccounts()
+        let open = try await OpenWindow.launch(rooms: 1, access: access) { scene, account in
+            let registry = try await AccountRegistry.open(scene.paths, writer: .app, profile: .host, signals: LocalOnlySignals())
+            let row = try await registry.create(
+                NewRegistration(key: ben, userId: try UserId("@ben:fabric.test"), deviceId: try DeviceId("BENDEVICE"), homeserver: account.homeserver))
+            await registry.close()
+            listing.rows = benFirst ? [row, account] : [account, row]
+            try await prepare(scene, account)
+        }
+        let parts = try #require(open.window.processParts)
+        return (open, listing, parts)
+    }
+
+    /// The window's parts with the registry's listing `listing`, and the given opener, sign-in, departure and folders.
+    static func parts(
+        _ parts: WindowProcessParts, listing: ScriptedAccounts, openSession: ((AccountKey) async -> AccountSession?)? = nil,
+        addAccount: (() -> Void)? = nil, leaveAccount: ((AccountKey, Bool) async -> Bool)? = nil, guestUpgrades: GuestUpgradeSlot? = nil,
+        accountFolder: ((AccountKey) -> URL?)? = nil
+    ) -> WindowProcessParts {
+        WindowProcessParts(
+            bannerActions: parts.bannerActions, damagedFiles: parts.damagedFiles, drafts: parts.drafts, reauthentication: parts.reauthentication,
+            devicePreferences: parts.devicePreferences, agentApps: parts.agentApps, accounts: { listing.rows },
+            openSession: openSession ?? { _ in nil }, addAccount: addAccount ?? parts.addAccount, leaveAccount: leaveAccount ?? parts.leaveAccount,
+            departures: parts.departures, guestUpgrades: guestUpgrades ?? parts.guestUpgrades, accountFolder: accountFolder ?? parts.accountFolder)
+    }
+
+    /// With Ben listed first, ⌘, (Settings on the last pane) from the window that shows the launch account opens
+    /// Notifications for that account, not the first; a destination that names Ben (a verification notice) opens Privacy &
+    /// Security for Ben.
+    @Test func perAccountPanesOpenOnTheOpenersAccount() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch()
+        open.window.processParts = Self.parts(parts, listing: listing)
+        open.window.perform(.settings)
+        let model = try #require(open.window.settings?.model)
+        await open.scene.settle { model.accounts.count == 2 }
+        let fromTheWindow = model.chosenAccount?.key
+
+        // Act
+        open.window.navigate(to: .settings(.privacyAndSecurity, account: Self.ben))
+        let named = model.chosenAccount?.key
+        let pane = model.pane
+        await open.close()
+
+        // Assert
+        #expect(model.accounts.first?.key == Self.ben)
+        #expect(fromTheWindow == open.account.key)
+        #expect(named == Self.ben)
+        #expect(pane == .privacyAndSecurity)
+    }
+
+    /// A relaunch restores Ben's kept account row although Ben's session is not open: the pane list's first rows (the
+    /// open sessions, before the registry answers) do not say Ben signed out, so the row stays chosen and kept.
+    @Test func keptAccountRowSurvivesTheRegistrysFirstAnswer() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in
+            scene.preferences.settingsMemory.lastRow = .account(Self.ben)
+        }
+        open.window.processParts = Self.parts(parts, listing: listing)
+
+        // Act
+        open.window.openSettings(open.window.settingsModel.pane)
+        let model = try #require(open.window.settings?.model)
+        await open.scene.settle { model.accounts.count == 2 }
+        let pane = model.pane
+        let kept = open.scene.preferences.settingsMemory.lastRow
+        await open.close()
+
+        // Assert
+        #expect(pane == .account(Self.ben, tab: .accountInformation))
+        #expect(kept == .account(Self.ben))
+    }
+
+    /// The account menu's Add Account… opens the sign-in, its Settings… and the profile menu's Settings… open the shown
+    /// account's row on the tab it showed last, Status… opens Account Information with the Status field focused, and
+    /// Sign Out… opens Account Information.
+    @Test func accountAndProfileMenusLandOnTheirRows() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false)
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing, addAccount: { calls.signIns += 1 })
+        let key = open.account.key
+        let window = open.window
+        window.settingsModel.select(.account(key, tab: .devices))
+        let accountMenu = window.accountMenu().items
+        let profileMenu = window.profileMenu().items
+        let add = try #require(accountMenu.first { $0.action == #selector(MainWindowController.addAccountFromMenu(_:)) })
+        let profileSettings = profileMenu.filter { $0.action == #selector(MainWindowController.openAccountsSettings(_:)) }
+        let status = profileMenu.filter { $0.action == #selector(MainWindowController.openStatusSettings(_:)) }
+        let leave = profileMenu.filter { $0.action == #selector(MainWindowController.openDepartureSettings(_:)) }
+
+        // Act
+        window.addAccountFromMenu(add)
+        window.openAccountsSettings(nil)
+        let settingsPane = window.settingsModel.pane
+        window.openStatusSettings(nil)
+        let statusPane = window.settingsModel.pane
+        let focus = window.settingsModel.focus
+        window.settingsModel.select(.account(key, tab: .serverSettings))
+        window.openDepartureSettings(nil)
+        let leavePane = window.settingsModel.pane
+        await open.close()
+
+        // Assert
+        #expect(calls.signIns == 1)
+        #expect(window.settingsModel.presence == .open)
+        #expect(profileSettings.count == 1)
+        #expect(status.count == 1)
+        #expect(leave.count == 1)
+        #expect(settingsPane == .account(key, tab: .devices))
+        #expect(statusPane == .account(key, tab: .accountInformation))
+        #expect(focus == .statusField)
+        #expect(leavePane == .account(key, tab: .accountInformation))
+    }
+
+    /// Choosing the row of an account whose session is not open opens that session once, however often its pane draws
+    /// meanwhile; the pane says it is opening until then, then draws the account's models, or says the account cannot be
+    /// opened.
+    @Test func paneOfAnAccountWhoseSessionIsNotOpenOpensItOnce() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false)
+        let session = open.session
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing) { key in
+            calls.opened.append(key)
+            return key == session.surface.key ? session : nil
+        }
+        open.window.openedSessions = { [] }
+        open.window.openSettings(.appearance)
+        let panes = try #require(open.window.settings?.panes)
+
+        // Act
+        let first = panes.paneState(of: open.account.key)
+        let again = panes.paneState(of: open.account.key)
+        let benFirst = panes.paneState(of: Self.ben)
+        await open.scene.settle { calls.opened.count == 2 }
+        _ = await open.scene.rest()
+        let ready = panes.paneState(of: open.account.key)
+        let benAfter = panes.paneState(of: Self.ben)
+        let opens = calls.opened
+        await open.close()
+
+        // Assert
+        #expect(Self.isOpening(first))
+        #expect(Self.isOpening(again))
+        #expect(Self.isOpening(benFirst))
+        #expect(Self.models(ready)?.session === session)
+        #expect(Self.isUnavailable(benAfter))
+        #expect(opens.sorted { $0.rawValue < $1.rawValue } == [open.account.key, Self.ben].sorted { $0.rawValue < $1.rawValue })
+    }
+
+    /// Storage measures every listed account's folder, also one whose panes were never built and one whose session is not
+    /// open, when Settings opens straight on Storage.
+    @Test func storageMeasuresEveryAccountWithoutItsPanes() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false)
+        let folder = open.scene.paths.root.appending(path: "ben-folder", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 8_192).write(to: folder.appending(path: "store.sqlite"))
+        open.window.processParts = Self.parts(parts, listing: listing, accountFolder: { key in key == Self.ben ? folder : nil })
+
+        // Act
+        open.window.openSettings(.storage)
+        let panes = try #require(open.window.settings?.panes)
+        let model = try #require(open.window.settings?.model)
+        await open.scene.settle { model.accounts.count == 2 }
+        _ = panes.storageFigures()
+        await open.scene.settle { panes.storageFigures().allSatisfy { $0.used != nil } }
+        let figures = panes.storageFigures()
+        let built = panes.accountModels(Self.ben)
+        await open.close()
+
+        // Assert
+        #expect(figures.map(\.account.key) == [open.account.key, Self.ben])
+        #expect(figures.first?.used == 0)
+        #expect((figures.last?.used ?? 0) >= 8_192)
+        #expect(built == nil)
+    }
+
+    /// A request recorded after Settings opened is listed and counted once the person chooses Agents.
+    @Test func agentsAreReadAgainWhenChosen() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        open.window.openSettings(.notifications)
+        let controller = try #require(open.window.settings)
+        let agents = controller.panes.agents
+        await open.scene.settle { agents.facts.apps != .reading }
+        let before = agents.facts.pendingRequests
+        let fields = AccessRequestFields(
+            identity: ClientIdentity(
+                code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claude-code")), kind: .commandLineAgent,
+                displayName: "Claude Code", iconPath: nil),
+            teamName: "Anthropic PBC", declaredName: nil, code: try #require(RequestCode("K7Q-42F")), activationHash: Array(repeating: 7, count: 32))
+        let keys = [AccessKeyring(account: open.account.key, source: CustodianAccessSealing(custodian: process.environment.custodian))]
+        _ = try await open.scene.settled(throwing: { try await process.agentStore.recordAccessRequest(fields, macs: fields.macs(under: keys)) })
+
+        // Act
+        controller.model.select(SettingsPaneRow.pane(.agents))
+        await open.scene.settle { agents.facts.pendingRequests == 1 && controller.model.badges.pendingAgentRequests == 1 }
+        let after = agents.facts.pendingRequests
+        await open.close()
+
+        // Assert
+        #expect(before == 0)
+        #expect(after == 1)
+    }
+
+    /// A full account's form on a legacy server draws Change Password… and Sign Out…; Sign Out… asks first, naming the
+    /// message keys the account's store holds that no trusted backup holds (EI 1.11), and, once confirmed, signs the
+    /// account out through the process, and cancelling it signs nothing out.
+    @Test func accountFormDrawsAndCarriesOutItsAccountActions() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, guest in
+            calls.left.append(key.rawValue + (guest ? " guest" : ""))
+            return true
+        })
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.password != .unknown }
+        let facts = form.facts
+
+        let risk = try #require(await SignOutRisk.read(from: open.session.surface.readers))
+
+        // Act
+        open.scene.prompts.confirmation = .cancelled
+        form.perform(.signOut)
+        await open.commandsSettled()
+        let afterCancel = calls.left
+        open.scene.prompts.confirmation = .confirmed
+        form.perform(.signOut)
+        await open.commandsSettled()
+        let asked = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        #expect(facts.password == .change)
+        #expect(facts.signOut)
+        #expect(facts.createAccount == false)
+        #expect(afterCancel.isEmpty)
+        #expect(calls.left == [key.rawValue])
+        #expect(asked == Array(repeating: AppCopy.signOutQuestion(open.account.userId.rawValue, risk: risk), count: 2))
+    }
+
+    /// A guest's form draws Remove Guest Account… (which asks the guest question) and, with W14.11's sheet registered,
+    /// Create Account…, which opens that sheet for the guest.
+    @Test func guestFormDrawsRemoveAndCreateAccount() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false, access: .guest)
+        let upgrades = GuestUpgradeSlot()
+        let presenter = RecordingUpgrades()
+        upgrades.register(presenter)
+        open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { _, _ in true }, guestUpgrades: upgrades)
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        let facts = form.facts
+
+        // Act
+        form.perform(.createAccount)
+        open.scene.prompts.confirmation = .cancelled
+        form.perform(.signOut)
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        await open.close()
+
+        // Assert
+        #expect(facts.account.isGuest)
+        #expect(facts.signOut)
+        #expect(facts.createAccount)
+        #expect(facts.password == nil)
+        #expect(presenter.shown == [key])
+        #expect(asked == [AppCopy.removeGuestQuestion.message])
+    }
+
+    /// A name the server refuses to change returns the field to the stored name and says why under it, with Try Again
+    /// repeating the write.
+    @Test func failedNameWriteRestoresTheRowAndSaysWhy() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.answerLegacyFacts(scene) }
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/profile/", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        _ = await open.scene.rest()
+        let stored = form.facts.displayName
+
+        // Act
+        form.perform(.setName("Ava Chen"))
+        await open.scene.settle { form.facts.failure != nil }
+        let failure = form.facts.failure
+        let shown = form.facts.displayName
+        await open.close()
+
+        // Assert
+        #expect(failure?.row == .name)
+        #expect(failure?.retry == .setName("Ava Chen"))
+        #expect(failure?.sentence.hasPrefix(AccountFormCopy.nameFailed) == true)
+        #expect(shown == stored)
+    }
+
+    /// Blocked people reads as loading until the ignore list is read, then lists it; blocking the account's own user is
+    /// refused with a line that says why and offers no Try Again.
+    @Test func blockedPeopleSayLoadingAndARefusedBlock() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let key = open.account.key
+        open.window.openSettings(.privacyAndSecurity)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .privacyAndSecurity)
+        let privacy = try #require(panes.accountModels(key)?.privacy)
+        let atFirst = privacy.facts.blocked
+        await open.scene.settle { privacy.facts.blocked != .loading }
+        let read = privacy.facts.blocked
+
+        // Act
+        privacy.perform(.block(open.account.userId.rawValue))
+        await open.scene.settle { privacy.facts.blockFailure != nil }
+        let failure = privacy.facts.blockFailure
+        await open.close()
+
+        // Assert
+        #expect(atFirst == .loading)
+        #expect(read == .listed([]))
+        #expect(failure == BlockFailure(sentence: PrivacyCopy.blockSelf, retry: nil))
+    }
+
+    /// Answers the server facts reads as a legacy server of v1.16 with no capability withheld.
+    static func answerLegacyFacts(_ scene: AppScene) {
+        scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.16"]}"#)
+        scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":{}}"#)
+        scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
+    }
+
+    /// Whether `state` is opening.
+    static func isOpening(_ state: SettingsAccountPaneState) -> Bool {
+        if case .opening = state { true } else { false }
+    }
+
+    /// Whether `state` is unavailable.
+    static func isUnavailable(_ state: SettingsAccountPaneState) -> Bool {
+        if case .unavailable = state { true } else { false }
+    }
+
+    /// The models of a ready `state`.
+    static func models(_ state: SettingsAccountPaneState) -> SettingsAccountModels? {
+        if case .ready(let models) = state { models } else { nil }
+    }
+}
+
+/// What the scripted parts were asked to do.
+@MainActor
+final class SettingsCalls {
+    /// Sign-ins asked for.
+    var signIns = 0
+    /// Sessions opened, by account.
+    var opened: [AccountKey] = []
+    /// Departures carried out: the account, with " guest" for a guest.
+    var left: [String] = []
+}
+
+/// W14.11's Create an Account sheet as a test records it.
+@MainActor
+final class RecordingUpgrades: GuestUpgradePresenting {
+    /// The accounts whose upgrade was asked for.
+    var shown: [AccountKey] = []
+
+    /// Records the request.
+    func presentUpgrade(of account: AccountKey) {
+        shown.append(account)
+    }
+}
