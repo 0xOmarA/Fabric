@@ -748,7 +748,7 @@ enum CorpusText {
 }
 
 /// Whether the corpus's people carry cross-signing identities.
-enum CorpusSenders: Equatable {
+enum CorpusSenders: Equatable, Sendable {
     /// Each person publishes an identity that signs their device: the ordinary case, whose messages draw no warning.
     case crossSigned
     /// No one publishes one: every message from them draws the authenticity warning of an identityless device.
