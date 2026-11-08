@@ -54,6 +54,10 @@ package final class AccountHealthBanner {
     private var started = false
     /// Called when the selected banner changed.
     package var changed: () -> Void = {}
+    /// The account's session as last read (`active` until read), which the window's locked state follows.
+    package private(set) var presentation = SessionPresentation.active
+    /// Called when `presentation` changed.
+    package var presentationChanged: (SessionPresentation) -> Void = { _ in }
     /// The selection last shown.
     package private(set) var selection = BannerSelection.none
 
@@ -188,6 +192,10 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: .loading
             }
         model.update(BannerFacts(session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow))
+        if sessionFact != presentation {
+            presentation = sessionFact
+            presentationChanged(sessionFact)
+        }
         followSelection()
     }
 

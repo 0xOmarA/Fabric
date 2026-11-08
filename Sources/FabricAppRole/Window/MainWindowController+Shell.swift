@@ -1,23 +1,27 @@
 package import AppKit
-internal import FabricAccount
-internal import FabricCore
+package import FabricAccount
+internal import FabricAPI
+package import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
 internal import FabricProtocol
 internal import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 package import FabricUI
+internal import FabricJSON
 internal import FabricVoIP
 internal import os
 
-/// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the chip and the toolbar follow the shown
-/// conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.
+/// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the conversation header and the toolbar follow
+/// the shown conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.
 ///
-/// The shown conversation's facts (the account's membership, the room's tags, the placing fact, the notification
-/// setting) are read from the store when a conversation is shown and again at every commit of the account's feed while
-/// it stays shown, so a tag set on another device or a member joining flips the items after the sync that brings it.
+/// The shown conversation's facts (its name, the account's membership, the room's tags, the placing fact, the
+/// notification setting, the header's facts) are read from the store in one snapshot when a conversation is shown and
+/// again at every commit of the account's feed while it stays shown, so a rename, a tag set on another device or a member
+/// joining shows after the sync that brings it. The header and the title change only once the new conversation's facts
+/// are read, all at once, so no part of the header appears late and the title row never moves (3.7.3).
 extension MainWindowController: MenuBarFacts {
     /// How `item` appears, by the rules of 3.29 over the window's facts and the registered responders' answers.
     package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
@@ -55,22 +59,34 @@ extension MainWindowController: MenuBarFacts {
         return elsewhere ? .elsewhere : .none
     }
 
+    /// The header's facts of the shown conversation, once read.
+    package var headerFacts: StoredHeaderFacts? {
+        guard let shownFacts, shownFacts.room == session?.shownRoom else {
+            return nil
+        }
+        return shownFacts.header
+    }
+
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
+    /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
+    /// and the title keep what they show until the new conversation's facts are read.
     func followShownConversation() {
         conversationWatch = nil
+        conversation = .none
         guard let session, let room = session.shownRoom else {
-            conversation = .none
+            shownFacts = nil
             refreshShell()
             return
         }
-        conversation = .none
-        headerFacts = nil
+        if shownFacts?.room != room {
+            toolbar.scopeSearch(.account)
+        }
         conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
             guard let self, let session, self.session === session, session.shownRoom == room else {
                 return
             }
             self.conversation = facts.menu
-            self.headerFacts = facts.header
+            self.shownFacts = facts
             self.statistics.conversationReads += 1
             self.refreshShell()
         }
@@ -94,64 +110,93 @@ extension MainWindowController: MenuBarFacts {
             conversationCard.showsHeader = false
             return
         }
-        let name = conversationName(of: room, in: session)
+        guard let facts = shownFacts, facts.room == room else {
+            return
+        }
+        let name = conversationName(of: room, facts: facts, in: session)
         window.title = name
-        header.show(headerContent(name: name, room: room, in: session))
+        header.show(
+            Self.headerContent(
+                name: name, room: room, me: session.surface.account.userId, facts: facts, capabilities: session.capabilities.current,
+                call: menuRules.callItem))
         conversationCard.showsHeader = true
     }
 
-    /// The header's parts for the shown conversation, from the list's row and the facts read so far.
-    private func headerContent(name: String, room: RoomId, in session: AccountSession) -> ConversationHeaderContent {
-        let item = session.list.displayed.first { $0.id == room }
-        let me = session.surface.account.userId
-        let facts = headerFacts
+    /// The header's parts for a conversation `room` named `name`, as `facts` read it, for the account `me` with
+    /// `capabilities` (3.7.4's states), its call split button in `call`.
+    ///
+    /// - The kind follows the join rule, never encryption; a one-to-one conversation shows the person's avatar.
+    /// - The star, the bell, the facepile, Find, the details and all four tabs follow the membership: joined shows them
+    ///   (the star and the bell where the account may tag rooms and set alerts); held keeps the facepile, Find, the
+    ///   details and the tabs; an invite or a preview shows the name as plain text and the Messages tab only.
+    /// - The facepile's faces are the first three joined members, the user left out while three others exist, and its
+    ///   count is the room's joined count.
+    package static func headerContent(
+        name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem
+    ) -> ConversationHeaderContent {
+        let stored = facts.header
+        let joinedMembers = stored?.joinedMembers ?? []
+        let peer = joinedMembers.first { $0 != me }
+        let isDirect = facts.directness == .direct && peer != nil && joinedMembers.count <= 2
         let kind: HeaderKind
-        if item?.directness == .direct, let peer = facts?.joinedMembers.first(where: { $0 != me }) {
+        if isDirect, let peer {
             kind = .person(.personMonogram(userID: peer.rawValue, name: name))
         } else {
-            kind = facts?.access == .anyone ? .publicRoom : .privateRoom
+            kind = stored?.access == .anyone ? .publicRoom : .privateRoom
         }
-        let joined: Bool
         let star: HeaderStar
         let alerts: HeaderAlerts
-        switch conversation {
-        case .joined(let joinedFacts):
-            joined = true
-            star = session.capabilities.current.availability(of: .tagRoom) == .offered ? (joinedFacts.tags.contains(.favourite) ? .on : .off) : .absent
-            switch joinedFacts.alerts {
-            case .read(.muted): alerts = .hidden
-            case .read(.alerting), .loading: alerts = session.capabilities.current.availability(of: .setRoomNotificationLevel) == .offered ? .alerting : .absent
+        let present: Bool
+        switch facts.menu {
+        case .joined(let joined):
+            present = true
+            star = capabilities.availability(of: .tagRoom) == .offered ? (joined.tags.contains(.favourite) ? .on : .off) : .absent
+            let mayAlert = capabilities.availability(of: .setRoomNotificationLevel) == .offered
+            switch joined.alerts {
+            case .read(.muted): alerts = mayAlert ? .hidden : .absent
+            case .read(.alerting), .loading: alerts = mayAlert ? .alerting : .absent
             }
         case .held:
-            joined = false
+            present = true
             star = .absent
             alerts = .absent
         case .invited, .none:
-            joined = false
+            present = false
             star = .absent
             alerts = .absent
         }
         let members: HeaderMembers?
-        if case .person = kind {
+        if isDirect || !present {
             members = nil
-        } else if let facts, joined {
-            members = HeaderMembers(faces: facts.joinedMembers.prefix(3).map { .personMonogram(userID: $0.rawValue, name: nil) }, count: facts.joinedMembers.count)
+        } else if let stored {
+            let others = joinedMembers.filter { $0 != me }
+            let faces = others.count >= 3 ? Array(others.prefix(3)) : Array(joinedMembers.prefix(3))
+            members = HeaderMembers(faces: faces.map { .personMonogram(userID: $0.rawValue, name: nil) }, count: stored.joinedCount)
         } else {
             members = nil
         }
-        let tabs: HeaderTabs
-        switch conversation {
-        case .joined, .held: tabs = .all
-        case .invited, .none: tabs = .messagesOnly
-        }
         return ConversationHeaderContent(
-            name: name, kind: kind, star: star, notEncrypted: facts?.encryption == .notEncrypted, topic: facts?.topic, members: members, alerts: alerts,
-            tabs: tabs)
+            name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: stored?.topic, members: members,
+            alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
+            call: isDirect ? call : .hidden, callPeer: isDirect ? name : nil)
     }
 
-    /// Gives the rail its menus and its tabs their filters, and the header its menu: the Conversation menu's items
-    /// ([D54], `headerMenuMatchesTheConversationMenu`).
-    func configureRail() {
+    /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
+    private func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
+        if let name = facts.name {
+            return RoomListText.title(RoomTitle(name, locale: parts.locale), locale: parts.locale)
+        }
+        if let item = session.list.displayed.first(where: { $0.id == room }) {
+            return RoomListText.title(item.title, locale: parts.locale)
+        }
+        return room.rawValue
+    }
+
+    /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items
+    /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile the members and its
+    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
+    /// field searches.
+    func configureShell() {
         header.headerMenu = { [weak self] in
             guard let self, let conversation = self.menuBar.menu(.conversation) else {
                 return nil
@@ -159,33 +204,189 @@ extension MainWindowController: MenuBarFacts {
             self.menuBar.menuNeedsUpdate(conversation)
             return conversation.copy() as? NSMenu
         }
+        header.callMenu = { [weak self] in
+            self?.callMenu()
+        }
+        header.onDetails = { [weak self] in
+            self?.showDetails()
+        }
+        header.onMembers = { [weak self] in
+            self?.showMembers()
+        }
+        header.onCall = { [weak self] in
+            self?.pressCall()
+        }
+        toolbar.onSearch = { [weak self] text, scope in
+            self?.runSearch(text, scope: scope)
+        }
         let rail = shell.rail
         rail.onTab = { [weak self] tab in
             self?.chooseRailTab(tab)
         }
-        rail.createMenu = {
-            let menu = NSMenu()
-            let items: [(String, SymbolName, FabricMenuAction, String)] = [
-                (L10n.menuNewMessage(), .squareAndPencil, .newMessage, "n"), (L10n.menuNewGroupOrRoom(), .person2, .newGroupOrRoom, "N"),
-                (L10n.menuCreateSpace(), .squareGrid2x2, .createSpace, ""), (L10n.menuBrowsePublicRooms(), .globe, .browsePublicRooms, "j"),
-            ]
-            for (title, symbol, action, key) in items {
-                let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: key)
-                item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
-                menu.addItem(item)
-            }
-            return menu
+        rail.accountMenu = { [weak self] in
+            self?.accountMenu()
+        }
+        rail.createMenu = { [weak self] in
+            self?.createMenu()
         }
         rail.profileMenu = { [weak self] in
-            let menu = NSMenu()
-            let settings = NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ",")
-            menu.addItem(settings)
-            _ = self
-            return menu
+            self?.profileMenu()
         }
     }
 
-    /// Shows `session`'s account on the rail and its spaces in the rail's space region.
+    /// The header call chevron's menu (3.25.1): Video Call, Voice Call, a separator and Share My Screen…, sending the
+    /// Conversation menu's call actions, so each item is enabled exactly when its menu-bar item is.
+    func callMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: L10n.headerVideoCall(), action: FabricMenuAction.startVideoCall.selector, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.headerVoiceCall(), action: FabricMenuAction.startVoiceCall.selector, keyEquivalent: ""))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: L10n.menuShareMyScreen(), action: FabricMenuAction.shareMyScreen.selector, keyEquivalent: ""))
+        return menu
+    }
+
+    /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
+    /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
+    func createMenu() -> NSMenu {
+        let menu = NSMenu()
+        let symbols: [FabricMenuAction: SymbolName] = [
+            .newMessage: .squareAndPencil, .newGroupOrRoom: .person2, .createSpace: .squareGrid2x2, .browsePublicRooms: .globe,
+        ]
+        let file = menuBar.menu(.file)?.items ?? []
+        for action in [FabricMenuAction.newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms] {
+            guard let source = file.first(where: { $0.action == action.selector }) else {
+                continue
+            }
+            let item = NSMenuItem(title: source.title, action: action.selector, keyEquivalent: source.keyEquivalent)
+            item.keyEquivalentModifierMask = source.keyEquivalentModifierMask
+            item.isHidden = source.isHidden
+            item.image = symbols[action].map { FabricSymbol.image(SymbolUse($0, 13.5)) } ?? nil
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name
+    /// or user ID as title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's
+    /// account; choosing another switches the window. Then a separator, Add Account… and Settings….
+    func accountMenu() -> NSMenu {
+        let menu = NSMenu()
+        let shown = session?.surface.key
+        for row in signedInAccounts {
+            let user = row.userId.rawValue
+            let item = NSMenuItem(title: user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = row.key.rawValue
+            item.subtitle = row.access == .guest ? L10n.accountMenuGuestSubtitle(user: user) : user
+            item.state = row.key == shown ? .on : .off
+            item.image = menuAvatar(of: user)
+            menu.addItem(item)
+        }
+        if !signedInAccounts.isEmpty {
+            menu.addItem(.separator())
+        }
+        let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        add.target = self
+        menu.addItem(add)
+        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
+        return menu
+    }
+
+    /// A menu item's 28 pt monogram of the person `user` (3.19, C28).
+    private func menuAvatar(of user: String) -> NSImage {
+        MonogramRenderer.image(
+            MonogramInitials.person(name: nil, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    }
+
+    /// An account menu item was chosen: the window shows that account (no history entry, 3.19).
+    @objc func switchAccount(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
+            return
+        }
+        guard row.key != session?.surface.key else {
+            return
+        }
+        let opener = openAccount
+        tasks.spawn { [weak self] in
+            guard let opened = await opener(row.key) else {
+                Log.ui.notice("the account chosen in the account menu could not be opened")
+                return
+            }
+            self?.split.showRightCard(false)
+            self?.show(session: opened)
+        }
+    }
+
+    /// Add Account…, Settings… and Status…: Settings > Accounts.
+    @objc func openAccountsSettings(_ sender: Any?) {
+        openSettings(.accounts)
+    }
+
+    /// The own avatar's profile menu (3.3.4): a disabled header with the display name or user ID, the user ID as
+    /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
+    /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
+    /// Settings > Accounts, where 3.24's departure flow starts.
+    func profileMenu() -> NSMenu {
+        let menu = NSMenu()
+        guard let session else {
+            menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
+            return menu
+        }
+        let user = session.surface.account.userId.rawValue
+        let presence = session.settings.presence
+        let online = presence.showOnline != .hidden
+        let head = NSMenuItem(title: user, action: nil, keyEquivalent: "")
+        head.subtitle = online ? L10n.profileMenuOnline() : L10n.profileMenuOffline()
+        head.isEnabled = false
+        head.image = menuAvatar(of: user)
+        menu.addItem(head)
+        menu.addItem(.separator())
+        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
+        status.target = self
+        menu.addItem(status)
+        let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: #selector(MainWindowController.toggleShowOnline(_:)), keyEquivalent: "")
+        show.target = self
+        show.state = online ? .on : .off
+        menu.addItem(show)
+        let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
+        profile.target = self
+        menu.addItem(profile)
+        menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
+        menu.addItem(.separator())
+        let guest = session.capabilities.current.tokenAccess == .guest
+        let leave = NSMenuItem(
+            title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openAccountsSettings(_:)),
+            keyEquivalent: "")
+        leave.target = self
+        menu.addItem(leave)
+        return menu
+    }
+
+    /// Show When I'm Online: the presence the Settings checkbox sets, flipped.
+    @objc func toggleShowOnline(_ sender: Any?) {
+        guard let presence = session?.settings.presence else {
+            return
+        }
+        let show = presence.showOnline == .hidden
+        tasks.spawn {
+            if case .notRecorded(let failure) = await presence.setShowOnline(show) {
+                Log.ui.error("the presence choice could not be recorded: \(String(describing: failure), privacy: .public)")
+            }
+        }
+    }
+
+    /// View Profile: the user's own profile in the right card.
+    @objc func viewOwnProfile(_ sender: Any?) {
+        guard let session else {
+            return
+        }
+        showProfile(session.surface.account.userId, of: session.surface.key)
+    }
+
+    /// Shows `session`'s account on the rail, its spaces in the rail's space region, and the tabs and the locked state
+    /// the session reads.
     func showRail(of session: AccountSession) {
         let user = session.surface.account.userId
         shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: nil, locale: parts.locale))
@@ -195,28 +396,65 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
+        session.filterChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.followListScope()
+        }
+        session.health.presentationChanged = { [weak self, weak session] presentation in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.followLock(presentation)
+        }
+        followLock(session.health.presentation)
+        followListScope()
         toolbar.searchPlaceholder(server: user.server.rawValue)
     }
 
-    /// A rail tab chose the list's view (3.5.1): Home shows every conversation, DMs the people; Mentions has no view of
-    /// its own until W14.4's.
-    private func chooseRailTab(_ tab: RailTab) {
+    /// The rail's tabs mark the list's view: Home for every conversation, DMs for the direct messages, and none while a
+    /// space is the list's scope (3.5.1); the space tiles ring the chosen space.
+    func followListScope() {
         guard let session else {
+            shell.rail.choose(.home)
             return
         }
-        switch tab {
-        case .home: session.listModel.setFilter(.all)
-        case .directMessages: session.listModel.setFilter(.people)
-        case .mentions: break
+        switch session.listModel.filter {
+        case .all: shell.rail.choose(.home)
+        case .people: shell.rail.choose(.directMessages)
+        case .unread, .section, .space: shell.rail.choose(nil)
         }
     }
 
-    /// The name the list shows for `room`, or its ID until the list has it.
-    private func conversationName(of room: RoomId, in session: AccountSession) -> String {
-        guard let item = session.list.displayed.first(where: { $0.id == room }) else {
-            return room.rawValue
+    /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
+    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +).
+    func followLock(_ presentation: SessionPresentation) {
+        let locked: LockedAccountState = presentation == .restricted(.locked) ? .locked : .active
+        lockedSlots.apply(locked)
+        let isLocked = locked == .locked
+        toolbar.isLocked = isLocked
+        shell.rail.isLocked = isLocked
+        session?.rail.isEnabled = !isLocked
+    }
+
+    /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
+    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are.
+    private func chooseRailTab(_ tab: RailTab) {
+        let action: FabricMenuAction =
+            switch tab {
+            case .home: .showMessagesScope
+            case .directMessages: .showPeople
+            case .mentions: .showMentions
+            }
+        guard router.perform(action, sender: nil) == .delivered else {
+            statistics.beeps += 1
+            if case .onScreen = parts.presentation {
+                NSSound.beep()
+            }
+            return
         }
-        return RoomListText.title(item.title, locale: parts.locale)
+        followListScope()
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29): ⌥⌘M for a guest with a joined conversation shown
@@ -261,7 +499,17 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// The toolbar's Join: answers the call ringing for the user, or brings the call window forward.
+    /// The header's call segment (3.25.1): places a voice call while the button is ready, or answers or shows the call
+    /// while it reads Join or the call is under way.
+    func pressCall() {
+        switch menuRules.callItem {
+        case .menu(.enabled): perform(.startVoiceCall)
+        case .join: pressJoin()
+        case .menu(.disabled), .hidden: return
+        }
+    }
+
+    /// The header's Join and in-call segment: answers the call ringing for the user, or brings the call window forward.
     func pressJoin() {
         guard let session, let room = session.shownRoom, let call = session.calls.live[room] else {
             return
@@ -282,7 +530,23 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Conversation › Pin or Unpin on the shown conversation.
+    /// The header's title: the conversation's details, the person's profile for a one-to-one conversation and the room's
+    /// details otherwise; it opens them and never closes the right card (3.7.1 item 4).
+    func showDetails() {
+        guard let session, session.shownRoom != nil else {
+            return
+        }
+        if case .person(let avatar) = header.content?.kind, case .personMonogram(let id, _) = avatar, let user = try? UserId(id) {
+            showProfile(user, of: session.surface.key)
+            return
+        }
+        showRoomInfo()
+    }
+
+    /// Conversation › Add to Favourites or Remove from Favourites on the shown conversation, as the list row's item does
+    /// (3.4.5): a new favourite goes after every stored favourite, whatever the list's view, scope or page shows; when no
+    /// order fits after them, the favourites are given fresh orders spread over the range in their order, the new one
+    /// last.
     func togglePin() {
         guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
             return
@@ -290,22 +554,31 @@ extension MainWindowController: MenuBarFacts {
         let actions = session.actions
         let pinned = facts.tags.contains(.favourite)
         let readers = session.surface.readers
-        let favourites = session.list.displayed.filter { $0.section == .favourites && $0.id != room }.map(\.id)
-        tasks.spawn {
+        let recorded = { [weak self] in self?.statistics.pinsRecorded += 1 }
+        tasks.spawn { [weak self] in
             do {
                 if pinned {
                     try await actions.unpin(room)
+                    recorded()
                     return
                 }
-                let orders = try await readers.read { snapshot throws(StoreFailure) in
-                    try ConversationMenuReads.orders(under: .favourite, of: favourites, in: snapshot)
+                let ordered = try await readers.read { snapshot throws(StoreFailure) in
+                    let favourites = try ConversationMenuReads.rooms(taggedWith: .favourite, in: snapshot).filter { $0 != room }
+                    return try ConversationMenuReads.ordered(under: .favourite, of: favourites, in: snapshot)
                 }.value
-                switch PinOrder.appending(after: orders) {
-                case .order(let order): try await actions.pin(room, order: order)
-                case .renumber: Log.ui.notice("a pin waits for the pinned rooms to be given fresh orders")
+                switch PinOrder.appending(after: ordered.compactMap(\.order)) {
+                case .order(let order):
+                    try await actions.pin(room, order: order)
+                case .renumber:
+                    for (index, favourite) in (ordered.map(\.room) + [room]).enumerated() {
+                        let spread = Double(index + 1) / Double(ordered.count + 2)
+                        try await actions.pin(favourite, order: try TagOrder(try JSONNumber("\(spread)")))
+                    }
                 }
+                recorded()
             } catch {
                 Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
+                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
     }
@@ -359,8 +632,8 @@ extension MainWindowController: MenuBarFacts {
     }
 }
 
-/// Follows one conversation's menu facts while it is shown: reads them once and again at every commit of the account's
-/// feed, handing each reading that differs from the last to `changed`.
+/// Follows one conversation's facts while it is shown: reads them once and again at every commit of the account's feed,
+/// handing each reading that differs from the last to `changed`.
 @MainActor
 final class ConversationWatch {
     /// The reads.
@@ -395,31 +668,60 @@ final class ConversationWatch {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> ShownConversationFacts in
                 let header = try ConversationMenuReads.header(of: room, for: user, in: snapshot)
+                let name: RoomDisplayName?
+                let directness: Directness?
+                switch try RoomSummaryRead.summary(of: room, in: snapshot) {
+                case .summarised(let summary):
+                    name = summary.displayName
+                    directness = summary.directness
+                case .notSummarised:
+                    name = nil
+                    directness = nil
+                }
+                func facts(_ menu: MenuConversation) -> ShownConversationFacts {
+                    ShownConversationFacts(room: room, menu: menu, header: header, name: name, directness: directness)
+                }
                 let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
                 switch membership {
-                case .known(.invited): return ShownConversationFacts(menu: .invited, header: header)
-                case .known(.left), .known(.banned): return ShownConversationFacts(menu: .held, header: header)
+                case .known(.invited): return facts(.invited)
+                case .known(.left), .known(.banned): return facts(.held)
                 case .known(.joined): break
-                default: return ShownConversationFacts(menu: .none, header: header)
+                default: return facts(.none)
                 }
                 let tags = try ConversationMenuReads.tags(of: room, in: snapshot)
                 let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
                 let setting: AlertsSetting = try NotificationRulesReading.roomSetting(of: room, account: user, in: snapshot) == .mute ? .muted : .alerting
-                return ShownConversationFacts(menu: .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), header: header)
+                return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))))
             }.value
         } catch {
             Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
-            return ShownConversationFacts(menu: .none, header: nil)
+            return ShownConversationFacts(room: room, menu: .none, header: nil, name: nil, directness: nil)
         }
     }
 }
 
-/// What the shell reads of the shown conversation: the menu's facts and the header's.
-nonisolated struct ShownConversationFacts: Sendable, Equatable {
+/// What the shell reads of the shown conversation: the menu's facts, the header's, and the summary's name and
+/// directness.
+nonisolated package struct ShownConversationFacts: Sendable, Equatable {
+    /// The conversation read.
+    package let room: RoomId
     /// The Conversation menu's facts.
-    let menu: MenuConversation
+    package let menu: MenuConversation
     /// The header's facts, unless the store could not be read.
-    let header: StoredHeaderFacts?
+    package let header: StoredHeaderFacts?
+    /// The summary's display name, once summarised.
+    package let name: RoomDisplayName?
+    /// Whether the summary lists it as a direct chat.
+    package let directness: Directness?
+
+    /// Facts as read.
+    package init(room: RoomId, menu: MenuConversation, header: StoredHeaderFacts?, name: RoomDisplayName?, directness: Directness?) {
+        self.room = room
+        self.menu = menu
+        self.header = header
+        self.name = name
+        self.directness = directness
+    }
 }
 
 /// The conversation card's header slot: the conversation header [C35] as a controller.
