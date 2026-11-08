@@ -2,6 +2,7 @@ import FabricAgentAccess
 import FabricCore
 @testable import FabricHostKit
 import FabricJSON
+import FabricMCP
 import FabricRuntime
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -24,7 +25,7 @@ struct HostAgentAccessServerTests {
 
         // Act
         let composition = await HostAgentAccessServer.compose(
-            port: .anyFree, rates: .standard, catalog: failing, environment: host.environment, access: access, demand: HostDemand(),
+            port: .anyFree, rates: .standard, catalog: failing, listPageSize: .standard, environment: host.environment, access: access, demand: HostDemand(),
             output: HostOutput(sink: host.lines))
         let composed: Bool
         switch composition {

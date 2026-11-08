@@ -98,6 +98,16 @@ package protocol AccessServerClock: Sendable {
     func now(on account: AccountKey) -> Knowledge<ServerInstant>
 }
 
+/// The step bodies as a step's sheet opens them (agent access 4.7): the body of a row under the account's keys, `nil`
+/// when it does not open with the row's own binding (damaged). Sealing stays the gateway's; this only opens, for the
+/// readers that show what a step asks (the test host's `accessSteps` probe, which reads what the sheet draws).
+package enum StepBodies {
+    /// The body of `row` under `keys`, `nil` when it does not open with the row's own associated data.
+    package static func open(_ row: AccessStepRow, keys: AccountAccessKeys) -> StepBody? {
+        StepSealer.open(row, keys: keys)
+    }
+}
+
 /// Seals and opens step bodies (agent access 4.3, 4.7): AES-GCM under the account's step key with the row's associated
 /// data (`agent|access_step|body|<step><client><account><kind>`), so a body swapped in from another row never opens.
 enum StepSealer {

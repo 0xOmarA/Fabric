@@ -97,6 +97,13 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         await current.accounts.readers(for: account)
     }
 
+    /// Makes `account`'s sealing key available to this process when the Keychain and the store's binding allow it
+    /// (EI 1.7's custody check), whoever owns the account: agent access MACs requests and controls and verifies grants
+    /// with it even while another process owns every account (agent access 4.3).
+    package func ensureSealingKey(of account: AccountKey) async {
+        await current.accounts.ensureSealingKey(of: account)
+    }
+
     /// The running episode's request sender for `account`, waiting until an episode runs, or `.cancelled` when the
     /// calling task is cancelled first (a call's deadline, which answers the retryable `waiting_for_owner`, agent
     /// access 6.2).

@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricJSON
+package import FabricJSON
 package import FabricStore
 internal import os
 
@@ -113,6 +113,13 @@ package struct RegisteredKinds: Sendable {
     /// The command kinds registered.
     package var commandKinds: Set<CommandKindID> {
         Set(byCommandKind.keys)
+    }
+
+    /// The preview of a prepared command of `kind` whose payload is `payload`, before anything is imported (agent
+    /// access 4.7): what a step's sheet draws under the step, with the Fabric line of a value whose class needs the
+    /// step. `unavailable` for a kind not registered here or a payload that does not decode as the kind's.
+    package func preview(ofPrepared kind: CommandKindID, payload: JSONView) -> PreviewLookup {
+        byCommandKind[kind]?.preview(ofPayload: payload) ?? .unavailable
     }
 
     /// The status the account store shows for command `id` of `kind`.
@@ -260,6 +267,8 @@ protocol ErasedKindRegistration: Sendable {
     func failure(of reason: TerminalReason, payload: JSONView, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindFailure
     /// The preview of an imported command, read from its intent.
     func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
+    /// The preview of a prepared command's payload; one that does not decode as the kind's is `unavailable`.
+    func preview(ofPayload payload: JSONView) -> PreviewLookup
 }
 
 /// A registered success as an erased reading carries it.
@@ -319,6 +328,14 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
     /// The payload's preview of its intent.
     func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
         try Payload.preview(of: intent, in: snapshot)
+    }
+
+    /// The decoded payload's own preview.
+    func preview(ofPayload payload: JSONView) -> PreviewLookup {
+        guard let decoded = try? Payload(json: payload) else {
+            return .unavailable
+        }
+        return .preview(decoded.preview)
     }
 
     /// The payload's reading after its intent, with its success registered.
