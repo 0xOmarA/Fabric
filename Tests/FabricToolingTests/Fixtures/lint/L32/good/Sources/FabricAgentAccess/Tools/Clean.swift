@@ -1,0 +1,3 @@
+enum Clean {
+    // value.revealText()
+}

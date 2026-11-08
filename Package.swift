@@ -96,9 +96,10 @@ let nodes: [Node] = [
     Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["FabricMCP", "FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricPush", "FabricStore", "FabricAPI", "FabricProtocol", "FabricRichText", "FabricCrypto", "FabricStrings"]),
     Node(name: "FabricTestDoubles", level: 8, kind: .testSupport, deps: ["FabricRuntime", "FabricAPI", "FabricNet", "FabricAccount", "FabricNotify", "FabricStore", "FabricVoIP", "FabricE2EE", "FabricPush", "FabricTestScratch", "FabricTestTime", "FabricTestStore", "FabricTestServer"]),
     Node(name: "FabricUI", level: 9, kind: .mainActorLibrary, deps: ["FabricPresentation", "FabricPlatform", "FabricAccount", "FabricRichText", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "FabricVoIP", "FabricProtocol", "FabricStore", "FabricWork", "FabricSync", "FabricStrings", "FabricAPI", "FabricRuntime", "FabricSearch", "FabricE2EE", "FabricCrypto", "FabricNotify", "FabricSQLite"]),
+    Node(name: "FabricAgentAccessFixtures", level: 9, kind: .testSupport, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricRuntime", "FabricTestDoubles", "FabricAPI", "FabricStore", "FabricSync", "FabricWork"]),
     Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricWork"]),
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricAPI", "FabricCallMedia", "FabricE2EE", "FabricNet", "FabricNotify", "FabricRichText", "FabricStore", "FabricStrings", "FabricSync", "FabricTextLayout", "FabricVoIP", "FabricWork", "FabricSearch", "FabricProtocol", "FabricMedia"]),
-    Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStrings", "FabricRichText", "FabricAPI", "FabricUI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
+    Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStrings", "FabricRichText", "FabricAPI", "FabricUI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
     Node(name: "FabricHost", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricHostKit"]),
     Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText", "FabricNet", "FabricAPI", "FabricSync", "FabricStore", "FabricProtocol", "FabricE2EE", "FabricCrypto", "FabricAccount", "FabricWork", "FabricTestScratch"]),
     Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting", "FabricUI"]),
@@ -137,14 +138,14 @@ for node in nodes {
 let agentForbidden: Set<String> = [
     "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC",
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting",
-    "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit",
+    "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
 precondition(
     closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
     "agent role reaches app-only code")  // G3
 let testSupport: Set<String> = [
     "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestTime",
-    "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit",
+    "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
 precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
 precondition(

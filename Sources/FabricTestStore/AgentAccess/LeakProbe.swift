@@ -6,7 +6,7 @@ package import FabricStore
 /// can run every model the seam vends in a world with hidden encrypted rooms and fail when an output names a hidden
 /// room, a hidden room's name or member, or a count that includes one. The conformance beside the model is the other
 /// half; the first tool that reads a model declares its probe in that tool's own scenario file, never in the shared
-/// kit, and the generated index of 17.5 collects the probes (AA-L8), so AA-T16 fails for a model without one.
+/// kit, and the generated index of 17.5 collects the probes (L38, AA-L8), so AA-T16 fails for a model without one.
 ///
 /// ```swift
 /// enum ConversationListingProbe: LeakProbe {

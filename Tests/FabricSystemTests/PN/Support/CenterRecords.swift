@@ -74,11 +74,12 @@ struct CenterRecords: Sendable {
         return add.request.identifier
     }
 
-    /// Waits until every text of `texts` has an event notification; returns the adds of each, by text. The journal is
-    /// read once per poll, however many texts there are.
+    /// Waits until every text of `texts` has an event notification that `host` posted; returns the adds of each, by
+    /// text. The journal is read once now and once after every pass `host` reports ended (a reconciler pass posts what
+    /// it decided, `HostEndpoint.readAfterEachPass`), however many texts there are.
     @discardableResult
-    func waitForEvents(_ texts: [String], timeout: Duration = .seconds(90)) async throws -> [String: [CenterAdd]] {
-        try await eventuallyFinds("notifications for \(texts.count) messages from \(texts.first ?? "")", timeout: timeout, interval: .milliseconds(200)) {
+    func waitForEvents(_ texts: [String], postedBy host: some HostEndpoint) async throws -> [String: [CenterAdd]] {
+        try await host.readAfterEachPass {
             let found = try eventAdds(byText: texts)
             return found.count == texts.count ? found : nil
         }

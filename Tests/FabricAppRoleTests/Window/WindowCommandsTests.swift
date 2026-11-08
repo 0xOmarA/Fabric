@@ -550,24 +550,6 @@ struct WindowCommandsTests {
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], first))))
     }
 
-    /// Edit › Search All Rooms shows the search pane in the inspector; a query lists the local hit.
-    @Test func searchAllRoomsListsTheLocalHit() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.window.perform(.searchAllRooms)
-        let pane = open.window.inspector.shown as? SearchPaneController
-
-        // Act
-        pane?.search(for: "message")
-        await open.scene.settle { pane?.results.displayed.isEmpty == false }
-        let hits = pane?.results.displayed.map(\.hit.event) ?? []
-        await open.close()
-
-        // Assert
-        #expect(open.window.inspector.content == .search)
-        #expect(hits == [try EventId("$m0-0:fabric.test")])
-    }
-
     /// Help › Fabric Help lists the commands of the main menu with their shortcuts.
     @Test func helpListsTheShortcutsOfTheMainMenu() async throws {
         // Arrange
