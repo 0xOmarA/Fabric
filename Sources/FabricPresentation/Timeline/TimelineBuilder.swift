@@ -8,14 +8,17 @@ internal import FabricSync
 ///
 /// Gaps are rows, so events on both sides of a gap never read as contiguous (C44). A run of two or more membership
 /// changes (with any hidden events between them) collapses into one row named by its first item; a single change
-/// shows as itself. A day separator precedes the first item of each day and is named by that item, so it keeps its
-/// identity when pages are prepended. The read marker follows the last item at or before the read position, and
-/// only when someone else's message comes after it.
+/// shows as itself; with the churn hidden (Show Joins and Leaves off) these changes show nothing. A day separator
+/// precedes the first item of each day and is named by that item, so it keeps its identity when pages are prepended. The
+/// read marker follows the last item at or before the read position, and only when someone else's message comes after
+/// it.
 nonisolated struct TimelineBuilder {
     /// The event classifier.
     let classifier: EventClassifier
     /// The formatter of day separators.
     let formatter: TimeFormatter
+    /// How the changes that fold into runs show.
+    var churn: TimelineChurn = .folded
 
     /// The rows of `page`.
     func items(of page: TimelinePage) -> [TimelineItem] {
@@ -25,7 +28,10 @@ nonisolated struct TimelineBuilder {
         for entry in entries {
             switch entry.kind {
             case .membership(let change):
-                run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
+                switch churn {
+                case .folded: run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
+                case .hidden: run.addHidden()
+                }
             case .hidden:
                 run.addHidden()
             case .visible(let content, let timestamp):

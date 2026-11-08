@@ -762,3 +762,4 @@ FabricIntegrationTests.HarnessSupportTests/withinDeadlineEndsOnCancellationWhile
 FabricIntegrationTests.HarnessSupportTests/withinDeadlineReturnsTheValueOfABodyThatEnds | dead-support | 8f046f44 | retired
 FabricIntegrationTests.PacedFramesTests/cancelledDriveEndsAtOnce | dead-support | 8f046f44 | retired
 FabricIntegrationTests.PacedFramesTests/driveEndsAtItsDeadline | dead-support | 8f046f44 | retired
+FabricAppRoleTests.WindowCommandsTests/membersThreadsAndToggleDriveTheInspector | reversed-behaviour | 406030d9 | replaced-by FabricAppRoleTests.WindowCommandsTests/membersAndThreadsDriveTheInspector, FabricAppRoleTests.DetailsCompositionTests/detailsOpenInTheirFormPerKind

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "5f8a0df941e5fb4deef2050db68367c9b6e68b08398421cae2f2ee95bb72e1ea"
+    package static let baseDigest = "89889d23a9d7f1e38a0c01da4310cc56b328c161808fd02aea1237ea339b931f"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -962,6 +962,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
     case accountMenuGuestSubtitle
 
+    /// The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID.
+    case accountMenuGuest
+
     /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
     case accountMenuAddAccount
 
@@ -1579,6 +1582,294 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81).
     case designStoreHeadline
+
+    /// VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2).
+    case detailsSheetLabel
+
+    /// VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2).
+    case detailsSpaceSheetLabel
+
+    /// Tooltip and accessibility label of the close button of the details sheet and the profile panel.
+    case detailsClose
+
+    /// Tooltip and accessibility label of the back button of a page pushed inside the details sheet or the profile panel.
+    case detailsBack
+
+    /// The details sheet's About tab.
+    case detailsTabAbout
+
+    /// The details sheet's Members tab, followed by the member count.
+    case detailsTabMembers
+
+    /// The details sheet's Settings tab.
+    case detailsTabSettings
+
+    /// VoiceOver reading of the Members tab while people wait to join: the member count and the requests.
+    case detailsTabMembersRequests
+
+    /// VoiceOver help of the Settings tab's mark when the room's version should be upgraded.
+    case detailsUpgradeRecommended
+
+    /// Tooltip of the details sheet's favourite pill while the conversation is not a favourite.
+    case detailsFavouriteAdd
+
+    /// Tooltip of the details sheet's favourite pill while the conversation is a favourite.
+    case detailsFavouriteRemove
+
+    /// The notification level in effect when the room's default notifies for every message.
+    case detailsLevelEveryMessage
+
+    /// The notification level in effect when the room's default notifies for mentions and keywords only.
+    case detailsLevelMentions
+
+    /// The notification level in effect while Hide Alerts is chosen.
+    case detailsLevelHidden
+
+    /// The notification level menu's default item when the room's default notifies for every message.
+    case detailsUseDefaultEvery
+
+    /// The notification level menu's default item when the room's default notifies for mentions and keywords.
+    case detailsUseDefaultMentions
+
+    /// Subtitle of the notification level menu's default item.
+    case detailsUseDefaultSubtitle
+
+    /// The notification level menu's item that notifies for every message in a mentions-only room.
+    case detailsNotifyEvery
+
+    /// Subtitle of Notify for Every Message in the notification level menu.
+    case detailsNotifyEverySubtitle
+
+    /// The notification level menu's item that hides the conversation's alerts.
+    case detailsHideAlerts
+
+    /// Subtitle of Hide Alerts when mentions and keywords still notify.
+    case detailsHideAlertsMentionsSubtitle
+
+    /// Subtitle of Hide Alerts when nothing from the conversation notifies.
+    case detailsHideAlertsNothingSubtitle
+
+    /// The label of the About tab's Name row.
+    case detailsName
+
+    /// The label of the About tab's Topic row.
+    case detailsTopic
+
+    /// The Topic row's placeholder when the conversation has no topic and the user may set one.
+    case detailsAddTopic
+
+    /// The label of the About tab's Address row, which shows the canonical alias.
+    case detailsAddress
+
+    /// The trailing link of a details row that changes it.
+    case detailsEdit
+
+    /// The Address row's trailing link, which copies the conversation's link.
+    case detailsCopyLink
+
+    /// The Encryption row of an encrypted conversation.
+    case detailsEncrypted
+
+    /// The Encryption row of a conversation without encryption.
+    case detailsNotEncrypted
+
+    /// The Encryption row's subtitle when the conversation's history is shared with new members.
+    case detailsHistoryShared
+
+    /// The switch row for the per-conversation read receipt setting.
+    case detailsSendReadReceipts
+
+    /// The switch row for showing joins and leaves in the conversation.
+    case detailsShowJoinsAndLeaves
+
+    /// The About tab's action that reports the conversation to the server's administrators.
+    case detailsReportConversation
+
+    /// The destructive action that leaves the conversation.
+    case detailsLeave
+
+    /// The destructive action that forgets a conversation the user is no longer in.
+    case detailsForget
+
+    /// The destructive action that removes a conversation the user is no longer in from the list.
+    case detailsRemoveFromList
+
+    /// The Space kind's static row with the space's joined member count.
+    case detailsMembersRow
+
+    /// The Space kind's row that opens the space browser.
+    case detailsBrowseConversations
+
+    /// The Space kind's action that invites people to the space.
+    case detailsInvitePeople
+
+    /// The Space kind's action that adds conversations to the space.
+    case detailsAddConversations
+
+    /// The Space kind's destructive action that leaves the space.
+    case detailsLeaveSpace
+
+    /// The Members tab's first row, which opens Invite People.
+    case detailsAddPeople
+
+    /// The Members tab's line while the member list is partial.
+    case detailsLoadingAllMembers
+
+    /// The Members tab's group of people who asked to join.
+    case detailsGroupAskedToJoin
+
+    /// The Members tab's group of joined members.
+    case detailsGroupJoined
+
+    /// The Members tab's group of invited people.
+    case detailsGroupInvited
+
+    /// The words after the user's own name in the Members tab.
+    case detailsYou
+
+    /// The role of a room creator in room version 12 or later.
+    case detailsRoleCreator
+
+    /// The role of a member at power 100 or more.
+    case detailsRoleAdmin
+
+    /// The role of a member at power 50 or more.
+    case detailsRoleModerator
+
+    /// Accessibility label of a member row's ⋯ button, which opens the member menu.
+    case detailsMemberMore
+
+    /// VoiceOver reading of an invited member's row.
+    case detailsInvitedMember
+
+    /// The title of the profile panel.
+    case detailsProfile
+
+    /// The caption over the Person kind's card of rows that act on the one-to-one conversation.
+    case detailsThisConversation
+
+    /// The Person kind's notification level row.
+    case detailsNotifications
+
+    /// The Person kind's action that verifies the person.
+    case detailsVerifyPerson
+
+    /// The static row for a verified person.
+    case detailsVerified
+
+    /// The disclosure row that lists the conversations the user shares with the person.
+    case detailsSharedConversations
+
+    /// The disclosure row that opens Server Administration for the person.
+    case detailsServerAdministration
+
+    /// The person page's first button, which opens the one-to-one conversation.
+    case detailsMessage
+
+    /// Accessibility label of the person page's Message button.
+    case detailsMessagePerson
+
+    /// Tooltip and accessibility label of the profile's call button.
+    case detailsCall
+
+    /// Tooltip and accessibility label of the profile's overflow button.
+    case detailsMoreActions
+
+    /// The profile's presence line for someone online.
+    case detailsOnline
+
+    /// The profile's presence line for someone away.
+    case detailsAway
+
+    /// The profile's Local Time line.
+    case detailsLocalTime
+
+    /// Title of the details page that explains a conversation's encryption.
+    case detailsEncryptionPage
+
+    /// The Encryption page's sentence under the Encrypted row.
+    case detailsEncryptedExplanation
+
+    /// The Encryption page's sentence when the conversation's history is shared with new members.
+    case detailsSharedHistoryExplanation
+
+    /// The Encryption page's row choosing who receives this conversation's message keys.
+    case detailsSendKeysTo
+
+    /// The key sharing item that follows the account's choice, naming that choice.
+    case detailsKeysUseDefault
+
+    /// The key sharing item that sends keys to devices their owners verified.
+    case detailsKeysVerifiedDevices
+
+    /// The key sharing item that also sends keys to people who have not set up verification.
+    case detailsKeysUnverifiedPeople
+
+    /// The key sharing item that sends keys only to people the user verified.
+    case detailsKeysVerifiedPeople
+
+    /// What sending keys to devices their owners verified means.
+    case detailsKeysVerifiedDevicesEffect
+
+    /// What also sending keys to people who don't verify means.
+    case detailsKeysUnverifiedPeopleEffect
+
+    /// What sending keys only to verified people means.
+    case detailsKeysVerifiedPeopleEffect
+
+    /// Caption of Shared Conversations while the list holds only what this Mac knows.
+    case detailsSharedOnThisMac
+
+    /// Caption of Shared Conversations when the server did not answer.
+    case detailsSharedServerFailed
+
+    /// Shared Conversations with nothing shared.
+    case detailsSharedNone
+
+    /// The action that asks the server for more of a list.
+    case detailsShowMore
+
+    /// The action that asks the server again after it did not answer.
+    case detailsTryAgain
+
+    /// Title of the space details page that adds the user's conversations to the space.
+    case detailsAddConversationsPage
+
+    /// Add Conversations with nothing left to add.
+    case detailsAddConversationsNone
+
+    /// The profile overflow menu item that copies the person's user ID.
+    case detailsCopyUserID
+
+    /// The profile overflow menu item that blocks the person.
+    case detailsBlockPerson
+
+    /// The profile overflow menu item that unblocks the person.
+    case detailsUnblockPerson
+
+    /// The profile overflow menu item that reports the person.
+    case detailsReportPerson
+
+    /// The question before blocking a person.
+    case detailsBlockQuestion
+
+    /// What blocking a person does.
+    case detailsBlockDetail
+
+    /// The button that blocks a person.
+    case detailsBlockConfirm
+
+    /// The question before forgetting a conversation the user is no longer in.
+    case detailsForgetQuestion
+
+    /// What forgetting a conversation does.
+    case detailsForgetDetail
+
+    /// The button that forgets a conversation.
+    case detailsForgetConfirm
+
+    /// The space tile's menu item that opens the space's details.
+    case menuSpaceDetails
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -2897,6 +3188,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Guest"),
             ])
+        case .accountMenuGuest:
+            L10nTemplate(segments: [
+                .literal("Guest"),
+            ])
         case .accountMenuAddAccount:
             L10nTemplate(segments: [
                 .literal("Add Account…"),
@@ -3846,6 +4141,409 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .designStoreHeadline:
             L10nTemplate(segments: [
                 .literal("Fabric Can't Read This Account"),
+            ])
+        case .detailsSheetLabel:
+            L10nTemplate(segments: [
+                .literal("Conversation Details"),
+            ])
+        case .detailsSpaceSheetLabel:
+            L10nTemplate(segments: [
+                .literal("Space Details"),
+            ])
+        case .detailsClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .detailsBack:
+            L10nTemplate(segments: [
+                .literal("Back"),
+            ])
+        case .detailsTabAbout:
+            L10nTemplate(segments: [
+                .literal("About"),
+            ])
+        case .detailsTabMembers:
+            L10nTemplate(segments: [
+                .literal("Members"),
+            ])
+        case .detailsTabSettings:
+            L10nTemplate(segments: [
+                .literal("Settings"),
+            ])
+        case .detailsTabMembersRequests:
+            L10nTemplate(segments: [
+                .literal("Members, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" asked to join"),
+            ])
+        case .detailsUpgradeRecommended:
+            L10nTemplate(segments: [
+                .literal("Upgrade recommended"),
+            ])
+        case .detailsFavouriteAdd:
+            L10nTemplate(segments: [
+                .literal("Add to Favourites"),
+            ])
+        case .detailsFavouriteRemove:
+            L10nTemplate(segments: [
+                .literal("Remove from Favourites"),
+            ])
+        case .detailsLevelEveryMessage:
+            L10nTemplate(segments: [
+                .literal("Every Message"),
+            ])
+        case .detailsLevelMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions and Keywords"),
+            ])
+        case .detailsLevelHidden:
+            L10nTemplate(segments: [
+                .literal("Alerts Hidden"),
+            ])
+        case .detailsUseDefaultEvery:
+            L10nTemplate(segments: [
+                .literal("Use Default (Every Message)"),
+            ])
+        case .detailsUseDefaultMentions:
+            L10nTemplate(segments: [
+                .literal("Use Default (Mentions and Keywords)"),
+            ])
+        case .detailsUseDefaultSubtitle:
+            L10nTemplate(segments: [
+                .literal("Follows your notification settings"),
+            ])
+        case .detailsNotifyEvery:
+            L10nTemplate(segments: [
+                .literal("Notify for Every Message"),
+            ])
+        case .detailsNotifyEverySubtitle:
+            L10nTemplate(segments: [
+                .literal("Notify for every new message"),
+            ])
+        case .detailsHideAlerts:
+            L10nTemplate(segments: [
+                .literal("Hide Alerts"),
+            ])
+        case .detailsHideAlertsMentionsSubtitle:
+            L10nTemplate(segments: [
+                .literal("Mentions and keywords still notify"),
+            ])
+        case .detailsHideAlertsNothingSubtitle:
+            L10nTemplate(segments: [
+                .literal("Nothing from this conversation notifies"),
+            ])
+        case .detailsName:
+            L10nTemplate(segments: [
+                .literal("Name"),
+            ])
+        case .detailsTopic:
+            L10nTemplate(segments: [
+                .literal("Topic"),
+            ])
+        case .detailsAddTopic:
+            L10nTemplate(segments: [
+                .literal("Add a topic"),
+            ])
+        case .detailsAddress:
+            L10nTemplate(segments: [
+                .literal("Address"),
+            ])
+        case .detailsEdit:
+            L10nTemplate(segments: [
+                .literal("Edit"),
+            ])
+        case .detailsCopyLink:
+            L10nTemplate(segments: [
+                .literal("Copy Link"),
+            ])
+        case .detailsEncrypted:
+            L10nTemplate(segments: [
+                .literal("Encrypted"),
+            ])
+        case .detailsNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
+            ])
+        case .detailsHistoryShared:
+            L10nTemplate(segments: [
+                .literal("Earlier messages may be shared with new members"),
+            ])
+        case .detailsSendReadReceipts:
+            L10nTemplate(segments: [
+                .literal("Send Read Receipts"),
+            ])
+        case .detailsShowJoinsAndLeaves:
+            L10nTemplate(segments: [
+                .literal("Show Joins and Leaves"),
+            ])
+        case .detailsReportConversation:
+            L10nTemplate(segments: [
+                .literal("Report Conversation…"),
+            ])
+        case .detailsLeave:
+            L10nTemplate(segments: [
+                .literal("Leave this Conversation"),
+            ])
+        case .detailsForget:
+            L10nTemplate(segments: [
+                .literal("Forget Conversation…"),
+            ])
+        case .detailsRemoveFromList:
+            L10nTemplate(segments: [
+                .literal("Remove from List…"),
+            ])
+        case .detailsMembersRow:
+            L10nTemplate(segments: [
+                .literal("Members"),
+            ])
+        case .detailsBrowseConversations:
+            L10nTemplate(segments: [
+                .literal("Browse Conversations"),
+            ])
+        case .detailsInvitePeople:
+            L10nTemplate(segments: [
+                .literal("Invite People…"),
+            ])
+        case .detailsAddConversations:
+            L10nTemplate(segments: [
+                .literal("Add Conversations…"),
+            ])
+        case .detailsLeaveSpace:
+            L10nTemplate(segments: [
+                .literal("Leave Space…"),
+            ])
+        case .detailsAddPeople:
+            L10nTemplate(segments: [
+                .literal("Add People"),
+            ])
+        case .detailsLoadingAllMembers:
+            L10nTemplate(segments: [
+                .literal("Loading all members…"),
+            ])
+        case .detailsGroupAskedToJoin:
+            L10nTemplate(segments: [
+                .literal("Asked to Join"),
+            ])
+        case .detailsGroupJoined:
+            L10nTemplate(segments: [
+                .literal("Joined"),
+            ])
+        case .detailsGroupInvited:
+            L10nTemplate(segments: [
+                .literal("Invited"),
+            ])
+        case .detailsYou:
+            L10nTemplate(segments: [
+                .literal("(you)"),
+            ])
+        case .detailsRoleCreator:
+            L10nTemplate(segments: [
+                .literal("Creator"),
+            ])
+        case .detailsRoleAdmin:
+            L10nTemplate(segments: [
+                .literal("Admin"),
+            ])
+        case .detailsRoleModerator:
+            L10nTemplate(segments: [
+                .literal("Moderator"),
+            ])
+        case .detailsMemberMore:
+            L10nTemplate(segments: [
+                .literal("More actions for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsInvitedMember:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", invited"),
+            ])
+        case .detailsProfile:
+            L10nTemplate(segments: [
+                .literal("Profile"),
+            ])
+        case .detailsThisConversation:
+            L10nTemplate(segments: [
+                .literal("This Conversation"),
+            ])
+        case .detailsNotifications:
+            L10nTemplate(segments: [
+                .literal("Notifications"),
+            ])
+        case .detailsVerifyPerson:
+            L10nTemplate(segments: [
+                .literal("Verify "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .detailsVerified:
+            L10nTemplate(segments: [
+                .literal("Verified"),
+            ])
+        case .detailsSharedConversations:
+            L10nTemplate(segments: [
+                .literal("Shared Conversations"),
+            ])
+        case .detailsServerAdministration:
+            L10nTemplate(segments: [
+                .literal("Server Administration"),
+            ])
+        case .detailsMessage:
+            L10nTemplate(segments: [
+                .literal("Message"),
+            ])
+        case .detailsMessagePerson:
+            L10nTemplate(segments: [
+                .literal("Message "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsCall:
+            L10nTemplate(segments: [
+                .literal("Call"),
+            ])
+        case .detailsMoreActions:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
+        case .detailsOnline:
+            L10nTemplate(segments: [
+                .literal("Online"),
+            ])
+        case .detailsAway:
+            L10nTemplate(segments: [
+                .literal("Away"),
+            ])
+        case .detailsLocalTime:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" local time"),
+            ])
+        case .detailsEncryptionPage:
+            L10nTemplate(segments: [
+                .literal("Encryption"),
+            ])
+        case .detailsEncryptedExplanation:
+            L10nTemplate(segments: [
+                .literal("Messages in this conversation are end-to-end encrypted."),
+            ])
+        case .detailsSharedHistoryExplanation:
+            L10nTemplate(segments: [
+                .literal("Messages sent now may be shared with people who join this conversation later, because its history is shared with new members."),
+            ])
+        case .detailsSendKeysTo:
+            L10nTemplate(segments: [
+                .literal("Send message keys to:"),
+            ])
+        case .detailsKeysUseDefault:
+            L10nTemplate(segments: [
+                .literal("Use Default ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .detailsKeysVerifiedDevices:
+            L10nTemplate(segments: [
+                .literal("Devices Their Owners Verified"),
+            ])
+        case .detailsKeysUnverifiedPeople:
+            L10nTemplate(segments: [
+                .literal("Also People Who Don't Verify"),
+            ])
+        case .detailsKeysVerifiedPeople:
+            L10nTemplate(segments: [
+                .literal("Only People I've Verified"),
+            ])
+        case .detailsKeysVerifiedDevicesEffect:
+            L10nTemplate(segments: [
+                .literal("Devices their owners haven't verified can't read your new messages here."),
+            ])
+        case .detailsKeysUnverifiedPeopleEffect:
+            L10nTemplate(segments: [
+                .literal("People who haven't set up verification can read your new messages on any of their devices."),
+            ])
+        case .detailsKeysVerifiedPeopleEffect:
+            L10nTemplate(segments: [
+                .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .detailsSharedOnThisMac:
+            L10nTemplate(segments: [
+                .literal("Showing conversations on this Mac."),
+            ])
+        case .detailsSharedServerFailed:
+            L10nTemplate(segments: [
+                .literal("Your server didn't list shared conversations; showing the ones on this Mac."),
+            ])
+        case .detailsSharedNone:
+            L10nTemplate(segments: [
+                .literal("You aren't in any conversation with this person."),
+            ])
+        case .detailsShowMore:
+            L10nTemplate(segments: [
+                .literal("Show More"),
+            ])
+        case .detailsTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .detailsAddConversationsPage:
+            L10nTemplate(segments: [
+                .literal("Add Conversations"),
+            ])
+        case .detailsAddConversationsNone:
+            L10nTemplate(segments: [
+                .literal("Every conversation you're in is already in this space."),
+            ])
+        case .detailsCopyUserID:
+            L10nTemplate(segments: [
+                .literal("Copy User ID"),
+            ])
+        case .detailsBlockPerson:
+            L10nTemplate(segments: [
+                .literal("Block "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .detailsUnblockPerson:
+            L10nTemplate(segments: [
+                .literal("Unblock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsReportPerson:
+            L10nTemplate(segments: [
+                .literal("Report…"),
+            ])
+        case .detailsBlockQuestion:
+            L10nTemplate(segments: [
+                .literal("Block "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .detailsBlockDetail:
+            L10nTemplate(segments: [
+                .literal("You won't see their messages or invitations, and they aren't told."),
+            ])
+        case .detailsBlockConfirm:
+            L10nTemplate(segments: [
+                .literal("Block"),
+            ])
+        case .detailsForgetQuestion:
+            L10nTemplate(segments: [
+                .literal("Forget “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .detailsForgetDetail:
+            L10nTemplate(segments: [
+                .literal("Its messages are removed from this Mac and from your account. You can't undo this."),
+            ])
+        case .detailsForgetConfirm:
+            L10nTemplate(segments: [
+                .literal("Forget"),
+            ])
+        case .menuSpaceDetails:
+            L10nTemplate(segments: [
+                .literal("Space Details…"),
             ])
         }
     }
@@ -6426,6 +7124,14 @@ package enum L10n {
         resolver.render(.accountMenuGuestSubtitle, arguments: [.plain(user)])
     }
 
+    /// The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountMenuGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountMenuGuest, arguments: [])
+    }
+
     /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
     ///
     /// - Parameters:
@@ -8181,5 +8887,785 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designStoreHeadline(resolver: L10nResolver = .main) -> String {
         resolver.render(.designStoreHeadline, arguments: [])
+    }
+
+    /// VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSheetLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSheetLabel, arguments: [])
+    }
+
+    /// VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSpaceSheetLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSpaceSheetLabel, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the close button of the details sheet and the profile panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsClose, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the back button of a page pushed inside the details sheet or the profile panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBack, arguments: [])
+    }
+
+    /// The details sheet's About tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTabAbout(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTabAbout, arguments: [])
+    }
+
+    /// The details sheet's Members tab, followed by the member count.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTabMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTabMembers, arguments: [])
+    }
+
+    /// The details sheet's Settings tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTabSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTabSettings, arguments: [])
+    }
+
+    /// VoiceOver reading of the Members tab while people wait to join: the member count and the requests.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - requests: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTabMembersRequests(count: Int, requests: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTabMembersRequests, arguments: [.integer(count), .integer(requests)])
+    }
+
+    /// VoiceOver help of the Settings tab's mark when the room's version should be upgraded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUpgradeRecommended(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUpgradeRecommended, arguments: [])
+    }
+
+    /// Tooltip of the details sheet's favourite pill while the conversation is not a favourite.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsFavouriteAdd(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsFavouriteAdd, arguments: [])
+    }
+
+    /// Tooltip of the details sheet's favourite pill while the conversation is a favourite.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsFavouriteRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsFavouriteRemove, arguments: [])
+    }
+
+    /// The notification level in effect when the room's default notifies for every message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLevelEveryMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLevelEveryMessage, arguments: [])
+    }
+
+    /// The notification level in effect when the room's default notifies for mentions and keywords only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLevelMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLevelMentions, arguments: [])
+    }
+
+    /// The notification level in effect while Hide Alerts is chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLevelHidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLevelHidden, arguments: [])
+    }
+
+    /// The notification level menu's default item when the room's default notifies for every message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUseDefaultEvery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUseDefaultEvery, arguments: [])
+    }
+
+    /// The notification level menu's default item when the room's default notifies for mentions and keywords.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUseDefaultMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUseDefaultMentions, arguments: [])
+    }
+
+    /// Subtitle of the notification level menu's default item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUseDefaultSubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUseDefaultSubtitle, arguments: [])
+    }
+
+    /// The notification level menu's item that notifies for every message in a mentions-only room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNotifyEvery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNotifyEvery, arguments: [])
+    }
+
+    /// Subtitle of Notify for Every Message in the notification level menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNotifyEverySubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNotifyEverySubtitle, arguments: [])
+    }
+
+    /// The notification level menu's item that hides the conversation's alerts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHideAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHideAlerts, arguments: [])
+    }
+
+    /// Subtitle of Hide Alerts when mentions and keywords still notify.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHideAlertsMentionsSubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHideAlertsMentionsSubtitle, arguments: [])
+    }
+
+    /// Subtitle of Hide Alerts when nothing from the conversation notifies.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHideAlertsNothingSubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHideAlertsNothingSubtitle, arguments: [])
+    }
+
+    /// The label of the About tab's Name row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsName, arguments: [])
+    }
+
+    /// The label of the About tab's Topic row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTopic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTopic, arguments: [])
+    }
+
+    /// The Topic row's placeholder when the conversation has no topic and the user may set one.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddTopic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddTopic, arguments: [])
+    }
+
+    /// The label of the About tab's Address row, which shows the canonical alias.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddress, arguments: [])
+    }
+
+    /// The trailing link of a details row that changes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEdit, arguments: [])
+    }
+
+    /// The Address row's trailing link, which copies the conversation's link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCopyLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCopyLink, arguments: [])
+    }
+
+    /// The Encryption row of an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEncrypted, arguments: [])
+    }
+
+    /// The Encryption row of a conversation without encryption.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNotEncrypted, arguments: [])
+    }
+
+    /// The Encryption row's subtitle when the conversation's history is shared with new members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHistoryShared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHistoryShared, arguments: [])
+    }
+
+    /// The switch row for the per-conversation read receipt setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSendReadReceipts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSendReadReceipts, arguments: [])
+    }
+
+    /// The switch row for showing joins and leaves in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsShowJoinsAndLeaves(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsShowJoinsAndLeaves, arguments: [])
+    }
+
+    /// The About tab's action that reports the conversation to the server's administrators.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsReportConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsReportConversation, arguments: [])
+    }
+
+    /// The destructive action that leaves the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLeave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLeave, arguments: [])
+    }
+
+    /// The destructive action that forgets a conversation the user is no longer in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForget(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForget, arguments: [])
+    }
+
+    /// The destructive action that removes a conversation the user is no longer in from the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRemoveFromList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRemoveFromList, arguments: [])
+    }
+
+    /// The Space kind's static row with the space's joined member count.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMembersRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMembersRow, arguments: [])
+    }
+
+    /// The Space kind's row that opens the space browser.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBrowseConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBrowseConversations, arguments: [])
+    }
+
+    /// The Space kind's action that invites people to the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsInvitePeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsInvitePeople, arguments: [])
+    }
+
+    /// The Space kind's action that adds conversations to the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversations, arguments: [])
+    }
+
+    /// The Space kind's destructive action that leaves the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLeaveSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLeaveSpace, arguments: [])
+    }
+
+    /// The Members tab's first row, which opens Invite People.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddPeople, arguments: [])
+    }
+
+    /// The Members tab's line while the member list is partial.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLoadingAllMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLoadingAllMembers, arguments: [])
+    }
+
+    /// The Members tab's group of people who asked to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsGroupAskedToJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsGroupAskedToJoin, arguments: [])
+    }
+
+    /// The Members tab's group of joined members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsGroupJoined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsGroupJoined, arguments: [])
+    }
+
+    /// The Members tab's group of invited people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsGroupInvited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsGroupInvited, arguments: [])
+    }
+
+    /// The words after the user's own name in the Members tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsYou, arguments: [])
+    }
+
+    /// The role of a room creator in room version 12 or later.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRoleCreator(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRoleCreator, arguments: [])
+    }
+
+    /// The role of a member at power 100 or more.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRoleAdmin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRoleAdmin, arguments: [])
+    }
+
+    /// The role of a member at power 50 or more.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRoleModerator(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRoleModerator, arguments: [])
+    }
+
+    /// Accessibility label of a member row's ⋯ button, which opens the member menu.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberMore(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberMore, arguments: [.user(name)])
+    }
+
+    /// VoiceOver reading of an invited member's row.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsInvitedMember(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsInvitedMember, arguments: [.user(name)])
+    }
+
+    /// The title of the profile panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfile, arguments: [])
+    }
+
+    /// The caption over the Person kind's card of rows that act on the one-to-one conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsThisConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsThisConversation, arguments: [])
+    }
+
+    /// The Person kind's notification level row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNotifications, arguments: [])
+    }
+
+    /// The Person kind's action that verifies the person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsVerifyPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsVerifyPerson, arguments: [.user(name)])
+    }
+
+    /// The static row for a verified person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsVerified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsVerified, arguments: [])
+    }
+
+    /// The disclosure row that lists the conversations the user shares with the person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedConversations, arguments: [])
+    }
+
+    /// The disclosure row that opens Server Administration for the person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsServerAdministration(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsServerAdministration, arguments: [])
+    }
+
+    /// The person page's first button, which opens the one-to-one conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMessage, arguments: [])
+    }
+
+    /// Accessibility label of the person page's Message button.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMessagePerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMessagePerson, arguments: [.user(name)])
+    }
+
+    /// Tooltip and accessibility label of the profile's call button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCall, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the profile's overflow button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMoreActions, arguments: [])
+    }
+
+    /// The profile's presence line for someone online.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsOnline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsOnline, arguments: [])
+    }
+
+    /// The profile's presence line for someone away.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAway(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAway, arguments: [])
+    }
+
+    /// The profile's Local Time line.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLocalTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLocalTime, arguments: [.plain(time)])
+    }
+
+    /// Title of the details page that explains a conversation's encryption.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEncryptionPage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEncryptionPage, arguments: [])
+    }
+
+    /// The Encryption page's sentence under the Encrypted row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEncryptedExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEncryptedExplanation, arguments: [])
+    }
+
+    /// The Encryption page's sentence when the conversation's history is shared with new members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedHistoryExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedHistoryExplanation, arguments: [])
+    }
+
+    /// The Encryption page's row choosing who receives this conversation's message keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSendKeysTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSendKeysTo, arguments: [])
+    }
+
+    /// The key sharing item that follows the account's choice, naming that choice.
+    ///
+    /// - Parameters:
+    ///   - policy: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysUseDefault(policy: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysUseDefault, arguments: [.plain(policy)])
+    }
+
+    /// The key sharing item that sends keys to devices their owners verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedDevices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedDevices, arguments: [])
+    }
+
+    /// The key sharing item that also sends keys to people who have not set up verification.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysUnverifiedPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysUnverifiedPeople, arguments: [])
+    }
+
+    /// The key sharing item that sends keys only to people the user verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedPeople, arguments: [])
+    }
+
+    /// What sending keys to devices their owners verified means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedDevicesEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedDevicesEffect, arguments: [])
+    }
+
+    /// What also sending keys to people who don't verify means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysUnverifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysUnverifiedPeopleEffect, arguments: [])
+    }
+
+    /// What sending keys only to verified people means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Caption of Shared Conversations while the list holds only what this Mac knows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedOnThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedOnThisMac, arguments: [])
+    }
+
+    /// Caption of Shared Conversations when the server did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedServerFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedServerFailed, arguments: [])
+    }
+
+    /// Shared Conversations with nothing shared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedNone, arguments: [])
+    }
+
+    /// The action that asks the server for more of a list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsShowMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsShowMore, arguments: [])
+    }
+
+    /// The action that asks the server again after it did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTryAgain, arguments: [])
+    }
+
+    /// Title of the space details page that adds the user's conversations to the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversationsPage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversationsPage, arguments: [])
+    }
+
+    /// Add Conversations with nothing left to add.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversationsNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversationsNone, arguments: [])
+    }
+
+    /// The profile overflow menu item that copies the person's user ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCopyUserID(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCopyUserID, arguments: [])
+    }
+
+    /// The profile overflow menu item that blocks the person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockPerson, arguments: [.user(name)])
+    }
+
+    /// The profile overflow menu item that unblocks the person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnblockPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnblockPerson, arguments: [.user(name)])
+    }
+
+    /// The profile overflow menu item that reports the person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsReportPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsReportPerson, arguments: [])
+    }
+
+    /// The question before blocking a person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockQuestion, arguments: [.user(name)])
+    }
+
+    /// What blocking a person does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockDetail, arguments: [])
+    }
+
+    /// The button that blocks a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockConfirm, arguments: [])
+    }
+
+    /// The question before forgetting a conversation the user is no longer in.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForgetQuestion(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForgetQuestion, arguments: [.plain(name)])
+    }
+
+    /// What forgetting a conversation does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForgetDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForgetDetail, arguments: [])
+    }
+
+    /// The button that forgets a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForgetConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForgetConfirm, arguments: [])
+    }
+
+    /// The space tile's menu item that opens the space's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSpaceDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSpaceDetails, arguments: [])
     }
 }

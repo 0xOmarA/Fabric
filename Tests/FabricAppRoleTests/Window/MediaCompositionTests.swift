@@ -87,7 +87,7 @@ struct MediaCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
         open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
 

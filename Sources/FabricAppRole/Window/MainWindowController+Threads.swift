@@ -78,6 +78,7 @@ extension MainWindowController {
             threadCard.focusComposer()
             return
         }
+        yieldProfilePanel()
         let thread = session.makeThread(root: root, in: timeline.room)
         let rootItem = self.timeline.displayed.first { $0.id == .item(.event(root)) }
         let replies: String =

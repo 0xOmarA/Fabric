@@ -10,4 +10,5 @@ harness CriticPacketTests,DesignAuditsWriteTests,GlassRulesAuditTests,HostedForm
 scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
+details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
