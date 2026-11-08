@@ -49,7 +49,7 @@ nonisolated package enum SettingsCopy {
         case .appearance: .paintbrush
         case .messagesAndMedia: .textBubble
         case .calls: .video
-        case .privacyAndSecurity: .handRaised
+        case .privacyAndSecurity: .lock
         case .agents: .appConnectedToAppBelowFill
         case .storage: .internaldrive
         case .advanced: .gearshape

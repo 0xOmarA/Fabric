@@ -186,6 +186,8 @@ struct PrefsChoiceLine: View {
 package final class PrefsSelectButton: NSPopUpButton {
     /// The select's height.
     package static let height: CGFloat = 36
+    /// The select's least width.
+    package static let minimumWidth: CGFloat = 240
     /// The title's leading inset and the chevron's trailing inset.
     package static let inset: CGFloat = 12
     /// The radius.
@@ -209,6 +211,11 @@ package final class PrefsSelectButton: NSPopUpButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// No alignment insets: the box is the select's frame, which SwiftUI would otherwise widen by the system pop-up's.
+    override package var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets()
     }
 
     /// The widest item's title, the insets and the chevron.

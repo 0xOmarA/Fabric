@@ -247,6 +247,16 @@ struct PopUpButton: NSViewRepresentable {
         context.coordinator.selection = $selection
     }
 
+    /// As wide as the widest item with the insets and chevron, at least 240 pt and at most the measure; 36 pt tall.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PrefsSelectButton, context: Context) -> CGSize? {
+        CGSize(width: Self.width(fitting: nsView.intrinsicContentSize.width), height: PrefsSelectButton.height)
+    }
+
+    /// The select's width for an intrinsic width of `intrinsic`.
+    static func width(fitting intrinsic: CGFloat) -> CGFloat {
+        min(PreferencesRows.measure, max(PrefsSelectButton.minimumWidth, intrinsic))
+    }
+
     /// The coordinator that writes the choice back.
     func makeCoordinator() -> Coordinator {
         Coordinator(selection: $selection)

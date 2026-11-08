@@ -2345,6 +2345,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Favourites | `star`, `star.fill` | the Favourites section header (13); the header's favourite button (14.5; `star.fill` in `favouriteStar` while the conversation carries `m.favourite`) | template | [C33], [C35] |
 | Room anyone can join | `number` | list rows (14.5), the header kind (16 semibold), search tiles and context lines (12), the room intro, search and directory rows | regular; semibold on unread and selected rows | [C34], [C35]; join rule below |
 | Room people must be invited to or ask to join | `lock` | the same places and sizes as `number` | regular; semibold on unread and selected rows | [C34]; 3.14.1; join rule below |
+| A dialog title's room glyph for a room people must be invited to | `lock.fill` | Add People's and the room forms' 22 pt title, before the room's name, as Slack's "Add people to 🔒 september" (`channel-management/016`) | 18 bold, `bodyText` | [C67] |
 | Typing | three drawn 3 pt dots, not a symbol | a row's trailing slot; the typing line | `typingCycle` | [C29], [C59] |
 | Degraded federation | `exclamationmark.triangle` | a row's trailing slot (14, `listMeta`), beside a failing control (13, `metaText`), health lines (13, `listMeta`) | outline; never red | [C34], [C36]; 3.21 |
 | Not delivered | `exclamationmark.circle.fill` | a row's trailing slot (14), the avatar gutter (16) | `failure` | [C34], [C48] |
@@ -2404,7 +2405,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
-| Settings panes | `gearshape`, `at`, `bell.badge`, `hand.raised`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `app.connected.to.app.below.fill`, `paintbrush`, `plus.circle` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security changes from `lock.shield` to keep the padlock rule absolute |
+| Settings panes | `gearshape`, `at`, `bell.badge`, `lock`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `app.connected.to.app.below.fill`, `paintbrush`, `plus.circle` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security takes Slack's own Privacy glyph, the outline `lock` (`preferences/057`) |
 | Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window and the call capsule (End in `systemRed`) | clear glass; template white | revision 2 |
 
 Custom symbols, the only four, each built from system symbols in the SF Symbols app and drawn with one shape in
@@ -14901,13 +14902,14 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   | Appearance | `paintbrush` | `.appearance` | 3.24.9 |
   | Messages & Media | `text.bubble` | `.messagesAndMedia` (was `.media`) | 3.24.7 |
   | Calls | `video` | `.calls` | 3.24.10 |
-  | Privacy & Security | `hand.raised` | `.privacyAndSecurity` (was `.security`) | 3.24.6 |
+  | Privacy & Security | `lock` | `.privacyAndSecurity` (was `.security`) | 3.24.6 |
   | Agents | `app.connected.to.app.below.fill` | `.agents(request:)` | 3.24.13 |
   | Storage | `internaldrive` | `.storage` | 3.24.11 |
   | Advanced | `gearshape` | `.advanced` | 3.24.12 |
 
   The account rows are `SettingsPane.account(AccountKey, tab:)` (was `.accounts`). Privacy & Security uses
-  `hand.raised` because the padlock means a room people must be invited to and encryption uses shields (3.14.1); the
+  `lock`, the glyph of Slack's own Privacy pane (`preferences/057`); in the pane list it names the pane, never a room,
+  so the padlock's room meaning (3.14.1) does not apply there. The
   Agents symbol is revision 2's, confirmed by the render audit (AA 16). Agents sits right after Privacy & Security
   because approving apps is a privacy decision (owner decision 17, CR-W14-28). Check: `SymbolAudit` (each symbol is in
   2.8's table and exists on this Mac); `settingsPaneListOrderIsFixed`.

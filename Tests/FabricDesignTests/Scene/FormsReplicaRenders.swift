@@ -12,8 +12,8 @@ import Testing
 /// The room forms beside Slack's dialogs at the same scale (the owner's bar): New Group or Room's first two steps beside
 /// Slack's Create a channel (`channel-management/005`, `006`), and Add People with a chip beside Slack's Add people
 /// (`channel-management/016`), with the same name and person where the forms take them. Each render is written with a
-/// side-by-side PNG: Slack's dialog cropped out of its capture on the left, Fabric's sheet on the right, both at 2x and
-/// top-aligned. The captures live outside git (DESIGN.md 5.6): a Mac without them gets the renders alone.
+/// side-by-side PNG: Slack's dialog cropped out of its capture and resampled from the capture's 1.85x to 2x on the left,
+/// Fabric's sheet on the right, top-aligned, so a point measures the same on both sides. The captures live outside git (DESIGN.md 5.6): a Mac without them gets the renders alone.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FormsReplicaRenders {
@@ -76,7 +76,7 @@ struct FormsReplicaRenders {
         let capture = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(reference)")
         let target = output.png.deletingLastPathComponent().appending(path: "\(state).side-by-side.png")
         if FileManager.default.fileExists(atPath: capture.path(percentEncoded: false)) {
-            try CroppedSideBySide.write(reference: capture, crop: modal, render: output.png, to: target)
+            try CroppedSideBySide.write(reference: capture, crop: modal, scale: CroppedSideBySide.dialogCaptureScale, render: output.png, to: target)
         }
         return target
     }

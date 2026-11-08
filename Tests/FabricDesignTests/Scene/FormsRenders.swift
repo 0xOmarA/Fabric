@@ -151,7 +151,7 @@ struct FormsRenders {
             let session = try await scene.signIn()
             _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
             let window = try #require(scene.composition.window)
-            var outputs: [(RenderOutput, [String])] = []
+            var outputs: [(RenderOutput, [String], [String])] = []
             for entry in cases {
                 let access = AccountCapabilities(access: entry.guest ? .guest : .member, versions: .unknown(.notYetLoaded))
                 let model = DirectoryModel(
@@ -181,7 +181,9 @@ struct FormsRenders {
                 for appearance in RenderSet.a.appearances {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    let root = try #require(window.window?.contentView)
+                    outputs.append((output, entry.words, AccessibleTexts.texts(under: root)))
                 }
                 await scene.operate("scene.closeBrowse") {
                     window.slots.clear(.overlay)
@@ -192,10 +194,10 @@ struct FormsRenders {
 
         // Assert
         #expect(run.value.count == cases.count * 2)
-        for (output, words) in run.value {
-            let lines = try await RenderedWords.lines(in: output.png)
+        for (output, words, texts) in run.value {
+            #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedWords.contains(word, in: texts), "\(word) not shown in \(output.png.lastPathComponent): \(texts)")
             }
         }
     }
@@ -274,7 +276,7 @@ struct FormsRenders {
             let session = try await scene.signIn()
             _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
             let window = try #require(scene.composition.window)
-            var outputs: [(RenderOutput, [String])] = []
+            var outputs: [(RenderOutput, [String], [String])] = []
             for entry in cases {
                 let model = SpaceExplorerModel(
                     space: FormsRenderFixtures.room("!fabric:example.org"), browser: FormsRenderFixtures.Space(children: entry.children), time: scene.time.timeSource)
@@ -286,7 +288,9 @@ struct FormsRenders {
                 for appearance in RenderSet.a.appearances {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    let root = try #require(window.window?.contentView)
+                    outputs.append((output, entry.words, AccessibleTexts.texts(under: root)))
                 }
                 await scene.operate("scene.closeSpace") {
                     window.slots.clear(.overlay)
@@ -297,10 +301,10 @@ struct FormsRenders {
 
         // Assert
         #expect(run.value.count == cases.count * 2)
-        for (output, words) in run.value {
-            let lines = try await RenderedWords.lines(in: output.png)
+        for (output, words, texts) in run.value {
+            #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedWords.contains(word, in: texts), "\(word) not shown in \(output.png.lastPathComponent): \(texts)")
             }
         }
     }

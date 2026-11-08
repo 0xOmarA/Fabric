@@ -129,7 +129,7 @@ struct SkeletonTintAndRowTests {
         #expect(indents == [24, 24, 0])
         #expect(allowed == [false, true, true])
         #expect(PrefsCheckboxRow.titleColour(enabled: false) == .fixed(.disabledGlyph) && PrefsCheckboxRow.helpColour(enabled: false) == .fixed(.disabledGlyph))
-        #expect(PrefsCheckboxRow.titleColour(enabled: true) == .fixed(.bodyText) && PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.metaText))
+        #expect(PrefsCheckboxRow.titleColour(enabled: true) == .fixed(.bodyText) && PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.prefsDescriptionText))
     }
 
     /// C69's list card in the gallery: each row ends with the remove glyph in `metaText` inside its 24 pt target at the

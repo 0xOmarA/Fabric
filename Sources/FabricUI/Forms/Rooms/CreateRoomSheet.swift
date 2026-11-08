@@ -240,7 +240,7 @@ package final class CreateRoomSheetController: FormSheetController {
         name.onReturn = { [weak self] in self?.next() }
         nameBox = name
         topicBox = topic
-        let next = FormKit.button(FormsCopy.next, style: .green, height: 32, minimumWidth: 72)
+        let next = FormKit.button(FormsCopy.next, style: .green, height: 36, minimumWidth: 72)
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
@@ -290,10 +290,10 @@ package final class CreateRoomSheetController: FormSheetController {
             add.toggle.action = #selector(addToSpaceToggled(_:))
             body.append(add)
         }
-        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 32, minimumWidth: 72)
+        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 36, minimumWidth: 72)
         back.target = self
         back.action = #selector(backPressed)
-        let next = FormKit.button(FormsCopy.next, style: .green, height: 32, minimumWidth: 72)
+        let next = FormKit.button(FormsCopy.next, style: .green, height: 36, minimumWidth: 72)
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
@@ -359,11 +359,11 @@ package final class CreateRoomSheetController: FormSheetController {
         FormKit.fillWidth(field)
         let state = model.state
         let busy = state == .creating
-        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 32, minimumWidth: 72)
+        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 36, minimumWidth: 72)
         back.target = self
         back.action = #selector(backPressed)
         back.isEnabled = !busy
-        let create = FormKit.button(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green, height: 32, minimumWidth: 80)
+        let create = FormKit.button(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green, height: 36, minimumWidth: 80)
         create.target = self
         create.action = #selector(createPressedButton)
         create.keyEquivalent = "\r"
@@ -501,12 +501,12 @@ package final class CreateRoomSheetController: FormSheetController {
     }
 
     /// The encryption switch changed.
-    @objc private func encryptionToggled(_ sender: NSSwitch) {
+    @objc private func encryptionToggled(_ sender: NSButton) {
         draft.encrypted = sender.state == .on
     }
 
     /// The space switch changed.
-    @objc private func addToSpaceToggled(_ sender: NSSwitch) {
+    @objc private func addToSpaceToggled(_ sender: NSButton) {
         draft.addToSpace = sender.state == .on
     }
 

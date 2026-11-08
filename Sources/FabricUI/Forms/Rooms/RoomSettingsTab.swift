@@ -9,7 +9,7 @@ package enum SettingsRow {
     /// A label row: a 13 pt Bold label over a 14 pt value (`metaText` for a placeholder), an optional 12.5 pt line
     /// under it, a leading avatar or symbol, and a trailing link ("Edit", "Copy") on the label's baseline.
     case label(label: String, value: String, placeholder: Bool, line: String?, leading: NSView?, link: (String, Selector)?, monospaced: Bool)
-    /// A switch row: the title in 14 pt, an optional line under it, and a small `NSSwitch` trailing.
+    /// A switch row: the title in 15 pt, an optional line under it, and Slack's toggle (`FormToggle`) trailing.
     case toggle(title: String, line: String?, isOn: Bool, action: Selector?)
     /// An action row: an optional 15 pt leading symbol and the title in 14 pt `link`.
     case action(symbol: SymbolName?, title: String, action: Selector)
@@ -117,8 +117,7 @@ package final class SettingsCardView: FormSurfaceView {
             view.setAccessibilityElement(true)
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
         case .toggle(let title, let line, let isOn, let action):
-            let toggle = NSSwitch()
-            toggle.controlSize = .small
+            let toggle = FormToggle()
             toggle.state = isOn ? .on : .off
             toggle.target = target
             toggle.action = action
@@ -465,7 +464,7 @@ package final class RoomSettingsTabController: NSViewController {
     }
 
     /// The Allow Guests switch changed: the change is saved at once (a guest is asked first).
-    @objc private func guestsToggled(_ sender: NSSwitch) {
+    @objc private func guestsToggled(_ sender: NSButton) {
         model.dismiss()
         var draft = model.settingsShown
         draft = draft.with(guests: sender.state == .on ? .allowed : .notAllowed)
@@ -605,10 +604,10 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// Builds the sheet for the draft.
     private func build() {
-        let cancel = FormKit.button(FormsCopy.cancel, style: .outlined, height: 32, minimumWidth: 72)
+        let cancel = FormKit.button(FormsCopy.cancel, style: .outlined, height: 36, minimumWidth: 72)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
-        let save = FormKit.button(FormsCopy.saveChanges, style: .green, height: 32)
+        let save = FormKit.button(FormsCopy.saveChanges, style: .green, height: 36)
         save.target = self
         save.action = #selector(savePressed)
         save.keyEquivalent = "\r"

@@ -66,25 +66,34 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
     }
 }
 
-/// A chip of the people token field, as Slack's (`channel-management/016`): 28 pt tall, radius 4, `mentionOtherFill`,
-/// the person's 28 pt avatar flush at its leading edge, 8 pt, the name in 15 pt `bodyText`, 6 pt, a 9 pt `chevron.down`
-/// in `metaText`, 8 pt; a chip that finds no one has no fill, a 1 pt `controlEdge`, no avatar, its text in `metaText`
-/// and the help "No one with this ID". A click opens the chip's menu.
+/// A chip of the people token field, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
+/// `mentionOtherFill`, the person's 32 pt avatar flush at its leading edge, 8 pt, the name in 18 pt `bodyText`, 8 pt, a
+/// 12 pt `xmark` in `bodyText` that removes the chip, 8 pt; a chip that finds no one has no fill, a 1 pt `controlEdge`,
+/// no avatar, its text in `metaText` and the help "No one with this ID". A click elsewhere opens the chip's menu
+/// (Co-creator, Copy User ID, Remove).
 package final class PersonChipView: FormSurfaceView {
     /// The chip's person.
     package let token: PersonToken
     /// The chip's height, which its avatar's side matches.
-    package static let height: CGFloat = 28
+    package static let height: CGFloat = 32
     /// Called on a click (the field opens the chip's menu).
     package var onClick: (() -> Void)?
+    /// Called when the chip's `xmark` is pressed (the field removes the chip).
+    package var onRemove: (() -> Void)?
+    /// The chip's remove button.
+    package let removeButton: NSButton
 
     /// A chip for `token`.
     package init(_ token: PersonToken) {
         self.token = token
+        removeButton = NSButton(image: FabricSymbol.image(SymbolUse(.xmark, 12, .medium)) ?? NSImage(), target: nil, action: nil)
         super.init(fill: token.isUnknown ? nil : .mentionOtherFill, edge: token.isUnknown ? .controlEdge : nil, radius: 4)
         let ink: ColourRole = token.isUnknown ? .metaText : .bodyText
-        let name = FormKit.label(token.title, font: FormKit.bodyFont, ink: ink)
-        let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: .metaText)
+        let name = FormKit.label(token.title, font: FormKit.inputFont, ink: ink)
+        removeButton.isBordered = false
+        removeButton.contentTintColor = FabricColor.color(ink)
+        removeButton.setAccessibilityLabel(FormsCopy.removeChip)
+        removeButton.toolTip = FormsCopy.removeChip
         var views: [NSView] = []
         if let user = token.user {
             let avatar = AvatarView(side: Self.height, surface: .card)
@@ -93,9 +102,8 @@ package final class PersonChipView: FormSurfaceView {
             NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
             views.append(avatar)
         }
-        views += [name, chevron]
+        views += [name, removeButton]
         let row = FormKit.row(views, spacing: 8)
-        row.setCustomSpacing(6, after: name)
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.height),
@@ -103,6 +111,8 @@ package final class PersonChipView: FormSurfaceView {
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        removeButton.target = self
+        removeButton.action = #selector(removePressed)
         setAccessibilityElement(true)
         setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name)
@@ -120,6 +130,11 @@ package final class PersonChipView: FormSurfaceView {
     /// A click opens the chip's menu.
     override package func mouseDown(with event: NSEvent) {
         onClick?()
+    }
+
+    /// The `xmark` removes the chip.
+    @objc private func removePressed() {
+        onRemove?()
     }
 
     /// VoiceOver's press opens the chip's menu.
@@ -171,7 +186,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         input.isBordered = false
         input.drawsBackground = false
         input.focusRingType = .none
-        input.font = FormKit.bodyFont
+        input.font = FormKit.inputFont
         input.textColor = FabricColor.color(.bodyText)
         input.cell?.isScrollable = true
         input.cell?.usesSingleLineMode = true
@@ -306,6 +321,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
                 }
                 self.menu(forChipAt: index).popUp(positioning: nil, at: CGPoint(x: 0, y: chip.bounds.height + 2), in: chip)
             }
+            chip.onRemove = { [weak self] in self?.remove(at: index) }
             addSubview(chip)
         }
         lastSelected = false
@@ -317,7 +333,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// The placeholder shows only while there are no chips.
     private func applyPlaceholder() {
         input.placeholderAttributedString = NSAttributedString(
-            string: tokens.isEmpty ? placeholder : "", attributes: [.font: FormKit.bodyFont, .foregroundColor: FabricColor.color(.placeholder)])
+            string: tokens.isEmpty ? placeholder : "", attributes: [.font: FormKit.inputFont, .foregroundColor: FabricColor.color(.placeholder)])
     }
 
     /// The frames of the chips and the input for `width`, and the height they take.
@@ -415,7 +431,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
                 remove(at: tokens.count - 1)
             } else {
                 lastSelected = true
-                chips.last?.edge = .focusRing
+                chips.last?.edge = .link
                 chips.last?.edgeWidth = 2
             }
             return true
@@ -425,8 +441,8 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     }
 }
 
-/// The people token field inside its bordered box (3.17.2 step 3, 3.17.3): radius 8, a 1 pt `controlEdge` and the
-/// `focusRing` while editing, at least 36 pt tall and growing a line at a time.
+/// The people token field inside its bordered box (3.17.2 step 3, 3.17.3): radius 8, a 1 pt `controlEdge` and Slack's
+/// 2 pt `link` blue while editing, at least 44 pt tall (Slack's dialog input) and growing a line at a time.
 package final class PeopleFieldBox: FormSurfaceView {
     /// The field.
     package let tokens: PeopleTokenField
@@ -438,7 +454,7 @@ package final class PeopleFieldBox: FormSurfaceView {
         tokens.translatesAutoresizingMaskIntoConstraints = false
         addSubview(tokens)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            heightAnchor.constraint(greaterThanOrEqualToConstant: FormTextBox.sheetHeight),
             tokens.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             tokens.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             tokens.topAnchor.constraint(equalTo: topAnchor, constant: 6),
@@ -452,17 +468,17 @@ package final class PeopleFieldBox: FormSurfaceView {
         nil
     }
 
-    /// Draws the box as being edited (the `focusRing` edge, 2 pt).
+    /// Draws the box as being edited (the `link` edge, 2 pt).
     package func showEditingLook(_ editing: Bool) {
-        edge = editing ? .focusRing : .controlEdge
+        edge = editing ? .link : .controlEdge
         edgeWidth = editing ? 2 : 1
     }
 }
 
 /// The suggestions panel under a people token field ([C63]'s menu-style panel): an opaque card with a 12 pt radius and
 /// a soft shadow, 32 pt rows of a 20 pt avatar, the name in 14 pt Bold and, only where two share a name, the user ID in
-/// 13 pt `metaText`; the highlighted row takes the accent with `onPrimary` text, as Slack's highlight and the system's
-/// menus do. While the server's user directory is read, a 28 pt "Searching example.org…" row ends the list.
+/// 13 pt `metaText`; the highlighted row takes Slack's selection blue (`prefsNavSelected`) with `onPrimary` text, as Slack's highlight does,
+/// whatever the system accent. While the server's user directory is read, a 28 pt "Searching example.org…" row ends the list.
 package final class PeopleSuggestionsView: FormSurfaceView {
     /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
@@ -565,7 +581,7 @@ private final class SuggestionRowView: FormSurfaceView {
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
-        super.init(fill: isHighlighted ? .accent : nil, edge: nil, radius: 6)
+        super.init(fill: isHighlighted ? .prefsNavSelected : nil, edge: nil, radius: 6)
         let avatar = AvatarView(side: 20, surface: .card)
         avatar.show(.defaultAvatar(userID: suggestion.user.rawValue))
         avatar.translatesAutoresizingMaskIntoConstraints = false

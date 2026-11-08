@@ -42,6 +42,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case number = "number"
     /// 2.8: Room people must be invited to or ask to join.
     case lock = "lock"
+    /// 2.8: A dialog title's room glyph for a room people must be invited to.
+    case lockFill = "lock.fill"
     /// 2.8: Degraded federation.
     case exclamationmarkTriangle = "exclamationmark.triangle"
     /// 2.8: Not delivered.

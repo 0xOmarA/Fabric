@@ -104,21 +104,35 @@ struct SettingsReplica: Sendable, CustomTestStringConvertible {
     ]
 }
 
-/// The side-by-side image of a crop of a capture and a render, each at its own pixel size (both 2x), top-aligned and
-/// 16 pixels apart on white, so lengths compare directly.
+/// The side-by-side image of a crop of a capture and a render, top-aligned and 16 pixels apart on white, both at 2x so
+/// lengths compare directly: a capture taken at another scale (the channel-management dialogs are at about 1.85x,
+/// measured from their 22 pt titles' 29 to 30 px caps) is resampled by `scale` to 2x first.
 enum CroppedSideBySide {
-    /// Writes the comparison of `crop` of `reference` and `render` to `output` as a PNG.
-    static func write(reference: URL, crop: CGRect, render: URL, to output: URL) throws {
-        guard let whole = image(at: reference), let capture = whole.cropping(to: crop), let fabric = image(at: render) else {
+    /// The channel-management captures' factor to 2x: Slack's 22 pt dialog titles measure a 29 to 30 px cap there and
+    /// 32 px in the Preferences captures, which are at 2x.
+    static let dialogCaptureScale: CGFloat = 2 / 1.85
+
+    /// Writes the comparison of `crop` of `reference`, resampled by `scale`, and `render` to `output` as a PNG.
+    static func write(reference: URL, crop: CGRect, scale: CGFloat = 1, render: URL, to output: URL) throws {
+        guard let whole = image(at: reference), let cropped = whole.cropping(to: crop), let fabric = image(at: render) else {
             throw RenderFailure.unreadable(reference.path(percentEncoded: false))
         }
+        var resampled = CIImage(cgImage: cropped)
+        if scale != 1, let filter = CIFilter(name: "CILanczosScaleTransform") {
+            filter.setValue(resampled, forKey: kCIInputImageKey)
+            filter.setValue(scale, forKey: kCIInputScaleKey)
+            filter.setValue(1, forKey: kCIInputAspectRatioKey)
+            resampled = filter.outputImage ?? resampled
+        }
+        let captureWidth = Int(resampled.extent.width.rounded())
+        let captureHeight = Int(resampled.extent.height.rounded())
         let gap = 16
-        let width = capture.width + gap + fabric.width
-        let height = max(capture.height, fabric.height)
+        let width = captureWidth + gap + fabric.width
+        let height = max(captureHeight, fabric.height)
         let canvas = CGRect(x: 0, y: 0, width: width, height: height)
-        let left = CIImage(cgImage: capture).transformed(by: CGAffineTransform(translationX: 0, y: CGFloat(height - capture.height)))
+        let left = resampled.transformed(by: CGAffineTransform(translationX: -resampled.extent.minX, y: CGFloat(height - captureHeight) - resampled.extent.minY))
         let right = CIImage(cgImage: fabric).transformed(
-            by: CGAffineTransform(translationX: CGFloat(capture.width + gap), y: CGFloat(height - fabric.height)))
+            by: CGAffineTransform(translationX: CGFloat(captureWidth + gap), y: CGFloat(height - fabric.height)))
         let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: canvas)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
             let composed = CIContext().createCGImage(right.composited(over: left.composited(over: white)), from: canvas, format: .RGBA8, colorSpace: space)
