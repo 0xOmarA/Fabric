@@ -90,12 +90,13 @@ package final class RoomListModel: Observable {
         query.update(RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows))
     }
 
-    /// Whether the read adds the unread rooms past its page, for the sidebar's Unread filter.
+    /// Whether the read adds the unread rooms past its page, for the sidebar's Unread filter and collapsed sections.
     package var unreadRows: Bool {
         query.parameters.unreadRows
     }
 
-    /// Whether the sidebar's Unread filter is on, so the read adds the unread rooms past its page (DESIGN.md 3.5.7).
+    /// Whether the sidebar's Unread filter is on or a section is collapsed, so the read adds the unread rooms past its
+    /// page (DESIGN.md 3.4.3, 3.5.7).
     package func setUnreadRows(_ on: Bool) {
         let current = query.parameters
         guard current.unreadRows != on else {

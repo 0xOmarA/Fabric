@@ -36,6 +36,11 @@ final class GenerationBroadcast: Sendable {
         return pair.stream
     }
 
+    /// The live streams of `account` (tests and diagnostics).
+    func followerCount(of account: AccountKey) -> Int {
+        state.withLock { $0.followers[account]?.count ?? 0 }
+    }
+
     /// The position of a read that starts now, before it touches the store.
     func startRead() -> ReadOrder {
         state.withLock { table in

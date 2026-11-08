@@ -208,15 +208,15 @@ package final class TimelineModel: Observable {
         return storedCardUploads
     }
 
-    /// The rows the table shows: the window, then the echoes when the window ends at the live end, each placed in its
-    /// sender's run (`TranscriptRuns`, DESIGN C40). An echo of a day the window does not end on gets that day's divider
-    /// before it, as its placed event will. Only a window that holds the account's newest own message reserves the status
-    /// line [C48]: a main window that reaches the live end, or a thread's, which is always the thread's newest replies.
+    /// The rows the table shows: the window, then the echoes when the window holds the newest rows (a main window that
+    /// ends at the live end, or a thread's, which is always the thread's newest replies), each placed in its sender's run
+    /// (`TranscriptRuns`, DESIGN C40). An echo of a day the window does not end on gets that day's divider before it, as
+    /// its placed event will. Only a window that holds the account's newest own message reserves the status line [C48].
     package var rows: [TimelineItem] {
         switch content {
         case .loaded(let loaded):
             let output = loaded.output
-            guard Self.reachesLiveEnd(output.liveEdge) else {
+            guard holdsNewest(at: output.liveEdge) else {
                 return TranscriptRuns.placed(output.items, own: output.own, statusLine: statusLine(at: output.liveEdge))
             }
             let placed = Set(output.items.map(\.id))
@@ -231,11 +231,18 @@ package final class TimelineModel: Observable {
     }
 
     /// Where a window whose live end stands at `edge` reserves the status line: on the newest own message when it holds
-    /// it (it reaches the live end, or it is a thread's page, `ThreadRowsQuery.latest`), nowhere in older history.
+    /// it, nowhere in older history.
     private func statusLine(at edge: LiveEdgeState) -> StatusLinePlacement {
+        holdsNewest(at: edge) ? .newestOwn : .none
+    }
+
+    /// Whether a window whose live end stands at `edge` holds the newest rows, where echoes follow and the newest own
+    /// message reserves the status line: it reaches the live end, or it is a thread's page (`ThreadRowsQuery.latest`),
+    /// which is always the thread's newest replies though it never reads as at the live end.
+    private func holdsNewest(at edge: LiveEdgeState) -> Bool {
         switch thread {
-        case .thread: .newestOwn
-        case .main: Self.reachesLiveEnd(edge) ? .newestOwn : .none
+        case .thread: true
+        case .main: Self.reachesLiveEnd(edge)
         }
     }
 
@@ -971,6 +978,7 @@ package final class TimelineModel: Observable {
             let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
             var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
+            echo.placement = MessagePlacement.of(outgoing: item.content)
             return echo
         case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil

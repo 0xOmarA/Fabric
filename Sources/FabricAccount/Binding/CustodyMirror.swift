@@ -70,6 +70,11 @@ package actor CustodyMirror {
         changes.subscribe()
     }
 
+    /// The live subscriptions of `stateChanges()` (tests and diagnostics).
+    package nonisolated var stateSubscriberCount: Int {
+        changes.subscriberCount
+    }
+
     /// Returns once the item records `watermark` or more: a readiness wait that writes nothing while the
     /// keychain is unavailable and is never a park. Returns `.leaseEnded` once `finish()` ran and `.cancelled`
     /// when the calling task is cancelled; the caller then issues nothing.
@@ -106,10 +111,10 @@ package actor CustodyMirror {
         await writeWanted()
     }
 
-    /// Runs the post-commit hook after every commit of `feed` until the calling task is cancelled or the lease
-    /// ends.
-    package func follow(_ feed: ChangeFeed) async {
-        let subscription = feed.subscribeToEveryCommit()
+    /// Runs the post-commit hook after every commit `subscription` brings until the calling task is cancelled or the
+    /// lease ends. `subscription` is the feed's subscription to every commit, taken before the call (when the lease
+    /// builds its helpers), so no commit between then and this task's start is missed.
+    package func follow(_ subscription: ChangeSubscription) async {
         for await _ in subscription.wakeups {
             _ = subscription.drain()
             await commitObserved()

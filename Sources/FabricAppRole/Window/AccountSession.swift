@@ -99,8 +99,9 @@ package final class AccountSession {
     package var shownChanged: () -> Void = {}
     /// Called after the list's filter changed (a rail tab, a space tile, a View menu item).
     package var filterChanged: () -> Void = {}
-    /// The display name the user's own stored member events state, once read after the first frame (3.19's account
-    /// menu and the profile menu title the account with it); nil while unread or when no member event names the user.
+    /// The user's own display name as the server's profile holds it, read once the runtime runs and again whenever a
+    /// commit changes the name the user's own member events state (a rename on another device): 3.19's account menu, the
+    /// profile menu and the rail title the account with it. Nil while unread or when the profile names no one.
     package private(set) var ownName: UserText?
     /// Called after `ownName` was read.
     package var ownNameChanged: () -> Void = {}
@@ -118,6 +119,8 @@ package final class AccountSession {
     private let standingTasks: ModelTasks
     /// Whether `startWatching()` ran.
     private var watching = false
+    /// Whether `startFollowingOwnName()` ran.
+    private var followingOwnName = false
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -263,9 +266,8 @@ package final class AccountSession {
     }
 
     /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner,
-    /// its active server notices, the receipt choice its typing notifications follow, the Show When I'm Online choice
-    /// the profile menu shows, and the user's own display name), once the first frame is drawn: nothing of it may delay
-    /// the launch (ES 1.9).
+    /// its active server notices, the receipt choice its typing notifications follow and the Show When I'm Online choice
+    /// the profile menu shows), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -276,25 +278,63 @@ package final class AccountSession {
         serverNotices.start()
         receiptChoice.start()
         _ = settings.presence
+    }
+
+    /// Starts following the user's own display name, which asks the server: once the runtime runs, so a quit during the
+    /// launch sends nothing.
+    package func startFollowingOwnName() {
+        guard !followingOwnName else {
+            return
+        }
+        followingOwnName = true
         readOwnName()
     }
 
-    /// Reads the display name the user's own stored member events state.
+    /// Reads the user's own display name from the server's profile, and follows the account's own member events: a
+    /// commit that changes the name they state reads the profile again. It subscribes, then notes the stored name, then
+    /// reads, so a rename committed in between is in the read, and a later one wakes the follower with a new name.
     private func readOwnName() {
         let readers = surface.readers
         let user = surface.account.userId
+        let subscription = surface.feed.subscribe([.membership])
         tasks.spawn { [weak self] in
-            do {
-                let stored = try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
-                guard let self, case .named(let name) = stored else {
-                    return
+            var stored = await Self.storedOwnName(of: user, readers: readers)
+            await self?.readOwnProfileName()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                let now = await Self.storedOwnName(of: user, readers: readers)
+                guard now != stored else {
+                    continue
                 }
-                self.ownName = name
-                self.ownNameChanged()
-            } catch {
-                Log.ui.error("the own display name could not be read: \(String(describing: error), privacy: .public)")
+                stored = now
+                await self?.readOwnProfileName()
             }
         }
+    }
+
+    /// The name the user's own stored member events state now; nil when they cannot be read.
+    private nonisolated static func storedOwnName(of user: UserId, readers: ReaderPool) async -> StoredMemberName? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+        } catch {
+            Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Reads the profile's display name; an unreadable profile keeps what was known.
+    private func readOwnProfileName() async {
+        let name: UserText?
+        switch await settings.readOwnDisplayName() {
+        case .named(let named): name = named
+        case .unnamed: name = nil
+        case .unreadable: return
+        }
+        guard name != ownName else {
+            return
+        }
+        ownName = name
+        ownNameChanged()
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
@@ -652,7 +692,8 @@ package struct SessionServices {
     package let poster: any AccessibilityPosting
     /// The continuous clock of pointer holds.
     package let clock: any InstantClock
-    /// The clock the timelines stamp echoes with and wake their pending look on: the wall time moved on by `clock`.
+    /// The clock the timelines stamp echoes with and wake their pending look on: the window's (the Mac's wall clock in the
+    /// running app), or the wall time moved on by `clock` when none is given.
     package let echoClock: any EchoClock
     /// The locale texts are formatted in.
     package let locale: Locale
@@ -683,7 +724,7 @@ package struct SessionServices {
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
-        conversations: ConversationPreferences = .memory()
+        conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -691,7 +732,7 @@ package struct SessionServices {
         self.focus = focus
         self.poster = poster
         self.clock = clock
-        echoClock = InstantEchoClock(clock: clock)
+        self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.locale = locale
         self.freshness = freshness
         self.warm = warm

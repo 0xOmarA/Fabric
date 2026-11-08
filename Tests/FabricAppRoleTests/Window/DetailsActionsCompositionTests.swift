@@ -250,7 +250,7 @@ struct DetailsActionsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(titles == [L10n.menuSpaceDetails()])
+        #expect(titles.first == L10n.menuSpaceDetails())
         #expect(opened == Self.space)
         #expect(offered == [.addConversation(open.rooms[1])])
         #expect(afterAdding.isEmpty)

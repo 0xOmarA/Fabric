@@ -29,7 +29,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package static let liveEdgeSlack: CGFloat = 2
 
     /// The window-wide services.
-    let environment: TimelineEnvironment
+    package let environment: TimelineEnvironment
     /// The scroll view.
     let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.

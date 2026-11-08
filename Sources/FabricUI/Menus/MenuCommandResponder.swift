@@ -24,7 +24,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// the A105 repair's screen-share entry point lands, so it stays a disabled stub.
     package static let answered: Set<FabricMenuAction> = [
         .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleDetails,
-        .showSpace, .showMessagesScope, .showPeople,
+        .showSpace, .showMessagesScope, .showPeople, .toggleCompactRows,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
@@ -44,6 +44,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showMessagesScope: return .home
         case .showPeople: return .directMessages
         case .toggleDetails: return .toggleInspector
+        case .toggleCompactRows: return .toggleCompactRows
         case .showSpace:
             guard let tag = (sender as? NSMenuItem)?.tag, let slot = SpaceSlot(rawValue: tag) else {
                 return nil
@@ -77,7 +78,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
         case .pasteAsFormattedMarkdown, .showUnread, .showMentions,
-            .toggleCompactRows, .toggleShowTimes, .toggleJoinsAndLeaves, .editLastMessage, .toggleUserTag, .newTag, .copyConversationLink,
+            .toggleShowTimes, .toggleJoinsAndLeaves, .editLastMessage, .toggleUserTag, .newTag, .copyConversationLink,
             .goToPinned, .goToFirstUnpinned, .jumpToDate, .verifyPerson, .forgetConversation, .removeFromList, .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
             .toggleComposerCodeBlock, .contactServerSupport:
@@ -85,13 +86,14 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         }
     }
 
-    /// Enables an item when its command applies now.
+    /// Enables an item when its command applies now, and checks it when its command says so.
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let selector = menuItem.action, let action = FabricMenuAction(selector: selector), let handler,
             let command = Self.command(for: action, sender: menuItem)
         else {
             return false
         }
+        menuItem.state = handler.isChecked(command) ? .on : .off
         return handler.canPerform(command)
     }
 
@@ -123,6 +125,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func showPeople(_ sender: Any?) { run(.showPeople, sender) }
     /// View › Show Details.
     @objc package func toggleDetails(_ sender: Any?) { run(.toggleDetails, sender) }
+    /// View › Use Compact Rows.
+    @objc package func toggleCompactRows(_ sender: Any?) { run(.toggleCompactRows, sender) }
     /// View › a space.
     @objc package func showSpace(_ sender: Any?) { run(.showSpace, sender) }
     /// View › Bigger.

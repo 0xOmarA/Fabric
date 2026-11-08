@@ -4,8 +4,8 @@ package import FabricPresentation
 /// which scrolls to the New line) and highlighted messages the account has not seen above them ("@ N", which jumps to
 /// the nearest). The "new below" pill counts arrivals itself.
 nonisolated package struct AbovePills: Equatable {
-    /// The unread messages after the New line while it lies above the visible rows and was not reached; nil hides the
-    /// pill.
+    /// The unread messages after the New line while one of them lies above the visible rows and the New line was not
+    /// reached; nil hides the pill, also when the New line is just off the top but every unread message is on screen.
     package var unread: Int?
     /// The rows of highlighted messages after the New line that lie above the visible rows and were never visible,
     /// oldest first, so the last is the nearest.
@@ -44,13 +44,12 @@ nonisolated package struct JumpPillTracker: Equatable {
         for index in visible where rows.indices.contains(index) && Self.highlighted(rows[index]) {
             seen.insert(rows[index].id)
         }
+        let above = (marker + 1)..<min(max(visible.lowerBound, marker + 1), rows.count)
         let unread: Int? =
-            marker < visible.lowerBound && !reachedNewLine
+            !reachedNewLine && rows[above].contains(where: Self.unreadMessage)
             ? rows[(marker + 1)...].count(where: Self.unreadMessage) : nil
-        let above = rows.indices.filter { index in
-            index > marker && index < visible.lowerBound && Self.highlighted(rows[index]) && !seen.contains(rows[index].id)
-        }
-        return AbovePills(unread: unread == 0 ? nil : unread, mentions: above.map { rows[$0].id })
+        let mentions = above.filter { Self.highlighted(rows[$0]) && !seen.contains(rows[$0].id) }
+        return AbovePills(unread: unread == 0 ? nil : unread, mentions: mentions.map { rows[$0].id })
     }
 
     /// The reader jumped to the New line.

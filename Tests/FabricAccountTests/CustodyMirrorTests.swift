@@ -112,7 +112,8 @@ struct CustodyMirrorTests {
         #expect(fixture.keychainWatermark == 5)
     }
 
-    /// The post-commit hook as the owner wires it (`follow(_:)` over the writer's change feed, OwnerParts) writes the
+    /// The post-commit hook as the owner wires it (`follow(_:)` over a subscription to the writer's change feed taken
+    /// before the hook's task starts, OwnerParts) writes the
     /// mirror right after a commit that advanced the watermark, so a later remote step finds it written and waits for
     /// no Keychain call; a commit while the keychain is locked turns the mirror unavailable, and a step waiting for that
     /// commit's watermark returns `leaseEnded` after `finish()` and issues nothing. The hook runs as a tracked task of
@@ -131,8 +132,8 @@ struct CustodyMirrorTests {
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
             maintainer: fixture.custodian.maintainer)
-        let hook = time.activity.root("test.mirror.follow") { await mirror.follow(feed) }
-        _ = await feed.subscribed(atLeast: 1)
+        let commits = feed.subscribeToEveryCommit()
+        let hook = time.activity.root("test.mirror.follow") { await mirror.follow(commits) }
         _ = await time.activity.idle()
 
         // Act

@@ -17,6 +17,11 @@ final class Broadcast<Value: Sendable>: Sendable {
     /// No subscribers yet.
     init() {}
 
+    /// The live subscribers (tests and diagnostics).
+    var subscriberCount: Int {
+        state.withLock { $0.byNumber.count }
+    }
+
     /// A stream of the values sent from now on.
     func subscribe() -> TrackedStream<Value> {
         let pair = TrackedStream<Value>.makeStream(bufferingPolicy: .bufferingNewest(16))

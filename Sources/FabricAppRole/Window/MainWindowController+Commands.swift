@@ -43,6 +43,8 @@ extension MainWindowController: MenuCommandHandling {
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages:
             session != nil && lockedSlots.state == .active
+        case .toggleCompactRows:
+            session != nil
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
@@ -96,6 +98,9 @@ extension MainWindowController: MenuCommandHandling {
         case .exportLogs, .reportProblem: presentExportLogs()
         case .showMainWindow: showWindow(nil)
         case .toggleSidebar: split.toggleSidebar(nil)
+        case .toggleCompactRows:
+            parts.preferences.compactRows.toggle()
+            applyRowDensity()
         case .jumpToLatest: timeline.jumpToLatest(nil)
         case .newMessage: askForNewMessage()
         case .newRoom: presentCreateRoom(isSpace: false)
@@ -134,6 +139,16 @@ extension MainWindowController: MenuCommandHandling {
         case .help: openHelp()
         case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
         }
+    }
+
+    /// Whether `command`'s item is checked: Use Compact Rows while the rows are compact.
+    package func isChecked(_ command: MenuCommand) -> Bool {
+        command == .toggleCompactRows && parts.preferences.compactRows
+    }
+
+    /// Shows the shown account's rows at the density the preferences hold (View › Use Compact Rows).
+    func applyRowDensity() {
+        session?.list.setDensity(parts.preferences.compactRows ? .compact : .standard)
     }
 
     // MARK: Navigation

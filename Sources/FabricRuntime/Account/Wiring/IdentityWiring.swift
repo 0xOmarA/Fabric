@@ -130,9 +130,14 @@ package final class GateCustody: SendCustody {
         mirrorState = Mutex(initial)
     }
 
-    /// Follows the mirror's state for the lease (a child of the account runtime).
-    package func followMirror() async {
-        for await state in mirror.stateChanges() {
+    /// Follows the mirror's state for the lease (a child of the account runtime): the state now, then each change
+    /// `states` brings. `states` is the mirror's `stateChanges()`, subscribed before the call (when the lease builds its
+    /// helpers), so a change after the custody read its initial state is never lost: one before the subscription shows
+    /// in the state read here, one after it comes through `states`.
+    package func followMirror(_ states: TrackedStream<MirrorState>) async {
+        let now = await mirror.state
+        mirrorState.withLock { $0 = now }
+        for await state in states {
             mirrorState.withLock { $0 = state }
         }
     }

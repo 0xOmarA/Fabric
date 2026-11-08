@@ -112,12 +112,15 @@ package final class DockController {
     private func readAll() async {
         var read: [DockAccount] = []
         var rooms: [BadgeRoom] = []
+        var badges: [AccountKey: BadgeValue] = [:]
         for row in await process.ownableAccounts() {
             let (account, badgeRooms) = await self.read(row)
             read.append(account)
             rooms += badgeRooms
+            badges[row.key] = DockBadge.value(badgeRooms)
         }
         accounts = failureOrder.stamp(read)
+        window?.accountBadges = badges
         let value = DockBadge.value(rooms)
         if value != badge {
             badge = value
