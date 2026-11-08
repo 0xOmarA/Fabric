@@ -182,14 +182,14 @@ struct RoomListReorderFixture {
     /// Focuses the list on row 4 by keyboard, bumps the oldest room, then asks for the new order.
     func reorderWhileFocused() async -> ListReorderOutcome {
         _ = window.window.makeFirstResponder(window.list.table)
-        window.list.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
         let focusedRoom = window.shownRooms[4]
+        window.list.table.selectRowIndexes(IndexSet(integer: window.list.row(of: focusedRoom) ?? 0), byExtendingSelection: false)
         _ = try? await window.store.sync([ListsMessage("$lbump", in: rooms[0], body: "bump", at: 1_700_000_900_000)])
         await window.run { window.modelRooms.first == rooms[0] && window.scheduler.state == .paused }
         let frozenRow = window.shownRooms.firstIndex(of: focusedRoom)
         window.list.refreshOrder()
         await window.run { window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
-        let selected = window.list.displayed.indices.contains(window.list.table.selectedRow) ? window.list.displayed[window.list.table.selectedRow].id : nil
+        let selected = window.list.room(atRow: window.list.table.selectedRow)
         return ListReorderOutcome(
             focusedRoom: focusedRoom, focusedRowBefore: 4, frozenRow: frozenRow, selectedRoomAfterUpdate: selected, orderAfterUpdate: window.shownRooms,
             modelOrder: window.modelRooms, keyboardFocusKept: window.window.firstResponder === window.list.table)

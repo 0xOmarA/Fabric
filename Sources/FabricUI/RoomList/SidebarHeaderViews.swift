@@ -1,0 +1,384 @@
+package import AppKit
+internal import FabricStrings
+
+/// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3): 28 pt, with 6 pt of space above
+/// every section but the first; a 9.5 pt `chevron.down` (`chevron.right` when collapsed) centred 20 pt from the
+/// pane's leading edge, then the name in 13 pt Semibold `listMeta` from x 30 (Favourites leads with `star` at x 30
+/// and the name 8 pt after it). A click anywhere on it collapses or expands the section; it has no menu.
+package final class SidebarSectionHeaderView: NSTableRowView {
+    /// The disclosure chevron.
+    private let chevron = DecorativeImageView()
+    /// The section's symbol, when it has one.
+    private let symbol = DecorativeImageView()
+    /// The name.
+    private let label = RowLabel()
+    /// The header shown.
+    package private(set) var header: SidebarHeader?
+    /// The list size.
+    private var listSize = ListSize.medium
+    /// Whether the pointer is over the header.
+    private var hovered = false
+    /// The hover tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// The reuse identifier of section headers.
+    package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.section")
+
+    /// An empty header.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        addSubview(chevron)
+        addSubview(symbol)
+        addSubview(label)
+        identifier = Self.reuseIdentifier
+        setAccessibilityElement(true)
+        setAccessibilityRole(.disclosureTriangle)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Subviews are framed from the top.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// The height of a header row: 28 pt, plus the 6 pt gap above every section but the first.
+    package static func height(first: Bool, listSize: ListSize = .medium) -> CGFloat {
+        FabricMetric.listRowPitch(listSize) + (first ? 0 : FabricMetric[.listSectionGap])
+    }
+
+    /// The name as drawn (tests read it back).
+    package var title: String {
+        label.stringValue
+    }
+
+    /// The chevron's frame as laid out (tests read it back).
+    package var chevronFrame: NSRect {
+        chevron.frame
+    }
+
+    /// The name's frame as laid out (tests read it back).
+    package var titleFrame: NSRect {
+        label.frame
+    }
+
+    /// Shows `header`.
+    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium) {
+        self.header = header
+        self.listSize = listSize
+        label.stringValue = header.section.title
+        restyle()
+    }
+
+    /// Applies the symbols, font and colours.
+    private func restyle() {
+        guard let header else {
+            return
+        }
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let meta = FabricColor.resolved(.listMeta, in: appearance).color
+        chevron.image = FabricSymbol.image(SymbolUse(header.collapsed ? .chevronRight : .chevronDown, 9.5, .semibold))
+        chevron.contentTintColor = meta
+        symbol.image = header.section == .favourites ? FabricSymbol.image(SymbolUse(.star, 13, .regular)) : nil
+        symbol.contentTintColor = meta
+        symbol.isHidden = symbol.image == nil
+        label.font = FabricFont.font(.listSection, list: listSize)
+        label.textColor = meta
+        setAccessibilityLabel(
+            header.collapsed
+                ? L10n.a11yListSectionCollapsed(section: header.section.title, count: header.count)
+                : L10n.a11yListSectionExpanded(section: header.section.title, count: header.count))
+        setAccessibilityExpanded(!header.collapsed)
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Frames the chevron, the symbol and the name in the bottom 28 pt.
+    package override func layout() {
+        super.layout()
+        guard let header else {
+            return
+        }
+        let gap = header.first ? 0 : FabricMetric[.listSectionGap]
+        let pitch = bounds.height - gap
+        let centreY = gap + pitch / 2
+        if let image = chevron.image {
+            chevron.frame = NSRect(
+                x: (FabricMetric[.listChevronCentre] - image.size.width / 2).rounded(), y: (centreY - image.size.height / 2).rounded(), width: image.size.width,
+                height: image.size.height)
+        }
+        var x = FabricMetric[.listSectionLabel]
+        if !symbol.isHidden, let image = symbol.image {
+            symbol.frame = NSRect(x: x, y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
+            x = symbol.frame.maxX + 8
+        }
+        label.sizeToFit()
+        label.frame = NSRect(
+            x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(bounds.width - x - FabricMetric[.listTrailingInset], 0)),
+            height: label.frame.height)
+    }
+
+    /// The hover pill behind the header's line.
+    package override func drawBackground(in dirtyRect: NSRect) {
+        guard hovered, let header else {
+            return
+        }
+        let gap = header.first ? 0 : FabricMetric[.listSectionGap]
+        let inset = FabricMetric[.listRowInset]
+        let rect = NSRect(x: inset, y: gap + 1, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap - 2, 0))
+        FabricColor.resolved(.listHover, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: RoomListRowView.pillRadius, yRadius: RoomListRowView.pillRadius).fill()
+    }
+
+    /// Headers never draw a selection.
+    package override func drawSelection(in dirtyRect: NSRect) {}
+
+    /// No separators.
+    package override func drawSeparator(in dirtyRect: NSRect) {}
+
+    /// Re-resolves colours in the new appearance.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        restyle()
+    }
+
+    /// Tracks the pointer for the hover pill.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer entered the header.
+    package override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        needsDisplay = true
+    }
+
+    /// The pointer left the header.
+    package override func mouseExited(with event: NSEvent) {
+        hovered = false
+        needsDisplay = true
+    }
+
+    /// Forgets the header before reuse.
+    package override func prepareForReuse() {
+        super.prepareForReuse()
+        header = nil
+        hovered = false
+    }
+}
+
+/// The list header ([C32 List header], DESIGN.md 3.4.2): the scope's name in 18 pt Heavy `listTextUnread` 16 pt from
+/// the pane's leading edge, a space's topic under it, and Filter and New Message trailing, 26 x 24 pt plain symbols
+/// in `listText`, 4 pt apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
+/// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
+/// label name the filter, so the state is a shape as well as a fill.
+package final class ListHeaderView: NSView {
+    /// The scope's name.
+    private let name = RowLabel()
+    /// A space's topic.
+    private let topic = RowLabel()
+    /// The Filter button.
+    package let filter = ListHeaderButton()
+    /// The New Message button.
+    package let newMessage = ListHeaderButton()
+    /// What the header shows.
+    package private(set) var content = ListHeaderContent(title: "", topic: nil, filter: nil)
+
+    /// An empty header.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        for view in [name, topic, filter, newMessage] as [NSView] {
+            addSubview(view)
+        }
+        name.setAccessibilityElement(true)
+        name.setAccessibilityRole(.staticText)
+        newMessage.symbol = .squareAndPencil
+        newMessage.toolTip = L10n.menuNewMessage()
+        newMessage.setAccessibilityLabel(L10n.menuNewMessage())
+        restyle()
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Subviews are framed from the top.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// The header's height: 62 pt with a topic line, 46 pt without.
+    package var height: CGFloat {
+        let heights = MetricToken.listHeader.numbers
+        return content.topic == nil ? heights[1] : heights[0]
+    }
+
+    /// The name as drawn (tests read it back).
+    package var title: String {
+        name.stringValue
+    }
+
+    /// The topic as drawn, if any (tests read it back).
+    package var topicText: String? {
+        topic.isHidden ? nil : topic.stringValue
+    }
+
+    /// The name's frame as laid out (tests read it back).
+    package var titleFrame: NSRect {
+        name.frame
+    }
+
+    /// Shows `content`.
+    package func show(_ content: ListHeaderContent) {
+        self.content = content
+        name.stringValue = content.title
+        topic.stringValue = content.topic ?? ""
+        topic.isHidden = content.topic == nil
+        filter.symbol = content.filter == nil ? .line3HorizontalDecrease : .line3HorizontalDecreaseCircleFill
+        filter.emphasised = content.filter != nil
+        let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
+        filter.toolTip = label
+        filter.setAccessibilityLabel(label)
+        restyle()
+    }
+
+    /// Applies fonts and colours.
+    private func restyle() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        name.attributedStringValue = NSAttributedString(
+            string: content.title,
+            attributes: FabricFont.attributes(.listScopeName).merging([.foregroundColor: FabricColor.resolved(.listTextUnread, in: appearance).color]) { _, new in new })
+        topic.font = FabricFont.font(.listScopeTopic)
+        topic.textColor = FabricColor.resolved(.listMeta, in: appearance).color
+        needsLayout = true
+    }
+
+    /// Re-resolves colours in the new appearance.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        restyle()
+    }
+
+    /// Frames the name, the topic and the buttons.
+    package override func layout() {
+        super.layout()
+        let leading = FabricMetric[.listHeaderLeading]
+        let button = MetricToken.listHeaderButton.numbers
+        let baseline = FabricMetric[.listTitleBaseline]
+        name.sizeToFit()
+        let font = FabricFont.font(.listScopeName)
+        let nameTop = (baseline - font.ascender).rounded()
+        let nameCentre = nameTop + name.frame.height / 2
+        var x = bounds.width - FabricMetric[.listHeaderTrailing]
+        for view in [newMessage, filter] {
+            view.frame = NSRect(x: x - button[0], y: (nameCentre - button[1] / 2).rounded(), width: button[0], height: button[1])
+            x = view.frame.minX - 4
+        }
+        name.frame = NSRect(x: leading, y: nameTop, width: min(name.frame.width, max(x - 4 - leading, 0)), height: name.frame.height)
+        topic.sizeToFit()
+        let topicFont = FabricFont.font(.listScopeTopic)
+        topic.frame = NSRect(
+            x: leading, y: (baseline + 20 - topicFont.ascender).rounded(), width: min(topic.frame.width, max(bounds.width - leading - 12, 0)),
+            height: topic.frame.height)
+    }
+}
+
+/// What the list header shows.
+package struct ListHeaderContent: Equatable {
+    /// The scope's or view's name ("Home", a space's name).
+    package let title: String
+    /// The first line of a space's topic.
+    package let topic: String?
+    /// The filter that is on, by name ("Unread", a tag's name); nil when none is.
+    package let filter: String?
+
+    /// Content from its parts.
+    package init(title: String, topic: String?, filter: String?) {
+        self.title = title
+        self.topic = topic
+        self.filter = filter
+    }
+}
+
+/// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
+/// `listHover` fill on hover.
+package final class ListHeaderButton: NSButton {
+    /// The symbol.
+    package var symbol = SymbolName.line3HorizontalDecrease {
+        didSet { restyle() }
+    }
+    /// Whether the button shows a state that is on (a filter).
+    package var emphasised = false {
+        didSet { restyle() }
+    }
+    /// Whether the pointer is over the button.
+    private var hovered = false
+    /// The hover tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// A plain button.
+    package init() {
+        super.init(frame: .zero)
+        isBordered = false
+        bezelStyle = .regularSquare
+        imagePosition = .imageOnly
+        title = ""
+        setButtonType(.momentaryChange)
+        wantsLayer = true
+        restyle()
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Applies the symbol and its colour.
+    private func restyle() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        image = FabricSymbol.image(SymbolUse(symbol, 15, .regular))
+        contentTintColor = FabricColor.resolved(emphasised ? .listTextUnread : .listText, in: appearance).color
+        layer?.cornerRadius = RoomListRowView.pillRadius
+        layer?.backgroundColor = hovered ? FabricColor.resolved(.listHover, in: appearance).color.cgColor : nil
+    }
+
+    /// Re-resolves colours in the new appearance.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        restyle()
+    }
+
+    /// Tracks the pointer for the hover fill.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer entered.
+    package override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        restyle()
+    }
+
+    /// The pointer left.
+    package override func mouseExited(with event: NSEvent) {
+        hovered = false
+        restyle()
+    }
+}

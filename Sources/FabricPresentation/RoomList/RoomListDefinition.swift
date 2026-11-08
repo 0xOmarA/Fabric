@@ -1,5 +1,8 @@
 package import FabricCore
 package import FabricE2EE
+internal import FabricJSON
+internal import FabricNotify
+internal import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -23,9 +26,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         self.own = own
     }
 
-    /// The projections a list row is made of, and the trust its preview's authenticity is read from.
+    /// The projections a list row is made of, the trust its preview's authenticity is read from, the push rules its
+    /// Hide Alerts mark is read from and the room state its join-rule glyph and the space scope's name and topic are.
     package var interest: Set<InputKind> {
-        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .trust]
+        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .trust, .pushRules, .roomState]
     }
 
     /// Any change of those projections concerns the list, whichever room it is in.
@@ -45,7 +49,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .section(let section): rows = try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(section.rawValue, probe))
         case .space(let space):
             guard case .interned(let nid) = try snapshot.lookup(space) else {
-                return RoomListPage(entries: [], continuation: .end)
+                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil))
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
@@ -53,6 +57,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(page.items.count)
         let latest = LatestMessageReader(own: own)
+        let facts = RoomFacts(account: own.user)
+        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(page.items.map(\.room), account: own.user, in: snapshot)
         for row in page.items {
             let summary = try RoomSummaryRead.summary(of: row.room, in: snapshot)
             let source: LatestMessageSource
@@ -60,9 +66,36 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .summarised(let record): source = try latest.source(of: record, in: row.room, snapshot: snapshot)
             case .notSummarised: source = .ordinary
             }
-            entries.append(RoomListEntry(row: row, summary: summary, latest: source))
+            let access = RoomAccessGlyph(joinRule: try Self.joinRule(of: row.room, facts: facts, in: snapshot))
+            entries.append(
+                RoomListEntry(row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown))
         }
-        return RoomListPage(entries: entries, continuation: page.continuation)
+        return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
+    }
+
+    /// The wire value of `room`'s `m.room.join_rules`, nil when it has none that reads.
+    private static func joinRule(of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        guard case .content(let content) = try facts.state("m.room.join_rules", of: room, in: snapshot) else {
+            return nil
+        }
+        return try? content["join_rule"]?.string()
+    }
+
+    /// What the list header names for `filter` (DESIGN.md 3.4.2): the whole account, or a space with its name and
+    /// the first line of its topic.
+    private static func scope(of filter: RoomListFilter, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ListScope {
+        guard case .space(let space) = filter else {
+            return .account
+        }
+        var name: RoomDisplayName?
+        if case .summarised(let summary) = try RoomSummaryRead.summary(of: space, in: snapshot) {
+            name = summary.displayName
+        }
+        var topic: String?
+        if case .content(let content) = try facts.state("m.room.topic", of: space, in: snapshot), let text = try? content["topic"]?.string() {
+            topic = text.split(whereSeparator: \.isNewline).first.map(String.init)
+        }
+        return .space(space, name: name, topic: topic?.isEmpty == false ? topic : nil)
     }
 
     /// The items of `page` and the diff from what the list shows.
@@ -78,7 +111,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .more: .available
             case .end: .complete
             }
-        return RoomListOutput(items: items, diff: diff, more: more)
+        let scope: ListScopeTitle =
+            switch page.scope {
+            case .account: .account
+            case .space(let space, let name, let topic): .space(space, name: name.map { RoomTitle($0, locale: parameters.locale) }, topic: topic)
+            }
+        return RoomListOutput(items: items, diff: diff, more: more, scope: scope)
     }
 
     /// The item of one entry; a row whose stored name does not decode is left out of this build (it is `corruptRow`
@@ -90,14 +128,27 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary, latest: entry.latest), badge: RoomBadge(row.unread),
-                directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health)
+                directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
+                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: row.standing)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
             }
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(name, locale: locale), avatar: .none, preview: .none,
-                badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health)
+                badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
+                access: entry.access, alerts: entry.alerts, standing: row.standing)
+        }
+    }
+
+    /// The user tags of a room's `m.tag` (`tags.md`): `u.*` and bare tags, never `m.*` or another client's
+    /// `tld.name.*`, each with its order.
+    private static func userTags(of tags: RoomTags) -> [RowUserTag] {
+        tags.entries.compactMap { entry in
+            guard case .user(let tag) = entry.name.meaning else {
+                return nil
+            }
+            return RowUserTag(name: tag.name, displayName: tag.displayName, order: entry.order.flatMap(Double.init))
         }
     }
 
@@ -155,6 +206,24 @@ nonisolated package struct RoomListPage: Sendable {
     package let entries: [RoomListEntry]
     /// Whether more rows follow the page.
     package let continuation: PageContinuation<RoomListCursor>
+    /// The scope the filter names.
+    package let scope: ListScope
+}
+
+/// The scope a page was read in, as read: the whole account or a space with its stored name and topic.
+nonisolated package enum ListScope: Sendable {
+    /// The whole account.
+    case account
+    /// A space, its name when summarised and the first line of its topic.
+    case space(RoomId, name: RoomDisplayName?, topic: String?)
+}
+
+/// The scope the list header names (DESIGN.md 3.4.2).
+nonisolated package enum ListScopeTitle: Sendable, Equatable {
+    /// The whole account: "Home".
+    case account
+    /// A space: its title when known, and the first line of its topic.
+    case space(RoomId, name: RoomTitle?, topic: String?)
 }
 
 /// One row as read: DC's list row and the room's summary.
@@ -165,6 +234,10 @@ nonisolated package struct RoomListEntry: Sendable {
     package let summary: RoomSummaryLookup
     /// Where the summary's latest message came from, for its preview.
     package let latest: LatestMessageSource
+    /// Who may join the room.
+    package let access: RoomAccessGlyph
+    /// Whether its alerts are hidden.
+    package let alerts: RowAlerts
 }
 
 /// What the room list's builder produces.
@@ -175,6 +248,8 @@ nonisolated package struct RoomListOutput: Sendable {
     package let diff: ListDiff
     /// Whether more rows exist beyond the limit.
     package let more: PageMore
+    /// The scope the list header names.
+    package let scope: ListScopeTitle
 }
 
 /// Whether a paged list (rooms, members) holds every row of its query.

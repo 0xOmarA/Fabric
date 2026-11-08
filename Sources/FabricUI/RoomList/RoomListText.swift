@@ -56,6 +56,15 @@ nonisolated package enum RoomListText {
         case .markedUnread: parts.append(L10n.a11yMarkedUnread())
         case .none, .notCounted: break
         }
+        if item.alerts == .hidden {
+            parts.append(L10n.a11yAlertsHidden())
+        }
+        if item.sendQueue == .failed {
+            parts.append(L10n.a11yNotDelivered())
+        }
+        if let suffix = suffix(of: item) {
+            parts.append(suffix)
+        }
         switch item.health {
         case .healthy: break
         case .degraded: parts.append(L10n.a11yRepairing())
@@ -65,6 +74,24 @@ nonisolated package enum RoomListText {
             parts.append(preview)
         }
         return parts.joined(separator: ", ")
+    }
+
+    /// The grey suffix after a held row's name ("removed", "banned"); nil for every other row.
+    package static func suffix(of item: RoomListItem) -> String? {
+        switch item.standing {
+        case .member: nil
+        case .held(.removed): L10n.listRowRemoved()
+        case .held(.banned): L10n.listRowBanned()
+        }
+    }
+
+    /// A standard row's time (`RelativeTimeStyle.listTime`): the time today, "Yesterday", the weekday within six
+    /// days, then a short date; empty for a room never bumped.
+    package static func time(of item: RoomListItem, style: RelativeTimeStyle, now: Date) -> String {
+        guard item.activity > 0 else {
+            return ""
+        }
+        return style.listTime(of: ServerInstant(milliseconds: item.activity), now: now)
     }
 
     /// The list's status line for the account's freshness; nil while live.
