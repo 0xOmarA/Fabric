@@ -244,15 +244,19 @@ final class SectionCaretView: NSView {
 }
 
 /// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 20 pt
-/// from the pane's leading edge (Slack's workspace name), a space's thin chevron 9 pt after it, a space's topic under it (in the DMs view, the Unread switch with its label on that
-/// line, trailing), and Filter and New Message trailing, 26 x 24 pt plain symbols
-/// in `listText`, 4 pt apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
+/// from the pane's leading edge, as Slack's workspace name: in the whole account the account's server (Slack's
+/// workspace) and in a space the space's name, each with Slack's thin chevron 9 pt after it, the name and chevron one
+/// button that opens the account menu or the space menu; a space's topic under it; in the DMs view the view's name with
+/// no chevron and the Unread switch with its label on its line, trailing (the name truncates before the label goes, as
+/// Slack's header name truncates); and Filter and New Message trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
+/// apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
 package final class ListHeaderView: NSView {
-    /// In a space scope, the button the name and its chevron make, which opens the space menu (C32).
+    /// In the whole account and in a space, the button the name and its chevron make, which opens the account menu or the
+    /// space menu (C32).
     package let scopeButton = ListScopeButton()
-    /// The space menu's chevron after the name, in a space scope; clicks pass through it to the button below.
+    /// The scope menu's chevron after the name; clicks pass through it to the button below.
     private let chevron = ClickThroughImageView()
     /// The scope's name.
     private let name = RowLabel()
@@ -262,8 +266,8 @@ package final class ListHeaderView: NSView {
     package let filter = ListHeaderButton()
     /// The New Message button.
     package let newMessage = ListHeaderButton()
-    /// The DMs view's Unread switch (3.5.5), bound to the window's Unread filter.
-    package let unreadSwitch = NSSwitch()
+    /// The DMs view's Unread switch (3.5.5), bound to the window's Unread filter: Slack's own switch.
+    package let unreadSwitch = ListSwitch()
     /// The switch's label.
     private let switchLabel = RowLabel()
     /// What the header shows.
@@ -284,7 +288,6 @@ package final class ListHeaderView: NSView {
         chevron.isHidden = true
         name.passesClicks = true
         chevron.setAccessibilityElement(false)
-        unreadSwitch.controlSize = .mini
         unreadSwitch.setAccessibilityLabel(L10n.a11yUnreadOnly())
         unreadSwitch.toolTip = L10n.menuUnreadFilter()
         switchLabel.stringValue = L10n.menuUnreadFilter()
@@ -351,10 +354,10 @@ package final class ListHeaderView: NSView {
     package func show(_ content: ListHeaderContent) {
         self.content = content
         name.stringValue = content.title
-        scopeButton.isHidden = content.kind != .space
+        scopeButton.isHidden = content.kind == .directMessages
         chevron.isHidden = scopeButton.isHidden
         name.setAccessibilityElement(scopeButton.isHidden)
-        scopeButton.setAccessibilityLabel(L10n.a11ySpaceMenu(space: content.title))
+        scopeButton.setAccessibilityLabel(content.kind == .space ? L10n.a11ySpaceMenu(space: content.title) : content.title)
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
         filter.isHidden = content.kind == .directMessages
@@ -381,7 +384,6 @@ package final class ListHeaderView: NSView {
         chevron.contentTintColor = FabricColor.resolved(.listTextUnread, in: appearance).color
         switchLabel.font = FabricFont.font(.listSwitchLabel)
         switchLabel.textColor = FabricColor.resolved(.listText, in: appearance).color
-        unreadSwitch.appearance = PaneTone.listPane(in: appearance).controlAppearance(contrast: appearance)
         needsLayout = true
     }
 
@@ -391,8 +393,13 @@ package final class ListHeaderView: NSView {
         restyle()
     }
 
-    /// The space menu's chevron after the name's label: 9 pt after its text, as Slack's workspace chevron.
+    /// The scope menu's chevron after the name's label: 9 pt after its text, as Slack's workspace chevron.
     private static let chevronGap: CGFloat = 7
+
+    /// The gap between the Unread switch's label and the switch (Slack's, sidebar/011).
+    static let labelToSwitch: CGFloat = 7
+    /// The gap between the Unread switch and the buttons after it (Slack's, sidebar/011).
+    static let switchToButtons: CGFloat = 12
 
     /// Frames the name, the topic and the buttons.
     package override func layout() {
@@ -414,15 +421,17 @@ package final class ListHeaderView: NSView {
         let chevronSide: CGFloat = chevron.isHidden ? 0 : Self.chevronGap + (chevron.image?.size.width ?? 0)
         let titleEnd = leading + name.frame.width + chevronSide + 8
         if !unreadSwitch.isHidden {
-            // The DMs view's switch sits on the title's line before New Message; its label shows while the title still
-            // fits beside it, and gives way to the title in a narrow pane (the switch keeps the label as its tooltip).
-            let size = unreadSwitch.fittingSize
+            // The DMs view's switch sits on the title's line before New Message with its label before it, as Slack's
+            // "Unreads" switch (sidebar/011: the label 7 pt before the switch, the switch 12 pt before the buttons); the
+            // title truncates before the label goes.
+            let size = ListSwitch.size
+            x -= Self.switchToButtons - 4
             unreadSwitch.frame = NSRect(x: x - size.width, y: (nameCentre - size.height / 2).rounded(), width: size.width, height: size.height)
             switchLabel.sizeToFit()
-            let labelStart = unreadSwitch.frame.minX - 6 - switchLabel.frame.width
+            let labelStart = unreadSwitch.frame.minX - Self.labelToSwitch - (switchLabel.frame.width - 2)
             switchLabel.frame.origin = NSPoint(x: labelStart, y: (nameCentre - switchLabel.frame.height / 2).rounded())
-            switchLabel.isHidden = titleEnd > labelStart
-            controls = switchLabel.isHidden ? unreadSwitch.frame.minX : labelStart
+            switchLabel.isHidden = false
+            controls = labelStart
         }
         titleTruncated = titleEnd > controls
         let nameWidth = min(name.frame.width, max(controls - 8 - leading - chevronSide, 0))
@@ -446,7 +455,7 @@ package final class ListHeaderView: NSView {
 
 /// What the list header shows.
 package struct ListHeaderContent: Equatable {
-    /// The scope's or view's name ("Home", a space's name).
+    /// The scope's or view's name (the account's server, a space's name, "Direct Messages").
     package let title: String
     /// The first line of a space's topic.
     package let topic: String?
@@ -469,7 +478,8 @@ package struct ListHeaderContent: Equatable {
 
 /// The view a list header heads (DESIGN.md 3.4.2, 3.5.5).
 package enum ListHeaderKind: Equatable {
-    /// The Home view of the whole account: Filter and New Message.
+    /// The Home view of the whole account: the account's server with a chevron that opens the account menu, as Slack's
+    /// workspace name; Filter and New Message.
     case home
     /// The Home view of a space: the name and a chevron open the space menu; Filter and New Message.
     case space
@@ -485,11 +495,12 @@ final class ClickThroughImageView: NSImageView {
     }
 }
 
-/// The list header's space name and chevron in a space scope (C32): one button with 4 pt of padding, a `listHover`
-/// fill on hover (radius 6), that opens the space menu below itself.
+/// The list header's scope name and chevron (C32): one button with 4 pt of padding, a `listHover` fill on hover
+/// (radius 6), that opens the scope's menu below itself: the account menu in the whole account (Slack's workspace menu),
+/// the space menu in a space.
 package final class ListScopeButton: NSView {
-    /// The space menu, built when the button is clicked; nil leaves the click without a menu.
-    package var spaceMenu: () -> NSMenu? = { nil }
+    /// The scope's menu, built when the button is clicked; nil leaves the click without a menu.
+    package var scopeMenu: () -> NSMenu? = { nil }
     /// Whether the pointer is over the button.
     private var hovered = false
     /// The hover tracking area.
@@ -520,14 +531,14 @@ package final class ListScopeButton: NSView {
         layer?.backgroundColor = hovered ? FabricColor.resolved(.listHover, in: appearance).color.cgColor : nil
     }
 
-    /// Opens the space menu under the button.
+    /// Opens the scope's menu under the button.
     package override func mouseDown(with event: NSEvent) {
         _ = accessibilityPerformPress()
     }
 
-    /// Opens the space menu under the button (a click, or VoiceOver's press).
+    /// Opens the scope's menu under the button (a click, or VoiceOver's press).
     package override func accessibilityPerformPress() -> Bool {
-        guard let menu = spaceMenu() else {
+        guard let menu = scopeMenu() else {
             return false
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 2), in: self)
@@ -560,6 +571,104 @@ package final class ListScopeButton: NSView {
     /// The header lays it out with its name.
     package override var isFlipped: Bool {
         true
+    }
+}
+
+/// The DMs view's Unread switch, Slack's own (sidebar/011, 031, 032): a 27 x 17 pt capsule. Off, its 1 pt outline and
+/// its 11 pt knob at the leading end are `listText` on the pane; on, the capsule fills with `listSelected`, the selected
+/// row's pill, and the knob in `listSelectedText` sits at the trailing end, as Slack's switch takes its theme's
+/// selection colour. Never the system's glass switch. A click or VoiceOver's press flips it and sends its action.
+package final class ListSwitch: NSControl {
+    /// The switch's size.
+    package static let size = NSSize(width: 27, height: 17)
+    /// The knob's diameter.
+    package static let knob: CGFloat = 11
+    /// The outline's width.
+    private static let outline: CGFloat = 1
+
+    /// Whether the switch is on.
+    package var state = NSControl.StateValue.off {
+        didSet {
+            needsDisplay = true
+            setAccessibilityValue(state == .on ? 1 : 0)
+        }
+    }
+
+    /// An off switch.
+    package init() {
+        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.checkBox)
+        setAccessibilitySubrole(.switch)
+        setAccessibilityValue(0)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The switch's size.
+    package override var intrinsicContentSize: NSSize {
+        Self.size
+    }
+
+    /// The knob's frame in the switch's bounds (tests read it back).
+    package var knobFrame: NSRect {
+        let inset = (bounds.height - Self.knob) / 2
+        let x = state == .on ? bounds.maxX - inset - Self.knob : bounds.minX + inset
+        return NSRect(x: x, y: bounds.minY + inset, width: Self.knob, height: Self.knob)
+    }
+
+    /// The capsule and the knob.
+    package override func draw(_ dirtyRect: NSRect) {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let radius = bounds.height / 2
+        if state == .on {
+            FabricColor.resolved(.listSelected, in: appearance).color.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+            FabricColor.resolved(.listSelectedText, in: appearance).color.setFill()
+        } else {
+            let line = FabricColor.resolved(.listText, in: appearance).color
+            line.setStroke()
+            let track = bounds.insetBy(dx: Self.outline / 2, dy: Self.outline / 2)
+            let path = NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2)
+            path.lineWidth = Self.outline
+            path.stroke()
+            line.setFill()
+        }
+        NSBezierPath(ovalIn: knobFrame).fill()
+    }
+
+    /// Flips the switch on a click.
+    package override func mouseDown(with event: NSEvent) {
+        guard isEnabled else {
+            return
+        }
+        flip()
+    }
+
+    /// Flips the switch as a click does.
+    package override func performClick(_ sender: Any?) {
+        flip()
+    }
+
+    /// VoiceOver's press flips the switch.
+    package override func accessibilityPerformPress() -> Bool {
+        flip()
+        return true
+    }
+
+    /// Turns the switch over and sends its action.
+    private func flip() {
+        state = state == .on ? .off : .on
+        sendAction(action, to: target)
+    }
+
+    /// Re-resolves colours in the new appearance.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 

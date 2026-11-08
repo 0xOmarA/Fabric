@@ -144,10 +144,11 @@ package final class AccountSession {
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
                 listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
+        list.workspaceName = surface.account.userId.server.rawValue
         let filtered = listModel
         rail = SpacesRailViewController(
-            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, avatars: avatars,
-            choose: { filter in filtered.setFilter(filter) })
+            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
+            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,

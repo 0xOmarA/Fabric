@@ -381,6 +381,9 @@ package final class MainWindowController: NSWindowController {
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }
+        session.list.accountMenu = { [weak self] in
+            self?.accountMenu()
+        }
         showRail(of: session)
         clearInspector()
         if let window {
