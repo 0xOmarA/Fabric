@@ -22,8 +22,8 @@ import Synchronization
 /// Noor's file upload held on the world after 40 percent of its body went out, which the process's transfer board
 /// counts; and a period in which Fabric's transport fails while Release Bot posts more messages than a sync carries, so
 /// the sync after it is limited and the room's history has a gap. What the window shows of the failure itself ("Offline
-/// · Fabric will reconnect") reads the freshness board (`RowPart.offlineLine`), and the upload bar and pill have no
-/// subscriber of the transfer board to draw from (`RowPart.uploadProgressDrawn`); both are owed.
+/// · Fabric will reconnect") reads the freshness board (`RowPart.offlineLine`, owed to W14.17b), and the upload bar and
+/// pill that draw the transfer board's count are W14.5's and W14.7's (`RowPart.uploadProgressDrawn`, owed to them).
 extension DesignCorpus {
     /// Noor's held message.
     static let heldText = "Draft notes for the launch are in the doc."

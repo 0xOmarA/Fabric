@@ -109,8 +109,9 @@ enum SignInVariant: String, Sendable, Hashable, CaseIterable, CustomStringConver
 
 /// Who owns a corpus part the corpus does not make yet: one case for each line W14.17 routed to a package outside it
 /// (`.build/run17/elsewhere.jsonl`). Each names the package that builds what the part needs (`package`) and the PLAN row
-/// that adds the part to the corpus (`builtInto`). The four G packages have landed on develop; W14.17 seeds none of
-/// their parts, and PLAN row W14.17b adds them (CR-W14-63). The window rows' parts wait for those rows.
+/// that adds the part to the corpus (`builtInto`). G-SERVER-FORK, G-PEER-SAS and G-FRESHNESS have landed on develop;
+/// W14.17 seeds none of their parts, and PLAN row W14.17b adds them (CR-W14-63). The parts only a window row can draw
+/// wait for that row.
 enum CorpusOwner: String, Sendable, CaseIterable {
     /// Rows 2, 15 and 16's parts that need a peer to run SAS verification with the v2 MAC over its device and master keys
     /// and to hold a Megolm session's key back and share it later. G-PEER-SAS gave `InProcessPeer` both (develop
@@ -129,28 +130,31 @@ enum CorpusOwner: String, Sendable, CaseIterable {
     /// W14.4's server-trouble state: the grey triangle of a joined room whose server fails.
     case serverTrouble = "W14.4 server trouble"
     /// Row 17's upload progress drawn in the window. G-UPLOAD-PROGRESS gives the window's send echoes the live count of
-    /// FabricNet's `TransferProgressBoard` (develop cb63d2fe2); the corpus's paced upload does not render it yet, and the
-    /// media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) that draw it are those rows'.
+    /// FabricNet's `TransferProgressBoard` (develop cb63d2fe2) and draws nothing; today's window draws an uploading
+    /// echo as "Sending…". The media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) draw
+    /// the count, so the part is owed to those rows, whose renders read it from the corpus's paced upload (CR-W14-63
+    /// (15)).
     case uploadProgress = "upload progress in the window"
 
     /// The package that builds what the part waits for: a direct package the orchestrator started on 2026-11-07, or
-    /// the wave 14 row that owns the window's part.
+    /// the wave 14 rows that draw the window's part.
     var package: String {
         switch self {
         case .peerGaps: "G-PEER-SAS"
         case .testServerForkAndRoutes: "G-SERVER-FORK"
         case .freshnessBoard: "G-FRESHNESS"
-        case .uploadProgress: "G-UPLOAD-PROGRESS"
+        case .uploadProgress: "W14.5 and W14.7"
         case .setTag: "W14.3"
         case .serverTrouble: "W14.4"
         }
     }
 
     /// The PLAN row that adds the part to the corpus once `package` lands: W14.17b for the G packages' parts, the
-    /// window's own row for the parts a wave 14 row draws.
+    /// window's own rows for the parts a wave 14 row draws.
     var builtInto: String {
         switch self {
-        case .peerGaps, .testServerForkAndRoutes, .freshnessBoard, .uploadProgress: "W14.17b"
+        case .peerGaps, .testServerForkAndRoutes, .freshnessBoard: "W14.17b"
+        case .uploadProgress: "W14.5 and W14.7"
         case .setTag: "W14.3"
         case .serverTrouble: "W14.4"
         }
@@ -160,15 +164,18 @@ enum CorpusOwner: String, Sendable, CaseIterable {
 /// The self-test renders of DESIGN.md 5.2's 24 rows (PLAN W14.17's "Renders"): the rows `CorpusRowRenders` and
 /// `CorpusStateRenders` render, and what PLAN row W14.17b renders of each row, by name, once the scenes, the template or
 /// the G packages it waits for give it the state to draw (CR-W14-63). Every row is rendered here, owed to W14.17b, or
-/// both.
+/// both. What today's window does not draw is owed to the surface rows that draw it, whose renders read it from the
+/// corpus, never to W14.17b (CR-W14-63 (15)): row 16's identity-change band [C47] (W14.5) and paused bar (W14.7), row
+/// 17's upload bar [C42] (W14.5) and pill [C56] (W14.7), and row 23's call capsule and in-call toolbar item [S25]
+/// (W14.12, the item in W14.3's toolbar).
 enum CorpusRenderCoverage {
     /// The renders W14.17b owes, by row.
     static let owedToW1417b: [CorpusRow: [String]] = [
-        .priyaDirect: ["the identity-change band [C47]", "the blocked send", "the paused bar"],
-        .delays: ["the gap row after the transport failure", "the upload bar [C42] and pill [C56] (G-UPLOAD-PROGRESS)"],
+        .priyaDirect: ["the blocked send"],
+        .delays: ["the gap row after the transport failure"],
         .health: ["This Mac isn't verified", "the notifications line", "the catch-up"],
         .largeAccount: ["the list and the rail at scale (set H)", "the skeleton segments"],
         .signInVariants: ["the sign-in and first-run states [S22] [S23] for password, OAuth, single sign-on with the providers' pictures and token registration"],
-        .calls: ["the call window", "the call capsule", "the in-call toolbar item [S25]"],
+        .calls: ["the call window"],
     ]
 }
