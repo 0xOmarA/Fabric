@@ -136,17 +136,19 @@ nonisolated package enum EchoMedia: Sendable, Equatable {
     /// A file or an audio clip.
     case file
 
-    /// The media of an outgoing `kind` with `content`, or nil when it sends none.
+    /// The media of an outgoing `kind` with `content`, or nil when it sends none: a sticker, or a message whose
+    /// `msgtype` is media (the composer's file sends are messages with an attachment, whatever their kind).
     package static func of(kind: OutgoingKind, content: JSONObject) -> EchoMedia? {
         switch kind {
         case .sticker:
             return .visual(size(in: content))
-        case .media:
+        case .message, .media:
             switch content["msgtype"] {
             case .string("m.image")?, .string("m.video")?: return .visual(size(in: content))
-            default: return .file
+            case .string("m.file")?, .string("m.audio")?: return .file
+            default: return nil
             }
-        case .message, .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil
         }
     }

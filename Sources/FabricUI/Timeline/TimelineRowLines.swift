@@ -145,7 +145,7 @@ nonisolated package enum TimelineRowLines {
                 reveal: reveal, into: &drawing)
             let state = SendingState(echo)
             if let media = echo.media {
-                echoMedia(media, of: item, phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
+                echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
             }
             switch state {
             case .quiet:
@@ -408,11 +408,13 @@ nonisolated package enum TimelineRowLines {
             RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * min(max(progress, 0), 1), height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
     }
 
-    /// The media an echo reserves under its text (DESIGN C42, 3.12.1): a picture's frame of its declared size, or a
-    /// file's chip, placed from the row's bottom so the row keeps its height when the placed event replaces it; while
-    /// it uploads, a 3 pt `accent` bar runs along the frame's bottom edge, inside its corners, as wide as the share sent.
+    /// The media an echo reserves (DESIGN C42, 3.12.1): a picture's frame of its declared size under its file name, or a
+    /// file's card naming the file as the placed row's will, placed from the row's bottom so the row keeps its height
+    /// when the placed event replaces it; while it uploads, a 3 pt `accent` bar runs along the frame's bottom edge,
+    /// inside its corners, as wide as the share sent.
     private static func echoMedia(
-        _ media: EchoMedia, of item: TimelineItem, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing
+        _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat,
+        into drawing: inout RowDrawing
     ) {
         let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
         let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
@@ -426,6 +428,14 @@ nonisolated package enum TimelineRowLines {
             let tile = NSRect(x: frame.minX + 10, y: frame.minY + 10, width: 40, height: 40)
             drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .accent, edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .symbol(.docFill, size: 17, weight: .regular, colour: .onPrimary)))
+            let textX = tile.maxX + 12
+            let nameWidth = max(frame.maxX - 12 - textX, 0)
+            drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: frame.minY + 11, width: nameWidth, height: 19), style: .fileTitle))
+            let fileExtension = (name as NSString).pathExtension.uppercased()
+            drawing.lines.append(
+                RowLine(
+                    text: fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension, frame: NSRect(x: textX, y: frame.minY + 31, width: nameWidth, height: 17),
+                    style: .fileName))
         }
         guard case .uploading(let done, let total) = phase else {
             return

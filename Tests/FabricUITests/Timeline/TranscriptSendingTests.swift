@@ -162,13 +162,14 @@ struct TranscriptSendingTests {
     /// A photo uploading while a later text message holds the status line still shows its share: the 3 pt `accent` bar
     /// runs along the bottom of the photo's frame (fitted to 360 x 270 pt from its declared 1600 x 1200), as wide as 40
     /// percent of the frame inside its corners; the row is as tall as the placed photo's will be, and the bar goes once
-    /// the upload ends.
+    /// the upload ends. A file's echo is its card naming the file, with the bar along the card's bottom and no text row.
     @Test func uploadBarSitsOnTheMediaFrameOfAnyUploadingEcho() throws {
         // Arrange
         let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
         let uploading = try Self.echo("photo", phase: .uploading(done: 40, total: 100), media: .visual(size))
         let sent = try Self.echo("photo", phase: .sent(try EventId("$photo")), media: .visual(size))
         let plain = try Self.echo("plain", phase: .uploading(done: 40, total: 100))
+        let file = try Self.echo("file", phase: .uploading(done: 40, total: 100), media: .file)
 
         // Act
         let height = TimelineRowMetrics.height(of: uploading, textHeight: 18, textWidth: 600)
@@ -176,6 +177,8 @@ struct TranscriptSendingTests {
         let afterwards = TimelineRowLines.drawing(for: sent, width: 900, height: height, context: Self.context(), reveal: .resting)
         let frame = try #require(drawing.marks.first { Self.fill($0) == .tileFill && $0.frame.height > 100 }?.frame)
         let bar = try #require(drawing.marks.first { Self.fill($0) == .accent }?.frame)
+        let fileHeight = TimelineRowMetrics.height(of: file, textHeight: 18, textWidth: 600)
+        let card = TimelineRowLines.drawing(for: file, width: 900, height: fileHeight, context: Self.context(), reveal: .resting)
 
         // Assert
         #expect(uploading.placement.statusLine == .none)
@@ -184,6 +187,11 @@ struct TranscriptSendingTests {
         #expect(bar.height == 3 && bar.maxY == frame.maxY && bar.minX == frame.minX + 8)
         #expect(abs(bar.width - (frame.width - 16) * 0.4) < 0.01)
         #expect(!afterwards.marks.contains { Self.fill($0) == .accent })
+        #expect(card.lines.contains { $0.style == .fileTitle && $0.text == "Hi" })
+        #expect(card.marks.first { Self.fill($0) == .accent && $0.frame.height == 3 }?.frame.maxY == fileHeight - TimelineRowMetrics.runBottom)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        #expect(layout.textRow(for: file, width: try LayoutWidth(points: 600)) == nil)
+        #expect(layout.textRow(for: uploading, width: try LayoutWidth(points: 600)) != nil)
     }
 
     /// The gap row's four states: ready offers "Load missing messages" as a button; loading spins its spinner beside
@@ -243,8 +251,9 @@ struct TranscriptSendingTests {
         #expect(backDown == .none)
     }
 
-    /// The window's day reader reads its clock's day in its calendar, and reads it again, telling observers, only when
-    /// the system says the day changed: past midnight it still says the 8th until `NSCalendarDayChanged`, then the 9th.
+    /// The window's day reader reads its clock's day in its calendar, and when the system says the day changed
+    /// (`NSCalendarDayChanged`) it reads it again and tells its observers, so the timeline asks for a frame: the 8th
+    /// before midnight, the 9th after it, with the observer told.
     @Test func dayReaderMovesAtTheSystemsDayChange() throws {
         // Arrange
         var calendar = Calendar(identifier: .gregorian)
@@ -255,21 +264,19 @@ struct TranscriptSendingTests {
         let changed = Mutex(false)
 
         // Act
-        let evening = reader.today()
-        clock.instant = ServerInstant(milliseconds: 1_794_182_460_000)
-        let pastMidnight = reader.today()
-        withObservationTracking {
-            _ = reader.today()
+        let evening = withObservationTracking {
+            reader.today()
         } onChange: {
             changed.withLock { $0 = true }
         }
+        clock.instant = ServerInstant(milliseconds: 1_794_182_460_000)
         center.post(name: .NSCalendarDayChanged, object: nil)
+        let toldAtTheChange = changed.withLock { $0 }
         let nextDay = reader.today()
 
         // Assert
         #expect(evening == .known(try DayStamp(year: 2026, month: 11, day: 8)))
-        #expect(pastMidnight == evening)
-        #expect(changed.withLock { $0 })
+        #expect(toldAtTheChange)
         #expect(nextDay == .known(try DayStamp(year: 2026, month: 11, day: 9)))
     }
 

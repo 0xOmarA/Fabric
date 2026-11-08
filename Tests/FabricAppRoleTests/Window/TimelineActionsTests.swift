@@ -4,7 +4,6 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
-import FabricPresentation
 import FabricRichText
 import FabricStore
 import FabricSync
@@ -13,6 +12,8 @@ import FabricUI
 import FabricWork
 import Foundation
 import Testing
+
+@testable import FabricPresentation
 
 /// The timeline's row actions and the links a message carries, composed over the production window (ES 1.8.2, 1.8.5):
 /// each action does what its name says through the shown account (its commands read back from the store as the intents
@@ -417,6 +418,35 @@ struct TimelineActionsTests {
             room: try! RoomId("!room0:fabric.test"), id: id, type: "m.room.message",
             content: #"{"msgtype":"m.text","body":"\#(body)","m.mentions":{"user_ids":["\#(AppScene.alice.rawValue)"]}}"#,
             timestamp: timestamp, sender: AppScene.me)
+    }
+
+    /// Try Again and Delete Message on a message the server never answered reach the account's queue through the window
+    /// (DESIGN 3.12.3): one retry, then one cancel, each of the row's transaction in the shown room, with the
+    /// composition at rest after each.
+    @Test func unsentMessageFixesQueueARetryAndACancelOfItsTransaction() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, messages: 1)
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let transaction = try TransactionId("unsent-1")
+        let echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("hi"), phase: .failed(.noAnswer), queue: .failed(.gaveUp))
+        let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+        let before = try await bench.commandKinds()
+
+        // Act
+        bench.window.pane.perform(.tryAgain, on: row, in: bench.open.timelineKey)
+        let restAfterRetry = await bench.scene.rest()
+        bench.window.pane.perform(.deleteUnsent, on: row, in: bench.open.timelineKey)
+        let restAfterDelete = await bench.scene.rest()
+        let after = try await bench.commandKinds()
+        let retries = try await bench.commands(of: RetryOutgoingCommand.self)
+        let cancels = try await bench.commands(of: CancelOutgoingCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(restAfterRetry == .resting && restAfterDelete == .resting)
+        #expect(after == before + [RetryOutgoingCommand.kind.rawValue, CancelOutgoingCommand.kind.rawValue])
+        #expect(retries.map(\.item) == [transaction] && retries.map(\.room) == [bench.open.rooms[0]])
+        #expect(cancels.map(\.item) == [transaction] && cancels.map(\.room) == [bench.open.rooms[0]])
     }
 
     /// Whether `item` is an own message.

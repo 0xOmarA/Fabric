@@ -30,10 +30,10 @@ nonisolated package struct UnknownTranscriptDay: TranscriptDayReading {
     }
 }
 
-/// The composition's day reader (DESIGN C45): the local day of the clock's wall time in the calendar, read again when
-/// the system says the calendar day or the time zone changed (`NSCalendarDayChanged`, `NSSystemTimeZoneDidChange`), and
-/// observable, so the timeline asks for a frame and its dividers turn "Today" into "Yesterday" at midnight without a
-/// timer of their own.
+/// The composition's day reader (DESIGN C45): the local day of the clock's wall time in the calendar, read at every
+/// frame that asks, and observable: when the system says the calendar day or the time zone changed
+/// (`NSCalendarDayChanged`, `NSSystemTimeZoneDidChange`) it reads the day again and tells observers, so the timeline
+/// asks for a frame and its dividers turn "Today" into "Yesterday" at midnight without a timer of their own.
 ///
 /// ```swift
 /// TimelineEnvironment(..., today: ClockTranscriptDay())
@@ -67,8 +67,9 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
         }
     }
 
-    /// The day read last, registered with observation.
+    /// The clock's day now, registered with observation.
     package func today() -> TranscriptToday {
+        refresh()
         registrar.access(self, keyPath: \.current)
         return current
     }
