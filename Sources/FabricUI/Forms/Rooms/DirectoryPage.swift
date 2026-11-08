@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricAccount
 package import FabricProtocol
 
 /// The glyph a join rule wears (DESIGN.md 2.8): `number` for a public room (and for a chunk without a rule, which the
@@ -530,6 +531,7 @@ private enum DirectoryRows {
         switch offer {
         case .requestSent: FormsCopy.requestSent
         case .needsInvitation: FormsCopy.needsInvitation
+        case .needsFullAccount(.knock): FormsCopy.guestsCantAsk
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         case .join, .askToJoin, .joined: nil
         }

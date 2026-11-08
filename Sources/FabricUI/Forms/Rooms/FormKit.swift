@@ -189,8 +189,7 @@ package class FormButton: NSButton {
         guard style != .plain else {
             return NSSize(width: style.height, height: style.height)
         }
-        let width = NSAttributedString(string: title, attributes: [.font: style.font]).size().width
-        return NSSize(width: (width + 2 * style.padding).rounded(.up), height: style.height)
+        return NSSize(width: (NSAttributedString(string: title, attributes: [.font: style.font]).size().width + 2 * style.padding).rounded(.up), height: style.height)
     }
 
     /// Places the edge along the new bounds.
@@ -248,11 +247,14 @@ package class FormButton: NSButton {
     }
 
     /// A centred paragraph.
-    private static let centred: NSParagraphStyle = {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        return paragraph
-    }()
+    private static let centred: NSParagraphStyle = centredParagraph()
+
+    /// Builds the centred paragraph.
+    private static func centredParagraph() -> NSParagraphStyle {
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        return centred
+    }
 }
 
 /// A flipped, layer-backed view that paints a fill, a 1 pt inside edge and a radius from colour roles, resolved in the

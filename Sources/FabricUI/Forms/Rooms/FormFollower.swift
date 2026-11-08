@@ -1,5 +1,5 @@
 package import AppKit
-internal import Observation
+internal import SwiftUI
 
 /// Follows a form model for an AppKit form: `apply` reads the model's observed state and draws it. When what it read
 /// changes, the follower marks `host` as needing a constraint update, and the window's next update pass (the run loop's,

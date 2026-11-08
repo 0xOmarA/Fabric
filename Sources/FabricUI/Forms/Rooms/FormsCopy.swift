@@ -157,6 +157,8 @@ nonisolated package enum FormsCopy {
     package static let noResultsBody = "Check the spelling or try a new search."
     /// Request sent.
     package static let requestSent = "Request sent"
+    /// A guest's caption on a row that would ask to join (3.16.2).
+    package static let guestsCantAsk = "Guest accounts can't ask to join"
     /// The needs-an-invitation caption.
     package static let needsInvitation = "You need an invitation to join this conversation"
 

@@ -391,8 +391,6 @@ package final class PeopleSuggestionsView: FormSurfaceView {
         super.init(fill: .cardBackground, edge: .hairline, radius: 12)
         shadow = NSShadow()
         layer?.shadowOpacity = 1
-        layer?.shadowRadius = 12
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
         layer?.masksToBounds = false
         addSubview(column)
         NSLayoutConstraint.activate([
@@ -433,11 +431,17 @@ package final class PeopleSuggestionsView: FormSurfaceView {
         suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
     }
 
-    /// Paints the shadow with the surface.
+    /// Paints the card shadow's soft layer (`cardShadow`, 2.6.6) with the surface; none under Increase Contrast.
     override package func updateLayer() {
         super.updateLayer()
-        let dark = designAppearance.isDark
-        layer?.shadowColor = CGColor(gray: 0, alpha: dark ? 0.5 : 0.16)
+        guard let soft = CardShadow.shadows(in: designAppearance).last else {
+            layer?.shadowOpacity = 0
+            return
+        }
+        layer?.shadowOpacity = 1
+        layer?.shadowColor = soft.colour.color.cgColor
+        layer?.shadowRadius = soft.blur / 2
+        layer?.shadowOffset = CGSize(width: 0, height: -soft.offsetY / 2)
     }
 
     /// Rebuilds the rows.
