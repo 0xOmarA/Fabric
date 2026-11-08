@@ -298,6 +298,16 @@ package final class InCallItemButton: NSButton {
         invalidateIntrinsicContentSize()
     }
 
+    /// The `callActive` capsule under the glyph and the label: the toolbar draws no platter of its own behind an item
+    /// that holds a view, so the item draws the window's one green tint itself, as high as the toolbar lets it be.
+    override package func draw(_ dirtyRect: NSRect) {
+        let height = min(bounds.height, Self.height)
+        let capsule = NSRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+        FabricColor.color(.callActive).setFill()
+        NSBezierPath(roundedRect: capsule, xRadius: height / 2, yRadius: height / 2).fill()
+        super.draw(dirtyRect)
+    }
+
     /// The glyph, the label and the padding, 28 pt high.
     override package var intrinsicContentSize: NSSize {
         let font = FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
