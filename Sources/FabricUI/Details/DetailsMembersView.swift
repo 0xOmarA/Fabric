@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 
 /// The details sheet's Members tab (DESIGN.md 3.13.5): one view-based `NSTableView`, so thousands of members scroll,
@@ -41,6 +42,8 @@ package final class DetailsMembersView: NSView {
     private var tracking: NSTrackingArea?
     /// Where the pointer was last seen over the tab, in the tab's coordinates, while it is over it.
     private var pointer: CGPoint?
+    /// Follows the list's scrolling, so the hover moves with a still pointer.
+    private var scrollObservation: NotificationObservation?
     /// What a row asks.
     private let command: @MainActor (DetailsCommand) -> Void
 
@@ -71,8 +74,11 @@ package final class DetailsMembersView: NSView {
         scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
         scrollView.contentView.postsBoundsChangedNotifications = true
         addSubview(scrollView)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.scrolled()
+        }
     }
 
     /// Views are built in code only.
@@ -121,7 +127,7 @@ package final class DetailsMembersView: NSView {
     }
 
     /// The list scrolled under the still pointer: the hover moves to the row now under it.
-    @objc private func scrolled(_ notification: Notification) {
+    private func scrolled() {
         guard let pointer else {
             return
         }

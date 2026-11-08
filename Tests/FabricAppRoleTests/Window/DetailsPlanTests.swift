@@ -224,10 +224,13 @@ struct DetailsPlanTests {
     /// The favourite pill reads the room's tag: the filled star on a favourite, the outlined one otherwise, none over a
     /// conversation the user left or for a guest.
     @Test func favouritePillFollowsTheTag() throws {
+        // Arrange
+        let account = Self.account()
+
         // Act
-        let on = Self.sheet(try Self.facts(power: 0, favourite: true)).star
-        let off = Self.sheet(try Self.facts(power: 0, favourite: false)).star
-        let held = Self.sheet(try Self.facts(power: 0, membership: .held, favourite: true)).star
+        let on = Self.sheet(try Self.facts(power: 0, favourite: true), account: account).star
+        let off = Self.sheet(try Self.facts(power: 0, favourite: false), account: account).star
+        let held = Self.sheet(try Self.facts(power: 0, membership: .held, favourite: true), account: account).star
         let guest = Self.sheet(try Self.facts(power: 0, favourite: true), account: Self.account(.guest)).star
 
         // Assert
