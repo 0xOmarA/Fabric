@@ -240,17 +240,20 @@ struct SentNoticesTests {
 
         // Act
         let account = try await source.operations(for: Self.account)
-        for command in [message, reaction, users, membership, created, opened] {
+        for command in [message, reaction, users, membership, opened] {
             _ = try await account.submit(command)
         }
+        let registeredBeforeTheCreation = await sent.pendingCount(on: Self.account)
+        _ = try await account.submit(created)
         let registered = await sent.pendingCount(on: Self.account)
         let failingAccount = try await source.operations(for: other)
         _ = try? await failingAccount.submit(refused)
         let registeredOnFailure = await sent.pendingCount(on: other)
 
         // Assert
+        #expect(registeredBeforeTheCreation == 1)
         #expect(registered == 2)
-        #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id, created.id, opened.id])
+        #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id, opened.id, created.id])
         #expect(registeredOnFailure == 0)
     }
 
