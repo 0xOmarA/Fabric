@@ -14,9 +14,9 @@ import Testing
 
 /// Deferred data migrations and the interface (DC 2.6, ES C84): data transforms run as resumable jobs after the first
 /// frame, in the owner, one bounded chunk per fenced transaction; the window draws, switches rooms and takes input
-/// while a chunk holds the writer, and shows the job's progress in a banner that never blocks.
+/// while a chunk holds the writer, and shows the job's progress in the footer's migration line, which never blocks.
 ///
-/// The scene runs on its manual clock with the in-process homeserver: the progress banner and the timeline are read
+/// The scene runs on its manual clock with the in-process homeserver: the migration line and the timeline are read
 /// through their models' observed changes and the frames they ask for, never by spinning, and the held chunk is a
 /// thread the test releases, parked at a wait only the test ends, so the order of every step is the test's and a wait
 /// whose condition does not hold fails when the scene comes to rest with the chunk held.
@@ -31,8 +31,8 @@ struct DeferredMigrationTests {
     /// C84: the app draws its first frame, owns the account and comes to rest; a six-chunk data migration job then
     /// starts in one transaction of the owner's writer, as a schema step records it, and the owner's drain runs it.
     /// While the third chunk is held inside its transaction (the writer busy), the window opens a room from the list
-    /// and shows its 40 rows, the composer takes typing, and the banner shows two of six items done; once the chunk is
-    /// let go the job finishes and the banner goes. No chunk ran on the main thread.
+    /// and shows its 40 rows, the composer takes typing, and the footer's line shows two of six items done; once the chunk is
+    /// let go the job finishes and the line goes. No chunk ran on the main thread.
     @Test func heldMigrationChunkLeavesTheRoomTheComposerAndTheProgressBannerWorking() async throws {
         // Arrange
         let gate = MigrationGate(holdAt: 2)
@@ -59,17 +59,18 @@ struct DeferredMigrationTests {
 
         // Act
         session.open(rooms[1].room, origin: .pointer)
+        let footer = try #require(composition.window?.windowHealth.footer)
         await scene.settle {
-            Self.messageRows(composition) >= 40 && session.banner != nil && abs(session.migrationBanner.fraction - 2.0 / 6.0) < 0.001
+            Self.messageRows(composition) >= 40 && abs((footer.lines.last?.progress ?? -1) - 2.0 / 6.0) < 0.001
         }
         let rowsWhileHeld = Self.messageRows(composition)
-        let bannerWhileHeld = session.migrationBanner.fraction
+        let bannerWhileHeld = footer.lines.last?.progress ?? -1
         let composer = try #require(composition.window?.pane.composer)
         composer.textView.insertText("typed during the migration", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typed = composer.textView.string
         let heldWhileInteracting = gate.isHolding
         gate.release()
-        await scene.settle { session.banner == nil }
+        await scene.settle { session.migrationProgress == .none && footer.lines.allSatisfy { $0.progress == nil } }
         let end = await scene.quit(composition, run: run)
 
         // Assert
@@ -80,7 +81,7 @@ struct DeferredMigrationTests {
         #expect(typed == "typed during the migration")
         #expect(gate.chunks.count == 6)
         #expect(gate.chunks.allSatisfy { $0 == .offMain })
-        #expect(session.banner == nil)
+        #expect(footer.lines.allSatisfy { $0.progress == nil })
         #expect(end == .quit)
     }
 

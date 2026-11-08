@@ -277,7 +277,7 @@ struct AgentAccessCompositionTests {
     }
 
     /// A pending wait on the event hub wakes from the account relay alone (`AccessServer.journalChanged`, fed by
-    /// `AccountChangeRelays` in `AgentAccessService.run`): a test-only tool waits for `test_message`, Alice's next
+    /// `AccountChangeRelays` in `AgentAccessService.run`): a test-only tool waits for `message`, Alice's next
     /// `/sync` commits a message in a joined room, and once the coalescing and gather windows pass on the injected
     /// clock the call answers that one event. Nothing else signals the hub, so a relay that drops the change leaves the
     /// call pending until its 15-second timeout. The call runs in a tracked task, so settling the host also waits until

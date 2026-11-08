@@ -118,9 +118,13 @@ package final class FocusCoordinator {
         return .forwarded
     }
 
-    /// Makes `owner`'s view first responder of its window, at once.
+    /// Makes `owner`'s view first responder of its window, at once; never a view that is not drawn. AppKit makes a view
+    /// under a hidden ancestor first responder and types into it, so a composer under a locked account's page (DESIGN.md
+    /// 3.20.6) would take keystrokes no one sees and queue what they typed.
     private func makeFirstResponder(_ owner: FocusOwner) -> Bool {
-        guard let registration = registrations[owner], let view = registration.view, let window = registration.window else {
+        guard let registration = registrations[owner], let view = registration.view, let window = registration.window,
+            !view.isHiddenOrHasHiddenAncestor
+        else {
             return false
         }
         return window.makeFirstResponder(view)
@@ -131,7 +135,7 @@ package final class FocusCoordinator {
 nonisolated package enum FocusOutcome: Sendable, Equatable {
     /// The owner's view is first responder.
     case focused
-    /// The owner has no registered view (or its window refused).
+    /// The owner has no registered view, its view is not drawn, or its window refused.
     case notRegistered
 }
 

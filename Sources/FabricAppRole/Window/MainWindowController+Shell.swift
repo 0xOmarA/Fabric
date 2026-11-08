@@ -153,7 +153,7 @@ extension MainWindowController: MenuBarFacts {
         applyCallSurfaces()
         toolbar.history(
             ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
-        guard let session, let room = session.shownRoom else {
+        guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = AppCopy.windowTitle
             conversationCard.showsHeader = false
             peerPresenceWatch = nil
@@ -689,13 +689,6 @@ extension MainWindowController: MenuBarFacts {
             }
             self.followListScope()
         }
-        session.health.presentationChanged = { [weak self, weak session] presentation in
-            guard let self, let session, self.session === session else {
-                return
-            }
-            self.followLock(presentation)
-        }
-        followLock(session.health.presentation)
         followListScope()
         toolbar.searchPlaceholder(server: user.server.rawValue)
     }
@@ -716,9 +709,10 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
-    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +).
-    func followLock(_ presentation: SessionPresentation) {
-        let locked: LockedAccountState = presentation == .restricted(.locked) ? .locked : .active
+    /// the lock disables (the search field, Back and Forward, the rail's tabs, space tiles and +). `WindowHealth` calls it
+    /// from the restriction board's fact, the one source of the lock: the session's presentation can show another state
+    /// over the lock (credentials that need the user), and the lock still holds then.
+    func applyLock(_ locked: LockedAccountState) {
         if statistics.lockStatesShown.last != locked {
             statistics.lockStatesShown.append(locked)
         }
@@ -922,6 +916,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// View › Show Details (⌥⌘I): opens the shown conversation's details in their form, or closes them (3.13.1).
     func toggleDetails() {
+        guard lockedSlots.state == .active else {
+            return
+        }
         toggleConversationDetails()
     }
 }

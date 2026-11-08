@@ -49,6 +49,9 @@ package struct InterfaceParts {
     package let conversations: ConversationPreferences
     /// Whether Fabric is the active application, which the ring mirror follows (DESIGN.md 3.25.3).
     package let appActivity: any AppActivitySource
+    /// Where the window's VoiceOver notifications and announcements go (ES 1.8.9): the system's accessibility clients in
+    /// production, a recorder in tests, which count what a screen reader would have spoken (DESIGN.md 3.20.7).
+    package let poster: any AccessibilityPosting
 
     /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
     /// in the running app, a fixed path in renders.
@@ -59,13 +62,14 @@ package struct InterfaceParts {
         Bundle.main.bundleURL.appending(path: "Contents/Helpers/fabric-mcp").path(percentEncoded: false)
     }
 
-    /// Parts from their values.
+    /// Parts from their values; the window posts to the system's accessibility clients unless `poster` says otherwise.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper
     ) {
         self.agentHelperPath = agentHelperPath
@@ -86,6 +90,7 @@ package struct InterfaceParts {
         self.timeZone = timeZone
         self.conversations = conversations
         self.appActivity = appActivity
+        self.poster = poster
     }
 
     /// Whether call windows and ring panels go on screen.

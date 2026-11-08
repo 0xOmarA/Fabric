@@ -266,7 +266,7 @@ struct PinsCompositionTests {
     /// The active notice the usage-limit notice is, with its members.
     static let activeLimitNotice = ActiveServerNotice(
         room: noticesRoom, event: try! EventId("$limit:fabric.test"), body: UserText("Monthly active user limit reached"),
-        noticeType: .usageLimitReached, adminContact: "mailto:admin@fabric.test", limitType: .monthlyActiveUser)
+        noticeType: .usageLimitReached, adminContact: "mailto:admin@fabric.test", limitType: .monthlyActiveUser, originServerTimestamp: 1_700_000_000_002)
 
     /// A later `/sync` answer of the joined notices room: a new pinned list naming the usage-limit notice and a second
     /// notice, which its timeline carries.

@@ -51,6 +51,34 @@ package struct RoomFactsRepository: AgentRoomReadable {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.members(of: room, in: snapshot) }
     }
 
+    /// How many members the room has joined (agent access 15.3): counted from the member list when the store holds all
+    /// of it, else the server's `m.joined_member_count`, which a lazy-loading room's partial list undercounts, else the
+    /// joined members the store holds.
+    package func joinedMemberCount() async throws(StoreFailure) -> Int64 {
+        try await read { facts, room, snapshot throws(StoreFailure) in
+            let members = try facts.members(of: room, in: snapshot)
+            let held = Int64(members.members.filter { $0.membership == .join }.count)
+            guard case .partial = members.completeness, case .interned(let nid) = try snapshot.lookup(room),
+                let hinted = try snapshot.query(UnreadServerHintQuery.ofRoom, nid).first?.joined
+            else {
+                return held
+            }
+            return hinted
+        }
+    }
+
+    /// The room's counts as the room list shows them (DC 10.6, 11.3); `notCounted` for a room the user is not joined to
+    /// or the store has not counted.
+    package func unread() async throws(StoreFailure) -> RoomCountsReading {
+        let room = room.id
+        return try await readers.read { snapshot throws(StoreFailure) -> RoomCountsReading in
+            guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
+                return .notCounted
+            }
+            return try UnreadRead.counts(of: room, account: user, in: snapshot)
+        }.value
+    }
+
     /// Which of `people` the room's member index shows joined or invited: one point read of each, so the cost follows
     /// `people` (the IDs a message writes), never the room's size.
     package func presentMembers(among people: Set<UserId>) async throws(StoreFailure) -> Set<UserId> {
