@@ -88,6 +88,19 @@ extension PresenceMark {
     }
 }
 
+/// Where an avatar's presence mark sits (C29).
+nonisolated package enum PresencePlacement: Sendable, Hashable {
+    /// Its centre 0.3 of its diameter inside the bottom trailing corner on each axis.
+    case corner
+    /// Slack's DM rows (owner-02, sidebar/036 and 056, measured on 20 pt avatars): its centre 1.5 pt inside the
+    /// trailing edge and 4.5 pt above the bottom, so it hangs past the trailing edge and its foot sits on the
+    /// avatar's.
+    case sidebarRow
+
+    /// The sidebar row's centre, from the trailing edge and from the bottom.
+    package static let sidebarRowInset: (x: CGFloat, y: CGFloat) = (1.5, 4.5)
+}
+
 /// What a corner badge shows (C28).
 nonisolated package enum CornerBadge: Sendable, Hashable {
     /// The server notices room's seal: `checkmark.seal.fill`, the seal in `accent`, the check white.
@@ -231,6 +244,10 @@ package final class AvatarView: NSView {
     package var mark: AvatarMark = .none {
         didSet { if mark != oldValue { updateMark() } }
     }
+    /// Where the presence mark sits.
+    package var presencePlacement = PresencePlacement.corner {
+        didSet { if presencePlacement != oldValue { updateMark() } }
+    }
     /// The locale initials are uppercased in.
     package var locale = Locale.current {
         didSet { update() }
@@ -296,14 +313,19 @@ package final class AvatarView: NSView {
     }
 
     /// The presence dot's frame (C29): its diameter from the table, its centre 0.3 of it inside the bottom trailing
-    /// corner on each axis; nil where the side carries no dot.
+    /// corner on each axis; on a sidebar row, where Slack's DM rows put it (`PresencePlacement.sidebarRow`); nil where
+    /// the side carries no dot.
     package var presenceFrame: CGRect? {
         guard let diameter = FabricMetric.presenceDot(side: side) else {
             return nil
         }
-        let inset = 0.3 * diameter
-        let centreX = userInterfaceLayoutDirection == .rightToLeft ? inset : side - inset
-        return CGRect(x: centreX - diameter / 2, y: inset - diameter / 2, width: diameter, height: diameter)
+        let inset: (x: CGFloat, y: CGFloat) =
+            switch presencePlacement {
+            case .corner: (0.3 * diameter, 0.3 * diameter)
+            case .sidebarRow: PresencePlacement.sidebarRowInset
+            }
+        let centreX = userInterfaceLayoutDirection == .rightToLeft ? inset.x : side - inset.x
+        return CGRect(x: centreX - diameter / 2, y: inset.y - diameter / 2, width: diameter, height: diameter)
     }
 
     /// The corner badge's frame (C28): 40 percent of the side, at least 10 pt, overhanging the corner by 2 pt.
