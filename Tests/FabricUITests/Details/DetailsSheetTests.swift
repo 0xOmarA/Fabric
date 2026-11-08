@@ -187,7 +187,7 @@ struct DetailsSheetTests {
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
         #expect(photo?.frame.size == CGSize(width: 256, height: 256))
         #expect(photo?.frame.minY == 10)
-        #expect(photo?.frame.midX == 200)
+        #expect(photo?.frame.midX == (wide.body.bounds.width / 2).rounded())
         #expect(abs(wide.body.name.frame.minY - (10 + 256 + 16)) < 0.5)
         #expect(wide.body.name.frame.minX == 14)
         #expect(narrowPhoto?.frame.width == 174)
@@ -219,7 +219,7 @@ struct DetailsSheetTests {
 
     /// The profile's call split button acts by segment, as the header's does: the call segment sends Call and the
     /// chevron only opens the call menu; disabled, both segments are; ringing, the call segment reads Join and the
-    /// chevron is gone; the split sits in the buttons row as wide as its segments.
+    /// chevron is gone; the split shares the buttons row as Slack's profile buttons do, the square overflow after it.
     @Test func profileCallSplitButtonActsBySegment() throws {
         // Arrange
         var commands: [DetailsCommand] = []
@@ -240,7 +240,7 @@ struct DetailsSheetTests {
         let afterChevron = (commands: commands, menus: menus)
         split.call.performClick(nil)
         let afterCall = commands
-        let width = (frame: split.frame.width, fitting: split.fittingWidth, chevron: split.chevron.frame.width)
+        let width = (frame: split.frame.width, row: body.bounds.width - 2 * 20, chevron: split.chevron.frame.width)
         body.show(content(.menu(.disabled)))
         let disabled = body.callSplit.map { (call: $0.call.isEnabled, chevron: $0.chevron.isEnabled) }
         body.show(content(.join(JoinItem(purpose: .answer, enablement: .enabled))))
@@ -250,7 +250,7 @@ struct DetailsSheetTests {
         #expect(afterChevron.commands.isEmpty)
         #expect(afterChevron.menus == 1)
         #expect(afterCall == [.call])
-        #expect(width.frame == width.fitting)
+        #expect(width.frame == (width.row - DetailsMetrics.overflowSide - DetailsMetrics.pillGap).rounded(.down))
         #expect(width.chevron == DetailsCallSplitButton.chevronWidth)
         #expect(disabled?.call == false)
         #expect(disabled?.chevron == false)
