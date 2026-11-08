@@ -69,6 +69,8 @@ package final class ComposerReplyRow: ComposerFillView {
     package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .glassSecondary, label: L10n.composerCancelReply())
     /// The preview shown, if any.
     package private(set) var preview: ComposerReplyPreview?
+    /// Whether the row names a thread the message goes into (Reply in Thread) rather than a message replied to.
+    package private(set) var inThread = false
 
     /// An empty reply row.
     package init() {
@@ -92,17 +94,20 @@ package final class ComposerReplyRow: ComposerFillView {
         nil
     }
 
-    /// Shows `preview`.
-    package func show(_ preview: ComposerReplyPreview) {
-        guard preview != self.preview else {
+    /// Shows `preview`: "Replying to Ava Chen" over its quote, or "Replying in thread to Ava Chen" over the thread's
+    /// first message when `inThread`.
+    package func show(_ preview: ComposerReplyPreview, inThread: Bool = false) {
+        guard preview != self.preview || inThread != self.inThread else {
             return
         }
         self.preview = preview
+        self.inThread = inThread
         let font = FabricFont.font(.composerFillRow)
         let bold = FabricFont.font(size: font.pointSize, weight: .semibold, design: .standard)
         let text: NSMutableAttributedString
+        glyph.image = FabricSymbol.image(SymbolUse(inThread ? .bubbleLeftAndTextBubbleRight : .arrowshapeTurnUpLeft, 13))
         if let sender = preview.sender {
-            let sentence = L10n.composerReplyingTo(name: sender)
+            let sentence = inThread ? L10n.composerReplyingInThread(name: sender) : L10n.composerReplyingTo(name: sender)
             text = NSMutableAttributedString(string: sentence, attributes: [.font: font, .foregroundColor: FabricColor.color(.glassSecondary)])
             let name = (sentence as NSString).range(of: sender.revealForDisplay())
             if name.location != NSNotFound {

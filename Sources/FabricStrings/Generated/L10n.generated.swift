@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "16a8a23902a2ce046377389ff9cb3e8563b815bd8b8bc7ad095331ff7e60f04c"
+    package static let baseDigest = "f17b5da0508eb27f20f5c105608ce617157ced977bc0656cac19f77bff184145"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1045,6 +1045,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The reply row inside the composer; the argument is the name of the person replied to.
     case composerReplyingTo
+
+    /// The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message.
+    case composerReplyingInThread
 
     /// The quote of the reply row when the original is a photo.
     case composerReplyPhoto
@@ -2947,6 +2950,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerReplyingTo:
             L10nTemplate(segments: [
                 .literal("Replying to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerReplyingInThread:
+            L10nTemplate(segments: [
+                .literal("Replying in thread to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerReplyPhoto:
@@ -6461,6 +6469,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerReplyingTo(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerReplyingTo, arguments: [.user(name)])
+    }
+
+    /// The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyingInThread(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyingInThread, arguments: [.user(name)])
     }
 
     /// The quote of the reply row when the original is a photo.

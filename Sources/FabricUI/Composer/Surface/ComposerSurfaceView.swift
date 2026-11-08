@@ -1,5 +1,6 @@
 package import AppKit
 internal import AVKit
+internal import ImageIO
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -32,20 +33,30 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var formattingShown = false
     /// The placeholder as drawn, cut to its width.
     package private(set) var placeholder = ComposerPlaceholder(lead: "", glyph: nil, name: nil, suffix: nil)
-    /// Whether the window is key, which Send's tint and the caret follow; a window that never reports becoming key
-    /// or resigning keeps the composer as a key window draws it.
+    /// Whether the window is key, which Send's tint and the caret follow. Binding reads the window's state: a window on
+    /// screen that is not key (an app launched in the background) leaves Send untinted until it becomes key; a window
+    /// never ordered on screen (an offscreen render) draws as a key window.
     package var keyState = WindowKeyState.key {
-        didSet { refresh() }
+        didSet {
+            guard keyState != oldValue else {
+                return
+            }
+            refresh()
+        }
     }
     /// The message replied to, as the host finds it in the card's transcript; the host calls
-    /// `replyPreviewMayHaveChanged()` whenever the transcript changes.
+    /// `replyPreviewMayHaveChanged()` whenever the transcript changes. Once the row named its original, a later
+    /// `.waiting` for the same message (the original left the transcript's window) keeps what the row shows.
     package var replyPreview: (EventId) -> ComposerReplyPreview = { _ in .waiting }
-    /// The image of a visual chip, as the host reads it at once: pasted data or a photo file; a video has none.
-    package var chipImage: @MainActor (ComposerAttachment) -> NSImage? = ComposerSurfaceView.defaultImage
-    /// A video chip's first frame, read off the main actor while the chip shows the video glyph.
-    package var videoFrame: @Sendable (URL) async -> CGImage? = ComposerSurfaceView.firstFrame
-    /// The byte count of a file chip, as the host reads it.
+    /// A visual chip's thumbnail (a photo's or pasted image's, within 180 pt, or a video's first frame), read off the
+    /// main actor while the chip shows the photo or video glyph.
+    package var thumbnail: @Sendable (ComposerAttachment) async -> CGImage? = ComposerSurfaceView.readThumbnail
+    /// The byte count of a file chip, as the host reads it; read once when the chip is made, never on a keystroke.
     package var fileSize: @MainActor (URL) -> Int64? = ComposerSurfaceView.defaultSize
+    /// Reads a window's key state: `nil` for a window not on screen, which has none to read; tests answer it.
+    package var readKeyState: @MainActor (NSWindow) -> WindowKeyState? = ComposerSurfaceView.keyState(of:)
+    /// The work the surface did, which ES-B5 counts per keystroke.
+    package private(set) var statistics = ComposerSurfaceStatistics()
     /// Opens the panel that chooses files for Photos… and Files…; tests answer it.
     package var choose: @MainActor (_ visual: Bool, _ window: NSWindow?, _ chosen: @escaping @MainActor ([URL]) -> Void) -> Void = ComposerSurfaceView.openPanel
     /// The surface's height changed: the host lays the card out again.
@@ -119,6 +130,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var textObservers: [NotificationObservation] = []
     /// Whether the text view has the keyboard focus.
     private var textFocused = false
+    /// The last measure, for the card's width and height it was taken at; any change of the composer's state or text
+    /// drops it, so a keystroke measures the draft once.
+    private var measured: (width: CGFloat, cardHeight: CGFloat, value: ComposerMeasure)?
+    /// The glass height the host last sized the accessory for; the host lays out again only when it changes.
+    private var reportedHeight: CGFloat?
+    /// The attachments revision the chips show.
+    private var shownAttachments: Int?
+    /// The originals the reply row has named, by event, kept while they are reply targets (a few at most).
+    private var knownReplies: [EventId: ComposerReplyPreview] = [:]
+    /// The placeholder fitted to the text area's width, for the subject and purpose it was fitted for.
+    private var fittedPlaceholder: (subject: ComposerSubject, purpose: ComposerPurpose, width: CGFloat, value: ComposerPlaceholder)?
+    /// The Return key setting the hint shows, and the hint's width.
+    private var shownHint: (setting: ReturnKeySetting, width: CGFloat)?
+    /// The typing line's width.
+    private var typingWidth: CGFloat = 0
 
     /// An empty composer surface.
     package init() {
@@ -214,6 +240,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         self.composer = composer
         textObservers.forEach { $0.cancel() }
         textObservers = []
+        measured = nil
+        shownHint = nil
         guard let composer else {
             textScroll.documentView = nil
             refresh()
@@ -258,21 +286,35 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The typing line's text ([C59]), or none.
     package func showTyping(_ text: NSAttributedString?) {
-        typingLine.attributedStringValue = text ?? NSAttributedString()
+        let shown = text ?? NSAttributedString()
+        typingLine.attributedStringValue = shown
+        typingWidth = shown.length > 0 ? stripWidth(of: shown) : 0
         needsLayout = true
     }
 
     /// The card's transcript changed: a reply row waiting for its original, or showing one that changed (deleted,
     /// decrypted), reads it again.
     package func replyPreviewMayHaveChanged() {
-        guard let composer, case .reply(let event, _) = composer.model.mode else {
+        guard let target = replyTarget else {
             return
         }
-        let preview = replyPreview(event)
-        guard preview != replyRow.preview else {
-            return
+        showReply(target)
+    }
+
+    /// The reply row reads `target`'s original from the host; a `.waiting` answer for an original the row has already
+    /// named keeps what it named, since the original is known even when it left the transcript's window (a reply
+    /// started from a search result or permalink, then the jump to the latest; scrolling far back).
+    private func showReply(_ target: ComposerReplyTarget) {
+        var preview = replyPreview(target.event)
+        if preview == .waiting {
+            preview = knownReplies[target.event] ?? .waiting
+        } else {
+            if knownReplies.count >= 32 {
+                knownReplies = [:]
+            }
+            knownReplies[target.event] = preview
         }
-        replyRow.show(preview)
+        replyRow.show(preview, inThread: target.inThread)
     }
 
     /// Shows or hides the formatting row (Aa).
@@ -284,7 +326,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The accessory's height in a card `cardHeight` tall: the glass and the 28 pt under it.
     package func accessoryHeight(cardHeight: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
-        return measure(width: bounds.width).height.glass + ComposerLayout.bottomInset
+        let glass = measure(width: bounds.width).height.glass
+        reportedHeight = glass
+        return glass + ComposerLayout.bottomInset
     }
 
     // MARK: State
@@ -301,7 +345,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if uploads != nil {
             rows.append(.upload)
         }
-        if case .reply = composer.model.mode {
+        if replyTarget != nil {
             rows.append(.reply)
         }
         if formattingShown {
@@ -320,13 +364,36 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return ComposerSendability(text: composer.textView.string, chips: composer.attachments.count, tooLargeChips: 0, editing: editing, windowIsKey: keyState == .key)
     }
 
-    /// What the placeholder says for the composer's state.
+    /// What the reply row answers: a rich reply's target, or the root of the thread the conversation's composer writes
+    /// into after Reply in Thread (a thread card's own composer names its thread in its card, so it has no row).
+    private var replyTarget: ComposerReplyTarget? {
+        guard let composer, replacement == nil else {
+            return nil
+        }
+        switch composer.model.mode {
+        case .reply(let event, _):
+            return ComposerReplyTarget(event: event, inThread: false)
+        case .thread(let root):
+            guard case .main = composer.model.timeline else {
+                return nil
+            }
+            return ComposerReplyTarget(event: root, inThread: true)
+        case .new, .edit:
+            return nil
+        }
+    }
+
+    /// What the placeholder says for the composer's state: "Reply…" wherever Return sends a reply, in a thread or to a
+    /// message.
     private var purpose: ComposerPurpose {
         guard let composer else {
             return .message
         }
-        if case .reply = composer.model.mode {
+        switch composer.model.mode {
+        case .reply, .thread:
             return .reply
+        case .new, .edit:
+            break
         }
         if case .thread = composer.model.timeline {
             return .reply
@@ -334,8 +401,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return .message
     }
 
-    /// The composer changed: redraws everything it shows.
+    /// The composer changed: redraws everything it shows. The work is what the change needs: chips are rebuilt (and
+    /// their files read) only when the attachments changed, the draft is measured once, and the host lays the card out
+    /// again only when the glass's height changed.
     private func refresh() {
+        measured = nil
         guard let composer else {
             needsLayout = true
             return
@@ -346,13 +416,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if let uploads {
             uploadRow.show(uploads)
         }
-        if case .reply(let event, _) = composer.model.mode {
-            replyRow.show(replyPreview(event))
+        if let target = replyTarget {
+            showReply(target)
         }
-        rebuildChips(composer.attachments)
+        if shownAttachments != composer.attachmentsRevision {
+            shownAttachments = composer.attachmentsRevision
+            rebuildChips(composer.attachments)
+        }
         let sends = sendability.sends
         sendButton.isTinted = sends
-        sendButton.toolTip = L10n.composerSendTooltip(key: ReturnHint(setting: composer.textView.returnSetting).sendKey)
         if !composer.textView.isHiddenOrHasHiddenAncestor {
             textFocused = composer.window?.firstResponder === composer.textView
         }
@@ -365,11 +437,26 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         for control in [plusButton, formattingButton, emojiButton, mentionButton, commandsButton, sendButton] as [NSButton] {
             control.isEnabled = !editing
         }
-        let hint = ReturnHint(setting: composer.textView.returnSetting)
-        returnHint.attributedStringValue = Self.hintText(hint)
-        composer.textView.setAccessibilityHelp(hint.text)
+        let setting = composer.textView.returnSetting
+        if shownHint?.setting != setting {
+            let hint = ReturnHint(setting: setting)
+            let text = Self.hintText(hint)
+            returnHint.attributedStringValue = text
+            sendButton.toolTip = L10n.composerSendTooltip(key: hint.sendKey)
+            composer.textView.setAccessibilityHelp(hint.text)
+            shownHint = (setting, stripWidth(of: text))
+        }
         needsLayout = true
-        heightChanged()
+        let glass = measure(width: bounds.width).height.glass
+        if glass != reportedHeight {
+            statistics.hostLayouts &+= 1
+            heightChanged()
+        }
+    }
+
+    /// A strip label's width: its text's width rounded up, plus 4 pt.
+    private func stripWidth(of text: NSAttributedString) -> CGFloat {
+        text.size().width.rounded(.up) + 4
     }
 
     /// The formatting row's pressed cells for the selection, dimmed while the text field lacks the focus.
@@ -385,21 +472,29 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         placeholderField.isHidden = !(composer?.textView.string.isEmpty ?? true)
     }
 
-    /// Rebuilds the chips when the attachments changed.
+    /// Rebuilds the chips for the attachments, which changed: a chip already shown for the same attachment is kept with
+    /// its thumbnail; a new chip reads its file's size once and its thumbnail off the main actor.
     private func rebuildChips(_ attachments: [ComposerAttachment]) {
-        let contents = attachments.map { ComposerChipContent(attachment: $0, size: fileSize) }
-        guard contents != chips.map(\.content) else {
-            return
+        var kept: [ComposerAttachment: [ComposerChipView]] = [:]
+        for chip in chips {
+            kept[chip.attachment, default: []].append(chip)
         }
         chips.forEach { $0.removeFromSuperview() }
-        chips = zip(contents, attachments).enumerated().map { index, pair in
-            let image = pair.0.isVisual ? chipImage(pair.1) : nil
-            let chip = ComposerChipView(content: pair.0, image: image)
-            if image == nil, pair.0.isVideo, case .file(let url) = pair.1 {
-                let read = videoFrame
-                thumbnailTasks.spawn { [weak chip] in
-                    let frame = await read(url)
-                    chip?.showImage(frame.map { NSImage(cgImage: $0, size: .zero) })
+        chips = attachments.enumerated().map { index, attachment in
+            let chip: ComposerChipView
+            if let reused = kept[attachment]?.first {
+                kept[attachment]?.removeFirst()
+                chip = reused
+            } else {
+                statistics.chipReads &+= 1
+                let content = ComposerChipContent(attachment: attachment, size: fileSize)
+                chip = ComposerChipView(content: content, attachment: attachment, image: nil)
+                if content.isVisual {
+                    let read = thumbnail
+                    thumbnailTasks.spawn { [weak chip] in
+                        let image = await read(attachment)
+                        chip?.showImage(image.map { NSImage(cgImage: $0, size: .zero) })
+                    }
                 }
             }
             chip.remove.tag = index
@@ -423,24 +518,52 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: Layout
 
-    /// The glass's height and layout at `width` for the composer's state.
+    /// The glass's height and layout at `width` for the composer's state, measured once per change of the state or the
+    /// text and kept for the layout that follows. The draft is read in place, never copied, and laid out at most once:
+    /// its one-line width only while the composer shows one row (the text is short there), its lines only in two rows,
+    /// and a single line that fits the two-row width needs no second layout.
     private func measure(width: CGFloat) -> ComposerMeasure {
+        if let measured, measured.width == width, measured.cardHeight == cardHeight {
+            return measured.value
+        }
+        let value = freshMeasure(width: width)
+        measured = (width, cardHeight, value)
+        return value
+    }
+
+    /// `measure(width:)` without the kept value.
+    private func freshMeasure(width: CGFloat) -> ComposerMeasure {
         let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
         if let replacement {
             return ComposerMeasure(rows: .one, height: ComposerHeight(glass: replacement.barHeight(forWidth: glassWidth), visibleLines: 1), chipRows: 0)
         }
-        let text = composer?.textView.attributedString() ?? NSAttributedString()
-        let string = text.string
-        let singleLineWidth = text.size().width
-        let input = ComposerLayoutInput(
-            cardWidth: width, isEmpty: string.isEmpty,
-            outgrowsOneRow: string.contains(where: \.isNewline) || singleLineWidth > ComposerLayout.oneRowTextWidth(glassWidth: glassWidth), fillRows: fillRows,
-            chips: composer?.attachments.count ?? 0, formattingShown: formattingShown)
-        let rows = ComposerLayout.rows(for: input, after: self.rows)
+        let text: NSAttributedString = composer?.textView.storage ?? NSAttributedString()
+        let string = text.string as NSString
+        let isEmpty = string.length == 0
+        let hasBreak = !isEmpty && string.rangeOfCharacter(from: .newlines).location != NSNotFound
+        let fills = fillRows
+        let chipCount = composer?.attachments.count ?? 0
         let textWidth = ComposerLayout.twoRowTextWidth(glassWidth: glassWidth)
-        let lines = Self.lines(of: text, width: textWidth)
+        var singleLineWidth: CGFloat?
+        if !isEmpty, !hasBreak, self.rows == .one {
+            statistics.textMeasures &+= 1
+            singleLineWidth = text.size().width
+        }
+        let input = ComposerLayoutInput(
+            cardWidth: width, isEmpty: isEmpty, outgrowsOneRow: hasBreak || (singleLineWidth ?? 0) > ComposerLayout.oneRowTextWidth(glassWidth: glassWidth),
+            fillRows: fills, chips: chipCount, formattingShown: formattingShown)
+        let rows = ComposerLayout.rows(for: input, after: self.rows)
+        let lines: Int
+        if rows == .one || isEmpty {
+            lines = 1
+        } else if let singleLineWidth, singleLineWidth <= textWidth {
+            lines = 1
+        } else {
+            statistics.textMeasures &+= 1
+            lines = Self.lines(of: text, width: textWidth)
+        }
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(glassWidth - 2 * ComposerLayout.textInset, 1))
-        let height = ComposerLayout.glassHeight(rows: rows, lines: lines, fillRows: input.fillRows, chipRows: chipRows, cardHeight: cardHeight)
+        let height = ComposerLayout.glassHeight(rows: rows, lines: lines, fillRows: fills, chipRows: chipRows, cardHeight: cardHeight)
         return ComposerMeasure(rows: rows, height: height, chipRows: chipRows)
     }
 
@@ -467,19 +590,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         glass.frame = CGRect(origin: .zero, size: glassFrame.size)
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
-        let composerParts: [NSView] = [
-            noticeRow, uploadRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton,
-            commandsButton, hairline, sendButton,
-        ]
+        let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, commandsButton, hairline, sendButton]
         if let replacement {
-            composerParts.forEach { $0.isHidden = true }
+            (tools + [noticeRow, uploadRow, replyRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
             strip.isHidden = true
             return
         }
         strip.isHidden = false
-        composerParts.forEach { $0.isHidden = false }
+        tools.forEach { $0.isHidden = false }
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
@@ -517,6 +637,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 view.isHidden = true
                 continue
             }
+            view.isHidden = false
             view.frame = CGRect(x: ComposerLayout.fillInset, y: y, width: rowWidth, height: present.height)
             y += present.height + ComposerLayout.fillInset
         }
@@ -537,7 +658,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             if view.frame.width != width {
                 view.frame.size.width = width
             }
-            view.minSize = CGSize(width: 0, height: textFrame.height)
+            if view.minSize.height != textFrame.height {
+                view.minSize = CGSize(width: 0, height: textFrame.height)
+            }
             if view.frame.height < textFrame.height {
                 view.frame.size.height = textFrame.height
             }
@@ -572,14 +695,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// The placeholder over the empty text area's first line, cut to its width.
+    /// It is fitted again only when the conversation, the purpose or the width changed, never on a keystroke.
     private func layoutPlaceholder(in textFrame: CGRect) {
-        let empty = composer?.textView.string.isEmpty ?? true
+        let empty = (composer?.textView.storage?.length ?? 0) == 0
         placeholderField.isHidden = !empty
-        let full = ComposerPlaceholder(subject: subject, purpose: purpose)
-        placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0).size().width }
-        placeholderField.attributedStringValue = Self.placeholderText(placeholder)
-        composer?.textView.setAccessibilityPlaceholderValue(placeholder.spoken)
-        composer?.textView.setAccessibilityLabel(placeholder.spoken)
+        let purpose = purpose
+        if let fitted = fittedPlaceholder, fitted.subject == subject, fitted.purpose == purpose, fitted.width == textFrame.width {
+            placeholder = fitted.value
+        } else {
+            let full = ComposerPlaceholder(subject: subject, purpose: purpose)
+            placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0).size().width }
+            fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
+            placeholderField.attributedStringValue = Self.placeholderText(placeholder)
+            composer?.textView.setAccessibilityPlaceholderValue(placeholder.spoken)
+            composer?.textView.setAccessibilityLabel(placeholder.spoken)
+        }
         placeholderField.frame = CGRect(x: textFrame.minX, y: textFrame.minY, width: textFrame.width, height: ComposerLayout.lineHeight)
     }
 
@@ -630,10 +760,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Return would send and hidden when it would come within 16 pt of the typing line.
     private func layoutStrip(width: CGFloat) {
         let inner = max(width - 2 * ComposerLayout.stripInset, 0)
-        let typed = typingLine.attributedStringValue.size().width
-        let typingWidth = typed > 0 ? min(typed.rounded(.up) + 4, inner) : 0
+        let typingWidth = min(typingWidth, inner)
         typingLine.frame = CGRect(x: ComposerLayout.stripInset, y: 1, width: typingWidth, height: 16)
-        let hintWidth = returnHint.attributedStringValue.size().width.rounded(.up) + 4
+        let hintWidth = shownHint?.width ?? 0
+        let sendability = sendability
         let showsHint = sendability.sends && sendability.hasText && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         returnHint.isHidden = !showsHint
         returnHint.frame = CGRect(x: width - ComposerLayout.stripInset - hintWidth, y: 1, width: hintWidth, height: 16)
@@ -772,16 +902,36 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 self?.refreshFormatting()
             },
         ]
+        if let storage = view.storage {
+            // Any edit of the storage, the composer's own loads and marked text included, makes the kept measure stale.
+            textObservers.append(
+                NotificationObservation(center: .default, names: [NSTextStorage.didProcessEditingNotification], object: storage, delivery: .duringPost) { [weak self] in
+                    self?.measured = nil
+                })
+        }
     }
 
-    /// Follows `window`'s key state.
+    /// Follows `window`'s key state, starting from the state it is in: a window on screen that is not key (an app
+    /// launched in the background) shows Send untinted at once. A window not on screen has no key state to read and is
+    /// drawn as a key window until it reports one.
     private func observeKeyState(of window: NSWindow?) {
         keyObservers.forEach { $0.cancel() }
         keyObservers = []
         guard let window else {
             return
         }
+        if let state = readKeyState(window) {
+            keyState = state
+        }
         keyObservers = [
+            NotificationObservation(center: .default, names: [NSWindow.didChangeOcclusionStateNotification], object: window, delivery: .duringPost) {
+                [weak self, weak window] in
+                // The window came on screen (or left it) after the composer was bound: read where it stands.
+                guard let self, let window, let state = self.readKeyState(window) else {
+                    return
+                }
+                self.keyState = state
+            },
             NotificationObservation(center: .default, names: [NSWindow.didBecomeKeyNotification], object: window, delivery: .duringPost) { [weak self] in
                 self?.keyState = .key
             },
@@ -791,26 +941,39 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         ]
     }
 
-    /// Returns once every video chip's first frame has been read and shown, or found unreadable.
+    /// Returns once every visual chip's thumbnail has been read and shown, or found unreadable.
     package func thumbnailsSettled() async {
         await thumbnailTasks.settled()
     }
 
-    /// The default reading of a visual chip's image: the pasted data, or a photo file's image; a video's frame is read
-    /// by `videoFrame`.
-    private static func defaultImage(_ attachment: ComposerAttachment) -> NSImage? {
+    /// A visual chip's thumbnail within 180 pixels, read on the concurrent executor so a large photo never stalls the
+    /// main actor: a photo file's or pasted image's through ImageIO (only the thumbnail is decoded, with the image's
+    /// orientation applied), a video's first frame with its track's transform applied; `nil` when it can't be read.
+    @concurrent nonisolated private static func readThumbnail(_ attachment: ComposerAttachment) async -> CGImage? {
+        let source: CGImageSource?
         switch attachment {
-        case .image(let data, _): NSImage(data: data)
-        case .file(let url): ComposerChipContent.isVideo(url) ? nil : NSImage(contentsOf: url)
+        case .file(let url) where ComposerChipContent.isVideo(url):
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 180, height: 180)
+            return try? await generator.image(at: .zero).image
+        case .file(let url):
+            source = CGImageSourceCreateWithURL(url as CFURL, nil)
+        case .image(let data, _):
+            source = CGImageSourceCreateWithData(data as CFData, nil)
         }
+        guard let source else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 180,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    /// A video's first frame within 180 pt, with its track's transform applied, or `nil` when it can't be read.
-    nonisolated private static func firstFrame(_ url: URL) async -> CGImage? {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 180, height: 180)
-        return try? await generator.image(at: .zero).image
+    /// The key state of `window` on screen, or `nil` while it is not on screen.
+    private static func keyState(of window: NSWindow) -> WindowKeyState? {
+        window.isVisible ? (window.isKeyWindow ? .key : .notKey) : nil
     }
 
     /// The default reading of a file's byte count.
@@ -865,6 +1028,37 @@ final class VisualFileFilter: NSObject, NSOpenSavePanelDelegate {
     func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
         url.hasDirectoryPath || ComposerChipContent.isVisual(url)
     }
+}
+
+/// The work a composer surface did (ES-B5's surface half): what a keystroke may cost on the main actor.
+nonisolated package struct ComposerSurfaceStatistics: Sendable, Equatable {
+    /// Layouts of the draft's text to size the glass: its one-line width or its wrapped lines.
+    package var textMeasures = 0
+    /// Chips made, each reading its file's size once.
+    package var chipReads = 0
+    /// Times the host was asked to lay the card out again, each for a new glass height.
+    package var hostLayouts = 0
+
+    /// Counts from their parts.
+    package init(textMeasures: Int = 0, chipReads: Int = 0, hostLayouts: Int = 0) {
+        self.textMeasures = textMeasures
+        self.chipReads = chipReads
+        self.hostLayouts = hostLayouts
+    }
+
+    /// The work done since `earlier`.
+    package func since(_ earlier: ComposerSurfaceStatistics) -> ComposerSurfaceStatistics {
+        ComposerSurfaceStatistics(
+            textMeasures: textMeasures - earlier.textMeasures, chipReads: chipReads - earlier.chipReads, hostLayouts: hostLayouts - earlier.hostLayouts)
+    }
+}
+
+/// What the reply row answers: a message replied to, or the root of the thread the message goes into.
+struct ComposerReplyTarget: Equatable {
+    /// The message replied to, or the thread's root.
+    let event: EventId
+    /// Whether the message goes into `event`'s thread (Reply in Thread from the conversation) rather than replying to it.
+    let inThread: Bool
 }
 
 /// The glass's measured layout.

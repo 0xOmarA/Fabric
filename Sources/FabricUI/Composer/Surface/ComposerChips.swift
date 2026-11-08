@@ -78,6 +78,8 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
 package final class ComposerChipView: ComposerFillView {
     /// What the chip shows.
     package let content: ComposerChipContent
+    /// The attachment it stands for, which keeps the chip (and its thumbnail) while other chips come and go.
+    package let attachment: ComposerAttachment
     /// The file tile or thumbnail.
     private let picture = NSImageView()
     /// The photo or video glyph shown while a visual chip has no thumbnail.
@@ -97,9 +99,10 @@ package final class ComposerChipView: ComposerFillView {
     /// The pointer's tracking.
     private var tracking: NSTrackingArea?
 
-    /// A chip for `content`, showing `image` as its thumbnail when it is visual.
-    package init(content: ComposerChipContent, image: NSImage?) {
+    /// A chip of `attachment` showing `content`, with `image` as its thumbnail when it is visual.
+    package init(content: ComposerChipContent, attachment: ComposerAttachment, image: NSImage?) {
         self.content = content
+        self.attachment = attachment
         super.init(fill: .cardBackground, radius: 10, edge: .hairline)
         layer?.masksToBounds = false
         if content.isVisual {

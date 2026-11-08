@@ -39,7 +39,12 @@ package final class ComposerController: NSObject {
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
     /// The attachment chips waiting to be sent.
-    package private(set) var attachments: [ComposerAttachment] = []
+    package private(set) var attachments: [ComposerAttachment] = [] {
+        didSet { attachmentsRevision &+= 1 }
+    }
+    /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
+    /// pasted images' bytes on each keystroke.
+    package private(set) var attachmentsRevision = 0
 
     /// Which draft this composer keeps.
     let draftKey: DraftKey
@@ -113,9 +118,15 @@ package final class ComposerController: NSObject {
         stateChanged()
     }
 
-    /// The reply row's ✕: the reply ends and the text stays.
+    /// The reply row's ✕: the reply, or the thread Reply in Thread started from the main timeline, ends and the text
+    /// stays; a thread composer stays in its thread.
     package func cancelReply() {
-        guard case .reply = model.mode else {
+        switch model.mode {
+        case .reply:
+            break
+        case .thread where model.mode != model.restingMode:
+            break
+        case .thread, .new, .edit:
             return
         }
         model.cancelReplyOrEdit()

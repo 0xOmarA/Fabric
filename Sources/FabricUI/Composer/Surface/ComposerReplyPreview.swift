@@ -5,7 +5,8 @@ internal import FabricStrings
 internal import FabricSync
 
 /// What the composer's reply row shows of the message replied to (DESIGN.md 3.11.8): "Replying to Ava Chen" over a
-/// one-line quote, or "Photo", "Video" or the file's name for media, "Location", "Poll: <question>", the transcript's
+/// one-line quote in the preview projection the conversation list uses (a spoiler stays hidden behind its word, and no
+/// Markdown markers such as a code fence, "> " or "- " are written), or "Photo", "Video" or the file's name for media, "Location", "Poll: <question>", the transcript's
 /// words for a message it can't show ("Message deleted", "Unable to decrypt this message"), or the waiting state when
 /// the original is not shown.
 ///
@@ -33,7 +34,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
         case .message(let message):
             self.init(
                 sender: TimelineText.sender(message.header.senderLabel),
-                quote: Self.oneLine(PlainProjection.text(of: message.document, for: .export, names: NoMentionNames()).revealForDisplay()))
+                quote: Self.oneLine(PlainProjection.text(of: message.document, for: .preview(Self.words), names: NoMentionNames()).revealForDisplay()))
         case .media(let media):
             let quote: String =
                 switch media.kind {
@@ -63,6 +64,13 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
             return .waiting
         }
         return ComposerReplyPreview(item: item) ?? .waiting
+    }
+
+    /// The words the preview projection writes for a spoiler and for structure, as the conversation list's previews.
+    private static var words: ProjectionVocabulary {
+        ProjectionVocabulary(
+            spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
+            listItem: L10n.a11yListItem())
     }
 
     /// The first line of `text`.

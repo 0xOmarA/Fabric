@@ -62,6 +62,10 @@ package final class RoomPaneController: NSViewController {
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
     /// The Copy Link reads still running.
     private let linkReads = ModelTasks()
+    /// The re-reads of the shown timeline's echoes for the composer's upload row.
+    private let uploadReads = ModelTasks()
+    /// The timeline model whose echoes the upload row follows.
+    private weak var uploadsFollowed: TimelineModel?
 
     /// A pane over the window's timeline controller.
     package init(timeline: TimelineViewController) {
@@ -96,7 +100,9 @@ package final class RoomPaneController: NSViewController {
             guard let self else {
                 return
             }
-            self.composerSurface.uploads = ComposerUploads(items: self.timeline.displayed)
+            if self.uploadsFollowed !== self.timeline.model {
+                self.followUploads()
+            }
             self.composerSurface.replyPreviewMayHaveChanged()
         }
         composerSurface.heightChanged = { [weak self] in
@@ -136,6 +142,32 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame = .zero
             status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
         }
+    }
+
+    /// Gives the composer's upload row the own uploads among all the shown timeline's echoes, and again at their next
+    /// change (DESIGN.md 3.11.8: the row stays while any upload from the card runs). It reads the echoes rather than the
+    /// rows the table shows, which leave them out while the window is away from the live end (scrolled far back, a
+    /// search result, a permalink).
+    private func followUploads() {
+        guard let model = timeline.model else {
+            uploadsFollowed = nil
+            composerSurface.uploads = nil
+            return
+        }
+        uploadsFollowed = model
+        let echoes = withObservationTracking {
+            model.echoes
+        } onChange: { [weak self, weak model] in
+            MainActor.assumeIsolated {
+                self?.uploadReads.onNextTurn { [weak self, weak model] in
+                    guard let self, let model, self.uploadsFollowed === model else {
+                        return
+                    }
+                    self.followUploads()
+                }
+            }
+        }
+        composerSurface.uploads = ComposerUploads(items: echoes)
     }
 
     /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),

@@ -1100,6 +1100,10 @@
 /* @args name:user */
 "composerReplyingTo" = "Replying to %1$@";
 
+/* The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message. */
+/* @args name:user */
+"composerReplyingInThread" = "Replying in thread to %1$@";
+
 /* The quote of the reply row when the original is a photo. */
 "composerReplyPhoto" = "Photo";
 
