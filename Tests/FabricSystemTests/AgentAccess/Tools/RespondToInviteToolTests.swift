@@ -58,10 +58,12 @@ struct RespondToInviteToolTests {
 }
 
 /// What the generic tests need to call `respond_to_invite` (agent access 17.4): the acceptance of bob's invitation back
-/// into a scratch room alice left, whose effect is her one new member event there.
+/// into a scratch room alice left. Its effect is read from the request log, not by counting member events as alice
+/// reads them: while she is only invited the server shows her none of the events after her leave, so a count taken
+/// then and after the join differs by more than the one join.
 extension RespondToInviteToolTests: ToolCaseProvider {
     /// The acceptance.
     static let toolCase = ToolCase(
-        "respond_to_invite", arguments: ["conversation": .room(.scratch), "response": .literal("accept")], effect: .stateEvent("m.room.member", in: .scratch),
+        "respond_to_invite", arguments: ["conversation": .room(.scratch), "response": .literal("accept")],
         setup: { kit, rooms in try await kit.leaveAndReinviteAtServer(try rooms.room(.scratch)) })
 }
