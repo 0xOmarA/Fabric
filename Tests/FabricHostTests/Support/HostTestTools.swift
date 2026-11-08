@@ -16,6 +16,17 @@ enum HostTestTools {
     static var entries: [AccessCatalogEntry] {
         AccessCatalog.productionEntries + [.tool(EventWaitProbe.self), .tool(ReadOneRow.self), .tool(QuotaProbe.self)]
     }
+
+    /// `entries` without the tools whose listing reads an account's facts (an account gate, 5.6), for a test that
+    /// counts what a `tools/list` reads: such a tool's listing reads the account's server facts from its store.
+    static var entriesListedWithoutFacts: [AccessCatalogEntry] {
+        entries.filter { entry in
+            guard case .tool(let tool) = entry else {
+                return true
+            }
+            return !tool.descriptor.listingReadsAccountFacts
+        }
+    }
 }
 
 /// `test_wait_events`: waits on the event hub (`QueryContext.events`) for `message` on every granted account and
