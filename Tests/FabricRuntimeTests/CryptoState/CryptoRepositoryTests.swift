@@ -163,7 +163,9 @@ struct CryptoRepositoryTests {
     }
 
     /// An earlier copy of an inbound session replaces the stored ratchet, resets the backup mark and bumps
-    /// the row version while provenance stays; a copy of a session the store does not hold is refused.
+    /// the row version while provenance stays; a copy of a session the store does not hold is refused. The replacement
+    /// leaves a key for the backup to upload, so its commit changes the account's `keyBackup` (the Key backup row's
+    /// "N keys left" follows it), as an insert's does.
     @Test func earlierInboundCopyReplacesTheRatchetAndAnUnknownSessionIsRefused() async throws {
         // Arrange
         let bound = try await CryptoStore.bound()
@@ -185,7 +187,7 @@ struct CryptoRepositoryTests {
         }
 
         // Act
-        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+        let replacement = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try InboundMegolmStore.replaceRatchet(earliest, capability: .direct, in: &txn)
         }
         let refusal = await StoreOutcome.of {
@@ -209,6 +211,7 @@ struct CryptoRepositoryTests {
         #expect(session.capability == .direct)
         #expect(session.provenance == StoredProvenance(kind: .backup, payload: ProvenancePayload(bytes: [9])))
         #expect(session.backup == .notUploaded)
+        #expect(replacement.record.changes.scopes(of: .keyBackup) == [.account])
         #expect(session.rowVersion.value == 2)
         #expect(session.sender == sender)
         #expect(session.sharedHistory == .shared)

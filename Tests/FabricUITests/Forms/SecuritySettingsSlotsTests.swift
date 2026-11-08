@@ -49,7 +49,8 @@ struct SecuritySettingsSlotsTests {
 
     /// The card's slots (3.24.6): a member account fills This Mac, Recovery and Key backup from the overview; without a
     /// full account those three report nothing; before the first read the rows wait. Enter Recovery Key… shows once: on
-    /// the This Mac row of an unverified Mac that offers it, otherwise as the Recovery row's link. An unverified Mac with
+    /// the This Mac row of an unverified Mac that offers it, otherwise as the Recovery row's link; Change Recovery Key…
+    /// shows only beside a verified Mac, the only kind that holds the keys it writes with. An unverified Mac with
     /// a backup on the server (whose verdict is `backupUntrusted`, nothing on it trusting the identity yet) offers the
     /// recovery key once, on the This Mac row, and no Reset Key Backup…. The Key backup row reads who turned backup off.
     @Test func encryptionSlotsFollowTheAccount() throws {
@@ -90,8 +91,10 @@ struct SecuritySettingsSlotsTests {
         #expect(loading.thisMac?.isLoading == true)
         #expect(loading.recovery?.isLoading == true)
         #expect(once.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
-        #expect(once.recovery?.fix == .changeRecoveryKey)
+        #expect(once.recovery?.sentence == SecurityRowCopy.recoverySetUp)
+        #expect(once.recovery?.fix == nil, "Change Recovery Key… beside an unverified Mac can only fail")
         #expect(once.recovery?.link == nil)
+        #expect(onRecovery.recovery?.fix == .changeRecoveryKey)
         #expect(onRecovery.recovery?.link == .enterRecoveryKey)
         #expect(signedIn.thisMac?.button == .verifyWithAnotherDevice)
         #expect(signedIn.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
