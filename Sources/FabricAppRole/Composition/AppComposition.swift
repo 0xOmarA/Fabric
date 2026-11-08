@@ -76,7 +76,8 @@ package final class AppComposition {
     package private(set) var agentStatus: AgentStatusBoard?
     /// The banners' and the notification pane's fixes, once the process is open.
     package private(set) var bannerActions: WindowBannerActions?
-    /// The Dock tile's badge and menu (DESIGN.md 3.28), once the process is composed.
+    /// The Dock tile's badge and menu (DESIGN.md 3.28), once the process is composed; it reads the stores from the first
+    /// frame on.
     package private(set) var dock: DockController?
     /// The account-independent parts of the Settings panes and the health banners, once the process is open.
     private var sessionParts: SessionParts?
@@ -139,6 +140,7 @@ package final class AppComposition {
         parts.recording.record(.firstFrame(.now(), rooms: rooms))
         firstFrameDrawn = true
         sessions.values.forEach { $0.startWatching() }
+        dock?.start()
         await queue.windowReady(
             ActivationServices(
                 navigator: window, requests: AgentActivationRequests(store: process.agentStore),
@@ -325,9 +327,7 @@ package final class AppComposition {
             case .onScreen: SystemDockTile()
             case .offscreen: RecordedDockTile()
             }
-        let dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
-        self.dock = dock
-        dock.start()
+        dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
     }
 
     /// The session of `account`, opened once: its surface over the process, its relay started in the running group, and
