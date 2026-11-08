@@ -618,6 +618,13 @@ package final class ConversationHeaderView: NSView {
         if !findCapsule.isHidden {
             shapes.append((findCapsule, side))
         }
+        // Only the shapes that show are in the container: a hidden shape left in it still takes part in the
+        // container's drawing at its last frame (the previous room's facepile behind a one-to-one conversation's call
+        // button).
+        let showing = shapes.map(\.0)
+        if capsuleContent.subviews != showing {
+            capsuleContent.subviews = showing
+        }
         var x: CGFloat = 0
         for (index, (shape, shapeWidth)) in shapes.enumerated() {
             shape.frame = CGRect(x: x, y: 0, width: shapeWidth, height: side)

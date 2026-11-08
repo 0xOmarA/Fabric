@@ -4,7 +4,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
-internal import FabricProtocol
+package import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
 internal import FabricStrings
@@ -646,16 +646,21 @@ extension MainWindowController: MenuBarFacts {
         shell.rail.showOwnPresence(Self.ownPresence(of: session))
     }
 
-    /// The own avatar's presence mark: what the server last said of the account, or online while none was said (the
-    /// app runs), shown only while the account shows its presence.
+    /// The own avatar's presence mark for `session`.
     static func ownPresence(of session: AccountSession) -> PresenceMark? {
+        let me = session.surface.account.userId
+        let said = session.surface.ephemeral.snapshot().presence[me]?.state.map(PresenceState.init(wireValue:))
+        return ownPresence(showOnline: session.settings.presence.showOnline, said: said)
+    }
+
+    /// The own avatar's presence mark: what the server last `said` of the account, or online while it said nothing (the
+    /// app runs), shown only while the account shows its presence; a choice not read yet or unreadable shows none.
+    package static func ownPresence(showOnline: OnlineVisibility, said: PresenceState?) -> PresenceMark? {
         let sharing: PresenceSharing
-        switch session.settings.presence.showOnline {
+        switch showOnline {
         case .shown: sharing = .shown
         case .hidden, .notRead, .unreadable: sharing = .hidden
         }
-        let me = session.surface.account.userId
-        let said = session.surface.ephemeral.snapshot().presence[me]?.state.map(PresenceState.init(wireValue:))
         return PresenceMark(.ownAccount(said ?? .online, sharing))
     }
 

@@ -112,6 +112,32 @@ struct ThreadCardCompositionTests {
         #expect(focusAfterClose)
     }
 
+    /// The card names the thread's own room: opened from the room shown, the name its header shows; opened while
+    /// another room's header is still up, never that other room's name (the card once named the previous room).
+    @Test func cardNamesTheThreadsOwnRoom() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let shownName = open.window.header.content?.name
+        let named = open.window.threadCard.content?.roomName
+        open.window.closeThread()
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[1].rawValue }
+        let otherName = open.window.header.content?.name
+        let account = try #require(open.window.session?.surface.key)
+
+        // Act
+        open.window.openThread(Self.root, in: TimelineKey(account: account, room: open.rooms[0], thread: .main))
+        let whileOther = open.window.threadCard.content?.roomName
+        await open.close()
+
+        // Assert
+        #expect(named == shownName)
+        #expect(named?.isEmpty == false)
+        #expect(otherName != nil)
+        #expect(whileOther != otherName)
+    }
+
     /// Reply in Thread on the selected root opens the card; its composer sends a thread message of the root and the card
     /// stays open. With focus in the card, ⇧⌘R is disabled and ⌘R on the card's selected reply starts a reply in the
     /// card's composer, never the conversation's, which sends an `m.thread` reply naming the reply with

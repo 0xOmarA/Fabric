@@ -233,6 +233,40 @@ struct WindowHeaderPeopleTests {
         #expect(shown[3] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
     }
 
+    /// The rail's own avatar shows the account's presence as Slack's does (3.3.4): online while the account shows its
+    /// presence and the server said nothing else, a ring while it said unavailable, nothing while it said offline,
+    /// while the account hides its presence, or while the choice is not read.
+    @Test func ownAvatarShowsTheAccountsPresence() {
+        // Arrange
+        let cases: [(OnlineVisibility, PresenceState?)] = [(.shown, nil), (.shown, .unavailable), (.shown, .offline), (.hidden, nil), (.notRead, .online)]
+
+        // Act
+        let marks = cases.map { MainWindowController.ownPresence(showOnline: $0.0, said: $0.1) }
+
+        // Assert
+        #expect(marks == [.online, .away, nil, nil, nil])
+    }
+
+    /// The production window's rail shows the own avatar's dot once the choice reads shown, and drops it when the
+    /// account hides its presence.
+    @Test func railFollowsShowWhenOnline() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let presence = open.session.settings.presence
+        let rail = open.window.shell.rail
+        await open.scene.settle { presence.showOnline == .shown && rail.profileTile.presence == .online }
+        let shown = rail.profileTile.presence
+
+        // Act
+        _ = await presence.setShowOnline(false)
+        await open.scene.settle { presence.showOnline == .hidden && rail.profileTile.presence == nil }
+
+        // Assert
+        #expect(shown == .online)
+        #expect(rail.profileTile.presence == nil)
+    }
+
     /// Show When I'm Online sends what the Settings checkbox sends: the opposite of the checkmark the menu showed, even
     /// when the stored choice changed after the menu opened. A menu opened while shown, clicked after the choice became
     /// hidden, keeps it hidden, as unchecking the checkbox does; a menu opened while hidden turns it on.

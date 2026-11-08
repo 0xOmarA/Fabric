@@ -61,6 +61,72 @@ struct ConversationHeaderViewTests {
         #expect(roomGlass.contains { room.more.isDescendant(of: $0) } == false)
     }
 
+    /// A shape the header stops showing leaves the glass container, so the container never draws the previous
+    /// conversation's facepile behind a one-to-one conversation's call button; it comes back, in order, with the next
+    /// room.
+    @Test func hiddenShapesLeaveTheGlassContainer() throws {
+        // Arrange
+        let header = Self.header(showing: Self.room("!room"))
+        let person = ConversationHeaderContent(
+            name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil, members: nil,
+            alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
+        let container = try #require(header.subviews.compactMap { $0 as? NSGlassEffectContainerView }.first)
+
+        // Act
+        header.show(person)
+        header.layoutSubtreeIfNeeded()
+        let inPerson = Self.glass(in: container).map(ObjectIdentifier.init)
+        header.show(Self.room("!other"))
+        header.layoutSubtreeIfNeeded()
+        let inRoom = Self.glass(in: container).map(ObjectIdentifier.init)
+
+        // Assert
+        #expect(inPerson == [header.callCapsule, header.bellCapsule, header.findCapsule].map(ObjectIdentifier.init))
+        #expect(inRoom == [header.facepileCapsule, header.bellCapsule, header.findCapsule].map(ObjectIdentifier.init))
+    }
+
+    /// More is Slack's kebab: a plain button whose dots stand one above another (the ink drawn is taller than wide),
+    /// centred 25 pt from the trailing edge; a one-to-one conversation shows no star, as Slack's DM header.
+    @Test func moreIsAPlainVerticalEllipsis() throws {
+        // Arrange
+        let header = Self.header(showing: Self.room("!room"))
+        let person = Self.header(
+            showing: ConversationHeaderContent(
+                name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil,
+                members: nil, alerts: .alerting, tabs: .all, conversation: "!dm"))
+        let glyph = try #require(header.more.image)
+
+        // Act
+        let ink = try Self.inkBounds(of: glyph)
+
+        // Assert
+        #expect(ink.height > ink.width * 2, "\(ink)")
+        #expect(header.more.isBordered == false)
+        #expect(header.bounds.width - header.more.frame.midX == 25)
+        #expect(header.starCapsule.isHidden == false)
+        #expect(person.starCapsule.isHidden)
+    }
+
+    /// The bounds of the pixels `image` draws, in pixels of a 4x bitmap.
+    static func inkBounds(of image: NSImage) throws -> CGRect {
+        let width = Int(image.size.width * 4), height = Int(image.size.height * 4)
+        let made = unsafe NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        let rep = try #require(made)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.restoreGraphicsState()
+        var ink = CGRect.null
+        for y in 0..<height {
+            for x in 0..<width where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+                ink = ink.union(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        return ink
+    }
+
     /// Each capsule is a whole number of points wide at whole points in the header, so the glass and its text land on
     /// pixels and a snapshot at the backing scale keeps the facepile's avatars and count (a 68.5 pt capsule did not).
     @Test func capsulesSitOnWholePoints() {
