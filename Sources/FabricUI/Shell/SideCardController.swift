@@ -66,6 +66,12 @@ package final class SideCardController: NSViewController {
         view.setAccessibilityLabel(header.title)
     }
 
+    /// Escape with focus in the card closes it, as its close button does (3.3.6); a view inside that uses Escape
+    /// itself (a search field clearing its text) takes it first.
+    override package func cancelOperation(_ sender: Any?) {
+        header.onClose()
+    }
+
     /// Adds a slot's controller and its view.
     fileprivate func install(_ controller: NSViewController) {
         addChild(controller)
