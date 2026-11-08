@@ -138,6 +138,7 @@ package final class SettingsAccountModels {
                     refreshForm()
                     privacy.show(privacyFacts())
                     renamed()
+                    await session.settings.contacts.refresh()
                     await readBlocked()
                 }
             }

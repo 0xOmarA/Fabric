@@ -93,10 +93,12 @@ struct SettingsWindowCompositionTests {
 
     /// A guest's upgrade (its registry row becoming a member's) draws a member's Settings without a relaunch: the
     /// account row loses "Guest", Privacy & Security its guest line, and Account Information gains the email and phone
-    /// card.
+    /// card, whose list is read again (the test moves only the registry row, so the account still holds a guest's token
+    /// and the read ends refused rather than listed).
     @Test func aGuestsUpgradeDrawsAMembersSettings() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        open.scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
         let key = open.account.key
         open.window.openSettings(.privacyAndSecurity)
         let controller = try #require(open.window.settings)
@@ -114,7 +116,9 @@ struct SettingsWindowCompositionTests {
 
         // Act
         _ = try await registry.transitionAccess(key, from: row.sequence, to: .member)
-        await open.scene.settle { !models.privacy.facts.account.isGuest && controller.model.accounts.first?.isGuest == false }
+        await open.scene.settle {
+            !models.privacy.facts.account.isGuest && controller.model.accounts.first?.isGuest == false && models.form.facts.contacts != .loading
+        }
         let contactsAfter = models.form.facts.contacts
         await open.close()
 
@@ -123,6 +127,7 @@ struct SettingsWindowCompositionTests {
         #expect(rowBefore == true)
         #expect(contactsBefore == nil)
         #expect(contactsAfter != nil)
+        #expect(contactsAfter != .loading)
     }
 
     /// The chosen row is kept in the window's preferences, so the Settings model a relaunch builds over them opens on it.

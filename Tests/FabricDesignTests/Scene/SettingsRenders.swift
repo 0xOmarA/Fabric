@@ -30,6 +30,7 @@ struct SettingsRenders {
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let key = session.surface.key
+            await Self.answerAccountReads(of: session, in: scene)
             let panes: [(String, SettingsPane)] =
                 SettingsPaneKind.allCases.map { (Self.state(of: $0), $0.pane) } + [
                     ("account-information", .account(key, tab: .accountInformation)), ("devices", .account(key, tab: .devices)),
@@ -47,6 +48,11 @@ struct SettingsRenders {
                     let sessions = session.settings.sessions
                     await Self.answerAccountReads(of: session, in: scene)
                     try await scene.settle("the devices list") { sessions.state.listing != .loading }
+                case .account(_, .accountInformation):
+                    let panes = scene.composition.window?.settings?.panes
+                    _ = panes?.view(for: pane)
+                    await Self.answerAccountReads(of: session, in: scene)
+                    try await scene.settle("the email and phone list") { panes?.accountModels(key)?.form.facts.contacts != .loading }
                 default:
                     break
                 }
@@ -79,8 +85,8 @@ struct SettingsRenders {
         return try #require(controller.settings?.window)
     }
 
-    /// Answers the account reads the design worlds hold no route for, as example.org would: `GET /devices` lists this Mac
-    /// and Element on Pixel 8, and `GET /account/3pid` lists no address.
+    /// Answers the account reads the design worlds hold no route for, as example.org would, before any account pane opens:
+    /// `GET /devices` lists this Mac and Element on Pixel 8, and `GET /account/3pid` lists no address.
     static func answerAccountReads(of session: AccountSession, in scene: DesignScene) async {
         let server = scene.worlds.org.server
         let mac: JSONValue = ["device_id": .string(session.surface.account.deviceId.rawValue), "display_name": "Noor's MacBook Pro"]

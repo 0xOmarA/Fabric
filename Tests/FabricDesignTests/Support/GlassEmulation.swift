@@ -33,13 +33,24 @@ enum GlassEmulation {
     /// glass emulated and the window controls painted active.
     static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
         let contentGlass = glassViews(in: contentView, excluding: nil)
+        // A sidebar's glass (a split item's full-height sidebar, such as the Settings window's pane list) holds its
+        // whole column: its content is in front of it, never behind it, so the backdrop leaves the content out too.
+        // Offscreen, a hidden sidebar glass still leaves its content in the snapshot, which the platter then blurred
+        // into a halo around every label and the selection.
+        let sidebarContent = contentGlass.filter { isSidebar($0, in: contentView) }.compactMap(\.contentView).filter { !$0.isHidden }
         for glass in contentGlass {
             glass.isHidden = true
+        }
+        for view in sidebarContent {
+            view.isHidden = true
         }
         contentView.needsDisplay = true
         let backdropRep = try WindowRenderer.snapshot(contentView, scale: scale)
         for glass in contentGlass {
             glass.isHidden = false
+        }
+        for view in sidebarContent {
+            view.isHidden = false
         }
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
@@ -111,6 +122,13 @@ enum GlassEmulation {
             view.identifier == ShellIdentifier.listPane || view.subviews.contains(where: holds)
         }
         return holds(glass)
+    }
+
+    /// Whether `glass` is a sidebar's own glass: as tall as `contentView`, against its leading edge, and not the main
+    /// window's list pane holder (whose wash covers it, `holdsListPane`).
+    static func isSidebar(_ glass: NSGlassEffectView, in contentView: NSView) -> Bool {
+        let rect = contentView.convert(glass.bounds, from: glass)
+        return !holdsListPane(glass) && rect.minX <= 0.5 && rect.height >= contentView.bounds.height - 0.5 && rect.width < contentView.bounds.width
     }
 
     /// The shown glass views under `root`, skipping the subtree of `excluded`.
