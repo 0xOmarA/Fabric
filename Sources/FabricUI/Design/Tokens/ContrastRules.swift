@@ -110,6 +110,7 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.reactionCountOther), on: [.fixed(.reactionFill)], base: .card, .text, "a reaction's count"),
             ContrastPair(.fixed(.reactionCountOwn), on: [.fixed(.ownReactionFill)], base: .card, .text, "the own reaction's count"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.primaryGreen)], base: .card, .text, "a green button's title"),
+            ContrastPair(.fixed(.onPrimary), on: [.fixed(.signInPrimary)], base: .card, .text, "a sign-in page's primary title"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.destructiveFill)], base: .card, .text, "a destructive button's title"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.notEncryptedBadge)], base: .card, .text, "the Not encrypted badge"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.localNoticeFill)], base: .card, .text, "a local notice's detail"),

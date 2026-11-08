@@ -280,9 +280,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsNavAccount
     /// prefsNavAccountDetail (an account row's user ID, or "Guest"): 12 regular, one line, line height 16 (3.24 pane list).
     case prefsNavAccountDetail
-    /// setupTitle (sign-in, first run): 26 bold, two lines (revision 2 [S22]).
+    /// setupTitle (sign-in, first run): 48 black, two lines, Slack's sign-in headline ([S22], `states/002`).
     case setupTitle
-    /// setupBody: 13 regular, centred (revision 2 [S22]).
+    /// setupBody: 18 regular, centred, Slack's sign-in lead ([S22], `states/002`).
     case setupBody
     /// sasEmoji: 40 regular ([Dir 11.4]).
     case sasEmoji
@@ -439,8 +439,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccount: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccountDetail: TextStyle(12, .regular, lines: .atMost(1), lineHeight: .exact(16))
-        case .setupTitle: TextStyle(26, .bold, lines: .atMost(2))
-        case .setupBody: TextStyle(13, .regular)
+        case .setupTitle: TextStyle(48, .black, lines: .atMost(2), lineHeight: .exact(52))
+        case .setupBody: TextStyle(18, .regular, lineHeight: .exact(26))
         case .sasEmoji: TextStyle(40, .regular)
         case .sasEmojiName: TextStyle(11, .regular, lines: .atMost(1))
         case .sasNumber: TextStyle(28, .semibold, design: .rounded)

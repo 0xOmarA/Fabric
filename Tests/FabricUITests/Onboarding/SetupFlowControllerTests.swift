@@ -186,6 +186,66 @@ struct SetupFlowControllerTests {
         #expect(password.stringValue == "t")
     }
 
+    /// Tab moves from the account field to the password field and Shift-Tab back (3.22.5), in a window that, as the main
+    /// window, never recalculates its key-view loop and whose method page made both fields after the window existed, so
+    /// neither is in the window's loop.
+    @Test func tabMovesBetweenTheFieldsTheWindowNeverLooped() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("noor", into: .account)
+        let account = try #require(flow.controller.pageView.field(.account))
+        let password = try #require(flow.controller.pageView.field(.password))
+
+        // Act
+        let looping = flow.window.autorecalculatesKeyViewLoop
+        try #require(account.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let afterTab = flow.window.firstResponder
+        let passwordEditor = password.currentEditor()
+        try #require(passwordEditor as? NSTextView).doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        let afterBacktab = flow.window.firstResponder
+
+        // Assert
+        #expect(!looping)
+        #expect(passwordEditor != nil && afterTab === passwordEditor, "Tab left the focus on \(String(describing: afterTab))")
+        #expect(account.currentEditor() != nil && afterBacktab === account.currentEditor(), "Shift-Tab left the focus on \(String(describing: afterBacktab))")
+        #expect(account.stringValue == "noor")
+    }
+
+    /// A focus the user moved outside the page during a request stays there when the request fails (3.22.13's focus
+    /// return takes it only from the page or from nowhere): with "exmaple.org" looking up, the user clicks a field of the
+    /// window outside the page, and "Couldn't find a Matrix server…" leaves the editing there instead of pulling it back
+    /// to step 1's field.
+    @Test func focusOutsideThePageStaysWhenALookupFails() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .failed(.versionsUnreachable(.serverUnavailable(status: 502))) }
+        let flow = SetupFlowHarness(script)
+        let container = NSView(frame: NSRect(origin: .zero, size: SetupPageView.contentSize))
+        let outside = NSTextField(string: "")
+        outside.frame = NSRect(x: 0, y: 0, width: 200, height: 24)
+        flow.window.contentView = container
+        flow.controller.view.frame = container.bounds
+        container.addSubview(flow.controller.view)
+        container.addSubview(outside)
+        try flow.type("exmaple.org", into: .server)
+
+        // Act
+        flow.controller.perform(.submitServer)
+        flow.draw()
+        let busy = flow.controller.pageView.page.isBusy
+        flow.window.makeFirstResponder(outside)
+        await flow.settle()
+        let responder = flow.window.firstResponder
+
+        // Assert
+        #expect(busy)
+        #expect(flow.controller.pageView.page.notice == .weather(SetupCopy.noServer("exmaple.org"), []))
+        #expect(outside.currentEditor() != nil && responder === outside.currentEditor(), "the focus went to \(String(describing: responder))")
+    }
+
     /// The callout of a server whose `.well-known` answered 503: Use Anyway goes on to the server at its own address, and
     /// so does Continue on the same text, so the callout never comes back; Change clears it and selects the field's
     /// text, which stays selected when the page is drawn again.

@@ -18,5 +18,5 @@ composer ComposerRenders
 security SecuritySettingsRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
-setup SetupWindowRenders
+setup SetupWindowRenders,SignInReplicaRenders
 forms FormsRenders

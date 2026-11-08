@@ -1293,8 +1293,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5; semibold when selected | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccountDetail` (an account row's user ID, or "Guest") | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
-| `setupTitle` (sign-in, first run) | 26 bold, two lines | no | `bodyText` | revision 2 [S22] |
-| `setupBody` | 13 regular, centred | no | `metaText` | revision 2 [S22] |
+| `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
+| `setupBody` | 18 regular, line height 26, centred | no | `metaText` | revision 2 [S22]; Slack's sign-in lead (`states/002`) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
 | `sasEmojiName` | 11 regular, one line | no | `metaText` | revision 2 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
@@ -1918,6 +1918,7 @@ exemption for code.
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
 | `primaryGreen` | #007A5A | #007A5A | #006249 | #006249 | glass as `bezelColor` with `tintProminence = .primary`; card | white glyph 5.34 m, IC 7.39 | C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it |
+| `signInPrimary` | #611F69 | #611F69 | #4A154B | #4A154B | the sign-in window's `cardBackground` | `onPrimary` L 11.0, D 11.0, L IC 14.0, D IC 14.0 | 3.22 and 3.23: the sign-in and first-run pages' primary, Slack's aubergine sign-in button (`states/002`, gallery `02-desktop-onboarding/01`) |
 | `destructive` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, menu glass | 4.5:1. L 6.16; D 6.00, menu glass 4.61 m; menus L 5.75, L IC 7.21, D IC 6.47 | red titles: C38, C65 destructive menu items |
 | `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |

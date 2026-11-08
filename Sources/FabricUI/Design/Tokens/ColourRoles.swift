@@ -129,6 +129,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pollShareFill
     /// 2.6.10; used by C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it
     case primaryGreen
+    /// 2.6.10; used by 3.22 and 3.23: the sign-in and first-run pages' primary button, Slack's aubergine sign-in button
+    case signInPrimary
     /// 2.6.10; used by red titles: C38, C65 destructive menu items
     case destructive
     /// 2.6.10; used by C67 destructive button (new role, 2.6.15)
@@ -243,6 +245,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
         case .pollShareFill: ColourDefinition(.hex(0x1264A3, alpha: 0.12), .hex(0x1D9BD1, alpha: 0.18), .hex(0x1264A3, alpha: 0.16), .hex(0x1D9BD1, alpha: 0.22))
         case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
+        case .signInPrimary: ColourDefinition(.hex(0x611F69), .hex(0x611F69), .hex(0x4A154B), .hex(0x4A154B))
         case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))

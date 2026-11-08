@@ -172,10 +172,11 @@ struct SetupPagesTests {
         #expect(accounts == [.passwordWeak(shortfall), .passwordsDiffer, .failed(.weakPassword)])
     }
 
-    /// The window's frames (3.22.1): content 560 × 720 pt, transparent title bar, not resizable, zoom disabled; the
-    /// footer's hairline 65 pt from the bottom with its buttons 20 pt from each edge, at least 96 pt wide and centred
-    /// in the 64 pt bar; the 360 pt column centred horizontally and vertically (within 1 pt) between the title bar and
-    /// the footer, with no scroll view; a page taller than its space scrolls, and the footer stays.
+    /// The window's frames (3.22.1) with Slack's sign-in page in it (`states/002`): content 1280 × 800 pt, transparent
+    /// title bar, not resizable, zoom disabled, no footer bar; the 400 pt column centred horizontally and vertically
+    /// (within 1 pt) under the title bar, with no scroll view, the title free to run wider than the column; the primary
+    /// the column's width and 44 pt tall, 20 pt under the password's Forgot Password? and above the "OR" divider, and
+    /// Back centred at the column's foot; a page taller than its space scrolls.
     @Test func setupWindowGeometry() throws {
         // Arrange
         let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: Self.named)
@@ -188,37 +189,41 @@ struct SetupPagesTests {
         let window = try #require(controller.window)
         let view = controller.pageView
         view.layoutSubtreeIfNeeded()
-        let space = 720 - SetupPageView.titleBarHeight - 65
+        let space = 800 - SetupPageView.titleBarHeight
         let fitted = (column: view.column.frame, scrolls: view.scrollView != nil, height: view.columnHeight)
-        let leading = try #require(view.leadingButton?.frame)
-        let trailing = try #require(view.trailingButton?.frame)
+        let primary = try #require(view.trailingButton).frame
+        let leading = try #require(view.leadingButton).frame
+        let forgot = try #require(view.column.subviews.first { ($0 as? NSButton)?.title == SetupCopy.forgotPassword }).frame
+        let divider = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == SetupCopy.or.uppercased() }).frame
+        let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
         let tallController = SetupWindowController(page: tall, appIcon: nil)
         tallController.pageView.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(view.frame.size == NSSize(width: 560, height: 720))
+        #expect(view.frame.size == NSSize(width: 1280, height: 800))
         #expect(!window.styleMask.contains(.resizable) && window.styleMask.contains(.fullSizeContentView))
         #expect(window.titlebarAppearsTransparent && window.titleVisibility == .hidden)
         #expect(window.standardWindowButton(.zoomButton)?.isEnabled != true)
-        #expect(view.footerLine.frame == CGRect(x: 0, y: 655, width: 560, height: 1))
-        #expect(leading.minX == 20 && leading.width >= 96 && abs(leading.midY - 688) < 0.5)
-        #expect(trailing.maxX == 540 && trailing.width >= 96 && abs(trailing.midY - 688) < 0.5)
+        #expect(view.rowWidth == 400)
+        #expect(primary == CGRect(x: 440, y: forgot.maxY + 20, width: 400, height: 44))
+        #expect(primary.maxY < divider.minY)
+        #expect(abs(leading.midX - 640) <= 0.5)
         #expect(!fitted.scrolls)
         #expect(abs((fitted.column.minY - SetupPageView.titleBarHeight) - (space - fitted.height) / 2) <= 1)
-        #expect(view.column.subviews.allSatisfy { $0.frame.minX >= 100 && $0.frame.maxX <= 460 })
+        #expect(view.column.subviews.filter { $0 !== title }.map { ($0 as? SetupFieldBox)?.boxFrame ?? $0.frame }.allSatisfy { $0.minX >= 440 && $0.maxX <= 840 })
+        #expect(title.frame.minX >= 340 && title.frame.maxX <= 940)
         #expect(tallController.pageView.scrollView != nil)
-        #expect(tallController.pageView.footerLine.frame.minY == 655)
     }
 
-    /// The main window's list pane shows the same pages at 200 to 420 pt (260 by default): the column narrows to keep
-    /// 20 pt on each side, and every view of the column (fields, the region pop-up, method buttons, Create Account…
-    /// with its lead-in, a weather line with Try Again, the callout with its buttons, the QR code) and both footer
-    /// buttons stay inside the page; at the setup window's 560 pt the column keeps its 360 pt. The labels fit too: from
-    /// the default 260 pt up, every method button draws its image and title on one line 10 pt clear of its edges, with
-    /// "Sign In with Another Device…" and "Continue with matrix.example.org" the longest; at 200 pt a title that cannot
-    /// share the line drops its image or wraps onto lines the button grows to hold; and no title breaks a word or loses
-    /// a line ("Sign in to matrix.example.org").
-    @Test func pagesFitTheListPane() throws {
+    /// The page fits its column wherever Fabric shows it: the setup window's 560 pt and the main window from its least
+    /// 760 pt (the page covers the window while no account is signed in). The column keeps its 400 pt; every view of the
+    /// column (fields, the region pop-up, method buttons, Create Account… with its lead-in, a weather line with Try
+    /// Again, the callout with its buttons, the QR code) stays inside the page; every method button draws its image and
+    /// title on one line 12 pt clear of its edges, "Sign In with Another Device…" and "Continue with
+    /// matrix.example.org" the longest; no title breaks a word or loses a line ("Sign in to matrix.example.org"); and
+    /// every field's placeholder ("Matrix ID, Email or Phone Number", "@you:example.org or example.org") fits its field
+    /// whole.
+    @Test func pagesFitTheirColumn() throws {
         // Arrange
         var context = Self.named
         context.values[.account] = "07700 900123"
@@ -230,52 +235,74 @@ struct SetupPagesTests {
         let longName = SetupContext(serverName: "matrix.example.org", values: [.server: "matrix.example.org"])
         let oauth = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]))
         let pages = [
+            ("step1", SetupPages.page(for: .askingServer(nil), context: SetupContext())),
             ("oauth", SetupPages.page(for: .choosing(oauth, nil), context: longName)),
             ("methods", SetupPages.page(for: .choosing(Self.everyMethod(), .connection(.offline)), context: context)),
             ("callout", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: Self.named)),
             ("grant", SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)),
+            ("create", SetupPages.createAccountPage(server: SetupServer(name: "matrix.example.org"), problem: nil, busy: false, context: longName)),
         ]
         var outside: [String] = []
         var unfitted: [String] = []
+        var placeholders: [String] = []
         var widths: [CGFloat: CGFloat] = [:]
 
         // Act
-        for width in [CGFloat(200), 260, 420, 560] {
+        for width in [CGFloat(560), 760] {
             for (name, page) in pages {
                 let view = SetupPageView(page: page, appIcon: nil)
-                view.frame = NSRect(x: 0, y: 0, width: width, height: 640)
+                view.frame = NSRect(x: 0, y: 0, width: width, height: 720)
                 view.layoutSubtreeIfNeeded()
                 widths[width] = view.rowWidth
                 let placed = Self.descendants(of: view.column).map { (type(of: $0), view.column.convert($0.frame, to: view)) }
-                    + [view.leadingButton, view.trailingButton].compactMap { $0 }.map { (type(of: $0), $0.frame) }
                 for (kind, frame) in placed where frame.minX < -0.5 || frame.maxX > width + 0.5 {
                     outside.append("\(name) at \(width): \(kind) \(frame)")
                 }
-                unfitted += Self.unfittedLabels(in: view, oneLine: width >= 260).map { "\(name) at \(width): \($0)" }
+                unfitted += Self.unfittedLabels(in: view, oneLine: true).map { "\(name) at \(width): \($0)" }
+                placeholders += Self.unfittedPlaceholders(in: view).map { "\(name) at \(width): \($0)" }
             }
         }
 
         // Assert
         #expect(outside.isEmpty, "\(outside)")
         #expect(unfitted.isEmpty, "\(unfitted)")
-        #expect(widths == [200: 160, 260: 220, 420: 360, 560: 360])
+        #expect(placeholders.isEmpty, "\(placeholders)")
+        #expect(widths == [560: 400, 760: 400])
+    }
+
+    /// The fields of `view`'s page whose placeholder, as the field draws it (its cell keeps 2 pt beside the text), is
+    /// wider than the field.
+    static func unfittedPlaceholders(in view: SetupPageView) -> [String] {
+        boxes(in: view.column).compactMap { box in
+            let field = box.field
+            guard let placeholder = field.placeholderAttributedString else {
+                return "a field with no placeholder"
+            }
+            let needed = placeholder.size().width.rounded(.up) + 2 * TextFieldPadding.horizontal
+            return needed > field.frame.width + 0.5 ? "\(placeholder.string) needs \(needed) of \(field.frame.width)" : nil
+        }
+    }
+
+    /// Every field box below `view`.
+    static func boxes(in view: NSView) -> [SetupFieldBox] {
+        view.subviews.flatMap { child in (child as? SetupFieldBox).map { [$0] } ?? boxes(in: child) }
     }
 
     /// The labels of `view`'s page that do not fit, measured from what each draws: a method button whose image and title
-    /// take more than its width less 10 pt on each side on one line (or, where `oneLine` is false, whose wrapped title
+    /// take more than its width less 12 pt on each side on one line (or, where `oneLine` is false, whose wrapped title
     /// is not held by its height or still has its image), and a title with a word wider than its label draws (the
     /// label's cell pads the text) or more lines than its height shows.
     static func unfittedLabels(in view: SetupPageView, oneLine: Bool) -> [String] {
         var unfitted: [String] = []
         let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
         for button in descendants(of: view.column).compactMap({ $0 as? SetupMethodButton }) {
-            let room = button.frame.width - 20
+            let room = button.frame.width - 2 * SetupMethodButton.inset
             let content = button.attributedTitle.size().width + (button.image?.size.width ?? 0)
-            if content <= room + 0.5, button.frame.height == 36 {
+            if content <= room + 0.5, button.frame.height == SetupMethodButton.height {
                 continue
             }
             let lines = button.attributedTitle.boundingRect(with: NSSize(width: room, height: .greatestFiniteMagnitude), options: options).height
-            if oneLine || button.image != nil || lines + 16 > button.frame.height {
+            if oneLine || button.image != nil || lines + 2 * SetupMethodButton.wrappedPadding > button.frame.height {
                 unfitted.append("\(button.method.title) takes \(content) of \(room) in \(button.frame.size)")
             }
         }

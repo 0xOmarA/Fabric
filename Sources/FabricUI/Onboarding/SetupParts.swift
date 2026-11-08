@@ -1,25 +1,32 @@
 package import AppKit
 internal import FabricMedia
 
-/// The setup window's type (DESIGN 3.22.2, 3.23): `setupTitle` and `setupBody`, the kicker, the links and lines, and
-/// the attributed strings built from them in their colour roles, which resolve where they draw.
+/// The setup window's type (DESIGN 3.22.2, 3.23), measured on Slack's sign-in page (`states/002`, 2x): `setupTitle` and
+/// `setupBody`, the kicker, the fields' 18 pt text, the 15 pt links and lines, and the attributed strings built from them
+/// in their colour roles, which resolve where they draw.
 enum SetupText {
-    /// The kicker over a first-run title: 12 pt Semibold (`setupKicker`).
-    static let kickerFont = FabricFont.font(size: 12, weight: .semibold, design: .standard)
-    /// Text fields: the system's font at the extra-large control size.
-    static let fieldFont = FabricFont.font(size: 14, weight: .regular, design: .standard)
-    /// The server inside the user name field's trailing end, Semibold.
-    static let fieldSuffixFont = FabricFont.font(size: 14, weight: .semibold, design: .standard)
-    /// Link buttons: 13 pt.
-    static let linkFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
-    /// Create Account…: 13 pt Semibold.
-    static let linkEmphasisFont = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-    /// Lines, notices and the divider's word: 13 pt Regular.
-    static let lineFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    /// The kicker over a first-run title: 13 pt Bold (`setupKicker`).
+    static let kickerFont = FabricFont.font(size: 13, weight: .bold, design: .standard)
+    /// Text fields: Slack's 18 pt field text and placeholder.
+    static let fieldFont = FabricFont.font(size: 18, weight: .regular, design: .standard)
+    /// The server inside the user name field's trailing end, Bold, as Slack's ".slack.com" suffix (`states/004`).
+    static let fieldSuffixFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
+    /// Link buttons: 15 pt, Slack's helper links.
+    static let linkFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+    /// Create Account…: 15 pt Bold, as Slack's helper lines end in a bold link.
+    static let linkEmphasisFont = FabricFont.font(size: 15, weight: .bold, design: .standard)
+    /// Lines, notices and the divider's word: 15 pt Regular.
+    static let lineFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+    /// The divider's word: 16 pt Regular capitals, Slack's "OR" (`states/002`: 11.5 pt capitals).
+    static let dividerFont = FabricFont.font(size: 16, weight: .regular, design: .standard)
+    /// The primary button's and the method buttons' titles: 18 pt Bold (`states/002`: 13 pt capitals).
+    static let buttonFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
+    /// The leading button (Back, Cancel, Skip for Now): 15 pt Bold, Slack's quiet "Skip this step".
+    static let quietButtonFont = FabricFont.font(size: 15, weight: .bold, design: .standard)
     /// The device grant's code: 28 pt Semibold monospaced digits (`deviceGrantCode`).
     static let grantCodeFont = FabricFont.font(size: 28, weight: .semibold, design: .monospacedDigits)
-    /// The line height of 13 pt lines.
-    static let lineHeight: CGFloat = 18
+    /// The line height of 15 pt lines.
+    static let lineHeight: CGFloat = 22
 
     /// The header symbol's point size: `fullPageSymbol`'s 48 pt (3.23).
     static let headerSymbolSize: CGFloat = MetricToken.fullPageSymbol.numbers.last ?? 48
@@ -116,11 +123,12 @@ enum SetupText {
         return attributes
     }
 
-    /// The body: `setupBody` (13 pt) in `metaText`, centred, with emphasised runs in Semibold `nameText`; or the
-    /// insecure-connection line with its outline triangle in `bannerWarningGlyph`.
+    /// The body: `setupBody` (18 pt on 26) in `metaText`, centred, with emphasised runs in Bold `nameText`, as Slack bolds
+    /// "email address you use at work."; or the insecure-connection line with its outline triangle in `bannerWarningGlyph`.
     static func body(_ body: SetupBody) -> NSAttributedString {
         let regular = FabricFont.font(.setupBody)
-        let emphasis = FabricFont.font(size: regular.pointSize, weight: .semibold, design: .standard)
+        let emphasis = FabricFont.font(size: regular.pointSize, weight: .bold, design: .standard)
+        let lineHeight = bodyLineHeight
         let text = NSMutableAttributedString()
         switch body {
         case .text(let runs):
@@ -129,7 +137,7 @@ enum SetupText {
                     plain(run.text, font: run.isEmphasised ? emphasis : regular, colour: run.isEmphasised ? .nameText : .metaText, alignment: .center, lineHeight: lineHeight))
             }
         case .insecureWarning(let sentence):
-            if let glyph = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) {
+            if let glyph = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 18)) {
                 text.append(glyphString(glyph, colour: .bannerWarningGlyph, font: regular))
                 text.append(plain(" ", font: regular, colour: .metaText, alignment: .center, lineHeight: lineHeight))
             }
@@ -137,6 +145,9 @@ enum SetupText {
         }
         return text
     }
+
+    /// The body's line height: `setupBody`'s 26 pt.
+    static let bodyLineHeight: CGFloat = 26
 
     /// The device grant's code, centred in `nameText`.
     static func grantCode(_ code: String) -> NSAttributedString {
@@ -176,42 +187,40 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The compact warning callout (a compact [C37]): `bannerWarningFill`, 8 pt radius, 12 pt padding, the 16 pt glyph in
-    /// `bannerWarningGlyph`, the sentence in 13 pt `bodyText`, and its buttons as regular push buttons on a row under it.
+    /// The callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`): `bannerWarningFill`,
+    /// 8 pt radius, 16 pt padding, the sentence in 15 pt `bodyText` on 22, and its actions as Slack's links ("Change") in
+    /// 15 pt `link` on a row under it, 16 pt apart.
     @MainActor
     private static func calloutRow(_ text: String, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let plate = SetupColumnView()
         host.fill(plate, with: .bannerWarningFill)
         plate.layer?.cornerRadius = 8
         plate.layer?.cornerCurve = .continuous
-        let glyph = NSImageView()
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 15))
-        glyph.contentTintColor = FabricColor.color(.bannerWarningGlyph)
-        glyph.imageScaling = .scaleNone
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .bodyText, alignment: .left, lineHeight: SetupText.lineHeight))
         let buttons: [NSButton] = links.map { link in
             let button = NSButton(title: link.title, target: nil, action: nil)
-            button.bezelStyle = .push
-            button.controlSize = .regular
+            button.isBordered = false
+            button.bezelStyle = .inline
+            button.setButtonType(.momentaryChange)
+            button.attributedTitle = SetupText.plain(link.title, font: SetupText.lineFont, colour: .link, alignment: .left)
+            button.isEnabled = link.isEnabled
             host.bind(button, to: link.action)
             button.sizeToFit()
             return button
         }
-        [glyph, label].forEach(plate.addSubview)
+        plate.addSubview(label)
         buttons.forEach(plate.addSubview)
-        let textX: CGFloat = 12 + 16 + 8
-        let textWidth = host.rowWidth - textX - 12
+        let padding: CGFloat = 16
+        let textWidth = host.rowWidth - 2 * padding
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth))
-        let origins = SetupButtonFlow.origins(of: buttons, from: textX - 6, to: host.rowWidth - 6, gap: 4, rowGap: 4)
+        let origins = SetupButtonFlow.origins(of: buttons, from: padding, to: host.rowWidth - padding, gap: 16, rowGap: 4)
         let buttonsHeight = origins.height
-        let height = 12 + textHeight + (buttons.isEmpty ? 0 : 8 + buttonsHeight) + 12
+        let height = padding + textHeight + (buttons.isEmpty ? 0 : 4 + buttonsHeight) + padding
         return SetupRow(kind: .notice, height: height, views: [plate]) { frame in
             plate.frame = frame
-            let size = glyph.image?.size ?? CGSize(width: 16, height: 16)
-            glyph.frame = CGRect(x: 12 + (16 - size.width) / 2, y: 12 + (SetupText.lineHeight - size.height) / 2, width: size.width, height: size.height)
-            label.frame = CGRect(x: textX, y: 12, width: textWidth, height: textHeight)
+            label.frame = CGRect(x: padding, y: padding, width: textWidth, height: textHeight)
             for (button, origin) in zip(buttons, origins.points) {
-                button.frame.origin = CGPoint(x: origin.x, y: 12 + textHeight + 8 + origin.y)
+                button.frame.origin = CGPoint(x: origin.x, y: padding + textHeight + 4 + origin.y)
             }
         }
     }
@@ -231,21 +240,22 @@ enum SetupNoticeRow {
         let lineWidth = min(textWidth, label.fittingWidth)
         return SetupRow(kind: .notice, height: height, views: [spinner, label]) { frame in
             let x = centred ? (frame.midX - (18 + lineWidth) / 2).rounded() : frame.minX
-            spinner.frame = CGRect(x: x, y: frame.minY + 3, width: 12, height: 12)
+            spinner.frame = CGRect(x: x, y: frame.minY + ((SetupText.lineHeight - 12) / 2).rounded(), width: 12, height: 12)
             label.frame = CGRect(x: x + 18, y: frame.minY, width: centred ? lineWidth : textWidth, height: height)
         }
     }
 
-    /// The outline triangle at 13 pt, 6 pt, then the sentence wrapping under its own first character, both in
-    /// `colour`; links follow under it: Try Again as a regular push button, others as link buttons.
+    /// The outline triangle at 15 pt, 6 pt, then the sentence wrapping under its own first character, both in
+    /// `colour`, as Slack's field error line (`states/030`); links follow under it: Try Again as a regular push button,
+    /// others as link buttons.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let glyph = NSImageView()
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
+        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 15))
         glyph.contentTintColor = FabricColor.color(colour)
         glyph.imageScaling = .scaleNone
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: colour, alignment: .left, lineHeight: SetupText.lineHeight))
-        let textX: CGFloat = 19
+        let textX: CGFloat = 22
         let textWidth = host.rowWidth - textX
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth))
         let buttons: [NSButton] = links.map { link in
@@ -303,28 +313,30 @@ enum SetupButtonFlow {
     }
 }
 
-/// A method button of the setup window (DESIGN 3.22.2, registered with `CustomViewAudit`): 36 pt, the column's width,
-/// outlined as Slack's provider buttons are (8 pt radius, 1 pt `controlEdge`, `cardBackground`, `rowHover` on hover and
-/// while pressed), or in the prominent form filled `primaryGreen` with its label in `onPrimary`; its image at 16 pt, 8
-/// pt, then the label in Semibold, the pair centred on one line. In the main window's narrow list pane the page's
-/// method titles step down together from 14 to 12 pt so they stay alike; a button whose image and title still do not
-/// fit at 12 pt drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so no
-/// label is ever cut or crowded into the 36 pt. Never glass.
+/// A method button of the setup window (DESIGN 3.22.2, registered with `CustomViewAudit`), Slack's provider button
+/// (`states/002`, measured at 2x): 44 pt, the column's width, radius 12, a 2 pt `controlEdge` on `cardBackground`
+/// (`rowHover` on hover and while pressed), or in the prominent form filled `signInPrimary` with its label in
+/// `onPrimary`; its image at 18 pt, 10 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page
+/// the page's method titles step down together from 18 to 14 pt so they stay alike; a button whose image and title
+/// still do not fit drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so
+/// no label is ever cut. Never glass.
 package final class SetupMethodButton: NSButton {
     /// The button's height when its title takes one line.
-    static let height: CGFloat = 36
+    static let height: CGFloat = 44
     /// The corner radius.
-    static let radius: CGFloat = 8
+    static let radius: CGFloat = 12
+    /// The outlined form's edge.
+    static let edgeWidth: CGFloat = 2
     /// The least space between the content and each side edge.
-    static let inset: CGFloat = 10
+    static let inset: CGFloat = 12
     /// The space above and below a title that wraps.
-    static let wrappedPadding: CGFloat = 9
+    static let wrappedPadding: CGFloat = 11
     /// The side of the server's tile and of a picture before the title.
-    static let imageSide: CGFloat = 16
+    static let imageSide: CGFloat = 18
     /// The gap between the image and the title.
-    static let imageGap: CGFloat = 8
-    /// The title's sizes, largest first: 14 pt in the setup window, down to 12 pt in the narrow list pane.
-    static let titleSizes: [CGFloat] = [14, 13, 12]
+    static let imageGap: CGFloat = 10
+    /// The title's sizes, largest first: Slack's 18 pt, down to 14 pt in a narrow page.
+    static let titleSizes: [CGFloat] = [18, 17, 16, 15, 14]
     /// What the button offers.
     let method: SetupMethod
     /// The display options' contrast.
@@ -403,7 +415,7 @@ package final class SetupMethodButton: NSButton {
     private func applyLook() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let prominent = method.style == .prominent
-        let fill: ColourRole = prominent ? .primaryGreen : isHovered ? .rowHover : .cardBackground
+        let fill: ColourRole = prominent ? .signInPrimary : isHovered ? .rowHover : .cardBackground
         layer?.cornerRadius = Self.radius
         layer?.cornerCurve = .continuous
         layer?.backgroundColor = FabricColor.resolved(fill, in: appearance).color.cgColor
@@ -412,7 +424,7 @@ package final class SetupMethodButton: NSButton {
             layer?.backgroundColor = base.blended(withFraction: 1, of: FabricColor.resolved(.rowHover, in: appearance).color)?.cgColor
         }
         edge.place(
-            in: bounds, radius: Self.radius, width: prominent ? 0 : 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+            in: bounds, radius: Self.radius, width: prominent ? 0 : Self.edgeWidth, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         let ink: ColourRole = prominent ? .onPrimary : .nameText
         let inkColour = FabricColor.resolved(ink, in: appearance).color.withAlphaComponent(isEnabled ? 1 : 0.45)
         attributedTitle = NSAttributedString(string: method.title, attributes: Self.titleAttributes(size: titleSize, colour: inkColour))
@@ -420,13 +432,13 @@ package final class SetupMethodButton: NSButton {
         image = showsImage ? methodImage(in: appearance).map(Self.spaced) : nil
     }
 
-    /// The title's attributes at `size`: Semibold, centred, wrapping at word boundaries, in `colour` where given (the
+    /// The title's attributes at `size`: Bold, centred, wrapping at word boundaries, in `colour` where given (the
     /// measurements need none).
     static func titleAttributes(size: CGFloat, colour: NSColor? = nil) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
-        var attributes: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .paragraphStyle: paragraph]
+        var attributes: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: size, weight: .bold, design: .standard), .paragraphStyle: paragraph]
         attributes[.foregroundColor] = colour
         return attributes
     }
@@ -437,11 +449,11 @@ package final class SetupMethodButton: NSButton {
         return text + (image ? imageWidth(of: method).map { $0 + imageGap } ?? 0 : 0)
     }
 
-    /// The width of `method`'s image: 16 pt for the server's tile and a picture, the symbol's own width at 15 pt.
+    /// The width of `method`'s image: 18 pt for the server's tile and a picture, the symbol's own width at 17 pt.
     static func imageWidth(of method: SetupMethod) -> CGFloat? {
         switch method.image {
         case .none: nil
-        case .symbol(let name): FabricSymbol.image(SymbolUse(name, 15))?.size.width.rounded(.up) ?? imageSide
+        case .symbol(let name): FabricSymbol.image(SymbolUse(name, 17))?.size.width.rounded(.up) ?? imageSide
         case .serverTile, .picture: imageSide
         }
     }
@@ -460,7 +472,7 @@ package final class SetupMethodButton: NSButton {
         return titleSizes.first { size in methods.allSatisfy { contentWidth(of: $0, size: size, image: true) <= room } } ?? titleSizes[titleSizes.count - 1]
     }
 
-    /// `image` with 8 pt of clear space after it, the gap between a method's image and its label.
+    /// `image` with 10 pt of clear space after it, the gap between a method's image and its label.
     private static func spaced(_ image: NSImage) -> NSImage {
         let size = NSSize(width: image.size.width + imageGap, height: image.size.height)
         let spaced = NSImage(size: size, flipped: false) { _ in
@@ -471,17 +483,17 @@ package final class SetupMethodButton: NSButton {
         return spaced
     }
 
-    /// The image before the label at 16 pt.
+    /// The image before the label at 18 pt.
     private func methodImage(in appearance: DesignAppearance) -> NSImage? {
         switch method.image {
         case .none:
             return nil
         case .symbol(let name):
-            return FabricSymbol.image(SymbolUse(name, 15))
+            return FabricSymbol.image(SymbolUse(name, 17))
         case .serverTile(let server):
-            return SetupTileView.image(of: server, side: 16, appearance: appearance)
+            return SetupTileView.image(of: server, side: Self.imageSide, appearance: appearance)
         case .picture(let picture):
-            let image = NSImage(cgImage: picture.image, size: NSSize(width: 16, height: 16))
+            let image = NSImage(cgImage: picture.image, size: NSSize(width: Self.imageSide, height: Self.imageSide))
             return image
         }
     }
@@ -535,5 +547,244 @@ package final class SetupTileView: NSView {
         let letter = NSAttributedString(string: server.initial, attributes: [.font: font, .foregroundColor: ink])
         let size = letter.size()
         letter.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+    }
+}
+
+/// A text field in Slack's bordered box (DESIGN 3.22.2; `states/002` at 2x, `states/030` for a refusal): 44 pt, radius
+/// 12, `cardBackground` with a 1 pt `controlEdge`; while the field is being edited the edge turns `link`, Slack's focus
+/// blue, with a 4 pt halo of it at 30 percent outside the box, and while the page refuses what was typed into it the edge
+/// and the halo are `inputError`. The view is the box with the halo's 4 pt around it (`outset`), so the halo is drawn
+/// inside its bounds. The field itself is the page view's borderless `NSTextField`, inset 12 pt from each side of the
+/// box and centred vertically on its glyphs, so typed text survives a page change.
+package final class SetupFieldBox: NSView {
+    /// How the box is drawn.
+    package enum Look: Sendable, Equatable {
+        /// At rest.
+        case rest
+        /// The field is being edited.
+        case focused
+        /// The page refuses what was typed into the field.
+        case refused
+    }
+
+    /// The box's height.
+    static let height: CGFloat = 44
+    /// The corner radius.
+    static let radius: CGFloat = 12
+    /// The space between each side edge and the text.
+    static let textInset: CGFloat = 12
+    /// The halo outside the edge while focused or refused.
+    static let haloWidth: CGFloat = 4
+    /// The room the view keeps around the box for the halo.
+    static let outset: CGFloat = haloWidth
+    /// The halo's opacity.
+    static let haloOpacity: CGFloat = 0.3
+    /// How far the text's line sits below the box's centre: Lato's line box puts its glyphs above the line's middle, and
+    /// Slack's text is centred by its glyphs (measured on `states/002` at 2x).
+    static let textDrop: CGFloat = 5
+
+    /// The field inside.
+    package let field: NSTextField
+    /// How the box is drawn now.
+    package var look: Look = .rest {
+        didSet {
+            if look != oldValue {
+                applyLook()
+            }
+        }
+    }
+    /// The display options' contrast.
+    var contrast: ContrastSetting = .standard {
+        didSet { applyLook() }
+    }
+    /// Room kept free at the trailing end for a suffix drawn over the box.
+    var trailingReserve: CGFloat = 0 {
+        didSet { needsLayout = true }
+    }
+    /// The 1 pt edge, inside the bounds.
+    private let edge = InsideEdgeLayer()
+    /// The 4 pt halo around the box while focused or refused, inside the view's bounds.
+    private let halo = CALayer()
+    /// The box's fill.
+    private let plate = CALayer()
+
+    /// A box around `field`.
+    init(field: NSTextField) {
+        self.field = field
+        super.init(frame: NSRect(x: 0, y: 0, width: 400 + 2 * Self.outset, height: Self.height + 2 * Self.outset))
+        wantsLayer = true
+        layer?.addSublayer(halo)
+        layer?.addSublayer(plate)
+        layer?.addSublayer(edge)
+        field.isBezeled = false
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        addSubview(field)
+        applyLook()
+    }
+
+    /// Boxes are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-down coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The box's rectangle in the view, inside the halo's room.
+    var boxRect: CGRect {
+        bounds.insetBy(dx: Self.outset, dy: Self.outset)
+    }
+
+    /// The box's frame in the superview: the view's frame less the halo's room.
+    package var boxFrame: CGRect {
+        frame.insetBy(dx: Self.outset, dy: Self.outset)
+    }
+
+    /// Centres the field's line in the box.
+    override package func layout() {
+        super.layout()
+        let box = boxRect
+        let height = ceil(field.fittingSize.height)
+        field.frame = CGRect(
+            x: box.minX + Self.textInset, y: (box.minY + (box.height - height) / 2).rounded() + Self.textDrop,
+            width: max(0, box.width - 2 * Self.textInset - trailingReserve), height: height)
+        applyLook()
+    }
+
+    /// Re-resolves the colours.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLook()
+    }
+
+    /// The fill, the edge and the halo in the current appearance.
+    private func applyLook() {
+        guard layer != nil else {
+            return
+        }
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let box = boxRect
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        plate.frame = box
+        plate.cornerRadius = Self.radius
+        plate.cornerCurve = .continuous
+        plate.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
+        CATransaction.commit()
+        let role: ColourRole =
+            switch look {
+            case .rest: .controlEdge
+            case .focused: .link
+            case .refused: .inputError
+            }
+        let colour = FabricColor.resolved(role, in: appearance).color
+        edge.place(in: box, radius: Self.radius, width: 1, colour: colour.cgColor)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        halo.frame = bounds
+        halo.cornerRadius = Self.radius + Self.haloWidth
+        halo.cornerCurve = .continuous
+        halo.borderWidth = Self.haloWidth
+        halo.borderColor = colour.withAlphaComponent(Self.haloOpacity).cgColor
+        halo.isHidden = look == .rest
+        CATransaction.commit()
+    }
+}
+
+/// The page's primary button (DESIGN 3.22.1), Slack's sign-in button (`states/002` at 2x, gallery
+/// `02-desktop-onboarding/01`): the column's width, 44 pt, radius 12, filled `signInPrimary` with its title in 18 pt Bold
+/// `onPrimary`; while it cannot be pressed, Slack's disabled fill (`controlEdge` at half its opacity) with the title in
+/// `bodyText`. It sits under the page's fields, is the window's default button and Return presses it. Never glass.
+package final class SetupPrimaryButton: NSButton {
+    /// The button's height.
+    static let height: CGFloat = 44
+    /// The corner radius.
+    static let radius: CGFloat = 12
+    /// The display options' contrast.
+    let contrast: ContrastSetting
+
+    /// A primary titled `title`.
+    init(title: String, contrast: ContrastSetting) {
+        self.contrast = contrast
+        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: Self.height))
+        self.title = title
+        isBordered = false
+        bezelStyle = .regularSquare
+        setButtonType(.momentaryChange)
+        wantsLayer = true
+        keyEquivalent = "\r"
+        setAccessibilityLabel(title)
+        applyLook()
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Redraws the disabled look.
+    override package var isEnabled: Bool {
+        didSet { applyLook() }
+    }
+
+    /// Re-resolves the colours.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLook()
+    }
+
+    /// The fill and the title in the current appearance.
+    private func applyLook() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        layer?.cornerRadius = Self.radius
+        layer?.cornerCurve = .continuous
+        let fill =
+            isEnabled
+            ? FabricColor.resolved(.signInPrimary, in: appearance).color
+            : FabricColor.resolved(.controlEdge, in: appearance).color.withAlphaComponent(FabricColor.resolved(.controlEdge, in: appearance).color.alphaComponent / 2)
+        layer?.backgroundColor = fill.cgColor
+        let ink = FabricColor.resolved(isEnabled ? .onPrimary : .bodyText, in: appearance).color
+        attributedTitle = SetupText.plain(title, font: SetupText.buttonFont, colour: isEnabled ? .onPrimary : .bodyText, alignment: .center)
+            .withColour(ink)
+    }
+}
+
+/// The page's leading button (Back, Cancel, Skip for Now, Not Now), Slack's quiet text button ("Skip this step",
+/// gallery `02-desktop-onboarding/05`): 15 pt Bold `metaText` with no bezel, centred under the primary; Escape presses it.
+package final class SetupQuietButton: NSButton {
+    /// A quiet button titled `title`.
+    init(title: String) {
+        super.init(frame: .zero)
+        self.title = title
+        isBordered = false
+        bezelStyle = .inline
+        setButtonType(.momentaryChange)
+        keyEquivalent = "\u{1b}"
+        attributedTitle = SetupText.plain(title, font: SetupText.quietButtonFont, colour: .metaText, alignment: .center)
+        setAccessibilityLabel(title)
+        sizeToFit()
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Dims the title while disabled.
+    override package var isEnabled: Bool {
+        didSet { alphaValue = isEnabled ? 1 : 0.45 }
+    }
+}
+
+extension NSAttributedString {
+    /// The string with its foreground colour set to `colour` throughout.
+    fileprivate func withColour(_ colour: NSColor) -> NSAttributedString {
+        let copy = NSMutableAttributedString(attributedString: self)
+        copy.addAttribute(.foregroundColor, value: colour, range: NSRange(location: 0, length: copy.length))
+        return copy
     }
 }
