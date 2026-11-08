@@ -7410,12 +7410,16 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > (Fabric has neither). Check: `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
 > toolbar give the band less room than its window positions need, the field keeps what there is up to its 200 pt
 > minimum, ending 8 pt inside the band, and the arrows move with it, so search never disappears
-> (`narrowBandKeepsTheSearchField`). Still to confirm on screen, as toolbar items do not lay out offscreen: the band
-> item's real width in the compact toolbar, that the borderless item gets no glass platter on macOS 27, that a drag
-> and a double click on the band's empty part act as the title bar's, and the in-call item's trailing margin; the
-> on-screen glass shell checks (`GlassShellChecks`) still drive the probe's earlier toolbar and must be moved to the
-> band. Where the bullets below give the centred `NSSearchToolbarItem`, the glass capsule or the glass Show Sidebar,
-> this note wins.
+> (`narrowBandKeepsTheSearchField`). On screen, as toolbar items do not lay out offscreen, the probe shell carries
+> this toolbar (`MainToolbar`) and `toolbarGeometryMatchesSpec` checks B1 the band item's real width and its
+> controls' places at 760, 1100, 1440 and 1680 pt, B2 that the borderless item gets no platter, B3 that a drag on
+> its empty part moves the window and B4 that a double click there does what the person's title bar setting says
+> (the driver posts both as a hand would), and B5 the in-call item's trailing margin (4 to 20 pt, after the band);
+> `toolbarBandChecksFailOnABrokenShell` breaks B1 to B4 on purpose. Run of 2026-11-08 (job 1108-233417-07d6): B1
+> held (the band spans x 85 to 4 pt before the trailing edge at all four widths, every control at its rule's place)
+> and B2 held (1,174 points along the band, none off the field's colour); the screen locked during B3, so B3 to B5
+> and the broken run are owed a run on an unlocked screen. Where the bullets below give the centred
+> `NSSearchToolbarItem`, the glass capsule or the glass Show Sidebar, this note wins.
 
 
 - `NSToolbar` (`allowsUserCustomization = false`, `displayMode = .iconOnly`),

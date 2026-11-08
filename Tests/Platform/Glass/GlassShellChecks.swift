@@ -3,8 +3,8 @@ import Foundation
 import Testing
 
 extension PlatformChecks {
-    /// `GlassScreenCheck` on W14.16's probe shell (DESIGN.md 2.9.11, 4.2), with the on-screen probes R2, R4, R15, R16
-    /// and R17 and the broken runs of the probes measured on screen: the shell shown on the real screen, captured by
+    /// `GlassScreenCheck` on W14.16's probe shell (DESIGN.md 2.9.11, 4.2), with the on-screen probes R2, R15 and R17,
+    /// the production toolbar's band checks B1 to B5 (3.3.2), and the broken runs of the probes measured on screen: the shell shown on the real screen, captured by
     /// `FabricTestDriver` with ScreenCaptureKit, the display settings switched by the driver in System Settings
     /// (journaled and restored), and each item and probe written with its numbers to the run's
     /// `glass/<check>/verdicts.json` and `glass/<check>/probes.json`. 2.9.12's rule reads items 2, 3 and 8 for
@@ -87,31 +87,37 @@ extension PlatformChecks {
             run.expect(failure: failure, restored: restored, items: [], probes: ["R15"])
         }
 
-        /// R4: the centred search item's width at window widths of 760, 1100, 1440 and 1680 pt.
-        @Test func glassProbeSearchFieldWidthsAtFourWindowWidths() async throws {
+        /// The production toolbar (`MainToolbar`, 3.3.2) on screen, which offscreen renders cannot show: B1 the band item
+        /// fills the compact toolbar and places Show Sidebar, the arrows and the search field where its rules say at
+        /// window widths of 760, 1100, 1440 and 1680 pt; B2 the borderless band gets no platter, the field showing
+        /// between and around its controls; B3 a drag on its empty part moves the window and B4 a double click there
+        /// acts as the title bar's (the person's Double-click a window's title bar setting); B5 the in-call item sits at
+        /// the toolbar's trailing end, after the band, with the system's margin.
+        @Test func toolbarGeometryMatchesSpec() async throws {
             // Arrange
-            var run = try await GlassRun.open("r4")
+            var run = try await GlassRun.open("toolbar-band")
 
             // Act
-            let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureSearchWidths() }
+            let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBand(broken: false) }
             let restored = try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [], probes: ["R4"])
+            run.expect(failure: failure, restored: restored, items: [], probes: ["B1", "B2", "B3", "B4", "B5"])
+            let failing = run.answers.filter { !$0.passes }
+            #expect(failing.isEmpty, "\(failing.map { "\($0.probe) \($0.detail)" })")
         }
 
-        /// R16, R2 and R17 on the dark toolbar and card: the band's platters with and without a fixed space, the
-        /// corner probe's radii and the platters' edges against the emulation's frames.
-        @Test func glassProbesToolbarSpaceCornersAndPlatters() async throws {
+        /// R2 and R17 on the dark card: the corner probe's radii and the platters' edges against the emulation's frames.
+        @Test func glassProbesCornersAndPlatters() async throws {
             // Arrange
-            var run = try await GlassRun.open("r16-r2-r17")
+            var run = try await GlassRun.open("r2-r17")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureToolbarCornersAndPlatters() }
             let restored = try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [], probes: ["R16", "R2", "R17"])
+            run.expect(failure: failure, restored: restored, items: [], probes: ["R2", "R17"])
         }
 
         /// The broken runs of the items that answer R1, R3, R5, R6, R7, R10 and R11, in dark at the clear end: with the
@@ -130,8 +136,8 @@ extension PlatformChecks {
             run.expectBroken(failure: failure, restored: restored, items: [1, 2, 3, 5, 8, 9], probes: [])
         }
 
-        /// The broken runs of R2, R15, R16 and R17: corners configured otherwise than reported, a table that pins its
-        /// row size, a toolbar space that is never inserted and platter frames moved 6 pt; each answer fails.
+        /// The broken runs of R2, R15 and R17: corners configured otherwise than reported, a table that pins its row size
+        /// and platter frames moved 6 pt; each answer fails.
         @Test func glassProbesFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-probes")
@@ -141,7 +147,22 @@ extension PlatformChecks {
             let restored = try await run.finish()
 
             // Assert
-            run.expectBroken(failure: failure, restored: restored, items: [], probes: ["R2", "R15", "R16", "R17"])
+            run.expectBroken(failure: failure, restored: restored, items: [], probes: ["R2", "R15", "R17"])
+        }
+
+        /// The broken run of B1 to B4: with the band item held to 500 pt B1 fails, with a fill behind the band (a
+        /// platter's stand-in) B2, and with a view over the band's empty part that keeps the mouse to itself B3 and B4.
+        /// B5 measures the system's margin and has no broken form.
+        @Test func toolbarBandChecksFailOnABrokenShell() async throws {
+            // Arrange
+            var run = try await GlassRun.open("broken-toolbar-band")
+
+            // Act
+            let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBand(broken: true) }
+            let restored = try await run.finish()
+
+            // Assert
+            run.expectBroken(failure: failure, restored: restored, items: [], probes: ["B1", "B2", "B3", "B4"])
         }
     }
 }
@@ -319,26 +340,65 @@ struct GlassRun {
         answers.append(ProbeAnswer.rowSizes(sizes))
     }
 
-    /// R4: the search field's width at each of the four window widths R4 names.
-    mutating func measureSearchWidths() async throws(PlatformCheckError) {
-        var widths: [String] = []
+    /// B1 to B5 on the production toolbar in light (DESIGN.md 3.3.2); a broken run first breaks the band three ways and
+    /// leaves B5 out.
+    mutating func measureBand(broken: Bool) async throws(PlatformCheckError) {
+        _ = try await shell.perform("appearance", argument: "light")
+        if broken {
+            for breakage in ["bandNarrow", "bandPlatter", "bandBlocker"] {
+                _ = try await shell.perform("break", argument: breakage)
+            }
+        }
+        var readings: [String] = []
+        var placed = true
         for width in [760, 1100, 1440, 1680] {
             let facts = try await shell.perform("resize", argument: String(width))
-            widths.append("\(width): \(facts.frame("searchField").map { String(Double($0.width)) } ?? "none") (asked \(facts.values["searchPreferred"] ?? "none"))")
+            let (holds, reading) = BandMeasure.placement(facts, windowWidth: Double(width))
+            placed = placed && holds
+            readings.append(reading)
         }
-        _ = try await shell.perform("resize", argument: "1440")
-        answers.append(ProbeAnswer.searchWidths(widths))
+        answers.append(ProbeAnswer(probe: "B1", passes: placed, detail: readings.joined(separator: "; ")))
+        let rest = try await shell.perform("resize", argument: "1440")
+        let shot = try await GlassCapture.take(rest, by: driver, into: folder, named: "toolbar-band")
+        answers.append(BandMeasure.platter(shot, rest))
+        answers.append(try await gesture(.drag, on: rest))
+        answers.append(try await gesture(.doubleClick, on: rest))
+        if !broken {
+            let calling = try await shell.perform("inCall", argument: "on")
+            _ = try await GlassCapture.take(calling, by: driver, into: folder, named: "toolbar-in-call")
+            answers.append(BandMeasure.inCallMargin(calling))
+            _ = try await shell.perform("inCall", argument: "off")
+        }
     }
 
-    /// R16, R2 and R17 in dark at the clear end.
+    /// B3 (`drag`) or B4 (`doubleClick`): the gesture on the band's empty part, halfway from the search field's end to
+    /// the band's, posted by the driver as a hand would; the window's frame after it, against what the title bar does;
+    /// then the window put back.
+    private func gesture(_ kind: PointerKind, on facts: ShellFacts) async throws(PlatformCheckError) -> ProbeAnswer {
+        guard let band = facts.frame("band"), let field = facts.frame("searchField"), let before = facts.values["screenFrame"],
+            let screen = BandMeasure.frame(before)
+        else {
+            throw .driverFailed("the shell reported no band, search field or screen frame: \(facts.values.keys.sorted())")
+        }
+        let point = CGPoint(x: screen.minX + (field.maxX + band.maxX) / 2, y: screen.minY + band.midY)
+        let move = kind == .drag ? CGSize(width: 60, height: 40) : .zero
+        let result = try await driver.answer(
+            to: .pointer(gesture: PointerGesture(kind: kind, x: point.x, y: point.y, dx: move.width, dy: move.height)))
+        guard result == .pointed else {
+            throw .driverFailed("the driver did not post the \(kind.rawValue): \(result)")
+        }
+        let after = try await shell.observe("awaitFrame", argument: before)
+        _ = try await shell.perform("restoreFrame", argument: before)
+        return kind == .drag
+            ? BandMeasure.drag(before: screen, after: after, by: move, at: point)
+            : BandMeasure.doubleClick(before: screen, after: after, action: facts.values["doubleClickAction"] ?? "Maximize", at: point)
+    }
+
+    /// R2 and R17 in dark at the clear end.
     mutating func measureToolbarCornersAndPlatters() async throws(PlatformCheckError) {
         _ = try await shell.perform("appearance", argument: "dark")
         let plain = try await settle(.clear)
         let plainCapture = try await capture(plain, named: "shell-toolbar-plain")
-        let spaced = try await shell.perform("space", argument: "on")
-        let spacedCapture = try await capture(spaced, named: "shell-toolbar-space")
-        _ = try await shell.perform("space", argument: "off")
-        answers.append(ProbeAnswer.toolbarSpace(plain: GlassItems.bandPlatters(plainCapture, plain), spaced: GlassItems.bandPlatters(spacedCapture, spaced)))
         answers.append(ProbeAnswer.corners(GlassItems.cornerRadii(plainCapture, plain), configured: plain.values["cornerRadii"] ?? ""))
         answers.append(ProbeAnswer.platters(GlassItems.platterOffsets(plainCapture, plain)))
     }
@@ -359,20 +419,17 @@ struct GlassRun {
         }
     }
 
-    /// The broken runs of R15, R16, R2 and R17.
+    /// The broken runs of R15, R2 and R17.
     mutating func measureBrokenProbes() async throws(PlatformCheckError) {
         _ = try await shell.perform("break", argument: "rowSize")
         answers.append(ProbeAnswer.rowSizes([try await rowSize(at: .small)]))
         _ = try await shell.perform("appearance", argument: "dark")
         _ = try await settle(.clear)
-        for breakage in ["space", "corners", "platters"] {
+        for breakage in ["corners", "platters"] {
             _ = try await shell.perform("break", argument: breakage)
         }
         let plain = try await shell.perform("settle", argument: "glassTint=0")
         let plainCapture = try await capture(plain, named: "broken-toolbar-plain")
-        let spaced = try await shell.perform("space", argument: "on")
-        let spacedCapture = try await capture(spaced, named: "broken-toolbar-space")
-        answers.append(ProbeAnswer.toolbarSpace(plain: GlassItems.bandPlatters(plainCapture, plain), spaced: GlassItems.bandPlatters(spacedCapture, spaced)))
         answers.append(ProbeAnswer.corners(GlassItems.cornerRadii(plainCapture, plain), configured: plain.values["cornerRadii"] ?? ""))
         answers.append(ProbeAnswer.platters(GlassItems.platterOffsets(plainCapture, plain)))
     }
@@ -471,28 +528,6 @@ struct ProbeAnswer: Codable, Equatable {
         ProbeAnswer(probe: "R15", passes: readings == ["Small: small", "Medium: medium", "Large: large"], detail: readings.joined(separator: "; "))
     }
 
-    /// R4: the search field's width at 760, 1100, 1440 and 1680 pt against the widths R4 asks, 289, 418, 547 and 640
-    /// pt (the probe shell's `SearchWidthQuestion`); `searchFieldWidth` itself is the system's 325 pt (2.12 SM4).
-    static func searchWidths(_ readings: [String]) -> ProbeAnswer {
-        let expected = ["760": 289.0, "1100": 418, "1440": 547, "1680": 640]
-        let within = readings.allSatisfy { reading in
-            let parts = reading.split(separator: ":").map { $0.trimmingCharacters(in: .whitespaces) }
-            let measured = parts.count == 2 ? parts[1].split(separator: " ").first.map(String.init) : nil
-            guard parts.count == 2, let target = expected[parts[0]], let width = measured.flatMap(Double.init) else {
-                return false
-            }
-            return abs(width - target) <= 1
-        }
-        return ProbeAnswer(probe: "R4", passes: within, detail: readings.joined(separator: "; "))
-    }
-
-    /// R16: whether a fixed space between Show Sidebar and Back and Forward splits their glass into separate platters.
-    static func toolbarSpace(plain: [ClosedRange<Int>], spaced: [ClosedRange<Int>]) -> ProbeAnswer {
-        ProbeAnswer(
-            probe: "R16", passes: spaced.count > plain.count,
-            detail: "platters along the band without the space \(plain.map { "\($0.lowerBound)-\($0.upperBound)" }), with it \(spaced.map { "\($0.lowerBound)-\($0.upperBound)" })")
-    }
-
     /// R2: whether the glass's measured corners follow its `cornerConfiguration` within 1 pt.
     static func corners(_ measured: [Double], configured: String) -> ProbeAnswer {
         let wanted = configured.split(separator: ",").compactMap { Double($0) }
@@ -567,6 +602,18 @@ struct GlassProbeShell {
         return found
     }
 
+    /// Performs `command` and returns the facts the shell records, settled or not (`settled` says which): for a wait
+    /// whose condition may rightly never hold, as `awaitFrame` after a gesture the title bar ignores.
+    func observe(_ command: String, argument: String?) async throws(PlatformCheckError) -> ShellFacts {
+        let token = UUID().uuidString
+        var info = ["command": command, "token": token]
+        info["argument"] = argument
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("\(ScratchBundle.identifier).probe.glass"), object: nil, userInfo: info, deliverImmediately: true)
+        let record = try await record("the glass shell's \(command) \(argument ?? "")") { $0.kind == .glassShellChanged && $0.token == token }
+        return ShellFacts(values: record.values)
+    }
+
     /// Performs `command` and returns the facts the shell records once it has settled.
     func perform(_ command: String, argument: String?) async throws(PlatformCheckError) -> ShellFacts {
         let token = UUID().uuidString
@@ -630,6 +677,11 @@ struct ShellFacts {
     /// The field's expected colours along the band at y 20, one per point from x 60.
     var bandRow: [GlassColour] {
         (values["bandRow"] ?? "").split(separator: ";").compactMap { UInt32($0, radix: 16).map(GlassColour.init(hex:)) }
+    }
+
+    /// The field's expected colours near the band's top, at y 9, one per point from x 60.
+    var bandRowTop: [GlassColour] {
+        (values["bandRowTop"] ?? "").split(separator: ";").compactMap { UInt32($0, radix: 16).map(GlassColour.init(hex:)) }
     }
 
     /// The window number.
@@ -770,4 +822,101 @@ struct Lab {
     let a: Double
     /// Blue to yellow.
     let b: Double
+}
+
+/// The band checks' measures (DESIGN.md 3.3.2), read from the shell's facts and a capture.
+enum BandMeasure {
+    /// A frame written "x,y,w,h".
+    static func frame(_ text: String) -> CGRect? {
+        let parts = text.split(separator: ",").compactMap { Double($0) }
+        return parts.count == 4 ? CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]) : nil
+    }
+
+    /// B1 at one window width: the band item starts after the traffic lights and reaches within 20 pt of the window's
+    /// trailing edge; Show Sidebar's cell sits where the band puts it; the search field is where the band's rules say,
+    /// or, where the band ends before that, at least 200 pt wide and 8 pt inside the band; Forward is centred 25 pt
+    /// before the field and Back 32 pt before Forward.
+    static func placement(_ facts: ShellFacts, windowWidth: Double) -> (Bool, String) {
+        guard let band = facts.frame("band"), let field = facts.frame("searchField"), let sidebar = facts.frame("band.sidebar"),
+            let back = facts.frame("band.back"), let forward = facts.frame("band.forward"),
+            let expected = facts.values["searchExpected"]?.split(separator: ",").compactMap({ Double($0) }), expected.count == 2,
+            let rules = facts.values["bandRules"]?.split(separator: ",").compactMap({ Double($0) }), rules.count == 3
+        else {
+            return (false, "\(Int(windowWidth)): the shell reported no band")
+        }
+        let filled = band.minX <= 90 && band.maxX >= windowWidth - 20
+        let sidebarPlaced = abs(sidebar.minX - rules[0]) <= 0.5
+        let untrimmed = expected[0] + expected[1] + 8 <= band.maxX
+        let fieldPlaced = untrimmed
+            ? abs(field.minX - expected[0]) <= 0.5 && abs(field.width - expected[1]) <= 0.5
+            : field.width >= 200 && field.maxX <= band.maxX - 8 + 0.5
+        let arrows = abs(forward.midX - (field.minX - rules[1])) <= 0.5 && abs(back.midX - (forward.midX - rules[2])) <= 0.5
+        let reading = "\(Int(windowWidth)): band \(band.minX)...\(band.maxX), sidebar x \(sidebar.minX), field \(field.minX) + \(field.width) "
+            + "(rules \(expected[0]) + \(expected[1])), forward centre \(forward.midX), back centre \(back.midX)"
+        return (filled && sidebarPlaced && fieldPlaced && arrows, reading)
+    }
+
+    /// B2: along the band's middle (y 20) and near its top (y 9), every point of the band clear of its controls (by
+    /// 2 pt) shows the field's colour within ΔE 4, so no platter sits behind the borderless item.
+    static func platter(_ capture: GlassCapture, _ facts: ShellFacts) -> ProbeAnswer {
+        guard let band = facts.frame("band") else {
+            return ProbeAnswer(probe: "B2", passes: false, detail: "the shell reported no band")
+        }
+        let controls = ["band.sidebar", "band.back", "band.forward", "searchField"].compactMap { facts.frame($0)?.insetBy(dx: -2, dy: -2) }
+        var differing: [String] = []
+        var sampled = 0
+        for (row, colours) in [(20.0, facts.bandRow), (9.0, facts.bandRowTop)] {
+            for (index, expected) in colours.enumerated() {
+                let x = 60 + Double(index) + 0.5
+                guard x > band.minX + 2, x < band.maxX - 2, !controls.contains(where: { $0.minX <= x && x <= $0.maxX }) else {
+                    continue
+                }
+                sampled += 1
+                let found = capture.colour(at: CGPoint(x: x, y: row))
+                if found.deltaE(to: expected) > GlassItems.sameColour {
+                    differing.append("\(Int(x)),\(Int(row))")
+                }
+            }
+        }
+        return ProbeAnswer(
+            probe: "B2", passes: sampled > 200 && differing.isEmpty,
+            detail: "\(sampled) points sampled along the band, \(differing.count) not the field's colour: \(differing.prefix(12).joined(separator: " "))")
+    }
+
+    /// B3: the window moved by the drag, its size kept.
+    static func drag(before: CGRect, after: ShellFacts, by move: CGSize, at point: CGPoint) -> ProbeAnswer {
+        let moved = after.values["screenFrame"].flatMap(frame)
+        let holds = moved.map { abs($0.minX - before.minX - move.width) <= 2 && abs($0.minY - before.minY - move.height) <= 2 && $0.size == before.size } ?? false
+        return ProbeAnswer(
+            probe: "B3", passes: holds && after.values["settled"] == "yes",
+            detail: "drag at \(point) by \(move): frame \(before) became \(moved.map { "\($0)" } ?? "unknown")")
+    }
+
+    /// B4: the double click did what the person's setting asks of a title bar: Maximize (the default) or Fill zooms the
+    /// window, Minimize puts it in the Dock, None leaves it.
+    static func doubleClick(before: CGRect, after: ShellFacts, action: String, at point: CGPoint) -> ProbeAnswer {
+        let frame = after.values["screenFrame"].flatMap(frame)
+        let changed = frame.map { $0 != before } ?? false
+        let holds: Bool =
+            switch action {
+            case "None": !changed && after.values["miniaturized"] == "no"
+            case "Minimize": after.values["miniaturized"] == "yes"
+            default: changed && after.values["settled"] == "yes"
+            }
+        return ProbeAnswer(
+            probe: "B4", passes: holds,
+            detail: "double click at \(point) with the setting \(action): frame \(before) became \(frame.map { "\($0)" } ?? "unknown"), zoomed \(after.values["zoomed"] ?? "?"), miniaturized \(after.values["miniaturized"] ?? "?")")
+    }
+
+    /// B5: during a call the in-call item follows the band, clear of it, and ends 4 to 20 pt from the window's trailing
+    /// edge, the compact toolbar's own margin.
+    static func inCallMargin(_ facts: ShellFacts) -> ProbeAnswer {
+        guard let item = facts.frame("inCall"), let band = facts.frame("band"), let width = Double(facts.values["width"] ?? "") else {
+            return ProbeAnswer(probe: "B5", passes: false, detail: "no in-call item in the toolbar: \(facts.values["toolbarItems"] ?? "")")
+        }
+        let margin = width - item.maxX
+        return ProbeAnswer(
+            probe: "B5", passes: band.maxX <= item.minX && (4...20).contains(margin),
+            detail: "in-call item \(item.minX)...\(item.maxX), band ends \(band.maxX), trailing margin \(margin) pt")
+    }
 }
