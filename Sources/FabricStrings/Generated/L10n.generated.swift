@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "3579df6a862ff07aa3f76078b28f7b41b4f6ee4b7d73ff3eb1e8b7bcf7479597"
+    package static let baseDigest = "c4bc3fac448e48e07b96c2bc5e1dadd5e9288c88a008a0e07401aa854feff4fd"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -862,6 +862,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
     case accountMenuGuestSubtitle
+
+    /// The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID.
+    case accountMenuGuest
 
     /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
     case accountMenuAddAccount
@@ -2624,6 +2627,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Guest"),
+            ])
+        case .accountMenuGuest:
+            L10nTemplate(segments: [
+                .literal("Guest"),
             ])
         case .accountMenuAddAccount:
             L10nTemplate(segments: [
@@ -5830,6 +5837,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func accountMenuGuestSubtitle(user: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.accountMenuGuestSubtitle, arguments: [.plain(user)])
+    }
+
+    /// The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountMenuGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountMenuGuest, arguments: [])
     }
 
     /// The account menu's Add Account item, which opens Settings > Accounts' add flow.

@@ -897,6 +897,9 @@
 /* @args user:text */
 "accountMenuGuestSubtitle" = "%1$@ · Guest";
 
+/* The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID. */
+"accountMenuGuest" = "Guest";
+
 /* The account menu's Add Account item, which opens Settings > Accounts' add flow. */
 "accountMenuAddAccount" = "Add Account…";
 
