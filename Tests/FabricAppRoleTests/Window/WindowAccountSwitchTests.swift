@@ -258,6 +258,43 @@ struct WindowAccountSwitchTests {
         #expect(none == "\(AppCopy.windowTitle) – \(user)")
     }
 
+    /// The title and the search placeholder follow the signed-in accounts while the window keeps its account (3.19): with
+    /// one account the title is the conversation's name and the placeholder names the server; a second account signing in
+    /// on the same server adds the user ID to the title and makes the placeholder name the full user ID, without a switch;
+    /// that account leaving takes both back.
+    @Test func windowTitleAndSearchPlaceholderFollowTheSignedInAccounts() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let user = AppScene.me.rawValue
+        let server = AppScene.me.server.rawValue
+        let registry = try #require(open.composition.process?.registry)
+        try await open.showHeader(of: open.rooms[0])
+        func named() -> (String?, String?) {
+            (window.window?.title, window.toolbar.search.searchField.placeholderString)
+        }
+        let alone = named()
+
+        // Act
+        let second = try await open.scene.signInSecondAccount(registry: registry)
+        await open.scene.settle { window.signedInAccounts.count == 2 }
+        let joined = (named(), window.session?.surface.key)
+        let row = try #require(try await registry.accounts().first { $0.key == second.key })
+        _ = try await registry.transition(second.key, from: row.sequence, to: .retired(.sealingKeyLost))
+        await open.scene.settle { window.signedInAccounts.count == 1 }
+        let left = named()
+        await open.close()
+
+        // Assert
+        #expect(alone.0 == "Room 0")
+        #expect(alone.1 == "Search \u{2068}\(server)\u{2069}")
+        #expect(joined.0.0 == "Room 0 – \(user)")
+        #expect(joined.0.1 == "Search \u{2068}\(user)\u{2069}")
+        #expect(joined.1 == open.account.key)
+        #expect(left.0 == "Room 0")
+        #expect(left.1 == "Search \u{2068}\(server)\u{2069}")
+    }
+
     /// The path of the user's own profile, which both scene accounts share.
     static let profilePath = "/_matrix/client/v3/profile/@me:fabric.test"
 
