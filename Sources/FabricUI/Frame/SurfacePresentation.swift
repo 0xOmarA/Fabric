@@ -37,6 +37,19 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case autocompletePopup
     /// A question of the composer as a sheet (unknown command, send as file, link address).
     case composerPrompt
+    /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock menu.
+    case mainWindow
+}
+
+extension SurfacePresentation {
+    /// Brings `controller`'s window forward, opening it when it is closed; off screen, records that `surface` would
+    /// have been ordered front.
+    package func orderFront(_ controller: NSWindowController, as surface: PresentedSurface) {
+        switch self {
+        case .onScreen: controller.showWindow(nil)
+        case .offscreen(let recorder): recorder.recordShown(surface)
+        }
+    }
 }
 
 /// One thing a surface did off screen, in the order it happened.

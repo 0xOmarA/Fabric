@@ -81,22 +81,32 @@ struct IdentityDiscoveryTests {
         #expect(last == .finished(.failed(.versionsUnreachable(.serverUnavailable(status: 502)))))
     }
 
-    /// `m.identity_server` without `base_url` makes the document unusable (step 6's `FAIL_PROMPT`): the document
-    /// does not decode, and the decoding failure the executor feeds the machine asks the user.
-    @Test func identityServerWithoutBaseUrlPrompts() throws {
+    /// `m.identity_server` without `base_url` (absent or `null`) asks the user (step 6's `FAIL_PROMPT`), naming the
+    /// homeserver the document gave, which Use Anyway goes on with and with no identity server (DESIGN 3.22.13): the
+    /// document decodes and says the identity server lacks its address; an `m.identity_server` that is not an object,
+    /// or whose `base_url` is not a string, still fails the decoding, which asks the user as an unusable document.
+    @Test func identityServerWithoutBaseUrlPromptsWithTheHomeserver() throws {
         // Arrange
-        let text = "{\"m.homeserver\":{\"base_url\":\"https://matrix.example.org\"},\"m.identity_server\":{}}"
+        let empty = "{\"m.homeserver\":{\"base_url\":\"https://matrix.example.org\"},\"m.identity_server\":{}}"
+        let null = "{\"m.homeserver\":{\"base_url\":\"https://matrix.example.org\"},\"m.identity_server\":{\"base_url\":null}}"
+        let notObject = "{\"m.homeserver\":{\"base_url\":\"https://matrix.example.org\"},\"m.identity_server\":\"id.example.org\"}"
+        let homeserver = try HomeserverURL(validating: "https://matrix.example.org")
         let fallback = try HomeserverURL(validating: "https://example.org")
-        var machine = DiscoveryMachine(input: .serverName(try ServerName("example.org")))
-        _ = machine.start()
-        let failure = Self.decodingFailure(of: GetWellknown.self, body: Array(text.utf8))
+        let emptyValue = try JSONDocument.parse(Array(empty.utf8)).root.value()
 
         // Act
-        let step = machine.receive(.wellKnown(fallback), .failure(failure))
+        let documents = try [empty, null].map { try ClientWellKnown(json: try JSONDocument.parse(Array($0.utf8)).root) }
+        let steps = try documents.map { document in
+            var machine = DiscoveryMachine(input: .serverName(try ServerName("example.org")))
+            _ = machine.start()
+            return machine.receive(.wellKnown(fallback), .success(.wellKnown(document)))
+        }
 
         // Assert
-        #expect(throws: JSONDecodingError.self) { try ClientWellKnown(json: try JSONDocument.parse(Array(text.utf8)).root) }
-        #expect(step == .finished(.prompt(.wellKnownInvalid)))
+        #expect(documents.allSatisfy { $0.identityServerLacksBaseURL && $0.identityServerBaseURL == nil && $0.homeserverBaseURL == "https://matrix.example.org" })
+        #expect(steps == Array(repeating: .finished(.prompt(.identityServerBaseURLMissing(homeserver: homeserver))), count: 2))
+        #expect(throws: JSONDecodingError.self) { try ClientWellKnown(json: try JSONDocument.parse(Array(notObject.utf8)).root) }
+        #expect(documents[0].jsonValue() == emptyValue)
     }
 
     /// Without `m.identity_server`, or with a URL entered directly, discovery asks no identity server anything and the

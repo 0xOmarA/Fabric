@@ -1,0 +1,112 @@
+/// One page of first run (DESIGN 3.23), in the order the pages come.
+nonisolated package enum FirstRunStep: Sendable, Hashable, CaseIterable {
+    /// Verify This Mac: only when the account has a cross-signing identity and other devices.
+    case verify
+    /// Keep Your Messages Safe: only without recovery.
+    case keepSafe
+    /// Get Notified: asks before the system's notification prompt.
+    case notify
+    /// Get Notified's second half: explains the Login Items step before macOS asks.
+    case loginItems
+    /// Done.
+    case done
+}
+
+/// What first run knows about the new account, which decides its pages (3.23): who it is, whether it has an identity
+/// with other devices to verify from, whether it has recovery, and whether it is a guest, whose first run shows only Get
+/// Notified and Done.
+nonisolated package struct FirstRunPlan: Sendable, Equatable {
+    /// The account's Matrix ID.
+    package let user: String
+    /// The account's display name, for the avatar's monogram.
+    package let displayName: String?
+    /// Whether the account has a cross-signing identity and other devices.
+    package let hasIdentityWithOtherDevices: Bool
+    /// Whether the account has recovery (key backup with secret storage).
+    package let hasRecovery: Bool
+    /// Whether the account is a guest.
+    package let isGuest: Bool
+
+    /// A plan for `user`.
+    package init(user: String, displayName: String? = nil, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false) {
+        self.user = user
+        self.displayName = displayName
+        self.hasIdentityWithOtherDevices = hasIdentityWithOtherDevices
+        self.hasRecovery = hasRecovery
+        self.isGuest = isGuest
+    }
+
+    /// The numbered pages this account gets, in order: the ones the kicker counts. Get Notified and its Login Items half
+    /// are one page.
+    package var numberedSteps: [FirstRunStep] {
+        guard !isGuest else {
+            return [.notify]
+        }
+        var steps: [FirstRunStep] = []
+        if hasIdentityWithOtherDevices {
+            steps.append(.verify)
+        }
+        if !hasRecovery {
+            steps.append(.keepSafe)
+        }
+        return steps + [.notify]
+    }
+
+    /// Every page in order, Get Notified's halves and Done included.
+    package var steps: [FirstRunStep] {
+        numberedSteps + [.loginItems, .done]
+    }
+
+    /// "Step 2 of 3" over `step`'s title, drawn only when the account gets two or more numbered pages and never on Done.
+    package func kicker(for step: FirstRunStep) -> String? {
+        let numbered = numberedSteps
+        let counted: FirstRunStep = step == .loginItems ? .notify : step
+        guard numbered.count >= 2, let index = numbered.firstIndex(of: counted) else {
+            return nil
+        }
+        return SetupCopy.step(index + 1, of: numbered.count)
+    }
+
+    /// The page of `step`; `recoveryKey` is the key Keep Your Messages Safe shows.
+    package func page(_ step: FirstRunStep, recoveryKey: String = "", values: [SetupFieldID: String] = [:]) -> SetupPage {
+        let kicker = kicker(for: step)
+        switch step {
+        case .verify:
+            var parts: [SetupPart] = [
+                .method(SetupMethod(SetupCopy.useAnotherDevice, image: .symbol(.laptopcomputerAndIphone), action: .verifyWithAnotherDevice))
+            ]
+            if hasRecovery {
+                parts.append(.method(SetupMethod(SetupCopy.useRecoveryKey, image: .symbol(.keyFill), action: .verifyWithRecoveryKey)))
+            }
+            return SetupPage(
+                header: .symbol(.checkmarkShield), kicker: kicker, title: SetupCopy.verifyTitle, body: .plain(SetupCopy.verifyBody), parts: parts,
+                footer: SetupFooter(leading: SetupFooterButton(SetupCopy.skipForNow, action: .skipStep)))
+        case .keepSafe:
+            let lastGroup = recoveryKey.split(separator: " ").last.map(String.init) ?? ""
+            let typed = values[.lastGroup] ?? ""
+            return SetupPage(
+                header: .symbol(.keyFill), kicker: kicker, title: SetupCopy.keepSafeTitle, body: .plain(SetupCopy.keepSafeBody),
+                parts: [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))],
+                footer: SetupFooter(
+                    leading: SetupFooterButton(SetupCopy.later, action: .skipStep),
+                    trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: !lastGroup.isEmpty && typed == lastGroup)))
+        case .notify:
+            return SetupPage(
+                header: .symbol(.bellBadge), kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.notifyBody),
+                footer: SetupFooter(
+                    leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
+                    trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications)))
+        case .loginItems:
+            return SetupPage(
+                header: .symbol(.bellBadge), kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.loginItemsBody),
+                footer: SetupFooter(
+                    leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
+                    trailing: SetupFooterButton(SetupCopy.continueButton, action: .allowBackgroundItem)))
+        case .done:
+            return SetupPage(
+                header: .avatar(userID: user, displayName: displayName), title: SetupCopy.doneTitle,
+                body: .text(SetupCopy.runs(SetupCopy.doneBody(user), emphasising: user)),
+                footer: SetupFooter(trailing: SetupFooterButton(SetupCopy.done, action: .finish)))
+        }
+    }
+}
