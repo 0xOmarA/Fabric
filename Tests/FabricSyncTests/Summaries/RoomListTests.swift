@@ -62,7 +62,7 @@ struct RoomListTests {
     }
 
     /// The join rule a list row's glyph reads (DESIGN.md C34): a joined room's current state names it, and a joined room
-    /// whose complete state holds none has none; an invitation, which has no current state yet, takes its stripped
+    /// whose complete state holds none has none; an invitation, which has no current state yet, reads its stripped
     /// state's (`public`, `invite`), and one whose stripped state leaves the rule out is not known.
     @Test func joinRuleReadsCurrentStateOrTheInvitationsStrippedState() async throws {
         // Arrange
@@ -81,8 +81,8 @@ struct RoomListTests {
         // Act
         let rules = try await fixture.read { snapshot throws(StoreFailure) in
             var rules: [JoinRuleReading] = []
-            for room in rooms {
-                rules.append(try facts.joinRule(of: room, in: snapshot))
+            for (index, room) in rooms.enumerated() {
+                rules.append(index < 2 ? try facts.joinRule(of: room, in: snapshot) : try facts.strippedJoinRule(of: room, in: snapshot))
             }
             return rules
         }

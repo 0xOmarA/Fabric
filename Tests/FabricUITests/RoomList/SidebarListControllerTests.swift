@@ -245,9 +245,10 @@ struct SidebarListControllerTests {
 
     /// With more rooms than the first page holds, the rows the sidebar shows past the page's end are listed without
     /// growing it (it stops growing at `PageLimit.maximum`): a Low Priority room's user tag section and the Filter
-    /// menu's tag, the unread server notices room leading Direct Messages, the Low Priority section (collapsed, keeping
-    /// its unread row; expanded, every room), an unread room of Rooms that sorts after the page (joined last, so its
-    /// room integer is the highest) and under the Unread filter the unread rooms.
+    /// menu's tag, the unread server notices room leading Direct Messages and the Low Priority section (collapsed,
+    /// keeping its unread row; expanded, every room). An unread room of Rooms that sorts after the page (joined last, so
+    /// its room integer is the highest) is read only while the Unread filter is on, which the list passes to its model,
+    /// and then without growing the page; the filter lists the unread rooms.
     @Test func sectionsAndFiltersReachRoomsPastTheFirstPage() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -268,33 +269,70 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
         await window.run { Self.drawn(list).contains(plain[0]) && window.scheduler.state == .paused }
-        let listedPlain = plain.filter { room in list.displayed.contains { $0.id == room } }.count
+        let listedPlain = { plain.filter { room in list.displayed.contains { $0.id == room } }.count }
+        let firstPage = listedPlain()
+        let staleBefore = list.displayed.contains { $0.id == stale }
         let archiveRow = Self.index(of: archive, in: .userTag("archive"), list)
         let directMessages = list.rows.drop { $0.id != .header(.directMessages) }.dropFirst().first?.item?.id
         let tags = list.filterMenu().items.last?.submenu?.items.map(\.title)
         let section = { list.rows.drop { $0.id != .header(.lowPriority) }.dropFirst().compactMap { $0.item?.id } }
         let collapsed = section()
-        let staleRow = Self.index(of: stale, in: .rooms, list)
 
         // Act
         list.toggle(.lowPriority)
         let expanded = section()
         list.toggle(.lowPriority)
+        window.model.setUnreadRows(true)
+        await window.run { Self.index(of: stale, in: .rooms, list) != nil && window.scheduler.state == .paused }
+        let staleRead = (Self.index(of: stale, in: .rooms, list) != nil, listedPlain())
+        window.model.setUnreadRows(false)
         list.setFilter(SidebarFilter(unread: true))
-        await window.run { Self.drawn(list).contains(later) && window.scheduler.state == .paused }
+        let passed = window.model.unreadRows
+        await window.run { Self.drawn(list).contains(stale) && window.scheduler.state == .paused }
         let unread = Self.drawn(list)
+        list.setFilter(SidebarFilter())
+        let cleared = window.model.unreadRows
         window.close()
         await store.release()
 
         // Assert
-        #expect(listedPlain == RoomListModel.pageRows)
+        #expect(firstPage == RoomListModel.pageRows)
+        #expect(!staleBefore)
         #expect(archiveRow != nil)
         #expect(directMessages == notices)
         #expect(tags == ["archive"])
         #expect(collapsed == [later])
-        #expect(staleRow != nil)
         #expect(Set(expanded) == [archive, later, quiet])
+        #expect(staleRead == (true, RoomListModel.pageRows))
+        #expect(passed && !cleared)
         #expect(Set(unread) == [notices, later, stale])
+    }
+
+    /// An invitation's row reads its stripped state (C34): the join rule there picks the glyph (`invite` gives `lock`,
+    /// `public` gives `number`, a rule left out gives `number`), and the inviter's display name there names the
+    /// preview ("Bob Stone invited you").
+    @Test func invitationRowsReadTheirStrippedState() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let closed = Self.id("closed"), open = Self.id("open"), silent = Self.id("silent")
+        let rule = { (rule: String) in #"{"type":"m.room.join_rules","state_key":"","sender":"@bob:example.org","content":{"join_rule":"\#(rule)"}}"# }
+        let bob = #"{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","content":{"membership":"join","displayname":"Bob Stone"}}"#
+        try await store.invite(closed, stripped: [rule("invite"), bob])
+        try await store.invite(open, stripped: [rule("public")])
+        try await store.invite(silent, stripped: [])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && window.scheduler.state == .paused }
+
+        // Act
+        let items = [closed, open, silent].map { room in list.displayed.first { $0.id == room } }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(items.map { $0?.access } == [.closed, .open, .open])
+        #expect(items.first??.preview == .invitation(from: UserText("Bob Stone")))
+        #expect(items.last??.preview == .invitation(from: UserText("@bob:example.org")))
     }
 
     /// A space scope read from the store gives each direct subspace a section after Rooms, in the space's child

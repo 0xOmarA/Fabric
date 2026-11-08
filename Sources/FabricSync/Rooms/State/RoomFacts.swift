@@ -124,23 +124,25 @@ package struct RoomFacts: Sendable {
         return StrippedState(bytes: invite.stripped).content(type: StateTypes.encryption) != nil
     }
 
-    /// What the room's `m.room.join_rules` says (DESIGN.md C34's row glyph): its current state's rule, or for an invite
-    /// or knock, which has no current state yet, its stripped state's. `.notKnown` while neither tells: an invitation
-    /// whose stripped state leaves the rule out, or a room whose state has not loaded; `.absent` when the room's state
-    /// is known to hold no readable rule.
+    /// What the current state's `m.room.join_rules` says (DESIGN.md C34's row glyph): `.absent` when the room's
+    /// state is known to hold no readable rule, `.notKnown` while its state has not loaded the rule.
     package func joinRule<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
-        let current = try state(StateTypes.joinRules, of: room, in: txn)
-        if case .content(let content) = current {
-            return (try? content["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .absent
+        switch try state(StateTypes.joinRules, of: room, in: txn) {
+        case .content(let content): (try? content["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .absent
+        case .absent(.confirmed): .absent
+        case .absent(.unknown): .notKnown
         }
-        if case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first {
-            let stripped = StrippedState(bytes: invite.stripped).content(type: StateTypes.joinRules)
-            return (try? stripped?["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .notKnown
+    }
+
+    /// What the stripped state of `room`'s invite or knock says of its `m.room.join_rules` (DESIGN.md C34's row glyph
+    /// for an invitation, which has no current state yet): `.notKnown` when it leaves the rule out, or when the store
+    /// holds no invite or knock row for the room.
+    package func strippedJoinRule<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first else {
+            return .notKnown
         }
-        if case .absent(.confirmed) = current {
-            return .absent
-        }
-        return .notKnown
+        let stripped = StrippedState(bytes: invite.stripped).content(type: StateTypes.joinRules)
+        return (try? stripped?["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .notKnown
     }
 
     /// The name of whoever invited the account to `room`, as an invitation's row previews it ("Sam Taylor invited you",

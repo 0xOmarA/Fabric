@@ -18,6 +18,9 @@ nonisolated enum RoomListPageQuery: StoreQuery {
     /// The server notices section, the list's last: a seek on the order index from its first sort key (a sort key
     /// starts with its section's code, `RoomSortKey`), so it costs the same steps however many rooms come before.
     case serverNotices
+    /// The Low Priority section: a seek on the order index between its section's first sort key and the next
+    /// section's, so it costs the same steps however many rooms come before.
+    case lowPriority
 
     /// The probe limit.
     typealias Bindings = Int64
@@ -75,6 +78,19 @@ nonisolated enum RoomListPageQuery: StoreQuery {
             LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
             LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
             WHERE e.sort_key >= X'05'
+            ORDER BY e.sort_key
+            LIMIT ?1
+            """
+        case .lowPriority:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+            WHERE e.sort_key >= X'04' AND e.sort_key < X'05'
             ORDER BY e.sort_key
             LIMIT ?1
             """

@@ -59,7 +59,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .all: try UserTagReads.tags(in: snapshot)
             case .unread, .people, .section, .space: []
             }
-        let listed = try Self.rows(of: page, filter: parameters.filter, tags: tags, limit: limit, in: snapshot)
+        let listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(listed.count)
         let latest = LatestMessageReader(own: own)
@@ -72,7 +72,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .summarised(let record): source = try latest.source(of: record, in: row.room, snapshot: snapshot)
             case .notSummarised: source = .ordinary
             }
-            let access = RoomAccessGlyph(joinRule: try facts.joinRule(of: row.room, in: snapshot))
+            let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
+            let access = RoomAccessGlyph(joinRule: rule)
             let inviter = row.section == .invites ? try facts.inviterName(of: row.room, in: snapshot) : nil
             entries.append(
                 RoomListEntry(
@@ -85,24 +86,30 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
     /// (DESIGN.md 3.4.3, 3.5.5, 3.5.7): in the whole account, the first `limit` rooms under each user tag (their
     /// sections lead the list, and so every tag is known to the Filter menu), the first `limit` Low Priority rooms (the
-    /// list's last section, which a page seldom reaches), the first `limit` unread rooms of ES 1.8.4's Unread query
-    /// (what the Unread filter and a collapsed section list, wherever the room sorts) and the server notices room (it
-    /// leads Direct Messages while unread, and DC lists it last); in the DMs view, the server notices room. They follow
-    /// the page's rows, each room once, in list order (they all sort after the page's), so every section keeps it.
+    /// list's last section, which a page seldom reaches; collapsed, it lists its unread rows), while the Unread filter
+    /// is on the first `limit` unread rooms of ES 1.8.4's Unread query (wherever the room sorts), and the server
+    /// notices room (it leads Direct Messages while unread, and DC lists it last); in the DMs view, the server notices
+    /// room. They follow the page's rows, each room once, in list order (they all sort after the page's), so every
+    /// section keeps it. Each read but the Unread query's seeks its section or index, so it costs the same steps
+    /// however many rooms the account holds; the Unread query walks the list order until it has its rows, and runs only
+    /// while the filter that needs it is on.
     private static func rows(
-        of page: ValuePage<RoomListRow, RoomListCursor>, filter: RoomListFilter, tags: [UserTag], limit: PageLimit, in snapshot: borrowing ReadTransaction
+        of page: ValuePage<RoomListRow, RoomListCursor>, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
+        in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> [RoomListRow] {
         guard case .more = page.continuation else {
             return page.items
         }
         var extra: [RoomListRow] = []
-        switch filter {
+        switch parameters.filter {
         case .all:
             for tag in tags {
                 extra += try UserTagReads.rooms(tagged: tag.name, probe: Int64(limit.value), in: snapshot)
             }
-            extra += try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(ListSection.lowPriority.rawValue, Int64(limit.value)))
-            extra += try snapshot.query(RoomListPageQuery.unread, Int64(limit.value))
+            extra += try snapshot.query(RoomListPageQuery.lowPriority, Int64(limit.value))
+            if parameters.unreadRows {
+                extra += try snapshot.query(RoomListPageQuery.unread, Int64(limit.value))
+            }
             extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
         case .people:
             extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
@@ -248,12 +255,16 @@ nonisolated package struct RoomListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The locale titles are formatted in.
     package let locale: Locale
+    /// Whether the sidebar's Unread filter is on (DESIGN.md 3.5.7): the whole account's read then adds the unread rooms
+    /// its page has not reached.
+    package let unreadRows: Bool
 
     /// Parameters from their parts.
-    package init(filter: RoomListFilter, rows: PageRows, locale: Locale) {
+    package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false) {
         self.filter = filter
         self.rows = rows
         self.locale = locale
+        self.unreadRows = unreadRows
     }
 }
 

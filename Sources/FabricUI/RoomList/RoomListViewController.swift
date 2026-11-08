@@ -347,6 +347,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.filter = filter
+        model?.setUnreadRows(filter.unread)
         header.show(headerContent)
         reloadRows()
     }
