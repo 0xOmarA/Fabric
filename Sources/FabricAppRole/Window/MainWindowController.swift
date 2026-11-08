@@ -186,8 +186,8 @@ package final class MainWindowController: NSWindowController {
     package let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
-    /// The unsent messages whose Send as File runs or whose file was sent (DESIGN 3.12.3), by transaction ID (random per
-    /// item, so unique across accounts): their Send as File does nothing again, so one message never becomes two files.
+    /// The unsent messages whose Send as File runs now (DESIGN 3.12.3), by transaction ID (random per item, so unique
+    /// across accounts): another Send as File of one is ignored until it ended, when the stored state answers instead.
     var sendingAsFile: Set<TransactionId> = []
     /// Drops the unsent message a file replaced (Send as File): the account's `discardOutgoing`. Tests make it fail, as
     /// an inbox that cannot be written would.
@@ -331,8 +331,8 @@ package final class MainWindowController: NSWindowController {
         pane.reviewDevices = { [weak self] transaction, timeline in
             self?.reviewHeldDevices(of: transaction, in: timeline)
         }
-        pane.sendAnyway = { [weak self] transaction, timeline in
-            self?.sendHeldAnyway(transaction, in: timeline)
+        pane.sendAnyway = { [weak self] transaction, people, timeline in
+            self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
@@ -511,11 +511,13 @@ package final class MainWindowController: NSWindowController {
         }
     }
 
-    /// Shows `controller` (the sign-in form) in place of an account.
+    /// Shows `controller` (the sign-in form) in place of an account; nothing of the account shown before stays in the
+    /// inspector.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
         settings?.showAccounts()
+        clearInspector()
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
@@ -618,6 +620,24 @@ extension MainWindowController: DestinationNavigating {
         parts.prompts.inform(AppCopy.accountNotSignedIn, on: window)
     }
 
+    /// Refuses a destination whose account the registry could not be read for: nothing opens, the window stays as it was
+    /// and keeps every account it shows, and it says that the accounts cannot be read now, not that one was signed out.
+    func refuseUnreadableAccounts() {
+        statistics.unreadableAccountRefusals += 1
+        Log.ui.notice("a destination's account could not be checked: the registry cannot be read")
+        parts.prompts.inform(AppCopy.accountsUnreadable, on: window)
+    }
+
+    /// `account` is no longer signed in (signed out or removed, 3.19): the View Source windows of its events close, and
+    /// its Back and Forward history goes, so no Go › Back reaches its conversations.
+    package func forget(_ account: AccountKey) {
+        for source in sources where source.account == account {
+            source.close()
+        }
+        sources.removeAll { $0.account == account }
+        histories[account] = nil
+    }
+
     /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).
     func showStorePage(of account: AccountKey) {
         guard let row = signedInAccounts.first(where: { $0.key == account }) else {
@@ -658,6 +678,9 @@ extension MainWindowController: DestinationNavigating {
                 opened = session
             case .notSignedIn:
                 self?.refuseSignedOut(account)
+                return
+            case .accountsUnreadable:
+                self?.refuseUnreadableAccounts()
                 return
             case .unreadable:
                 Log.ui.notice("a destination named an account whose store cannot be read")
@@ -827,7 +850,7 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var galleriesShown = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
-    /// Send as File asked again for a message whose file is on its way or sent, and ignored.
+    /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// View Source windows opened.
     package var sourcesShown = 0
@@ -847,10 +870,14 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).
     package var signedOutRefusals = 0
+    /// Destinations refused because the registry could not be read to check their account.
+    package var unreadableAccountRefusals = 0
     /// Review Devices… that showed a person holding a message back (DESIGN 3.12.2).
     package var heldDeviceReviews = 0
     /// Send Anyway recorded for a message the trust policy held back (DESIGN 3.12.2).
     package var heldSendsReleased = 0
+    /// Send Anyway that the user cancelled at the warning for a verified person's changed identity (DESIGN 3.12.2).
+    package var heldSendsKept = 0
     /// The locked or active window states the shell showed, in order, each change once (CR-W14-25, [S20]).
     package var lockStatesShown: [LockedAccountState] = []
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
@@ -868,6 +895,8 @@ package enum AccountOpening {
     case notSignedIn
     /// The account is signed in, but its store cannot be read now (its store page shows why).
     case unreadable
+    /// The registry cannot be read now, so whether the account is signed in is not known: nothing is dropped or shown.
+    case accountsUnreadable
 }
 
 /// How one question to join a room a link named ended (ES 1.8.2).

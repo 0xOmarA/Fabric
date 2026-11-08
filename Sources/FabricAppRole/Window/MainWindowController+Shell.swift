@@ -523,7 +523,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
     /// them, with the right card closed (no history entry, 3.19); an account whose store cannot be opened shows its
-    /// store page [S31], from which the tile still switches.
+    /// store page [S31], from which the tile still switches. An account that left before the menu heard it, or one the
+    /// registry cannot be read for now, is refused and said, the window staying as it was; a refused choice is no switch.
     @objc func switchAccount(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
@@ -539,7 +540,9 @@ extension MainWindowController: MenuBarFacts {
                 opened = session
             case .notSignedIn:
                 self?.refuseSignedOut(row.key)
-                self?.statistics.accountSwitches += 1
+                return
+            case .accountsUnreadable:
+                self?.refuseUnreadableAccounts()
                 return
             case .unreadable:
                 Log.ui.notice("the account chosen in the account menu could not be opened")

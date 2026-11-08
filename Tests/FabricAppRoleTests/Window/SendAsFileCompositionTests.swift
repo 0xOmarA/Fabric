@@ -97,7 +97,7 @@ struct SendAsFileCompositionTests {
 
     /// A file that was sent while the message it replaces could not be dropped (the inbox refuses the drop as a full disk
     /// would) is said, so the user knows why the room shows both; the message stays with its fixes, and Send as File on
-    /// it again sends no second file.
+    /// it again sends no second file: it only tries to remove the message again, which is said again.
     @Test func fileSentButMessageNotDroppedIsSaidAndNotSentAgain() async throws {
         // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
@@ -122,7 +122,59 @@ struct SendAsFileCompositionTests {
         #expect(items.filter { $0.transaction != send.transaction }.count == 1)
         #expect(open.window.statistics.filesSent == 1)
         #expect(open.window.statistics.repeatedSendsAsFile == 1)
-        #expect(open.scene.prompts.informations == [AppCopy.replacedMessageNotDropped])
+        #expect(open.scene.prompts.informations == [AppCopy.replacedMessageNotDropped, AppCopy.replacedMessageNotDropped])
+    }
+
+    /// Send as File is once per message across a relaunch: the file was recorded and the message it replaces could not
+    /// be removed; after the app relaunched (nothing of the first run in memory), Send as File on the leftover message
+    /// sends no second file, since the file's send is in the stored state under the transaction ID made from the
+    /// message's, and only removes the message.
+    @Test func sendAsFileAfterARelaunchSendsNoSecondFileAndRemovesTheMessage() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch { transport in
+            transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        }
+        let room = SendQueueCompositionTests.room
+        let (send, row) = try await Self.refusedReply(in: open)
+        let file = MainWindowController.fileTransaction(replacing: send.transaction)
+        open.window.dropReplacedMessage = { _, _, _ in throw CommandSubmitFailure.diskFull }
+        open.window.pane.perform(.sendAsFile, on: row, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.commandsSettled()
+        let stored = await SendQueueCompositionTests.storedItem(file, in: open)
+        let told = open.scene.prompts.informations
+        await open.close()
+        open.composition.window?.close()
+        let milestones = RecordedMilestones()
+        let relaunched = open.scene.composition(recording: milestones)
+        let run = open.scene.launch(relaunched)
+        await open.scene.settle { milestones.index(of: "firstFrame") != nil }
+        await milestones.waitFor("runtimeStarted")
+        let again = OpenWindow(scene: open.scene, composition: relaunched, run: run, account: open.account, rooms: [room])
+        await again.waitUntilOwned()
+        try await again.showRoomWithRows(room)
+        var leftover: TimelineItem?
+        await open.scene.settle {
+            leftover = again.window.timeline.displayed.first {
+                if case .outgoing(let echo) = $0.content, echo.transaction == send.transaction, case .failed = echo.phase { true } else { false }
+            }
+            return leftover != nil
+        }
+
+        // Act
+        again.window.pane.perform(.sendAsFile, on: try #require(leftover), in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: again) { _ in false }
+        await again.commandsSettled()
+        let items = try await again.session.surface.echoes.echoes(in: room)
+        await again.close()
+
+        // Assert
+        #expect(stored != nil)
+        #expect(told == [AppCopy.replacedMessageNotDropped])
+        #expect(gone == .gone)
+        #expect(items.map(\.transaction) == [file])
+        #expect(again.window.statistics.filesSent == 0)
+        #expect(again.window.statistics.repeatedSendsAsFile == 1)
+        #expect(open.scene.prompts.informations == told)
     }
 
     /// Submits a reply to alice's message that the server refuses, opens the room and returns the send and its row once

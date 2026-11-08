@@ -346,6 +346,21 @@ package final class AccountCalls {
         }
     }
 
+    /// The account left (signed out or removed, 3.19): its call window and ring mirror close now and never open again
+    /// (`CallSurfaceCoordinator.shutDown()`); `hangUpAll()` then ends its calls.
+    package func closeSurfaces() {
+        coordinator.shutDown()
+    }
+
+    /// Ends every call of the account that has not ended: a placed, answered or held call is hung up and an invite still
+    /// ringing is declined (`CallSessionRegistry.hangUp(in:)`), so no call of an account that left goes on.
+    package func hangUpAll() async {
+        let rooms = Set(await registry.sessions().filter { $0.phase.activity != .finished }.map(\.call.room))
+        for room in rooms.sorted(by: { $0.rawValue < $1.rawValue }) {
+            await registry.hangUp(in: room)
+        }
+    }
+
     /// Window › Call Window: the window of the shown room's call, or of the account's active call.
     package func reopenWindow(preferring room: RoomId?) {
         let target = room.flatMap { live[$0] == nil ? nil : $0 } ?? live.keys.min { $0.rawValue < $1.rawValue }

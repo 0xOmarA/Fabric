@@ -122,11 +122,22 @@ nonisolated package struct AppProcess: Sendable {
         }
     }
 
-    /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order.
+    /// The accounts the window can show, for a reading that only displays them (the Dock's badge, Settings' list, the quit
+    /// sheet): a registry that cannot be read is logged and read as none. Anything that decides an account is signed out
+    /// reads `signedInAccounts()`, which says when the registry cannot be read.
     package func ownableAccounts() async -> [RegisteredAccount] {
-        guard let rows = try? await registry.accounts() else {
+        do throws(RegistryFailure) {
+            return try await signedInAccounts()
+        } catch {
+            Log.launch.error("the registry could not be read for the accounts shown: \(String(describing: error), privacy: .public)")
             return []
         }
+    }
+
+    /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order; a registry that
+    /// cannot be read throws, so no one takes it as "no account is signed in".
+    package func signedInAccounts() async throws(RegistryFailure) -> [RegisteredAccount] {
+        let rows = try await registry.accounts()
         return rows.filter { row in
             switch row.stage {
             case .active, .softLoggedOut: true

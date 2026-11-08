@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "42c942a2bfb780a5179fe4d93ad06a435e00e9b357010d341d74f3fd702b85cb"
+    package static let baseDigest = "99eea81fc6cb722dabc9d28b2e45ad537e6e579b83f98e93c1b8309e18261e2d"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1354,6 +1354,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     case timelineReasonNewDeviceUnknown
+
+    /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
+    case timelineSendAnywayVerifiedOne
+
+    /// The question Send Anyway asks before it accepts the changed identities of two people the user had verified (DESIGN 3.12.2).
+    case timelineSendAnywayVerifiedTwo
+
+    /// The question Send Anyway asks before it accepts the changed identities of three or more people the user had verified (DESIGN 3.12.2).
+    case timelineSendAnywayVerifiedMany
+
+    /// What Send Anyway's question says accepting a verified person's changed identity means (DESIGN 3.12.2).
+    case timelineSendAnywayVerifiedDetail
 
     /// The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2).
     case timelineReasonUserLimit
@@ -4170,6 +4182,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonNewDeviceUnknown:
             L10nTemplate(segments: [
                 .literal("Someone in this conversation has a new device, so Fabric paused this message until you review their devices."),
+            ])
+        case .timelineSendAnywayVerifiedOne:
+            L10nTemplate(segments: [
+                .literal("You verified "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", but their identity has changed."),
+            ])
+        case .timelineSendAnywayVerifiedTwo:
+            L10nTemplate(segments: [
+                .literal("You verified "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(", but their identities have changed."),
+            ])
+        case .timelineSendAnywayVerifiedMany:
+            L10nTemplate(segments: [
+                .literal("You verified "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people in this conversation, but their identities have changed."),
+            ])
+        case .timelineSendAnywayVerifiedDetail:
+            L10nTemplate(segments: [
+                .literal("Someone else may be able to read what you send to the new identity. Send Anyway accepts it and removes your verification. To be sure, cancel and verify them again."),
             ])
         case .timelineReasonUserLimit:
             L10nTemplate(segments: [
@@ -9196,6 +9232,42 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonNewDeviceUnknown(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonNewDeviceUnknown, arguments: [])
+    }
+
+    /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendAnywayVerifiedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendAnywayVerifiedOne, arguments: [.user(person)])
+    }
+
+    /// The question Send Anyway asks before it accepts the changed identities of two people the user had verified (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendAnywayVerifiedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendAnywayVerifiedTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The question Send Anyway asks before it accepts the changed identities of three or more people the user had verified (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendAnywayVerifiedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendAnywayVerifiedMany, arguments: [.integer(count)])
+    }
+
+    /// What Send Anyway's question says accepting a verified person's changed identity means (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendAnywayVerifiedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendAnywayVerifiedDetail, arguments: [])
     }
 
     /// The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2).

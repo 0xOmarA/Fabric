@@ -55,11 +55,24 @@ package final class AppComposition {
     package private(set) var phase = CompositionPhase.launching
     /// Starts each opened account's feed relay and call work inside the running task group; a tracked wait (backbone
     /// 3.7), so the loop that starts them is idle between sessions.
-    private let helpers: TrackedStream<AccountHelper>
+    private let helpers: TrackedStream<AccountHelpers>
     /// Its continuation.
-    private let helperStarts: TrackedStream<AccountHelper>.Continuation
+    private let helperStarts: TrackedStream<AccountHelpers>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
+    /// What stops each opened account's helpers, by key: notified once its session is dropped (`dropSession(of:)`).
+    private var helperStops: [AccountKey: WakeSignal] = [:]
+    /// The work of the accounts that left: their calls ending, their helpers stopping and their surfaces closing.
+    private let departures = ModelTasks()
+    /// Reads of the registry that failed while deciding whether an account is signed in (for tests and diagnostics):
+    /// none of them dropped a session or said an account was signed out.
+    package private(set) var unreadableRegistryReads = 0
+    /// Runs after an account's surface opened and before its session is kept, while the account may still leave or
+    /// another open may finish first; nothing in the app. Tests retire the account here.
+    package var surfaceOpened: @MainActor (AccountKey) async -> Void = { _ in }
+    /// The account helpers running (`app.accountHelpers`, backbone 6.4): one per opened account from its helpers' start
+    /// until its session is dropped or the app quits.
+    package static let liveHelpers = CensusName("app.accountHelpers")
     /// The sign-in, while the window shows it.
     package private(set) var signIn: SignInSurface?
     /// The sign-in a suite bundle starts by itself (ES-S1).
@@ -95,7 +108,7 @@ package final class AppComposition {
         suiteCall = call
         self.scenario = scenario
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
-        let pair = TrackedStream<AccountHelper>.makeStream()
+        let pair = TrackedStream<AccountHelpers>.makeStream()
         helpers = pair.stream
         helperStarts = pair.continuation
     }
@@ -266,7 +279,12 @@ package final class AppComposition {
         }
         signIn = nil
         if let process {
-            window.signedInAccounts = await process.ownableAccounts()
+            do throws(RegistryFailure) {
+                window.signedInAccounts = try await process.signedInAccounts()
+            } catch {
+                unreadableRegistryReads += 1
+                Log.ui.error("the registry could not be read after a sign-in: \(String(describing: error), privacy: .public)")
+            }
         }
         guard let session = await session(for: account) else {
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: window.signedInAccounts.first { $0.key == account })
@@ -353,18 +371,41 @@ package final class AppComposition {
     /// The window's way to another account (a notification's click, a link, the Dock, the account menu): its session,
     /// opened once, for an account the registry lists as signed in now; an account signed out or removed is refused and
     /// its cached session dropped, so nothing of it is shown again whatever named it.
+    ///
+    /// A registry that cannot be read decides nothing: the session, if one is open, is kept, and the window says the
+    /// accounts cannot be read now (`accountsUnreadable`), never that the account was signed out.
     private func opening(for account: AccountKey) async -> AccountOpening {
         guard let process else {
             return .unreadable
         }
-        guard await process.ownableAccounts().contains(where: { $0.key == account }) else {
+        switch await listing(of: account, in: process) {
+        case .listed:
+            break
+        case .notListed:
             dropSession(of: account)
             return .notSignedIn
+        case .unreadable:
+            return .accountsUnreadable
         }
-        guard let session = await session(for: account) else {
+        process.sealing.show(process.environment.custodian.sealingKey(for: account))
+        return await openingSession(for: account)
+    }
+
+    /// Whether the registry lists `account` as signed in now (`AppProcess.signedInAccounts()`); a registry that cannot
+    /// be read is said so (and counted in `unreadableRegistryReads`), never read as an account that left.
+    private func listing(of account: AccountKey, in process: AppProcess) async -> RegistryListing {
+        let rows: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            rows = try await process.signedInAccounts()
+        } catch {
+            unreadableRegistryReads += 1
+            Log.ui.error("the registry could not be read to open an account: \(String(describing: error), privacy: .public)")
             return .unreadable
         }
-        return .opened(session)
+        guard let row = rows.first(where: { $0.key == account }) else {
+            return .notListed
+        }
+        return .listed(row, among: rows)
     }
 
     /// The session of `account`, opened once (`openSession(for:)`). The session is about to be shown, so drafts are
@@ -381,32 +422,59 @@ package final class AppComposition {
     /// show this way): its surface over the process, its relay started in the running group, the freshness board seeded
     /// from its store before any of its models reads it, and its next call's camera the one Settings pinned. Drafts stay
     /// sealed with the shown account's key. Only an account the registry lists as signed in has a session: a cached one
-    /// of an account that left is dropped, not returned.
+    /// of an account that left is dropped, not returned. While the registry cannot be read, an open session is kept and
+    /// returned and none is opened. A surface opened and not kept (the account left meanwhile, or another open of it
+    /// finished first) is closed.
     private func openSession(for account: AccountKey) async -> AccountSession? {
-        guard let process else {
+        guard case .opened(let session) = await openingSession(for: account) else {
             return nil
         }
-        let rows = await process.ownableAccounts()
-        guard let window, let row = rows.first(where: { $0.key == account }) else {
+        return session
+    }
+
+    /// `openSession(for:)`, saying why there is no session: the account is not signed in (`notSignedIn`), the registry
+    /// cannot be read and no session of the account is open (`accountsUnreadable`), or its store cannot be read now
+    /// (`unreadable`).
+    private func openingSession(for account: AccountKey) async -> AccountOpening {
+        guard let process, let window, let sessionParts, let bannerActions else {
+            return .unreadable
+        }
+        let row: RegisteredAccount
+        let rows: [RegisteredAccount]
+        switch await listing(of: account, in: process) {
+        case .listed(let listed, let all):
+            row = listed
+            rows = all
+        case .notListed:
             dropSession(of: account)
-            return nil
+            return .notSignedIn
+        case .unreadable:
+            return sessions[account].map { .opened($0) } ?? .accountsUnreadable
         }
         if let open = sessions[account] {
-            return open
+            return .opened(open)
         }
         guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
-            return nil
+            return .unreadable
         }
         await Self.seedFreshness(of: surface, on: process.freshness)
         let services = window.services(
             drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
+        await surfaceOpened(account)
         if let open = sessions[account] {
-            return open
+            await surface.close()
+            return .opened(open)
         }
-        guard await process.ownableAccounts().contains(where: { $0.key == account }) else {
-            return nil
+        if case .notListed = await listing(of: account, in: process) {
+            Log.ui.notice("an account left while its session opened; its surface was closed")
+            await surface.close()
+            return .notSignedIn
+        }
+        if let open = sessions[account] {
+            await surface.close()
+            return .opened(open)
         }
         let capabilities = LiveCapabilities(
             AccountCapabilities(
@@ -416,9 +484,6 @@ package final class AppComposition {
             sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
-        guard let sessionParts, let bannerActions else {
-            return nil
-        }
         let session = AccountSession(
             surface: surface, services: services, calls: calls, capabilities: capabilities,
             context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
@@ -430,10 +495,13 @@ package final class AppComposition {
         if case .running = phase {
             session.startFollowingOwnName()
         }
-        helperStarts.yield(.relay(surface.relay))
-        helperStarts.yield(.calls(calls.runner))
-        helperStarts.yield(.media(surface.media))
-        return session
+        let stop = WakeSignal()
+        helperStops[account] = stop
+        helperStarts.yield(
+            AccountHelpers(
+                relay: surface.relay, calls: calls.runner, media: surface.media, stop: stop,
+                live: process.environment.resources.counter(Self.liveHelpers)))
+        return .opened(session)
     }
 
     /// Seeds `board` with what `surface`'s store alone shows (DC 6.3, STARTUP-06; CR-W13-164), read before the first
@@ -564,8 +632,18 @@ package final class AppComposition {
     /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
     /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row), and each account's
     /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
+    ///
+    /// A registry that cannot be read changes nothing: every session stays and the window keeps the accounts it listed,
+    /// so no signed-in account is taken for signed out; the next change it signals is read again.
     private func accountsChanged(_ process: AppProcess) async {
-        let rows = await process.ownableAccounts()
+        let rows: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            rows = try await process.signedInAccounts()
+        } catch {
+            unreadableRegistryReads += 1
+            Log.ui.error("the registry could not be read after it changed: \(String(describing: error), privacy: .public)")
+            return
+        }
         let previous = window?.signedInAccounts ?? []
         window?.signedInAccounts = rows
         let remaining = Set(rows.map(\.key))
@@ -583,8 +661,11 @@ package final class AppComposition {
     }
 
     /// Forgets the session of `account`, which is no longer signed in (signed out or removed, 3.19): its composers stop
-    /// announcing typing and its galleries close, and no navigation, Settings pane or window list reaches it again. The
-    /// window that shows it moves away in `followDeparture`.
+    /// announcing typing, its galleries, View Source windows, call window and ring mirror close, the window forgets its
+    /// Back and Forward history, and no navigation, Settings pane or window list reaches it again. Then its calls are
+    /// hung up, its helpers (the relay, the call work, the media) stop and its surface closes, so a later open of the
+    /// account starts all of them once again rather than beside the old ones. The window that shows it moves away in
+    /// `followDeparture`.
     private func dropSession(of account: AccountKey) {
         guard let session = sessions.removeValue(forKey: account) else {
             return
@@ -592,6 +673,16 @@ package final class AppComposition {
         session.composing.releaseAll()
         for gallery in session.galleries.values {
             gallery.close()
+        }
+        window?.forget(account)
+        let calls = session.calls
+        calls.closeSurfaces()
+        let stop = helperStops.removeValue(forKey: account)
+        let surface = session.surface
+        departures.spawn {
+            await calls.hangUpAll()
+            stop?.notify()
+            await surface.close()
         }
         Log.ui.notice("the session of an account that is no longer signed in was dropped")
     }
@@ -629,23 +720,72 @@ package final class AppComposition {
     }
 }
 
-/// The work of an opened account that runs beside the runtime: its feed relay, its calls and its media repository.
-nonisolated private enum AccountHelper: Sendable {
+/// The work of an opened account that runs beside the runtime: its feed relay, its calls and its media repository, until
+/// the account leaves (`stop`) or the app quits.
+nonisolated private struct AccountHelpers: Sendable {
     /// The account's feed relay.
-    case relay(AccountFeedRelay)
+    let relay: AccountFeedRelay
     /// The account's call work.
-    case calls(AccountCallRunner)
+    let calls: AccountCallRunner
     /// The account's media fetches, decodes and cache upkeep, and its following of the stored server facts.
-    case media(AccountMedia)
+    let media: AccountMedia
+    /// Notified when the account's session is dropped.
+    let stop: WakeSignal
+    /// `app.accountHelpers`, where the helpers count while they run.
+    let live: LiveCounter
 
-    /// Runs until the calling task is cancelled.
+    /// Runs the three until `stop` is notified or the calling task is cancelled, each a tracked child (backbone 3.7);
+    /// one that ends by itself leaves the others running.
     func run() async {
-        switch self {
-        case .relay(let relay): await relay.run()
-        case .calls(let calls): await calls.run()
-        case .media(let media): await media.run(memoryPressure: MemoryPressureFeed.system())
+        live.opened()
+        defer { live.closed() }
+        let relay = relay
+        let calls = calls
+        let media = media
+        let stop = stop
+        await withTrackedTaskGroup(in: Activity.current, of: HelperEnd.self) { group in
+            group.addTask("app.helper.relay") {
+                await relay.run()
+                return .ended
+            }
+            group.addTask("app.helper.calls") {
+                await calls.run()
+                return .ended
+            }
+            group.addTask("app.helper.media") {
+                await media.run(memoryPressure: MemoryPressureFeed.system())
+                return .ended
+            }
+            group.addTask("app.helper.stop") {
+                await stop.wait(since: 0)
+                return .stopped
+            }
+            while let end = await group.next() {
+                if case .stopped = end {
+                    break
+                }
+            }
+            group.cancelAll()
         }
     }
+}
+
+/// How a child of an account's helpers ended.
+nonisolated private enum HelperEnd: Sendable {
+    /// The account's stop was notified, or the helpers were cancelled.
+    case stopped
+    /// A helper's own work ended.
+    case ended
+}
+
+/// What the registry says of one account now.
+nonisolated private enum RegistryListing: Sendable {
+    /// Signed in, with every signed-in account in registry order.
+    case listed(RegisteredAccount, among: [RegisteredAccount])
+    /// Not signed in: signed out, removed, or still being signed out.
+    case notListed
+    /// The registry cannot be read now.
+    case unreadable
 }
 
 /// Where the composition stands.

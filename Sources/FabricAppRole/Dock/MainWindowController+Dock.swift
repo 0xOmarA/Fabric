@@ -28,6 +28,9 @@ extension MainWindowController {
             case .notSignedIn:
                 self?.refuseSignedOut(account)
                 return
+            case .accountsUnreadable:
+                self?.refuseUnreadableAccounts()
+                return
             case .unreadable:
                 self?.showLastState()
                 return

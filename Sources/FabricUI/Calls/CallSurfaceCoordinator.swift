@@ -128,6 +128,8 @@ package final class CallSurfaceCoordinator {
     package var needsRoomFacts: (RoomId) -> Void = { _ in }
     /// Told after every change of what the surfaces show, each second of a connected call's duration included.
     package var changed: () -> Void = {}
+    /// Whether the account whose calls the coordinator shows left (`shutDown()`): no surface opens again.
+    package private(set) var isShutDown = false
 
     /// The names of the call surfaces: the peer's name from the room's facts, then the dependencies' labels.
     private var labels: any CallLabels {
@@ -206,8 +208,12 @@ package final class CallSurfaceCoordinator {
         apply(CallFacts(snapshot, after: facts[snapshot.call.room]))
     }
 
-    /// Takes the facts of a session change: remembers them and applies the surfaces the plan wants.
+    /// Takes the facts of a session change: remembers them and applies the surfaces the plan wants. After `shutDown()`
+    /// nothing is taken.
     package func apply(_ next: CallFacts) {
+        guard !isShutDown else {
+            return
+        }
         let room = next.room
         let followed = facts[room] != nil
         switch next.stage {
@@ -235,6 +241,27 @@ package final class CallSurfaceCoordinator {
         }
         reconcile()
         tickWhileConnected()
+    }
+
+    /// The account whose calls the coordinator shows left (signed out or removed, 3.19): every call window and ring
+    /// panel closes now, what the coordinator knew of each call is forgotten, and no surface opens again, whatever the
+    /// registry reports later (the account's calls end through `AccountCalls`, not here).
+    package func shutDown() {
+        isShutDown = true
+        for room in windowRooms {
+            closeWindow(of: room)
+        }
+        for panel in rings.values {
+            panel.dismiss()
+        }
+        rings = [:]
+        facts = [:]
+        roomFacts = [:]
+        retained = []
+        closed = []
+        minimised = []
+        connectedAt = [:]
+        changed()
     }
 
     /// The time since the call of `room` connected, on the dependencies' clock.

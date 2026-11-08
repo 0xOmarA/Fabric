@@ -6,12 +6,14 @@ internal import os
 
 /// Who the trust policy holds a room's sends back for (DESIGN 3.12.2 `blocked(.trustPolicy)`, C69): the room's
 /// recipients whose identity changed since the account pinned or verified it, named as the room names them, so the
-/// failure line can say "Not sent · Ava Chen has a new device". A verified identity that changed comes first, as the
-/// policy's block names those people alone when there are any. The held message's Review Devices… and Send Anyway read
-/// the same people, as user IDs, so they act on exactly the people the row names.
+/// failure line can say "Not sent · Ava Chen has a new device". Both tiers are named at once: the people whose verified
+/// identity changed first (the policy's block names them alone while there are any), then those whose pinned identity
+/// changed unacknowledged, so one Send Anyway can accept everyone the line names and the message goes. The row keeps the
+/// people it named (`OutgoingEchoItem.heldPeople`), and Send Anyway accepts exactly those; Review Devices… reads them
+/// again, as user IDs, when it is chosen.
 ///
 /// ```swift
-/// let names = await HeldSendNames(room: room, account: me, reader: context.reader).current()
+/// let reading = await HeldSendNames(room: room, account: me, reader: context.reader).current()
 /// let people = try await HeldSendNames(room: room, account: me, reader: readers).people()
 /// ```
 nonisolated package struct HeldSendNames: Sendable {
@@ -29,17 +31,20 @@ nonisolated package struct HeldSendNames: Sendable {
         self.reader = reader
     }
 
-    /// The names, in the room's member order; empty when no one is held back or the store cannot be read now.
-    @concurrent func current() async -> [UserText] {
+    /// The people with their names, in the order the failure line names them; none when no one is held back or the
+    /// store cannot be read now.
+    @concurrent func current() async -> [HeldPerson] {
         let room = room
         let account = account
         do {
-            return try await reader.read { snapshot throws(StoreFailure) -> [UserText] in
-                try Self.people(holding: room, account: account, in: snapshot).map { user throws(StoreFailure) in
-                    switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
-                    case .named(let name): name
-                    case .notNamed: UserText(user.rawValue)
-                    }
+            return try await reader.read { snapshot throws(StoreFailure) -> [HeldPerson] in
+                try Self.people(holding: room, account: account, in: snapshot).map { held throws(StoreFailure) in
+                    let name: UserText =
+                        switch try RoomSummaryRead.memberName(of: held.user, in: room, snapshot: snapshot) {
+                        case .named(let name): name
+                        case .notNamed: UserText(held.user.rawValue)
+                        }
+                    return HeldPerson(user: held.user, name: name, verified: held.verified)
                 }
             }.value
         } catch {
@@ -53,14 +58,16 @@ nonisolated package struct HeldSendNames: Sendable {
         let room = room
         let account = account
         return try await reader.read { snapshot throws(StoreFailure) -> [UserId] in
-            try Self.people(holding: room, account: account, in: snapshot)
+            try Self.people(holding: room, account: account, in: snapshot).map(\.user)
         }.value
     }
 
-    /// The recipients of `room` other than `account` whose identity changed: those whose verified identity changed when
-    /// there are any, else those whose pinned identity changed unacknowledged; none while the room's recipients are not
-    /// known.
-    private static func people(holding room: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserId] {
+    /// The recipients of `room` other than `account` whose identity changed: those whose verified identity changed, then
+    /// those whose pinned identity changed unacknowledged, each in the room's member order; none while the room's
+    /// recipients are not known.
+    private static func people(holding room: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [(user: UserId, verified: Bool)]
+    {
         guard case .known(let recipients) = try RoomFacts(account: account).recipients(of: room, in: snapshot) else {
             return []
         }
@@ -76,6 +83,6 @@ nonisolated package struct HeldSendNames: Sendable {
             case .pinned, .verified: break
             }
         }
-        return verifiedChanged.isEmpty ? unacknowledged : verifiedChanged
+        return verifiedChanged.map { ($0, true) } + unacknowledged.map { ($0, false) }
     }
 }

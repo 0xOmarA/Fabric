@@ -3138,7 +3138,10 @@ loop fails silently (Law 15).
   `DiskMediaCache`), `work.engineSnapshots` (`IntentEngine`'s scheduling
   snapshots, from the read to the end of their reconcile), `files.open` (`ResponseCollector`'s spill and download
   files, `FileAttachmentSink`, decrypt-for-upload's `PlaintextFileSink`) and `host.controlLines` (FabricHost's
-  `ControlLoop`). Held-amount meters: `crypto.attachmentChunks`
+  `ControlLoop`). The app role adds `app.accountSurfaces` (an account surface from its open
+  to its `close()`) and `app.accountHelpers` (an opened account's relay,
+  call work and media, from their start until the account's session is
+  dropped or the app quits). Held-amount meters: `crypto.attachmentChunks`
   (`AttachmentCipher` and FabricAPI's `StagingStream`, two chunks at most),
   `cache.decodedImages.bytes`, `net.responseBody` (the body held up to the
   delivery that passes the spill threshold), `e2ee.keyExportReader` and

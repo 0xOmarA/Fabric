@@ -71,7 +71,8 @@ package final class TimelineModel: Observable {
     private let board: FreshnessBoard
     /// The warm windows of recently shown rooms.
     private let warm: WarmTimelines
-    /// Commits of outgoing items, which refresh the echoes.
+    /// Commits of outgoing items, which refresh the echoes, and of trust (an identity pin changed, accepted or verified),
+    /// which refresh who a held echo waits for, so its row names the people holding it now.
     private let echoChanges: ChangeSubscription
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
@@ -123,7 +124,7 @@ package final class TimelineModel: Observable {
     /// The wake of the next echo to take the pending look, on the echo clock: its instant and the task sleeping until it.
     private var pendingLookWake = PendingLookWake.none
     /// Who the trust policy holds this room's sends back for, read while an echo is blocked by it.
-    private var heldBy: [UserText] = []
+    private var heldBy: [HeldPerson] = []
     /// The account's user, which a trust-policy read leaves out.
     private let ownUser: UserId
     /// The store's readers, for the trust-policy read.
@@ -158,7 +159,7 @@ package final class TimelineModel: Observable {
         if case .around(let event) = anchor {
             storedFocus = .placing(event)
         }
-        echoChanges = context.feed.subscribe([.outgoing])
+        echoChanges = context.feed.subscribe([.outgoing, .trust])
         let warmWindow = anchor == .liveEnd && churn == .folded ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
@@ -916,7 +917,9 @@ package final class TimelineModel: Observable {
         let rows = recordedEchoes.map { recorded -> TimelineItem in
             var echo = recorded
             echo.stamp = echoStamps[echo.transaction]
-            echo.heldBy = echo.phase == .blocked(.trustPolicy) ? heldBy : []
+            let held = echo.phase == .blocked(.trustPolicy) ? heldBy : []
+            echo.heldBy = held.map(\.name)
+            echo.heldPeople = held
             if Self.takesPendingLook(echo.phase), let stamp = echo.stamp {
                 let due = stamp.instant.advanced(by: Self.pendingLookDelay)
                 if due <= now {

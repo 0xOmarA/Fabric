@@ -10523,8 +10523,8 @@ What changed from revision 2:
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered" (accepted by your server), then 3.10's readers | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | after 2 s "Unsending…", only on the newest own message, where [C48] reserves the line; no line on any other message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
-| `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy |
-| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state) |
+| `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy. Send as File sends one file per message, also across a relaunch: the file's send carries a transaction ID made from the message's, so once it is recorded Send as File only removes the message again |
+| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
 | `failed(.rejected(code))` | normal | (the failure line) | "Not delivered"; inline Try Again | first item the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
 | `failed(.rejected(M_USER_LIMIT_EXCEEDED))` (v1.18, `_index.md` 151 to 176) | normal | (the failure line) | "Not delivered · Limit reached"; inline Try Again | disabled "You've reached a limit on your account at example.org.", a second disabled line "Your server says this limit can be raised." only when `can_upgrade` is true, Learn More (opens `info_uri` in the default browser; present only when `info_uri` is an `http` or `https` URL), Try Again, Delete Message, Copy |
 | `failed(.rejected(M_RESOURCE_LIMIT_EXCEEDED))` (`_index.md` 120 to 130; the `adminContact` the W6.1 repair keeps) | normal | (the failure line) | "Not delivered"; inline Try Again | disabled "example.org has reached a usage limit.", then the contact by W14.13's rule for its resource-limit card [S20], with the same labels: Contact Administrator… (opens `admin_contact` through `NSWorkspace.open` when it is a `mailto:` or `https:` URI); any other value as a second disabled line "Administrator: …" with no item; with no `admin_contact` and a support document that lists a contact or page, Contact Server Support… (opens [S30]'s sheet); then Try Again, Delete Message, Copy |
@@ -13625,8 +13625,15 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   locked views [S20] or the store page [S31], and its tile and menu item
   still switch. When the shown account is signed out or removed, the window
   switches to the next account in the menu's order, or to the sign-in window
-  [S22] when none is left. Check: `lockedAccountStillSwitches`;
-  `removingTheShownAccountSwitchesToTheNext`.
+  [S22] when none is left, with an empty inspector. Whenever an account
+  leaves, everything of it goes at once: its View Source windows, galleries,
+  call window and ring mirror close, its calls are hung up, its Back and
+  Forward history is forgotten, and its background work stops. A registry
+  that cannot be read signs no one out: every account stays, and a
+  destination that needs the registry says "Fabric can't read the list of
+  accounts on this Mac right now". Check: `lockedAccountStillSwitches`;
+  `removingTheShownAccountSwitchesToTheNext`;
+  `SignedOutAccountCompositionTests`.
 - Guest accounts: the same shell. Actions that need a full account are
   absent from menus and bars (owner decision 13); where a fixed control
   needs one, the sheet explains it and offers "Create Account…" (3.22).

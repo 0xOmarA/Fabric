@@ -1,9 +1,10 @@
 internal import AppKit
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
 internal import FabricPresentation
+internal import FabricStore
 internal import FabricSync
 internal import FabricUI
 internal import os
@@ -100,10 +101,12 @@ extension MainWindowController {
     /// file that could not be staged or recorded tells the user why and leaves the message, with its Try Again and
     /// Delete Message, where it was.
     ///
-    /// It happens once per message: from the click until the message is gone, a second Send as File (the inline fix
-    /// again, or the fix menu's item) is ignored, so the message never becomes two files. A file that was sent while its
-    /// message could not be dropped says so, and the message keeps only its Delete Message working; a file that was not
-    /// sent lets Send as File be tried again.
+    /// It sends one file per message, in this run and after a relaunch: the file's send carries a transaction ID made
+    /// from the message's (`fileTransaction(replacing:)`), so whether it was recorded is read from the account's stored
+    /// state, not remembered. While a Send as File of the message runs, another one is ignored; once the file of the
+    /// message is recorded (on its way, sent, or refused by the server), Send as File sends nothing more and only removes
+    /// the message again. A message that cannot be removed is said each time; one whose stored state cannot be read is
+    /// said too, and nothing is sent.
     func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -114,28 +117,45 @@ extension MainWindowController {
         }
         let sends = session.mediaSends
         let drop = dropReplacedMessage
+        let fileTransaction = Self.fileTransaction(replacing: transaction)
+        let recorded = RecordedFileSend(echoes: session.surface.echoes, readers: session.surface.readers)
         tasks.spawn { [weak self, weak session] in
-            let outcome = await sends.send(file, in: timeline.room, placement: placement, caption: .none)
-            switch outcome {
-            case .sent:
-                self?.statistics.filesSent += 1
-                guard let session else {
+            defer { self?.sendingAsFile.remove(transaction) }
+            switch await recorded.state(of: fileTransaction, in: timeline.room) {
+            case .recorded:
+                self?.statistics.repeatedSendsAsFile += 1
+            case .notRecorded:
+                switch await sends.send(file, in: timeline.room, placement: placement, caption: .none, transaction: fileTransaction) {
+                case .sent:
+                    self?.statistics.filesSent += 1
+                case .notPrepared(let failure):
+                    self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
+                    return
+                case .notRecorded:
+                    self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
                     return
                 }
-                do {
-                    try await drop(session, transaction, timeline.room)
-                } catch {
-                    Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
-                }
-            case .notPrepared(let failure):
-                self?.sendingAsFile.remove(transaction)
-                self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
-            case .notRecorded:
-                self?.sendingAsFile.remove(transaction)
-                self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+            case .unreadable:
+                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            guard let session else {
+                return
+            }
+            do {
+                try await drop(session, transaction, timeline.room)
+            } catch {
+                Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
+                self?.parts.prompts.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
             }
         }
+    }
+
+    /// The transaction ID of the file Send as File sends for the unsent message `transaction`: the message's own with
+    /// "-file" after it, longer than any ID Fabric generates, so it never names another send and is the same in every
+    /// run.
+    nonisolated package static func fileTransaction(replacing transaction: TransactionId) -> TransactionId {
+        (try? TransactionId(transaction.rawValue + "-file")) ?? .generate()
     }
 
     /// Tells the user why a file did not open.
@@ -144,4 +164,55 @@ extension MainWindowController {
         Log.media.notice("a file did not open: \(String(describing: failure), privacy: .public)")
         parts.prompts.inform(failure.explanation, on: window)
     }
+}
+
+/// Whether the file a Send as File sends under one transaction ID was recorded before: among the account's outgoing items
+/// (this process's submissions, the inbox and the store's rows), or linked by the store to the event it became.
+nonisolated struct RecordedFileSend: Sendable {
+    /// The account's outgoing items.
+    let echoes: any EchoSource
+    /// The account's store.
+    let readers: ReaderPool
+
+    /// What the stored state says of `transaction` in `room`.
+    func state(of transaction: TransactionId, in room: RoomId) async -> RecordedFileState {
+        do throws(StoreFailure) {
+            if try await echoes.echoes(in: room).contains(where: { $0.transaction == transaction }) {
+                return .recorded
+            }
+            let linked = try await readers.read { snapshot throws(StoreFailure) -> Bool in
+                try !snapshot.query(PlacedTransactionQuery.byTransaction, transaction.rawValue).isEmpty
+            }.value
+            return linked ? .recorded : .notRecorded
+        } catch {
+            Log.ui.error("whether a file was sent for a message could not be read: \(String(describing: error), privacy: .public)")
+            return .unreadable
+        }
+    }
+}
+
+/// What the stored state says of a Send as File's file.
+nonisolated enum RecordedFileState: Sendable, Equatable {
+    /// It was recorded: it is on its way, sent or refused.
+    case recorded
+    /// It was never recorded.
+    case notRecorded
+    /// The stored state cannot be read now.
+    case unreadable
+}
+
+/// The event the store linked to a transaction it reconciled (`event_txn`, DC 3.3).
+nonisolated private enum PlacedTransactionQuery: StoreQuery {
+    /// By transaction ID.
+    case byTransaction
+
+    /// The transaction ID.
+    typealias Bindings = String
+    /// The event.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

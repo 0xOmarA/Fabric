@@ -1439,6 +1439,21 @@
 /* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
 "timelineReasonNewDeviceUnknown" = "Someone in this conversation has a new device, so Fabric paused this message until you review their devices.";
 
+/* The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2). */
+/* @args person:user */
+"timelineSendAnywayVerifiedOne" = "You verified %1$@, but their identity has changed.";
+
+/* The question Send Anyway asks before it accepts the changed identities of two people the user had verified (DESIGN 3.12.2). */
+/* @args first:user, second:user */
+"timelineSendAnywayVerifiedTwo" = "You verified %1$@ and %2$@, but their identities have changed.";
+
+/* The question Send Anyway asks before it accepts the changed identities of three or more people the user had verified (DESIGN 3.12.2). */
+/* @args count:int */
+"timelineSendAnywayVerifiedMany" = "You verified %1$d people in this conversation, but their identities have changed.";
+
+/* What Send Anyway's question says accepting a verified person's changed identity means (DESIGN 3.12.2). */
+"timelineSendAnywayVerifiedDetail" = "Someone else may be able to read what you send to the new identity. Send Anyway accepts it and removes your verification. To be sure, cancel and verify them again.";
+
 /* The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2). */
 /* @args server:text */
 "timelineReasonUserLimit" = "You've reached a limit on your account at %1$@.";

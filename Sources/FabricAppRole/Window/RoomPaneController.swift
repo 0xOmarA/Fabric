@@ -69,9 +69,9 @@ package final class RoomPaneController: NSViewController {
     /// Review Devices… on a message the trust policy holds back: the window shows the person whose changed identity
     /// holds it, so the user can verify them (DESIGN 3.12.2, C69).
     package var reviewDevices: (TransactionId, TimelineKey) -> Void = { _, _ in }
-    /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities holding it, which
-    /// sends it (DESIGN 3.12.2, EI 1.18).
-    package var sendAnyway: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities of exactly the
+    /// people its row names, which sends it once no one else holds it (DESIGN 3.12.2, EI 1.18).
+    package var sendAnyway: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
     /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
     /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
@@ -422,7 +422,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .reviewDevices:
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
-            sendAnyway(echo.transaction, timeline)
+            sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .loadMissing:
             break
         }

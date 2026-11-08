@@ -1,8 +1,9 @@
 internal import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
 internal import FabricWork
@@ -93,27 +94,56 @@ extension MainWindowController {
         }
     }
 
-    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, EI 1.18): the changed identities of the
-    /// people holding it are accepted, which sends it and the messages queued behind it in order; one that cannot be
-    /// recorded is said, and the message stays held with its fixes.
-    func sendHeldAnyway(_ transaction: TransactionId, in timeline: TimelineKey) {
+    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, EI 1.18): the changed identities of `people`,
+    /// exactly the people its row names, are accepted, which sends it and the messages queued behind it in order once no
+    /// one else holds it; anyone whose identity changed after the row was drawn is not accepted, so the message stays
+    /// held and its row names them. When one of them had been verified, the user is warned first that accepting removes
+    /// that verification (`end_to_end_encryption.md`: a client "may display a more aggressive warning" for a verified
+    /// user's changed keys), and cancelling accepts no one. With no one named, the message runs again and decides afresh
+    /// (`RoomActions.sendAnyway`). A change that cannot be recorded is said, and the message stays held with its fixes.
+    func sendHeldAnyway(_ transaction: TransactionId, accepting people: [HeldPerson], in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
-        let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        let verified = people.filter(\.verified).map(\.name)
+        guard !verified.isEmpty else {
+            acceptHeld(transaction, accepting: people, in: timeline, of: session)
+            return
+        }
+        let question = Confirmation(
+            message: Self.verifiedChangeQuestion(verified), detail: L10n.timelineSendAnywayVerifiedDetail(), confirmTitle: L10n.timelineFixSendAnyway())
+        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+            guard let self, let session else {
+                return
+            }
+            switch answer {
+            case .confirmed:
+                self.acceptHeld(transaction, accepting: people, in: timeline, of: session)
+            case .cancelled:
+                self.statistics.heldSendsKept += 1
+            }
+        }
+    }
+
+    /// The question Send Anyway asks before accepting the changed identities of `verified`, people the user had verified.
+    package static func verifiedChangeQuestion(_ verified: [UserText]) -> String {
+        switch verified.count {
+        case 1: L10n.timelineSendAnywayVerifiedOne(person: verified[0])
+        case 2: L10n.timelineSendAnywayVerifiedTwo(first: verified[0], second: verified[1])
+        default: L10n.timelineSendAnywayVerifiedMany(count: verified.count)
+        }
+    }
+
+    /// Records the acceptance of `people`'s changed identities for the held message `transaction` of `session`'s account.
+    private func acceptHeld(_ transaction: TransactionId, accepting people: [HeldPerson], in timeline: TimelineKey, of session: AccountSession) {
         let actions = session.actions
+        let users = people.map(\.user)
         tasks.spawn { [weak self] in
-            do throws(StoreFailure) {
-                let people = try await held.people()
-                do throws(CommandSubmitFailure) {
-                    try await actions.sendAnyway(transaction, in: timeline.room, accepting: people)
-                    self?.statistics.heldSendsReleased += 1
-                } catch {
-                    Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
-                }
+            do throws(CommandSubmitFailure) {
+                try await actions.sendAnyway(transaction, in: timeline.room, accepting: users)
+                self?.statistics.heldSendsReleased += 1
             } catch {
-                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
                 self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
@@ -131,7 +161,7 @@ extension MainWindowController {
             case .source(let json): text = json
             case .notStored, .unreadable: text = AppCopy.sourceUnavailable
             }
-            self?.presentSource(SourceWindowController(event: event.rawValue, text: text))
+            self?.presentSource(SourceWindowController(event: event.rawValue, text: text, account: timeline.account))
         }
     }
 
@@ -262,6 +292,9 @@ extension MainWindowController {
             return opened
         case .notSignedIn:
             refuseSignedOut(account)
+            return nil
+        case .accountsUnreadable:
+            refuseUnreadableAccounts()
             return nil
         case .unreadable:
             return nil

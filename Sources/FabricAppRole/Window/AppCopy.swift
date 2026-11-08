@@ -19,6 +19,9 @@ nonisolated package enum AppCopy {
     package static let storeUnavailable = "Fabric can't read this account's messages right now. Your data is unchanged; check Settings › Storage."
     /// A notification, link or menu named an account that is no longer signed in on this Mac (3.19).
     package static let accountNotSignedIn = "That account is no longer signed in on this Mac, so Fabric can't open it."
+    /// A notification, link or menu named an account while the list of accounts on this Mac could not be read.
+    package static let accountsUnreadable =
+        "Fabric can't read the list of accounts on this Mac right now, so it can't open that account. No account was signed out."
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
     /// The pane while the process could not be composed.
