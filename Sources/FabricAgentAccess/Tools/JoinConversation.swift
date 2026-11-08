@@ -117,12 +117,13 @@ enum JoinedMembership: String, SchemaEnum, Hashable {
 }
 
 /// The answer of a membership change that joined a room (agent access 4.10, 15.10, 15.11): its ID when the grant's
-/// resolver shows it, otherwise no ID and `hidden_by_grant`.
+/// resolver shows it, otherwise no ID and `hidden_by_grant`. The resolver is asked whatever the account's membership is
+/// now, so a room the user left after the operation is still named, and only the grant's filter withholds one.
 enum MembershipAnswer {
-    /// The answer for `room`, which the account has joined.
+    /// The answer for `room`, which the account joined.
     static func joined(_ room: RoomId, reads: AccountReads) async throws(ToolError) -> JoinConversation.Outcome {
         do {
-            let visible = try await reads.visibleRoom(.room(room), in: [.joined])
+            let visible = try await reads.visibleRoom(.room(room), in: Set(OwnMembership.allCases))
             return JoinConversation.Outcome(conversation: visible.id, membership: .joined, hiddenByGrant: nil)
         } catch {
             guard case .conversationNotFound = error else {
