@@ -168,7 +168,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             let call = NSToolbarItem(itemIdentifier: itemIdentifier)
             call.isBordered = true
             call.style = .prominent
-            call.backgroundTintColor = .systemGreen
+            call.backgroundTintColor = FabricColor.color(.callActive)
             call.target = self
             call.action = #selector(callPressed(_:))
             call.autovalidates = false
