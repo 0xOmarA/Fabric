@@ -30,7 +30,7 @@ package struct ProcessArrivalJournals: ArrivalJournalSource {
             var arrivals: [JournalArrival] = []
             for row in rows {
                 let parts = try row.event.flatMap { event throws(StoreFailure) in try ArrivalEventReading.event(event, in: snapshot) }
-                arrivals.append(JournalArrival(account: account, record: row, facts: parts.map(ArrivalFacts.init(parts:)) ?? .unknown))
+                arrivals.append(JournalArrival(account: account, record: row, facts: ArrivalFacts.of(parts, source: row.source)))
             }
             return ArrivalPage(arrivals: arrivals, watermark: watermark)
         }

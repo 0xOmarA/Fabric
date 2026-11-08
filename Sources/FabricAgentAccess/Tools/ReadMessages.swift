@@ -8,7 +8,7 @@ package import FabricSync
 /// `ConversationMessages`: the latest without a cursor, older ones with `before`, newer ones with `after`, or an event's
 /// context with `around`. Its cursors are sealed to this client, the account and the conversation, so a cursor of
 /// another conversation is `cursor_invalid`. Undecryptable messages never carry text, ciphertext or a placeholder
-/// sentence; text is Markdown cut at 8,000 characters; a page shrinks from its oldest end to the result budget.
+/// sentence; text is Markdown cut at 8,000 characters; a page shrinks to the result budget from the end away from its anchor.
 enum ReadMessages: QueryTool {
     /// The window.
     struct Input: ToolInput {
@@ -119,18 +119,68 @@ enum ReadMessages: QueryTool {
         }
         let name: UntrustedText =
             if case .summarised(let record) = summary { UntrustedText(roomName: record.displayName) } else { UntrustedText(UserText(room.id.rawValue)) }
-        var items = window.messages
-        while true {
-            let output = Output(
-                conversation: ConversationLabel(id: room.id, name: name), messages: items.map(item),
-                olderCursor: try (items.first?.cursor ?? window.olderCursor).map { cursor throws(ToolError) in try seal(cursor, room: room.id, tokens: tokens) },
-                newerCursor: try (items.last?.cursor ?? window.newerCursor).map { cursor throws(ToolError) in try seal(cursor, room: room.id, tokens: tokens) },
-                older: items.count < window.messages.count ? .more : OlderValue(window.older), newer: NewerValue(window.newer))
-            guard items.count > 1, String(decoding: Output.shape.encode(output).encoded(), as: UTF8.self).count > ResultBudget.maximumCharacters else {
-                return output
+        let label = ConversationLabel(id: room.id, name: name)
+        let end: TrimmedEnd =
+            switch anchor {
+            case .latest, .before: .oldest
+            case .after: .newest
+            case .around(let event): .farthestFrom(event)
             }
-            items.removeFirst()
+        let fitted = try Self.fitted(window.messages, trimming: end) { kept, olderTrimmed, newerTrimmed throws(ToolError) in
+            let page = try Self.output(label, kept, window: window, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed, room: room.id, tokens: tokens)
+            return String(decoding: Output.shape.encode(page).encoded(), as: UTF8.self).count <= ResultBudget.maximumCharacters
         }
+        return try Self.output(label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens)
+    }
+
+    /// The page of `messages`, its cursors at its first and last message (the window's when it has none) and an end
+    /// the result budget trimmed reading `more`.
+    private static func output(
+        _ label: ConversationLabel, _ messages: ArraySlice<ConversationMessage>, window: ConversationMessageWindow, olderTrimmed: Bool, newerTrimmed: Bool,
+        room: RoomId, tokens: AccessTokens
+    ) throws(ToolError) -> Output {
+        Output(
+            conversation: label, messages: messages.map(item),
+            olderCursor: try (messages.first?.cursor ?? window.olderCursor).map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
+            newerCursor: try (messages.last?.cursor ?? window.newerCursor).map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
+            older: olderTrimmed ? .more : OlderValue(window.older), newer: newerTrimmed ? .more : NewerValue(window.newer))
+    }
+
+    /// The messages that fit the result budget (`fits` answers for the messages kept and which ends were trimmed),
+    /// trimmed one at a time from `end` and never below one message: from the oldest for the latest page and one before a
+    /// cursor, so the next `before` page continues where it stopped; from the newest for one after a cursor, so the next
+    /// `after` page continues from the last message returned; and from the end farther from the event for one around
+    /// it, which is always kept.
+    static func fitted<Failure: Error>(
+        _ messages: [ConversationMessage], trimming end: TrimmedEnd, fits: (ArraySlice<ConversationMessage>, Bool, Bool) throws(Failure) -> Bool
+    ) throws(Failure) -> FittedMessages {
+        var kept = messages[...]
+        var olderTrimmed = false
+        var newerTrimmed = false
+        while kept.count > 1, try !fits(kept, olderTrimmed, newerTrimmed) {
+            switch end {
+            case .oldest:
+                kept.removeFirst()
+                olderTrimmed = true
+            case .newest:
+                kept.removeLast()
+                newerTrimmed = true
+            case .farthestFrom(let event):
+                guard let focus = kept.firstIndex(where: { $0.id == event }) else {
+                    kept.removeFirst()
+                    olderTrimmed = true
+                    continue
+                }
+                if kept.endIndex - 1 - focus > focus - kept.startIndex {
+                    kept.removeLast()
+                    newerTrimmed = true
+                } else {
+                    kept.removeFirst()
+                    olderTrimmed = true
+                }
+            }
+        }
+        return FittedMessages(messages: kept, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed)
     }
 
     /// One message as the result shows it.
@@ -161,6 +211,26 @@ enum ReadMessages: QueryTool {
         }
         return WindowCursor(sequence: sequence, order: order)
     }
+}
+
+/// The end of a page the result budget trims first.
+enum TrimmedEnd: Equatable {
+    /// The oldest message.
+    case oldest
+    /// The newest message.
+    case newest
+    /// The message farther from this event, which stays.
+    case farthestFrom(EventId)
+}
+
+/// The messages a page keeps within the result budget.
+struct FittedMessages {
+    /// The messages, oldest first.
+    let messages: ArraySlice<ConversationMessage>
+    /// Whether older messages were trimmed.
+    let olderTrimmed: Bool
+    /// Whether newer messages were trimmed.
+    let newerTrimmed: Bool
 }
 
 /// Which items `read_messages` returns.

@@ -158,12 +158,16 @@ enum GetConversation: QueryTool {
                 if case .known(let known) = try await facts.historyVisibility() { HistoryVisibilityValue(known) } else { nil }
             let rule = try await word(of: "m.room.join_rules", member: "join_rule", facts).map { JoinRuleValue(JoinRule(wireValue: $0)) }
             let offers = context.offers.inConversation(on: account.grant, capabilities: capabilities, room: roomCapabilities)
+            var memberCount = Int64(joined.count)
+            if !invited {
+                memberCount = try await facts.joinedMemberCount()
+            }
             return Output(
                 id: room.id, name: UntrustedText(roomName: summary.displayName), topic: try await text(of: "m.room.topic", member: "topic", facts),
                 canonicalAlias: try await text(of: "m.room.canonical_alias", member: "alias", facts),
                 kind: summary.kind == .space ? .space : summary.directness == .direct ? .direct : .group, membership: invited ? .invited : .joined,
                 encrypted: encrypted, roomVersion: version, joinRule: rule,
-                historyVisibility: history, memberCount: Int64(joined.count), members: listed, membersPartial: invited || partial,
+                historyVisibility: history, memberCount: memberCount, members: listed, membersPartial: invited || partial,
                 yourRole: MemberRole(powers?.power(of: account.user)), invite: invite, replacedBy: summary.successor, availableActions: offers.available,
                 unavailableActions: offers.unavailable.map { UnavailableTool(tool: $0.tool, fact: FabricSentence($0.fact.text)) })
         } catch {

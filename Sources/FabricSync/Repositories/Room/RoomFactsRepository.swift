@@ -51,6 +51,22 @@ package struct RoomFactsRepository: AgentRoomReadable {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.members(of: room, in: snapshot) }
     }
 
+    /// How many members the room has joined (agent access 15.3): counted from the member list when the store holds all
+    /// of it, else the server's `m.joined_member_count`, which a lazy-loading room's partial list undercounts, else the
+    /// joined members the store holds.
+    package func joinedMemberCount() async throws(StoreFailure) -> Int64 {
+        try await read { facts, room, snapshot throws(StoreFailure) in
+            let members = try facts.members(of: room, in: snapshot)
+            let held = Int64(members.members.filter { $0.membership == .join }.count)
+            guard case .partial = members.completeness, case .interned(let nid) = try snapshot.lookup(room),
+                let hinted = try snapshot.query(UnreadServerHintQuery.ofRoom, nid).first?.joined
+            else {
+                return held
+            }
+            return hinted
+        }
+    }
+
     /// What the user may do in the room (DC 9.7).
     package func capabilities() async throws(StoreFailure) -> RoomCapabilities {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.capabilities(of: room, in: snapshot) }

@@ -97,14 +97,16 @@ package struct EventWaitRequest: Sendable {
         self.maxEvents = min(max(maxEvents, 1), EventHub.maximumEvents)
     }
 
-    /// Whether the filter's conversations and people keep `arrival`.
+    /// Whether the filter's conversations and people keep `arrival`. A gap has no sender, and the people filter never
+    /// drops it: gaps are always told to a filter that covers the conversation (8.3), so a wait on bob's messages learns
+    /// that some of them may be missing.
     func keeps(_ arrival: JournalArrival) -> Bool {
         if let conversations {
             guard let room = arrival.room, conversations.contains(room) else {
                 return false
             }
         }
-        if let people {
+        if let people, arrival.source != .gap {
             guard let sender = arrival.sender, people.contains(sender) else {
                 return false
             }

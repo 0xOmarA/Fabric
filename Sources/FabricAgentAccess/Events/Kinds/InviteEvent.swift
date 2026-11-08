@@ -25,8 +25,8 @@ package enum InviteEvent: AccessEventKind {
     package static let summary: StaticString = "An invitation to a conversation; answer it with respond_to_invite."
     /// It refines nothing.
     package static let refines: EventKindName? = nil
-    /// Changes of the user's own membership.
-    package static let arrivals = ArrivalFilter.ownMembership()
+    /// Changes of the user's own membership (its own profile changes are `display_name_changed`'s).
+    package static let arrivals = ArrivalFilter.ownMembership(.memberChange([.membership]))
     /// An invitation adds to the conversation list.
     package static let changesConversationList = true
 

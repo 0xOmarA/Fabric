@@ -3,8 +3,9 @@ package import FabricMCP
 internal import FabricSync
 
 /// `display_name_changed` (agent access 8.3): an `m.room.member` whose display name changed while its membership stayed
-/// `join`, folded within one result: one person's change to one new name seen in many conversations is one event whose
-/// `conversations_affected` counts the conversations the client may see.
+/// `join`, the user's own profile change included, folded within one result: one person's change to one new name seen in
+/// many conversations is one event whose `conversations_affected` counts the conversations the client may see. The
+/// user's own change is their own event, told only with `include_my_own`.
 package enum DisplayNameChangedEvent: AccessEventKind {
     /// The payload.
     package struct Payload: ToolOutput {
@@ -30,8 +31,10 @@ package enum DisplayNameChangedEvent: AccessEventKind {
     package static let summary: StaticString = "Someone changed their display name."
     /// It refines nothing.
     package static let refines: EventKindName? = nil
-    /// Member events whose display name changed.
-    package static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.displayName]))
+    /// Member events whose display name changed, the user's own among them (their own profile change, 8.3), which the
+    /// journal records as own membership rows.
+    package static let arrivals = ArrivalFilter(
+        sources: [.roomEvent, .settle, .ownMembership], types: ["m.room.member"], discriminator: .memberChange([.displayName]))
     /// A rename may rename direct chats.
     package static let changesConversationList = false
     /// One person's change to one name folds into one event.
@@ -51,9 +54,12 @@ package enum DisplayNameChangedEvent: AccessEventKind {
             newName: UntrustedText.nonEmpty(parts.contentText("displayname").map(UserText.init)), conversationsAffected: 1)
     }
 
-    /// A rename changes no resource the client reads directly.
+    /// The user's own rename changes their profile; another person's changes no resource the client reads directly.
     package static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
-        []
+        guard payload.person == account else {
+            return []
+        }
+        return [ResourceURI(canonical: "fabric://account/\(URITemplate.percentEncode(account.rawValue))/profile")]
     }
 
     /// Never pushed on a channel in this version.

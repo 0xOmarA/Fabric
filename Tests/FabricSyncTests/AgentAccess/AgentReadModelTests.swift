@@ -126,6 +126,36 @@ struct AgentReadModelTests {
         #expect(read.capabilities.sendState(try EventType("m.room.name"), stateKey: "") != direct[1].capabilities.sendState(try EventType("m.room.name"), stateKey: ""))
     }
 
+    /// The joined member count (agent access 15.3): a room whose complete member list holds two joined members counts
+    /// two; once the server reports 500 joined members, more than the list holds, the list is partial and the count is
+    /// the server's, not the two members loaded.
+    @Test func joinedMemberCountIsTheServersForAPartialList() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let room = SendHarness.room
+        let facts = RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: room))
+        let complete = try await facts.joinedMemberCount()
+        let hints = ServerRoomHints(
+            summary: RoomSummaryHints(heroes: .absent, joinedMemberCount: .present(500), invitedMemberCount: .absent), unread: .none, threadUnread: .absent)
+        let delta = RoomDelta(
+            room: room, section: .join, state: RoomEvents.after([]),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [], accountData: [],
+            hints: hints)
+        try await harness.write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: SendHarness.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                try ServerHintWrites.write(hints, room: room, in: &txn)
+            }
+        }
+
+        // Act
+        let partial = try await facts.joinedMemberCount()
+
+        // Assert
+        #expect(complete == 2)
+        #expect(partial == 500)
+    }
+
     /// The facts repository reads a state event's content only from its own room (agent access 7.9, CR-W12-112): the
     /// second room holds the fixture state, so its repository reads that content; the first room's full state, which
     /// never had the type, proves it absent; and a room the store has never seen reads as not loaded, never as absent.

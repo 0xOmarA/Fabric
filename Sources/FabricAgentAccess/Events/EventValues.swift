@@ -204,6 +204,16 @@ package struct ArrivalFacts: Sendable, Hashable {
     /// Nothing established.
     package static let unknown = ArrivalFacts()
 
+    /// The facts of a journal row of `source` whose stored event read as `parts`: the event's facts, or for an own
+    /// membership row with no event (an invitation the ledger recorded from its stripped state, 8.2) a membership
+    /// change, so the kinds that tell own membership changes apart still claim it; nothing for any other row.
+    package static func of(_ parts: ArrivalEventParts?, source: ArrivalSource?) -> ArrivalFacts {
+        if let parts {
+            return ArrivalFacts(parts: parts)
+        }
+        return source == .ownMembership ? ArrivalFacts(memberChange: .membership) : .unknown
+    }
+
     /// The facts of a stored event's parts: what an `m.room.member` event changed against the content it replaced
     /// (the membership, else the display name, else the avatar; a first member event changes the membership), the
     /// relation (`none` without `m.relates_to`, `nil` for a relation the closed set does not name) and the `msgtype`.

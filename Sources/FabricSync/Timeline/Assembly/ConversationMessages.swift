@@ -57,63 +57,162 @@ package struct ConversationMessages: AgentRoomReadable {
                 switch row.content {
                 case .event(let event):
                     guard !ignored.contains(event.sender) else {
-                        return AssembledRow(cursor: row.cursor, message: nil, mark: .event)
+                        return AssembledRow(cursor: row.cursor, event: event.id, message: nil, mark: .event)
                     }
-                    return AssembledRow(cursor: row.cursor, message: try MessageAssembler(cursor: row.cursor, own: own, events: events).message(event, in: snapshot), mark: .event)
-                case .gap:
-                    return AssembledRow(cursor: row.cursor, message: nil, mark: .gap)
+                    let message = try MessageAssembler(cursor: row.cursor, own: own, events: events).message(event, in: snapshot)
+                    return AssembledRow(cursor: row.cursor, event: event.id, message: message, mark: .event)
+                case .gap(let gap):
+                    return AssembledRow(cursor: row.cursor, event: nil, message: nil, mark: .gap(gap))
                 case .boundary:
-                    return AssembledRow(cursor: row.cursor, message: nil, mark: .start)
+                    return AssembledRow(cursor: row.cursor, event: nil, message: nil, mark: .start)
                 }
             }
         }.value
         return Self.cut(assembled, anchor: anchor, limit: limit, liveEdge: window.liveEdge)
     }
 
-    /// The `limit` messages a window answers: the newest of them for the latest window and for one before a cursor,
-    /// the oldest for one after a cursor, and those nearest the event for one around it; the cursors are the rows of
-    /// the first and last message returned.
-    private static func cut(_ rows: [AssembledRow], anchor: MessageAnchor, limit: Int, liveEdge: LiveEdgeState) -> ConversationMessageWindow {
-        let indices = rows.indices.filter { rows[$0].message != nil }
-        let kept: ArraySlice<Int>
+    /// The `limit` messages a window answers, never across a gap (agent access 15.4: a gap going older returns what is
+    /// stored and `older: loading`): the newest of them for the latest window and for one before a cursor, the oldest
+    /// for one after a cursor, and those nearest the event for one around it. The cursors are the rows of the first and
+    /// last message returned; a page that a gap next to its anchor leaves empty keeps its position, so the same call
+    /// reads the messages once Fabric fills the gap.
+    static func cut(_ rows: [AssembledRow], anchor: MessageAnchor, limit: Int, liveEdge: LiveEdgeState) -> ConversationMessageWindow {
+        let last = rows.count - 1
         switch anchor {
-        case .latest, .before: kept = indices.suffix(limit)
-        case .after: kept = indices.prefix(limit)
+        case .latest, .before:
+            // The latest window's own gap at the live end says the newest messages are missing (`newer: more`); what
+            // is stored before it is still the latest the store holds.
+            let passable: GapID? =
+                if case .latest = anchor, case .gapAtEnd(let gap) = liveEdge { gap } else { nil }
+            let older = MessageWalk(rows, from: last, by: -1, limit: limit, passing: passable)
+            let kept = older.messages.reversed().map { rows[$0] }
+            let anchorCursor: WindowCursor? = if case .before(let cursor) = anchor { cursor } else { nil }
+            let olderCursor = kept.first?.cursor ?? older.resume(in: rows) ?? anchorCursor
+            let newerCursor = kept.last?.cursor ?? anchorCursor ?? rows.last?.cursor
+            return ConversationMessageWindow(
+                messages: kept.compactMap(\.message), older: older.olderValue(rows), newer: Self.newer(after: nil, liveEdge: liveEdge),
+                olderCursor: olderCursor, newerCursor: newerCursor)
+        case .after(let cursor):
+            let newer = MessageWalk(rows, from: 0, by: 1, limit: limit, passing: nil)
+            let kept = newer.messages.map { rows[$0] }
+            return ConversationMessageWindow(
+                messages: kept.compactMap(\.message), older: .more, newer: Self.newer(after: newer, liveEdge: liveEdge),
+                olderCursor: kept.first?.cursor ?? rows.first?.cursor ?? cursor, newerCursor: kept.last?.cursor ?? newer.resume(in: rows) ?? cursor)
         case .around(let event):
-            let focus = indices.firstIndex { rows[$0].message?.id == event } ?? indices.count / 2
-            let start = max(0, min(focus - limit / 2, indices.count - limit))
-            kept = indices[start..<min(indices.count, start + limit)]
+            guard let focus = rows.firstIndex(where: { $0.event == event }) else {
+                return ConversationMessageWindow(messages: [], older: .more, newer: .more, olderCursor: rows.first?.cursor, newerCursor: rows.last?.cursor)
+            }
+            // The focus and the messages before it walk older, those after it walk newer; each side gets half the
+            // limit and whatever the other side cannot use.
+            let older = MessageWalk(rows, from: focus, by: -1, limit: limit, passing: nil)
+            let newer = MessageWalk(rows, from: focus + 1, by: 1, limit: limit, passing: nil)
+            let wantOlder = limit - (limit - 1) / 2
+            let takeOlder = min(older.messages.count, max(wantOlder, limit - newer.messages.count))
+            let takeNewer = min(newer.messages.count, limit - takeOlder)
+            let kept = (older.messages.prefix(takeOlder).reversed() + newer.messages.prefix(takeNewer)).map { rows[$0] }
+            let olderValue: OlderMessages = takeOlder < older.messages.count ? .more : older.olderValue(rows)
+            let newerValue: NewerMessages = takeNewer < newer.messages.count ? .more : Self.newer(after: newer, liveEdge: liveEdge)
+            return ConversationMessageWindow(
+                messages: kept.compactMap(\.message), older: olderValue, newer: newerValue, olderCursor: kept.first?.cursor ?? rows[focus].cursor,
+                newerCursor: kept.last?.cursor ?? rows[focus].cursor)
         }
-        let messages = kept.compactMap { rows[$0].message }
-        let first = kept.first
-        let last = kept.last
-        // Before the first message: a message left out means more; else a gap Fabric has not filled, the start of
-        // history, or rows the window did not reach.
-        let before = first.map { rows[..<$0] } ?? rows[...]
-        let older: OlderMessages
-        if before.contains(where: { $0.message != nil }) {
-            older = .more
-        } else if before.contains(where: { $0.mark == .gap }) {
-            older = .loading
-        } else if rows.isEmpty || rows.first?.mark == .start {
-            older = .start
-        } else {
-            older = .more
-        }
-        let after = last.map { rows[($0 + 1)...] } ?? rows[rows.endIndex...]
-        let newer: NewerMessages
-        if after.contains(where: { $0.message != nil }) {
-            newer = .more
-        } else {
+    }
+
+    /// What lies after the last message of a window: more when a walk towards the newest stopped at a message beyond
+    /// the limit or at a gap, else the live end the window's newest row reached.
+    private static func newer(after walk: MessageWalk?, liveEdge: LiveEdgeState) -> NewerMessages {
+        switch walk?.stop {
+        case .more?, .gap?: return .more
+        case .edge?, .boundary?, nil:
             switch liveEdge {
-            case .continuous, .sealed: newer = .latest
-            case .gapAtEnd, .notAtLiveEnd: newer = .more
+            case .continuous, .sealed: return .latest
+            case .gapAtEnd, .notAtLiveEnd: return .more
             }
         }
-        let olderCursor = first.map { rows[$0].cursor } ?? rows.first?.cursor
-        let newerCursor = last.map { rows[$0].cursor } ?? rows.last?.cursor
-        return ConversationMessageWindow(messages: messages, older: older, newer: newer, olderCursor: olderCursor, newerCursor: newerCursor)
     }
+}
+
+/// The messages met walking a window's rows from one row towards one end, up to `limit` of them and never across a gap
+/// or the start of history, and what stopped the walk.
+struct MessageWalk {
+    /// The rows of the messages met, in walking order.
+    let messages: [Int]
+    /// What stopped the walk.
+    let stop: MessageWalkStop
+    /// The row that stopped it, for a gap or a boundary.
+    let stoppedAt: Int?
+    /// The direction: -1 towards the oldest row, 1 towards the newest.
+    let step: Int
+
+    /// Walks `rows` from `start` by `step`; the gap `passing` names is walked over.
+    init(_ rows: [AssembledRow], from start: Int, by step: Int, limit: Int, passing: GapID?) {
+        var messages: [Int] = []
+        var stop = MessageWalkStop.edge
+        var stoppedAt: Int?
+        var index = start
+        walking: while rows.indices.contains(index) {
+            switch rows[index].mark {
+            case .event:
+                if rows[index].message != nil {
+                    guard messages.count < limit else {
+                        stop = .more
+                        break walking
+                    }
+                    messages.append(index)
+                }
+            case .gap(let gap):
+                if gap.id != passing {
+                    stop = .gap(gap.fill)
+                    stoppedAt = index
+                    break walking
+                }
+            case .start:
+                stop = .boundary
+                stoppedAt = index
+                break walking
+            }
+            index += step
+        }
+        self.messages = messages
+        self.stop = stop
+        self.stoppedAt = stoppedAt
+        self.step = step
+    }
+
+    /// Where a page that kept no message resumes: the row next to the gap or boundary that stopped the walk, on the
+    /// anchor's side, so the next read starts at that gap again; the far end of the rows when nothing stopped it, so
+    /// rows that are no message are passed over; `nil` when no row of the window is on the anchor's side.
+    func resume(in rows: [AssembledRow]) -> WindowCursor? {
+        guard let stoppedAt else {
+            return step < 0 ? rows.first?.cursor : rows.last?.cursor
+        }
+        let next = stoppedAt - step
+        return rows.indices.contains(next) ? rows[next].cursor : nil
+    }
+
+    /// What lies before the oldest message of a walk towards the oldest row: more for a message beyond the limit or
+    /// rows the window did not reach, loading for a gap Fabric can still fill, and the start for the start of history,
+    /// a gap the server cannot fill or a room with no rows.
+    func olderValue(_ rows: [AssembledRow]) -> OlderMessages {
+        switch stop {
+        case .more: .more
+        case .gap(let fill): fill == .unavailable ? .start : .loading
+        case .boundary: .start
+        case .edge: rows.isEmpty ? .start : .more
+        }
+    }
+}
+
+/// What stopped a walk over a window's rows.
+enum MessageWalkStop: Equatable {
+    /// A message beyond the limit.
+    case more
+    /// A gap, with its fill state.
+    case gap(GapFill)
+    /// The start of history (a room-start or visibility boundary).
+    case boundary
+    /// The end of the window's rows.
+    case edge
 }
 
 /// Which window `ConversationMessages` reads.
@@ -251,9 +350,11 @@ package struct MessageMedia: Sendable, Hashable {
 }
 
 /// One window row with what it assembled to.
-private struct AssembledRow: Sendable {
+struct AssembledRow: Sendable {
     /// The row's position.
     let cursor: WindowCursor
+    /// The event the row holds, for an event row.
+    let event: EventId?
     /// The message, `nil` for a row that is no message.
     let message: ConversationMessage?
     /// What the row is.
@@ -261,11 +362,11 @@ private struct AssembledRow: Sendable {
 }
 
 /// What a window row is.
-private enum RowMark: Sendable, Hashable {
+enum RowMark: Sendable, Equatable {
     /// An event.
     case event
     /// A gap.
-    case gap
+    case gap(TimelineGapRow)
     /// The start of history.
     case start
 }
@@ -285,7 +386,10 @@ private struct MessageAssembler {
         let outerContent = outer?["content"]
         let isState = outer?["state_key"] != nil
         if isState {
-            return events ? stateMessage(event, content: outerContent, stateKey: try? outer?.decode(String.self, at: "state_key")) : nil
+            return events
+                ? stateMessage(
+                    event, content: outerContent, previous: outer?["unsigned"]?["prev_content"], stateKey: try? outer?.decode(String.self, at: "state_key"))
+                : nil
         }
         let relation = outerContent?["m.relates_to"]
         let relationType = try? relation?.decode(String.self, at: "rel_type")
@@ -303,7 +407,15 @@ private struct MessageAssembler {
         var type = event.type.rawValue
         var content = outerContent
         if type == "m.room.encrypted" {
-            switch try DecryptedPayloadReader().read(event.nid, in: snapshot) {
+            let decryption = try DecryptedPayloadReader().read(event.nid, in: snapshot)
+            // An encrypted reaction or reference (a poll response or end, a verification step) is no message once
+            // decrypted; one that is not decrypted says so by its cleartext relation, which the event carries outside
+            // its payload, and is left out as its decryption would leave it out.
+            let decrypted: Bool = if case .decrypted = decryption { true } else { false }
+            if !decrypted, relationType == "m.annotation" || relationType == "m.reference" {
+                return nil
+            }
+            switch decryption {
             case .decrypted(let decrypted):
                 guard let contents = try? decrypted.payload.contents() else {
                     return try base(event, kind: .text, text: nil, replyTo: replyTo, threadRoot: threadRoot, decryption: .failed, media: nil, mentions: false, in: snapshot)
@@ -339,21 +451,15 @@ private struct MessageAssembler {
     }
 
     /// A membership, name or topic change as a message of kind `event`, its text Fabric's sentence with the names the
-    /// event carries; other state is not shown.
-    private func stateMessage(_ event: TimelineEventRow, content: JSONView?, stateKey: String?) -> ConversationMessage? {
+    /// event carries; other state, and a member event that changes nothing the timeline tells, is not shown.
+    private func stateMessage(_ event: TimelineEventRow, content: JSONView?, previous: JSONView?, stateKey: String?) -> ConversationMessage? {
         let text: String
         switch event.type.rawValue {
         case "m.room.member":
-            let membership = (try? content?.decode(String.self, at: "membership")) ?? ""
-            let target = stateKey ?? ""
-            switch membership {
-            case "join": text = target == event.sender.rawValue ? "\(target) joined" : "\(target) was added"
-            case "leave": text = target == event.sender.rawValue ? "\(target) left" : "\(target) was removed"
-            case "invite": text = "\(target) was invited"
-            case "ban": text = "\(target) was banned"
-            case "knock": text = "\(target) asked to join"
-            default: return nil
+            guard let sentence = MemberSentence.text(content: content, previous: previous, target: stateKey ?? "", sender: event.sender.rawValue) else {
+                return nil
             }
+            text = sentence
         case "m.room.name":
             text = "The conversation was renamed to \((try? content?.decode(String.self, at: "name")) ?? "")"
         case "m.room.topic":
@@ -431,5 +537,62 @@ private struct MessageAssembler {
         case .text, .emote, .notice, .location, .serverNotice, .keyVerificationRequest, .unknown:
             return nil
         }
+    }
+}
+
+/// The sentence of an `m.room.member` change (agent access 15.4), from the membership it replaced
+/// (`unsigned.prev_content`, `leave` when absent) to the one it states, as the interface's timeline tells the same
+/// change (`MembershipTable`): a join after a join is a display name or avatar change, a leave after a ban an unban, a
+/// leave after an invitation a declined or withdrawn invitation; a change the timeline does not tell has no sentence.
+enum MemberSentence {
+    /// The sentence for `target`'s change that `sender` made, or `nil` when there is none.
+    static func text(content: JSONView?, previous: JSONView?, target: String, sender: String) -> String? {
+        let membership = (try? content?.decode(String.self, at: "membership")) ?? ""
+        let before = (try? previous?.decode(String.self, at: "membership")) ?? "leave"
+        let bySelf = target == sender
+        switch (before, membership) {
+        case ("knock", "invite"): return "\(target)'s request to join was accepted"
+        case (_, "invite"): return before == "leave" ? "\(target) was invited" : nil
+        case ("join", "join"): return profileChange(content: content, previous: previous, target: target)
+        case ("ban", "join"), ("knock", "join"): return nil
+        case (_, "join"): return "\(target) joined"
+        case ("invite", "leave"): return bySelf ? "\(target) declined the invitation" : "\(target)'s invitation was withdrawn"
+        case ("join", "leave"): return bySelf ? "\(target) left" : "\(target) was removed"
+        case ("ban", "leave"): return "\(target) was unbanned"
+        case ("knock", "leave"): return bySelf ? "\(target) withdrew their request to join" : "\(target)'s request to join was declined"
+        case (_, "leave"): return nil
+        case ("join", "ban"): return "\(target) was removed and banned"
+        case ("ban", "ban"): return nil
+        case (_, "ban"): return "\(target) was banned"
+        case ("invite", "knock"): return "\(target) asked to join again"
+        case ("leave", "knock"): return "\(target) asked to join"
+        default: return nil
+        }
+    }
+
+    /// What a join after a join changed: the display name first, else the avatar; `nil` when neither changed.
+    private static func profileChange(content: JSONView?, previous: JSONView?, target: String) -> String? {
+        let name = nonEmpty(content, "displayname")
+        let previousName = nonEmpty(previous, "displayname")
+        if name != previousName {
+            switch name {
+            case .some(let name): return previousName == nil ? "\(target) set their display name to \(name)" : "\(target) changed their display name to \(name)"
+            case .none: return "\(target) removed their display name"
+            }
+        }
+        let avatar = nonEmpty(content, "avatar_url")
+        let previousAvatar = nonEmpty(previous, "avatar_url")
+        guard avatar != previousAvatar else {
+            return nil
+        }
+        return avatar == nil ? "\(target) removed their avatar" : "\(target) changed their avatar"
+    }
+
+    /// The non-empty string member `key` of `object`.
+    private static func nonEmpty(_ object: JSONView?, _ key: String) -> String? {
+        guard let text = try? object?.decode(String.self, at: JSONKey(key)), !text.isEmpty else {
+            return nil
+        }
+        return text
     }
 }
