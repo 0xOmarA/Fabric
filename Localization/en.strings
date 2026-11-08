@@ -1058,6 +1058,17 @@
 /* The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroNotEncrypted" = "Messages here are not encrypted.";
 
+/* Typing line under the composer when one other person is typing (DESIGN C59). */
+/* @args person:user */
+"typingOne" = "%1$@ is typing…";
+
+/* Typing line under the composer when two other people are typing (DESIGN C59). */
+/* @args first:user, second:user */
+"typingTwo" = "%1$@ and %2$@ are typing…";
+
+/* Typing line under the composer when three or more other people are typing (DESIGN C59). */
+"typingSeveral" = "Several people are typing…";
+
 /* Sender shown on the user's own message on its way. */
 "timelineYou" = "You";
 

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "382a2694d4c32d4b9de2b87ee9acb7cd4d52559e921485f677ca751fbb3950bd"
+    package static let baseDigest = "c4f20e6ef4682728f957d206606f84f79e3f3532b87c08adf03822b38d68eb82"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1003,6 +1003,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
     case timelineIntroNotEncrypted
+
+    /// Typing line under the composer when one other person is typing (DESIGN C59).
+    case typingOne
+
+    /// Typing line under the composer when two other people are typing (DESIGN C59).
+    case typingTwo
+
+    /// Typing line under the composer when three or more other people are typing (DESIGN C59).
+    case typingSeveral
 
     /// Sender shown on the user's own message on its way.
     case timelineYou
@@ -2766,6 +2775,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineIntroNotEncrypted:
             L10nTemplate(segments: [
                 .literal("Messages here are not encrypted."),
+            ])
+        case .typingOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is typing…"),
+            ])
+        case .typingTwo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" are typing…"),
+            ])
+        case .typingSeveral:
+            L10nTemplate(segments: [
+                .literal("Several people are typing…"),
             ])
         case .timelineYou:
             L10nTemplate(segments: [
@@ -6039,6 +6064,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineIntroNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineIntroNotEncrypted, arguments: [])
+    }
+
+    /// Typing line under the composer when one other person is typing (DESIGN C59).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func typingOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.typingOne, arguments: [.user(person)])
+    }
+
+    /// Typing line under the composer when two other people are typing (DESIGN C59).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func typingTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.typingTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// Typing line under the composer when three or more other people are typing (DESIGN C59).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func typingSeveral(resolver: L10nResolver = .main) -> String {
+        resolver.render(.typingSeveral, arguments: [])
     }
 
     /// Sender shown on the user's own message on its way.

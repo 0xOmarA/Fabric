@@ -430,7 +430,8 @@ nonisolated package enum TimelineRowLines {
         let top: CGFloat = 24
         let title = introTitle(intro.title, locale: context.locale)
         drawing.introAvatar = IntroAvatar(
-            content: intro.direct ? .personMonogram(userID: intro.room.rawValue, name: title) : .roomMonogram(roomID: intro.room.rawValue, name: title),
+            content: intro.direct
+                ? .personMonogram(userID: intro.person?.rawValue ?? intro.room.rawValue, name: title) : .roomMonogram(roomID: intro.room.rawValue, name: title),
             frame: NSRect(x: leading, y: top, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
         drawing.lines.append(

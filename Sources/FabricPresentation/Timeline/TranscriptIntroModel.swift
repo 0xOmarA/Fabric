@@ -16,6 +16,9 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     package let direct: Bool
     /// The encryption the intro states.
     package let encryption: IntroEncryption
+    /// In a one-to-one conversation, the other person once a row of theirs is shown, whose ID picks the avatar's hue
+    /// as their rows' avatars do.
+    package var person: UserId?
 
     /// An intro from its parts.
     package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption) {

@@ -217,7 +217,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             thread: model.key.thread, today: environment.today.today(), readers: model.readers.summary,
-            intro: model.intro?.state ?? .unknown)
+            intro: Self.intro(model.intro?.state ?? .unknown, among: target))
         guard let width = layoutWidth else {
             return
         }
@@ -327,6 +327,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self)
+    }
+
+    /// The intro's facts with a one-to-one conversation's other person, the first other sender among `rows`.
+    static func intro(_ state: TranscriptIntroState, among rows: [TimelineItem]) -> TranscriptIntroState {
+        guard case .known(var intro) = state, intro.direct else {
+            return state
+        }
+        intro.person = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }?.sender
+        return .known(intro)
     }
 
     /// Shows the newest rows (the pill, Jump to Latest).

@@ -126,6 +126,26 @@ struct TranscriptRowTests {
         #expect(notNewest == nil)
     }
 
+    /// The typing line names one or two people typing, says "Several people are typing…" for three or more, and hides
+    /// while nobody types.
+    @Test func typingBubbleAppearsWhenAnotherUserTypes() throws {
+        // Arrange
+        let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 300, height: 18))
+        let members = try ["Ben Ortiz", "Ava Chen", "Maya Lindqvist"].enumerated().map { index, name in
+            TypingMember(user: try UserId("@t\(index):fabric.test"), name: .named(UserText(name)))
+        }
+
+        // Act
+        let shown = (0...3).map { count -> (String?, Bool) in
+            line.show(Array(members.prefix(count)))
+            return (line.text.map(Self.withoutIsolates), line.isHidden)
+        }
+
+        // Assert
+        #expect(shown.map(\.0) == [nil, "Ben Ortiz is typing…", "Ben Ortiz and Ava Chen are typing…", "Several people are typing…"])
+        #expect(shown.map(\.1) == [true, false, false, false])
+    }
+
     /// `text` without the bidirectional isolates the strings put around names and times.
     static func withoutIsolates(_ text: String) -> String {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }

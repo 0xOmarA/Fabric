@@ -25,6 +25,7 @@ struct TranscriptRenders {
         TranscriptConversation(
             parts: [.row(.aliceDirect)], room: .aliceDirect, anchor: .around(.alicePhoto), state: "alice-direct", media: [.avatar(.alice), .alicePhoto]),
         TranscriptConversation(parts: [.row(.bobDirect)], room: .bobDirect, anchor: .liveEnd, state: "bob-direct"),
+        TranscriptConversation(parts: [.row(.undecryptable)], room: .designReview, anchor: .liveEnd, state: "design-review-undecryptable"),
         TranscriptConversation(parts: [.row(.glassExperiments)], room: .glassExperiments, anchor: .liveEnd, state: "glass-experiments"),
     ]
 
