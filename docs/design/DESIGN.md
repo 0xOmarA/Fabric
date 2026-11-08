@@ -3543,8 +3543,10 @@ Metrics by the system's sidebar size (3.0):
     colour, Regular when read and Semibold when unread or selected. Rooms with a photo keep the glyph [D5].
   - A one-to-one direct conversation: the person's avatar [C28] with presence [C29], centred on the column.
   - A direct conversation with two or more others: Slack's group mark (shell/020), its first other member's 14 pt
-    default avatar at the slot's top leading corner and a 13 pt white chip with the number of other members in dark
-    digits over its bottom trailing corner.
+    default avatar at the slot's top leading corner and a 13 pt chip with the number of other members over its bottom
+    trailing corner: in light a white (`listTextUnread`) chip with dark (`listCountText`) digits; in dark a chip of the
+    pane's own colour (`listWashOpaque`) with white (`listTextUnread`) digits, as Slack's (sidebar/036, 056). Check:
+    `groupGlyphChipTakesSlacksColoursInEachMode`.
   - The server notices room: its 20 pt monogram with the seal badge [C28].
   - A space invitation: the space's 20 pt avatar or monogram, radius 5 (3.15.1).
 - Name, its text from x 48 (Slack's, sidebar/039 at 1x): 15 pt. Read: Regular `listText`. Unread, marked unread or an invitation: Bold `listTextUnread`.

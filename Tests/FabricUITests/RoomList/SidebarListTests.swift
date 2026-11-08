@@ -601,6 +601,32 @@ struct SidebarListTests {
         #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 7, y: 7, width: 13, height: 13))
     }
 
+    /// The group glyph's chip takes Slack's colours in each mode: in light a white chip under dark digits (shell/020);
+    /// in dark a chip of the pane's own colour under white digits (sidebar/036, 056), never the light chip.
+    @Test func groupGlyphChipTakesSlacksColoursInEachMode() {
+        // Arrange
+        let modes: [NSAppearance.Name] = [.aqua, .darkAqua]
+
+        // Act
+        let drawn = modes.map { name in
+            let glyph = GroupGlyphView(count: 2, side: 20)
+            glyph.appearance = NSAppearance(named: name)
+            glyph.layoutSubtreeIfNeeded()
+            return (glyph.chipColour, glyph.digitsColour)
+        }
+
+        // Assert
+        let light = drawn[0], dark = drawn[1]
+        #expect(light.0 == FabricColor.resolved(.listTextUnread, in: .light).color.cgColor)
+        #expect(light.1 == FabricColor.resolved(.listCountText, in: .light).color)
+        #expect(dark.0 == FabricColor.resolved(.listWashOpaque, in: .dark).color.cgColor)
+        #expect(dark.1 == FabricColor.resolved(.listTextUnread, in: .dark).color)
+        #expect(FabricColor.resolved(.listWashOpaque, in: .dark).relativeLuminance < 0.05)
+        #expect(FabricColor.resolved(.listTextUnread, in: .dark).relativeLuminance > 0.8)
+        #expect(FabricColor.resolved(.listTextUnread, in: .light).relativeLuminance > 0.8)
+        #expect(FabricColor.resolved(.listCountText, in: .light).relativeLuminance < 0.1)
+    }
+
     /// A direct conversation shows its person's photo, as their messages do: a one-to-one row asks for the person's
     /// photo (not the room's) and shows it once decoded; a group's row, compact or standard, shows its group glyph with
     /// the first member's photo in it, never one person's avatar for the whole group (sidebar/036).

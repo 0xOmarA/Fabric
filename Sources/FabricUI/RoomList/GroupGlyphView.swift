@@ -2,7 +2,8 @@ package import AppKit
 
 /// A group direct conversation's leading glyph on a compact row, Slack's group DM mark (shell/020): the first other
 /// member's 14 pt avatar at the top leading corner of the 20 pt slot, and over its bottom trailing corner a 13 pt rounded
-/// chip holding the number of other members in dark digits on white, "9+" above nine.
+/// chip holding the number of other members, "9+" above nine: dark digits on a white chip in light (shell/020), white
+/// digits on a chip of the pane's own colour in dark (sidebar/036, 056).
 package final class GroupGlyphView: NSView {
     /// The first other member's avatar.
     package let avatar: AvatarView
@@ -82,10 +83,27 @@ package final class GroupGlyphView: NSView {
         applyColours()
     }
 
-    /// White under dark digits, as Slack's chip.
+    /// The chip's and the digits' roles in `appearance`, as Slack's: in light a white chip under dark digits
+    /// (shell/020); in dark the chip takes the pane's own colour and the digits the unread white (sidebar/036, 056).
+    package static func roles(in appearance: DesignAppearance) -> (chip: ThemeColourRole, digits: ThemeColourRole) {
+        appearance.isDark ? (.listWashOpaque, .listTextUnread) : (.listTextUnread, .listCountText)
+    }
+
+    /// The chip's colour as drawn (tests read it back).
+    package var chipColour: CGColor? {
+        chip.backgroundColor
+    }
+
+    /// The digits' colour as drawn (tests read it back).
+    package var digitsColour: NSColor? {
+        digits.textColor
+    }
+
+    /// Paints the chip and the digits in the appearance's roles.
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        chip.backgroundColor = FabricColor.resolved(.listTextUnread, in: appearance).color.cgColor
-        digits.textColor = FabricColor.resolved(.listCountText, in: appearance).color
+        let roles = Self.roles(in: appearance)
+        chip.backgroundColor = FabricColor.resolved(roles.chip, in: appearance).color.cgColor
+        digits.textColor = FabricColor.resolved(roles.digits, in: appearance).color
     }
 }
