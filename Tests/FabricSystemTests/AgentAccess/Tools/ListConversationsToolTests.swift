@@ -11,7 +11,8 @@ import Testing
 struct ListConversationsToolTests {
     /// Bob invites alice to a new room and writes in the plain room: the listing names the invitation first, from
     /// bob, then exactly the rooms alice joined, the plain room previewing bob's message; `filter: invites` names
-    /// only the invitation.
+    /// only the invitation, `filter: groups` the invitation and the joined rooms, none of them a direct chat, and
+    /// `filter: direct` none of them; `query` with the separated room's name finds that room alone.
     @Test func listConversationsPutsInvitesFirstAndPreviewsTheLatestMessage() async throws {
         try await MCPScenario.with { kit in
             // Arrange
@@ -38,6 +39,12 @@ struct ListConversationsToolTests {
             let all = try await client.callTool("list_conversations", arguments: [:]).member("structured").member("conversations").elements()
             let invites = try await client.callTool("list_conversations", arguments: ["filter": "invites"]).member("structured").member("conversations")
                 .elements()
+            let groups = try await client.callTool("list_conversations", arguments: ["filter": "groups"]).member("structured").member("conversations")
+                .elements()
+            let direct = try await client.callTool("list_conversations", arguments: ["filter": "direct"]).member("structured").member("conversations")
+                .elements()
+            let named = try await client.callTool("list_conversations", arguments: ["query": .string(kit.rig.tenant.name("Separated room"))])
+                .member("structured").member("conversations").elements()
             try await client.disconnect()
             await client.stop()
 
@@ -52,6 +59,9 @@ struct ListConversationsToolTests {
             #expect(try plain.decode(String.self, at: "membership") == "joined")
             #expect(try plain.member("last_message").decode(String.self, at: "text_preview") == body)
             #expect(try invites.map { try $0.decode(RoomId.self, at: "id") } == [invitation])
+            #expect(try Set(groups.map { try $0.decode(RoomId.self, at: "id") }) == Set([invitation, world.plainRoom, world.separatedRoom] + world.scratchRooms))
+            #expect(direct.isEmpty)
+            #expect(try named.map { try $0.decode(RoomId.self, at: "id") } == [world.separatedRoom])
         }
     }
 }

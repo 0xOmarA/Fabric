@@ -64,7 +64,7 @@ struct EventKindsTests {
 
         // Assert
         #expect(messages.events.map(\.kind.rawValue) == ["mention", "message"])
-        #expect(Self.member(messages.events[0].payload, "mention_kind") == "user")
+        #expect(Self.member(messages.events.first?.payload, "mention_kind") == "user")
         #expect(messages.events.map { Self.member(Self.member($0.payload, "message"), "text_preview") } == ["alice, look", "lunch?"])
         #expect(mentions.events.map(\.eventID) == [try EventId("$ping")])
     }
@@ -83,8 +83,8 @@ struct EventKindsTests {
 
         // Assert
         #expect(renamed.events.map(\.kind.rawValue) == ["conversation_renamed"])
-        #expect(Self.member(renamed.events[0].payload, "old_name") == "Design")
-        #expect(Self.member(renamed.events[0].payload, "new_name") == "Design review")
+        #expect(Self.member(renamed.events.first?.payload, "old_name") == "Design")
+        #expect(Self.member(renamed.events.first?.payload, "new_name") == "Design review")
     }
 
     /// Ann's change to "Annie" seen in three conversations folds into one `display_name_changed` counting three, in the
@@ -161,8 +161,8 @@ struct EventKindsTests {
 
         // Assert
         #expect(mine.events.map(\.kind.rawValue) == ["display_name_changed"])
-        #expect(Self.member(mine.events[0].payload, "person") == .string(AccessWorld.alice.rawValue))
-        #expect(Self.member(mine.events[0].payload, "new_name") == "Alice B")
+        #expect(Self.member(mine.events.first?.payload, "person") == .string(AccessWorld.alice.rawValue))
+        #expect(Self.member(mine.events.first?.payload, "new_name") == "Alice B")
         #expect(others.events.isEmpty)
         #expect(invites.events.isEmpty)
     }

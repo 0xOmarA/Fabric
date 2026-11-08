@@ -9,7 +9,8 @@ import Testing
 @Suite(.scratchDirectory, .serialized)
 struct GetMyProfileToolTests {
     /// After alice's display name is set at the server, the profile names it with `source: server`, with alice's ID,
-    /// her server and the device Fabric signed in with, and says the name may be changed.
+    /// her server and the device Fabric signed in with, and says the name may be changed; `list_accounts` names it too,
+    /// read from her own member events in the rooms the store holds.
     @Test func getMyProfileMatchesTuwunel() async throws {
         try await MCPScenario.with { kit in
             // Arrange
@@ -25,6 +26,7 @@ struct GetMyProfileToolTests {
 
             // Act
             let answer = try await client.callTool("get_my_profile", arguments: [:])
+            let accounts = try await client.callTool("list_accounts", arguments: [:]).member("structured").member("accounts").elements()
             try await client.disconnect()
             await client.stop()
 
@@ -37,6 +39,7 @@ struct GetMyProfileToolTests {
             #expect(try profile.decode(String.self, at: "homeserver") == alice.userID.server.rawValue)
             #expect(try !profile.decode(String.self, at: "device_id").isEmpty)
             #expect(try profile.decode(Bool.self, at: "display_name_editable"))
+            #expect(try accounts.map { try $0.decode(String.self, at: "display_name") } == [name])
         }
     }
 }

@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricRuntime
 import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
@@ -31,6 +32,55 @@ struct SearchPeopleToolTests {
             let carols = try forCarol.member("structured").member("people").elements()
             let foundCarol = try #require(carols.first { (try? $0.decode(UserId.self, at: "person")) == carol })
             #expect(foundCarol["direct_conversation"] == nil)
+        }
+    }
+}
+
+extension SearchPeopleToolTests {
+    /// Alice marks a scratch room she shares with bob alone as her direct chat with him, then turns encryption on in
+    /// it: a client allowed encrypted conversations finds bob with that chat and lists it under `filter: direct`; a
+    /// client without them finds bob with no chat and lists no direct chat, so the hidden chat reads exactly like none
+    /// (agent access 4.10).
+    @Test func searchPeopleNamesOnlyADirectChatTheGrantShows() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let alice = kit.world.alice.user
+            let bob = kit.world.bob.userID
+            let room = try kit.scratchRoom()
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(
+                        method: .put, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/m.direct",
+                        body: [JSONKey(bob.rawValue): [.string(room.rawValue)]]),
+                    as: alice
+                ).requiring(status: 200..<300, path: "account_data")
+            }
+            try await kit.atServer {
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(
+                        method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/", body: ["algorithm": "m.megolm.v1.aes-sha2"]),
+                    as: alice
+                ).requiring(status: 200..<300, path: "state")
+            }
+            let included = try await kit.client(.read)
+            let excluded = try await kit.client(.read, encrypted: .excluded)
+
+            // Act
+            var found: [JSONView] = []
+            var listed: [[JSONView]] = []
+            for client in [included, excluded] {
+                let people = try await client.callTool("search_people", arguments: ["query": .string(bob.rawValue)]).member("structured").member("people")
+                found.append(try #require(try people.elements().first { (try? $0.decode(UserId.self, at: "person")) == bob }))
+                listed.append(try await client.callTool("list_conversations", arguments: ["filter": "direct"]).member("structured").member("conversations").elements())
+                try await client.disconnect()
+                await client.stop()
+            }
+
+            // Assert
+            #expect(try found[0].decode(RoomId.self, at: "direct_conversation") == room)
+            #expect(found[1]["direct_conversation"] == nil)
+            #expect(try listed[0].map { try $0.decode(RoomId.self, at: "id") } == [room])
+            #expect(listed[1].isEmpty)
         }
     }
 }
