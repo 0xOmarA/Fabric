@@ -111,6 +111,64 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
+    /// The homeserver reads of `grant`'s account (6.2): the registry's device and the running episode's request
+    /// sender; an account the registry no longer holds is `account_not_found`.
+    package func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads {
+        guard let registered = try await registration(of: grant.account) else {
+            throw .accountNotFound
+        }
+        let readers = try await readers(of: grant.account)
+        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
+            throw .waitingForOwner
+        }
+        return DirectoryReads(account: grant.account, user: registered.userId, device: registered.deviceId, sender: sender, readers: readers)
+    }
+
+    /// `grant`'s account's standing (15.1): `signed_out` for a row the server signed out, `needs_attention` for a stage
+    /// this build does not know, `unavailable` while its store, facts or sealing key cannot be read, `ready` otherwise;
+    /// `nil` for a row being created, retired or logging out, or one the registry no longer holds, which is never
+    /// listed.
+    package func standing(under grant: AccessGrant) async -> AccountStanding? {
+        guard let registered = try? await registration(of: grant.account) else {
+            return nil
+        }
+        let kind: AccountKindValue
+        switch registered.access {
+        case .guest: kind = .guest
+        case .member, .unknown: kind = .member
+        }
+        let capabilities: AccountCapabilities?
+        switch await access.facts(of: grant.account) {
+        case .facts(let facts): capabilities = facts.capabilities
+        case .unavailable: capabilities = nil
+        }
+        let state: AccountState
+        switch registered.stage {
+        case .creating, .retired, .loggingOut:
+            return nil
+        case .softLoggedOut:
+            state = .signedOut
+        case .unknown:
+            state = .needsAttention
+        case .active:
+            await access.ensureSealingKey(of: grant.account)
+            let sealed: Bool
+            if case .available = access.sealing(for: grant.account).currentSealingKey() { sealed = true } else { sealed = false }
+            state = capabilities != nil && sealed ? .ready : .unavailable
+        }
+        return AccountStanding(state: state, kind: kind, device: registered.deviceId, capabilities: capabilities)
+    }
+
+    /// The registry row of `account`, `nil` when the registry no longer holds it; a registry that cannot be read is
+    /// `account_unavailable(storage)`.
+    private func registration(of account: AccountKey) async throws(ToolError) -> RegisteredAccount? {
+        do {
+            return try await access.registry.accounts().first { $0.key == account }
+        } catch {
+            throw .accountUnavailable(.storage)
+        }
+    }
+
     /// The account's readers; a store that cannot be read now is `account_unavailable(storage)`.
     private func readers(of account: AccountKey) async throws(ToolError) -> ReaderPool {
         switch await access.readers(for: account) {

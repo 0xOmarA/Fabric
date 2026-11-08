@@ -179,3 +179,36 @@ extension Field where Value == ConversationRef {
         Field("conversation", property, doc: "The conversation, by room ID (!...) or alias (#...).")
     }
 }
+
+/// A server name crosses the edge as `matrix-server-name` (a directory's server, an account's homeserver), parsed by
+/// the engine's grammar.
+extension ServerName: EdgeIdentifier {
+    /// `matrix-server-name`.
+    package static var format: StaticString { "matrix-server-name" }
+    /// A host name or IP literal and an optional port.
+    package static var pattern: StaticString { "^[A-Za-z0-9.:\\[\\]-]+$" }
+
+    /// Parses with the engine's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The name's text.
+    package var edgeText: String { rawValue }
+}
+
+/// A device ID crosses the edge as `matrix-device-id` (the account's own device on this Mac). Outputs only.
+extension DeviceId: EdgeIdentifier {
+    /// `matrix-device-id`.
+    package static var format: StaticString { "matrix-device-id" }
+    /// Any non-empty text.
+    package static var pattern: StaticString { "^.+$" }
+
+    /// Parses with the engine's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The ID text.
+    package var edgeText: String { rawValue }
+}

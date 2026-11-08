@@ -66,7 +66,7 @@ package actor AccessServer: MCPHandler {
         self.info = info
         services = CallServices(
             gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files,
-            device: device, events: events)
+            device: device, events: events, offers: ToolOffers(catalog))
     }
 
     /// Server info and the constant instructions.

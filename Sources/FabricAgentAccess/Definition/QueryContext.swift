@@ -39,12 +39,16 @@ package struct QueryContext: Sendable {
     package let events: EventReads
     /// The source of the resolved account's keys, for `tokens()`.
     private let keys: any AccessKeySource
+    /// The catalog's gates: what an account or a conversation does not offer, and why (15.1, 15.3).
+    package let offers: ToolOffers
 
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource
+        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource,
+        offers: ToolOffers
     ) {
+        self.offers = offers
         self.events = events
         self.client = client
         self.device = device
@@ -68,7 +72,7 @@ package struct QueryContext: Sendable {
     var withoutRaised: QueryContext {
         QueryContext(
             client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, events: events, keys: keys)
+            raised: nil, events: events, keys: keys, offers: offers)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -129,6 +133,19 @@ package struct AccountReads: Sendable, Hashable {
         try await source.visibleRoom(reference, in: memberships, under: grant)
     }
 
+    /// The homeserver reads of the account (6.2): the directory, people search and profiles, through the running
+    /// episode's request sender whoever owns the account.
+    package func directory() async throws(ToolError) -> DirectoryReads {
+        try await source.directory(under: grant)
+    }
+
+    /// The account's standing now (15.1): its kind, device, state and capabilities; never fails, since an account
+    /// whose store cannot be read is listed as `unavailable`; `nil` for an account that is never listed (being created,
+    /// retired or logging out, or no longer registered).
+    package func standing() async -> AccountStanding? {
+        await source.standing(under: grant)
+    }
+
     /// The media handle `handle` opened with `tokens`, and the room of its event resolved again under the grant now
     /// (4.6, 4.8): a handle does not seal the room, so one issued before its room was hidden (encryption turned on,
     /// "Include encrypted conversations" turned off) answers `event_not_found`, like an event the store does not hold.
@@ -157,6 +174,10 @@ package protocol AccountReadSource: Sendable {
     func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
     /// The room of `event` when the store holds the event and `grant` shows its room; `event_not_found` otherwise.
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+    /// The homeserver reads of `grant`'s account (6.2).
+    func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads
+    /// `grant`'s account's standing now (15.1).
+    func standing(under grant: AccessGrant) async -> AccountStanding?
 }
 
 /// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.

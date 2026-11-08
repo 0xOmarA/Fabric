@@ -371,6 +371,16 @@ struct NoStoreReads: AccountReadSource {
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         throw .eventNotFound
     }
+
+    /// No server.
+    func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads {
+        throw .internalFault(FaultReference.logged("a framework test's tool read a directory"))
+    }
+
+    /// An account the registry does not hold.
+    func standing(under grant: AccessGrant) async -> AccountStanding? {
+        nil
+    }
 }
 
 /// The demanded sets published, in order.
