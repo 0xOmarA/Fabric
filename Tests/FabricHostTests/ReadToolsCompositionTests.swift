@@ -1,0 +1,196 @@
+import FabricAPI
+import FabricAgentAccess
+import FabricCore
+@testable import FabricHostKit
+import FabricJSON
+import FabricTestScratchTesting
+import FabricTestServer
+import Testing
+
+/// The read tools as they ship (agent access 15.2 to 15.4, 6.4), called over a connection of an approved client against
+/// a composed host whose runtime owns Alice's account, its store filled by scripted `/sync` answers:
+/// `list_conversations` pages every conversation without gaps or repeats, `read_messages` at a gap asks the owner to
+/// fill it and reads the history the fill placed, and a conversation Alice left is read and described as left.
+@Suite(.scratchDirectory)
+struct ReadToolsCompositionTests {
+    /// Forty-five joined conversations at the default page of thirty: the first page holds thirty and a cursor, the
+    /// page after it the other fifteen and none, and together they name every conversation once (the breach: the
+    /// listing read sixty rows of the room list, kept thirty and said the list ended, so fifteen could never be read).
+    @Test func listConversationsPagesEveryConversationWithoutGapsOrRepeats() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-listing")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        let rooms = try (1...45).map { try RoomId("!room\($0):fabric.test") }
+        try await world.syncs.answerNext(with: ReadToolsSyncs.joined(rooms, next: "s2"))
+        try await world.settle()
+
+        // Act
+        let first = await connection.call(5, "list_conversations", "{}")[member: "result"][member: "structuredContent"]
+        let cursor = first[member: "next_cursor"]
+        let arguments: JSONValue = ["cursor": cursor]
+        let second = await connection.call(6, "list_conversations", String(decoding: arguments.encoded(), as: UTF8.self))[member: "result"][
+            member: "structuredContent"]
+        await world.stop(serving)
+
+        // Assert
+        let firstIDs = ReadToolsSyncs.ids(first[member: "conversations"])
+        let secondIDs = ReadToolsSyncs.ids(second[member: "conversations"])
+        #expect(firstIDs.count == 30)
+        #expect(secondIDs.count == 15)
+        #expect(second[member: "next_cursor"] == .null)
+        #expect(Set(firstIDs + secondIDs) == Set(rooms.map(\.rawValue)))
+        #expect(Set(firstIDs).isDisjoint(with: secondIDs))
+    }
+
+    /// Alice joins a room whose first sync is limited: the store holds a gap before her m3, and the owner's own prefetch
+    /// of it is held unanswered, so nothing else closes it. The latest page is m3 with `older: loading`, and the read asks
+    /// the owner to fill the gap: the owner, which imported no fill before the read, holds one `sync.fillHistory` after
+    /// it, waiting for the room's page in flight (the fill itself is `FillHistoryTests`'). The listing's preview of the
+    /// room names who wrote m3 and when.
+    @Test func readMessagesFillsAGapWhileTheAppOwns() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-gap")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        world.host.server.hold(RequestPattern(.get, "/_matrix/client/v3/rooms/%21room%3Afabric.test/messages"))
+        try await world.syncs.answerNext(
+            with: ReadToolsSyncs.room(joined: true, messages: [ReadToolsSyncs.message("$m3", at: 3, from: "@alice:fabric.test")], limitedAfter: "p-gap", next: "s2"))
+        try await world.settle()
+        let fillsBefore = try await Self.historyFills(world)
+
+        // Act
+        let latest = await connection.call(5, "read_messages", #"{"conversation":"!room:fabric.test"}"#)[member: "result"][member: "structuredContent"]
+        try await world.settle()
+        let fills = try await Self.historyFills(world)
+        let listed = await connection.call(6, "list_conversations", "{}")[member: "result"][member: "structuredContent"][member: "conversations"]
+        await world.stop(serving)
+
+        // Assert
+        let preview = ReadToolsSyncs.first(listed)[member: "last_message"]
+        #expect(preview[member: "sender"] == "@alice:fabric.test")
+        #expect(preview[member: "at"] == .number(JSONNumber(1_793_005_380_000)))
+        #expect(fillsBefore == 0)
+        #expect(ReadToolsSyncs.ids(latest[member: "messages"]) == ["$m3"])
+        #expect(latest[member: "older"] == "loading")
+        #expect(fills == 1)
+    }
+
+    /// The owner's live `sync.fillHistory` intents.
+    private static func historyFills(_ world: CompositionWorld) async throws -> Int {
+        let answer = await world.send("probe", ["probe": "intents", "account": .string(world.account.rawValue)])
+        guard case .array(let intents) = answer[member: "result"][member: "intents"] else {
+            return -1
+        }
+        return intents.filter { $0[member: "kind"] == "sync.fillHistory" }.count
+    }
+
+    /// Alice leaves a room after Bob's last message there: `get_conversation` describes it as left with its last known
+    /// state, and `read_messages` reads that message, where both answered `conversation_not_found` before.
+    @Test func leftConversationIsDescribedAndRead() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-left")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        try await world.syncs.answerNext(with: ReadToolsSyncs.room(joined: true, messages: [ReadToolsSyncs.message("$m1", at: 1)], next: "s2"))
+        try await world.settle()
+        try await world.syncs.answerNext(with: ReadToolsSyncs.left(next: "s3"))
+        try await world.settle()
+
+        // Act
+        let described = await connection.call(5, "get_conversation", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
+        let read = await connection.call(6, "read_messages", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
+        await world.stop(serving)
+
+        // Assert
+        #expect(described[member: "isError"] != .bool(true))
+        #expect(described[member: "structuredContent"][member: "membership"] == "left")
+        #expect(described[member: "structuredContent"][member: "unread"][member: "messages"] != .null)
+        #expect(read[member: "isError"] != .bool(true))
+        #expect(ReadToolsSyncs.ids(read[member: "structuredContent"][member: "messages"]).contains("$m2"))
+    }
+}
+
+/// The scripted `/sync` answers of the read tools' tests: Bob's room `!room` (Alice joined) and its messages.
+enum ReadToolsSyncs {
+    /// The room.
+    static let room = "!room:fabric.test"
+
+    /// A `/sync` joining each of `rooms`, created by Bob, with Alice joined and no message.
+    static func joined(_ rooms: [RoomId], next: String) -> JSONValue {
+        let members = rooms.map { room in JSONObject.Member(key: JSONKey(room.rawValue), value: joinedRoom(room.rawValue, timeline: [], limited: false, previous: nil)) }
+        return ["next_batch": .string(next), "rooms": ["join": .object(JSONObject(members: members))]]
+    }
+
+    /// A `/sync` joining `!room` with `messages`, limited after the token `limitedAfter` when given.
+    static func room(joined: Bool, messages: [JSONValue], limitedAfter previous: String? = nil, next: String) -> JSONValue {
+        let section = joinedRoom(room, timeline: messages, limited: previous != nil, previous: previous)
+        return ["next_batch": .string(next), "rooms": ["join": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(room), value: section)]))]]
+    }
+
+    /// A `/sync` in which Bob writes `$m2` in `!room` and Alice then leaves it.
+    static func left(next: String) -> JSONValue {
+        let leave: JSONValue = [
+            "type": "m.room.member", "state_key": "@alice:fabric.test", "sender": "@alice:fabric.test", "event_id": "$alice-leaves",
+            "origin_server_ts": 1_793_005_400_000, "content": ["membership": "leave"], "unsigned": ["prev_content": ["membership": "join"]],
+        ]
+        return [
+            "next_batch": .string(next),
+            "rooms": [
+                "leave": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(room), value: ["timeline": ["events": [message("$m2", at: 2), leave], "limited": false]])]))
+            ],
+        ]
+    }
+
+    /// A joined room's section: Bob's creation and Alice's join as state, then `timeline`.
+    static func joinedRoom(_ id: String, timeline: [JSONValue], limited: Bool, previous: String?) -> JSONValue {
+        var section: [JSONObject.Member] = [JSONObject.Member(key: "events", value: .array(timeline)), JSONObject.Member(key: "limited", value: .bool(limited))]
+        if let previous {
+            section.append(JSONObject.Member(key: "prev_batch", value: .string(previous)))
+        }
+        return [
+            "state": [
+                "events": [
+                    [
+                        "type": "m.room.create", "state_key": "", "sender": "@bob:fabric.test", "event_id": .string("$create-\(id)"),
+                        "origin_server_ts": 1_793_005_200_000, "content": ["creator": "@bob:fabric.test", "room_version": "10"],
+                    ],
+                    [
+                        "type": "m.room.member", "state_key": "@alice:fabric.test", "sender": "@alice:fabric.test", "event_id": .string("$alice-\(id)"),
+                        "origin_server_ts": 1_793_005_200_000, "content": ["membership": "join"],
+                    ],
+                ]
+            ],
+            "timeline": .object(JSONObject(members: section)),
+        ]
+    }
+
+    /// `sender`'s text message `id` (Bob's by default), the `minute`th after the room was made.
+    static func message(_ id: String, at minute: Int64, from sender: String = "@bob:fabric.test") -> JSONValue {
+        [
+            "type": "m.room.message", "sender": .string(sender), "event_id": .string(id), "origin_server_ts": .number(JSONNumber(1_793_005_200_000 + minute * 60_000)),
+            "content": ["msgtype": "m.text", "body": .string("message \(id)")],
+        ]
+    }
+
+    /// The first element of an array, `null` for anything else.
+    static func first(_ value: JSONValue) -> JSONValue {
+        guard case .array(let elements) = value, let first = elements.first else {
+            return .null
+        }
+        return first
+    }
+
+    /// The `id` of each element of an array of objects.
+    static func ids(_ value: JSONValue) -> [String] {
+        guard case .array(let elements) = value else {
+            return []
+        }
+        return elements.compactMap { element in
+            guard case .string(let id) = element[member: "id"] else {
+                return nil
+            }
+            return id
+        }
+    }
+}

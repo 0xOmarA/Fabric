@@ -69,6 +69,24 @@ struct ReadToolsTests {
         #expect(relations == [EventRelation.none, .thread, nil])
     }
 
+    /// `get_conversation` lists admins first, then moderators, then members, and within a role who spoke last first,
+    /// then those who did not speak recently by user ID.
+    @Test func membersAreListedByRoleThenByWhoSpokeLast() throws {
+        // Arrange
+        let ann = try UserId("@ann:example.org")
+        let bob = try UserId("@bob:example.org")
+        let amy = try UserId("@amy:example.org")
+        let carl = try UserId("@carl:example.org")
+        let zed = try UserId("@zed:example.org")
+        let members: [(UserId, MemberRole)] = [(zed, .member), (amy, .member), (bob, .moderator), (ann, .admin), (carl, .member)]
+
+        // Act
+        let ordered = GetConversation.ordered(members, recency: [carl: 0, zed: 1, ann: 2])
+
+        // Assert
+        #expect(ordered.map(\.0) == [ann, bob, carl, zed, amy])
+    }
+
     /// A guest's account does not offer `search_people`, naming `account:guest`; a member's account offers every tool.
     @Test func accountOffersNameTheGuestsMissingTools() throws {
         // Arrange
