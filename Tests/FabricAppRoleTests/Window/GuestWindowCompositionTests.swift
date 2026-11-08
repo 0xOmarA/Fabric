@@ -232,6 +232,8 @@ struct GuestWindowCompositionTests {
             return
         }
 
+        await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
+
         // Act
         let opened = model.state.notice
         let listedAtOpen = open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")

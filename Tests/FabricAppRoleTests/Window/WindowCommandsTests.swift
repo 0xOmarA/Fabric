@@ -431,11 +431,13 @@ struct WindowCommandsTests {
     @Test func joinRoomFormQueuesTheJoin() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        await open.scene.settled { open.window.perform(.joinRoom) }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
+        open.window.perform(.joinRoom)
         guard case .directory(let model) = open.window.form?.kind else {
             Issue.record("the directory is not shown")
             return
         }
+        await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
         let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
 
         // Act
