@@ -79,9 +79,9 @@ package enum FormHosting {
         NSHostingController(rootView: LogExportView(model: model, chooser: chooser))
     }
 
-    /// The create-room form.
-    package static func createRoom(_ model: CreateRoomModel) -> NSViewController {
-        CreateRoomSheetController(model: model)
+    /// New Group or Room, or Create Space when `context` says so, opened in `context` and closed by `close`.
+    package static func createRoom(_ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), close: (() -> Void)? = nil) -> NSViewController {
+        CreateRoomSheetController(model: model, context: context, close: close)
     }
 
     /// The invite form.
@@ -94,14 +94,19 @@ package enum FormHosting {
         RoomSettingsTabController(model: model)
     }
 
-    /// The room directory.
-    package static func directory(_ model: DirectoryModel, server: String = "") -> NSViewController {
-        DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
+    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; its close button and Escape
+    /// call `close`.
+    package static func directory(_ model: DirectoryModel, server: String = "", close: @escaping () -> Void) -> NSViewController {
+        let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
+        page.close = close
+        return page
     }
 
-    /// The space explorer.
-    package static func spaceExplorer(_ model: SpaceExplorerModel) -> NSViewController {
-        SpaceBrowserPageController(model: model, spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+    /// The space browser in a window of its own; its close button and Escape call `close`.
+    package static func spaceExplorer(_ model: SpaceExplorerModel, close: @escaping () -> Void) -> NSViewController {
+        let page = SpaceBrowserPageController(model: model, spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+        page.close = close
+        return page
     }
 
     /// The report form.

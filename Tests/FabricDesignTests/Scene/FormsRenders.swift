@@ -20,17 +20,14 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct FormsRenders {
     /// The space in the list's scope for the renders that open in a space.
-    static let scope = ScopeSpace(id: FormsRenderFixtures.room("!design:example.org"), name: "Fabric Design")
+    static let scope = ScopeSpace(id: FormsRenderFixtures.room("!design:example.org"), name: "Fabric Design", mayAddRooms: true)
 
     /// New Group or Room: step 1 typed, step 2 in a space with the encryption and space switches, step 3 with chips,
     /// a refused create, and space mode's step 2, light and dark; each render reads its step and its buttons.
     @Test func newGroupSheetRendersEachStep() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
-        var draft = NewRoomDraft()
-        draft.name = "Design Review"
-        draft.topic = "Reviews of the window shell and its cards"
-        draft.people = [
+        let people = [
             PersonToken(user: try UserId("@alice:example.org"), name: "Alice Chen"), PersonToken(user: try UserId("@bob:example.org"), name: "Bob Ito"),
             PersonToken(unknown: "carol@"),
         ]
@@ -51,6 +48,11 @@ struct FormsRenders {
                     offer: RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered), time: ManualTimeSource().timeSource)
                 let sheet = CreateRoomSheetController(model: model, context: entry.context)
                 let window = FormsRenderFixtures.sheetWindow(sheet)
+                /* The sheet's own opening draft (People in Fabric Design preselected in the space), with what was typed. */
+                var draft = sheet.draft
+                draft.name = "Design Review"
+                draft.topic = "Reviews of the window shell and its cards"
+                draft.people = entry.outcome == nil ? people : Array(people.prefix(2))
                 sheet.prefill(draft, step: entry.step, editing: entry.step == 1)
                 if entry.outcome != nil {
                     sheet.createPressed()

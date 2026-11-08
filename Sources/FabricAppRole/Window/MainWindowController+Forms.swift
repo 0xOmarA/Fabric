@@ -33,7 +33,7 @@ extension MainWindowController {
             return
         }
         let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces, time: parts.time)
-        present(.spaceExplorer(model), controller: FormHosting.spaceExplorer(model))
+        present(.spaceExplorer(model), controller: FormHosting.spaceExplorer(model) { [weak self] in self?.closeForm() })
         model.load()
     }
 

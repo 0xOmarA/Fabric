@@ -186,6 +186,9 @@ package final class SpaceBrowserPageController: NSViewController {
                     rows += (0..<3).map { _ in SkeletonRowView() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
+                if state.hasMore, state.activity == .idle {
+                    views.append(loadMoreButton())
+                }
             }
         }
         if let notice = state.notice {
@@ -199,6 +202,27 @@ package final class SpaceBrowserPageController: NSViewController {
         }
         band.isHidden = joinable.isEmpty
         joinAll.isEnabled = !joinable.isEmpty && state.activity == .idle
+    }
+
+    /// Load More, centred under the group while the space has further pages (3.16.3).
+    private func loadMoreButton() -> NSView {
+        let more = FormKit.button(FormsCopy.loadMore, style: .outlined)
+        more.target = self
+        more.action = #selector(loadMorePressed)
+        let holder = NSView()
+        holder.translatesAutoresizingMaskIntoConstraints = false
+        holder.addSubview(more)
+        NSLayoutConstraint.activate([
+            more.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+            more.topAnchor.constraint(equalTo: holder.topAnchor),
+            more.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+        ])
+        return holder
+    }
+
+    /// Load More was pressed: the next page of the hierarchy.
+    @objc private func loadMorePressed() {
+        model.loadMore()
     }
 
     /// The group's header ([C33]): a 9.5 pt chevron and the space's name in 13 pt Semibold, 28 pt; a click collapses it.
@@ -301,6 +325,12 @@ private final class GroupHeaderView: NSView {
     /// A click collapses or expands the group.
     override func mouseDown(with event: NSEvent) {
         onClick?()
+    }
+
+    /// VoiceOver's press collapses or expands the group.
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
     }
 }
 

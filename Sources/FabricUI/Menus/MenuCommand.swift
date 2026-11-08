@@ -11,6 +11,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case newMessage
     /// File › New Group or Room….
     case newRoom
+    /// File › Create Space…: New Group or Room's sheet in space mode.
+    case createSpace
     /// File › Browse Public Rooms….
     case joinRoom
     /// Edit › Find › Search: the sidebar's search field takes focus.

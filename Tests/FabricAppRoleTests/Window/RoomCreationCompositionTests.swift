@@ -230,6 +230,33 @@ struct RoomCreationCompositionTests {
         #expect(model.offer == after)
     }
 
+    /// File › Create Space… opens New Group or Room's sheet in space mode, and with a space as the list's scope New
+    /// Group or Room opens in it, its Add to the space switch offered only where the account meets the space's
+    /// `m.space.child` level: in the team (an admin) and not in the club (an ordinary member) (DESIGN.md 3.17.2).
+    @Test func createSpaceAndTheScopedSpaceOpenTheSheetInTheirMode() async throws {
+        // Arrange
+        let open = try await Self.launch(capabilities: Self.modern)
+        let sheet = { open.window.form?.window.contentViewController as? CreateRoomSheetController }
+
+        // Act
+        open.window.perform(.createSpace)
+        let spaceMode = sheet()?.context
+        open.session.rail.click(Self.team)
+        open.window.perform(.newRoom)
+        await open.scene.settle { sheet()?.context.space?.id == Self.team }
+        let team = sheet()?.context
+        open.session.rail.click(Self.club)
+        open.window.perform(.newRoom)
+        await open.scene.settle { sheet()?.context.space?.id == Self.club }
+        let club = sheet()?.context
+        await open.close()
+
+        // Assert
+        #expect(spaceMode?.isSpace == true && spaceMode?.space == nil)
+        #expect(team?.isSpace == false && team?.space?.mayAddRooms == true)
+        #expect(club?.space?.mayAddRooms == false)
+    }
+
     /// Server facts whose server advertises `versions` and answered `/capabilities` with the JSON text `capabilities`.
     static func facts(versions: [String], capabilities: String) throws -> ServerFacts {
         ServerFacts(

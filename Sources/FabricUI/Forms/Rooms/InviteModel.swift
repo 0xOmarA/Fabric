@@ -71,6 +71,9 @@ package final class InviteModel: StateModel<InviteState> {
     private var queue: [UserId] = []
     /// The results so far.
     private var results: [InviteResult] = []
+    /// The people of the running or last invitation in the order their results come: those with a result first, then
+    /// the queue, so a view names the people still waiting as `invitees.dropFirst(done.count)`.
+    package private(set) var invitees: [UserId] = []
 
     /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say.
     package init(
@@ -139,9 +142,32 @@ package final class InviteModel: StateModel<InviteState> {
         case .success(let people):
             suggestions.clear()
             queue = people
+            invitees = people
             results = []
             next()
         }
+    }
+
+    /// Invites again the people whose invitation failed or did not finish, keeping everyone else's result: the finished
+    /// list then holds every person of the invitation, the kept results first.
+    package func retryFailed() {
+        guard case .finished(let finished) = state else {
+            return
+        }
+        let kept = finished.filter { result in
+            switch result.outcome {
+            case .invited?, .alreadyMember?: true
+            case .failed?, nil: false
+            }
+        }
+        let failed = finished.filter { !kept.contains($0) }.map(\.user)
+        guard !failed.isEmpty else {
+            return
+        }
+        results = kept
+        queue = failed
+        invitees = kept.map(\.user) + failed
+        next()
     }
 
     /// Goes back to the form, abandoning the invitation in progress.
@@ -149,6 +175,7 @@ package final class InviteModel: StateModel<InviteState> {
         runner.cancel()
         queue = []
         results = []
+        invitees = []
         move(to: .editing([]))
     }
 

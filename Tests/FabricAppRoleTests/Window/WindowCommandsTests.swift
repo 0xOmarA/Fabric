@@ -426,11 +426,12 @@ struct WindowCommandsTests {
         #expect(kinds.contains("sync.openDM"))
     }
 
-    /// File › Join Room shows the directory; joining a room from it queues the join on the room's lane.
+    /// File › Join Room shows the directory, which lists the server's rooms as it opens; joining a room from it queues
+    /// the join on the room's lane.
     @Test func joinRoomFormQueuesTheJoin() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.window.perform(.joinRoom)
+        await open.scene.settled { open.window.perform(.joinRoom) }
         guard case .directory(let model) = open.window.form?.kind else {
             Issue.record("the directory is not shown")
             return

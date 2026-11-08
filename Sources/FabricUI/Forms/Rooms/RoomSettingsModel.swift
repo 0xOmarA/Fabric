@@ -242,6 +242,9 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     private var queue: [RoomSettingChange] = []
     /// The results so far.
     private var results: [RoomSettingResult] = []
+    /// How many readings of the room's settings `update` took, so an applied change is shown only when no newer
+    /// reading arrived while it was out (that reading is the room as the store knows it).
+    private var readings = 0
     /// What the latest save does to the photo, kept while the guest and encryption questions are open; every save sets
     /// it, so a declined question's photo never reaches a later save.
     private var photo = RoomPhotoEdit.unchanged
@@ -282,7 +285,9 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         runner.runningTasks
     }
 
-    /// The settings as last read, which the Settings tab shows and its edits start from.
+    /// The settings as last read, with every change this form saved since applied to them (unless a newer reading came
+    /// while it was out): what the Settings tab shows and its edits start from, so a saved name shows at once and the
+    /// next edit starts from it.
     package var settingsShown: RoomSettings {
         current
     }
@@ -341,6 +346,7 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// Shows the settings the room has now, unless the form is saving.
     package func update(_ settings: RoomSettings) {
         current = settings
+        readings += 1
         if case .editing = state {
             move(to: .editing(settings))
         }
@@ -444,14 +450,36 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         move(to: .saving(done: results, remaining: queue.count + 1))
         let editor = editor
         let room = room
+        let readingsBefore = readings
         runner.start(limit: Self.limit, operation: { await editor.apply(change, in: room) }) { [weak self] end in
             let outcome: RoomSettingOutcome? =
                 switch end {
                 case .finished(let outcome): outcome
                 case .timedOut: nil
                 }
-            self?.results.append(RoomSettingResult(change: change, outcome: outcome))
-            self?.next()
+            guard let self else {
+                return
+            }
+            if case .applied? = outcome, readings == readingsBefore {
+                current = current.applying(change)
+            }
+            results.append(RoomSettingResult(change: change, outcome: outcome))
+            next()
+        }
+    }
+}
+
+extension RoomSettings {
+    /// These settings after `change` was applied; a photo change leaves them as they are.
+    package func applying(_ change: RoomSettingChange) -> RoomSettings {
+        switch change {
+        case .name(let name): with(name: name)
+        case .topic(let topic): with(topic: topic)
+        case .joinRule(let rule): with(joinRule: rule)
+        case .history(let history): with(history: history)
+        case .enableEncryption: with(encrypted: true)
+        case .guests(let guests): with(guests: guests)
+        case .photo, .removePhoto: self
         }
     }
 }

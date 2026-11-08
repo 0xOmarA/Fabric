@@ -105,17 +105,16 @@ package final class PeoplePicker {
         panel.isHidden = true
     }
 
-    /// Turns the typed text into a chip: a person for a Matrix ID, a grey chip otherwise; answers whether it made one.
-    private func commitTyped() -> Bool {
-        let text = field.text.trimmingCharacters(in: CharacterSet(charactersIn: ", ").union(.whitespaces))
-        guard !text.isEmpty else {
+    /// Turns the typed text into chips, one per entry separated by commas or white space (a pasted "@a:x, @b:y" gives
+    /// two): a person for a Matrix ID, a grey chip otherwise; answers whether it made any. A form calls it before it
+    /// sends, so people typed but not yet committed are never dropped.
+    @discardableResult
+    package func commitTyped() -> Bool {
+        let entries = field.text.split { $0 == "," || $0.isWhitespace }.map(String.init)
+        guard !entries.isEmpty else {
             return false
         }
-        if let user = try? UserId(text) {
-            field.add(PersonToken(user: user, name: nil))
-        } else {
-            field.add(PersonToken(unknown: text))
-        }
+        field.add(entries.map { entry in (try? UserId(entry)).map { PersonToken(user: $0, name: nil) } ?? PersonToken(unknown: entry) })
         people?.clear()
         panel.isHidden = true
         return true

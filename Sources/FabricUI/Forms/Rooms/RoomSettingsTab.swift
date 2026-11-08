@@ -346,10 +346,9 @@ package final class RoomSettingsTabController: NSViewController {
                 }
             }
             editSheet = nil
-            model.dismiss()
-            if let failed {
-                show(model.settingsShown, failure: RoomCopy.result(failed))
-            }
+            /* The model's settings hold what was applied; the result stays until the next change dismisses it, so the
+               model is never moved from inside this tracked application. */
+            show(model.settingsShown, failure: failed.map(RoomCopy.result))
         }
     }
 
@@ -429,8 +428,9 @@ package final class RoomSettingsTabController: NSViewController {
         }
     }
 
-    /// Opens `sheet` stacked over the tab.
+    /// Opens `sheet` stacked over the tab, the last save's result dismissed.
     private func open(_ sheet: FormSheetController) {
+        model.dismiss()
         editSheet = sheet
         sheet.onCancel = { [weak self, weak sheet] in
             if let sheet {
@@ -465,6 +465,7 @@ package final class RoomSettingsTabController: NSViewController {
 
     /// The Allow Guests switch changed: the change is saved at once (a guest is asked first).
     @objc private func guestsToggled(_ sender: NSSwitch) {
+        model.dismiss()
         var draft = model.settingsShown
         draft = draft.with(guests: sender.state == .on ? .allowed : .notAllowed)
         model.save(draft)
@@ -472,6 +473,7 @@ package final class RoomSettingsTabController: NSViewController {
 
     /// Turn On Encryption….
     @objc private func turnOnEncryption() {
+        model.dismiss()
         model.save(model.settingsShown.with(encrypted: true))
     }
 
@@ -481,20 +483,18 @@ package final class RoomSettingsTabController: NSViewController {
         NSPasteboard.general.setString(model.room.rawValue, forType: .string)
     }
 
-    /// The Turn On Encryption alert ([C68]): Cancel, and Turn On as the default; nothing is destructive.
-    private func askEncryption(_ settings: RoomSettings) {
+    /// The Turn On Encryption alert ([C68]): Turn On first as the default, then Cancel; nothing is destructive.
+    package static func encryptionAlert(name: String) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "Turn On Encryption for \u{201C}\(settings.name)\u{201D}?"
+        alert.messageText = "Turn On Encryption for \u{201C}\(name)\u{201D}?"
         alert.informativeText = "Once it's on, encryption can't be turned off. Link previews stop for new messages."
         alert.addButton(withTitle: "Turn On")
         alert.addButton(withTitle: FormsCopy.cancel)
-        present(alert) { [weak self] confirmed in
-            confirmed ? self?.model.confirmEncryption() : self?.model.declineEncryption()
-        }
+        return alert
     }
 
-    /// The Stop Allowing Guests alert: Stop Allowing Guests destructive, Cancel the default.
-    private func askGuestsOff() {
+    /// The Stop Allowing Guests alert: Stop Allowing Guests first and destructive with no Return, Cancel the default.
+    package static func guestsOffAlert() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = GuestCopy.stopAllowingGuestsTitle
         alert.informativeText = GuestCopy.stopAllowingGuestsBody
@@ -503,7 +503,19 @@ package final class RoomSettingsTabController: NSViewController {
         stop.keyEquivalent = ""
         let cancel = alert.addButton(withTitle: FormsCopy.cancel)
         cancel.keyEquivalent = "\r"
-        present(alert) { [weak self] confirmed in
+        return alert
+    }
+
+    /// Asks before switching encryption on.
+    private func askEncryption(_ settings: RoomSettings) {
+        present(Self.encryptionAlert(name: settings.name)) { [weak self] confirmed in
+            confirmed ? self?.model.confirmEncryption() : self?.model.declineEncryption()
+        }
+    }
+
+    /// Asks a guest before it keeps guests out.
+    private func askGuestsOff() {
+        present(Self.guestsOffAlert()) { [weak self] confirmed in
             confirmed ? self?.model.confirmGuestsOff() : self?.model.declineGuestsOff()
         }
     }
@@ -627,7 +639,7 @@ package final class SettingsEditSheet: FormSheetController {
         case .joinRule:
             title = "Who Can Join"
             width = 520
-            let rules = model.pickableJoinRules(current: draft.joinRule)
+            let rules = joinRules
             let rows = rules.enumerated().map { index, rule in
                 let row = FormChoiceRow(
                     title: SettingsWords.joinRule(rule), line: SettingsWords.joinRuleLine(rule), selected: rule == draft.joinRule, target: self,
@@ -654,6 +666,12 @@ package final class SettingsEditSheet: FormSheetController {
         show(FormSheetView(width: width, title: title, body: body, buttons: [cancel, save]), firstResponder: first)
     }
 
+    /// The rules Who Can Join lists, the same list whichever row is chosen: those for the rule the room has, so its
+    /// space rows and an unrecognised rule stay and the person can click back to the rule they started from.
+    package var joinRules: [RoomJoinRule] {
+        model.pickableJoinRules(current: model.settingsShown.joinRule)
+    }
+
     /// The draft changed.
     private func changed(_ newer: RoomSettings?) {
         guard let newer else {
@@ -665,7 +683,7 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// A join rule was chosen.
     @objc private func rulePressed(_ sender: NSButton) {
-        let rules = model.pickableJoinRules(current: model.settingsShown.joinRule)
+        let rules = joinRules
         guard rules.indices.contains(sender.tag) else {
             return
         }
@@ -696,6 +714,7 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// Save Changes was pressed: the section's change is saved and the sheet closes.
     @objc private func savePressed() {
+        model.dismiss()
         model.save(draft)
         cancel()
     }

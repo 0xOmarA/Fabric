@@ -16,7 +16,7 @@ import Testing
 @MainActor
 struct RoomFormSheetsTests {
     /// The space in scope of the space scenarios.
-    nonisolated private static let space = ScopeSpace(id: try! RoomId("!design:example.org"), name: "Design Team")
+    nonisolated private static let space = ScopeSpace(id: try! RoomId("!design:example.org"), name: "Design Team", mayAddRooms: true)
     /// A room of the scenarios.
     nonisolated private static let room = try! RoomId("!lobby:example.org")
 
@@ -42,8 +42,9 @@ struct RoomFormSheetsTests {
     }
 
     /// What the sheet sends (3.17.2): Anyone makes a public room whose address is the name's letters and digits joined
-    /// by hyphens; People in Design Team restricts it to the space and the space switch places it there; people chips
-    /// are invited and a grey chip is not; a space never asks for encryption.
+    /// by hyphens; People in Design Team restricts it to the space and the space switch places it there, but never in a
+    /// space whose `m.space.child` level the account is below; people chips are invited and a grey chip's text goes
+    /// along for the model to refuse; a space never asks for encryption.
     @Test func newGroupFieldsCarryTheDraft() throws {
         // Arrange
         var draft = NewRoomDraft()
@@ -58,11 +59,13 @@ struct RoomFormSheetsTests {
         let open = CreateRoomSheetController.fields(of: draft, context: NewRoomContext())
         let scoped = CreateRoomSheetController.fields(of: restricted, context: NewRoomContext(space: Self.space))
         let space = CreateRoomSheetController.fields(of: draft, context: NewRoomContext(isSpace: true))
+        let belowChildLevel = CreateRoomSheetController.fields(
+            of: restricted, context: NewRoomContext(space: ScopeSpace(id: Self.space.id, name: Self.space.name, mayAddRooms: false)))
 
         // Assert
         #expect(open.visibility == .publicRoom)
         #expect(open.address == "design-review-q3-q4")
-        #expect(open.invitees == "@ava:example.org")
+        #expect(open.invitees == "@ava:example.org bob")
         #expect(open.joining == .byVisibility)
         #expect(open.place == .standalone)
         #expect(open.encrypted)
@@ -70,6 +73,8 @@ struct RoomFormSheetsTests {
         #expect(scoped.address.isEmpty)
         #expect(scoped.joining == .spaceMembers(Self.space.id))
         #expect(scoped.place == .inSpace(Self.space.id))
+        #expect(belowChildLevel.joining == .spaceMembers(Self.space.id))
+        #expect(belowChildLevel.place == .standalone)
         #expect(space.isSpace)
         #expect(!space.encrypted)
     }
@@ -107,7 +112,7 @@ struct RoomFormSheetsTests {
     }
 
     /// Add People (3.17.3): Add is disabled while no person is chosen and a grey chip alone does not enable it; Add
-    /// invites each chosen person by Matrix ID, never a grey chip's text.
+    /// invites each chosen person by Matrix ID once the grey chip is removed.
     @Test func addPeopleInvitesTheChosenPeople() async throws {
         // Arrange
         let gateways = ScriptedRoomGateways()
@@ -122,6 +127,7 @@ struct RoomFormSheetsTests {
         let greyEnabled = add()?.isEnabled
         sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava"), PersonToken(unknown: "bob")])
         let chosenEnabled = add()?.isEnabled
+        sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
         sheet.add()
         await model.settled()
 

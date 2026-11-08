@@ -143,13 +143,10 @@ package final class InviteSheetController: FormSheetController {
         picker = nil
         box = nil
         var rows: [NSView] = results.map { result in
-            let name = chosen.first { $0.user == result.user }?.name
-            return InviteResultRow(result, name: name, hint: model.hints.hint(for: result.user), target: self, retry: #selector(retryPressed))
+            InviteResultRow(result, name: name(of: result.user), hint: model.hints.hint(for: result.user), target: self, retry: #selector(retryPressed))
         }
-        for token in chosen.dropFirst(results.count).prefix(remaining) {
-            if let user = token.user {
-                rows.append(InviteResultRow(pending: user, name: token.name))
-            }
+        for user in model.invitees.dropFirst(results.count).prefix(remaining) {
+            rows.append(InviteResultRow(pending: user, name: name(of: user)))
         }
         let done = FormKit.button(FormsCopy.done, style: .green, height: 32, minimumWidth: 64)
         done.target = self
@@ -160,6 +157,11 @@ package final class InviteSheetController: FormSheetController {
             width: 520, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
             body: rows, spacing: 0, buttons: [done])
         show(sheet)
+    }
+
+    /// The name a chip gave `user`, nil when no chip named them.
+    private func name(of user: UserId) -> String? {
+        chosen.first { $0.user == user }.flatMap { $0.name == user.rawValue ? nil : $0.name }
     }
 
     /// The chips changed: Add follows them, and a guest sees the hint under each person of another server.
@@ -176,13 +178,14 @@ package final class InviteSheetController: FormSheetController {
         }
     }
 
-    /// Adds the chosen people (typed Matrix IDs become chips first).
+    /// Adds the chosen people. What is still typed in the field becomes chips first, so no one typed is dropped, and a
+    /// grey chip's text goes to the model, which names it as not a Matrix ID and invites no one until it is removed.
     package func add() {
-        let users = chosen.compactMap(\.user)
-        guard !users.isEmpty else {
+        picker?.commitTyped()
+        guard chosen.contains(where: { !$0.isUnknown }) else {
             return
         }
-        model.invite(users.map(\.rawValue).joined(separator: " "))
+        model.invite(chosen.map { $0.user?.rawValue ?? $0.name }.joined(separator: " "))
     }
 
     /// Shows `tokens` chosen and `typing` typed with `suggestions` open: what a person sees mid-choice.
@@ -206,19 +209,9 @@ package final class InviteSheetController: FormSheetController {
         close()
     }
 
-    /// Try Again was pressed on a failed row: the failed people are invited again.
-    @objc private func retryPressed() {
-        guard case .finished(let results) = model.state else {
-            return
-        }
-        let failed = results.filter { result in
-            switch result.outcome {
-            case .invited?, .alreadyMember?: false
-            case .failed?, nil: true
-            }
-        }
-        model.reset()
-        model.invite(failed.map(\.user.rawValue).joined(separator: " "))
+    /// Try Again was pressed on a failed row: the failed people are invited again and everyone else keeps their row.
+    @objc package func retryPressed() {
+        model.retryFailed()
     }
 }
 

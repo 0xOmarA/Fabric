@@ -88,6 +88,17 @@ nonisolated package enum FormsCopy {
         "\(name) (Co-creator)"
     }
 
+    /// The chip menu's Remove (3.17.1).
+    package static let removeChip = "Remove"
+    /// The chip menu's Copy User ID (3.17.1).
+    package static let copyUserID = "Copy User ID"
+    /// The chip menu's checkable Co-creator item (3.17.2).
+    package static let coCreator = "Co-creator"
+    /// The help of a grey chip, text that finds no one (3.17.1).
+    package static let noOneWithThisID = "No one with this ID"
+    /// The line under step 3's field once someone is ticked as a co-creator (3.17.2).
+    package static let coCreatorsLine = "Co-creators have full control of the conversation, like you, and can't be demoted."
+
     /// A ticked co-creator's chip, read by VoiceOver.
     package static func coCreatorAccessibility(_ name: String) -> String {
         "\(name), co-creator"

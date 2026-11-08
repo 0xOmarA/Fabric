@@ -124,7 +124,8 @@ package final class DirectoryPageController: NSViewController {
         view = root
     }
 
-    /// Lists the account's server's rooms and follows the model.
+    /// Follows the model and, unless the model already holds a list, lists the account's server's rooms, as a page and
+    /// in a window of its own alike (3.16.1: the page opens on the server's rooms, a guest's included).
     override package func viewDidLoad() {
         super.viewDidLoad()
         follower = FormFollower(host: view) { [weak self] in
@@ -133,10 +134,10 @@ package final class DirectoryPageController: NSViewController {
             }
             self.draw(self.model.state)
         }
-        follower?.update()
-        if placement == .page {
+        if model.state.query == nil {
             listRooms()
         }
+        follower?.update()
     }
 
     /// Applies the model's state in the constraint pass.

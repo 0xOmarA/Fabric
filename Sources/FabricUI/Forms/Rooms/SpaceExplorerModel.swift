@@ -139,6 +139,8 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     private var queue: [SpaceChild] = []
     /// The progress of the running "Join all".
     private var report = JoinAllTally()
+    /// Whether a "Join all" waits for the space's further pages, so it joins every child and not only those loaded.
+    private var joinsAfterLoading = false
 
     /// An explorer of `space`.
     package init(space: RoomId, browser: any SpaceBrowsing, time: TimeSource) {
@@ -159,6 +161,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     /// Loads the first page.
     package func load() {
         nextBatch = nil
+        joinsAfterLoading = false
         fetch(after: nil, appending: [])
     }
 
@@ -193,9 +196,15 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         }
     }
 
-    /// Joins every child the user is not in yet, one after another.
+    /// Joins every child the user is not in yet, one after another; while the space has pages not loaded yet, they are
+    /// loaded first, so the children past the first page are joined too.
     package func joinAll() {
         guard state.activity == .idle else {
+            return
+        }
+        if let after = nextBatch {
+            joinsAfterLoading = true
+            fetch(after: after, appending: state.children)
             return
         }
         queue = state.children.filter { !$0.joined && !state.joined.contains($0.id) }
@@ -248,9 +257,15 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
                     to: SpaceExplorerState(
                         children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, activity: .idle,
                         notice: nil))
+                if joinsAfterLoading {
+                    joinsAfterLoading = false
+                    joinAll()
+                }
             case .finished(.failed(let failure)):
+                joinsAfterLoading = false
                 move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .idle, notice: .failed(failure)))
             case .timedOut:
+                joinsAfterLoading = false
                 move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .idle, notice: .timedOut))
             }
         }

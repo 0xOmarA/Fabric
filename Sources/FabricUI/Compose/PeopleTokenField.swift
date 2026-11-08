@@ -68,12 +68,15 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
 
 /// A chip of the people token field, as Slack's (`channel-management/016`): 24 pt tall, radius 4, `mentionOtherFill`,
 /// an 18 pt avatar, the name in 13.5 pt Semibold `mentionOtherText` and a 9 pt `chevron.down`; a chip that finds no
-/// one has no fill, a 1 pt `controlEdge`, no avatar and its text in `metaText`.
+/// one has no fill, a 1 pt `controlEdge`, no avatar, its text in `metaText` and the help "No one with this ID". A click
+/// opens the chip's menu.
 package final class PersonChipView: FormSurfaceView {
     /// The chip's person.
     package let token: PersonToken
     /// The chip's height.
     package static let height: CGFloat = 24
+    /// Called on a click (the field opens the chip's menu).
+    package var onClick: (() -> Void)?
 
     /// A chip for `token`.
     package init(_ token: PersonToken) {
@@ -101,13 +104,28 @@ package final class PersonChipView: FormSurfaceView {
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         setAccessibilityElement(true)
-        setAccessibilityRole(.button)
+        setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name)
+        if token.isUnknown {
+            toolTip = FormsCopy.noOneWithThisID
+            setAccessibilityHelp(FormsCopy.noOneWithThisID)
+        }
     }
 
     /// Chips are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// A click opens the chip's menu.
+    override package func mouseDown(with event: NSEvent) {
+        onClick?()
+    }
+
+    /// VoiceOver's press opens the chip's menu.
+    override package func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
     }
 }
 
@@ -135,8 +153,12 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     package var onEditing: ((Bool) -> Void)?
     /// Called in each constraint pass of the field (where a picker applies its search's state).
     package var onUpdateConstraints: (() -> Void)?
+    /// Whether a person chip's menu offers the checkable Co-creator (3.17.2: a room version with additional creators).
+    package var offersCoCreator = false
+    /// Where Copy User ID writes.
+    package var pasteboard = NSPasteboard.general
     /// The chip views.
-    private var chips: [PersonChipView] = []
+    package private(set) var chips: [PersonChipView] = []
     /// Whether the last chip is selected by a first Backspace.
     private var lastSelected = false
     /// The placeholder, shown while there are no chips.
@@ -183,7 +205,15 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// Adds a chip for `token` and clears the typed text.
     package func add(_ token: PersonToken) {
-        tokens.append(token)
+        add([token])
+    }
+
+    /// Adds a chip for each of `newTokens` in order, a person already chosen once (or text already a grey chip) only
+    /// once, and clears the typed text.
+    package func add(_ newTokens: [PersonToken]) {
+        for token in newTokens where !tokens.contains(where: { $0.user == token.user && (token.user != nil || $0.name == token.name) }) {
+            tokens.append(token)
+        }
         input.stringValue = ""
         rebuildChips()
         onTokensChange?(tokens)
@@ -209,12 +239,73 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// The menu of the chip at `index` (3.17.1): Remove, Copy User ID for a person, and the checkable Co-creator where
+    /// the version offers it.
+    package func menu(forChipAt index: Int) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        guard tokens.indices.contains(index) else {
+            return menu
+        }
+        let token = tokens[index]
+        let remove = NSMenuItem(title: FormsCopy.removeChip, action: #selector(removeChosen(_:)), keyEquivalent: "")
+        remove.target = self
+        remove.tag = index
+        menu.addItem(remove)
+        guard !token.isUnknown else {
+            return menu
+        }
+        let copy = NSMenuItem(title: FormsCopy.copyUserID, action: #selector(copyChosenID(_:)), keyEquivalent: "")
+        copy.target = self
+        copy.tag = index
+        menu.addItem(copy)
+        if offersCoCreator {
+            menu.addItem(.separator())
+            let coCreator = NSMenuItem(title: FormsCopy.coCreator, action: #selector(toggleCoCreator(_:)), keyEquivalent: "")
+            coCreator.target = self
+            coCreator.tag = index
+            coCreator.state = token.isCoCreator ? .on : .off
+            menu.addItem(coCreator)
+        }
+        return menu
+    }
+
+    /// Remove in a chip's menu.
+    @objc private func removeChosen(_ sender: NSMenuItem) {
+        remove(at: sender.tag)
+    }
+
+    /// Copy User ID in a chip's menu.
+    @objc private func copyChosenID(_ sender: NSMenuItem) {
+        guard tokens.indices.contains(sender.tag), let user = tokens[sender.tag].user else {
+            return
+        }
+        pasteboard.clearContents()
+        pasteboard.setString(user.rawValue, forType: .string)
+    }
+
+    /// Co-creator in a chip's menu ticks or unticks the person.
+    @objc private func toggleCoCreator(_ sender: NSMenuItem) {
+        guard tokens.indices.contains(sender.tag), !tokens[sender.tag].isUnknown else {
+            return
+        }
+        tokens[sender.tag].isCoCreator.toggle()
+        rebuildChips()
+        onTokensChange?(tokens)
+    }
+
     /// Rebuilds the chip views.
     private func rebuildChips() {
         chips.forEach { $0.removeFromSuperview() }
         chips = tokens.map(PersonChipView.init)
-        for chip in chips {
+        for (index, chip) in chips.enumerated() {
             chip.translatesAutoresizingMaskIntoConstraints = true
+            chip.onClick = { [weak self, weak chip] in
+                guard let self, let chip else {
+                    return
+                }
+                self.menu(forChipAt: index).popUp(positioning: nil, at: CGPoint(x: 0, y: chip.bounds.height + 2), in: chip)
+            }
             addSubview(chip)
         }
         lastSelected = false

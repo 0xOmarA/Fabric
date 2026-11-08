@@ -26,11 +26,15 @@ nonisolated package struct ScopeSpace: Sendable, Equatable {
     package let id: RoomId
     /// Its name.
     package let name: String
+    /// Whether the account may add rooms to it (`m.space.child` at the space's level): only then does step 2 offer
+    /// the Add to the space switch (3.17.2).
+    package let mayAddRooms: Bool
 
     /// A space of its parts.
-    package init(id: RoomId, name: String) {
+    package init(id: RoomId, name: String, mayAddRooms: Bool) {
         self.id = id
         self.name = name
+        self.mayAddRooms = mayAddRooms
     }
 }
 
@@ -44,8 +48,8 @@ nonisolated package struct NewRoomDraft: Sendable, Equatable {
     package var rule = FormJoinRule.invite
     /// Whether messages are encrypted.
     package var encrypted = true
-    /// Whether the new room joins the scope's space.
-    package var addToSpace = true
+    /// Whether the new room joins the scope's space (on by default where the switch is offered).
+    package var addToSpace = false
     /// The chosen people.
     package var people: [PersonToken] = []
 
@@ -81,13 +85,25 @@ package final class CreateRoomSheetController: FormSheetController {
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: CreateRoomState?
+    /// Closes the sheet's window (the window's owner), or nil to close it directly.
+    private let close: (() -> Void)?
 
-    /// The sheet over `model`, opened in `context`.
-    package init(model: CreateRoomModel, context: NewRoomContext = NewRoomContext()) {
+    /// The sheet over `model`, opened in `context`, closed by `close` (nil: it closes its own window).
+    package init(model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), close: (() -> Void)? = nil) {
         self.model = model
         self.context = context
+        self.close = close
         super.init()
-        draft.rule = Self.preselectedRule(context: context, offer: model.offer)
+        draft = Self.openingDraft(context: context, offer: model.offer)
+    }
+
+    /// What the sheet holds when it opens in `context`: the rule `preselectedRule` gives, and the space switch on where
+    /// it is offered.
+    package static func openingDraft(context: NewRoomContext, offer: RoomCreationOffer) -> NewRoomDraft {
+        var draft = NewRoomDraft()
+        draft.rule = preselectedRule(context: context, offer: offer)
+        draft.addToSpace = context.space?.mayAddRooms == true
+        return draft
     }
 
     /// Controllers are built in code only.
@@ -120,7 +136,7 @@ package final class CreateRoomSheetController: FormSheetController {
             }
             self.draw(self.model.state)
         }
-        onCancel = { [weak self] in self?.hostWindow?.close() }
+        onCancel = { [weak self] in self?.closeSheet() }
         showStep(1)
     }
 
@@ -167,6 +183,15 @@ package final class CreateRoomSheetController: FormSheetController {
                 showStep(3)
             }
         case .created:
+            closeSheet()
+        }
+    }
+
+    /// Closes the sheet through its owner, or its own window.
+    private func closeSheet() {
+        if let close {
+            close()
+        } else {
             hostWindow?.close()
         }
     }
@@ -226,7 +251,7 @@ package final class CreateRoomSheetController: FormSheetController {
             encryption.toggle.action = #selector(encryptionToggled(_:))
             body.append(encryption)
         }
-        if let space = context.space {
+        if let space = context.space, space.mayAddRooms {
             let add = FormSwitchRow(symbol: nil, title: FormsCopy.addToSpace(space.name), line: FormsCopy.addToSpaceLine(space.name), isOn: draft.addToSpace)
             add.toggle.target = self
             add.toggle.action = #selector(addToSpaceToggled(_:))
@@ -247,12 +272,17 @@ package final class CreateRoomSheetController: FormSheetController {
     /// line of a refusal above the footer.
     private func stepThree() -> FormSheetView {
         let box = PeopleFieldBox(placeholder: context.isGuest ? FormsCopy.guestPeoplePlaceholder : FormsCopy.peoplePlaceholder)
+        box.tokens.offersCoCreator = offersCoCreators
         box.tokens.setTokens(draft.people)
         let picker = PeoplePicker(field: box.tokens, people: nil, server: "")
-        picker.onTokensChange = { [weak self] tokens in self?.draft.people = tokens }
+        picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.createPressed() }
         self.picker = picker
-        let field = FormKit.column([FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, picker.panel], spacing: 8)
+        var parts: [NSView] = [FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, picker.panel]
+        if draft.people.contains(where: \.isCoCreator) {
+            parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
+        }
+        let field = FormKit.column(parts, spacing: 8)
         FormKit.fillWidth(field)
         let state = model.state
         let busy = state == .creating
@@ -268,6 +298,20 @@ package final class CreateRoomSheetController: FormSheetController {
         return FormSheetView(
             width: 520, title: sheetTitle, subtitle: subtitle(), body: [field], step: FormsCopy.step(3, of: stepCount), buttons: [back, create],
             notice: notice(for: state))
+    }
+
+    /// Whether a person chip offers Co-creator: rooms only, on a version with additional creators (3.17.2).
+    private var offersCoCreators: Bool {
+        !context.isSpace && model.offer.coCreators == .offered
+    }
+
+    /// The chips changed: the draft follows them, and step 3 is drawn again when the co-creator line comes or goes.
+    private func peopleChanged(_ tokens: [PersonToken]) {
+        let lineShown = draft.people.contains(where: \.isCoCreator)
+        draft.people = tokens
+        if stepShown == 3, lineShown != tokens.contains(where: \.isCoCreator) {
+            showStep(3)
+        }
     }
 
     /// The glyph of the chosen rule and the name, under the title from step 2 on; nil while the name is empty.
@@ -354,8 +398,12 @@ package final class CreateRoomSheetController: FormSheetController {
         model.reset()
     }
 
-    /// Creates the room from the draft (typed Matrix IDs still in the field become people).
+    /// Creates the room from the draft; what is still typed in the people field becomes chips first, so no one typed is
+    /// dropped (a grey chip's text reaches the model, which refuses it with its problem).
     package func createPressed() {
+        if stepShown == 3 {
+            picker?.commitTyped()
+        }
         keepFields()
         if case .timedOut = model.state {
             model.reset()
@@ -365,7 +413,8 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// The model's fields for `draft` opened in `context`: Anyone makes a public room whose address is the name's
     /// letters and digits joined by hyphens, People in the space restricts it to the scope's space, and the space
-    /// switch places it there.
+    /// switch places it there where the account may add rooms to the space. A grey chip's text goes with the invitees,
+    /// so the model names it as not a Matrix ID instead of the person being dropped.
     package static func fields(of draft: NewRoomDraft, context: NewRoomContext) -> CreateRoomFields {
         let visibility: RoomVisibility = draft.rule == .public ? .publicRoom : .privateRoom
         let joining: CreationJoining =
@@ -375,12 +424,12 @@ package final class CreateRoomSheetController: FormSheetController {
                 .byVisibility
             }
         let place: CreationPlace =
-            if draft.addToSpace, let space = context.space {
+            if draft.addToSpace, let space = context.space, space.mayAddRooms {
                 .inSpace(space.id)
             } else {
                 .standalone
             }
-        let invitees = draft.people.compactMap(\.user).map(\.rawValue).joined(separator: " ")
+        let invitees = draft.people.map { $0.user?.rawValue ?? $0.name }.joined(separator: " ")
         let coCreators = draft.people.filter(\.isCoCreator).compactMap(\.user).map(\.rawValue).joined(separator: " ")
         return CreateRoomFields(
             name: draft.name, topic: draft.topic, visibility: visibility, encrypted: context.isSpace ? false : draft.encrypted,
