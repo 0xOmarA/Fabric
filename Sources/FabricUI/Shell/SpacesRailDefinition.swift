@@ -43,7 +43,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
             guard case .summarised(let summary) = entry.summary else {
                 return nil
             }
-            return SpaceRailItem(id: entry.space, title: RoomTitle(summary.displayName, locale: parameters.locale))
+            return SpaceRailItem(id: entry.space, title: RoomTitle(summary.displayName, locale: parameters.locale), avatar: summary.avatar)
         }
         let diff: ListDiff =
             switch prior {
@@ -79,6 +79,15 @@ nonisolated package struct SpaceRailItem: Sendable, Identifiable, Equatable {
     package let id: RoomId
     /// Its title.
     package let title: RoomTitle
+    /// Its photo, if it has one.
+    package let avatar: MxcUri?
+
+    /// The space `id` titled `title`, with its photo `avatar`.
+    package init(id: RoomId, title: RoomTitle, avatar: MxcUri? = nil) {
+        self.id = id
+        self.title = title
+        self.avatar = avatar
+    }
 }
 
 /// What the rail's builder produces.
