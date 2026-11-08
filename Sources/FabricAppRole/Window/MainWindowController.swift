@@ -110,6 +110,8 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
+    package private(set) var signInPage: NSViewController?
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -389,6 +391,7 @@ package final class MainWindowController: NSWindowController {
         leaveShownAccount(for: session)
         self.session = session
         dismissStorePage()
+        dismissSignInPage()
         toolbar.scopeSearch(.account)
         if case .hidden = toolbar.state {
             toolbar.apply(.shown(call: .none))
@@ -456,6 +459,7 @@ package final class MainWindowController: NSWindowController {
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
         session = nil
+        dismissSignInPage()
         shell.rail.showSpaces(nil)
         settings?.showAccounts()
         clearInspector()
@@ -511,15 +515,34 @@ package final class MainWindowController: NSWindowController {
         }
     }
 
-    /// Shows `controller` (the sign-in form) in place of an account.
+    /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
+    /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
+    /// around it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
         settings?.showAccounts()
         sidebar.showStatus("")
-        sidebar.show(controller)
         pane.showStatus("")
+        dismissSignInPage()
+        toolbar.apply(.hidden)
+        let page = controller.view
+        page.frame = shell.view.bounds
+        page.autoresizingMask = [.width, .height]
+        shell.addChild(controller)
+        shell.view.addSubview(page)
+        signInPage = controller
         followShownConversation()
+    }
+
+    /// Takes the sign-in page down, if it is up.
+    private func dismissSignInPage() {
+        guard let page = signInPage else {
+            return
+        }
+        page.view.removeFromSuperview()
+        page.removeFromParent()
+        signInPage = nil
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).

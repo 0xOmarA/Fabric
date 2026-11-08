@@ -138,8 +138,8 @@ struct SetupPagesTests {
     }
 
     /// Only what the user typed wrong is drawn in `inputError` (3.22.13, rubric 3.22.b): the wrong-password sentences,
-    /// the refused sign-in code, the unmet password parts, the server's weak-password sentence and the passwords that
-    /// differ; every server, network and limit notice is a grey weather line.
+    /// the refused sign-in code, an empty user name or password, the unmet password parts, the server's weak-password
+    /// sentence and the passwords that differ; every server, network and limit notice is a grey weather line.
     @Test func inputErrorsOnlyForWhatWasTyped() throws {
         // Arrange
         let options = Self.everyMethod()
@@ -169,13 +169,15 @@ struct SetupPagesTests {
         #expect(methods == [.wrongCredentials, .wrongCredentialsForNumber(UserNameHint(entry: "12345", serverName: "example.org"))])
         #expect(codes == [.signInCodeRejected])
         #expect(guests.isEmpty)
-        #expect(accounts == [.passwordWeak(shortfall), .passwordsDiffer, .failed(.weakPassword)])
+        #expect(accounts == [.nameEmpty, .passwordEmpty, .passwordWeak(shortfall), .passwordsDiffer, .failed(.weakPassword)])
     }
 
-    /// The window's frames (3.22.1): content 560 × 720 pt, transparent title bar, not resizable, zoom disabled; the
-    /// footer's hairline 65 pt from the bottom with its buttons 20 pt from each edge, at least 96 pt wide and centred
-    /// in the 64 pt bar; the 360 pt column centred horizontally and vertically (within 1 pt) between the title bar and
-    /// the footer, with no scroll view; a page taller than its space scrolls, and the footer stays.
+    /// The window's frames (3.22.1) with Slack's sign-in page in it (`states/001`, `states/002`): content 1280 × 800 pt,
+    /// transparent title bar, not resizable, zoom disabled, no footer bar; the 400 pt column centred horizontally and
+    /// running down from the page's top as Slack's does, its header centred 38 pt down as Slack's brand mark and its
+    /// title's line starting 90 pt down, with no scroll view, the title free to run wider than the column; the primary
+    /// the column's width and 44 pt tall, 20 pt under the password's Forgot Password? and above the "OR" divider, and
+    /// Back centred at the column's foot; a page taller than its space scrolls.
     @Test func setupWindowGeometry() throws {
         // Arrange
         let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: Self.named)
@@ -188,37 +190,372 @@ struct SetupPagesTests {
         let window = try #require(controller.window)
         let view = controller.pageView
         view.layoutSubtreeIfNeeded()
-        let space = 720 - SetupPageView.titleBarHeight - 65
-        let fitted = (column: view.column.frame, scrolls: view.scrollView != nil, height: view.columnHeight)
-        let leading = try #require(view.leadingButton?.frame)
-        let trailing = try #require(view.trailingButton?.frame)
+        let fitted = (column: view.column.frame, scrolls: view.scrollView != nil)
+        let header = try #require(view.column.subviews.first { $0 is SetupTileView }).frame
+        let primary = try #require(view.trailingButton).frame
+        let leading = try #require(view.leadingButton).frame
+        let forgot = try #require(view.column.subviews.first { ($0 as? NSButton)?.title == SetupCopy.forgotPassword }).frame
+        let divider = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == SetupCopy.or.uppercased() }).frame
+        let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
         let tallController = SetupWindowController(page: tall, appIcon: nil)
         tallController.pageView.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(view.frame.size == NSSize(width: 560, height: 720))
+        #expect(view.frame.size == NSSize(width: 1280, height: 800))
         #expect(!window.styleMask.contains(.resizable) && window.styleMask.contains(.fullSizeContentView))
         #expect(window.titlebarAppearsTransparent && window.titleVisibility == .hidden)
         #expect(window.standardWindowButton(.zoomButton)?.isEnabled != true)
-        #expect(view.footerLine.frame == CGRect(x: 0, y: 655, width: 560, height: 1))
-        #expect(leading.minX == 20 && leading.width >= 96 && abs(leading.midY - 688) < 0.5)
-        #expect(trailing.maxX == 540 && trailing.width >= 96 && abs(trailing.midY - 688) < 0.5)
+        #expect(view.rowWidth == 400)
+        #expect(primary == CGRect(x: 440, y: forgot.maxY + 20, width: 400, height: 44))
+        #expect(primary.maxY < divider.minY)
+        #expect(abs(leading.midX - 640) <= 0.5)
         #expect(!fitted.scrolls)
-        #expect(abs((fitted.column.minY - SetupPageView.titleBarHeight) - (space - fitted.height) / 2) <= 1)
-        #expect(view.column.subviews.allSatisfy { $0.frame.minX >= 100 && $0.frame.maxX <= 460 })
+        #expect(fitted.column.minY == 0)
+        #expect(header.midY == 38 && header.height == 30, "\(header)")
+        #expect(title.frame.minY == 90, "\(title.frame)")
+        #expect(view.column.subviews.filter { $0 !== title }.map { ($0 as? SetupFieldBox)?.boxFrame ?? $0.frame }.allSatisfy { $0.minX >= 440 && $0.maxX <= 840 })
+        #expect(title.frame.minX >= 340 && title.frame.maxX <= 940)
         #expect(tallController.pageView.scrollView != nil)
-        #expect(tallController.pageView.footerLine.frame.minY == 655)
     }
 
-    /// The main window's list pane shows the same pages at 200 to 420 pt (260 by default): the column narrows to keep
-    /// 20 pt on each side, and every view of the column (fields, the region pop-up, method buttons, Create Account…
-    /// with its lead-in, a weather line with Try Again, the callout with its buttons, the QR code) and both footer
-    /// buttons stay inside the page; at the setup window's 560 pt the column keeps its 360 pt. The labels fit too: from
-    /// the default 260 pt up, every method button draws its image and title on one line 10 pt clear of its edges, with
-    /// "Sign In with Another Device…" and "Continue with matrix.example.org" the longest; at 200 pt a title that cannot
-    /// share the line drops its image or wraps onto lines the button grows to hold; and no title breaks a word or loses
-    /// a line ("Sign in to matrix.example.org").
-    @Test func pagesFitTheListPane() throws {
+    /// A field's box (3.22.2, 3.22.13) is Slack's 46 pt bordered box (`states/002`: edge rows 326 and 417 at 2x): at rest
+    /// its edge is `controlEdge` with no halo; being edited, Slack's blue `link` edge with a halo of it at 30 percent;
+    /// under a refusal of what was typed into it, Slack's error edge `inputErrorEdge` (#CE365C) with a halo of it at 52
+    /// percent (#E598AB on white, `states/030`).
+    @Test func fieldBoxDrawsEachLookInItsColour() throws {
+        // Arrange
+        let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
+        let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
+        let view = SetupPageView(page: refused, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+        let account = try #require(view.field(.account))
+
+        // Act
+        window.makeFirstResponder(account)
+        let password = try #require(view.box(of: .password))
+        let edited = try #require(view.box(of: .account))
+        let looks = (refused: password.look, edited: edited.look)
+        let refusedColours = (edge: password.edgeColour, halo: password.haloColour)
+        let editedColours = (edge: edited.edgeColour, halo: edited.haloColour)
+        window.makeFirstResponder(nil)
+        let rest = (look: edited.look, edge: edited.edgeColour, halo: edited.haloColour)
+
+        // Assert
+        let light = DesignAppearance.light
+        let error = FabricColor.resolved(.inputErrorEdge, in: light).color
+        let link = FabricColor.resolved(.link, in: light).color
+        #expect(looks.refused == .refused && looks.edited == .focused && rest.look == .rest)
+        #expect(Self.near(Self.hex(refusedColours.edge), 0xCE365C), "\(refusedColours)")
+        #expect(Self.same(refusedColours.edge, error) && Self.same(refusedColours.halo, error.withAlphaComponent(0.52)), "\(refusedColours)")
+        #expect(Self.same(editedColours.edge, link) && Self.same(editedColours.halo, link.withAlphaComponent(0.3)), "\(editedColours)")
+        #expect(Self.same(rest.edge, FabricColor.resolved(.controlEdge, in: light).color) && rest.halo == nil, "\(rest)")
+        #expect(password.boxFrame.height == 46 && edited.boxFrame.height == 46)
+        window.close()
+    }
+
+    /// The first run of `string` with its AppKit attributes.
+    static func firstRun(of string: NSAttributedString) -> AttributedString.Runs.Run? {
+        (try? AttributedString(string, including: \.appKit))?.runs.first
+    }
+
+    /// `colour` as 0xRRGGBB in sRGB, its alpha ignored; 0 for none.
+    static func hex(_ colour: CGColor?) -> Int {
+        guard let colour, let drawn = NSColor(cgColor: colour)?.usingColorSpace(.sRGB) else {
+            return 0
+        }
+        return [drawn.redComponent, drawn.greenComponent, drawn.blueComponent].reduce(0) { ($0 << 8) | Int(($1 * 255).rounded()) }
+    }
+
+    /// A refusal under a field is Slack's field error line (`states/030` at 2x): the sentence in 13 pt Lato in
+    /// `inputError` (#B02B46 in light), its ink 17 pt in from the box's leading edge, with the outline triangle in the
+    /// same colour before it, its ink 1.5 pt in.
+    @Test func refusalIsSlacksFieldErrorLine() throws {
+        // Arrange
+        let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
+        let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
+        let view = SetupPageView(page: refused, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let box = try #require(view.box(of: .password)).boxFrame
+        let sentence = try #require(refused.notice?.sentence)
+        let label = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupLabel }.first { $0.stringValue == sentence })
+        let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
+        let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
+        var lightInk: CGColor?
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
+        let glyph = try #require(view.column.subviews.lazy.compactMap { $0 as? NSImageView }.first { $0.frame.minY >= box.maxY && $0.frame.maxY <= label.frame.maxY })
+
+        // Assert
+        #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
+        #expect(Self.near(Self.hex(lightInk), 0xB02B46), "\(String(describing: ink))")
+        #expect(abs(label.frame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(label.frame.minX + label.textInset - box.minX) pt in")
+        #expect(abs(glyph.frame.minX + SetupNoticeRow.glyphPadding.leading - (box.minX + 1.5)) <= 0.5, "\(glyph.frame) beside \(box)")
+        #expect(glyph.frame.maxX <= box.minX + 16, "\(glyph.frame) beside \(box)")
+        window.close()
+    }
+
+    /// The Create Account user name's suffix is Slack's (`states/004`): drawn in Bold straight after the placeholder
+    /// while the field is empty, and straight after what was typed once the user types, so it moves with the text.
+    @Test func userNameSuffixFollowsWhatWasTyped() throws {
+        // Arrange
+        let page = SetupPages.createAccountPage(server: SetupServer(name: "example.org"), problem: nil, busy: false, context: Self.named)
+        let view = SetupPageView(page: page, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        let box = try #require(view.box(of: .userName))
+        let field = box.field
+        let inset = SetupFieldBox.fieldTextInset(field)
+        let font = try #require(field.font)
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let empty = try #require(box.suffixLabel)
+        let emptyInk = empty.frame.minX + empty.textInset
+        let placeholderEnd = field.frame.minX + inset + (field.placeholderAttributedString?.size().width ?? 0)
+        view.apply([.userName: "noor"])
+        view.layoutSubtreeIfNeeded()
+        let typedInk = empty.frame.minX + empty.textInset
+        let textEnd = field.frame.minX + inset + NSAttributedString(string: "noor", attributes: [.font: font]).size().width
+        let suffixFont = Self.firstRun(of: empty.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
+
+        // Assert
+        #expect(empty.stringValue == ":example.org")
+        #expect(abs(emptyInk - placeholderEnd) <= 1, "the suffix starts \(emptyInk), the placeholder ends \(placeholderEnd)")
+        #expect(abs(typedInk - textEnd) <= 1, "the suffix starts \(typedInk), the typed text ends \(textEnd)")
+        #expect(typedInk < emptyInk - 20)
+        #expect(suffixFont.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true)
+        window.close()
+    }
+
+    /// The region pop-up is drawn as Slack's select (`preferences/007`, `preferences/010`): a field's 46 pt box at the
+    /// column's width with the field's edge, holding a borderless pop-up with no arrows of its own whose title starts where
+    /// a field's text does, and Slack's chevron at the box's trailing end.
+    @Test func regionPopUpIsSlacksSelect() throws {
+        // Arrange
+        var context = Self.named
+        context.values[.account] = "07700 900123"
+        context.region = PhoneRegion(code: "GB")
+        let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: context)
+        let view = SetupPageView(page: page, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let select = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupSelectBox }.first)
+        let account = try #require(view.box(of: .account))
+        let chevron = select.convert(select.chevron.frame, to: view.column)
+        let popUp = select.popUp
+        let titleStart = select.convert(popUp.frame, to: view.column).minX + SetupSelectCell.titleInset
+
+        // Assert
+        #expect(select.boxFrame.size == CGSize(width: 400, height: 46) && select.boxFrame.minX == account.boxFrame.minX, "\(select.boxFrame)")
+        #expect(!popUp.isBordered && (popUp.cell as? NSPopUpButtonCell)?.arrowPosition == .noArrow)
+        #expect(popUp.titleOfSelectedItem == Locale.current.localizedString(forRegionCode: "GB"))
+        #expect(abs(chevron.maxX - (select.boxFrame.maxX - SetupSelectBox.chevronInset)) <= 0.5 && chevron.minY > select.boxFrame.minY && chevron.maxY < select.boxFrame.maxY, "\(chevron)")
+        #expect(abs(titleStart - (account.boxFrame.minX + SetupFieldBox.textInset)) <= 0.5, "\(titleStart)")
+        #expect(Self.same(select.edgeColour, FabricColor.resolved(.controlEdge, in: .light).color))
+        window.close()
+    }
+
+    /// "Sign out of your other devices" is Slack's checkbox (`states/030`): its title in 15 pt Lato beside a 13 pt
+    /// square, the square centred on the title's capitals, ticked while on; clicking it asks for the toggle.
+    @Test func signOutOthersIsSlacksCheckbox() throws {
+        // Arrange
+        let hosts = ValidationHosts(homeserver: try HomeserverURL(validating: "https://example.org"), identityServer: nil, issuer: nil)
+        let session = PasswordResetSession(
+            contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: hosts,
+            interactiveSession: nil)
+        let page = SetupResetPages.page(
+            .choosingPassword(session, nil), media: .email, server: SetupServer(name: "example.org"), context: Self.named, mismatch: false)
+        let view = SetupPageView(page: page, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        var actions: [SetupAction] = []
+        view.onAction = { actions.append($0) }
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let box = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupCheckboxButton }.first)
+        let font = try #require(Self.firstRun(of: box.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
+        let capsMiddle = box.baseline - font.capHeight / 2
+        box.performClick(nil)
+
+        // Assert
+        #expect(box.title == SetupCopy.signOutOthers)
+        #expect(font.familyName == "Lato" && font.pointSize == 15, "\(font)")
+        #expect(box.squareRect.size == CGSize(width: 13, height: 13))
+        #expect(abs(box.squareRect.midY - capsMiddle) <= 0.5, "\(box.squareRect) against capitals at \(capsMiddle)")
+        #expect(actions == [.toggleSignOutOthers])
+        window.close()
+    }
+
+    /// First run's pages are Slack's onboarding step (`states/012`, gallery `02-desktop-onboarding/05`): no header mark;
+    /// the kicker, title and lead at the column's leading edge 77 pt in, left-aligned, the title's line 120 pt down and
+    /// the kicker 28 pt over it; the primary 200 pt wide at the leading edge with the skip on the same row after it; the
+    /// verification methods on that row as Slack's outlined step buttons.
+    @Test func firstRunPagesAreSlacksOnboardingSteps() throws {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
+        var problems: [String] = []
+
+        // Act
+        for step in plan.steps {
+            let page = plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB")
+            let view = SetupPageView(page: page, appIcon: nil)
+            let window = SetupFlowHarness.window(showing: view)
+            view.layoutSubtreeIfNeeded()
+            let labels = view.column.subviews.compactMap { $0 as? SetupLabel }
+            let title = labels.first { $0.stringValue == page.title }
+            if page.header != .none || view.column.subviews.contains(where: { $0 is SetupTileView || $0 is AvatarView }) {
+                problems.append("\(step): a header")
+            }
+            for label in labels where [page.title, page.kicker, page.body?.words].contains(label.stringValue) {
+                let alignment = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ParagraphStyleAttribute.self]?.alignment
+                if label.frame.minX != 77 || alignment != .left {
+                    problems.append("\(step): \(label.stringValue) at \(label.frame.minX), \(String(describing: alignment))")
+                }
+            }
+            if title?.frame.minY != 120 {
+                problems.append("\(step): title at \(String(describing: title?.frame))")
+            }
+            if let kicker = page.kicker, let label = labels.first(where: { $0.stringValue == kicker }), let title, title.frame.minY - label.frame.maxY != 28 {
+                problems.append("\(step): kicker \(label.frame) over \(title.frame)")
+            }
+            let primary = view.trailingButton?.frame
+            let skip = view.leadingButton?.frame
+            let methods = view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame)
+            if let primary, primary.minX != 77 || primary.width < 200 || primary.height != 44 {
+                problems.append("\(step): primary \(primary)")
+            }
+            let row = [primary].compactMap { $0 } + methods
+            if let skip, let first = row.first, abs(skip.midY - first.midY) > 0.5 || skip.minX <= (row.last?.maxX ?? 0) {
+                problems.append("\(step): skip \(skip) beside \(row)")
+            }
+            if let first = row.first, first.minX != 77 {
+                problems.append("\(step): the row starts at \(first.minX)")
+            }
+            if methods.contains(where: { $0.width >= 400 || abs($0.midY - (row.first?.midY ?? 0)) > 0.5 }) {
+                problems.append("\(step): methods \(methods)")
+            }
+            window.close()
+        }
+
+        // Assert
+        #expect(problems.isEmpty, "\(problems)")
+        #expect(plan.page(.verify).methods.count == 2)
+    }
+
+    /// Whether `colour` is `expected` in sRGB, within rounding.
+    static func same(_ colour: CGColor?, _ expected: NSColor) -> Bool {
+        guard let colour, let drawn = NSColor(cgColor: colour)?.usingColorSpace(.sRGB), let wanted = expected.usingColorSpace(.sRGB) else {
+            return false
+        }
+        return [drawn.redComponent - wanted.redComponent, drawn.greenComponent - wanted.greenComponent, drawn.blueComponent - wanted.blueComponent,
+            drawn.alphaComponent - wanted.alphaComponent].allSatisfy { abs($0) < 0.01 }
+    }
+
+    /// The primary (3.22.1) is Slack's sign-in button: #4A154B with a white title; while it cannot be pressed, Slack's
+    /// disabled button (gallery `02-desktop-onboarding/04`), #DDDDDD under a dark #454245 title, not AppKit's dimmed
+    /// title. Drawn at 2x and read pixel by pixel.
+    @Test func primaryIsSlacksButtonEnabledAndDisabled() throws {
+        // Arrange
+        let enabled = SetupPrimaryButton(title: SetupCopy.continueButton, contrast: .standard)
+        let disabled = SetupPrimaryButton(title: SetupCopy.continueButton, contrast: .standard)
+        disabled.isEnabled = false
+
+        // Act
+        let on = try Self.pixels(of: enabled)
+        let off = try Self.pixels(of: disabled)
+
+        // Assert
+        #expect(Self.near(on.fill, 0x4A154B), "\(String(on.fill, radix: 16))")
+        #expect(on.lightest > 0xF0, "the enabled title's lightest channel is \(on.lightest)")
+        #expect(Self.near(off.fill, 0xDDDDDD), "\(String(off.fill, radix: 16))")
+        #expect(off.darkest < 0x50, "the disabled title's darkest channel is \(off.darkest), AppKit's dimmed grey")
+    }
+
+    /// Whether two colours are within 2 of each other in every channel.
+    static func near(_ colour: Int, _ expected: Int) -> Bool {
+        [16, 8, 0].allSatisfy { abs((colour >> $0) & 0xFF - (expected >> $0) & 0xFF) <= 2 }
+    }
+
+    /// `button` drawn light in a window, in sRGB: the colour 8 pt in from its leading edge on its middle row, and the
+    /// darkest and lightest channel over its title's middle (the middle 260 pt, the middle 20 pt of the height).
+    static func pixels(of button: NSButton) throws -> (fill: Int, darkest: Int, lightest: Int) {
+        let window = SetupFlowHarness.window(showing: NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 44)))
+        window.appearance = NSAppearance(named: .aqua)
+        button.frame = NSRect(x: 0, y: 0, width: 400, height: 44)
+        window.contentView?.addSubview(button)
+        let cached = try #require(button.bitmapImageRepForCachingDisplay(in: button.bounds))
+        button.cacheDisplay(in: button.bounds, to: cached)
+        window.close()
+        let bitmap = try #require(cached.converting(to: .sRGB, renderingIntent: .default))
+        let scale = CGFloat(bitmap.pixelsWide) / button.bounds.width
+        func rgb(_ x: CGFloat, _ y: CGFloat) -> [Int] {
+            let colour = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale)) ?? .clear
+            return [colour.redComponent, colour.greenComponent, colour.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        let fill = rgb(8, 22)
+        var darkest = 255
+        var lightest = 0
+        for x in stride(from: CGFloat(70), to: 330, by: 1 / scale) {
+            for y in stride(from: CGFloat(12), to: 32, by: 1 / scale) {
+                let channels = rgb(x, y)
+                darkest = min(darkest, channels.max() ?? 255)
+                lightest = max(lightest, channels.min() ?? 0)
+            }
+        }
+        return ((fill[0] << 16) | (fill[1] << 8) | fill[2], darkest, lightest)
+    }
+
+    /// A page taller than the window (3.22.1), as the method page in the main window at its least size, 760 × 480 pt,
+    /// scrolls and opens at its top, its header and title whole under the title bar, also after the window shrank to
+    /// that size from its default.
+    @Test func overflowingPageOpensAtItsTop() throws {
+        // Arrange
+        let options = Self.everyMethod()
+        var context = Self.named
+        context.values[.account] = "07700 900123"
+        context.values[.password] = "x"
+        context.region = PhoneRegion(code: "GB")
+        let page = SetupPages.page(for: .choosing(options, nil), context: context)
+        let controller = SetupWindowController(page: page, appIcon: nil)
+        controller.pageView.apply(context.values)
+        let window = try #require(controller.window)
+        controller.pageView.layoutSubtreeIfNeeded()
+
+        // Act
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 760, height: 480)), display: false)
+        controller.pageView.layoutSubtreeIfNeeded()
+        let view = controller.pageView
+        let scroll = view.scrollView
+        let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
+        let titleOnPage = view.convert(title.bounds, from: title)
+        let header = try #require(view.column.subviews.first { $0 is SetupTileView })
+        let headerOnPage = view.convert(header.bounds, from: header)
+
+        // Assert
+        #expect(scroll != nil, "the page did not overflow the window")
+        #expect(scroll?.contentView.bounds.origin.y == 0, "the page opened scrolled by \(scroll?.contentView.bounds.origin.y ?? 0) pt")
+        #expect(headerOnPage.midY == SetupPageView.headerCentre, "\(headerOnPage)")
+        #expect(titleOnPage.minY == SetupPageView.titleTop, "\(titleOnPage)")
+        window.close()
+    }
+
+    /// The page fits its column wherever Fabric shows it: the setup window's 560 pt and the main window from its least
+    /// 760 pt (the page covers the window while no account is signed in). The column keeps its 400 pt; every view of the
+    /// column (fields, the region pop-up, method buttons, Create Account… with its lead-in, a weather line with Try
+    /// Again, the callout with its buttons, the QR code) stays inside the page; every method button draws its image and
+    /// title on one line 12 pt clear of its edges, "Sign In with Another Device…" and "Continue with
+    /// matrix.example.org" the longest; no title breaks a word or loses a line ("Sign in to matrix.example.org"); and
+    /// every field's placeholder ("Matrix ID, Email or Phone Number", "@you:example.org or example.org") fits its field
+    /// whole.
+    @Test func pagesFitTheirColumn() throws {
         // Arrange
         var context = Self.named
         context.values[.account] = "07700 900123"
@@ -230,52 +567,74 @@ struct SetupPagesTests {
         let longName = SetupContext(serverName: "matrix.example.org", values: [.server: "matrix.example.org"])
         let oauth = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]))
         let pages = [
+            ("step1", SetupPages.page(for: .askingServer(nil), context: SetupContext())),
             ("oauth", SetupPages.page(for: .choosing(oauth, nil), context: longName)),
             ("methods", SetupPages.page(for: .choosing(Self.everyMethod(), .connection(.offline)), context: context)),
             ("callout", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: Self.named)),
             ("grant", SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)),
+            ("create", SetupPages.createAccountPage(server: SetupServer(name: "matrix.example.org"), problem: nil, busy: false, context: longName)),
         ]
         var outside: [String] = []
         var unfitted: [String] = []
+        var placeholders: [String] = []
         var widths: [CGFloat: CGFloat] = [:]
 
         // Act
-        for width in [CGFloat(200), 260, 420, 560] {
+        for width in [CGFloat(560), 760] {
             for (name, page) in pages {
                 let view = SetupPageView(page: page, appIcon: nil)
-                view.frame = NSRect(x: 0, y: 0, width: width, height: 640)
+                view.frame = NSRect(x: 0, y: 0, width: width, height: 720)
                 view.layoutSubtreeIfNeeded()
                 widths[width] = view.rowWidth
                 let placed = Self.descendants(of: view.column).map { (type(of: $0), view.column.convert($0.frame, to: view)) }
-                    + [view.leadingButton, view.trailingButton].compactMap { $0 }.map { (type(of: $0), $0.frame) }
                 for (kind, frame) in placed where frame.minX < -0.5 || frame.maxX > width + 0.5 {
                     outside.append("\(name) at \(width): \(kind) \(frame)")
                 }
-                unfitted += Self.unfittedLabels(in: view, oneLine: width >= 260).map { "\(name) at \(width): \($0)" }
+                unfitted += Self.unfittedLabels(in: view, oneLine: true).map { "\(name) at \(width): \($0)" }
+                placeholders += Self.unfittedPlaceholders(in: view).map { "\(name) at \(width): \($0)" }
             }
         }
 
         // Assert
         #expect(outside.isEmpty, "\(outside)")
         #expect(unfitted.isEmpty, "\(unfitted)")
-        #expect(widths == [200: 160, 260: 220, 420: 360, 560: 360])
+        #expect(placeholders.isEmpty, "\(placeholders)")
+        #expect(widths == [560: 400, 760: 400])
+    }
+
+    /// The fields of `view`'s page whose placeholder, as the field draws it (its cell keeps 2 pt beside the text), is
+    /// wider than the field.
+    static func unfittedPlaceholders(in view: SetupPageView) -> [String] {
+        boxes(in: view.column).compactMap { box in
+            let field = box.field
+            guard let placeholder = field.placeholderAttributedString else {
+                return "a field with no placeholder"
+            }
+            let needed = placeholder.size().width.rounded(.up) + 2 * TextFieldPadding.horizontal
+            return needed > field.frame.width + 0.5 ? "\(placeholder.string) needs \(needed) of \(field.frame.width)" : nil
+        }
+    }
+
+    /// Every field box below `view`.
+    static func boxes(in view: NSView) -> [SetupFieldBox] {
+        view.subviews.flatMap { child in (child as? SetupFieldBox).map { [$0] } ?? boxes(in: child) }
     }
 
     /// The labels of `view`'s page that do not fit, measured from what each draws: a method button whose image and title
-    /// take more than its width less 10 pt on each side on one line (or, where `oneLine` is false, whose wrapped title
+    /// take more than its width less 12 pt on each side on one line (or, where `oneLine` is false, whose wrapped title
     /// is not held by its height or still has its image), and a title with a word wider than its label draws (the
     /// label's cell pads the text) or more lines than its height shows.
     static func unfittedLabels(in view: SetupPageView, oneLine: Bool) -> [String] {
         var unfitted: [String] = []
         let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
         for button in descendants(of: view.column).compactMap({ $0 as? SetupMethodButton }) {
-            let room = button.frame.width - 20
+            let room = button.frame.width - 2 * SetupMethodButton.inset
             let content = button.attributedTitle.size().width + (button.image?.size.width ?? 0)
-            if content <= room + 0.5, button.frame.height == 36 {
+            if content <= room + 0.5, button.frame.height == SetupMethodButton.height {
                 continue
             }
             let lines = button.attributedTitle.boundingRect(with: NSSize(width: room, height: .greatestFiniteMagnitude), options: options).height
-            if oneLine || button.image != nil || lines + 16 > button.frame.height {
+            if oneLine || button.image != nil || lines + 2 * SetupMethodButton.wrappedPadding > button.frame.height {
                 unfitted.append("\(button.method.title) takes \(content) of \(room) in \(button.frame.size)")
             }
         }

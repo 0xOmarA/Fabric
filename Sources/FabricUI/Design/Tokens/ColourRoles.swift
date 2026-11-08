@@ -144,6 +144,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case primaryDisabledFill
     /// 2.6.10; used by C67, C69 a disabled primary button's title on `primaryDisabledFill`; new role
     case primaryDisabledText
+    /// 2.6.10; used by 3.22 and 3.23: the sign-in and first-run pages' primary button, Slack's aubergine sign-in button
+    case signInPrimary
+    /// 2.6.10; used by 3.22 and 3.23: the sign-in and first-run pages' primary while it cannot be pressed, Slack's disabled button (gallery `02-desktop-onboarding/04`)
+    case signInPrimaryDisabled
+    /// 2.6.10; used by 3.22 and 3.23: the pages' lead and the disabled primary's title, Slack's sign-in lead (`states/002`, `states/004`)
+    case signInSecondaryText
+    /// 2.6.10; used by 3.22's callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`)
+    case signInNoteFill
     /// 2.6.10; used by red titles: C38, C65 destructive menu items
     case destructive
     /// 2.6.10; used by C67 destructive button (new role, 2.6.15)
@@ -152,6 +160,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case failure
     /// 2.6.10; used by refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15)
     case inputError
+    /// 2.6.10; used by the edge of a field whose input was refused and its halo at 52 percent: 3.22's field boxes, Slack's field error (`states/030`) (new role, 2.6.15)
+    case inputErrorEdge
     /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
     case presenceOnline
     /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
@@ -265,10 +275,15 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
         case .primaryDisabledFill: ColourDefinition(.hex(0xD1DFE8), .hex(0x1B3644), .hex(0xC2D3E0), .hex(0x24485A))
         case .primaryDisabledText: ColourDefinition(.hex(0x4F4D4B), .hex(0xABABAD), .hex(0x2E2C2B), .hex(0xE3E4E5))
+        case .signInPrimary: ColourDefinition(.hex(0x4A154B), .hex(0x611F69), .hex(0x3F0E40), .hex(0x4A154B))
+        case .signInPrimaryDisabled: ColourDefinition(.hex(0xDDDDDD), .white(0.16), .hex(0xC8C8C8), .white(0.2))
+        case .signInSecondaryText: ColourDefinition(.hex(0x454245), .hex(0xD1D2D3), .hex(0x2C2A2C), .hex(0xE3E4E5))
+        case .signInNoteFill: ColourDefinition(.hex(0xFAEBBE), .hex(0xF2B634, alpha: 0.12), .hex(0xF7E1A1), .hex(0xF2B634, alpha: 0.16))
         case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
-        case .inputError: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
+        case .inputError: ColourDefinition(.hex(0xB02B46), .hex(0xF07A93), .hex(0x8E1F38), .hex(0xFF9EB3))
+        case .inputErrorEdge: ColourDefinition(.hex(0xCE365C), .hex(0xE0607E), .hex(0xA8203F), .hex(0xF07A96))
         case .presenceOnline: ColourDefinition(.hex(0x0A6E42), .hex(0x3DBB83), .hex(0x075A36), .hex(0x5FD39F))
         case .presenceAway: ColourDefinition(.role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline))
         case .warningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))

@@ -98,6 +98,10 @@ nonisolated package enum SetupCopy {
     package static let wrongPassword = "The password is incorrect."
     /// The wrong password, on a page with the account field.
     package static let wrongAccountOrPassword = "The account or password is incorrect."
+    /// Continue over an empty account field.
+    package static let enterAccount = "Enter your Matrix ID, email or phone number."
+    /// Continue over an empty password field.
+    package static let enterPassword = "Enter your password."
     /// The hint after a refused number without "+": a user name of digits is typed as a full Matrix ID.
     package static func numericNameHint(_ hint: UserNameHint) -> String {
         "If \(hint.entry) is your user name, enter \(hint.matrixID) instead."
@@ -129,6 +133,10 @@ nonisolated package enum SetupCopy {
     }
     /// A refused code.
     package static let signInCodeRefused = "This code is incorrect or has expired."
+    /// Continue over an empty sign-in code.
+    package static let enterSignInCode = "Enter the sign-in code."
+    /// The terms row's checkbox, before the policy's name.
+    package static let agreePrefix = "I agree to the"
 
     /// The guest page's title.
     package static let guestTitle = "Join as a Guest"

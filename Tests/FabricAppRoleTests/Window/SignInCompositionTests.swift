@@ -22,9 +22,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SignInCompositionTests {
-    /// A Mac with no account launches to the sign-in form; a password sign-in creates the account, whose store custody
-    /// finds usable and whose creation transaction seeded the bootstrap checklist, and the window shows its room list in
-    /// place of the form.
+    /// A Mac with no account launches to the sign-in page over the window's whole content with the toolbar hidden, as
+    /// Slack shows its sign-in page; a password sign-in creates the account,
+    /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
+    /// shows its room list and its toolbar in place of the page.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
         // Arrange
         let scene = try AppScene()
@@ -34,7 +35,10 @@ struct SignInCompositionTests {
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
         let signIn = try #require(composition.signIn)
-        let formShown = composition.window?.sidebar.shown === signIn.controller
+        let formShown = composition.window?.signInPage === signIn.controller
+        let shell = try #require(composition.window?.shell.view)
+        let pageOver = (inShell: shell.subviews.contains { $0 === signIn.controller.view }, frame: signIn.controller.view.frame, last: shell.subviews.last)
+        let toolbarOverPage = composition.window?.toolbar.state
 
         // Act
         signIn.model.submitServer(Self.server)
@@ -43,6 +47,8 @@ struct SignInCompositionTests {
         signIn.model.signIn(user: "me", password: "secret")
         await scene.settle { composition.window?.session != nil || Self.hasStopped(signIn.model.state) }
         let shown = try #require(composition.window?.session?.surface.account)
+        let pageAfterSignIn = composition.window?.signInPage
+        let toolbarAfterSignIn = composition.window?.toolbar.state
         let verdict = await StoreCustody(
             custodian: scene.custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: scene.paths
         ).check(shown.key, deadline: .background)
@@ -51,6 +57,11 @@ struct SignInCompositionTests {
 
         // Assert
         #expect(formShown)
+        #expect(pageOver.inShell && pageOver.last === signIn.controller.view, "the page is not over the window's content")
+        #expect(pageOver.frame == shell.bounds, "the page covers \(pageOver.frame) of \(shell.bounds)")
+        #expect(toolbarOverPage.map { if case .hidden = $0 { true } else { false } } == true, "the toolbar shows over the sign-in page")
+        #expect(pageAfterSignIn == nil, "the sign-in page stayed over the account's window")
+        #expect(toolbarAfterSignIn.map { if case .hidden = $0 { false } else { true } } == true, "the toolbar stayed hidden")
         #expect(Self.isChoosing(methods), "\(methods)")
         #expect(shown.userId == AppScene.me)
         #expect(shown.deviceId == (try DeviceId("NEWDEVICE")))

@@ -141,6 +141,12 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
     ///   identity-reset line has no button, and the This Mac row keeps the recovery key and Reset Identity….
     /// - The row never repeats a way out the This Mac row offers: Enter Recovery Key… and Verify This Mac… show once,
     ///   on the This Mac row.
+    /// - A fix that writes secret storage with this Mac's cross-signing keys (Set Up Recovery…, Change Recovery Key…,
+    ///   Finish Setting Up…) shows only beside a verified Mac: every such write needs the account's three private
+    ///   cross-signing keys on this Mac, equal to the published ones (EI 1.26), and a Mac that is not verified, whose
+    ///   identity changed or that has no identity yet never holds them, so the button could only fail with "This device
+    ///   does not hold the keys this needs". Without a recovery the line says recovery waits for this Mac; with one it keeps
+    ///   its sentence and offers nothing until this Mac is verified. While this Mac's standing is read they wait with it.
     package init(_ verdict: CryptoConfigurationVerdict, beside identity: OwnIdentityState, verifiers: [DeviceId]) {
         let thisMac = ThisMacRowContent(identity)
         let line: KeyStorageLine =
@@ -152,8 +158,14 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
                 KeyStorageLine(.loading)
             case (.privateKeysMismatchPublished, _) where verifiers.isEmpty:
                 KeyStorageLine(SecurityRowCopy.identityResetElsewhere, fix: nil)
-            default:
+            case (_, .verified):
                 KeyStorageLine(verdict)
+            case (_, .loading) where KeyStorageLine(verdict).fix?.needsHeldIdentity == true:
+                KeyStorageLine(.loading)
+            case (.noSecretStorage, _):
+                KeyStorageLine(SecurityRowCopy.recoveryAwaitsThisMac, fix: nil)
+            default:
+                KeyStorageLine(verdict).withoutFixNeedingHeldIdentity
             }
         self.init(
             line.sentence, fix: line.fix.flatMap { fix in fix.onThisMacRow.map(thisMac.offers) == true ? nil : fix },
@@ -166,6 +178,11 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
         self.fix = fix
         self.link = link
         self.isLoading = isLoading
+    }
+
+    /// The line without a fix that only a Mac holding the account's cross-signing keys can carry out.
+    private var withoutFixNeedingHeldIdentity: KeyStorageLine {
+        fix?.needsHeldIdentity == true ? KeyStorageLine(sentence, fix: nil, link: link, isLoading: isLoading) : self
     }
 }
 
@@ -206,6 +223,16 @@ nonisolated package enum KeyStorageFix: Sendable, Equatable {
         case .enterRecoveryKey: .enterRecoveryKey
         case .verifyThisMac: .verifyWithAnotherDevice
         case .setUpRecovery, .changeRecoveryKey, .finishSettingUp, .updateRecovery, .removeOtherCopies: nil
+        }
+    }
+
+    /// Whether the fix writes secret storage from this Mac's own cross-signing keys, which only a verified Mac holds
+    /// (`OperationPreparation.secretStorage` ends any other with `crossSigningKeysNotHeld`). Update Recovery… unlocks the
+    /// older key first and adopts the identity it holds, and Remove Other Copies… writes no secret, so neither needs them.
+    var needsHeldIdentity: Bool {
+        switch self {
+        case .setUpRecovery, .changeRecoveryKey, .finishSettingUp: true
+        case .updateRecovery, .removeOtherCopies, .enterRecoveryKey, .verifyThisMac: false
         }
     }
 }
@@ -359,6 +386,8 @@ nonisolated package enum SecurityRowCopy {
     package static let recoverySetUp = "Recovery is set up."
     /// `noSecretStorage`.
     package static let recoveryMissing = "Recovery isn't set up."
+    /// `noSecretStorage` on a Mac that is not verified yet.
+    package static let recoveryAwaitsThisMac = "Recovery can be set up once this Mac is verified."
     /// A secret is missing from secret storage.
     package static let recoveryIncomplete = "Your recovery key doesn't hold all your keys yet."
     /// `secretEncryptedWithNonDefaultKey`.

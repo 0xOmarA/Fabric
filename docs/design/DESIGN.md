@@ -1293,8 +1293,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's dark labels measure #F8F8F8 (`preferences/004`) |
 | `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccountDetail` (an account row's user ID, or "Guest") | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
-| `setupTitle` (sign-in, first run) | 26 bold, two lines | no | `bodyText` | revision 2 [S22] |
-| `setupBody` | 13 regular, centred | no | `metaText` | revision 2 [S22] |
+| `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
+| `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
 | `sasEmojiName` | 11 regular, one line | no | `metaText` | revision 2 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
@@ -1924,10 +1924,15 @@ exemption for code.
 | `primaryGreen` | #007A5A | #007A5A | #006249 | #006249 | glass as `bezelColor` with `tintProminence = .primary`; card | white glyph 5.34 m, IC 7.39 | C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it |
 | `primaryDisabledFill` | #D1DFE8 | #1B3644 | #C2D3E0 | #24485A | card | decorative; the title carries the button | C67, C69 a disabled primary button's fill, Slack's disabled Next (`gallery-2026-11/03…/02-create-channel/02`) |
 | `primaryDisabledText` | #4F4D4B | #ABABAD | #2E2C2B | #E3E4E5 | `primaryDisabledFill` | 4.5:1. L 6.18, D 5.56 | C67, C69 a disabled primary button's title |
+| `signInPrimary` | #4A154B | #611F69 | #3F0E40 | #4A154B | the sign-in window's `cardBackground` | `onPrimary` L 14.0, D 11.0, L IC 15.6, D IC 14.0 | 3.22 and 3.23: the sign-in and first-run pages' primary, Slack's aubergine sign-in button (`states/001`: #4A154B) |
+| `signInPrimaryDisabled` | #DDDDDD | white 16%, renders #3F4145 | #C8C8C8 | white 20% | the sign-in window's `cardBackground` | `signInSecondaryText` L 7.30, D 6.75, L IC 8.51, D IC 6.98 | 3.22 and 3.23: the primary while it cannot be pressed, Slack's disabled button (gallery `02-desktop-onboarding/04`: #DDDDDD under a dark title) |
+| `signInSecondaryText` | #454245 | #D1D2D3 | #2C2A2C | #E3E4E5 | card, `signInPrimaryDisabled` | L 9.91, D 11.2, L IC 14.2 | 3.22 and 3.23: the pages' lead (`setupBody`) and the disabled primary's title, Slack's sign-in lead (`states/002`, `states/004`: #454245) |
+| `signInNoteFill` | #FAEBBE | #F2B634 12%, renders #342F23 | #F7E1A1 | #F2B634 16% | card | `bodyText` L 14.5, D 8.80; `link` L 5.24, D 4.68, L IC 6.59, D IC 5.85 | 3.22's callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`: #FAEBBE) |
 | `destructive` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, menu glass | 4.5:1. L 6.16; D 6.00, menu glass 4.61 m; menus L 5.75, L IC 7.21, D IC 6.47 | red titles: C38, C65 destructive menu items |
 | `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |
-| `inputError` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover`, the sheet background (C67), the sign-in window | 4.5:1 text, 3:1 glyph. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15) |
+| `inputError` | #B02B46 | #F07A93 | #8E1F38 | #FF9EB3 | card, `rowHover`, the sheet background (C67), the sign-in window | 4.5:1 text, 3:1 glyph. L 6.40, hover 5.76; D 6.37, hover 5.80; L IC 8.74, hover 7.49; D IC 8.69, hover 7.32 | refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; Slack's field error text and triangle (`states/030`: #B02B46); `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15) |
+| `inputErrorEdge` | #CE365C | #E0607E | #A8203F | #F07A96 | card, the sign-in window | 3:1 edge. L 4.88, D 4.95, L IC 7.13, D IC 6.39 | the edge of a field whose input was refused, and its 4 pt halo at 52 percent: Slack's field error edge and halo (`states/030`: #CE365C under #E598AB) (new role, 2.6.15) |
 | `presenceOnline`, `presenceAway` | #0A6E42 | #3DBB83 | #075A36 | #5FD39F | the surface behind an avatar on a card, cut out by 2 pt (C28): card, `rowHover`, each row tint, `resultCard`; popover and menu glass | mark 3:1. L 6.32 on the card, hover 5.69, mention row 5.84, open root 5.76, on `tileFill` 5.61, opaque menu glass 5.78; D 6.95 on the card, hover 6.33, mention row 6.08, open root 6.07, result card 5.69, opaque menu glass 6.07; L IC 7.39, D IC 7.45 at their worst | C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme` |
 | `warningGlyph` | #8A6200 | #F2C15A | #6B4C00 | #FFD27A | composer glass; chips | 3:1. L 5.40, D 7.28 on the stand-ins; L IC 7.10, D IC 9.72 | C56 |
 | `bannerWarningFill`, `bannerWarningGlyph` | #FDF3D6; #8A6200 | #F2B634 14%, renders #383224; #F2C15A | #FBEBC0; #6B4C00 | #F2B634 18%; #FFD27A | card | glyph L 4.96, D 7.61, L IC 6.67; body D 8.41; meta L 5.84, D 5.55, L IC 8.25, D IC 6.62 | C37 |
@@ -1944,8 +1949,8 @@ Red stays for a send that definitely failed, for destructive actions (3.0) and f
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
 and `systemGreen` as tints on glass, which the system draws (2.9.2).
 
-`inputError` has `failure`'s four values and is its own role so that `ColourAudit` can tell by role where each is
-drawn: 3.20 to 3.23 allow `failure` and `destructive` only on destructive buttons and `inputError` only in 3.22.13's
+`inputError` and `inputErrorEdge` are Slack's field error (`states/030`: the edge #CE365C with a #E598AB halo, the line
+and its triangle #B02B46), their own roles so that `ColourAudit` can tell by role where each is drawn: 3.20 to 3.23 allow `failure` and `destructive` only on destructive buttons and `inputError` only in 3.22.13's
 refusals of input. Those refusals are red on purpose, as Slack marks a wrong entry (`states/030`, `states/032`: red
 text and an outline triangle under the field). The "never red" rules of 3.21 and 3.22 cover weather lines and banners,
 which use `metaText` and the banner roles, never `inputError`.
@@ -2200,7 +2205,7 @@ What changed when B became the shipped light values:
 | Dark `listSelectedText` | #FCD3FF, 5.72:1 m, Slack's value | #FFFFFF, 7.55:1 | [Pal] itself calls #FCD3FF pale pink, and [D42] allows no pink in dark. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
-| `presenceOnline`, `presenceAway`, `inputError`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
+| `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
 
 Revision 2's roles retire with the Messages look: `bubbleSentTop` and the other bubble roles, `bubbleSelected`,
 `bubblePending` (now C40's 60 percent opacity), `codeBackgroundSent`, `replyQuote*`, `replyLine`, `statusText`,
@@ -14109,10 +14114,11 @@ logos.
   in dark), under the transparent title bar. The window draws no field: only main windows do (2.9.4). The page, its
   fields, method buttons, notices and footer are content (2.9.3), so nothing in the window is glass; the system draws
   the window's frame and the sheets and menus that open from it.
-- Column: 360 pt wide, centred horizontally. It is centred vertically in the space between the title bar and the
-  footer (equal flexible space above the header and below the last control), never pinned to the top, with at least 24
-  pt above and below. When a page is taller than that space (the fullest method page), the column scrolls in an
-  `NSScrollView` with the system's overlay scroller, and the footer stays.
+- Column: 400 pt wide, centred horizontally, running down from the page's top as Slack's sign-in pages do
+  (`states/001`, gallery `02-desktop-onboarding/01`): the header, Slack's brand mark, centred 38 pt under the page's
+  top, the title's line 90 pt down (its capitals about 95 pt down), the rest under it, with at least 32 pt under the
+  last control. When a page is taller than the window (the fullest method page in the main window at its least size),
+  the column scrolls in an `NSScrollView` with the system's overlay scroller, and the page opens at its top.
 - Footer: a 1 pt `hairline` across the window, then a 64 pt bar on `cardBackground`, as Slack's modal footer places
   Back and the primary (`states/026`). The leading button sits 20 pt from the leading edge, the trailing one 20 pt
   from the trailing edge, at least 96 pt wide. They are [C67]'s sheet buttons, drawn by Fabric on borderless
@@ -14136,21 +14142,30 @@ glass view or glass bezel in the sign-in window, the footer's buttons included);
 Every page of the window, the stage pages of registration and the reset pages are built from these parts, top to
 bottom, each present only where its page says.
 
-- Header. Step 1: the app icon at 64 pt (`NSApp.applicationIconImage`). Every later page that concerns a server: that
-  server's tile, the rail's account tile ([C31], 3.19) scaled from 36 to 48 pt (radius 13, the initial 25 pt
-  Heavy), so the page names the server the way the rail will (`states/009`). First-run pages: their symbol (3.23). 16
-  pt under the header: the title.
+- Header, at the size of Slack's brand mark (`states/001`: 30 pt tall). Step 1: the app icon at 36 pt
+  (`NSApp.applicationIconImage`; its tile, inside the icon's margin, 30 pt). Every later page that concerns a server:
+  that server's tile, the rail's account tile ([C31], 3.19) at 30 pt (radius and Heavy initial scaled from the 48 pt
+  tile's 13 and 25 pt), so the page names the server the way the rail will (`states/009`). First-run pages have none,
+  as Slack's onboarding steps have none (3.23).
 - Title: `setupTitle` (26 pt Bold, `labelColor`), centred, at most two lines.
 - Body: 8 pt under the title, `setupBody` (13 pt Regular, `metaText`), centred, at most three lines. A server name, an
   address or a number the user typed that the body names is Semibold `labelColor` ("Enter the code sent to **+44 7700
   900123**."), as Slack bolds the address on its pages (`states/001`).
 - Controls start 24 pt under the body.
-- Text field: the system's `NSTextField` (`NSSecureTextField` for passwords) at `.controlSize(.extraLarge)` (36 pt),
-  the column's width, with the system's bezel, font and focus ring, which reads as Slack's bordered field with its
-  blue focus halo (`states/002`). The placeholder is the field's label and its accessibility label, as on Slack's and
-  Apple's sign-in pages. Fields are 12 pt apart.
-- Region pop-up: an `NSPopUpButton` at `.controlSize(.extraLarge)`, the column's width, showing the region's name with
-  its calling code ("United Kingdom (+44)"); the menu is the system's.
+- Text field: a borderless `NSTextField` (`NSSecureTextField` for passwords) in Slack's bordered box (`states/002`
+  at 2x: edge rows 326 and 417, so 46 pt), the column's width, radius 12, a 1 pt `controlEdge`; being edited, a `link`
+  edge with a 4 pt halo of it at 30 percent; under a refusal of what was typed into it, Slack's field error
+  (`states/030`): an `inputErrorEdge` edge with a 4 pt halo of it at 52 percent. The placeholder is the field's label and its accessibility label, as on Slack's and
+  Apple's sign-in pages. Fields are 12 pt apart. A field with a suffix (Create Account's ":example.org") draws it in
+  18 pt Bold `nameText` straight after the placeholder or what was typed, in the same line, so it moves as the user
+  types, as Slack's ".slack.com" (`states/004`).
+- Region pop-up: Slack's select (`preferences/007`, `preferences/010`): a field's box (46 pt, the column's width,
+  radius 12, the field's edge and focus) holding a borderless `NSPopUpButton` with no arrows, the region's name in
+  18 pt `nameText` where a field's text starts, and a `chevron.down` in `nameText` whose ink ends 10.5 pt in from the
+  box's trailing edge; a click anywhere in the box opens the system's menu.
+- Checkbox ("Sign out of your other devices", a terms row): Slack's checkbox (`states/030` at 2x): a 13 pt square of
+  radius 2 with a 1 pt `metaText` edge, filled `link` with an `onPrimary` tick while on, 12 pt, then the title in 15 pt
+  Lato `bodyText`, the square centred on the title's capitals.
 - Method button (a part of this section, not a 2.11 component; registered with `CustomViewAudit`): 36 pt, the column's
   width, outlined as Slack's provider buttons are (8 pt radius, 1 pt `controlEdge`, `cardBackground` fill, `rowHover`
   on hover and while pressed), never glass; an image (when the method has one) at 16 pt, 8 pt, then the label in the
@@ -14163,13 +14178,21 @@ bottom, each present only where its page says.
 - Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives.
 - Notice slot: 12 pt under the field or method it concerns, the column's width, holding at most one of: a status line
   (a 12 pt spinning `NSProgressIndicator`, 6 pt, then 13 pt Regular `metaText`, such as "Looking up example.org…"); a
-  refusal of input (the outline `exclamationmark.triangle` at 13 pt and the sentence in 13 pt Regular, both
-  `inputError`); a weather line (3.21.1); or an inline callout (a compact [C37]: the warning kind, 8 pt radius, 12 pt
-  padding, a 16 pt glyph, the sentence in `bannerText`, its buttons as [C37]'s push buttons on a row under it). A new
+  refusal of input as Slack's field error line (`states/030` at 2x: the outline `exclamationmark.triangle`, its ink
+  1.5 pt in from the box's leading edge and standing on the baseline, and the sentence in 13 pt on 18 with its ink
+  17 pt in and its capitals 12.5 pt under the box, both `inputError`); a weather line (3.21.1) in the same geometry in
+  `metaText`; or the callout, Slack's yellow note (gallery `02-desktop-onboarding/01`): `signInNoteFill`,
+  radius 4, a 20 × 10 pt pointer on its top edge 36 pt in, pointing up at the field, 20 pt under the field and 18 pt
+  over Continue, the sentence in 15 pt `bodyText` and its links in 15 pt `link` on the next line, both starting 16 pt
+  in. A new
   notice replaces the old one.
 - Busy state: while a request the page sent is running, the page's inputs and method buttons are disabled (a temporary
   state), the notice slot shows its status line, the footer's primary is disabled, and the leading button reads
-  Cancel, which cancels the request and returns the page to its state before it.
+  Cancel, which cancels the request and returns the page to its state before it. Outside the busy state the primary
+  is always pressable, as Slack's sign-in and sign-up buttons stay aubergine over empty fields (`states/003`): pressed
+  over an empty field it sends nothing and refuses that field with the sentence that asks for it ("Enter your
+  password.", "Enter the sign-in code.", "Enter an email address.", "Enter a user name.", "Enter the code.", "Enter a
+  new password.") under it.
 Check: `everySignInStateRenders` (each part in each state, light and dark, Increase Contrast for the fields and method
 buttons); `inputErrorsOnlyForWhatWasTyped` (new; `ColourAudit` over every 3.22 render: `inputError` appears exactly in
 the states 3.22.13 lists as refusals of input).
@@ -14194,8 +14217,9 @@ the states 3.22.13 lists as refusals of input).
 #### 3.22.4 Step 1: the server
 
 - Header: the app icon. Title "Sign in to Matrix". Body "Use your Matrix ID, or the address of your server." One text
-  field, placeholder "@you:example.org or example.org", `.textContentType(.username)`. Footer: Continue, enabled when
-  the field holds text other than spaces. Step 1 never offers account creation, because the server is not known yet.
+  field, placeholder "@you:example.org or example.org", `.textContentType(.username)`. Continue under it stays
+  pressable over an empty field, as Slack's sign-in button does (`states/001`, `states/002`); pressing it there looks
+  nothing up and shows "Enter a server name, a Matrix ID or an address." in the notice slot. Step 1 never offers account creation, because the server is not known yet.
 - Continue sends discovery: the notice slot shows "Looking up example.org…" with the spinner, and the page stays until
   the method page can be drawn complete (the probes of 3.22.5 included).
 - `confirmingServer`: an inline callout in the notice slot with its sentence and Use Anyway and Change; an insecure
@@ -14672,7 +14696,11 @@ On step 2:
   connection notice, an account not created, an abandoned registration, an internal fault): AuthCopy's sentence as a
   weather line in the notice slot, with Try Again where the same request can work.
 
-Refusals of input, the only states drawn in `inputError`: the wrong-password sentences, "This code is incorrect or has
+Continue on the method page stays pressable over empty fields, as Slack's sign-in button does (`states/001`); there it
+sends nothing and refuses the first empty field: "Enter your Matrix ID, email or phone number." under the account
+field, or "Enter your password." under the password, until the user types into it.
+
+Refusals of input, the only states drawn in `inputError`: the wrong-password sentences, the empty-field sentences above, "This code is incorrect or has
 expired.", "That code isn't right.", the Create Account page's unmet-parts sentences and "example.org says this
 password is too weak.", "The passwords don't match.", "Enter an email address." and "Enter a phone number.". Check:
 `inputErrorsOnlyForWhatWasTyped` (new).
@@ -14703,27 +14731,33 @@ References: Slack's onboarding step (`states/012`), its feature-intro and prefer
 
 In the sign-in window after the account exists, one page each, in this order, each only when its gate holds:
 
-1. Verify This Mac, only when the account has a cross-signing identity and other devices. Symbol `checkmark.shield`.
-   Two method buttons (3.22.2) in the column: "Use Another Device" (`laptopcomputer.and.iphone`, added to 2.8) and
-   "Use Recovery Key" (`key.fill`, only when the account has recovery), which run 3.14's Verify This Mac flow in this
-   window. Footer: Skip for Now (leading); no trailing button, because the choice is one of the two method buttons.
-2. Keep Your Messages Safe, only without recovery. Symbol `key.fill`. The recovery key display of 3.14 (the key in
-   groups of four, Copy and Save to File…, then the field asking for the last group), at the column's width. Footer:
-   Later (leading) and Continue (`primaryGreen`), which follows 3.14's rule for when the key counts as saved.
-3. Get Notified. Symbol `bell.badge`. Body "Fabric can notify you about new messages, even when it's closed." Footer:
-   Not Now (leading) and Turn On Notifications (`primaryGreen`), which brings up the system permission prompt
-   (`UNUserNotificationCenter`). Then the same page explains the Login Items step before macOS asks: body "To get new
-   messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.", footer Not
-   Now and Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it.
-   Each system prompt is explained first, never shown cold.
-4. Done. Header: the account's avatar [C28] at 64 pt. Title "You're Signed In". Body "**@you:example.org** is ready on
-   this Mac." Footer: Done (`primaryGreen`), which closes the sign-in window and brings the main window forward.
+1. Verify This Mac, only when the account has a cross-signing identity and other devices. Two method buttons (3.22.2)
+   on the button row: "Use Another Device" (`laptopcomputer.and.iphone`, added to 2.8) and "Use Recovery Key"
+   (`key.fill`, only when the account has recovery), which run 3.14's Verify This Mac flow in this window. Skip for
+   Now after them; no primary, because the choice is one of the two method buttons.
+2. Keep Your Messages Safe, only without recovery. The recovery key display of 3.14 (the key in groups of four, Copy
+   and Save to File… at the leading edge under it, then the field asking for the last group), at the column's width.
+   Buttons: Continue (the primary), which follows 3.14's rule for when the key counts as saved, then Later.
+3. Get Notified. Body "Fabric can notify you about new messages, even when it's closed." Buttons: Turn On
+   Notifications (the primary), which brings up the system permission prompt
+   (`UNUserNotificationCenter`), then Not Now. Then the same page explains the Login Items step before macOS asks: body
+   "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.",
+   buttons Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it,
+   then Not Now. Each system prompt is explained first, never shown cold.
+4. Done. Title "You're Signed In". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
+   closes the sign-in window and brings the main window forward.
 
-Layout: 3.22.1's window and 3.22.2's parts. The header of pages 1 to 3 is the page's symbol at `fullPageSymbol`'s 48
-pt, hierarchical, in `accent`, centred, in place of the server's tile. Over the title, 12 pt above it, a kicker in
-`setupKicker` (12 pt Semibold, `metaText`; a role this section asks 2.2 to add), "Step 1 of 3", counting the pages 1
-to 3 this account gets; it is drawn only when that count is two or more, and never on Done (Slack's "Step 2 of 4",
-`states/012`). Title and body as 3.22.2.
+Layout: 3.22.1's window with each page drawn as Slack's onboarding step (`states/012` at 1x, gallery
+`02-desktop-onboarding/05` at its 1.39 px per pt, `06-guided-tutorial/01`): no header mark; a 660 pt column 77 pt in
+from the window's leading edge, everything in it at its leading edge and left-aligned. The title's line starts 120 pt
+down (its capitals 125 pt down). Over it, its capitals 46 pt over the title's, a kicker in 13 pt Regular `metaText`,
+"Step 1 of 3", counting the pages 1 to 3 this account gets; it is drawn only when that count is two or more, and never
+on Done (Slack's "Step 2 of 4"). The title is `setupTitle`; the lead is 15 pt on 22 in `signInSecondaryText`, its
+capitals 29 pt under the title's baseline. The parts follow 30 pt under the lead's baseline, then one row of buttons
+32 pt under them at the leading edge: the primary (Slack's step "Next": `signInPrimary`, 44 pt, radius 8, at least
+200 pt and 30 pt beside a longer title), the method buttons as Slack's outlined step buttons (1 pt `controlEdge`,
+radius 8, as wide as their content and 16 pt beside it) 20 pt apart, then the skip as Slack's quiet "Skip this step",
+its title 55 pt after the button before it. Escape presses the skip and Return the primary.
 
 - Every page can be skipped. A skipped step becomes a tier-2 footer line [C36] (MAP §20) or a Settings badge, never a
   nag sheet: Verify This Mac skipped leaves "This Mac isn't verified" with Verify… (dismissible, 3.14.15) and the
@@ -14735,14 +14769,15 @@ to 3 this account gets; it is drawn only when that count is two or more, and nev
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
-- VoiceOver: the kicker is read after the title ("Get Notified, step 3 of 3"); the symbols are decorative.
+- VoiceOver: the kicker is read after the title ("Get Notified, step 3 of 3").
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the
 right count, and is absent with one page); `firstRunNeverBlocksTheMainWindow` (new; the main window exists and draws
-its first-sync state while page 1 shows); renders of each page and of the kicker, light and dark. Rubric 3.23.a: one
-step per page with a large symbol, a bold title, one sentence, a quiet skip leading and a green primary trailing; no
-illustration, tour or tutorial.
+its first-sync state while page 1 shows); `firstRunPagesAreSlacksOnboardingSteps` (the layout above); renders of each
+page and of the kicker, light and dark, and the side-by-sides of `SignInReplicaRenders`. Rubric 3.23.a: one step per
+page as Slack's onboarding step, a bold title, one sentence, the primary first and the quiet skip after it on one row
+at the leading edge; no header mark, illustration, tour or tutorial.
 
 ### 3.24 Settings window
 
@@ -19893,8 +19928,8 @@ owns the section brings its text in line in its change record (4.5).
     `GlassScreenCheck` shows that `systemGreen` reaches 3:1 on the real glass; in the call window, always dark,
     `callActive` stays `systemGreen`.
 21. The own avatar's presence mark on the field takes `presenceOnTheme` (2.6.3).
-22. `inputError` is its own role with `failure`'s four values (2.6.10). The "never red" rules of 3.21 and 3.22 cover
-    weather lines and banners, not refusals of input.
+22. `inputError` and `inputErrorEdge` are their own roles with Slack's field error values (2.6.10). The "never red"
+    rules of 3.21 and 3.22 cover weather lines and banners, not refusals of input.
 23. No exemption for code: the dark syntax keyword is orange and no dark syntax colour is pink (2.6.9).
 24. B's light pane depth: W14.16 compares the rendered pane with 2.12's colour rows and, if it is darker than
     Slack's light sidebar by more than the drift limit of 2.6.13, raises the wash to about #5E2F61 at the same

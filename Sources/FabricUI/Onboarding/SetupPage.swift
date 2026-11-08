@@ -10,6 +10,8 @@ package import FabricMedia
 /// pageView.show(page)
 /// ```
 nonisolated package struct SetupPage: Sendable, Equatable {
+    /// How the column is laid out: Slack's centred sign-in page, or Slack's onboarding step (first run).
+    package let layout: SetupLayout
     /// The header over the title.
     package let header: SetupHeader
     /// "Step 1 of 3" over the title on a first-run page of an account that gets two or more of them (3.23).
@@ -27,9 +29,10 @@ nonisolated package struct SetupPage: Sendable, Equatable {
 
     /// A page of these parts.
     package init(
-        header: SetupHeader, kicker: String? = nil, title: String, body: SetupBody? = nil, parts: [SetupPart] = [], footer: SetupFooter,
-        isBusy: Bool = false
+        layout: SetupLayout = .centred, header: SetupHeader, kicker: String? = nil, title: String, body: SetupBody? = nil, parts: [SetupPart] = [],
+        footer: SetupFooter, isBusy: Bool = false
     ) {
+        self.layout = layout
         self.header = header
         self.kicker = kicker
         self.title = title
@@ -89,19 +92,28 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     }
 }
 
+/// How a page's column is laid out (3.22.1, 3.23).
+nonisolated package enum SetupLayout: Sendable, Equatable {
+    /// Slack's sign-in page (`states/001`, `states/002`): the header, the title and the parts centred in a 400 pt column,
+    /// the primary under the fields and the leading button centred at the column's foot.
+    case centred
+    /// Slack's onboarding step (`states/012`, gallery `02-desktop-onboarding/04` and `05`, `06-guided-tutorial/01`): no
+    /// header; the kicker, the title and the lead at the column's leading edge; the buttons on one row at the leading
+    /// edge, the primary first and the leading button ("Skip this step") last.
+    case step
+}
+
 /// What a page shows over its title (3.22.2): the app icon on step 1, the server's tile on every later page about a
-/// server, a first-run page's symbol, the reset's success mark or the account's avatar.
+/// server, the reset's success mark, or nothing (first run's steps, as Slack's onboarding steps have no mark).
 nonisolated package enum SetupHeader: Sendable, Equatable {
     /// The app icon at 64 pt (`NSApp.applicationIconImage`).
     case appIcon
     /// The server's tile at 48 pt: the rail's account tile scaled, reading the server's name for VoiceOver.
     case serverTile(SetupServer)
-    /// A first-run page's symbol at `fullPageSymbol`'s 48 pt, hierarchical, in `accent` (3.23).
-    case symbol(SymbolName)
     /// `checkmark.circle.fill` at 48 pt in `primaryGreen`: the reset's "Your password was changed." (3.22.8).
     case success
-    /// The account's avatar at 64 pt: first run's Done page (3.23).
-    case avatar(userID: String, displayName: String?)
+    /// No header: a first-run step (3.23).
+    case none
 }
 
 /// The server a page concerns: its name as the user knows it and the initial its tile draws.
@@ -201,7 +213,8 @@ nonisolated package struct SetupField: Sendable, Equatable {
     package let placeholder: String
     /// How the field takes text.
     package let kind: SetupFieldKind
-    /// The text drawn inside the field's trailing end (":example.org" on the Create Account page).
+    /// The text drawn straight after what the field holds or its placeholder, in Bold (":example.org" on the Create
+    /// Account page, as Slack's ".slack.com", `states/004`).
     package let suffix: String?
 
     /// A field.
