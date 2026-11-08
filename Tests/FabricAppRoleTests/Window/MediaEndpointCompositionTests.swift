@@ -18,7 +18,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct MediaEndpointCompositionTests {
     /// Facts an earlier owner recorded for a server that advertises only versions before v1.11 make the room list's
-    /// avatar go straight to the legacy thumbnail endpoint, never to the authenticated one first.
+    /// avatar (its standard rows show room photos) go straight to the legacy thumbnail endpoint, never to the
+    /// authenticated one first.
     @Test func storedLegacyFactsSendTheFirstThumbnailToTheLegacyEndpoint() async throws {
         // Arrange
         let scene = try AppScene()
@@ -34,6 +35,7 @@ struct MediaEndpointCompositionTests {
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
+        composition.window?.session?.list.setDensity(.standard)
         await scene.settle { scene.transport.paths.contains { $0.hasSuffix("/thumbnail/fabric.test/room-face") } }
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)

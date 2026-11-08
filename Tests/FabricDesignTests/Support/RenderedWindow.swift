@@ -63,6 +63,12 @@ enum RenderedTranscript {
         return lines
     }
 
+    /// The list pane's shown section headers' labels from the top down ("Low Priority, 1 conversation, collapsed").
+    static func listHeadersInOrder(in sidecar: RenderSidecar) -> [String] {
+        sidecar.views.filter { $0.className == "FabricUI.SidebarSectionHeaderView" && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
+            .map { $0.accessibility?.label ?? "" }
+    }
+
     /// The list pane's shown rows' labels from the top down.
     static func listRowsInOrder(in sidecar: RenderSidecar) -> [String] {
         sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { $0.accessibility?.label ?? "" }

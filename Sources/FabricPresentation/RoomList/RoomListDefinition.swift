@@ -1,5 +1,8 @@
 package import FabricCore
 package import FabricE2EE
+internal import FabricJSON
+internal import FabricNotify
+internal import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -23,9 +26,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         self.own = own
     }
 
-    /// The projections a list row is made of, and the trust its preview's authenticity is read from.
+    /// The projections a list row is made of, the trust its preview's authenticity is read from, the push rules its
+    /// Hide Alerts mark is read from and the room state its join-rule glyph and the space scope's name and topic are.
     package var interest: Set<InputKind> {
-        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .trust]
+        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .trust, .pushRules, .roomState]
     }
 
     /// Any change of those projections concerns the list, whichever room it is in.
@@ -45,24 +49,111 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .section(let section): rows = try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(section.rawValue, probe))
         case .space(let space):
             guard case .interned(let nid) = try snapshot.lookup(space) else {
-                return RoomListPage(entries: [], continuation: .end)
+                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])))
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
+        let tags: [UserTag] =
+            switch parameters.filter {
+            case .all: try UserTagReads.tags(in: snapshot)
+            case .unread, .people, .section, .space: []
+            }
+        let listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         var entries: [RoomListEntry] = []
-        entries.reserveCapacity(page.items.count)
+        entries.reserveCapacity(listed.count)
         let latest = LatestMessageReader(own: own)
-        for row in page.items {
+        let facts = RoomFacts(account: own.user)
+        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
+        for row in listed {
             let summary = try RoomSummaryRead.summary(of: row.room, in: snapshot)
             let source: LatestMessageSource
             switch summary {
             case .summarised(let record): source = try latest.source(of: record, in: row.room, snapshot: snapshot)
             case .notSummarised: source = .ordinary
             }
-            entries.append(RoomListEntry(row: row, summary: summary, latest: source))
+            let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
+            let access = RoomAccessGlyph(joinRule: rule)
+            let inviter = row.section == .invites ? try facts.inviterName(of: row.room, in: snapshot) : nil
+            entries.append(
+                RoomListEntry(
+                    row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
+                    inviter: inviter.map { UserText($0) }))
         }
-        return RoomListPage(entries: entries, continuation: page.continuation)
+        return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
+    }
+
+    /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
+    /// (DESIGN.md 3.4.3, 3.5.5, 3.5.7): in the whole account, the first `limit` rooms under each user tag (their
+    /// sections lead the list, and so every tag is known to the Filter menu), the first `limit` Low Priority rooms (the
+    /// list's last section, which a page seldom reaches; collapsed, it lists its unread rows), while the Unread filter
+    /// is on the first `limit` unread rooms of ES 1.8.4's Unread query (wherever the room sorts), and the server
+    /// notices room (it leads Direct Messages while unread, and DC lists it last); in the DMs view, the server notices
+    /// room. They follow the page's rows, each room once, in list order (they all sort after the page's), so every
+    /// section keeps it. Each read but the Unread query's seeks its section or index, so it costs the same steps
+    /// however many rooms the account holds; the Unread query walks the list order until it has its rows, and runs only
+    /// while the filter that needs it is on.
+    private static func rows(
+        of page: ValuePage<RoomListRow, RoomListCursor>, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
+        in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [RoomListRow] {
+        guard case .more = page.continuation else {
+            return page.items
+        }
+        var extra: [RoomListRow] = []
+        switch parameters.filter {
+        case .all:
+            for tag in tags {
+                extra += try UserTagReads.rooms(tagged: tag.name, probe: Int64(limit.value), in: snapshot)
+            }
+            extra += try snapshot.query(RoomListPageQuery.lowPriority, Int64(limit.value))
+            if parameters.unreadRows {
+                extra += try snapshot.query(RoomListPageQuery.unread, Int64(limit.value))
+            }
+            extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
+        case .people:
+            extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
+        case .unread, .section, .space:
+            break
+        }
+        var known = Set(page.items.map(\.room))
+        return page.items + extra.filter { known.insert($0.room).inserted }.sorted { $0.cursor.sortKey.lexicographicallyPrecedes($1.cursor.sortKey) }
+    }
+
+    /// What the list header names for `filter` (DESIGN.md 3.4.2): the whole account, or a space with its name, the
+    /// first line of its topic and its sections (3.5.4).
+    private static func scope(of filter: RoomListFilter, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ListScope {
+        if case .people = filter {
+            return .directMessages
+        }
+        guard case .space(let space) = filter else {
+            return .account
+        }
+        var name: RoomDisplayName?
+        if case .summarised(let summary) = try RoomSummaryRead.summary(of: space, in: snapshot) {
+            name = summary.displayName
+        }
+        var topic: String?
+        if case .content(let content) = try facts.state("m.room.topic", of: space, in: snapshot), let text = try? content["topic"]?.string() {
+            topic = text.split(whereSeparator: \.isNewline).first.map(String.init)
+        }
+        return .space(space, name: name, topic: topic?.isEmpty == false ? topic : nil, sections: try sections(of: space, in: snapshot))
+    }
+
+    /// The sections of `space`'s scope (DESIGN.md 3.5.4): the children it lists itself, then each direct subspace in
+    /// its `m.space.child` order (`spaces.md`) with the rooms below it at every depth, so deeper subspaces flatten
+    /// into the nearest section. A child is a subspace when its summary names it a space; one the account has not
+    /// joined has no closure, and so no rooms.
+    private static func sections(of space: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SpaceSectionsRead {
+        let children = try SpaceChildren.ordered(of: space, in: snapshot)
+        var subspaces: [SubspaceRead] = []
+        for child in children {
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: child, in: snapshot), summary.kind == .space else {
+                continue
+            }
+            subspaces.append(SubspaceRead(space: child, name: summary.displayName, rooms: Set(try SpaceChildren.descendants(of: child, in: snapshot))))
+        }
+        return SpaceSectionsRead(children: Set(children), subspaces: subspaces)
     }
 
     /// The items of `page` and the diff from what the list shows.
@@ -78,7 +169,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .more: .available
             case .end: .complete
             }
-        return RoomListOutput(items: items, diff: diff, more: more)
+        let scope: ListScopeTitle
+        var sections = SpaceSections.none
+        switch page.scope {
+        case .account: scope = .account
+        case .directMessages: scope = .directMessages
+        case .space(let space, let name, let topic, let read):
+            scope = .space(space, name: name.map { RoomTitle($0, locale: parameters.locale) }, topic: topic)
+            sections = SpaceSections(
+                children: read.children,
+                subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) })
+        }
+        return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections)
     }
 
     /// The item of one entry; a row whose stored name does not decode is left out of this build (it is `corruptRow`
@@ -89,21 +191,48 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .summarised(let summary):
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
-                avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary, latest: entry.latest), badge: RoomBadge(row.unread),
-                directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health)
+                avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary, latest: entry.latest, inviter: entry.inviter),
+                badge: RoomBadge(row.unread),
+                directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
+                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: row.standing,
+                otherMembers: otherMembers(named: summary.displayName))
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
             }
             return RoomListItem(
-                id: row.room, section: row.section, title: RoomTitle(name, locale: locale), avatar: .none, preview: .none,
-                badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health)
+                id: row.room, section: row.section, title: RoomTitle(name, locale: locale), avatar: .none,
+                preview: entry.inviter.map(RoomPreview.invitation(from:)) ?? .none,
+                badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
+                access: entry.access, alerts: entry.alerts, standing: row.standing)
         }
     }
 
-    /// The second line of a summarised room: never the text or media of a message from a device its owner has not
-    /// cross-signed.
-    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource) -> RoomPreview {
+    /// How many other members a room's title lists when it has no name (DC 10.2's heroes and the count after them).
+    private static func otherMembers(named name: RoomDisplayName) -> Int? {
+        if case .heroes(let names, let others) = name {
+            return names.count + others
+        }
+        return nil
+    }
+
+    /// The user tags of a room's `m.tag` (`tags.md`): `u.*` and bare tags, never `m.*` or another client's
+    /// `tld.name.*`, each with its order.
+    private static func userTags(of tags: RoomTags) -> [RowUserTag] {
+        tags.entries.compactMap { entry in
+            guard case .user(let tag) = entry.name.meaning else {
+                return nil
+            }
+            return RowUserTag(name: tag.name, displayName: tag.displayName, order: entry.order.flatMap(Double.init))
+        }
+    }
+
+    /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
+    /// media of a message from a device its owner has not cross-signed.
+    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: UserText?) -> RoomPreview {
+        if let inviter {
+            return .invitation(from: inviter)
+        }
         if case .unverifiedDevice(let sender) = latest {
             return .fromUnverifiedDevice(sender)
         }
@@ -126,12 +255,16 @@ nonisolated package struct RoomListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The locale titles are formatted in.
     package let locale: Locale
+    /// Whether the sidebar's Unread filter is on (DESIGN.md 3.5.7): the whole account's read then adds the unread rooms
+    /// its page has not reached.
+    package let unreadRows: Bool
 
     /// Parameters from their parts.
-    package init(filter: RoomListFilter, rows: PageRows, locale: Locale) {
+    package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false) {
         self.filter = filter
         self.rows = rows
         self.locale = locale
+        self.unreadRows = unreadRows
     }
 }
 
@@ -141,7 +274,7 @@ nonisolated package enum RoomListFilter: Sendable, Hashable {
     case all
     /// Rooms with something unread or marked unread.
     case unread
-    /// Direct chats.
+    /// Direct chats and the server notices room: the DMs view (DESIGN.md 3.5.5).
     case people
     /// One section (favourites, low priority, invites, server notices).
     case section(ListSection)
@@ -155,6 +288,82 @@ nonisolated package struct RoomListPage: Sendable {
     package let entries: [RoomListEntry]
     /// Whether more rows follow the page.
     package let continuation: PageContinuation<RoomListCursor>
+    /// The scope the filter names.
+    package let scope: ListScope
+}
+
+/// The scope a page was read in, as read: the whole account or a space with its stored name and topic.
+nonisolated package enum ListScope: Sendable {
+    /// The whole account.
+    case account
+    /// The DMs view: the account's direct conversations.
+    case directMessages
+    /// A space, its name when summarised, the first line of its topic and its sections.
+    case space(RoomId, name: RoomDisplayName?, topic: String?, sections: SpaceSectionsRead)
+}
+
+/// A space scope's sections as read (`SpaceSections` before its names are titled).
+nonisolated package struct SpaceSectionsRead: Sendable {
+    /// The children the space lists itself.
+    package let children: Set<RoomId>
+    /// Its direct subspaces, in its `m.space.child` order.
+    package let subspaces: [SubspaceRead]
+}
+
+/// A direct subspace as read.
+nonisolated package struct SubspaceRead: Sendable {
+    /// The subspace.
+    package let space: RoomId
+    /// Its stored name.
+    package let name: RoomDisplayName?
+    /// The rooms below it, at every depth.
+    package let rooms: Set<RoomId>
+}
+
+/// The sections a space scope adds to the Home list's (DESIGN.md 3.4.3 item 5, 3.5.4): Rooms holds the children the
+/// space lists itself, and each direct subspace gets a section, in the space's `m.space.child` order, holding its
+/// rooms and those of all its descendants. Empty outside a space scope.
+nonisolated package struct SpaceSections: Sendable, Equatable {
+    /// No space scope.
+    package static let none = SpaceSections(children: [], subspaces: [])
+
+    /// The children the space lists itself.
+    package let children: Set<RoomId>
+    /// Its direct subspaces, in its order.
+    package let subspaces: [SubspaceSection]
+
+    /// Sections from their parts.
+    package init(children: Set<RoomId>, subspaces: [SubspaceSection]) {
+        self.children = children
+        self.subspaces = subspaces
+    }
+}
+
+/// One direct subspace of a space scope and the rooms its section holds.
+nonisolated package struct SubspaceSection: Sendable, Equatable {
+    /// The subspace.
+    package let space: RoomId
+    /// Its title when summarised.
+    package let name: RoomTitle?
+    /// The rooms below it, at every depth.
+    package let rooms: Set<RoomId>
+
+    /// A section from its parts.
+    package init(space: RoomId, name: RoomTitle?, rooms: Set<RoomId>) {
+        self.space = space
+        self.name = name
+        self.rooms = rooms
+    }
+}
+
+/// The scope the list header names (DESIGN.md 3.4.2).
+nonisolated package enum ListScopeTitle: Sendable, Equatable {
+    /// The whole account: "Home".
+    case account
+    /// The DMs view: "Direct Messages" (DESIGN.md 3.5.5).
+    case directMessages
+    /// A space: its title when known, and the first line of its topic.
+    case space(RoomId, name: RoomTitle?, topic: String?)
 }
 
 /// One row as read: DC's list row and the room's summary.
@@ -165,6 +374,12 @@ nonisolated package struct RoomListEntry: Sendable {
     package let summary: RoomSummaryLookup
     /// Where the summary's latest message came from, for its preview.
     package let latest: LatestMessageSource
+    /// Who may join the room.
+    package let access: RoomAccessGlyph
+    /// Whether its alerts are hidden.
+    package let alerts: RowAlerts
+    /// Who invited the account, for a pending invitation.
+    package let inviter: UserText?
 }
 
 /// What the room list's builder produces.
@@ -175,6 +390,10 @@ nonisolated package struct RoomListOutput: Sendable {
     package let diff: ListDiff
     /// Whether more rows exist beyond the limit.
     package let more: PageMore
+    /// The scope the list header names.
+    package let scope: ListScopeTitle
+    /// A space scope's own children and subspace sections; `.none` elsewhere.
+    package let sections: SpaceSections
 }
 
 /// Whether a paged list (rooms, members) holds every row of its query.

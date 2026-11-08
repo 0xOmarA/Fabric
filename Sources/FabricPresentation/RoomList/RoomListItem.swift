@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricProtocol
 package import FabricStore
 package import FabricSync
 
@@ -28,6 +29,89 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let sendQueue: SendQueueState
     /// Whether it is degraded (shown with a repair marker).
     package let health: SummaryHealth
+    /// Whether it is a room or a space (the Home list shows a space only as an invitation, DESIGN.md 3.5.2).
+    package let kind: RoomKind
+    /// Who may join it, which picks the compact row's glyph (3.4.4: never encryption).
+    package let access: RoomAccessGlyph
+    /// Whether its alerts are hidden (a mute or mentions-only room rule, W7.2's read).
+    package let alerts: RowAlerts
+    /// The user tags it carries (`tags.md` `u.*` and bare tags), each with its `order`, for the tag sections.
+    package let userTags: [RowUserTag]
+    /// Its latest activity's server time in milliseconds, 0 when never bumped (the standard row's time).
+    package let activity: Int64
+    /// Whether the account belongs to it or the list holds it after a removal or a ban.
+    package let standing: RoomListStanding
+    /// For a room with no name whose title lists its other members, how many others it has (the names listed and the
+    /// count after them); nil for a named room. A direct conversation with two or more shows the count tile (C34).
+    package let otherMembers: Int?
+
+    /// An item from its parts; the facts revision 3's rows add default to an ordinary joined room.
+    package init(
+        id: RoomId, section: ListSection, title: RoomTitle, avatar: RoomAvatar, preview: RoomPreview, badge: RoomBadge, directness: Directness,
+        encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
+        alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, standing: RoomListStanding = .member, otherMembers: Int? = nil
+    ) {
+        self.id = id
+        self.section = section
+        self.title = title
+        self.avatar = avatar
+        self.preview = preview
+        self.badge = badge
+        self.directness = directness
+        self.encryption = encryption
+        self.sendQueue = sendQueue
+        self.health = health
+        self.kind = kind
+        self.access = access
+        self.alerts = alerts
+        self.userTags = userTags
+        self.activity = activity
+        self.standing = standing
+        self.otherMembers = otherMembers
+    }
+}
+
+/// Who may join a room, as the compact row's glyph shows it (DESIGN.md 3.4.4, C34, `m.room.join_rules`).
+nonisolated package enum RoomAccessGlyph: Sendable, Hashable {
+    /// `public` or `restricted`: anyone, or any member of an allowed space, can join; or a rule not known yet (an
+    /// invitation whose stripped state leaves it out): `number`.
+    case open
+    /// `invite`, `knock`, `knock_restricted`, `private`, a rule Fabric does not know, or a room whose state holds no
+    /// readable rule: people must be invited or ask: `lock`.
+    case closed
+
+    /// The glyph of what the room's join rule is known to be.
+    package init(joinRule: JoinRuleReading) {
+        switch joinRule {
+        case .rule("public"), .rule("restricted"), .notKnown: self = .open
+        case .rule, .absent: self = .closed
+        }
+    }
+}
+
+/// Whether a room's alerts are hidden (DESIGN.md 3.4.4's marks table).
+nonisolated package enum RowAlerts: Sendable, Hashable {
+    /// The account's alerts apply.
+    case shown
+    /// Hide Alerts is on: the row is muted and never turns Bold.
+    case hidden
+}
+
+/// One user tag a room carries.
+nonisolated package struct RowUserTag: Sendable, Hashable {
+    /// The tag's name in `m.tag`.
+    package let name: TagName
+    /// The name shown (the part after `u.`, or a bare tag as it is).
+    package let displayName: String
+    /// The tag's `order` as a number, when given.
+    package let order: Double?
+
+    /// A tag from its parts.
+    package init(name: TagName, displayName: String, order: Double?) {
+        self.name = name
+        self.displayName = displayName
+        self.order = order
+    }
 }
 
 /// A room's avatar.
@@ -53,6 +137,8 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case media
     /// The user's own message that is still on its way or failed.
     case outgoing(TransactionId)
+    /// A pending invitation: "Sam Taylor invited you", with the inviter's name (DESIGN.md C34).
+    case invitation(from: UserText)
     /// Nothing to preview.
     case none
 }

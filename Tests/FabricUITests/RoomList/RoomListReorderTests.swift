@@ -56,7 +56,7 @@ struct RoomListReorderTests {
         #expect(statusAfterFirst == "Loading rooms…")
         #expect(Set(afterSecond) == Set(first + second))
         #expect(afterSecond == modelAfterSecond)
-        #expect(window.list.table.numberOfRows == 6)
+        #expect(window.list.shownRooms.count == 6)
         window.close()
         await store.release()
     }
@@ -72,7 +72,7 @@ struct RoomListReorderTests {
         await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
         let selected = window.shownRooms[3]
         window.list.pointerMoved(.inside)
-        window.list.table.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
+        window.list.table.selectRowIndexes(IndexSet(integer: try #require(window.list.row(of: selected))), byExtendingSelection: false)
 
         // Act
         try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
@@ -89,7 +89,7 @@ struct RoomListReorderTests {
         #expect(heldOrder.first == Self.rooms[9])
         #expect(appliedOrder.first == Self.rooms[0])
         #expect(appliedOrder == window.modelRooms)
-        #expect(window.list.displayed[selectedRow].id == selected)
+        #expect(window.list.room(atRow: selectedRow) == selected)
         #expect(window.list.statistics.updateAnnouncements == 0)
         window.close()
         await store.release()
@@ -125,8 +125,8 @@ struct RoomListReorderTests {
         let window = RoomListWindow(store: store)
         await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
         _ = window.window.makeFirstResponder(window.list.table)
-        window.list.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
         let focusedRoom = window.shownRooms[4]
+        window.list.table.selectRowIndexes(IndexSet(integer: try #require(window.list.row(of: focusedRoom))), byExtendingSelection: false)
         let before = window.shownRooms
 
         // Act

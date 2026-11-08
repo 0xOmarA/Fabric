@@ -148,4 +148,6 @@ enum StateTypes {
     static let powerLevels = "m.room.power_levels"
     /// `m.room.history_visibility`.
     static let historyVisibility = "m.room.history_visibility"
+    /// `m.room.join_rules`.
+    static let joinRules = "m.room.join_rules"
 }
