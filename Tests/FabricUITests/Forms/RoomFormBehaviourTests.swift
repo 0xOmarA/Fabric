@@ -78,7 +78,7 @@ struct RoomFormBehaviourTests {
 
         // Assert
         #expect(afterFirst == ["Ava", "Bob"])
-        #expect(selectedEdge == .focusRing)
+        #expect(selectedEdge == .link)
         #expect(afterSecond == ["Ava"])
         #expect(afterComma == [Self.ava, Self.carol])
         #expect(tabbed)
