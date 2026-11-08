@@ -453,7 +453,8 @@ struct SidebarListTests {
 
     /// The standard row is Slack's list with previews (sidebar/009): the count sits on the name's line at the trailing
     /// end with the time before it, and both preview lines, 20 pt apart from y 36, run across the row to 16 pt from its
-    /// trailing edge (their labels' 2 pt cell padding past it); with no slot, a preview that fits takes one line.
+    /// trailing edge (their labels' 2 pt cell padding past it); with no slot, a preview that fits takes one line. Every
+    /// name reads Bold, an unread one Black, as Slack's list names its conversations.
     @Test func standardRowPreviewSecondLineRunsToTheTrailingEdge() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
@@ -480,6 +481,7 @@ struct SidebarListTests {
         #expect(time.maxX <= pill.minX && abs(time.midY - pill.midY) <= 2)
         #expect(lines.map(\.text).joined(separator: " ") == text)
         #expect(rows[1].previewLineFrames.map(\.text) == ["Sounds good, talk soon"])
+        #expect(rows.map(\.nameFont) == [FabricFont.font(.listRowUnread, list: .medium), FabricFont.font(.listSection, list: .medium)])
     }
 
     /// An invitation's standard row previews who sent it: "Sam Taylor invited you" (C34).

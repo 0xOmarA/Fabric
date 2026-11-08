@@ -164,6 +164,11 @@ package final class RoomListRowView: NSTableRowView {
         name.textColor
     }
 
+    /// The font the name draws in (tests read it back).
+    package var nameFont: NSFont? {
+        name.font
+    }
+
     /// The pills' corner radius at the row's density (tests read it back).
     package var pillRadius: CGFloat {
         Self.pillRadius(density)
@@ -321,7 +326,8 @@ package final class RoomListRowView: NSTableRowView {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         let title = RoomListText.title(item.title, locale: locale)
         let weight = nameWeight
-        name.font = FabricFont.font(weight.role, list: listSize)
+        // Slack's list with previews names every conversation in Bold, an unread one in Black (sidebar/009).
+        name.font = FabricFont.font(density == .standard && weight.role != .listRowUnread ? .listSection : weight.role, list: listSize)
         name.stringValue = title
         name.textColor = FabricColor.resolved(Self.nameRole(weight: weight, row: row), in: appearance).color
         let meta = FabricColor.resolved(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance).color

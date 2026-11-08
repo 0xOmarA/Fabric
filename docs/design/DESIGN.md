@@ -7831,7 +7831,7 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 Standard row, Slack's list with previews (its DMs list, sidebar/009), 92 pt:
 a 36 pt avatar [C28 Avatar and monogram] at (16, 14) (radius 8; rooms with no
 photo get a monogram from the room ID), the name's text at x 60 in 15 pt
-(weights as compact) on a line centred at y 24, the trailing slot (the count
+Bold (Black while unread), as Slack's list names every conversation, on a line centred at y 24, the trailing slot (the count
 last) ending 16 pt from the trailing edge on that line with the time in 12 pt
 `listMeta` before it sharing the name's baseline (Bold `listTextUnread` while
 unread) (`RelativeTimeStyle.listTime`: the time today, "Yesterday", the
