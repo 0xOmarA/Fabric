@@ -93,9 +93,18 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             case .loaded: .loaded
             }
         let configuration = try AccountCryptoConfiguration.read(for: device, secretStorage: load, in: snapshot)
+        let backup = try BackupStateStore.current(in: snapshot)
+        let running = KeyBackupActivity(backup, pendingUploads: 0)
+        let activity: KeyBackupActivity =
+            switch running {
+            case .notBackingUp: .notBackingUp
+            case .upToDate, .backingUp:
+                KeyBackupActivity(backup, pendingUploads: Int(try BackupEligibility.count(generation: backup.generation, in: snapshot)))
+            }
         return SecurityOverview(
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
-            keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot))
+            keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot),
+            backup: KeyBackupFacts(preference: backup.preference, activity: activity))
     }
 
     /// The overview as read; there is nothing to diff.
@@ -137,13 +146,19 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     package let keyStorage: CryptoConfigurationVerdict
     /// The open and recent verification flows.
     package let flows: [FlowSummary]
+    /// The stored backup choice and what the backup does now, which the Key backup row shows (3.14.12).
+    package let backup: KeyBackupFacts
 
     /// An overview from its parts.
-    package init(identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary]) {
+    package init(
+        identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
+        backup: KeyBackupFacts = KeyBackupFacts(preference: .unset, activity: .notBackingUp)
+    ) {
         self.identity = identity
         self.recovery = recovery
         self.keyStorage = keyStorage
         self.flows = flows
+        self.backup = backup
     }
 
     /// Whether recovery is fully set up: the verdict finds nothing to repair (`consistent`, or backup turned off by the
@@ -156,6 +171,21 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
             .backupUntrusted:
             false
         }
+    }
+}
+
+/// The account's key backup as the Key backup row reads it: the stored `m.key_backup` choice and what Fabric's backup
+/// does now (DESIGN.md 3.14.12).
+nonisolated package struct KeyBackupFacts: Sendable, Equatable {
+    /// The stored choice.
+    package let preference: FabricE2EE.BackupPreference
+    /// What the backup does.
+    package let activity: KeyBackupActivity
+
+    /// The facts from their parts.
+    package init(preference: FabricE2EE.BackupPreference, activity: KeyBackupActivity) {
+        self.preference = preference
+        self.activity = activity
     }
 }
 
