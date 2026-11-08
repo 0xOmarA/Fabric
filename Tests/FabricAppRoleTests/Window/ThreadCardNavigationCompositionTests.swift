@@ -170,6 +170,70 @@ struct ThreadCardNavigationCompositionTests {
         #expect(told == [AppCopy.originalUnreachable])
     }
 
+    /// A notification of a reply in a thread the store holds no order for (DC 8.5 "First open": the reply came only
+    /// through `/relations`): the card's first read shows nothing stored while the thread's first open fetches the reply,
+    /// so the card waits for it and selects it, and the window never says the message could not be found. The stream
+    /// stands at an earlier owner's sync position, where a first open seeds the thread's order.
+    @Test func notificationOfAnUnorderedThreadSelectsTheReply() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let root = SceneMessage.text(Self.root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)
+        let open = try await OpenWindow.launch(rooms: 2, extra: [root]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
+        }
+        open.scene.transport.answer(.get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)", status: 200, body: Self.unorderedReplies)
+        await open.waitUntilOwned()
+        await open.openRoom(open.rooms[1])
+        let window = open.window
+        let card = window.threadCard.timeline
+
+        // Act
+        await open.scene.settled { window.navigate(to: .event(open.account.key, room, Self.reply, .thread(root: Self.root))) }
+        await open.scene.settle { card.displayed.indices.contains(card.table.selectedRow) || !open.scene.prompts.informations.isEmpty }
+        let selected = card.displayed.indices.contains(card.table.selectedRow) ? card.displayed[card.table.selectedRow].id : nil
+        let pending = card.pendingOriginal
+        let told = open.scene.prompts.informations
+        let fetched = open.scene.transport.requests(.get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)").count
+        await open.close()
+
+        // Assert
+        #expect(fetched > 0)
+        #expect(selected == .item(.event(Self.reply)))
+        #expect(pending == nil)
+        #expect(told.isEmpty)
+    }
+
+    /// Show Original in a card whose thread holds more replies than a window holds, for the oldest reply: the card reads
+    /// the thread's newest rows only, so once its window is full it stops looking and the window says so, once.
+    @Test func originalAboveTheCardsFullWindowIsReported() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: TimelineRows.maximum.value + 20)
+        let window = open.window
+        let card = window.threadCard.timeline
+        await open.scene.settled { window.openThread(Self.root, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)) }
+        await open.scene.settle { card.displayed.count > 1 }
+
+        // Act
+        await open.scene.settled { card.showOriginal(Self.reply) }
+        await open.scene.settle { card.pendingOriginal == nil }
+        let pending = card.pendingOriginal
+        let held = card.model?.rows.contains { $0.id == .item(.event(Self.reply)) } == true
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(!held)
+        #expect(pending == nil)
+        #expect(told == [AppCopy.originalUnreachable])
+    }
+
+    /// The server's `/relations` answer for a thread the store holds no order for: its one reply, and nothing older.
+    static let unorderedReplies = #"""
+        {"chunk":[{"event_id":"$reply:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test",\#
+        "origin_server_ts":1700000200000,"content":{"msgtype":"m.text","body":"reply 0","m.relates_to":{"rel_type":"m.thread",\#
+        "event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}}]}
+        """#
+
     /// The server's `/context` answer for a thread reply the store does not hold.
     static let lateContext = #"""
         {"event":{"event_id":"$late:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test",\#
