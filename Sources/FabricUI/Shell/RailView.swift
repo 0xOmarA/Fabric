@@ -230,10 +230,12 @@ package final class RailView: NSView {
             needsLayout = true
         }
     }
-    /// The chosen tab.
-    package private(set) var chosenTab = RailTab.home
-    /// Called when a tab is clicked.
+    /// The chosen tab: the list's view, or none while a space is the list's scope.
+    package private(set) var chosenTab: RailTab? = .home
+    /// Called when a tab is clicked; the window chooses the list's view and marks the tab that shows it.
     package var onTab: (RailTab) -> Void = { _ in }
+    /// The account menu, opened from the account tile (3.19).
+    package var accountMenu: () -> NSMenu? = { nil }
     /// The create menu, opened from the + circle.
     package var createMenu: () -> NSMenu? = { nil }
     /// The profile menu, opened from the own avatar.
@@ -247,6 +249,8 @@ package final class RailView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.railNavigation())
+        accountTile.target = self
+        accountTile.action = #selector(accountClicked(_:))
         addSubview(accountTile)
         for (tile, label) in zip(tabTiles, tabLabels) {
             tile.target = self
@@ -338,8 +342,8 @@ package final class RailView: NSView {
     }
 
 
-    /// Marks `tab` chosen.
-    package func choose(_ tab: RailTab) {
+    /// Marks `tab` chosen, or no tab.
+    package func choose(_ tab: RailTab?) {
         chosenTab = tab
         for (tile, candidate) in zip(tabTiles, RailTab.allCases) {
             tile.isChosen = candidate == tab
@@ -393,13 +397,26 @@ package final class RailView: NSView {
         }
     }
 
+    /// While the account is locked the tabs and + take no clicks; the account tile still switches accounts (3.3.4).
+    package var isLocked = false {
+        didSet {
+            for tile in tabTiles + [createTile] {
+                tile.isEnabled = !isLocked
+            }
+        }
+    }
+
     /// A tab tile was clicked.
     @objc private func tabClicked(_ sender: RailTileButton) {
         guard case .tab(let tab) = sender.kind else {
             return
         }
-        choose(tab)
         onTab(tab)
+    }
+
+    /// Opens the account menu under the account tile, leading edges aligned.
+    @objc private func accountClicked(_ sender: RailTileButton) {
+        accountMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
     }
 
     /// Opens the create menu beside the + circle, top edges aligned.
