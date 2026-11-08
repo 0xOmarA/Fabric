@@ -42,18 +42,18 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The banner the facts call for, or none.
     package static func select(_ facts: BannerFacts) -> BannerSelection {
         let candidates: [HealthBanner?] = [
-            storage(of: facts.delivery), session(of: facts.session), delivery(of: facts.delivery), offline(facts.connectivity, now: facts.now),
-            ownership(of: facts.delivery), sealingKey(of: facts), identity(of: facts.identity),
+            facts.problems.lazy.compactMap(storage(of:)).first, session(of: facts.session), facts.problems.lazy.compactMap(delivery(of:)).first,
+            offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
         ]
         return candidates.compactMap { $0 }.first.map(BannerSelection.banner) ?? .none
     }
 
     /// A storage problem of the account.
-    private static func storage(of delivery: DeliveryHealth) -> HealthBanner? {
-        switch delivery {
-        case .degraded(.storageUnavailable(let problem)): .storage(.unavailable(problem))
-        case .degraded(.storeIntegrity(let problem)): .storage(.integrity(problem))
-        case .healthy, .catchingUp, .degraded: nil
+    private static func storage(of problem: DeliveryProblem) -> HealthBanner? {
+        switch problem {
+        case .storageUnavailable(let problem): .storage(.unavailable(problem))
+        case .storeIntegrity(let problem): .storage(.integrity(problem))
+        default: nil
         }
     }
 
@@ -66,12 +66,10 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     }
 
     /// A delivery problem not shown by a more specific banner.
-    private static func delivery(of delivery: DeliveryHealth) -> HealthBanner? {
-        switch delivery {
-        case .degraded(.storageUnavailable), .degraded(.storeIntegrity), .degraded(.ownershipUnavailable), .degraded(.sealingKeyUnavailable):
-            nil
-        case .degraded(let problem): .delivery(problem)
-        case .healthy, .catchingUp: nil
+    private static func delivery(of problem: DeliveryProblem) -> HealthBanner? {
+        switch problem {
+        case .storageUnavailable, .storeIntegrity, .ownershipUnavailable, .sealingKeyUnavailable: nil
+        default: .delivery(problem)
         }
     }
 
@@ -84,16 +82,21 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     }
 
     /// The ownership banner.
-    private static func ownership(of delivery: DeliveryHealth) -> HealthBanner? {
-        if case .degraded(.ownershipUnavailable) = delivery { .ownershipBlocked } else { nil }
+    private static func ownership(of facts: BannerFacts) -> HealthBanner? {
+        facts.problems.contains(.ownershipUnavailable) ? .ownershipBlocked : nil
     }
 
-    /// The sealing-key banner, from the delivery health or the session's credential read.
+    /// The sealing-key banner, from the account's problems or the session's credential read.
     private static func sealingKey(of facts: BannerFacts) -> HealthBanner? {
-        switch (facts.delivery, facts.session) {
-        case (.degraded(.sealingKeyUnavailable(let reason)), _), (_, .credentialsUnavailable(let reason)): .sealingKeyWaiting(reason)
-        case (.healthy, _), (.catchingUp, _), (.degraded, _): nil
+        for problem in facts.problems {
+            if case .sealingKeyUnavailable(let reason) = problem {
+                return .sealingKeyWaiting(reason)
+            }
         }
+        if case .credentialsUnavailable(let reason) = facts.session {
+            return .sealingKeyWaiting(reason)
+        }
+        return nil
     }
 
     /// The identity banner.
@@ -104,13 +107,13 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// How long Fabric is offline before the banner shows.
     package static let offlineGrace = Duration.seconds(3)
 
-    /// Every fact the facts hold, each once, without the ranking `select` applies.
+    /// Every fact the facts hold, each once, without the ranking `select` applies: every problem of the account, not
+    /// only the one its delivery health shows.
     private static func all(_ facts: BannerFacts) -> [HealthBanner] {
-        [
-            storage(of: facts.delivery), session(of: facts.session), delivery(of: facts.delivery), offline(facts.connectivity, now: facts.now),
-            ownership(of: facts.delivery), sealingKey(of: facts), identity(of: facts.identity),
-        ]
-        .compactMap { $0 }
+        let storage = facts.problems.compactMap(storage(of:))
+        let delivery = facts.problems.compactMap(delivery(of:))
+        let others = [session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity)]
+        return storage + delivery + others.compactMap { $0 }
     }
 
     /// The three tiers of the facts (DESIGN.md 3.20.1, 3.20.4; MAP §20): the highest-ranked tier-3 fact is the
@@ -122,8 +125,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         let cards = present.filter { $0.tier == .card }.sorted { $0.rank < $1.rank }
         let lines = Array(cards.dropFirst()) + present.filter { $0.tier == .act }.sorted { $0.rank < $1.rank }
             + present.filter { $0.tier == .waiting }.sorted { $0.rank < $1.rank }
-        let catchingUp: CatchUpProgress? = if case .catchingUp(let progress) = facts.delivery { progress } else { nil }
-        return HealthTiers(card: cards.first, lines: lines, catchingUp: catchingUp)
+        return HealthTiers(card: cards.first, lines: lines, catchingUp: facts.catchingUp)
     }
 
     /// Whether the fact repeats another of `facts`: a soft logout's session and its delivery problem are one fact.
@@ -204,8 +206,13 @@ nonisolated package struct HealthTiers: Sendable, Equatable {
 nonisolated package struct BannerFacts: Sendable, Equatable {
     /// The account's session state.
     package let session: SessionPresentation
-    /// PN's delivery health of the account (agent problems included).
+    /// PN's delivery health of the account (agent problems included): its most important problem, else its catch-up.
     package let delivery: DeliveryHealth
+    /// Every delivery problem of the account, the most important first: the one `delivery` shows and the ones it hides,
+    /// which the tiers rank all together (3.20.4).
+    package let problems: [DeliveryProblem]
+    /// The catch-up's progress, a tier-1 line whatever problems hold beside it.
+    package let catchingUp: CatchUpProgress?
     /// The network path.
     package let connectivity: ConnectivityFact
     /// The account's identity state.
@@ -213,16 +220,29 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     /// Now, on the clock `connectivity` was observed on.
     package let now: ContinuousClock.Instant
 
-    /// Facts from their parts.
+    /// Facts from their parts. `problems` defaults to the one problem `delivery` shows and `catchingUp` to its catch-up;
+    /// the window passes every problem and the catch-up the health board holds.
     package init(
         session: SessionPresentation, delivery: DeliveryHealth, connectivity: ConnectivityFact, identity: OwnIdentityState,
-        now: ContinuousClock.Instant
+        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil
     ) {
         self.session = session
         self.delivery = delivery
+        let shown: [DeliveryProblem] = if case .degraded(let problem) = delivery { [problem] } else { [] }
+        let all = (problems ?? []) + shown.filter { !(problems ?? []).contains($0) }
+        self.problems = all.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element)
+        let delivered: CatchUpProgress? = if case .catchingUp(let progress) = delivery { progress } else { nil }
+        self.catchingUp = catchingUp ?? delivered
         self.connectivity = connectivity
         self.identity = identity
         self.now = now
+    }
+
+    /// The same facts `elapsed` later.
+    package func advanced(by elapsed: Duration) -> BannerFacts {
+        BannerFacts(
+            session: session, delivery: delivery, connectivity: connectivity, identity: identity, now: now.advanced(by: elapsed), problems: problems,
+            catchingUp: catchingUp)
     }
 }
 

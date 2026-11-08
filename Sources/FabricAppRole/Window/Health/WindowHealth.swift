@@ -199,6 +199,7 @@ package final class WindowHealth {
             let page = HealthCard.lockedPage(wording: wording, reason: reason, appearance: appearance)
             window.lockedSlots.register(LockedAccountViews(sidebar: list, pane: page))
             window.lockedSlots.apply(.locked)
+            window.closeRightCardForLock()
             window.refreshShell()
         }
     }

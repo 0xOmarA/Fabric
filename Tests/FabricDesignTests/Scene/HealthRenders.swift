@@ -26,7 +26,10 @@ struct HealthRenders {
     /// With row 19's pinned usage-limit notice: the notice's card (warning, the monthly-users sentence, Contact
     /// Administrator… and Show Notice, no close); then a suspension with the notifications line, which puts the
     /// suspension's card up and the notice and the notifications under it as tier-2 lines; then the account locked
-    /// with its reason, which draws the locked list and page, no card and no header, and keeps the health lines.
+    /// with its reason while the right card is open, which draws the locked list and page, no card, no header and no
+    /// right card (closed, and not opened again by Show Details), and keeps the health lines; then the lock lifted, which
+    /// shows the list pane's and the pane's views exactly as they were before the lock (an idle status label or an
+    /// empty composer notice stays hidden).
     @Test func healthRendersTheNoticeTheSuspensionAndTheLock() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "health")
@@ -55,13 +58,25 @@ struct HealthRenders {
             lines.append(health.footer.lines.map(\.text))
             outputs += try await Self.renders("suspended-with-lines", in: scene, into: folder)
 
+            let shownBefore = Self.shown(in: window)
+            await scene.operate("health.rightCard") {
+                window.split.showRightCard(true)
+            }
+            let rightCardBefore = window.split.isRightCardShown
             process.restrictions.apply(.restricted(key, .locked, reason: UserText(Self.reason)))
             try await scene.settle("the locked views") { window.lockedSlots.state == .locked }
             cards.append(health.card.card)
             lines.append(health.footer.lines.map(\.text))
+            let rightCardLocked = window.split.isRightCardShown
             outputs += try await Self.renders("locked", in: scene, into: folder)
             _ = try DesignAudits.write(outputs, surface: "s20-health", context: .other, into: folder)
-            return HealthRun(outputs: outputs, cards: cards, lines: lines)
+
+            process.restrictions.apply(.lifted(key))
+            try await scene.settle("the lock lifted") { window.lockedSlots.state == .active }
+            let shownAfter = Self.shown(in: window)
+            return HealthRun(
+                outputs: outputs, cards: cards, lines: lines,
+                lock: LockRun(rightCard: [rightCardBefore, rightCardLocked], shownBefore: shownBefore, shownAfter: shownAfter))
         }
 
         // Assert
@@ -70,6 +85,9 @@ struct HealthRenders {
         #expect(run.value.cards.first??.buttons.map(BannerCopy.label(of:)) == ["Contact Administrator…", "Show Notice"])
         let notify = "Fabric can't notify you while it's closed"
         #expect(run.value.lines == [[], ["Message from example.org", notify], [notify]])
+        #expect(run.value.lock?.rightCard == [true, false])
+        #expect(run.value.lock.map { $0.shownAfter == $0.shownBefore } == true)
+        #expect(run.value.lock?.shownBefore.contains(false) == true && run.value.lock?.shownBefore.contains(true) == true)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
@@ -176,6 +194,11 @@ struct HealthRenders {
         }
     }
 
+    /// Which of the list pane's and the conversation pane's own views are hidden, in subview order.
+    static func shown(in window: MainWindowController) -> [Bool] {
+        (window.sidebar.view.subviews + window.pane.view.subviews).map(\.isHidden)
+    }
+
     /// The window rendered light and dark as `state` of [S20].
     static func renders(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
@@ -207,4 +230,16 @@ struct HealthRun {
     let cards: [HealthCard?]
     /// The footer's sentences at each step.
     let lines: [[String]]
+    /// The lock's and the unlock's facts, for the run that locks.
+    var lock: LockRun? = nil
+}
+
+/// What locking and lifting the lock did to the window.
+struct LockRun {
+    /// Whether the right card showed before the lock and while locked.
+    let rightCard: [Bool]
+    /// Which of the list pane's and the pane's views were hidden before the lock.
+    let shownBefore: [Bool]
+    /// And after it lifted.
+    let shownAfter: [Bool]
 }

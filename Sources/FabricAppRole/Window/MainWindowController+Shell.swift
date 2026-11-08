@@ -350,6 +350,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// View › Show Details: opens or closes the right card over the shown conversation.
     func toggleDetails() {
+        guard lockedSlots.state == .active else {
+            return
+        }
         let shown = !split.isRightCardShown
         if shown, session?.shownRoom != nil, inspector.content.room == nil {
             showRoomInfo()

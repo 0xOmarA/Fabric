@@ -108,7 +108,7 @@ nonisolated package struct HealthCard: Sendable, Equatable {
     /// without one takes, since the two are the same limit. `dismissed` are the announcements the user closed.
     package static func notices(_ notices: [ActiveServerNotice], wording: HealthWording, limit: ResourceLimit?, dismissed: Set<EventId>) -> HealthCard? {
         let shown = notices.filter { !dismissed.contains($0.event) || $0.noticeType == .usageLimitReached }
-        guard let first = shown.first(where: { $0.noticeType == .usageLimitReached }) ?? shown.last else {
+        guard let first = newest(shown.filter { $0.noticeType == .usageLimitReached }) ?? newest(shown) else {
             return nil
         }
         let usage = first.noticeType == .usageLimitReached
@@ -131,6 +131,11 @@ nonisolated package struct HealthCard: Sendable, Equatable {
         return HealthCard(
             fact: .notice(first.event), kind: usage ? .warning : .info, title: "Message from \(wording.server)", body: body, quotes: quotes,
             buttons: buttons, dismissible: !usage)
+    }
+
+    /// The newest of `notices` by `origin_server_ts` (3.20.5), the later in the reading's order on a tie.
+    private static func newest(_ notices: [ActiveServerNotice]) -> ActiveServerNotice? {
+        notices.enumerated().max { ($0.element.originServerTimestamp, $0.offset) < ($1.element.originServerTimestamp, $1.offset) }?.element
     }
 
     /// An administrator contact as a link, only for `mailto:` and `https:` (3.20.5); anything else is shown as text.

@@ -1,7 +1,9 @@
 import AppKit
 import FabricAPI
+import FabricAccount
 import FabricCore
 import FabricE2EE
+import FabricNotify
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -19,20 +21,25 @@ struct HealthTierTests {
     /// The account's wording.
     static let wording = HealthWording(server: "example.org", user: "@you:example.org")
 
-    /// Facts with `session`, `delivery` and the network gone `offlineFor` ago (nil: online).
-    static func facts(session: SessionPresentation = .active, delivery: DeliveryHealth = .healthy, offlineFor: Duration? = nil) -> BannerFacts {
+    /// Facts with `session`, `delivery` (with every problem of `problems` beside the one it shows) and the network gone
+    /// `offlineFor` ago (nil: online).
+    static func facts(
+        session: SessionPresentation = .active, delivery: DeliveryHealth = .healthy, problems: [DeliveryProblem]? = nil, offlineFor: Duration? = nil
+    ) -> BannerFacts {
         let now = ManualTimeSource().timeSource.continuousNow
         return BannerFacts(
-            session: session, delivery: delivery, connectivity: offlineFor.map { .offline(since: now - $0) } ?? .online, identity: .verified, now: now)
+            session: session, delivery: delivery, connectivity: offlineFor.map { .offline(since: now - $0) } ?? .online, identity: .verified, now: now,
+            problems: problems)
     }
 
-    /// A pinned notice.
-    static func notice(_ event: String, type: ServerNoticeType, contact: String? = nil, limit: UsageLimitType? = nil, body: String = "Maintenance on Sunday.")
-        throws -> ActiveServerNotice
-    {
+    /// A pinned notice sent at `sent` (milliseconds).
+    static func notice(
+        _ event: String, type: ServerNoticeType, contact: String? = nil, limit: UsageLimitType? = nil, body: String = "Maintenance on Sunday.",
+        sent: Int64 = 1_700_000_000_000, room: String = "!notices:example.org"
+    ) throws -> ActiveServerNotice {
         ActiveServerNotice(
-            room: try RoomId("!notices:example.org"), event: try EventId(event), body: UserText(body), noticeType: type, adminContact: contact,
-            limitType: limit)
+            room: try RoomId(room), event: try EventId(event), body: UserText(body), noticeType: type, adminContact: contact, limitType: limit,
+            originServerTimestamp: sent)
     }
 
     /// The card is the highest of 3.20.4's ranking and every other card becomes a tier-2 line on top of the footer,
@@ -67,6 +74,76 @@ struct HealthTierTests {
         #expect(closed.card == .session(.restricted(.suspended)))
         #expect(closed.lines == [.offline])
         #expect(fifth.card == .session(.softLoggedOut) && fifth.lines.isEmpty)
+    }
+
+    /// A tier-3 fact is the card whatever tier-2 fact outranks it in PN's delivery order: a full disk, a store rollback
+    /// and a resource limit each put up their card while notifications are off or the login item waits, and the tier-2
+    /// fact becomes the line under it (3.20.4). The health board's one shown problem is the tier-2 one in each case.
+    @Test func tierThreeCardsOutrankTierTwoProblems() {
+        // Arrange
+        let denied = DeliveryProblem.notificationsNotAuthorized(.denied)
+        let limit = DeliveryProblem.resourceLimited(ResourceLimit(adminContact: nil, message: nil), retry: .awaitingUser)
+        let full = Self.facts(delivery: .degraded(denied), problems: [.storageUnavailable(.full), denied])
+        let rollback = Self.facts(delivery: .degraded(.loginItemNeedsApproval), problems: [.loginItemNeedsApproval, .storeIntegrity(.retired(.copiedFromAnotherMac))])
+        let limited = Self.facts(delivery: .degraded(denied), problems: [limit, denied])
+
+        // Act
+        let fullTiers = HealthBanner.tiers(full)
+        let rollbackTiers = HealthBanner.tiers(rollback)
+        let limitedTiers = HealthBanner.tiers(limited)
+        let fullBanner = HealthBanner.select(full)
+
+        // Assert
+        #expect(fullTiers.card == .storage(.unavailable(.full)))
+        #expect(fullTiers.lines == [.delivery(denied)])
+        #expect(rollbackTiers.card == .storage(.integrity(.retired(.copiedFromAnotherMac))))
+        #expect(rollbackTiers.lines == [.delivery(.loginItemNeedsApproval)])
+        #expect(limitedTiers.card == .delivery(limit))
+        #expect(limitedTiers.lines == [.delivery(denied)])
+        #expect(fullBanner == .banner(.storage(.unavailable(.full))))
+    }
+
+    /// A closed resource-limit card stays closed while a more important tier-2 fact holds beside it: the limit still
+    /// holds, so no new refusal brought it back (3.20.5).
+    @Test func closedResourceLimitStaysClosedUnderAHigherProblem() {
+        // Arrange
+        let model = HealthBannerModel(time: ManualTimeSource().timeSource)
+        let denied = DeliveryProblem.notificationsNotAuthorized(.denied)
+        let limit = DeliveryProblem.resourceLimited(ResourceLimit(adminContact: nil, message: nil), retry: .awaitingUser)
+        let facts = Self.facts(delivery: .degraded(denied), problems: [limit, denied])
+
+        // Act
+        model.update(facts)
+        let before = model.tiers.card
+        model.dismiss(.delivery(limit))
+        model.update(facts)
+        let after = model.tiers
+
+        // Assert
+        #expect(before == .delivery(limit))
+        #expect(after.card == nil)
+        #expect(after.lines == [.delivery(denied)])
+    }
+
+    /// Of several announcements, the card shows the newest by `origin_server_ts`, wherever the reading lists it, and
+    /// counts the others; a usage-limit notice still comes first, the newest of them when there are two (3.20.5).
+    @Test func noticeCardShowsTheNewestNotice() throws {
+        // Arrange
+        let announcement = ServerNoticeType.unknown("m.server_notice.announcement")
+        let newer = try Self.notice("$newer", type: announcement, body: "Newer", sent: 1_700_000_000_900, room: "!a:example.org")
+        let older = try Self.notice("$older", type: announcement, body: "Older", sent: 1_700_000_000_100, room: "!b:example.org")
+        let oldUsage = try Self.notice("$old-usage", type: .usageLimitReached, body: "Old limit", sent: 1_700_000_000_000)
+        let newUsage = try Self.notice("$new-usage", type: .usageLimitReached, body: "New limit", sent: 1_700_000_000_500)
+
+        // Act
+        let news = try #require(HealthCard.notices([newer, older], wording: Self.wording, limit: nil, dismissed: []))
+        let usage = try #require(HealthCard.notices([newer, newUsage, oldUsage], wording: Self.wording, limit: nil, dismissed: []))
+
+        // Assert
+        #expect(news.fact == .notice(newer.event) && news.body == "Newer")
+        #expect(news.quotes == ["and 1 more notice"])
+        #expect(usage.fact == .notice(newUsage.event) && usage.body == "New limit")
+        #expect(usage.quotes == ["and 2 more notices"])
     }
 
     /// Each card's kind, words, buttons and close button follow 3.20.4 and 3.20.5: the suspension quotes the server; a
@@ -139,6 +216,26 @@ struct HealthTierTests {
         #expect(afterClosing == nil)
         #expect(afterRefusal == banner)
         #expect(softAgain == nil)
+    }
+
+    /// A waiting line's glyph is a spinner that spins (C36's indicator, as the timeline's spinners do), in the footer and
+    /// in the popover of every line, for the catch-up and the migration as for a waiting fact; a weather line's glyph is
+    /// its symbol.
+    @Test func waitingLinesSpin() {
+        // Arrange
+        let waiting = [HealthLine.of(.sealingKeyWaiting(.locked), wording: Self.wording), HealthLine.catchingUp(.slowLink), HealthLine.migration(fraction: 0.42)]
+        let weather = HealthLine.of(.delivery(.syncStalled), wording: Self.wording)
+
+        // Act
+        let rows = waiting.map { HealthLineRowView(line: $0, palette: .listPane) { _ in } }
+        let popover = HealthLinesPopoverController(lines: waiting) { _ in }
+        _ = popover.view
+        let weatherRow = HealthLineRowView(line: weather, palette: .listPane) { _ in }
+
+        // Assert
+        #expect(rows.map { ($0.glyph as? WaitingSpinner)?.isSpinning } == [true, true, true])
+        #expect(popover.rows.map { ($0.glyph as? WaitingSpinner)?.isSpinning } == [true, true, true])
+        #expect(!(weatherRow.glyph is NSProgressIndicator))
     }
 
     /// One and two lines draw their rows; three or more draw the first and "N more…", whose popover lists every line in

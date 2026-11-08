@@ -18,8 +18,8 @@ internal import os
 ///
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
-/// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown (and not locked, but for Details) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
-/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
+/// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
+/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown (and, for the three that open the right card, the account is not locked) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
 /// | Reply, Reply in Thread, React | the selected timeline row offers it | the composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
@@ -43,8 +43,10 @@ extension MainWindowController: MenuCommandHandling {
         case .searchAllRooms, .search:
             session != nil && lockedSlots.state == .active
         case .toggleInspector:
-            session != nil
-        case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
+            session != nil && lockedSlots.state == .active
+        case .threads, .members, .roomInfo:
+            session?.shownRoom != nil && lockedSlots.state == .active
+        case .markAsRead, .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil
         case .bigger:
             TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
@@ -301,11 +303,22 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Inspector
 
-    /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
+    /// Shows `controller` as `content` in the right card under the card's title, and the card itself; nothing while the
+    /// account is locked, which draws no right card (DESIGN.md 3.20.6), so a read that ends after the lock opens nothing.
     func inspect(_ content: InspectorContent, controller: NSViewController) {
+        guard lockedSlots.state == .active else {
+            return
+        }
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
         split.showRightCard(true)
+    }
+
+    /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
+    /// locked account draws no conversation content and no right card (DESIGN.md 3.20.6).
+    func closeRightCardForLock() {
+        split.showRightCard(false)
+        inspector.clear()
     }
 
     /// The right card's title for `content`.

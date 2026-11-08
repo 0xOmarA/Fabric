@@ -116,9 +116,7 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
             discardedResults += 1
             return
         }
-        let ended = BannerFacts(
-            session: facts.session, delivery: facts.delivery, connectivity: facts.connectivity, identity: facts.identity,
-            now: facts.now.advanced(by: elapsed))
+        let ended = facts.advanced(by: elapsed)
         latest = ended
         move(to: HealthBanner.select(ended))
         publish(ended)

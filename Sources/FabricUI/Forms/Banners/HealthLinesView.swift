@@ -111,23 +111,7 @@ package final class HealthLinesView: NSView {
         }
     }
 
-    /// A line's glyph that draws in its own tint: the pane's glass would otherwise draw a template symbol vibrant, which
-/// greys the tier-2 warning colour.
-private final class SolidGlyphView: NSImageView {
-    /// No vibrancy.
-    override var allowsVibrancy: Bool {
-        false
-    }
-}
-
-/// The row a line's button belongs to, set once the row exists.
-@MainActor
-private final class RowAnchor {
-    /// The row.
-    weak var row: HealthLineRowView?
-}
-
-/// The popover of every line (C36's "N more…").
+    /// The popover of every line (C36's "N more…").
     private func showAll(from row: HealthLineRowView) {
         let actions = actions
         let list = HealthLinesPopoverController(lines: lines) { action in Self.perform(action, actions: actions) }
@@ -383,16 +367,17 @@ package final class HealthLineRowView: NSView {
         return label
     }
 
-    /// The glyph of `glyph`: a stopped small spinner for waiting, else its symbol.
+    /// The glyph of `glyph`: a small spinner that spins for waiting (C36, as the timeline's spinners do), else its symbol.
     private static func glyphView(_ glyph: HealthLine.Glyph, palette: HealthLinePalette) -> NSView {
         switch glyph {
         case .waiting:
-            let spinner = NSProgressIndicator()
+            let spinner = WaitingSpinner()
             spinner.style = .spinning
             spinner.controlSize = .small
             spinner.isIndeterminate = true
             spinner.isDisplayedWhenStopped = true
             spinner.setAccessibilityElement(false)
+            spinner.startAnimation(nil)
             return spinner
         case .offline: return symbolView(SymbolUse(.wifiSlash, 13), tint: palette.meta)
         case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, 13), tint: palette.meta)
@@ -529,6 +514,24 @@ private final class SolidGlyphView: NSImageView {
     /// No vibrancy.
     override var allowsVibrancy: Bool {
         false
+    }
+}
+
+/// A waiting line's spinner, which says whether it spins (AppKit does not).
+package final class WaitingSpinner: NSProgressIndicator {
+    /// Whether `startAnimation` ran last.
+    package private(set) var isSpinning = false
+
+    /// Starts spinning.
+    override package func startAnimation(_ sender: Any?) {
+        super.startAnimation(sender)
+        isSpinning = true
+    }
+
+    /// Stops spinning.
+    override package func stopAnimation(_ sender: Any?) {
+        super.stopAnimation(sender)
+        isSpinning = false
     }
 }
 

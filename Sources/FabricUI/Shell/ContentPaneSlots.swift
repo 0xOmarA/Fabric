@@ -158,6 +158,9 @@ package final class LockedAccountSlots {
     private let paneHost: NSView
     /// Whether the stand-ins show.
     package private(set) var state = LockedAccountState.active
+    /// The views the stand-ins hid, which were showing before: only these show again when the lock lifts, so a view
+    /// its owner had hidden (an idle status label, an empty notice) stays hidden.
+    private var covered: [NSView] = []
 
     /// Slots over the sidebar's and the pane's views.
     package init(sidebarHost: NSView, paneHost: NSView) {
@@ -202,15 +205,18 @@ package final class LockedAccountSlots {
         guard let views else {
             return
         }
-        for (host, view) in [(sidebarHost, views.sidebar), (paneHost, views.pane)] {
-            view.removeFromSuperview()
-            host.subviews.forEach { $0.isHidden = false }
-        }
+        views.sidebar.removeFromSuperview()
+        views.pane.removeFromSuperview()
+        covered.forEach { $0.isHidden = false }
+        covered = []
     }
 
-    /// Puts `view` over `host`'s whole bounds and hides `host`'s other subviews.
+    /// Puts `view` over `host`'s whole bounds and hides `host`'s other subviews, remembering the ones that showed.
     private func cover(_ host: NSView, with view: NSView) {
-        host.subviews.forEach { $0.isHidden = true }
+        for subview in host.subviews where subview !== view && !subview.isHidden {
+            subview.isHidden = true
+            covered.append(subview)
+        }
         view.frame = host.bounds
         view.autoresizingMask = [.width, .height]
         view.isHidden = false

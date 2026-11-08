@@ -23,6 +23,14 @@ package final class QuitAlert {
     private let single: String?
     /// Keeps the rows' targets alive.
     private var targets: [ClosureButtonTarget] = []
+    /// Ends the alert after a row's fix decided, with the response its runner hands `answer` (which then does nothing,
+    /// the model having decided). By default it stops the app-modal session the alert runs in when no main window
+    /// shows, or ends the sheet it is on; without it the alert would stay open after the fix, and its Quit Anyway or
+    /// Cancel would then carry out the fix instead.
+    package var end: @MainActor (NSApplication.ModalResponse) -> Void
+
+    /// The response a row's fix ends the alert with.
+    package static let rowFixResponse = NSApplication.ModalResponse.alertThirdButtonReturn
 
     /// The accessory's width.
     package static let accessoryWidth: CGFloat = 360
@@ -34,6 +42,16 @@ package final class QuitAlert {
         alert.alertStyle = .warning
         alert.messageText = BannerCopy.quitTitle
         self.alert = alert
+        end = { [weak alert] response in
+            guard let window = alert?.window else {
+                return
+            }
+            if NSApp.modalWindow === window {
+                NSApp.stopModal(withCode: response)
+            } else if let parent = window.sheetParent {
+                parent.endSheet(window, returnCode: response)
+            }
+        }
         let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
         single = reasons.count == 1 ? reasons[0].code : nil
         alert.addButton(withTitle: BannerCopy.quitAnyway)
@@ -72,6 +90,9 @@ package final class QuitAlert {
     /// Carries out the alert's answer: Quit Anyway (with the suppression checkbox's tick), Cancel, or the one reason's
     /// fix.
     package func answer(_ response: NSApplication.ModalResponse) {
+        guard case .asking = model.state else {
+            return
+        }
         switch response {
         case .alertFirstButtonReturn:
             if let single, alert.suppressionButton?.state == .on, case .asking(let content) = model.state,
@@ -94,7 +115,10 @@ package final class QuitAlert {
         let model = model
         rows = reasons.map { reason in
             let fix = Self.fixTitle(of: reason.problem).map { title in
-                let target = ClosureButtonTarget { model.fix(code: reason.code) }
+                let target = ClosureButtonTarget { [weak self] in
+                    model.fix(code: reason.code)
+                    self?.end(Self.rowFixResponse)
+                }
                 targets.append(target)
                 return (title, target)
             }

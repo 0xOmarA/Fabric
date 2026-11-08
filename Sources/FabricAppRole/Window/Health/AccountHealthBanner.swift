@@ -44,6 +44,10 @@ package final class AccountHealthBanner {
     private var security: SecurityModel?
     /// The facts as last read.
     private var delivery = DeliveryHealth.healthy
+    /// Every delivery problem as last read, the ones `delivery` hides included.
+    private var problems: [DeliveryProblem] = []
+    /// The catch-up's progress as last read.
+    private var catchingUp: CatchUpProgress?
     /// The network path as last reported.
     private var connectivity = ConnectivityFact.online
     /// The listeners.
@@ -82,12 +86,12 @@ package final class AccountHealthBanner {
         observeModels()
         let board = inputs.board
         let account = account
-        let changes = board.changes()
+        let changes = board.detailChanges()
         let agents = inputs.agent.changes()
         let events = inputs.systemEvents.events()
         tasks.spawn { [weak self] in
             await self?.readDelivery()
-            for await snapshot in changes where snapshot.account == account {
+            for await changed in changes where changed == account {
                 await self?.readDelivery()
             }
         }
@@ -116,16 +120,33 @@ package final class AccountHealthBanner {
         model.dismiss(banner)
     }
 
-    /// Reads the account's delivery health, with the agent's registration problems while background delivery is on.
+    /// Reads the account's delivery health and every problem beside it, with the agent's registration problems while
+    /// background delivery is on.
     private func readDelivery() async {
         let health = await inputs.board.health(of: account)
+        let boardProblems = await inputs.board.problems(of: account)
+        let progress = await inputs.board.catchUp(of: account)
         let preference: BackgroundDeliveryPreference
         switch try? await inputs.preferences.backgroundDelivery() {
         case .some(.known(let known)): preference = known
         case .some(.unrecognized), .none: preference = .off
         }
         delivery = Self.delivery(health, agent: inputs.agent.reading, preference: preference)
+        problems = Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference)
+        catchingUp = progress
         refresh()
+    }
+
+    /// Every delivery problem: the board's, and the agent's registration problem while background delivery is on and
+    /// the registrar found the agent unable to run (PN 1.10.1), whatever else the board holds.
+    package static func problems(_ board: [DeliveryProblem], agent: AgentStatusReading, preference: BackgroundDeliveryPreference) -> [DeliveryProblem] {
+        guard case .on = preference, case .state(let state) = agent, case .unavailable(let problem) = state.availability, !board.contains(problem) else {
+            return board
+        }
+        switch state {
+        case .needsApproval, .notRunning: return board + [problem]
+        default: return board
+        }
     }
 
     /// The delivery fact: the board's problem first; a healthy board with background delivery on and an agent the
@@ -184,7 +205,10 @@ package final class AccountHealthBanner {
             case .some(.loaded(let overview)), .some(.failedKeeping(let overview, _)): overview.identity
             case .some(.loading), .some(.failed), .none: .loading
             }
-        model.update(BannerFacts(session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow))
+        model.update(
+            BannerFacts(
+                session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
+                catchingUp: catchingUp))
         followSelection()
     }
 

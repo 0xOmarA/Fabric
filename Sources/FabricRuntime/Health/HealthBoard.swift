@@ -28,6 +28,8 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     private var reported: Set<AccountKey> = []
     /// Where changes go.
     private let broadcast = TrackedFanOut<HealthSnapshot>(buffering: .bufferingNewest(64))
+    /// Where changes of an account's problems or catch-up go, the ones its published health hides included.
+    private let detailBroadcast = TrackedFanOut<AccountKey>(buffering: .bufferingNewest(64))
 
     /// An empty board.
     package init() {}
@@ -35,23 +37,27 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     /// Records `report` from `source` for `account`; publishes when the account's health changed.
     package func report(_ report: SourceReport, from source: HealthSource, account: AccountKey) {
         let before = published(account)
+        let detail = details(of: account)
         reported.insert(account)
         switch report {
         case .clear: problems[account, default: [:]][source] = nil
         case .problem(let problem): problems[account, default: [:]][source] = problem
         }
         publishIfChanged(account, from: before)
+        publishDetailsIfChanged(account, from: detail)
     }
 
     /// Records whether `account`'s sync is catching up.
     package func reportCatchUp(_ report: CatchUpReport, account: AccountKey) {
         let before = published(account)
+        let detail = details(of: account)
         reported.insert(account)
         switch report {
         case .notCatchingUp: progress[account] = nil
         case .catchingUp(let value): progress[account] = value
         }
         publishIfChanged(account, from: before)
+        publishDetailsIfChanged(account, from: detail)
     }
 
     /// Forgets `account` (logged out or removed).
@@ -60,6 +66,29 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         progress[account] = nil
         reported.remove(account)
         broadcast.publish(HealthSnapshot(account: account, health: .healthy))
+        detailBroadcast.publish(account)
+    }
+
+    /// Every problem `account` has now, the most important first (ties by code): each source's problem and the shared
+    /// permission when it does not allow posting. `health(of:)` is the first of them; the window ranks them all, so a
+    /// tier-3 fact such as a full disk shows its card while a more important tier-2 fact holds (DESIGN.md 3.20.4).
+    package func problems(of account: AccountKey) -> [DeliveryProblem] {
+        var candidates = Array((problems[account] ?? [:]).values)
+        if case .read(let value) = permission, value != .authorized {
+            candidates.append(.notificationsNotAuthorized(value))
+        }
+        return candidates.sorted { ($0.rank, $0.code) < ($1.rank, $1.code) }
+    }
+
+    /// `account`'s catch-up progress now, whatever problems hold beside it.
+    package func catchUp(of account: AccountKey) -> CatchUpProgress? {
+        progress[account]
+    }
+
+    /// The account of every later change of `problems(of:)` or `catchUp(of:)`, including one that leaves the published
+    /// health as it was (a full disk under a denied permission); the stream ends when the subscriber stops iterating.
+    package nonisolated func detailChanges() -> TrackedStream<AccountKey> {
+        detailBroadcast.subscribe()
     }
 
     /// `account`'s delivery health now.
@@ -125,10 +154,11 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
 
     /// The permission changed (`AuthorizationSink`): every account's health may change with it.
     package func authorizationChanged(_ value: PresenterAuthorization) async {
-        let before = Dictionary(uniqueKeysWithValues: accounts.map { ($0, health(of: $0)) })
+        let before = Dictionary(uniqueKeysWithValues: accounts.map { ($0, (health: health(of: $0), detail: details(of: $0))) })
         permission = .read(value)
-        for (account, health) in before {
-            publishIfChanged(account, from: health)
+        for (account, earlier) in before {
+            publishIfChanged(account, from: earlier.health)
+            publishDetailsIfChanged(account, from: earlier.detail)
         }
     }
 
@@ -159,6 +189,27 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         Signposts.emit(.notifyHealthChanged)
         broadcast.publish(HealthSnapshot(account: account, health: after))
     }
+
+    /// `account`'s problems and catch-up together.
+    private func details(of account: AccountKey) -> HealthDetails {
+        HealthDetails(problems: problems(of: account), catchUp: progress[account])
+    }
+
+    /// Publishes `account` to `detailChanges()` when its problems or catch-up differ from `before`.
+    private func publishDetailsIfChanged(_ account: AccountKey, from before: HealthDetails) {
+        guard details(of: account) != before else {
+            return
+        }
+        detailBroadcast.publish(account)
+    }
+}
+
+/// An account's problems and catch-up, compared to tell `detailChanges()` subscribers about a change.
+private struct HealthDetails: Equatable {
+    /// Every problem, most important first.
+    let problems: [DeliveryProblem]
+    /// The catch-up's progress.
+    let catchUp: CatchUpProgress?
 }
 
 /// What an account's own sources have reported in this process (the shared permission left out).

@@ -29,7 +29,7 @@ struct WindowHealthTests {
     static func notice(_ event: String, type: ServerNoticeType, contact: String? = nil) throws -> ActiveServerNotice {
         ActiveServerNotice(
             room: try RoomId("!notices:example.org"), event: try EventId(event), body: UserText("A notice."), noticeType: type, adminContact: contact,
-            limitType: nil)
+            limitType: nil, originServerTimestamp: 1_700_000_000_000)
     }
 
     /// One card per account: a usage-limit notice and a resource limit are one limit, so the notice's card stands for

@@ -68,4 +68,29 @@ struct QuitAlertTests {
         #expect(rowFixed == .decided(.fix(.showSettings(.notifications))))
         #expect(sharedText.contains("@ada:example.org") && sharedText.contains("@cy:example.org"))
     }
+
+    /// A row's fix in the several-reasons alert ends the alert at once, so it never stays open with the fix decided (the
+    /// app-modal alert shown with no main window would otherwise keep running), and the answer the ended alert hands
+    /// back changes nothing: Fabric stays open and carries out that row's fix, never a later Quit Anyway or Cancel.
+    @Test func rowFixEndsTheAlert() async throws {
+        // Arrange
+        let loginItem = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
+        let agent = try Self.concern(2, "@bo:example.org", .agentNotRunning(.noLiveAgent))
+        let model = try #require(await QuitSheetModel.prepare(concerns: [loginItem, agent], suppression: RecordingSuppression()))
+        let quit = QuitAlert(model: model)
+        var ended: [NSApplication.ModalResponse] = []
+        quit.end = { ended.append($0) }
+
+        // Act
+        quit.rows[0].fix?.performClick(nil)
+        for response in ended {
+            quit.answer(response)
+        }
+        quit.answer(.alertFirstButtonReturn)
+        quit.answer(.alertSecondButtonReturn)
+
+        // Assert
+        #expect(ended == [QuitAlert.rowFixResponse])
+        #expect(model.state == .decided(.fix(.openLoginItems)))
+    }
 }
