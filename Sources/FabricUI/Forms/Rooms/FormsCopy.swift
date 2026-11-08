@@ -72,8 +72,6 @@ nonisolated package enum FormsCopy {
     package static let guestPeoplePlaceholder = "Name or Matrix ID"
     /// The line under a list holding an asking rule.
     package static let requestsLine = "Requests to join appear in the member list. People who can invite choose who joins."
-    /// The co-creator line.
-    package static let coCreatorLine = "Co-creators have full control of the conversation, like you, and can't be demoted."
 
     /// The add-to-space switch's title.
     package static func addToSpace(_ space: String) -> String {
@@ -127,8 +125,6 @@ nonisolated package enum FormsCopy {
     package static let alreadyMember = "Already a member"
     /// The guest's hint for a person on another server.
     package static let guestInviteHint = "Invitations from a guest account may not reach people on other servers. A full account can invite them reliably."
-    /// The line when invite power is lost.
-    package static let invitePowerLost = "You can no longer invite people to this conversation."
 
     /// The row ending the suggestions while the server's directory is read.
     package static func searchingServer(_ server: String) -> String {
@@ -138,33 +134,8 @@ nonisolated package enum FormsCopy {
     /// A result that had no answer in time.
     package static let noAnswer = "No answer yet"
 
-    // MARK: New Message (3.17.1)
-
-    /// The New Message pane's title.
-    package static let newMessageTitle = "New Message"
-    /// The To row's label.
-    package static let to = "To:"
-    /// The people picker's label.
+    /// Add People's title when the room is not named.
     package static let addPeople = "Add People"
-
-    /// The composer's placeholder for the chosen people.
-    package static func messagePlaceholder(_ names: [String]) -> String? {
-        switch names.count {
-        case 0: nil
-        case 1: "Message \(names[0])"
-        case 2: "Message \(names[0]) and \(names[1])"
-        default: "Message \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
-        }
-    }
-
-    /// The New Message row's title in the list for the chosen people.
-    package static func newMessageRow(_ names: [String]) -> String {
-        switch names.count {
-        case 0: "New Message"
-        case 1: "New Message to \(names[0])"
-        default: "New Message to \(names[0]) and \(names.count - 1) \(names.count == 2 ? "other" : "others")"
-        }
-    }
 
     // MARK: Browse Public Rooms (3.16.1)
 
@@ -184,28 +155,10 @@ nonisolated package enum FormsCopy {
     package static let noResults = "No Results"
     /// The empty search's body.
     package static let noResultsBody = "Check the spelling or try a new search."
-    /// The offline line.
-    package static let directoryOffline = "Browsing public rooms needs a connection."
     /// Request sent.
     package static let requestSent = "Request sent"
-    /// Cancel Request.
-    package static let cancelRequest = "Cancel Request"
-    /// The refused request's caption.
-    package static let requestRefused = "Your request to join wasn't accepted"
-    /// Ask Again.
-    package static let askAgain = "Ask Again"
     /// The needs-an-invitation caption.
     package static let needsInvitation = "You need an invitation to join this conversation"
-    /// The banned caption.
-    package static let banned = "You're banned from this conversation"
-    /// The guest-access caption.
-    package static let noGuests = "This conversation doesn't allow guests"
-    /// The guest's knock caption.
-    package static let guestsCantAsk = "Guest accounts can't ask to join"
-    /// Create Account….
-    package static let createAccount = "Create Account…"
-    /// Will join shortly.
-    package static let willJoinShortly = "Will join shortly"
 
     /// The server chip, "on example.org".
     package static func onServer(_ server: String) -> String {
@@ -220,26 +173,6 @@ nonisolated package enum FormsCopy {
     /// The empty directory's title.
     package static func noPublicRooms(on server: String) -> String {
         "No Public Rooms on \(server)"
-    }
-
-    /// The unreachable server's line.
-    package static func notResponding(_ server: String) -> String {
-        "\(server) isn't responding."
-    }
-
-    /// The guest's refused directory.
-    package static func hiddenFromGuests(_ server: String) -> String {
-        "\(server) doesn't show its room directory to guests."
-    }
-
-    /// The restricted caption.
-    package static func onlyMembers(of space: String) -> String {
-        "Only members of \(space) can join this conversation"
-    }
-
-    /// The room-version caption.
-    package static func cantJoin(server: String) -> String {
-        "\(server) can't join this conversation"
     }
 
     /// A member count with grouped digits, "1,204 members".
@@ -262,8 +195,6 @@ nonisolated package enum FormsCopy {
     package static let joinAll = "Join All"
     /// The space browser's title while the space's name is not known.
     package static let conversationsTitle = "Conversations"
-    /// Add Conversations….
-    package static let addConversations = "Add Conversations…"
     /// The empty space's title.
     package static let noConversations = "No Conversations"
 
@@ -279,20 +210,12 @@ nonisolated package enum FormsCopy {
 
     // MARK: Preview and join sheets (3.15)
 
-    /// The peekless intro's line where the bar offers Join.
-    package static let joinToSee = "Join to see messages"
-    /// The peekless intro's line where the bar offers Ask to Join.
-    package static let askToSee = "Ask to join to see messages"
     /// The encrypted intro line.
     package static let encryptedLine = "Messages here are end-to-end encrypted."
-    /// The unencrypted intro line.
-    package static let notEncryptedLine = "Messages here are not encrypted."
     /// The Ask to join sheet's sentence.
     package static let askSentence = "The people who manage it decide whether to let you in."
     /// The request field's placeholder.
     package static let requestPlaceholder = "Add a message (optional)"
-    /// Decline.
-    package static let decline = "Decline"
 
     /// The Join sheet's title.
     package static func joinTitle(_ room: String?) -> String {
@@ -304,21 +227,6 @@ nonisolated package enum FormsCopy {
         room.map { "Ask to join \u{201C}\($0)\u{201D}?" } ?? "Ask to join this conversation?"
     }
 
-    /// The invitation line of the intro.
-    package static func invitedYou(_ name: String) -> String {
-        "\(name) invited you"
-    }
-
-    /// Block someone….
-    package static func block(_ name: String) -> String {
-        "Block \(name)…"
-    }
-
-    /// The dimmed peek's accessibility name.
-    package static func previewOf(_ room: String) -> String {
-        "Preview of \(room)"
-    }
-
     // MARK: Room settings (3.18)
 
     /// The group labels of the Settings tab, in order.
@@ -327,16 +235,10 @@ nonisolated package enum FormsCopy {
     package static let onlyAdmins = "Only admins can change this."
     /// The topic's empty value.
     package static let addATopic = "Add a topic"
-    /// Main address.
-    package static let mainAddress = "Main address"
-    /// The main address line.
-    package static let mainAddressLine = "People can find and join this conversation with its addresses."
     /// Allow Guests.
     package static let allowGuests = "Allow Guests"
     /// The Allow Guests line.
     package static let allowGuestsLine = "People using guest accounts can join this conversation."
-    /// The directory switch.
-    package static let visibleInDirectory = "Visible in the Room Directory"
     /// New members can read.
     package static let newMembersCanRead = "New members can read"
     /// Encryption.
@@ -347,38 +249,12 @@ nonisolated package enum FormsCopy {
     package static let notEncrypted = "Not encrypted"
     /// Turn On Encryption….
     package static let turnOnEncryption = "Turn On Encryption…"
-    /// Permissions.
-    package static let permissions = "Permissions"
-    /// Roles.
-    package static let roles = "Roles"
-    /// Banned People.
-    package static let bannedPeople = "Banned People"
-    /// No one is banned.
-    package static let noOneBanned = "No one is banned."
-    /// Blocked Servers.
-    package static let blockedServers = "Blocked Servers"
-    /// No servers are blocked.
-    package static let noServersBlocked = "No servers are blocked."
-    /// Policy server.
-    package static let policyServer = "Policy server"
-    /// None.
-    package static let none = "None"
-    /// Room version.
-    package static let roomVersion = "Room version"
     /// Internal ID.
     package static let internalID = "Internal ID"
     /// Copy.
     package static let copy = "Copy"
-    /// Upgrade Room….
-    package static let upgradeRoom = "Upgrade Room…"
-    /// Unban.
-    package static let unban = "Unban"
     /// Name and Photo.
     package static let nameAndPhoto = "Name and Photo"
-    /// The pack encryption line.
-    package static let packsNotEncrypted = "Pack images aren't encrypted, so your server can see them."
-    /// No packs.
-    package static let noPacks = "No sticker or emoji packs yet."
 }
 
 /// A join rule as the room forms offer it (3.17.2's table), in the list's order.

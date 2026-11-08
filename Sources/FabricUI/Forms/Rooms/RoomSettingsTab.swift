@@ -296,6 +296,11 @@ package final class RoomSettingsTabController: NSViewController {
             column.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 24),
             column.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -24),
         ])
+        /* The host places the tab by frame; these give it a size of its own to fit a window to. */
+        for minimum in [root.widthAnchor.constraint(greaterThanOrEqualToConstant: 360), root.heightAnchor.constraint(greaterThanOrEqualToConstant: 320)] {
+            minimum.priority = .defaultHigh
+            minimum.isActive = true
+        }
         view = root
     }
 
