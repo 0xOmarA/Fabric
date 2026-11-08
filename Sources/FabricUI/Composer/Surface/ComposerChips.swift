@@ -1,6 +1,5 @@
 package import AppKit
 internal import FabricStrings
-internal import UniformTypeIdentifiers
 
 /// What an attachment chip shows (DESIGN.md 3.11.8): a file's tile, name and "PDF · 2.4 MB", or an image's thumbnail.
 nonisolated package struct ComposerChipContent: Sendable, Equatable {
@@ -22,15 +21,22 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     package init(attachment: ComposerAttachment, size: (URL) -> Int64?) {
         switch attachment {
         case .file(let url):
-            let type = UTType(filenameExtension: url.pathExtension)
-            let kind = url.pathExtension.isEmpty ? (type?.localizedDescription ?? "") : url.pathExtension.uppercased()
+            let kind = url.pathExtension.uppercased()
             let bytes = size(url).map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
             self.init(
                 name: url.lastPathComponent, detail: [kind, bytes].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
-                isVisual: type.map { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? false)
+                isVisual: Self.isVisual(url))
         case .image(let data, _):
             self.init(name: L10n.composerPastedImage(), detail: ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file), isVisual: true)
         }
+    }
+
+    /// The extensions of the photos and videos a chip shows as a thumbnail, and Photos… offers.
+    package static let visualExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tif", "tiff", "bmp", "mov", "mp4", "m4v"]
+
+    /// Whether `url` names a photo or a video.
+    package static func isVisual(_ url: URL) -> Bool {
+        visualExtensions.contains(url.pathExtension.lowercased())
     }
 
     /// The chip's size.

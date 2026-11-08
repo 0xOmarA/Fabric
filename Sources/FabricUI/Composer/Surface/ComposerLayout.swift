@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import Foundation
 
 /// The composer's two layouts (DESIGN.md 3.11.4): one 44 pt row (+, text, tools, Send) or two rows (the text on top,
 /// the tool row below).

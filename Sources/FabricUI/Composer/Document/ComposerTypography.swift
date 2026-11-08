@@ -17,7 +17,7 @@ package struct ComposerTypography {
     }
 
     /// The composer's text, 14 pt on 21 pt lines (DESIGN.md 3.11.3, `composerText`).
-    package static let standard = ComposerTypography(pointSize: 14)
+    package static let standard = ComposerTypography(pointSize: Double(FabricFont.font(.composerText).pointSize))
 
     /// The typing attributes of an empty composer: plain text in a plain paragraph.
     var plainAttributes: [NSAttributedString.Key: Any] {

@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import Foundation
 internal import FabricStrings
 
 /// The conversation a composer writes to, as its placeholder names it (DESIGN.md 3.11.5): the name the list shows,

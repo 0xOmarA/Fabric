@@ -2,7 +2,6 @@ package import AppKit
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
-internal import UniformTypeIdentifiers
 
 /// The composer at the foot of a card (DESIGN.md 3.11, [C55], [C56]): one rounded glass shape 16 pt from the card's
 /// sides and 28 pt above its bottom, with the 18 pt strip under it (the typing line and the Return hint).
@@ -109,7 +108,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The card's height the composer was last sized for, which caps its growth.
     private var cardHeight: CGFloat = 700
     /// The window's key notifications.
-    private var keyObservers: [any NSObjectProtocol] = []
+    private var keyObservers: [NotificationObservation] = []
 
     /// An empty composer surface.
     package init() {
@@ -704,18 +703,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Follows `window`'s key state.
     private func observeKeyState(of window: NSWindow?) {
-        keyObservers.forEach(NotificationCenter.default.removeObserver)
+        keyObservers.forEach { $0.cancel() }
         keyObservers = []
         guard let window else {
             return
         }
-        let centre = NotificationCenter.default
         keyObservers = [
-            centre.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.keyState = .key }
+            NotificationObservation(center: .default, names: [NSWindow.didBecomeKeyNotification], object: window, delivery: .duringPost) { [weak self] in
+                self?.keyState = .key
             },
-            centre.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.keyState = .notKey }
+            NotificationObservation(center: .default, names: [NSWindow.didResignKeyNotification], object: window, delivery: .duringPost) { [weak self] in
+                self?.keyState = .notKey
             },
         ]
     }
@@ -738,12 +736,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        if visual {
-            panel.allowedContentTypes = [.image, .movie]
-        }
+        let filter = visual ? VisualFileFilter() : nil
+        panel.delegate = filter
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             MainActor.assumeIsolated {
-                chosen(response == .OK ? panel.urls : [])
+                withExtendedLifetime(filter) {
+                    chosen(response == .OK ? panel.urls : [])
+                }
             }
         }
         if let window {
@@ -770,6 +769,14 @@ extension ComposerSurfaceView: ComposerStateObserving {
             return nil
         }
         return window.convertToScreen(glass.convert(glass.bounds, to: nil))
+    }
+}
+
+/// Photos…'s filter: only photos, videos and the folders that hold them can be chosen.
+final class VisualFileFilter: NSObject, NSOpenSavePanelDelegate {
+    /// Folders and photos and videos are enabled.
+    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        url.hasDirectoryPath || ComposerChipContent.isVisual(url)
     }
 }
 

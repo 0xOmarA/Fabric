@@ -213,7 +213,7 @@ package final class ComposerBarButton: NSButton {
 
     /// The capsule's width for its title.
     package var capsuleWidth: CGFloat {
-        let titleWidth = (title as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13)]).width
+        let titleWidth = (title as NSString).size(withAttributes: [.font: font ?? FabricFont.font(.barText)]).width
         return (titleWidth + 2 * Self.padding).rounded(.up)
     }
 
@@ -248,7 +248,7 @@ package final class ComposerBarButton: NSButton {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: colour, .paragraphStyle: paragraph])
+            string: title, attributes: [.font: font ?? FabricFont.font(.barText), .foregroundColor: colour, .paragraphStyle: paragraph])
         needsDisplay = true
     }
 }

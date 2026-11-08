@@ -68,7 +68,7 @@ package final class ComposerUploadRow: ComposerFillView {
         label.font = FabricFont.font(.composerFillRow)
         label.textColor = FabricColor.color(.glassLabel)
         label.lineBreakMode = .byTruncatingMiddle
-        percentage.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        percentage.font = FabricFont.font(.messageTime)
         percentage.textColor = FabricColor.color(.glassSecondary)
         percentage.alignment = .right
         addSubview(label)
