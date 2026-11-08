@@ -65,7 +65,7 @@ struct RoomFormSheetsTests {
         // Assert
         #expect(open.visibility == .publicRoom)
         #expect(open.address == "design-review-q3-q4")
-        #expect(open.invitees == "@ava:example.org bob")
+        #expect(open.invitees == "@ava:example.org, bob")
         #expect(open.joining == .byVisibility)
         #expect(open.place == .standalone)
         #expect(open.encrypted)

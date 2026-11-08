@@ -184,7 +184,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
-    private func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
+    func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
         if let name = facts.name {
             return RoomListText.title(RoomTitle(name, locale: parts.locale), locale: parts.locale)
         }

@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 internal import FabricAccount
+package import Foundation
 
 /// One row of a Settings tab card (DESIGN.md 3.13.2's row forms, as 3.18.1 uses them).
 @MainActor
@@ -564,6 +565,26 @@ package final class SettingsEditSheet: FormSheetController {
     private var box: FormTextBox?
     /// Save Changes.
     private var save: FormButton?
+    /// The photo chosen in Name and Photo, saved with the name (3.18.2).
+    package private(set) var photo = RoomPhotoEdit.unchanged
+    /// The photo's Edit button in Name and Photo.
+    package private(set) var editPhotoButton: FormButton?
+    /// Shows the photo's Edit menu under its button; tests replace it to hold the menu instead.
+    package var showMenu: (NSMenu, NSView) -> Void = { menu, anchor in
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+    }
+    /// Chooses the photo's image: the system's open panel for one file, nil when cancelled or when the file is not an
+    /// image AppKit can read (FabricUI does not import UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by
+    /// type); tests answer with a file.
+    package var choosePhotoFile: () -> URL? = {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url, NSImage(contentsOf: url) != nil else {
+            return nil
+        }
+        return url
+    }
 
     /// A sheet editing `kind` of `model`'s settings.
     package init(model: RoomSettingsModel, kind: Kind) {
@@ -603,11 +624,14 @@ package final class SettingsEditSheet: FormSheetController {
             title = FormsCopy.nameAndPhoto
             width = 420
             let avatar = AvatarView(side: 96, surface: .card)
-            avatar.show(.roomMonogram(roomID: model.room.rawValue, name: draft.name))
+            avatar.show(chosenImage().map(AvatarContent.photo) ?? .roomMonogram(roomID: model.room.rawValue, name: draft.name))
             avatar.translatesAutoresizingMaskIntoConstraints = false
             let photo = NSView()
             photo.translatesAutoresizingMaskIntoConstraints = false
             let editPhoto = FormKit.button(FormsCopy.edit, style: .smallOutlined, height: 22)
+            editPhoto.target = self
+            editPhoto.action = #selector(editPhotoPressed(_:))
+            editPhotoButton = editPhoto
             photo.addSubview(avatar)
             photo.addSubview(editPhoto)
             NSLayoutConstraint.activate([
@@ -662,8 +686,52 @@ package final class SettingsEditSheet: FormSheetController {
                 body.append(FormKit.label(footer, font: FormKit.helpFont, ink: .metaText, lines: 2))
             }
         }
-        save.isEnabled = draft != model.settingsShown
+        save.isEnabled = hasChanges
         show(FormSheetView(width: width, title: title, body: body, buttons: [cancel, save]), firstResponder: first)
+    }
+
+    /// Whether the sheet holds something to save: a changed setting or a chosen photo.
+    private var hasChanges: Bool {
+        draft != model.settingsShown || photo != .unchanged
+    }
+
+    /// The image of the chosen photo, nil while none is chosen or it cannot be read.
+    private func chosenImage() -> CGImage? {
+        guard case .choose(let choice) = photo, let data = try? Data(contentsOf: choice.file), let image = NSBitmapImageRep(data: data) else {
+            return nil
+        }
+        return image.cgImage
+    }
+
+    /// The photo's Edit menu (3.18.2): Choose Photo…, which opens the image panel.
+    package func photoMenu() -> NSMenu {
+        let menu = NSMenu()
+        let choose = NSMenuItem(title: FormsCopy.choosePhoto, action: #selector(choosePhotoChosen), keyEquivalent: "")
+        choose.target = self
+        menu.addItem(choose)
+        return menu
+    }
+
+    /// The photo's Edit was pressed: its menu opens under it.
+    @objc private func editPhotoPressed(_ sender: NSButton) {
+        showMenu(photoMenu(), sender)
+    }
+
+    /// Choose Photo… was chosen: the chosen image shows in the avatar and Save Changes saves it with the name.
+    @objc private func choosePhotoChosen() {
+        guard let file = choosePhotoFile() else {
+            return
+        }
+        keepTypedName()
+        photo = .choose(RoomPhotoChoice(file: file))
+        build()
+    }
+
+    /// Keeps the name typed so far in the draft before the sheet is drawn again.
+    private func keepTypedName() {
+        if kind == .name, let box {
+            draft = draft.with(name: box.text)
+        }
     }
 
     /// The rules Who Can Join lists, the same list whichever row is chosen: those for the rule the room has, so its
@@ -678,7 +746,7 @@ package final class SettingsEditSheet: FormSheetController {
             return
         }
         draft = newer
-        save?.isEnabled = draft != model.settingsShown
+        save?.isEnabled = hasChanges
     }
 
     /// A join rule was chosen.
@@ -715,7 +783,7 @@ package final class SettingsEditSheet: FormSheetController {
     /// Save Changes was pressed: the section's change is saved and the sheet closes.
     @objc private func savePressed() {
         model.dismiss()
-        model.save(draft)
+        model.save(draft, photo: photo)
         cancel()
     }
 }

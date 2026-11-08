@@ -341,7 +341,8 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
             return SpaceChild(
                 id: room.roomId, name: room.name.map(UserText.init), topic: room.topic.map(UserText.init),
                 memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"), joined: joined.contains(room.roomId),
-                via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via)
+                via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via, joinRule: room.joinRule.map(JoinRule.init(wireValue:)),
+                allowedRooms: Self.rooms(in: room.allowedRoomIds))
         }
         let next: String? =
             switch pages.continuation {
@@ -351,15 +352,37 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         return .page(SpaceChildrenPage(children: children, nextBatch: next))
     }
 
+    /// The room IDs of a chunk's `allowed_room_ids` (v1.15), skipping entries that are not room IDs; none when absent.
+    private static func rooms(in value: JSONValue?) -> [RoomId] {
+        guard case .array(let entries) = value else {
+            return []
+        }
+        return entries.compactMap { entry in
+            guard case .string(let text) = entry else {
+                return nil
+            }
+            return try? RoomId(text)
+        }
+    }
+
     /// Queues the join of `child` through the servers its edge names (`appendices.md`: via values "are intended to be
     /// passed along on the ... /join/{roomIdOrAlias} API").
     func join(_ child: SpaceChild) async -> JoinAnswer {
+        await submit(MembershipCommand(room: child.id, action: .join(via: child.via)), of: child)
+    }
+
+    /// Queues the knock on `child` through the servers its edge names, with the person's message as its `reason`.
+    func knock(_ child: SpaceChild, reason: StatedReason) async -> JoinAnswer {
+        await submit(MembershipCommand(room: child.id, action: .knock(via: child.via), reason: reason), of: child)
+    }
+
+    /// Queues `membership` on `child`'s lane; it completes by itself.
+    private func submit(_ membership: MembershipCommand, of child: SpaceChild) async -> JoinAnswer {
         do {
-            _ = try await commands.submit(
-                try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: child.via)), lane: .serial(.room(child.id))))
+            _ = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(child.id))))
             return .queued
         } catch {
-            Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join or knock could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
     }

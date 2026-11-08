@@ -260,6 +260,39 @@ struct RoomCreationCompositionTests {
         #expect(club?.space?.mayAddRooms == false)
     }
 
+    /// A room created from New Group or Room's sheet, driven to the end through the window (DESIGN.md 3.17.2): the
+    /// server answers `POST /createRoom` once, the creation intent records the room, and the window, the sheet's owner,
+    /// closes the sheet and shows the new room.
+    @Test func createdRoomClosesTheSheetAndShowsTheRoom() async throws {
+        // Arrange
+        let open = try await Self.launch(capabilities: Self.modern)
+        await open.waitUntilOwned()
+        let made = try RoomId("!made:fabric.test")
+        /* A command imported from the window's inbox is read back before its non-idempotent request (BB-A19): no joined
+           room carries its key, so the request is sent. */
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"!made:fabric.test"}"#)
+        open.window.perform(.newRoom)
+        let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        var draft = sheet.draft
+        draft.name = "Plans"
+
+        // Act
+        sheet.prefill(draft, step: 3)
+        await open.scene.settled { sheet.createPressed() }
+        await open.scene.settle { open.window.form == nil }
+        let state = sheet.model.state
+        let shown = open.session.shownRoom
+        let requests = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
+        await open.close()
+
+        // Assert
+        #expect(state == .created(made))
+        #expect(open.window.form == nil)
+        #expect(shown == made)
+        #expect(requests == 1)
+    }
+
     /// Every item of `menu` and its submenus.
     static func items(of menu: NSMenu) -> [NSMenuItem] {
         menu.items.flatMap { item in [item] + (item.submenu.map { items(of: $0) } ?? []) }

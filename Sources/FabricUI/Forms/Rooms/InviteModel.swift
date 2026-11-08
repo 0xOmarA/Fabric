@@ -113,9 +113,9 @@ package final class InviteModel: StateModel<InviteState> {
         character == "," || character.isWhitespace
     }
 
-    /// The people named in `text`, separated by commas or white space, or what is wrong with it.
+    /// The people named in `text`, its entries as `PeopleEntries` splits them, or what is wrong with it.
     package static func people(in text: String) -> Result<[UserId], InviteFailure> {
-        let entries = text.split(whereSeparator: isSeparator).map(String.init)
+        let entries = PeopleEntries.split(text)
         guard !entries.isEmpty else {
             return .failure(InviteFailure(problems: [.nobody]))
         }

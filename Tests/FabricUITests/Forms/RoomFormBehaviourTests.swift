@@ -414,8 +414,9 @@ struct RoomFormBehaviourTests {
         #expect(gateways.asked == ["children after -", "join !alpha:example.org"])
     }
 
-    /// Browse Public Rooms in a window of its own lists the server's rooms as it opens (3.16.1), and its rows' Join and
-    /// Ask to Join send a join and a knock (3.16.2).
+    /// Browse Public Rooms in a window of its own lists the server's rooms as it opens (3.16.1); a row's Join sends the
+    /// join, and Ask to Join first opens its popover, sending nothing until Send Request carries the typed message as the
+    /// knock's reason (3.16.2).
     @Test func directoryListsAsItOpensAndRowsJoinAndAsk() async throws {
         // Arrange
         let open = PublicRoomSummary(
@@ -430,6 +431,8 @@ struct RoomFormBehaviourTests {
         let gateways = ScriptedRoomGateways(script)
         let model = DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource)
         let page = DirectoryPageController(model: model, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
+        var asks: [AskToJoinPopoverController] = []
+        page.showAsk = { ask, _ in asks.append(ask) }
         _ = NSWindow(contentViewController: page)
         await model.settled()
         let button = { (title: String) in Self.views(of: FormButton.self, in: page.view).first { $0.title == title } }
@@ -440,10 +443,18 @@ struct RoomFormBehaviourTests {
         await model.settled()
         Self.press(button(FormsCopy.askToJoin))
         await model.settled()
+        let askedBeforeSending = gateways.asked
+        let ask = try #require(asks.first)
+        _ = ask.view
+        ask.messageBox.text = "Hi, I'm Sam"
+        ask.sendRequest()
+        await model.settled()
 
         // Assert
         #expect(listed.contains("Open") && listed.contains("Knock"))
-        #expect(gateways.asked == ["search  since -", "join !open:example.org", "knock !knock:example.org"])
+        #expect(askedBeforeSending == ["search  since -", "join !open:example.org"])
+        #expect(asks.count == 1)
+        #expect(gateways.asked == ["search  since -", "join !open:example.org", "knock !knock:example.org (Hi, I'm Sam)"])
         #expect(model.offer(for: open) == .joined && model.offer(for: knock) == .requestSent)
     }
 

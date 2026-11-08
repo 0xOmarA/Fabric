@@ -66,10 +66,22 @@ nonisolated package enum FormsCopy {
     package static let encryptionLine = "Can't be turned off later."
     /// The people field's label.
     package static let peopleLabel = "People"
-    /// The people field's placeholder.
-    package static let peoplePlaceholder = "Name, Matrix ID or email address"
-    /// The people field's placeholder for a guest.
-    package static let guestPeoplePlaceholder = "Name or Matrix ID"
+    /// The people field's placeholder: names and Matrix IDs, the input New Group or Room and Add People act on (an email
+    /// address joins it with the identity server's lookups, 3.17.4).
+    package static let peoplePlaceholder = "Name or Matrix ID"
+    /// The address field's label, shown with Anyone.
+    package static let addressLabel = "Address"
+    /// The address field's placeholder.
+    package static let addressFieldPlaceholder = "e.g. design-review"
+    /// The weather line's button that returns to the address field after the server refused the address.
+    package static let changeAddress = "Change Address"
+
+    /// The full address under the address field, "#design-review:example.org"; the local part alone while the server is
+    /// not known.
+    package static func fullAddress(_ local: String, server: String) -> String {
+        server.isEmpty ? "#\(local)" : "#\(local):\(server)"
+    }
+
     /// The line under a list holding an asking rule.
     package static let requestsLine = "Requests to join appear in the member list. People who can invite choose who joins."
 
@@ -210,6 +222,8 @@ nonisolated package enum FormsCopy {
     package static let conversationsTitle = "Conversations"
     /// The empty space's title.
     package static let noConversations = "No Conversations"
+    /// The empty space's body while the space's name is not known.
+    package static let conversationsAddedHere = "Conversations added to this space appear here."
 
     /// The space browser's title.
     package static func conversationsIn(_ space: String) -> String {
@@ -229,6 +243,8 @@ nonisolated package enum FormsCopy {
     package static let askSentence = "The people who manage it decide whether to let you in."
     /// The request field's placeholder.
     package static let requestPlaceholder = "Add a message (optional)"
+    /// Ask to Join's popover button, which sends the request.
+    package static let sendRequest = "Send Request"
 
     /// The Join sheet's title.
     package static func joinTitle(_ room: String?) -> String {
@@ -268,6 +284,8 @@ nonisolated package enum FormsCopy {
     package static let copy = "Copy"
     /// Name and Photo.
     package static let nameAndPhoto = "Name and Photo"
+    /// The photo's Edit menu item that opens the image panel.
+    package static let choosePhoto = "Choose Photo\u{2026}"
 }
 
 /// A join rule as the room forms offer it (3.17.2's table), in the list's order.

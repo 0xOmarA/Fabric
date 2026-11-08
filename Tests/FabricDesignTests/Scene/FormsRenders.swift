@@ -438,6 +438,11 @@ enum FormsRenderFixtures {
         func join(_ child: SpaceChild) async -> JoinAnswer {
             .joined
         }
+
+        /// Asked.
+        func knock(_ child: SpaceChild, reason: StatedReason) async -> JoinAnswer {
+            .queued
+        }
     }
 
     /// Finds no one.

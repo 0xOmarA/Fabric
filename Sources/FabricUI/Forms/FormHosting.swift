@@ -79,14 +79,17 @@ package enum FormHosting {
         NSHostingController(rootView: LogExportView(model: model, chooser: chooser))
     }
 
-    /// New Group or Room, or Create Space when `context` says so, opened in `context` and closed by `close`.
-    package static func createRoom(_ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), close: (() -> Void)? = nil) -> NSViewController {
-        CreateRoomSheetController(model: model, context: context, close: close)
+    /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
+    /// step, and closed by `close`.
+    package static func createRoom(
+        _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil, close: (() -> Void)? = nil
+    ) -> NSViewController {
+        CreateRoomSheetController(model: model, context: context, people: people, close: close)
     }
 
-    /// The invite form.
-    package static func invite(_ model: InviteModel, close: @escaping () -> Void) -> NSViewController {
-        InviteSheetController(model: model, title: nil, close: close)
+    /// Add People to the room or space `title` names, naming `server` while its user directory is read.
+    package static func invite(_ model: InviteModel, title: InviteTitle? = nil, server: String = "", close: @escaping () -> Void) -> NSViewController {
+        InviteSheetController(model: model, title: title, server: server, close: close)
     }
 
     /// The room settings form.
@@ -94,17 +97,21 @@ package enum FormHosting {
         RoomSettingsTabController(model: model)
     }
 
-    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; its close button and Escape
-    /// call `close`.
-    package static func directory(_ model: DirectoryModel, server: String = "", close: @escaping () -> Void) -> NSViewController {
+    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; the address band's Open hands
+    /// the room it names to `open`, and its close button and Escape call `close`.
+    package static func directory(
+        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
         let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
+        page.openRoom = open
         page.close = close
         return page
     }
 
-    /// The space browser in a window of its own; its close button and Escape call `close`.
-    package static func spaceExplorer(_ model: SpaceExplorerModel, close: @escaping () -> Void) -> NSViewController {
-        let page = SpaceBrowserPageController(model: model, spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+    /// The space browser of the space named `spaceName` with `topic`, in a window of its own; its close button and
+    /// Escape call `close`.
+    package static func spaceExplorer(_ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, close: @escaping () -> Void) -> NSViewController {
+        let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
         page.close = close
         return page
     }

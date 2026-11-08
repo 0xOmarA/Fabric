@@ -1,7 +1,10 @@
 package import AppKit
 internal import FabricCore
 internal import FabricAccount
+internal import FabricAPI
+package import FabricPresentation
 package import FabricProtocol
+internal import FabricRichText
 
 /// The glyph a join rule wears (DESIGN.md 2.8): `number` for a public room (and for a chunk without a rule, which the
 /// spec reads as public), `lock` for every other rule.
@@ -41,6 +44,10 @@ package final class DirectoryPageController: NSViewController {
     package let placement: DirectoryPlacement
     /// Shows a world-readable room's preview (View); nil while the window has no preview to show, and View is absent.
     package var openPreview: ((PublicRoomSummary) -> Void)?
+    /// Opens the room the address band names: its preview, or the conversation once the account is in it (3.16.1).
+    package var openRoom: ((RoomLink) -> Void)?
+    /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
+    package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
     /// Closes the page.
     package var close: (() -> Void)?
     /// The search field.
@@ -56,7 +63,9 @@ package final class DirectoryPageController: NSViewController {
     /// The band's row, which keeps to the content column.
     private var bandRow: NSView?
     /// The address field of the band.
-    private let addressBox = FormTextBox(placeholder: FormsCopy.addressPlaceholder, height: 28)
+    package let addressBox = FormTextBox(placeholder: FormsCopy.addressPlaceholder, height: 28)
+    /// The band's Open, enabled once the field names a room.
+    package let openButton = FormKit.button(FormsCopy.open, style: .outlined)
 
     /// A page over `model` for an account of `server`, placed as `placement` says.
     package init(model: DirectoryModel, server: String, placement: DirectoryPlacement = .page) {
@@ -199,10 +208,12 @@ package final class DirectoryPageController: NSViewController {
         let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
         let rule = HairlineView()
         let label = FormKit.label(FormsCopy.haveAnAddress, font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
-        let open = FormKit.button(FormsCopy.open, style: .outlined)
+        let open = openButton
         open.target = self
         open.action = #selector(openPressed)
+        open.isEnabled = false
         addressBox.onReturn = { [weak self] in self?.openPressed() }
+        addressBox.onChange = { [weak self] text in self?.openButton.isEnabled = DirectoryAddress.link(text) != nil }
         let row = FormKit.row([label, addressBox, open], spacing: 12)
         bandRow = row
         row.setCustomSpacing(8, after: addressBox)
@@ -346,23 +357,24 @@ package final class DirectoryPageController: NSViewController {
         close?()
     }
 
-    /// Open was pressed in the address band: the address is searched for until the preview pane opens it.
+    /// Open was pressed, or Return typed, in the address band: the room the field names opens, its preview or the
+    /// conversation, a guest's included; text that names no room does nothing.
     @objc private func openPressed() {
-        let text = addressBox.text.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else {
+        guard let link = DirectoryAddress.link(addressBox.text) else {
             return
         }
-        model.search(text: text, server: nil)
+        openRoom?(link)
     }
 
-    /// A row's outcome button was pressed.
+    /// A row's outcome button was pressed: Join joins, Ask to Join opens its popover, which sends the request with the
+    /// message typed there, and View shows the preview.
     @objc fileprivate func outcomePressed(_ sender: DirectoryRowButton) {
         guard let room = sender.room else {
             return
         }
         switch sender.kind {
         case .join: model.join(room)
-        case .askToJoin: model.knock(room, message: "")
+        case .askToJoin: showAsk(AskToJoinPopoverController { [weak self] message in self?.model.knock(room, message: message) }, sender)
         case .view: openPreview?(room)
         }
     }
@@ -370,6 +382,41 @@ package final class DirectoryPageController: NSViewController {
     /// Lists the rooms of the account's server, as the page does when it opens.
     package func listRooms() {
         model.search(text: "", server: nil)
+    }
+}
+
+/// What the address band's field names (3.16.1): a room alias, a room ID, or a matrix.to or `matrix:` link to a room or
+/// one of its events, parsed by FabricRichText's one parser of those forms (ES 1.7.4); nil for anything else (a user, a
+/// web link, a name).
+nonisolated package enum DirectoryAddress {
+    /// The room `text` names, with the link's servers and intent.
+    package static func link(_ text: String) -> RoomLink? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let alias = try? RoomAlias(trimmed) {
+            return RoomLink(room: .alias(alias), event: nil, via: [], intent: .open)
+        }
+        if let room = try? RoomId(trimmed) {
+            return RoomLink(room: .room(room), event: nil, via: [], intent: .open)
+        }
+        guard let link = MatrixLink.parse(trimmed) else {
+            return nil
+        }
+        switch link.target {
+        case .room(let room, let via):
+            return RoomLink(room: Self.room(room), event: nil, via: via, intent: link.action == .join ? .join : .open)
+        case .event(let room, let event, let via):
+            return RoomLink(room: Self.room(room), event: event, via: via, intent: .open)
+        case .user, .roomNotification:
+            return nil
+        }
+    }
+
+    /// FabricRichText's room reference as FabricAPI's.
+    private static func room(_ room: FabricRichText.RoomOrAlias) -> FabricAPI.RoomOrAlias {
+        switch room {
+        case .id(let id): .room(id)
+        case .alias(let alias): .alias(alias)
+        }
     }
 }
 

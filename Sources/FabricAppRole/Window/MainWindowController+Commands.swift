@@ -464,8 +464,9 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let isGuest = if case .guest = session.capabilities.current.tokenAccess { true } else { false }
+        let server = session.surface.account.userId.server.rawValue
         guard let space = session.rail.chosen else {
-            openCreateRoom(NewRoomContext(isGuest: isGuest, isSpace: isSpace), in: session)
+            openCreateRoom(NewRoomContext(isGuest: isGuest, isSpace: isSpace, server: server), in: session)
             return
         }
         let name = session.rail.displayed.firstIndex { $0.id == space }.flatMap(session.rail.title(at:)) ?? ""
@@ -477,24 +478,37 @@ extension MainWindowController: MenuCommandHandling {
             guard let self, self.session === session else {
                 return
             }
-            self.openCreateRoom(NewRoomContext(space: ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms), isGuest: isGuest, isSpace: isSpace), in: session)
+            self.openCreateRoom(
+                NewRoomContext(space: ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms), isGuest: isGuest, isSpace: isSpace, server: server), in: session)
         }
     }
 
-    /// Shows New Group or Room's sheet opened in `context` for `session`'s account.
+    /// Shows New Group or Room's sheet opened in `context` for `session`'s account, its People step suggesting the
+    /// people the account's people search finds (DC 14.6).
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
-        present(.createRoom(model), controller: FormHosting.createRoom(model, context: context) { [weak self] in self?.closeForm() })
+        let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
+        present(.createRoom(model), controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
 
-    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them.
+    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them. The
+    /// address band's Open closes it and opens the room it names through the window's one link path: the conversation
+    /// when the account is in it, else its preview (DESIGN.md 3.16.1).
     private func presentDirectory() {
         guard let session else {
             return
         }
         let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
-        present(.directory(model), controller: FormHosting.directory(model, server: session.surface.account.userId.server.rawValue) { [weak self] in self?.closeForm() })
+        let account = session.surface.key
+        let controller = FormHosting.directory(
+            model, server: session.surface.account.userId.server.rawValue,
+            open: { [weak self] link in
+                self?.closeForm()
+                self?.navigate(to: .link(account, link))
+            },
+            close: { [weak self] in self?.closeForm() })
+        present(.directory(model), controller: controller)
     }
 
     /// Shows `controller` as the window of the form `kind`, replacing the form shown before.

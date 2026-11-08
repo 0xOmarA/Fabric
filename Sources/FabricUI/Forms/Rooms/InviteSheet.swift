@@ -113,7 +113,7 @@ package final class InviteSheetController: FormSheetController {
 
     /// The field with the chips kept, Cancel and Add.
     private func showEditing(problem: InviteProblem?) {
-        let box = PeopleFieldBox(placeholder: model.hints == .none ? FormsCopy.peoplePlaceholder : FormsCopy.guestPeoplePlaceholder)
+        let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.setTokens(chosen)
         let picker = PeoplePicker(field: box.tokens, people: model.suggestions, server: server)
         picker.onTokensChange = { [weak self] tokens in self?.chosenChanged(tokens) }
@@ -185,7 +185,7 @@ package final class InviteSheetController: FormSheetController {
         guard chosen.contains(where: { !$0.isUnknown }) else {
             return
         }
-        model.invite(chosen.map { $0.user?.rawValue ?? $0.name }.joined(separator: " "))
+        model.invite(chosen.map { $0.user?.rawValue ?? $0.name }.joined(separator: ", "))
     }
 
     /// Shows `tokens` chosen and `typing` typed with `suggestions` open: what a person sees mid-choice.

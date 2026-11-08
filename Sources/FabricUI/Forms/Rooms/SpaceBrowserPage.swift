@@ -3,7 +3,8 @@ internal import FabricCore
 
 /// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the
 /// header's second row, the space's children as directory rows under a collapsible group named after the space, and a
-/// footer band with Join All while some row offers Join.
+/// footer band with Join All while some row offers Join. Each row wears its join rule's glyph and offers what the rule
+/// gives: Join, Ask to Join (a popover with the request's message), or the needs-an-invitation caption.
 ///
 /// ```swift
 /// let page = SpaceBrowserPageController(model: model, space: "Fabric Design", topic: "Everything about the design")
@@ -19,6 +20,8 @@ package final class SpaceBrowserPageController: NSViewController {
     package let placement: DirectoryPlacement
     /// Closes the page.
     package var close: (() -> Void)?
+    /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
+    package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
     /// The groups' column.
     private let column = FormKit.column([], spacing: 12)
     /// The footer band.
@@ -166,14 +169,16 @@ package final class SpaceBrowserPageController: NSViewController {
         drawn = state
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
-        let joinable = state.children.filter { !$0.joined && !state.joined.contains($0.id) }
+        let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
             views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
         } else if state.children.isEmpty, state.notice == nil {
             let empty = FormKit.column(
                 [
                     FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
-                    FormKit.label(FormsCopy.conversationsAddedTo(spaceName), font: FabricFont.font(.emptyBody), ink: .metaText),
+                    FormKit.label(
+                        spaceName.isEmpty ? FormsCopy.conversationsAddedHere : FormsCopy.conversationsAddedTo(spaceName), font: FabricFont.font(.emptyBody),
+                        ink: .metaText),
                 ], spacing: 4)
             empty.alignment = .centerX
             empty.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
@@ -243,30 +248,43 @@ package final class SpaceBrowserPageController: NSViewController {
         return button
     }
 
-    /// The row of `child`.
+    /// The row of `child`: its join rule's glyph, and Join, Ask to Join, "Request sent" or the needs-an-invitation
+    /// caption as its rule gives.
     private func row(_ child: SpaceChild, state: SpaceExplorerState) -> RoomRowView {
         let joined = child.joined || state.joined.contains(child.id)
         var trailing: [NSView] = []
+        var caption: String?
         if state.activity == .joining(child.id) {
             let spinner = NSProgressIndicator()
             spinner.style = .spinning
             spinner.controlSize = .small
             spinner.translatesAutoresizingMaskIntoConstraints = false
             trailing.append(spinner)
+        } else if state.knocked.contains(child.id) {
+            caption = FormsCopy.requestSent
         } else if !joined {
-            let join = SpaceRowButton(title: FormsCopy.join, style: .outlined)
-            join.translatesAutoresizingMaskIntoConstraints = false
-            join.heightAnchor.constraint(equalToConstant: 28).isActive = true
-            join.child = child
-            join.target = self
-            join.action = #selector(joinPressed(_:))
-            trailing.append(join)
+            switch child.offer(in: model.space) {
+            case .join: trailing.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
+            case .askToJoin: trailing.append(button(FormsCopy.askToJoin, for: child, action: #selector(askPressed(_:))))
+            case .needsInvitation: caption = FormsCopy.needsInvitation
+            }
         }
         let name = child.name?.revealForDisplay() ?? child.id.rawValue
         return RoomRowView(
             RoomRowContent(
-                id: child.id.rawValue, name: name, glyph: .number, memberCount: child.memberCount, topic: child.topic?.revealForDisplay(), joined: joined,
-                caption: nil, trailing: trailing))
+                id: child.id.rawValue, name: name, glyph: JoinRuleGlyph.of(child.joinRule), memberCount: child.memberCount,
+                topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing))
+    }
+
+    /// A 28 pt outlined row button titled `title` for `child`, sending `action`.
+    private func button(_ title: String, for child: SpaceChild, action: Selector) -> SpaceRowButton {
+        let button = SpaceRowButton(title: title, style: .outlined)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        button.child = child
+        button.target = self
+        button.action = action
+        return button
     }
 
     /// A row's Join was pressed.
@@ -274,6 +292,14 @@ package final class SpaceBrowserPageController: NSViewController {
         if let child = sender.child {
             model.join(child)
         }
+    }
+
+    /// A row's Ask to Join was pressed: its popover sends the request with the message typed there.
+    @objc private func askPressed(_ sender: SpaceRowButton) {
+        guard let child = sender.child else {
+            return
+        }
+        showAsk(AskToJoinPopoverController { [weak self] message in self?.model.knock(child, message: message) }, sender)
     }
 
     /// Join All was pressed.

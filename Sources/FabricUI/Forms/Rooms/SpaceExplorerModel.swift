@@ -1,5 +1,7 @@
 internal import FabricPresentation
 package import FabricCore
+package import FabricProtocol
+package import FabricSync
 internal import Foundation
 
 /// One room or subspace of a space.
@@ -19,9 +21,16 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
     /// The servers its parent's `m.space.child` event names to join through (`m.space.child.yaml` `via`), which a
     /// join passes on (`appendices.md` routing); empty when the edge names none Fabric could read.
     package let via: [ServerName]
+    /// The hierarchy chunk's `join_rule` (`space_hierarchy.yaml`), nil when the chunk has none (read as `public`).
+    package let joinRule: JoinRule?
+    /// The chunk's `allowed_room_ids` (v1.15), empty when the chunk does not state them.
+    package let allowedRooms: [RoomId]
 
     /// A child of its parts.
-    package init(id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool, via: [ServerName] = []) {
+    package init(
+        id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool, via: [ServerName] = [], joinRule: JoinRule? = nil,
+        allowedRooms: [RoomId] = []
+    ) {
         self.id = id
         self.name = name
         self.topic = topic
@@ -29,7 +38,32 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
         self.isSpace = isSpace
         self.joined = joined
         self.via = via
+        self.joinRule = joinRule
+        self.allowedRooms = allowedRooms
     }
+
+    /// What the child's row offers a member of `space` (DESIGN.md 3.16.3, [C60]): the rule `DirectoryJoinAction` reads
+    /// from its join rule and allowed rooms. A `restricted` child is joined (the server checks the restriction); a
+    /// `knock_restricted` child whose allowed rooms name the browsed space is joined, any other asks; a `knock` child
+    /// asks; an invite-only one needs an invitation.
+    package func offer(in space: RoomId) -> SpaceChildOffer {
+        switch DirectoryJoinAction(joinRule: joinRule, allowedRooms: allowedRooms) {
+        case .join, .joinRestricted: .join
+        case .joinRestrictedOrKnock(let allowed): allowed.contains(space) ? .join : .askToJoin
+        case .knock: .askToJoin
+        case .needsInvitation: .needsInvitation
+        }
+    }
+}
+
+/// What a space browser row offers before the account is in the child.
+nonisolated package enum SpaceChildOffer: Sendable, Equatable {
+    /// Join, which Join All also sends.
+    case join
+    /// Ask to Join: a knock with the person's message; Join All never sends it.
+    case askToJoin
+    /// Only an invitation lets the account in: the caption, no button.
+    case needsInvitation
 }
 
 /// One page of a space's children.
@@ -60,6 +94,8 @@ nonisolated package protocol SpaceBrowsing: Sendable {
     func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer
     /// Joins `child`; a rate-limited join is queued, never blocks the others.
     func join(_ child: SpaceChild) async -> JoinAnswer
+    /// Asks to join `child` (a knock through its `via`) with `reason`.
+    func knock(_ child: SpaceChild, reason: StatedReason) async -> JoinAnswer
 }
 
 /// What "Join all" achieved.
@@ -80,7 +116,7 @@ nonisolated package enum SpaceExplorerActivity: Sendable, Equatable {
     case loading
     /// Nothing runs.
     case idle
-    /// One child is being joined.
+    /// One child is being joined, or asked to join.
     case joining(RoomId)
     /// Every child not joined yet is being joined, one after another; this many remain.
     case joiningAll(remaining: Int)
@@ -104,15 +140,18 @@ nonisolated package struct SpaceExplorerState: Sendable, Equatable {
     package let hasMore: Bool
     /// The children the user joined or queued from this list.
     package let joined: Set<RoomId>
+    /// The children the user asked to join from this list.
+    package var knocked: Set<RoomId>
     /// What runs.
     package let activity: SpaceExplorerActivity
     /// How the last action ended.
     package let notice: SpaceExplorerNotice?
 }
 
-/// The model of the space explorer (ES 1.8.1): pages of children, a join per child, and "Join all rooms of this
-/// space", which joins one child at a time so one slow or refused join never holds the others, and ends with one
-/// report that counts what joined, what is queued and what failed.
+/// The model of the space explorer (ES 1.8.1): pages of children, a join or a request to join per child, and "Join all
+/// rooms of this space", which joins one child at a time so one slow or refused join never holds the others, and ends
+/// with one report that counts what joined, what is queued and what failed. Join All joins only the children whose row
+/// offers Join (DESIGN.md 3.16.3): it never knocks, and sends nothing for a child that asks or needs an invitation.
 ///
 /// A room appears once however many pages list it (`spaces.md`: "a given child room might appear multiple times in the
 /// response as a grandchild"): a later page's copy of a room already listed is dropped, so "Join all" joins it once.
@@ -148,7 +187,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         self.browser = browser
         loads = AttemptRunner(time: time)
         joins = AttemptRunner(time: time)
-        super.init(SpaceExplorerState(children: [], hasMore: false, joined: [], activity: .idle, notice: nil))
+        super.init(SpaceExplorerState(children: [], hasMore: false, joined: [], knocked: [], activity: .idle, notice: nil))
         settles(on: loads)
         settles(on: joins)
     }
@@ -173,9 +212,14 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         fetch(after: after, appending: state.children)
     }
 
-    /// Joins one child.
+    /// Whether `child` is joined or asked for from this list, or was joined before.
+    private func entered(_ child: SpaceChild) -> Bool {
+        child.joined || state.joined.contains(child.id) || state.knocked.contains(child.id)
+    }
+
+    /// Joins one child whose row offers Join.
     package func join(_ child: SpaceChild) {
-        guard state.activity == .idle, !child.joined, !state.joined.contains(child.id) else {
+        guard state.activity == .idle, !entered(child), child.offer(in: space) == .join else {
             return
         }
         move(to: copy(activity: .joining(child.id), notice: nil))
@@ -196,8 +240,40 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         }
     }
 
-    /// Joins every child the user is not in yet, one after another; while the space has pages not loaded yet, they are
-    /// loaded first, so the children past the first page are joined too.
+    /// Asks to join one child whose row offers Ask to Join, with `message` as the knock's reason (none when blank).
+    package func knock(_ child: SpaceChild, message: String) {
+        guard state.activity == .idle, !entered(child), child.offer(in: space) == .askToJoin else {
+            return
+        }
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reason: StatedReason = text.isEmpty ? .none : .stated(text)
+        move(to: copy(activity: .joining(child.id), notice: nil))
+        let browser = browser
+        joins.start(limit: Self.limit, operation: { await browser.knock(child, reason: reason) }) { [weak self] end in
+            guard let self else {
+                return
+            }
+            var knocked = state.knocked
+            var notice: SpaceExplorerNotice?
+            switch end {
+            case .finished(.joined), .finished(.queued): knocked.insert(child.id)
+            case .finished(.failed(let failure)): notice = .failed(failure)
+            case .finished(.refused(let refusal)): notice = .failed(RoomAdminFailure(refusal.reason))
+            case .timedOut: notice = .timedOut
+            }
+            var next = copy(activity: .idle, notice: notice)
+            next.knocked = knocked
+            move(to: next)
+        }
+    }
+
+    /// The children Join All joins: those not entered yet whose row offers Join.
+    package var joinable: [SpaceChild] {
+        state.children.filter { !entered($0) && $0.offer(in: space) == .join }
+    }
+
+    /// Joins every child whose row offers Join and the user is not in yet, one after another; while the space has pages
+    /// not loaded yet, they are loaded first, so the children past the first page are joined too.
     package func joinAll() {
         guard state.activity == .idle else {
             return
@@ -207,7 +283,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             fetch(after: after, appending: state.children)
             return
         }
-        queue = state.children.filter { !$0.joined && !state.joined.contains($0.id) }
+        queue = joinable
         report = JoinAllTally()
         nextJoin()
     }
@@ -243,7 +319,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
 
     /// Requests a page and appends it to `earlier`.
     private func fetch(after: String?, appending earlier: [SpaceChild]) {
-        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .loading, notice: nil))
+        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .loading, notice: nil))
         let browser = browser
         let space = space
         loads.start(limit: Self.limit, operation: { await browser.children(of: space, after: after) }) { [weak self] end in
@@ -255,18 +331,22 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
                 nextBatch = page.nextBatch
                 move(
                     to: SpaceExplorerState(
-                        children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, activity: .idle,
-                        notice: nil))
+                        children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, knocked: state.knocked,
+                        activity: .idle, notice: nil))
                 if joinsAfterLoading {
                     joinsAfterLoading = false
                     joinAll()
                 }
             case .finished(.failed(let failure)):
                 joinsAfterLoading = false
-                move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .idle, notice: .failed(failure)))
+                move(
+                    to: SpaceExplorerState(
+                        children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .failed(failure)))
             case .timedOut:
                 joinsAfterLoading = false
-                move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, activity: .idle, notice: .timedOut))
+                move(
+                    to: SpaceExplorerState(
+                        children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .timedOut))
             }
         }
     }
@@ -285,7 +365,8 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     private func copy(
         joined: Set<RoomId>? = nil, activity: SpaceExplorerActivity, notice: SpaceExplorerNotice?
     ) -> SpaceExplorerState {
-        SpaceExplorerState(children: state.children, hasMore: state.hasMore, joined: joined ?? state.joined, activity: activity, notice: notice)
+        SpaceExplorerState(
+            children: state.children, hasMore: state.hasMore, joined: joined ?? state.joined, knocked: state.knocked, activity: activity, notice: notice)
     }
 }
 

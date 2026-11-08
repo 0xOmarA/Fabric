@@ -315,7 +315,7 @@ nonisolated package enum RoomCreationRequests {
             case .privateRoom: (.private, .privateChat)
             }
         return CreateRoomRequest(
-            visibility: visibility, roomAliasName: spec.addressLocalPart, name: spec.name, topic: spec.topic, invite: spec.invitees,
+            visibility: visibility, roomAliasName: spec.addressLocalPart, name: spec.name.isEmpty ? nil : spec.name, topic: spec.topic, invite: spec.invitees,
             roomVersion: roomVersion, creationContent: creation.isEmpty ? nil : JSONObject(members: creation), initialState: state, preset: preset,
             powerLevelContentOverride: override)
     }

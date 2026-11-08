@@ -1,9 +1,10 @@
 package import AppKit
+internal import FabricAPI
 package import FabricCore
 internal import FabricSync
 
-/// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, and
-/// whether the account is a guest (its people field takes no email address).
+/// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, whether
+/// the account is a guest, and the account's server, which a public room's address and the people search name.
 nonisolated package struct NewRoomContext: Sendable, Equatable {
     /// The space the list's scope shows, with its name.
     package let space: ScopeSpace?
@@ -11,12 +12,15 @@ nonisolated package struct NewRoomContext: Sendable, Equatable {
     package let isGuest: Bool
     /// Whether the sheet makes a space (Create Space).
     package let isSpace: Bool
+    /// The account's server ("example.org"), empty when not known.
+    package let server: String
 
     /// A context of its parts.
-    package init(space: ScopeSpace? = nil, isGuest: Bool = false, isSpace: Bool = false) {
+    package init(space: ScopeSpace? = nil, isGuest: Bool = false, isSpace: Bool = false, server: String = "") {
         self.space = space
         self.isGuest = isGuest
         self.isSpace = isSpace
+        self.server = server
     }
 }
 
@@ -52,18 +56,26 @@ nonisolated package struct NewRoomDraft: Sendable, Equatable {
     package var addToSpace = false
     /// The chosen people.
     package var people: [PersonToken] = []
+    /// The address local part a person typed for a public room; nil while it follows the name (`address(for:)`).
+    package var typedAddress: String?
 
     /// An empty draft.
     package init() {}
+
+    /// The address local part a public room is created with: the one typed, else the name's letters and digits.
+    package var address: String {
+        typedAddress ?? CreateRoomSheetController.address(for: name)
+    }
 }
 
 /// New Group or Room (and Create Space) as a stepped sheet in Slack's create-modal anatomy (DESIGN.md 3.17.2,
 /// `channel-management/005`, `006`): 520 pt wide, its height following the step; Step 1 Name and Topic, Step 2 Who can
 /// join with the encryption switch and the space switch, Step 3 People. Return presses the step's primary button and
-/// Escape or the close × closes it, sending nothing.
+/// Escape or the close × closes it, sending nothing. Anyone adds the address field to step 2, filled from the name, and
+/// an address the server refuses brings the person back to it.
 ///
 /// ```swift
-/// let sheet = CreateRoomSheetController(model: model, context: NewRoomContext(space: scope))
+/// let sheet = CreateRoomSheetController(model: model, context: NewRoomContext(space: scope), people: suggestions)
 /// window.contentViewController = sheet
 /// ```
 package final class CreateRoomSheetController: FormSheetController {
@@ -75,8 +87,16 @@ package final class CreateRoomSheetController: FormSheetController {
     package private(set) var stepShown = 1
     /// What was entered.
     package private(set) var draft = NewRoomDraft()
+    /// The people search behind step 3's suggestions; nil: only typed Matrix IDs.
+    private let people: PeopleSuggestionsModel?
     /// The people field's picker on step 3.
-    private var picker: PeoplePicker?
+    package private(set) var picker: PeoplePicker?
+    /// The address field on step 2, while Anyone is chosen.
+    package private(set) var addressBox: FormTextBox?
+    /// The full address under the address field.
+    private var addressLine: NSTextField?
+    /// What is wrong with the address, shown under its field once Next found it.
+    private var addressProblem: CreateRoomProblem?
     /// The name field on step 1.
     private var nameBox: FormTextBox?
     /// The topic field on step 1.
@@ -89,10 +109,12 @@ package final class CreateRoomSheetController: FormSheetController {
     /// created and shown), or nil to close it directly.
     private let close: (() -> Void)?
 
-    /// The sheet over `model`, opened in `context`, closed by `close` (nil: it closes its own window).
-    package init(model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), close: (() -> Void)? = nil) {
+    /// The sheet over `model`, opened in `context`, suggesting `people` on step 3, closed by `close` (nil: it closes its
+    /// own window).
+    package init(model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil, close: (() -> Void)? = nil) {
         self.model = model
         self.context = context
+        self.people = people
         self.close = close
         super.init()
         draft = Self.openingDraft(context: context, offer: model.offer)
@@ -160,6 +182,7 @@ package final class CreateRoomSheetController: FormSheetController {
             first = built.first
         case 2:
             sheet = stepTwo()
+            first = addressBox?.field
         default:
             let built = stepThree()
             sheet = built
@@ -249,6 +272,11 @@ package final class CreateRoomSheetController: FormSheetController {
         if draft.rule.asks {
             body.append(FormKit.label(FormsCopy.requestsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
         }
+        addressBox = nil
+        addressLine = nil
+        if draft.rule == .public {
+            body.append(addressField())
+        }
         if !context.isSpace {
             let encryption = FormSwitchRow(symbol: .checkmarkShield, title: FormsCopy.encryptionTitle, line: FormsCopy.encryptionLine, isOn: draft.encrypted)
             encryption.toggle.target = self
@@ -272,13 +300,47 @@ package final class CreateRoomSheetController: FormSheetController {
             width: 520, title: sheetTitle, subtitle: subtitle(), body: body, spacing: 20, step: FormsCopy.step(2, of: stepCount), buttons: [back, next])
     }
 
+    /// Anyone's address ([C69]'s field): "Address" over a 36 pt field holding the local part, filled from the name until
+    /// the person types one, the full address under it, and in its place what Next found wrong.
+    private func addressField() -> NSView {
+        let box = FormTextBox(text: draft.address, placeholder: FormsCopy.addressFieldPlaceholder)
+        box.onChange = { [weak self] text in self?.addressChanged(text) }
+        box.onReturn = { [weak self] in self?.next() }
+        addressBox = box
+        let line = FormKit.label(addressHelp, font: FormKit.helpFont, ink: .metaText, lines: 2)
+        addressLine = line
+        let column = FormKit.column([FormKit.label(FormsCopy.addressLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, line], spacing: 6)
+        column.setCustomSpacing(8, after: column.arrangedSubviews[0])
+        FormKit.fillWidth(column)
+        return column
+    }
+
+    /// The line under the address field: what is wrong with it, else the full address.
+    private var addressHelp: String {
+        if let addressProblem {
+            return RoomCopy.problem(addressProblem)
+        }
+        return FormsCopy.fullAddress(draft.address, server: context.server)
+    }
+
+    /// The person typed in the address field: the draft keeps it, the line under it follows, and a refusal of the earlier
+    /// address no longer stands.
+    private func addressChanged(_ text: String) {
+        draft.typedAddress = text
+        addressProblem = nil
+        addressLine?.stringValue = addressHelp
+        if case .editing(let problems, let failure) = model.state, !problems.isEmpty || failure != nil {
+            model.reset()
+        }
+    }
+
     /// Step 3: People over the token field in its box, with the suggestions under it; Back and Create, and the weather
     /// line of a refusal above the footer.
     private func stepThree() -> FormSheetView {
-        let box = PeopleFieldBox(placeholder: context.isGuest ? FormsCopy.guestPeoplePlaceholder : FormsCopy.peoplePlaceholder)
+        let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.offersCoCreator = offersCoCreators
         box.tokens.setTokens(draft.people)
-        let picker = PeoplePicker(field: box.tokens, people: nil, server: "")
+        let picker = PeoplePicker(field: box.tokens, people: people, server: context.server)
         picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.createPressed() }
         self.picker = picker
@@ -327,15 +389,23 @@ package final class CreateRoomSheetController: FormSheetController {
         return FormKit.row([FormKit.symbol(glyph, size: 11, weight: .medium, ink: .metaText), FormKit.label(draft.name, font: FormKit.metaFont, ink: .metaText)], spacing: 3)
     }
 
-    /// The weather line for a refusal or a timeout, nil otherwise.
+    /// The weather line for a refusal or a timeout, nil otherwise. An address the server refused (taken or not valid) or
+    /// the model found wrong offers Change Address, which returns to the address field, since sending it again would be
+    /// refused again.
     private func notice(for state: CreateRoomState) -> NSView? {
         switch state {
         case .editing(let problems, let failure):
             if let failure {
+                if Self.refusesAddress(failure) {
+                    return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
+                }
                 return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton))
             }
             guard let problem = problems.first else {
                 return nil
+            }
+            if problem == .addressMissing || problem == .addressInvalid {
+                return FormWeatherLine(RoomCopy.problem(problem), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
             }
             return FormWeatherLine(RoomCopy.problem(problem))
         case .timedOut:
@@ -357,9 +427,32 @@ package final class CreateRoomSheetController: FormSheetController {
         }
     }
 
-    /// Moves to the next step.
+    /// Whether the server refused the room's address: taken (`M_ROOM_IN_USE`) or not valid (`M_BAD_ALIAS`).
+    private static func refusesAddress(_ failure: RoomAdminFailure) -> Bool {
+        switch failure {
+        case .connection(.refused(.roomInUse)), .connection(.refused(.badAlias)): true
+        case .connection, .storage: false
+        }
+    }
+
+    /// Moves to the next step; step 2 stays while Anyone's address is missing or not valid, saying so under the field.
     package func next() {
+        if stepShown == 2, let problem = CreateRoomModel.addressProblem(draft.rule == .public ? draft.address : "", visibility: visibility(of: draft.rule)) {
+            addressProblem = problem
+            showStep(2)
+            return
+        }
         showStep(min(stepShown + 1, stepCount))
+    }
+
+    /// The visibility `rule` creates.
+    private func visibility(of rule: FormJoinRule) -> RoomVisibility {
+        rule == .public ? .publicRoom : .privateRoom
+    }
+
+    /// Change Address was pressed: step 2 with the address field focused.
+    @objc private func changeAddressPressed() {
+        showStep(2)
     }
 
     /// Next was pressed.
@@ -379,6 +472,7 @@ package final class CreateRoomSheetController: FormSheetController {
             return
         }
         draft.rule = rules[sender.tag]
+        addressProblem = nil
         showStep(2)
     }
 
@@ -415,10 +509,11 @@ package final class CreateRoomSheetController: FormSheetController {
         model.create(Self.fields(of: draft, context: context))
     }
 
-    /// The model's fields for `draft` opened in `context`: Anyone makes a public room whose address is the name's
-    /// letters and digits joined by hyphens, People in the space restricts it to the scope's space, and the space
-    /// switch places it there where the account may add rooms to the space. A grey chip's text goes with the invitees,
-    /// so the model names it as not a Matrix ID instead of the person being dropped.
+    /// The model's fields for `draft` opened in `context`: Anyone makes a public room under the draft's address (the one
+    /// typed, else the name's letters and digits joined by hyphens), People in the space restricts it to the scope's
+    /// space, and the space switch places it there where the account may add rooms to the space. A grey chip's text goes
+    /// with the invitees, one entry between commas, so the model names it as not a Matrix ID instead of the person being
+    /// dropped.
     package static func fields(of draft: NewRoomDraft, context: NewRoomContext) -> CreateRoomFields {
         let visibility: RoomVisibility = draft.rule == .public ? .publicRoom : .privateRoom
         let joining: CreationJoining =
@@ -433,16 +528,16 @@ package final class CreateRoomSheetController: FormSheetController {
             } else {
                 .standalone
             }
-        let invitees = draft.people.map { $0.user?.rawValue ?? $0.name }.joined(separator: " ")
-        let coCreators = draft.people.filter(\.isCoCreator).compactMap(\.user).map(\.rawValue).joined(separator: " ")
+        let invitees = draft.people.map { $0.user?.rawValue ?? $0.name }.joined(separator: ", ")
+        let coCreators = draft.people.filter(\.isCoCreator).compactMap(\.user).map(\.rawValue).joined(separator: ", ")
         return CreateRoomFields(
             name: draft.name, topic: draft.topic, visibility: visibility, encrypted: context.isSpace ? false : draft.encrypted,
-            address: visibility == .publicRoom ? address(for: draft.name) : "", invitees: invitees, isSpace: context.isSpace, joining: joining,
+            address: visibility == .publicRoom ? draft.address : "", invitees: invitees, isSpace: context.isSpace, joining: joining,
             place: place, coCreators: coCreators)
     }
 
     /// An address local part for `name`: lower-case letters and digits, other runs joined by one hyphen.
-    package static func address(for name: String) -> String {
+    nonisolated package static func address(for name: String) -> String {
         var result = ""
         var gap = false
         for character in name.lowercased() {
