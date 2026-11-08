@@ -5,8 +5,9 @@ internal import FabricMedia
 /// `setupBody`, the kicker, the fields' 18 pt text, the 15 pt links and lines, and the attributed strings built from them
 /// in their colour roles, which resolve where they draw.
 enum SetupText {
-    /// The kicker over a first-run title: 13 pt Bold (`setupKicker`).
-    static let kickerFont = FabricFont.font(size: 13, weight: .bold, design: .standard)
+    /// The kicker over a first-run title: 13 pt Regular in `metaText`, Slack's "Step 5 of 5" (gallery
+    /// `03-more-web-flows-date-unknown/06-guided-tutorial/01`, 2x: 13 pt, #746E73).
+    static let kickerFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
     /// Text fields: Slack's 18 pt field text and placeholder.
     static let fieldFont = FabricFont.font(size: 18, weight: .regular, design: .standard)
     /// The server inside the user name field's trailing end, Bold, as Slack's ".slack.com" suffix (`states/004`).
@@ -780,6 +781,7 @@ package final class SetupQuietButton: NSButton {
     }
 }
 
+/// Recolouring a built string, for the primary's title in the colour its appearance resolves.
 extension NSAttributedString {
     /// The string with its foreground colour set to `colour` throughout.
     fileprivate func withColour(_ colour: NSColor) -> NSAttributedString {
