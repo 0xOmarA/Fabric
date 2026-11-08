@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "c80a2115231c70314b2fb7106f28a22cb55f106aceb610552ac14ede63b82d11"
+    package static let baseDigest = "917b10cf846b6ad93822489f7b148d26cb7af53a2c7deffadca6aff5900499f5"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -805,6 +805,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The "Not encrypted" badge after a conversation's name in its header.
     case headerNotEncrypted
+
+    /// Tooltip of the conversation header's star while the conversation is not a favourite.
+    case headerAddToFavourites
+
+    /// Tooltip of the conversation header's star while the conversation is a favourite.
+    case headerRemoveFromFavourites
+
+    /// Tooltip and accessibility label of the header's call segment, which starts a voice call with the person.
+    case headerStartVoiceCall
+
+    /// Tooltip and accessibility label of the header's call chevron, which opens Video Call, Voice Call and Share My Screen.
+    case headerCallOptions
+
+    /// Title of the header's call button while a call in the conversation rings for the user; it answers the call.
+    case headerJoinCall
+
+    /// Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window.
+    case headerShowCall
+
+    /// The header call menu's Video Call item.
+    case headerVideoCall
+
+    /// The header call menu's Voice Call item.
+    case headerVoiceCall
+
+    /// The header's facepile, read by VoiceOver while people wait to join: the joined member count and the requests.
+    case headerMemberCountWithRequests
+
+    /// Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation.
+    case toolbarSearchInConversation
+
+    /// The profile menu's Status item, which opens Settings > Accounts with the status field focused.
+    case profileMenuStatus
+
+    /// The profile menu's checkmark item that shares or hides the user's online presence.
+    case profileMenuShowOnline
+
+    /// The profile menu's View Profile item, which shows the user's own profile in the right card.
+    case profileMenuViewProfile
+
+    /// The profile menu's Sign Out item, which starts signing the account out of this Mac.
+    case profileMenuSignOut
+
+    /// The profile menu's item for a guest account, which starts removing the guest account from this Mac.
+    case profileMenuRemoveGuest
+
+    /// The profile menu's presence line while the user shows as online.
+    case profileMenuOnline
+
+    /// The profile menu's presence line while the user does not show as online.
+    case profileMenuOffline
+
+    /// Accessibility label of the rail's own avatar, which opens the profile menu.
+    case railProfileLabel
+
+    /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
+    case accountMenuGuestSubtitle
+
+    /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
+    case accountMenuAddAccount
 
     /// The Cancel button of the sheet a room link with action=join shows.
     case joinLinkCancel
@@ -2512,6 +2572,94 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerNotEncrypted:
             L10nTemplate(segments: [
                 .literal("Not encrypted"),
+            ])
+        case .headerAddToFavourites:
+            L10nTemplate(segments: [
+                .literal("Add to Favourites"),
+            ])
+        case .headerRemoveFromFavourites:
+            L10nTemplate(segments: [
+                .literal("Remove from Favourites"),
+            ])
+        case .headerStartVoiceCall:
+            L10nTemplate(segments: [
+                .literal("Start Voice Call with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .headerCallOptions:
+            L10nTemplate(segments: [
+                .literal("Call Options"),
+            ])
+        case .headerJoinCall:
+            L10nTemplate(segments: [
+                .literal("Join"),
+            ])
+        case .headerShowCall:
+            L10nTemplate(segments: [
+                .literal("Show Call"),
+            ])
+        case .headerVideoCall:
+            L10nTemplate(segments: [
+                .literal("Video Call"),
+            ])
+        case .headerVoiceCall:
+            L10nTemplate(segments: [
+                .literal("Voice Call"),
+            ])
+        case .headerMemberCountWithRequests:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" members, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" asked to join"),
+            ])
+        case .toolbarSearchInConversation:
+            L10nTemplate(segments: [
+                .literal("Search in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .profileMenuStatus:
+            L10nTemplate(segments: [
+                .literal("Status…"),
+            ])
+        case .profileMenuShowOnline:
+            L10nTemplate(segments: [
+                .literal("Show When I'm Online"),
+            ])
+        case .profileMenuViewProfile:
+            L10nTemplate(segments: [
+                .literal("View Profile"),
+            ])
+        case .profileMenuSignOut:
+            L10nTemplate(segments: [
+                .literal("Sign Out…"),
+            ])
+        case .profileMenuRemoveGuest:
+            L10nTemplate(segments: [
+                .literal("Remove Guest Account…"),
+            ])
+        case .profileMenuOnline:
+            L10nTemplate(segments: [
+                .literal("Online"),
+            ])
+        case .profileMenuOffline:
+            L10nTemplate(segments: [
+                .literal("Offline"),
+            ])
+        case .railProfileLabel:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .accountMenuGuestSubtitle:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Guest"),
+            ])
+        case .accountMenuAddAccount:
+            L10nTemplate(segments: [
+                .literal("Add Account…"),
             ])
         case .joinLinkCancel:
             L10nTemplate(segments: [
@@ -5604,6 +5752,173 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerNotEncrypted, arguments: [])
+    }
+
+    /// Tooltip of the conversation header's star while the conversation is not a favourite.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerAddToFavourites(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerAddToFavourites, arguments: [])
+    }
+
+    /// Tooltip of the conversation header's star while the conversation is a favourite.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerRemoveFromFavourites(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerRemoveFromFavourites, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's call segment, which starts a voice call with the person.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerStartVoiceCall(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerStartVoiceCall, arguments: [.user(person)])
+    }
+
+    /// Tooltip and accessibility label of the header's call chevron, which opens Video Call, Voice Call and Share My Screen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerCallOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerCallOptions, arguments: [])
+    }
+
+    /// Title of the header's call button while a call in the conversation rings for the user; it answers the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerJoinCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerJoinCall, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerShowCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerShowCall, arguments: [])
+    }
+
+    /// The header call menu's Video Call item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerVideoCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerVideoCall, arguments: [])
+    }
+
+    /// The header call menu's Voice Call item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerVoiceCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerVoiceCall, arguments: [])
+    }
+
+    /// The header's facepile, read by VoiceOver while people wait to join: the joined member count and the requests.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - asked: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMemberCountWithRequests(count: Int, asked: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMemberCountWithRequests, arguments: [.integer(count), .integer(asked)])
+    }
+
+    /// Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearchInConversation, arguments: [.user(conversation)])
+    }
+
+    /// The profile menu's Status item, which opens Settings > Accounts with the status field focused.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuStatus(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuStatus, arguments: [])
+    }
+
+    /// The profile menu's checkmark item that shares or hides the user's online presence.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuShowOnline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuShowOnline, arguments: [])
+    }
+
+    /// The profile menu's View Profile item, which shows the user's own profile in the right card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuViewProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuViewProfile, arguments: [])
+    }
+
+    /// The profile menu's Sign Out item, which starts signing the account out of this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuSignOut, arguments: [])
+    }
+
+    /// The profile menu's item for a guest account, which starts removing the guest account from this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuRemoveGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuRemoveGuest, arguments: [])
+    }
+
+    /// The profile menu's presence line while the user shows as online.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuOnline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuOnline, arguments: [])
+    }
+
+    /// The profile menu's presence line while the user does not show as online.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuOffline, arguments: [])
+    }
+
+    /// Accessibility label of the rail's own avatar, which opens the profile menu.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - presence: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railProfileLabel(name: UserText, presence: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.railProfileLabel, arguments: [.user(name), .plain(presence)])
+    }
+
+    /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountMenuGuestSubtitle(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountMenuGuestSubtitle, arguments: [.plain(user)])
+    }
+
+    /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountMenuAddAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountMenuAddAccount, arguments: [])
     }
 
     /// The Cancel button of the sheet a room link with action=join shows.
