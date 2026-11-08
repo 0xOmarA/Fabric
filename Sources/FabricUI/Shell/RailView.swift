@@ -100,7 +100,7 @@ package final class RailTileButton: NSButton {
         imagePosition = .imageOnly
         wantsLayer = true
         layer?.cornerRadius = kind == .create ? side / 2 : FabricMetric[.railTileRadius]
-        layer?.cornerCurve = .continuous
+        layer?.cornerCurve = kind == .create ? .circular : .continuous
         layer?.masksToBounds = false
         if let avatar {
             avatar.frame = bounds
@@ -217,6 +217,10 @@ package final class RailView: NSView {
     package let profileTile = RailTileButton(kind: .profile)
     /// The space region, once a session shows its spaces.
     private var spaceRegion: NSView?
+    /// The field drawn over the space region's top edge while tiles are scrolled past it.
+    package let topFade = RailEdgeFade(edge: .top)
+    /// The field drawn over the space region's bottom edge while tiles overflow it.
+    package let bottomFade = RailEdgeFade(edge: .bottom)
     /// Whether the account has spaces, which decides the hairline.
     package var hasSpaces = false {
         didSet {
@@ -264,7 +268,18 @@ package final class RailView: NSView {
         profileTile.target = self
         profileTile.action = #selector(profileClicked(_:))
         addSubview(profileTile)
+        for fade in [topFade, bottomFade] {
+            fade.isHidden = true
+            addSubview(fade)
+        }
         choose(.home)
+    }
+
+    /// Draws the region's fades from `field`'s painter, redrawn when `options` change.
+    package func attach(field: FieldView, options: DisplayOptionsSource) {
+        for fade in [topFade, bottomFade] {
+            fade.attach(field: field, options: options)
+        }
     }
 
     /// Rails are built in code only.
@@ -283,14 +298,43 @@ package final class RailView: NSView {
         profileTile.show(avatar: .personMonogram(userID: account.user, name: account.displayName), label: account.displayName ?? account.user)
     }
 
-    /// Hosts `region`, the session's space tiles, between the hairline and the + circle.
+    /// Hosts `region`, the session's space tiles, between the hairline and the + circle. A scrolling region fades its
+    /// clipped edges over 12 pt (3.3.4).
     package func showSpaces(_ region: NSView?) {
+        if let scroll = spaceRegion as? NSScrollView {
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        }
         spaceRegion?.removeFromSuperview()
         spaceRegion = region
         if let region {
-            addSubview(region)
+            addSubview(region, positioned: .below, relativeTo: topFade)
+        }
+        if let scroll = region as? NSScrollView {
+            scroll.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(regionScrolled(_:)), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         }
         needsLayout = true
+    }
+
+    /// Shows a fade over each edge of the space region that clips tiles: the top once the tiles are scrolled, the
+    /// bottom while tiles lie below the visible part.
+    package func placeFades() {
+        guard let region = spaceRegion, let scroll = region as? NSScrollView, let document = scroll.documentView, !region.isHidden else {
+            topFade.isHidden = true
+            bottomFade.isHidden = true
+            return
+        }
+        let reach = FabricMetric[.railSpaceFade]
+        let visible = scroll.contentView.bounds
+        topFade.frame = CGRect(x: region.frame.minX, y: region.frame.minY, width: region.frame.width, height: reach)
+        bottomFade.frame = CGRect(x: region.frame.minX, y: region.frame.maxY - reach, width: region.frame.width, height: reach)
+        topFade.isHidden = visible.minY <= 0.5
+        bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
+    }
+
+    /// The space region scrolled.
+    @objc private func regionScrolled(_ notification: Notification) {
+        placeFades()
     }
 
     /// Marks `tab` chosen.
@@ -327,6 +371,8 @@ package final class RailView: NSView {
         let regionTop = hairlineTop + hairlineNumbers[1] + FabricMetric[.railSpaceTop] / 2
         let regionBottom = createTop - FabricMetric[.railSpaceFade]
         spaceRegion?.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: max(regionBottom - regionTop, 0))
+        spaceRegion?.layoutSubtreeIfNeeded()
+        placeFades()
         refreshColours()
     }
 
@@ -363,5 +409,108 @@ package final class RailView: NSView {
     /// Opens the profile menu beside the own avatar, bottom edges aligned.
     @objc private func profileClicked(_ sender: RailTileButton) {
         profileMenu()?.popUp(positioning: nil, at: CGPoint(x: sender.bounds.maxX + 4, y: sender.bounds.maxY), in: sender)
+    }
+}
+
+/// Which edge of the rail's space region a fade covers.
+nonisolated package enum RailFadeEdge: Sendable, Hashable {
+    /// The top edge: the field at full strength at the top, clear 12 pt below.
+    case top
+    /// The bottom edge: clear at the top, the field at full strength at the region's foot.
+    case bottom
+}
+
+/// The field drawn over one clipped edge of the rail's space region (DESIGN.md 3.3.4), faded from clear to full over
+/// 12 pt, so a tile cut by the edge dissolves into the field rather than ending in a hard line. It draws the field from
+/// the window's `FieldView` painter at its own place in the window, so it matches the field it lies on exactly; it is
+/// no accessibility element and takes no clicks.
+package final class RailEdgeFade: NSView {
+    /// The edge covered.
+    package let edge: RailFadeEdge
+    /// The field whose painter draws.
+    private weak var field: FieldView?
+    /// The display-options registration.
+    private var registration: DisplayOptionsRegistration?
+
+    /// A fade over `edge`.
+    package init(edge: RailFadeEdge) {
+        self.edge = edge
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        setAccessibilityElement(false)
+    }
+
+    /// Fades are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Cancels the observation.
+    isolated deinit {
+        registration?.cancel()
+    }
+
+    /// Top-left coordinates, as the field's.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks go to the tiles under the fade.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// Draws from `field`, again whenever `options` change.
+    func attach(field: FieldView, options: DisplayOptionsSource) {
+        self.field = field
+        registration?.cancel()
+        registration = options.observe { [weak self] _ in
+            self?.needsDisplay = true
+        }
+        needsDisplay = true
+    }
+
+    /// A move or a size change redraws: the field under it is another part of the window.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// A move redraws too.
+    override package func setFrameOrigin(_ newOrigin: NSPoint) {
+        let changed = newOrigin != frame.origin
+        super.setFrameOrigin(newOrigin)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// An appearance change redraws.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// The field at this place, kept by a gradient from clear at the inner side to full at the edge.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let field, let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        let place = convert(bounds, to: field)
+        context.saveGState()
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        context.translateBy(x: -place.minX, y: -place.minY)
+        field.painter.draw(in: context, rect: place)
+        context.translateBy(x: place.minX, y: place.minY)
+        context.setBlendMode(.destinationIn)
+        let full = edge == .top ? CGPoint(x: 0, y: 0) : CGPoint(x: 0, y: bounds.height)
+        let clear = edge == .top ? CGPoint(x: 0, y: bounds.height) : CGPoint(x: 0, y: 0)
+        NSGradient(starting: .black, ending: .black.withAlphaComponent(0))?.draw(from: full, to: clear, options: [])
+        context.endTransparencyLayer()
+        context.restoreGState()
     }
 }

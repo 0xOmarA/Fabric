@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import FabricUI
 import Foundation
 
 /// A render's two passes (DESIGN.md 5.4 step 5).
@@ -64,7 +65,7 @@ enum GlassEmulation {
             let leaves = !inToolbar && isDark(glass) != dark
             return Platter(
                 glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, inToolbar: inToolbar, leaves: leaves, scale: scale),
-                inToolbar: inToolbar)
+                inToolbar: inToolbar, coveredByContent: holdsListPane(glass))
         }
         let bezels = bezelButtons.map { button in
             BezelPlatter(button: button, rect: button.convert(button.bounds, to: nil), parts: bezelParts(of: button, leaves: isDark(button) != dark, scale: scale))
@@ -91,6 +92,16 @@ enum GlassEmulation {
             // dark glass in both appearances, white 24 percent over the band with white glyphs (2.6.12's stand-ins,
             // 2.8: `toolbarGlassInk`), as the system draws it on screen.
             let onDarkBand = platter.inToolbar && !preference && Platters.isDark(backdrop, in: pixels)
+            if platter.coveredByContent {
+                // The system's sidebar glass under the list pane's opaque wash: on screen nothing of it shows (R6), so
+                // the field it hides offscreen, its fallback's hairline just outside its edge included, is drawn back
+                // from the backdrop and the wash over it.
+                Platters.restore(rect: platter.rect.insetBy(dx: -1, dy: -1), from: backdrop, contentView: contentView, scale: scale)
+                for part in platter.parts {
+                    Platters.draw(part, ink: nil, dark: dark)
+                }
+                continue
+            }
             if preference && platter.inToolbar {
                 Platters.paintFlat(rect: platter.rect, radius: platter.glass.cornerRadius, dark: dark)
             } else if onDarkBand {
@@ -175,6 +186,14 @@ enum GlassEmulation {
         }
         walk(root)
         return found
+    }
+
+    /// Whether `glass` is the system's sidebar glass holding the list pane, whose wash covers it whole (2.9.5).
+    static func holdsListPane(_ glass: NSGlassEffectView) -> Bool {
+        func holds(_ view: NSView) -> Bool {
+            view.identifier == ShellIdentifier.listPane || view.subviews.contains(where: holds)
+        }
+        return holds(glass)
     }
 
     /// The shown glass views under `root`, skipping the subtree of `excluded`.
@@ -274,6 +293,8 @@ enum GlassEmulation {
         let parts: [PlatterPart]
         /// Whether it belongs to the toolbar rather than the content.
         let inToolbar: Bool
+        /// Whether opaque content covers it whole, so none of the glass shows (the list pane's wash).
+        let coveredByContent: Bool
     }
 }
 
@@ -381,6 +402,18 @@ enum Platters {
         }
         let luminance = 0.2126 * colour.redComponent + 0.7152 * colour.greenComponent + 0.0722 * colour.blueComponent
         return luminance < 0.3
+    }
+
+    /// Draws the backdrop's pixels under `rect` (window coordinates) back over the frame view's pass.
+    static func restore(rect: NSRect, from backdrop: CGImage, contentView: NSView, scale: Int) {
+        let local = contentView.convert(rect, from: nil)
+        let top = contentView.isFlipped ? local.minY : contentView.bounds.height - local.maxY
+        let pixels = CGRect(x: local.minX * CGFloat(scale), y: top * CGFloat(scale), width: local.width * CGFloat(scale), height: local.height * CGFloat(scale))
+            .integral
+        guard let piece = backdrop.cropping(to: pixels) else {
+            return
+        }
+        NSImage(cgImage: piece, size: rect.size).draw(in: rect, from: .zero, operation: .copy, fraction: 1)
     }
 
     /// Glass over a flat window background (a settings toolbar's selected pane): the veil and rim without a backdrop.

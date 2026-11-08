@@ -116,7 +116,7 @@ struct WindowShellTests {
         #expect(abs(closedCard.minX - list.maxX - 8) < 0.5)
         #expect(abs(1440 - closedCard.maxX - 8) < 0.5)
         #expect(abs(closedCard.minY - 8) < 0.5)
-        #expect(abs(rightCard.minX - openCard.maxX - 8) < 0.5)
+        #expect(abs(rightCard.minX - openCard.maxX - 8) < 0.5, "\(openCard) \(rightCard)")
         #expect(abs(1440 - rightCard.maxX - 8) < 0.5)
         #expect(controller.shell.layout == .floating)
     }
@@ -148,6 +148,39 @@ struct WindowShellTests {
         #expect(narrowCorners == .edgeToEdge)
         #expect(narrowCard.minX == 0)
         #expect(wideLayout == .floating)
+    }
+
+    /// Nothing is drawn at a divider: the split view's pixels just after the list pane's divider and the cards' divider
+    /// are clear in light and dark, so the field shows in the gutters (3.3.3's `dividersAreInvisibleAndDraggable`, its
+    /// render half). The system's sidebar glass around the list pane would otherwise draw a 1 pt edge there.
+    @Test func dividersDrawNothing() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let splitView = controller.split.splitView
+        let dividers = splitView.arrangedSubviews.dropLast().filter { !$0.isHidden }.map(\.frame.maxX)
+
+        // Act
+        var alphas: [CGFloat] = []
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            window.appearance = NSAppearance(named: appearance)
+            let rep = try #require(splitView.bitmapImageRepForCachingDisplay(in: splitView.bounds))
+            splitView.cacheDisplay(in: splitView.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / splitView.bounds.width
+            // The pixel just after each divider: the gutter's first, in front of the card's 4 or 8 pt inset.
+            for x in dividers {
+                alphas.append(rep.colorAt(x: Int((x + 0.25) * scale), y: rep.pixelsHigh / 2)?.alphaComponent ?? 1)
+            }
+        }
+
+        // Assert
+        #expect(dividers.count == 2)
+        #expect(alphas.allSatisfy { $0 == 0 }, "\(alphas) \(splitView.arrangedSubviews.map { "\($0.frame) \(String(describing: $0.layer?.masksToBounds))" })")
     }
 
     /// A drag of the list pane's divider ending below 200 pt snaps to the 56 pt icon-only list; from the icon-only list
@@ -251,6 +284,73 @@ struct WindowShellTests {
         #expect(overlay.view.frame.minY == 78)
         #expect(overlay.parent == nil)
         #expect(composer.view.isDescendant(of: controller.shell.conversationCard.card))
+    }
+
+    /// The right card's own header is 78 pt with its foot level with the conversation header's, and shows the title
+    /// and subtitle it is given; a header registered in the card's header slot takes its place at the same frame, and
+    /// a registered composer sits at the card's foot with the body ending above it; its close button closes the card.
+    @Test func sideCardSlotsHostRegisteredViews() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.conversationCard.showsHeader = true
+        let side = controller.sideCard
+        let header = SlotContent()
+        let composer = SlotContent()
+
+        // Act
+        side.header.show(title: "Threads", subtitle: "Design Review")
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        side.view.layoutSubtreeIfNeeded()
+        controller.conversationCard.view.layoutSubtreeIfNeeded()
+        let ownHeader = side.header.convert(side.header.bounds, to: nil)
+        let conversationHeader = try #require(controller.slots.controller(in: .header)).view
+        let conversationFoot = conversationHeader.convert(conversationHeader.bounds, to: nil).minY
+        side.slots.fill(.header, with: header)
+        side.slots.fill(.composer, with: composer)
+        side.view.layoutSubtreeIfNeeded()
+        let card = side.view.bounds
+        let ownHeaderHidden = side.header.isHidden
+        side.header.close.performClick(nil)
+
+        // Assert
+        #expect(ownHeader.height == 78)
+        #expect(abs(ownHeader.minY - conversationFoot) < 0.5)
+        #expect(side.header.title == "Threads")
+        #expect(header.view.frame == CGRect(x: 0, y: 0, width: card.width, height: 78))
+        #expect(ownHeaderHidden)
+        #expect(composer.view.frame.maxY == card.height)
+        #expect(side.body.view.frame.minY == 78)
+        #expect(side.body.view.frame.maxY == composer.view.frame.minY)
+        #expect(controller.split.isRightCardShown == false)
+    }
+
+    /// Escape with focus inside the right card closes it: the cancel command sent from the card's body travels up
+    /// the responder chain to the card; sent from the conversation card, it leaves the right card open.
+    @Test func escapeClosesTheRightCardFromInsideIt() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let cancel = #selector(NSResponder.cancelOperation(_:))
+
+        // Act
+        _ = controller.conversationCard.view.tryToPerform(cancel, with: nil)
+        let openAfterConversationEscape = controller.split.isRightCardShown
+        let handled = controller.sideCard.body.view.tryToPerform(cancel, with: nil)
+
+        // Assert
+        #expect(openAfterConversationEscape)
+        #expect(handled)
+        #expect(controller.split.isRightCardShown == false)
     }
 }
 
