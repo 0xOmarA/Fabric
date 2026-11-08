@@ -19,18 +19,23 @@ struct ComposerPathTests {
         // Act
         var builders: [String] = []
         for folder in folders {
-            for file in try Self.swiftFiles(in: Repository.root.appending(path: folder, directoryHint: .isDirectory)) {
+            for file in try Self.swiftFiles(in: Self.root.appending(path: folder, directoryHint: .isDirectory)) {
                 let code = try Self.code(of: file)
                 if Self.builder.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil {
                     builders.append(file.lastPathComponent)
                 }
             }
         }
-        let routed = try callers.filter { path, call in try Self.code(of: Repository.root.appending(path: path)).contains(call) }.map(\.key).sorted()
+        let routed = try callers.filter { path, call in try Self.code(of: Self.root.appending(path: path)).contains(call) }.map(\.key).sorted()
 
         // Assert
         #expect(builders.isEmpty)
         #expect(routed == callers.keys.sorted())
+    }
+
+    /// The repository root, found from this file's place (`Tests/FabricAgentAccessTests/Composition/`).
+    static var root: URL {
+        URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
     /// A construction of a send command: its initialiser called with anything but the decoder's `json:`.

@@ -608,8 +608,9 @@ extension OpenDMCommand: RegisteredCommandPayload {
     /// that message's send has an event. Until then the operation is the send's: waiting while queued, running while it
     /// uploads or sends, needing the user while the identity gate or the unverified-devices policy holds it (its park
     /// sheet opens the send's intent), so an agent never reads a held message as done and sends it again. A first
-    /// message that failed, or that the user cancelled or dismissed, ends the operation `first_message_not_sent`, and
-    /// stays so: the send's kept end says it was never sent.
+    /// message that failed, or that the user cancelled or dismissed, reads `first_message_not_sent`; a failed one the
+    /// user retries in Fabric runs again, as a `send_message` send does, and once it is cancelled or dismissed the send's
+    /// kept end keeps it `first_message_not_sent` for good, never running again.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<DirectChatSuccess> {
         guard intent.state == .succeeded, case .known(let room) = try RoomCreations.room(of: intent.id, in: snapshot) else {
             return .followIntent

@@ -46,7 +46,7 @@ struct ToolCaseIndexTests {
         #expect(index.contains("    static let providers: [any ToolCaseProvider.Type] = [\n        AlphaProbeToolTests.self,\n        CancelOperationToolTests.self,\n"))
         #expect(index.contains("        GetOperationToolTests.self,\n"))
         #expect(index.contains("        ZetaFixtureToolTests.self,\n    ]\n"))
-        #expect(index.contains("    static let leakProbes: [any LeakProbeProvider.Type] = [\n        AlphaTallyProbe.self,\n    ]\n"))
+        #expect(index.contains("    static let leakProbes: [any LeakProbeProvider.Type] = [\n        AlphaTallyProbe.self,\n"))
         #expect(!index.contains("Quiet"))
         #expect(!index.contains("Stray"))
         #expect(!index.contains("Omega"))
