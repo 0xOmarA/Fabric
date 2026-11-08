@@ -153,6 +153,8 @@ enum CorpusAnchor: Sendable {
     case liveEnd
     /// The rows around the event carrying the medium.
     case around(CorpusMedia)
+    /// The rows around design-review's thread root, with Ben's reactions above it (row 4).
+    case threadRoot
 
     /// The timeline anchor in `manifest`'s corpus; a medium no event carried fails.
     func timeline(in manifest: CorpusManifest) throws(CorpusFailure) -> TimelineAnchor {
@@ -164,6 +166,13 @@ enum CorpusAnchor: Sendable {
                 throw .missingRoom("the event carrying \(media)")
             }
             return .around(event)
+        case .threadRoot:
+            for expectation in manifest.expectations[.designReview] ?? [] {
+                if case .thread(let root, _) = expectation {
+                    return .around(root)
+                }
+            }
+            throw .missingRoom("design-review's thread root")
         }
     }
 }
