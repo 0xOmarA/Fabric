@@ -118,7 +118,8 @@ package final class RailTileButton: NSButton {
         switch kind {
         case .tab: identifier = ShellIdentifier.railTab
         case .space: identifier = ShellIdentifier.railSpace
-        case .account, .create, .profile: identifier = ShellIdentifier.railTile
+        case .account, .profile: identifier = ShellIdentifier.railTile
+        case .create: identifier = ShellIdentifier.railCreate
         }
         refresh()
     }

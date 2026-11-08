@@ -66,12 +66,14 @@ nonisolated package enum ShellIdentifier {
     package static let conversationHeader = NSUserInterfaceItemIdentifier("fabric.design.conversation-header")
     /// The conversation header's capsules.
     package static let headerCapsules = NSUserInterfaceItemIdentifier("fabric.design.header-capsules")
-    /// The header's hairline.
-    package static let headerHairline = NSUserInterfaceItemIdentifier("fabric.design.conversation-header fabric.part.header-hairline")
+    /// The header's hairline (a part only: the header's region is the header view's).
+    package static let headerHairline = NSUserInterfaceItemIdentifier("fabric.part.header-hairline")
     /// A rail tab tile.
     package static let railTab = NSUserInterfaceItemIdentifier("fabric.design.rail fabric.part.rail-tab")
     /// A rail space tile.
     package static let railSpace = NSUserInterfaceItemIdentifier("fabric.design.rail fabric.part.rail-space")
-    /// Another rail tile (the account tile, + and the own avatar).
+    /// Another rail tile (the account tile and the own avatar).
     package static let railTile = NSUserInterfaceItemIdentifier("fabric.design.rail fabric.part.rail-tile")
+    /// The + circle: in the rail, but a circle, not one of the 10 pt tiles.
+    package static let railCreate = NSUserInterfaceItemIdentifier("fabric.design.rail")
 }
