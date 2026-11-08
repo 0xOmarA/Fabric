@@ -131,17 +131,17 @@ nonisolated package enum HeaderTab: Sendable, Hashable, CaseIterable {
     /// The shared files.
     case files
 
-    /// The tab's symbol, filled when selected where a filled form exists (Slack's Messages bubble, its stacked Files);
-    /// the bubbles at 12.5 pt, so Messages' ink is Slack's 14 pt square.
-    func symbol(selected: Bool) -> SymbolUse {
+    /// The tab's glyph, filled when selected where a filled form exists: Slack's own round Messages bubble and tilted
+    /// push-pin (channel-header/001), which SF Symbols has no match for, and SF's threads bubbles and stacked Files.
+    package func glyph(selected: Bool) -> TabGlyph {
         switch (self, selected) {
-        case (.messages, false): SymbolUse(.message, 12.5)
-        case (.messages, true): SymbolUse(.messageFill, 12.5)
-        case (.threads, false): SymbolUse(.bubbleLeftAndTextBubbleRight, 12.5)
-        case (.threads, true): SymbolUse(.bubbleLeftAndTextBubbleRightFill, 12.5)
-        case (.pins, false): SymbolUse(.pin, 14)
-        case (.pins, true): SymbolUse(.pinFill, 14)
-        case (.files, _): SymbolUse(.square3Layers3d, 14)
+        case (.messages, false): .slack(.messages)
+        case (.messages, true): .slack(.messagesFilled)
+        case (.threads, false): .symbol(SymbolUse(.bubbleLeftAndTextBubbleRight, 12.5))
+        case (.threads, true): .symbol(SymbolUse(.bubbleLeftAndTextBubbleRightFill, 12.5))
+        case (.pins, false): .slack(.pin)
+        case (.pins, true): .slack(.pinFilled)
+        case (.files, _): .symbol(SymbolUse(.square3Layers3d, 14))
         }
     }
 
@@ -156,12 +156,22 @@ nonisolated package enum HeaderTab: Sendable, Hashable, CaseIterable {
     }
 }
 
+/// A header tab's glyph: an SF symbol, or Slack's own where SF Symbols has none like it.
+nonisolated package enum TabGlyph: Sendable, Hashable {
+    /// An SF symbol.
+    case symbol(SymbolUse)
+    /// One of Slack's glyphs, drawn as a vector.
+    case slack(SlackGlyph)
+}
+
 /// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 88 pt header, a 50 pt title
 /// row and a 37 pt tab row whose last point is the 1 pt `hairline`.
 ///
 /// The title row holds, from the leading edge, the star (rooms only) as a 28 pt button, the kind (a room's "#" in the
 /// title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
-/// presence), the name in 18 pt Black, the chevron and the badge slot; Slack's current header shows no topic, so neither does Fabric's. Trailing, Slack's buttons: the facepile
+/// presence 6 pt before it, as owner/01), the name in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, the
+/// badge slot, and the topic (a room's topic or a person's status) in 13 pt `headerSecondary` 12 pt after them on the
+/// name's baseline, truncated 12 pt before the buttons (channel-header/004, /005). Trailing, Slack's buttons: the facepile
 /// (rooms), the call split button (where a call can be placed), the bell and Find, each its own 28 pt glass shape with
 /// 8 pt corners, 10 pt apart, in one `NSGlassEffectContainerView` with `spacing = 0`, then More as a plain vertical
 /// ellipsis whose glyph is centred 25 pt from the trailing edge. The buttons' glyphs are Slack's 17 pt (the bell, Find
@@ -200,6 +210,12 @@ package final class ConversationHeaderView: NSView {
     package static let padlockToName: CGFloat = 5
     /// The tab labels' centre above the hairline.
     package static let tabCentreAboveHairline: CGFloat = 17
+    /// A person's avatar to the name's ink (owner/01 5.8 pt, channel-header/008 7 pt).
+    package static let avatarToName: CGFloat = 6
+    /// The name's ink to the chevron's (owner/01).
+    package static let nameToChevron: CGFloat = 6
+    /// The narrowest topic worth showing; a narrower room leaves it out.
+    package static let topicMinimum: CGFloat = 40
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
@@ -221,6 +237,10 @@ package final class ConversationHeaderView: NSView {
     private let name = NSTextField(labelWithString: "")
     /// The chevron after the name.
     private let chevron = NSImageView()
+    /// The chevron's ink: Slack's glyph is exactly its ink.
+    private let chevronInk = CGRect(origin: .zero, size: SlackGlyph.chevron.size)
+    /// The topic after the title.
+    package let topic = NSTextField(labelWithString: "")
     /// The kind, name and chevron as one button that opens the details (3.7.1 item 4), drawn over them.
     package let titleButton = HeaderTitleButton()
     /// The title button's `rowHover` fill, behind the kind, the name and the chevron.
@@ -298,7 +318,12 @@ package final class ConversationHeaderView: NSView {
         kindMark.font = FabricFont.font(.headerTitle)
         kindMark.setAccessibilityElement(false)
         kindGlyph.setAccessibilityElement(false)
-        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .bold))
+        chevron.image = SlackGlyph.chevron.image(label: "")
+        chevron.imageScaling = .scaleNone
+        topic.font = FabricFont.font(.headerTopic)
+        topic.lineBreakMode = .byTruncatingTail
+        topic.maximumNumberOfLines = 1
+        topic.cell?.truncatesLastVisibleLine = true
         titleButton.toolTip = L10n.headerDetailsTooltip()
         titleButton.target = self
         titleButton.action = #selector(titleClicked(_:))
@@ -347,7 +372,7 @@ package final class ConversationHeaderView: NSView {
         starContainer.spacing = 0
         starContainer.contentView = starContent
         starContainer.identifier = ShellIdentifier.headerCapsules
-        for view in [starContainer, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, more] as [NSView] {
+        for view in [starContainer, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, more] as [NSView] {
             addSubview(view)
         }
         for capsule in [facepileCapsule, callCapsule, bellCapsule, findCapsule] {
@@ -431,6 +456,8 @@ package final class ConversationHeaderView: NSView {
             selectedTab = .messages
         }
         name.stringValue = content.name
+        topic.stringValue = content.topic ?? ""
+        topic.toolTip = content.topic
         setAccessibilityValue(content.name)
         titleButton.setAccessibilityLabel(content.name)
         switch content.kind {
@@ -554,7 +581,7 @@ package final class ConversationHeaderView: NSView {
         case .person:
             kindView = kindAvatar
             kindAvatar.frame = CGRect(x: x, y: (centre - kindAvatar.side / 2).rounded(), width: kindAvatar.side, height: kindAvatar.side)
-            nameGap = MetricToken.headerNameGap.numbers[1]
+            nameGap = Self.avatarToName - nameInk()
         }
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + nameGap
@@ -563,15 +590,20 @@ package final class ConversationHeaderView: NSView {
         let badgeWidth = badge.isHidden ? 0 : badge.fittingWidth + FabricMetric[.headerBadgeGap]
         let offersDetails = content.details == .offered
         name.sizeToFit()
-        let chevronWidth: CGFloat = offersDetails ? 12 : 0
-        let chevronGap = offersDetails ? FabricMetric[.headerChevronGap] : 0
-        let nameRoom = trailingStart - x - chevronGap - chevronWidth - badgeWidth - 12
+        let chevronRoom = offersDetails ? Self.nameToChevron + chevronInk.width : 0
+        let nameRoom = trailingStart - x - chevronRoom - badgeWidth - 12
         let nameWidth = max(min(name.frame.width, nameRoom), min(name.frame.width, 120))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
-        x = name.frame.maxX + chevronGap
+        let nameInkEnd = nameInkEnd()
         chevron.isHidden = !offersDetails
-        chevron.frame = CGRect(x: x, y: centre - 5, width: chevronWidth, height: 12)
-        x = offersDetails ? chevron.frame.maxX : name.frame.maxX
+        if let image = chevron.image {
+            // The ink's left edge `nameToChevron` after the name's ink (on a pixel), its middle 1 pt under the title row's.
+            let inkTop = image.size.height - chevronInk.maxY
+            chevron.frame = CGRect(
+                x: ((nameInkEnd + Self.nameToChevron - chevronInk.minX) * 2).rounded() / 2, y: (centre + 0.75 - chevronInk.height / 2 - inkTop).rounded(),
+                width: image.size.width, height: image.size.height)
+        }
+        x = offersDetails ? chevron.frame.minX + chevronInk.maxX : nameInkEnd
         titleButton.isHidden = !offersDetails
         titleButton.frame = CGRect(x: titleStart - 4, y: centre - 15, width: x - titleStart + 8, height: 30)
         titleHover.frame = titleButton.frame
@@ -581,7 +613,9 @@ package final class ConversationHeaderView: NSView {
         if !badge.isHidden {
             x += FabricMetric[.headerBadgeGap]
             badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
+            x = badge.frame.maxX
         }
+        layoutTopic(after: x, before: trailingStart, cardWidth: width)
         layoutTabs(content: content, width: width)
         hairline.frame = CGRect(x: 0, y: Self.height - 1, width: width, height: 1)
     }
@@ -589,11 +623,47 @@ package final class ConversationHeaderView: NSView {
     /// How far the name's ink starts after its field's leading edge: the 2 pt a label's cell lays its text in by (its
     /// line fragment padding, which no cell rectangle reports) and the first letter's side bearing.
     private func nameInk() -> CGFloat {
-        let text = name.attributedStringValue
+        Self.inkStart(of: name)
+    }
+
+    /// How far `field`'s ink starts after its leading edge, as `nameInk()` measures the name's: the first letter's ink
+    /// alone (a string with spaces reports its device bounds from the line's origin).
+    private static func inkStart(of field: NSTextField) -> CGFloat {
+        let text = field.attributedStringValue
         guard text.length > 0 else {
             return 0
         }
-        return 2 + max(HeaderTabCell.ink(of: text).start, 0)
+        let first = (text.string as NSString).rangeOfComposedCharacterSequence(at: 0)
+        return 2 + max(HeaderTabCell.ink(of: text.attributedSubstring(from: first)).start, 0)
+    }
+
+    /// Where the name's ink ends in the header: its last letter's, or the field's text end when the name is truncated.
+    private func nameInkEnd() -> CGFloat {
+        let text = name.attributedStringValue
+        guard text.length > 0 else {
+            return name.frame.minX
+        }
+        let ink = HeaderTabCell.ink(of: text)
+        return min(name.frame.minX + 2 + ink.start + ink.width, name.frame.maxX - 2)
+    }
+
+    /// The topic (3.7.1 item 6) as Slack's channel-header/004 and /005 place it: its ink `headerTopicGap` after `start`
+    /// (the chevron's ink or the badge), on the name's baseline, truncated `headerTopicGap` before `end` (the trailing
+    /// buttons); left out while the card is under 600 pt, the conversation has no topic, or less than `topicMinimum`
+    /// is left for it.
+    private func layoutTopic(after start: CGFloat, before end: CGFloat, cardWidth: CGFloat) {
+        let gap = FabricMetric[.headerTopicGap]
+        topic.sizeToFit()
+        let leading = start + gap - Self.inkStart(of: topic)
+        let room = end - gap - leading
+        topic.isHidden = cardWidth < 600 || topic.stringValue.isEmpty || room < Self.topicMinimum
+        guard !topic.isHidden else {
+            return
+        }
+        let baseline = name.frame.minY + name.firstBaselineOffsetFromTop
+        topic.frame = CGRect(
+            x: (leading * 2).rounded() / 2, y: (baseline - topic.firstBaselineOffsetFromTop).rounded(), width: min(topic.frame.width, room).rounded(.down),
+            height: topic.frame.height)
     }
 
     /// Lays the trailing buttons out from the trailing edge: More's glyph centred 25 pt from it, Find 9 pt before More,
@@ -685,7 +755,7 @@ package final class ConversationHeaderView: NSView {
                 continue
             }
             let selected = tab == selectedTab
-            (button as? HeaderTabButton)?.symbol = tab.symbol(selected: selected)
+            (button as? HeaderTabButton)?.glyph = tab.glyph(selected: selected)
             button.sizeToFit()
             button.frame = CGRect(x: x, y: (labelCentre - button.frame.height / 2).rounded(), width: button.frame.width, height: button.frame.height)
             button.setAccessibilityValue(selected)
@@ -712,6 +782,7 @@ package final class ConversationHeaderView: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             name.textColor = FabricColor.color(.nameText)
+            topic.textColor = FabricColor.color(.headerSecondary)
             kindMark.textColor = FabricColor.color(.nameText)
             kindGlyph.contentTintColor = FabricColor.color(.nameText)
             chevron.contentTintColor = FabricColor.color(.nameText)
@@ -733,7 +804,7 @@ package final class ConversationHeaderView: NSView {
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
                 let selected = tab == selectedTab
                 let colour = selected ? FabricColor.color(.nameText) : FabricColor.color(.headerGlyph)
-                let font = selected ? FabricFont.font(size: 13, weight: .bold, design: .standard) : FabricFont.font(.headerTab)
+                let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
                 button.attributedTitle = NSAttributedString(string: tab.label, attributes: [.font: font, .foregroundColor: colour])
             }
@@ -893,35 +964,39 @@ final class NotEncryptedBadge: NSView {
     }
 }
 
-/// A header tab as Slack draws it: the symbol, 6 pt, then the label, the button exactly as wide as their ink, so the
-/// header places each tab's ink where Slack's is. The cell draws the symbol in the tab's tint and the title through
+/// A header tab as Slack draws it: the glyph, 6 pt, then the label, the button exactly as wide as their ink, so the
+/// header places each tab's ink where Slack's is. The cell draws the glyph in the tab's tint and the title through
 /// AppKit, so the title stays the button's own text.
-final class HeaderTabButton: NSButton {
-    /// The ink of each symbol a tab has shown, measured once.
-    private static var inks: [SymbolUse: InkSpan] = [:]
+package final class HeaderTabButton: NSButton {
+    /// The ink of each glyph a tab has shown, measured once.
+    private static var inks: [TabGlyph: InkSpan] = [:]
 
-    /// The tab's symbol: setting it sets the image and the ink the cell lays out by.
-    var symbol: SymbolUse? {
+    /// The tab's glyph: setting it sets the image and the ink the cell lays out by.
+    package internal(set) var glyph: TabGlyph? {
         didSet {
-            show(symbol, after: oldValue)
+            show(glyph, after: oldValue)
         }
     }
 
-    /// Shows `symbol`, when it is another than `previous`, and gives the cell its ink, measured the first time a tab
-    /// shows it.
-    private func show(_ symbol: SymbolUse?, after previous: SymbolUse?) {
-        guard let symbol, symbol != previous else {
+    /// Shows `glyph`, when it is another than `previous`, and gives the cell its ink, measured the first time a tab
+    /// shows it (Slack's glyphs are exactly their ink).
+    private func show(_ glyph: TabGlyph?, after previous: TabGlyph?) {
+        guard let glyph, glyph != previous else {
             return
         }
-        let picture = FabricSymbol.image(symbol)
-        let ink = Self.inks[symbol] ?? picture.flatMap(SymbolInk.bounds(of:)).map { InkSpan(start: $0.minX, width: $0.width) }
+        let picture: NSImage? =
+            switch glyph {
+            case .symbol(let symbol): FabricSymbol.image(symbol)
+            case .slack(let slack): slack.image(label: "")
+            }
+        let ink = Self.inks[glyph] ?? picture.flatMap(SymbolInk.bounds(of:)).map { InkSpan(start: $0.minX, width: $0.width) }
             ?? InkSpan(start: 0, width: picture?.size.width ?? 0)
-        Self.inks[symbol] = ink
+        Self.inks[glyph] = ink
         (cell as? HeaderTabCell)?.ink = ink
         image = picture
     }
 
-    /// A tab with no symbol or title yet.
+    /// A tab with no glyph or title yet.
     init() {
         super.init(frame: .zero)
         cell = HeaderTabCell(textCell: "")
@@ -929,7 +1004,7 @@ final class HeaderTabButton: NSButton {
     }
 
     /// Buttons are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 }

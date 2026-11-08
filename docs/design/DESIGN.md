@@ -8952,19 +8952,25 @@ are glass (DIR §5.2 and §5.3).
 > 50 pt title row and a 36 pt tab row closed by the 1 pt `hairline`. Title row from 18 pt: the star (rooms only; a
 > one-to-one conversation shows none, as owner/01) as a 28 pt glass button, 10 pt, the kind (a room's "#" in the
 > title's face, Slack's filled 13 x 15 pt padlock with its ink 5 pt before the name's, or the person's 24 pt avatar
-> with presence 8 pt before the name), the name
-> in 18 pt Black, the chevron 4 pt after it, then the badge slot. Current Slack shows no topic in the header, so
-> neither does Fabric (the topic and a person's status stay in the details). Trailing: the facepile (rooms), the call
+> with presence 6 pt before the name's ink, as owner/01), the name
+> in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, then the badge slot and the topic (a room's
+> topic, a person's status) in 13 pt regular `headerSecondary` (#616061), its ink 12 pt after the chevron or the
+> badge, on the name's baseline, truncated 12 pt before the buttons, as channel-header/004 and /005 (current) draw it.
+> Trailing: the facepile (rooms), the call
 > split button (Slack's outlined headphones segment, a 1 pt rule and the chevron, 58 pt), the bell and Find, each its
 > own 28 pt glass button with 8 pt corners, 9 pt apart in one container, then More as a plain vertical ellipsis
 > centred 25 pt from the trailing edge. The glyphs are Slack's 17 pt and, with the member count, More and the
 > unselected tabs, take Slack's grey `headerGlyph` (channel-header/011): glass is the permitted difference, the ink
 > is Slack's. Tabs, by their ink (channel-header/009): the first symbol 25 pt in, its label 6 pt after it, 22 pt from
-> a label to the next symbol, 13 pt labels (the selected one Bold in `nameText`), the 2 pt `tabUnderline` reaching
-> 8.5 pt past the symbol and the label. Checks: `padlockIsSlacksAndSitsFivePointsBeforeTheName`,
-> `tabsAreSpacedAsSlacks`, `headerButtonsTakeSlacksGrey`. The right card's header is Slack's side pane header: the
-> title row and its hairline (51 pt), the title in 18 pt Black, plain ⋮ and close in `headerGlyph`. Where the bullets below give 78 pt, the topic, the actions capsule or `ellipsis` horizontal, this
-> note wins.
+> a label to the next symbol, 13 pt Bold labels (the selected one in `nameText`, the others in `headerGlyph`), Slack's
+> own round Messages bubble (14 pt, its tail at the bottom trailing corner) and tilted push-pin for Pins, the 2 pt
+> `tabUnderline` reaching 8.5 pt past the symbol and the label. Checks: `padlockIsSlacksAndSitsFivePointsBeforeTheName`,
+> `tabsAreSpacedAsSlacks`, `headerButtonsTakeSlacksGrey`, `topicFollowsTheTitleAsSlacks`,
+> `directHeaderSpacesAvatarNameAndChevronAsSlacks`, `tabGlyphsAndLabelsAreSlacks`, `headerPresenceIsSlacksDotAndRing`.
+> The right card's header is Slack's side pane header: a 51 pt title row with no rule under it (threads/002, /006,
+> /009), the title in 18 pt Black, the thread's room after it as "# name" in 13 pt `headerSecondary` 11 pt after the
+> title's ink on its baseline (threads/009), plain ⋮ and close in `headerGlyph`. Where the bullets below give 78 pt,
+> the actions capsule or `ellipsis` horizontal, this note wins.
 
 
 ```

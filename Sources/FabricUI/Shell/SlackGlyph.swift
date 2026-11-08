@@ -1,11 +1,12 @@
 package import AppKit
 
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
-/// title bar's sidebar toggle, the header's padlock and headphones, and the rail's Home and DMs. Each is a template
+/// title bar's sidebar toggle, the header's padlock and headphones, the tab row's Messages bubble and push-pin, and the
+/// rail's Home and DMs. Each is a template
 /// image exactly its ink's size, with no padding, so a view that centres it centres the ink, and it takes its
 /// colour from the view's tint as a symbol does.
 ///
-/// The numbers are points measured on Slack's 2x captures (shell/002, shell/063, channel-header/009 and /011),
+/// The numbers are points measured on Slack's 2x captures (shell/002, shell/063, channel-header/001, /009 and /011),
 /// y growing down from the ink's top edge.
 ///
 /// ```swift
@@ -28,6 +29,17 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     case directMessages
     /// The rail's DMs while chosen: the two bubbles filled.
     case directMessagesFilled
+    /// The header's chevron after the title: a thin open V, 6.5 x 4 pt of ink (owner/01).
+    case chevron
+    /// The Messages tab at rest: Slack's round bubble outlined, its tail a corner at the bottom trailing side.
+    case messages
+    /// The Messages tab while selected: the bubble filled (channel-header/001).
+    case messagesFilled
+    /// The Pins tab at rest: Slack's push-pin outlined, tilted so its needle points to the bottom trailing corner
+    /// (channel-header/001, /002).
+    case pin
+    /// The Pins tab while selected: the pin's head and flange filled.
+    case pinFilled
 
     /// The ink's size.
     package var size: CGSize {
@@ -36,6 +48,9 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .padlock: CGSize(width: 13, height: 15)
         case .headphones: CGSize(width: 17, height: 17.5)
         case .home, .homeFilled, .directMessages, .directMessagesFilled: CGSize(width: 17, height: 17)
+        case .chevron: CGSize(width: 6.5, height: 4)
+        case .messages, .messagesFilled: CGSize(width: 14, height: 14)
+        case .pin, .pinFilled: CGSize(width: 13.5, height: 13.5)
         }
     }
 
@@ -77,6 +92,11 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .homeFilled: Self.drawHome(context, filled: true)
         case .directMessages: Self.drawBubbles(context, filled: false)
         case .directMessagesFilled: Self.drawBubbles(context, filled: true)
+        case .chevron: Self.drawChevron(context)
+        case .messages: Self.drawMessageBubble(context, filled: false)
+        case .messagesFilled: Self.drawMessageBubble(context, filled: true)
+        case .pin: Self.drawPin(context, filled: false)
+        case .pinFilled: Self.drawPin(context, filled: true)
         }
     }
 
@@ -192,6 +212,71 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         context.restoreGState()
         context.addPath(frontPath)
         if filled { context.fillPath() } else { context.strokePath() }
+    }
+
+    /// The chevron: two strokes of 1.3 pt with round caps meeting at the bottom middle, the caps' outer edges on the
+    /// ink box.
+    private static func drawChevron(_ context: CGContext) {
+        let half: CGFloat = 0.65
+        context.setLineWidth(half * 2)
+        context.addLines(between: [CGPoint(x: half, y: half), CGPoint(x: 3.25, y: 4 - half), CGPoint(x: 6.5 - half, y: half)])
+        context.strokePath()
+    }
+
+    /// The Messages bubble (channel-header/001: 14 x 14 pt of ink): a circle 14 pt across whose bottom trailing sixth
+    /// gives way to the tail, the trailing side running straight down from the circle's middle to a corner at the
+    /// ink's bottom trailing point (rounded 0.75 pt), and the tail's lower edge leaving the circle 60 degrees below its
+    /// centre, so a small notch shows where they meet. Outlined, the same shape is drawn on the stroke's centre, so
+    /// the outline's outer edge is the filled shape's.
+    private static func drawMessageBubble(_ context: CGContext, filled: Bool) {
+        let inset = filled ? 0 : tabStroke / 2
+        let centre = CGPoint(x: 7, y: 7)
+        let edge = 14 - inset
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: edge, y: centre.y))
+        path.addArc(center: centre, radius: 7 - inset, startAngle: 0, endAngle: .pi / 3, clockwise: true)
+        path.addArc(tangent1End: CGPoint(x: edge, y: edge), tangent2End: CGPoint(x: edge, y: centre.y), radius: 0.75)
+        path.closeSubpath()
+        context.addPath(path)
+        if filled {
+            context.fillPath()
+        } else {
+            context.setLineWidth(tabStroke)
+            context.strokePath()
+        }
+    }
+
+    /// The stroke of the outlined Messages bubble and the push-pin.
+    private static let tabStroke: CGFloat = 1.2
+
+    /// The push-pin (channel-header/001: 13.5 x 13.5 pt of ink), drawn upright on its stroke's centre and turned 45
+    /// degrees so the needle points to the bottom trailing corner: a head 6.7 pt across narrowing at 45 degrees to a
+    /// 3.4 pt neck 1.65 pt down, the neck straight to 4.3 pt, then flaring to the 9.2 pt flange at 8.05 pt, and a
+    /// needle from the flange's middle to 13.95 pt. Filled, the head, neck and flange are one filled shape; the needle
+    /// is always a stroke.
+    private static func drawPin(_ context: CGContext, filled: Bool) {
+        let upright: [CGPoint] = [
+            CGPoint(x: -3.35, y: 0), CGPoint(x: 3.35, y: 0), CGPoint(x: 1.7, y: 1.65), CGPoint(x: 1.7, y: 4.3), CGPoint(x: 4.6, y: 8.05),
+            CGPoint(x: -4.6, y: 8.05), CGPoint(x: -1.7, y: 4.3), CGPoint(x: -1.7, y: 1.65),
+        ]
+        // Turned 45 degrees (the upright axis, y down, comes to point down and to the trailing side) and moved so the
+        // stroke's outer edge sits inside the ink box: the turned shape's least x and y are -2.37 pt.
+        let shift = 2.37 + tabStroke / 2 + 0.03
+        let turn = CGAffineTransform(a: 0.7071, b: -0.7071, c: 0.7071, d: 0.7071, tx: shift, ty: shift)
+        let body = CGMutablePath()
+        body.addLines(between: upright, transform: turn)
+        body.closeSubpath()
+        let needle = CGMutablePath()
+        needle.addLines(between: [CGPoint(x: 0, y: 8.05), CGPoint(x: 0, y: 13.95)], transform: turn)
+        context.setLineWidth(tabStroke)
+        context.addPath(body)
+        if filled {
+            context.drawPath(using: .fillStroke)
+        } else {
+            context.strokePath()
+        }
+        context.addPath(needle)
+        context.strokePath()
     }
 
     /// A rectangle with its own radius at each corner, in a space whose y grows down.
