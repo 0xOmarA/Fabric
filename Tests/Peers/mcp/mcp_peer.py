@@ -11,7 +11,7 @@ With --schema-dir, every message the server writes is validated against the offi
 revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violation event and is counted in
 schema_report, which tests read at teardown.
 
-Commands: connect, list_tools, call_tool, list_resources, list_resource_templates, read_resource, status,
+Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, status,
 schema_report, disconnect.
 """
 
@@ -32,6 +32,7 @@ import mcp.client.stdio as stdio_module
 from jsonschema import Draft7Validator, Draft202012Validator
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
+from mcp.shared.tool_name_validation import validate_tool_name
 
 LOG = logging.getLogger("mcp-peer")
 SDK_DISCOVER_TIMEOUT_SECONDS = session_module.DISCOVER_TIMEOUT_SECONDS
@@ -137,6 +138,20 @@ class SchemaOracle:
 
 ORACLE = SchemaOracle(None)
 WRITE_HOOKS = []
+# Every tools/list response line exactly as the server wrote it, oldest first, so a test compares two connections'
+# listings byte for byte (AA-G1).
+LISTING_LINES = []
+
+
+def note_listing(line):
+    """Keeps `line` when it answers a tools/list request."""
+    text = line.decode() if isinstance(line, (bytes, bytearray)) else str(line)
+    try:
+        message = json.loads(text)
+    except ValueError:
+        return
+    if isinstance(message, dict) and "result" in message and ORACLE.requests.get(json.dumps(message.get("id"))) == "tools/list":
+        LISTING_LINES.append(text.rstrip("\n"))
 
 
 def tap_transport():
@@ -145,6 +160,7 @@ def tap_transport():
 
     def tapped_parse(line):
         ORACLE.note_line(line)
+        note_listing(line)
         return original_parse(line)
 
     stdio_module._parse_line = tapped_parse
@@ -223,8 +239,26 @@ class Peer:
         return {"protocol_version": self.client.protocol_version}
 
     async def cmd_list_tools(self, args):
+        start = len(LISTING_LINES)
         result = await self.client.list_tools()
-        return {"tools": [tool.name for tool in result.tools]}
+        tools = list(result.tools)
+        pages = 1
+        while result.next_cursor:
+            result = await self.client.list_tools(cursor=result.next_cursor)
+            tools += result.tools
+            pages += 1
+        return {
+            "tools": [tool.name for tool in tools],
+            "pages": pages,
+            "listed": [tool.model_dump(mode="json", by_alias=True, exclude_none=True) for tool in tools],
+            "invalid_names": [tool.name for tool in tools if not validate_tool_name(tool.name).is_valid],
+            "raw": LISTING_LINES[start:],
+        }
+
+    async def cmd_list_tools_page(self, args):
+        """One page of tools/list from `cursor` (none: the first), as the SDK read it: its names and its nextCursor."""
+        result = await self.client.list_tools(cursor=args.get("cursor"))
+        return {"tools": [tool.name for tool in result.tools], "next_cursor": result.next_cursor}
 
     async def cmd_call_tool(self, args):
         arguments = args.get("arguments", {})
@@ -235,6 +269,7 @@ class Peer:
             "is_error": bool(result.is_error),
             "structured": result.structured_content,
             "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
+            "meta": result.meta,
         }
 
     async def cmd_list_resources(self, args):

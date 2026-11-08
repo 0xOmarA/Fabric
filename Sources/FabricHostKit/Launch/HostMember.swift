@@ -267,14 +267,15 @@ final class HostMember: Sendable {
                     return .helper
                 }
             }
-            if case .on(let port, let rates) = options.agentAccess {
+            if case .on(let port, let rates, let catalog) = options.agentAccess {
                 let environment = environment
                 let demand = demand
                 let output = output
                 let serving = serving
                 group.addTask("host.agentAccess") {
                     await HostAgentAccessServer.run(
-                        port: port, rates: rates, catalog: AccessCatalog.productionEntries, environment: environment, access: access, demand: demand,
+                        port: port, rates: rates, catalog: catalog.entries, listPageSize: catalog.listPageSize, environment: environment, access: access,
+                        demand: demand,
                         serving: serving, output: output)
                     return .helper
                 }

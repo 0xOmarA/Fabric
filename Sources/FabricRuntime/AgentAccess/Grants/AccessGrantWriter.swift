@@ -21,9 +21,9 @@ package enum GrantWriteFailure: Error, Sendable, Hashable {
 /// denies and removes clients, records step answers and control requests with their MACs, and anchors every account's
 /// grant set in the Keychain item `agent-access.grant-anchor`.
 ///
-/// Built only by the app role's composition from its registry writer: lint AA-L6 refuses any reference to it from
-/// `FabricAgentAccess`, `FabricAgentRole` and `FabricPlatform`, so the agent never writes a grant. It is also the only
-/// builder of W12.7c's `StepConsentSubmitter`.
+/// Built only by the app role's composition from its registry writer: lint L36 (AA-L6) refuses any reference to it
+/// from `FabricAgentAccess`, `FabricAgentRole` and `FabricPlatform`, so the agent never writes a grant. It is also the
+/// only builder of W12.7c's `StepConsentSubmitter`.
 ///
 /// Every grant write runs the anchor's order: for each account whose set changes it stages the MAC of the new set as
 /// `next`, then writes the rows in one transaction that moves the module generation by compare-and-set from the one

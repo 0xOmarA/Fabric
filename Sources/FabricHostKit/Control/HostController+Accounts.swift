@@ -93,6 +93,9 @@ extension HostController {
         guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
             throw .hostFailure("the account's store cannot be read")
         }
+        if case .accessSteps = probe {
+            return try await accessSteps(of: account)
+        }
         if case .parkedAgentWork = probe {
             let kinds: RegisteredKinds
             do {

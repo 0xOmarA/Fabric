@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricMCPRelay
 internal import Foundation
 internal import Network
@@ -73,10 +74,11 @@ struct LoopbackRelaySession: RelaySession {
 final class LoopbackLink: Sendable {
     /// The connection.
     private let connection: NWConnection
-    /// Received bytes; finishes at the end of the connection.
-    let received: AsyncStream<Data>
+    /// Received bytes; finishes at the end of the connection. A tracked stream, so a host task parked reading an idle
+    /// client's connection is idle to the host's settle (backbone 3.7), as a request parked at the server is.
+    let received: TrackedStream<Data>
     /// Producer of `received`.
-    private let receiver: AsyncStream<Data>.Continuation
+    private let receiver: TrackedStream<Data>.Continuation
     /// State changes.
     private let states: AsyncStream<NWConnection.State>
     /// Producer of `states`.
@@ -89,7 +91,9 @@ final class LoopbackLink: Sendable {
     /// Wraps a connection that is not started yet.
     init(connection: NWConnection) {
         self.connection = connection
-        (received, receiver) = AsyncStream.makeStream(of: Data.self)
+        let bytes = TrackedStream.makeStream(of: Data.self)
+        received = bytes.stream
+        receiver = bytes.continuation
         (states, stateQueue) = AsyncStream.makeStream(of: NWConnection.State.self)
     }
 
@@ -192,7 +196,7 @@ private struct UnprocessedWrites {
 /// Cuts a link's bytes into frames of one type, read by one consumer at a time.
 actor LinkDecoder<Frame: Decodable & Sendable> {
     /// The bytes.
-    private var bytes: AsyncStream<Data>.Iterator
+    private var bytes: TrackedStream<Data>.Iterator
     /// The frame reader.
     private var reader = FrameReader<Frame>()
     /// Frames decoded and not yet taken.
@@ -207,7 +211,7 @@ actor LinkDecoder<Frame: Decodable & Sendable> {
     func next() async -> Frame? {
         while ready.isEmpty {
             var current = bytes
-            let next = await current.next(isolation: self)
+            let next = await current.next()
             bytes = current
             guard let chunk = next else {
                 return nil

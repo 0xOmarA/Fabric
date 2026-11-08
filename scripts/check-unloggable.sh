@@ -33,7 +33,9 @@
 #                        `verify_copy_v2`)
 #
 # The default table lists the wrappers of BB 7.3. Owners of further unloggable types (EI's custody types, ES's
-# SignallingPayload and IceCredential) request lines here.
+# SignallingPayload and IceCredential) request lines here. Agent access's rows (agent access 5.1, 13; CR-W12-55) cover
+# what carries an agent's arguments, results and raw lines: FabricJSON's `JSONValue` and `JSONView`, and the relay's
+# frames `BridgeFrame` and `AgentFrame`, whose bytes are MCP lines and file contents.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -47,6 +49,8 @@ FabricCore AccessToken IdentityAccessToken RefreshToken OAuthClientSecret Secret
 FabricStore SealedBlob DerivedKey
 FabricAccount SealingItem CreatedSealingKey
 FabricE2EE DecryptedPayload PrivateKeyMaterial StoredOlmAccount NewOlmAccount StoredPreKey NewPreKey StoredOlmSession StoredOutboundSession NewOutboundSession StoredInboundSession NewInboundSession StoredPrivateKey OlmInbound StoredDecryptedEvent DecryptedEvent InboundCopy OutgoingContent FlowSecrets StoredFlow UnlockedSecretStorageKey PreparedIdentityOperation
+FabricJSON JSONValue JSONView
+FabricMCPRelay BridgeFrame AgentFrame
 FabricCrypto OlmAccountSecrets OlmSessionState OlmRatchet OlmActiveRatchet OlmInactiveRatchet OlmChainKey OlmReceivingChain OlmSkippedKey MegolmOutboundState MegolmInboundState MegolmRatchet MegolmSessionKey MegolmExportedKey Curve25519PrivateKey Ed25519PrivateKey AES256Key SecretStorageKey BackupPrivateKey SasSharedSecret AttachmentKey VerifiedKeyExport
 '
 

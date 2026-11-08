@@ -70,6 +70,10 @@ enum HostProbe: Sendable {
     /// What the server's relays stat-ed and read, without bytes (agent access 17.3, AA-G21); answered by the controller,
     /// needing no account.
     case bridgeTransfers
+    /// The account's open Fabric-side steps as each one's sheet draws it: the step, its rows and the prepared command's
+    /// preview with its Fabric line (agent access 17.3, 4.7, W12.7f's part); answered by the controller with the
+    /// account's step key.
+    case accessSteps
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -109,6 +113,7 @@ enum HostProbe: Sendable {
         case "accessDemand": self = .accessDemand
         case "accessWork": self = .accessWork
         case "bridgeTransfers": self = .bridgeTransfers
+        case "accessSteps": self = .accessSteps
         case "events":
             do {
                 self = .events(try arguments.decode([EventId].self, at: "events"))
