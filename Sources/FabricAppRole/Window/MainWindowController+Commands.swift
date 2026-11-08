@@ -52,7 +52,7 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             textLayout.style.textSize != .standard
         case .back:
-            history.canStep(.back)
+            history.canStep(.back) || backReturnsToResults
         case .forward:
             history.canStep(.forward)
         case .previousRoom:
@@ -93,7 +93,9 @@ extension MainWindowController: MenuCommandHandling {
         case .newRoom: presentCreateRoom()
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
-        case .search: focus.focus(.searchField)
+        case .search:
+            focus.focus(.searchField)
+            searchField.noteFocus()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -107,6 +109,7 @@ extension MainWindowController: MenuCommandHandling {
         case .bigger: stepTextSize(.bigger)
         case .smaller: stepTextSize(.smaller)
         case .actualSize: applyTextSize(.standard)
+        case .back where backReturnsToResults: returnToResults()
         case .back: step(.back)
         case .forward: step(.forward)
         case .previousRoom: traverse(.previous, rooms: .any)
@@ -374,6 +377,7 @@ extension MainWindowController: MenuCommandHandling {
         }
         searchField.choose(.everywhere, name: nil)
         focus.focus(.searchField)
+        searchField.noteFocus()
     }
 
     // MARK: Forms

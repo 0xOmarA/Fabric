@@ -364,7 +364,7 @@ final class SearchConversationRowView: SearchRowView {
 /// card takes `selectedCardTint` and a 1.5 pt `accent` edge.
 final class SearchMessageCardView: SearchRowView {
     /// The card's surface.
-    private let surface = NSView()
+    private let surface = FlippedClearView()
     /// The tint of the chosen card.
     private let tint = CALayer()
     /// The context symbol.
@@ -372,7 +372,7 @@ final class SearchMessageCardView: SearchRowView {
     /// The context text.
     private let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The "On Server" chip.
-    private let chip = NSView()
+    private let chip = FlippedClearView()
     /// The chip's globe.
     private let chipGlobe = NSImageView()
     /// The chip's words.
@@ -515,15 +515,17 @@ final class SearchVisualsRowView: SearchRowView {
     /// The files.
     let files: [SearchFileResult]
 
-    /// A row of `files`.
-    init(files: [SearchFileResult]) {
+    /// A row of `files`, showing the thumbnails `pictures` holds.
+    init(files: [SearchFileResult], pictures: [EventId: CGImage]) {
         self.files = files
         super.init(frame: .zero)
         for file in files {
-            let tile = NSView()
+            let tile = FlippedClearView()
             tile.wantsLayer = true
             tile.layer?.cornerRadius = 8
             tile.layer?.cornerCurve = .continuous
+            tile.layer?.masksToBounds = true
+            tile.layer?.contentsGravity = .resizeAspectFill
             tile.layer?.borderWidth = 1
             tile.setAccessibilityElement(true)
             tile.setAccessibilityRole(.image)
@@ -540,12 +542,27 @@ final class SearchVisualsRowView: SearchRowView {
             addSubview(avatar)
             tiles.append((tile, glyph, avatar))
         }
+        for file in files {
+            if let picture = pictures[file.event] {
+                show(picture, for: file.event)
+            }
+        }
         refreshColours()
     }
 
     /// Rows are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Shows the decoded thumbnail of `event`'s file in its tile.
+    func show(_ picture: CGImage, for event: EventId) {
+        guard let index = files.firstIndex(where: { $0.event == event }) else {
+            return
+        }
+        let (tile, glyph, _) = tiles[index]
+        tile.layer?.contents = picture
+        glyph.isHidden = true
     }
 
     /// Places the thumbnails.

@@ -114,7 +114,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         scopeName = name
         applyPlaceholder()
         window?.makeFirstResponder(field)
+        noteFocus()
         refresh()
+    }
+
+    /// Reads whether the field has focus now: a command that focused it calls this, as the window's own focus changes
+    /// do.
+    package func noteFocus() {
+        firstResponderChanged(window?.firstResponder)
     }
 
     /// The results card's scope control chose `choice`.
@@ -201,6 +208,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         suggestions.select(min(max(suggestions.selection + step, 0), count - 1))
+        if suggestions.selection < 0 {
+            suggestions.select(0)
+        }
     }
 
     /// Acts on the selectable row at `index`.
@@ -299,8 +309,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Shows `content` under the field.
     private func show(_ content: SearchSuggestionsContent) {
-        let selection = content == suggestions.content ? suggestions.selection : 0
-        suggestions.show(content, selection: min(selection, max(content.selectableCount - 1, 0)))
+        let first: Int = if case .recents = content { -1 } else { 0 }
+        let selection = content == suggestions.content ? suggestions.selection : first
+        suggestions.show(content, selection: min(selection, content.selectableCount - 1))
         guard !suggestions.isHidden, let host else {
             return
         }

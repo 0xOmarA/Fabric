@@ -72,32 +72,51 @@ struct SearchRenders {
             }
             try await scene.settle("the chosen result's conversation") { session.shownRoom == results.content?.cards.first?.hit.room }
             outputs += try await Self.render("results-chosen", in: scene, into: folder)
-            for tab in [SearchTab.messages, .conversations, .files] {
+            for tab in [SearchTab.messages, .conversations] {
                 await scene.operate("scene.chooseTab") {
                     results.choose(tab: tab)
                 }
                 outputs += try await Self.render("results-\(SearchWords.tab(tab).lowercased())", in: scene, into: folder)
             }
-            await scene.operate("scene.chooseAll") {
+            await scene.operate("scene.searchHeader") {
                 results.choose(tab: .all)
+                window.search?.search(for: "header")
             }
-            outputs += try await Self.render("results-stack", in: scene, into: folder, size: DesignSize(width: 960, height: 760))
+            try await scene.settle("the header files") { results.content?.input.files.count == 2 }
+            outputs += try await Self.render("results-files-group", in: scene, into: folder)
+            await scene.operate("scene.chooseFiles") {
+                results.choose(tab: .files)
+            }
+            outputs += try await Self.render("results-files", in: scene, into: folder)
             await scene.operate("scene.searchNothing") {
+                results.choose(tab: .all)
                 window.search?.search(for: "zzqqxx")
             }
             try await scene.settle("no results") { results.items.contains { if case .empty = $0 { true } else { false } } }
             outputs += try await Self.render("results-none", in: scene, into: folder)
+            await scene.operate("scene.searchGlassAgain") {
+                window.search?.search(for: "glass")
+            }
+            try await scene.settle("the glass results again") { results.items.contains { if case .message = $0 { true } else { false } } }
+            outputs += try await Self.render("results-stack", in: scene, into: folder, size: Self.narrow)
+            await scene.operate("scene.chooseNarrow") {
+                results.choose(first)
+            }
+            outputs += try await Self.render("results-stack-chosen", in: scene, into: folder, size: Self.narrow)
             return outputs
         }
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 24)
+        #expect(outputs.count == 28)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(ShellRenders.regions(of: output.sidecar).isSuperset(of: [.field, .card]), "\(output.sidecar.render)")
         }
     }
+
+    /// The narrow window of the stack (3.6.3: below 980 pt the results card replaces the conversation card).
+    static let narrow = DesignSize(width: 960, height: 760)
 
     /// Renders the window light and dark at `size` as state `state`.
     static func render(_ state: String, in scene: DesignScene, into folder: RenderRunFolder, size: DesignSize = .standard) async throws -> [RenderOutput] {
@@ -115,6 +134,7 @@ struct SearchRenders {
         await scene.operate("scene.type") {
             window.window?.makeFirstResponder(window.searchField.field)
             window.searchField.field.stringValue = text
+            (window.window?.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: window.searchField.field))
         }
         await scene.rest()

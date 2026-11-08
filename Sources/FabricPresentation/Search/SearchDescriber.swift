@@ -118,7 +118,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         files.append(
                             SearchFileResult(
                                 event: hit.event, room: hit.room, name: name, kind: kind, sender: sender, roomName: room.name,
-                                date: style.listTime(of: event.timestamp, now: now)))
+                                date: style.listTime(of: event.timestamp, now: now), media: media))
                         continue
                     }
                     cards.append(

@@ -154,7 +154,7 @@ nonisolated package struct SearchMessageCard: Sendable, Equatable {
 }
 
 /// A file result (3.6.3's Files tab): a photo or video shown as a thumbnail, or a document row.
-nonisolated package struct SearchFileResult: Sendable, Hashable {
+nonisolated package struct SearchFileResult: Sendable, Equatable {
     /// The event that carries it.
     package let event: EventId
     /// Its room.
@@ -169,9 +169,14 @@ nonisolated package struct SearchFileResult: Sendable, Hashable {
     package let roomName: String
     /// The short date, for a document's second line.
     package let date: String
+    /// The media item, whose thumbnail a photo or video shows.
+    package let media: MediaItem?
 
     /// A file of these facts.
-    package init(event: EventId, room: RoomId, name: String, kind: SearchFileKind, sender: SearchSender, roomName: String, date: String) {
+    package init(
+        event: EventId, room: RoomId, name: String, kind: SearchFileKind, sender: SearchSender, roomName: String, date: String, media: MediaItem? = nil
+    ) {
+        self.media = media
         self.event = event
         self.room = room
         self.name = name

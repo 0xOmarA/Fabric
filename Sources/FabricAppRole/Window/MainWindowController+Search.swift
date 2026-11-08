@@ -95,6 +95,8 @@ extension MainWindowController {
             session?.listModel.freshness != .offline
         }
         results.show(model)
+        results.files = surface.media.repository
+        results.downloadLimit = downloadLimit.bytes
         results.committed = { [weak self] destination in
             self?.commitSearchResult(destination)
         }
@@ -165,6 +167,8 @@ extension MainWindowController {
             search.before = session.shownRoom
             search.results.offerScope(scopeConversation(in: session))
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
+        } else {
+            search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
         }
         search.results.search(text, scope: scope)
     }
@@ -185,6 +189,16 @@ extension MainWindowController {
         } else if session.shownRoom != nil {
             session.showNoRoom()
         }
+    }
+
+    /// Whether Back returns to the results: below 980 pt a chosen result's conversation replaced them (DIR §4.4).
+    var backReturnsToResults: Bool {
+        search?.isOpen == true && search?.presenter.arrangement == .conversationOnly
+    }
+
+    /// Back below 980 pt: the results show again in place of the chosen result's conversation.
+    func returnToResults() {
+        search?.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
     }
 
     /// A result was chosen: its conversation shows beside the results.

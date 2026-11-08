@@ -3,6 +3,7 @@ internal import FabricAPI
 package import FabricCore
 package import FabricPresentation
 package import FabricSearch
+internal import FabricMedia
 internal import FabricStore
 internal import FabricStrings
 package import Foundation
@@ -47,6 +48,14 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     package var committed: (Destination) -> Void = { _ in }
     /// Escape in the list.
     package var escaped: () -> Void = {}
+    /// Where photos' and videos' thumbnails come from.
+    package var files: (any MediaFiles)?
+    /// The automatic download limit an image without a sender thumbnail is fetched under.
+    package var downloadLimit = AutomaticDownloadLimit.standardBytes
+    /// The decoded thumbnails, by event.
+    private var pictures: [EventId: CGImage] = [:]
+    /// The thumbnails asked for.
+    private var picturesAsked: Set<EventId> = []
     /// The header.
     package let header = SearchResultsHeaderView()
     /// The scroll view of the list.
@@ -451,6 +460,38 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         choose(tab: tab)
     }
 
+    /// Asks the media repository for `file`'s thumbnail once; a decoded one shows in the rows drawing it.
+    private func askForPicture(_ file: SearchFileResult) {
+        guard let files, let media = file.media, !picturesAsked.contains(file.event), let pixels = try? TargetPixels(192),
+            case .request(let request) = GalleryMediaRequests.thumbnail(of: GalleryEntry(media), pixels: pixels, automaticLimit: downloadLimit)
+        else {
+            return
+        }
+        picturesAsked.insert(file.event)
+        let event = file.event
+        tasks.spawn { [weak self] in
+            let subscription = await files.subscribe(request, for: MediaConsumer())
+            for await state in subscription.states {
+                if case .ready(.still(let decoded)) = state {
+                    self?.pictureDecoded(decoded.image, for: event)
+                    break
+                }
+                if case .failed = state {
+                    break
+                }
+            }
+            await files.release(subscription)
+        }
+    }
+
+    /// Shows a decoded thumbnail in the rows drawing it.
+    private func pictureDecoded(_ picture: CGImage, for event: EventId) {
+        pictures[event] = picture
+        table.enumerateAvailableRowViews { view, _ in
+            (view as? SearchVisualsRowView)?.show(picture, for: event)
+        }
+    }
+
     /// Asks for one frame unless one is asked for.
     private func requestFrame() {
         guard case .idle = frameRequest else {
@@ -492,7 +533,8 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         case .conversation(let conversation):
             return SearchConversationRowView(conversation: conversation, query: query)
         case .visuals(let files):
-            return SearchVisualsRowView(files: files)
+            files.forEach(askForPicture)
+            return SearchVisualsRowView(files: files, pictures: pictures)
         case .document(let file):
             return SearchDocumentRowView(file: file, query: query)
         case .message(let card):

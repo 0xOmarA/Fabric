@@ -33,6 +33,8 @@ package final class SearchSuggestionsView: NSView {
     package private(set) var selection = 0
     /// The rows' views, top to bottom.
     private var rows: [NSView] = []
+    /// The rounded, opaque surface the rows sit on; the view itself casts the menu's shadow around it.
+    private let surface = FlippedClearView()
     /// The selectable rows' views, in order.
     private var selectable: [SuggestionRowView] = []
     /// Called when a selectable row is clicked, with its index.
@@ -43,10 +45,16 @@ package final class SearchSuggestionsView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.minimumWidth, height: 100))
         identifier = SearchIdentifier.suggestions
         wantsLayer = true
-        layer?.cornerRadius = Self.radius
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.masksToBounds = true
+        layer?.masksToBounds = false
+        layer?.shadowOpacity = 0.5
+        layer?.shadowRadius = 12
+        layer?.shadowOffset = CGSize(width: 0, height: -4)
+        surface.wantsLayer = true
+        surface.layer?.cornerRadius = Self.radius
+        surface.layer?.cornerCurve = .continuous
+        surface.layer?.borderWidth = 1
+        surface.layer?.masksToBounds = true
+        addSubview(surface)
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -118,6 +126,8 @@ package final class SearchSuggestionsView: NSView {
     /// Stacks the rows.
     override package func layout() {
         super.layout()
+        surface.frame = bounds
+        layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).cgPath
         var y: CGFloat = 6
         for row in rows {
             row.frame = CGRect(x: 0, y: y, width: bounds.width, height: row.frame.height)
@@ -134,15 +144,16 @@ package final class SearchSuggestionsView: NSView {
     /// The panel's fill and edge.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.floatingPillOpaque).cgColor
-            layer?.borderColor = FabricColor.color(.hairline).cgColor
+            surface.layer?.backgroundColor = FabricColor.color(.floatingPillOpaque).cgColor
+            surface.layer?.borderColor = FabricColor.color(.hairline).cgColor
+            layer?.shadowColor = FabricColor.color(.mediaDim).cgColor
         }
     }
 
     /// Adds a row.
     private func add(_ row: NSView) {
         rows.append(row)
-        addSubview(row)
+        surface.addSubview(row)
     }
 
     /// Adds a selectable row.
