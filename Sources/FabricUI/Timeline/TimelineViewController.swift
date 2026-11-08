@@ -103,8 +103,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
+    /// The text style the shown rows were measured and typeset in; a restyle of the shared text layout (the text size,
+    /// light and dark) lays every shown row out again in the new one.
+    package internal(set) var shownStyle: StyleRevision?
     /// History state, freshness, names and locale of the rows shown.
     var rowContext: TimelineRowContext
+
+    /// The current day the rows shown were configured against, from the environment's day reader (tests and
+    /// diagnostics): the replies bar and the day dividers say "today" from it.
+    package var shownToday: TranscriptToday {
+        rowContext.today
+    }
 
     /// The room's power rules the rows shown were configured with (tests and diagnostics).
     package var shownRoomCapabilities: RowRoomCapabilities {
@@ -315,13 +324,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
-        guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model) else {
-            startLayoutJob(target, width: width, model: model)
+        let restyled = restyledVisibleRows(model: model)
+        guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
+            environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
+        else {
+            startLayoutJob(target, width: width, model: model, restyled: restyled)
             return
         }
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             refreshContext(context)
-            if heightsWidth != .width(width) {
+            if heightsWidth != .width(width) || isRestyled {
                 refreshHeights(width: width, model: model)
             }
             return
@@ -348,6 +360,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.roomCapabilities.current
             _ = model.readers.summary
             _ = model.intro?.state
+            _ = environment.textLayout.style
             let rows: [TimelineItem] =
                 switch model.thread {
                 case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
@@ -385,9 +398,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return rows
     }
 
-    /// Measures the rows of `target` without a height, and the first screen's lines when nothing is shown, off the
-    /// main actor; the next frame applies.
-    private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+    /// Whether the shared text layout was restyled since the shown rows were laid out.
+    var isRestyled: Bool {
+        !displayed.isEmpty && shownStyle != environment.textLayout.style.revision
+    }
+
+    /// The shown rows within a screen of the viewport once the text layout was restyled, whose lines in the new style
+    /// are typeset before the rows are configured again, so none shows an empty body; none otherwise.
+    private func restyledVisibleRows(model: TimelineModel) -> [TimelineItem] {
+        guard isRestyled else {
+            return []
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height))
+        return (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
+    }
+
+    /// Measures the rows of `target` without a height, and the first screen's lines when nothing is shown or the
+    /// `restyled` rows' lines after a restyle, off the main actor; the next frame applies.
+    private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restyled: [TimelineItem]) {
         guard case .idle = layoutJob else {
             return
         }
@@ -404,6 +433,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if self.displayed.isEmpty {
                 let first = self.firstScreen(of: target, width: width, model: model)
                 await layout.prepare(layout.unprepared(first, in: key, width: width), in: key)
+            } else if !restyled.isEmpty {
+                await layout.prepare(layout.unprepared(restyled, in: key, width: width), in: key)
             }
             self.layoutJob = .idle
             self.requestFrame()
@@ -474,6 +505,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
             x += size.width + 8
         }
+        // The sticky date pill gives way to the jump pills, which sit where it would.
+        placeStickyDate()
     }
 
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.

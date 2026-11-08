@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
 package import FabricTextLayout
+internal import Observation
 
 /// The text of timeline rows, measured and typeset off the main actor and cached on it (ES 1.7.8, 1.8.5).
 ///
@@ -20,6 +21,10 @@ package import FabricTextLayout
 /// await layout.measure(missing, in: timeline, width: width)
 /// let height = layout.textHeight(of: item, in: timeline, width: width)
 /// ```
+///
+/// Its `style` is observable: every timeline that reads it under observation (the conversation's and the thread
+/// card's share one layout) lays its rows out again when the text size or the appearance changes.
+@Observable
 package final class TimelineTextLayout {
     /// Measured heights of the ten most recent rooms.
     private let heights: HeightCache
@@ -54,8 +59,8 @@ package final class TimelineTextLayout {
         self.style = style
     }
 
-    /// The text of a row that carries any: a message's document or an echo's body; nil for every other row, and for a
-    /// file's echo, whose chip names the file as the placed row's card will.
+    /// The text of a row that carries any: a message's document, an echo's body or a room change's sentence; nil for
+    /// every other row, and for a file's echo, whose chip names the file as the placed row's card will.
     package func textRow(for item: TimelineItem, width: LayoutWidth) -> TextRow? {
         let document: RichDocument
         let identity: TimelineItemID
@@ -69,6 +74,10 @@ package final class TimelineTextLayout {
             }
             identity = id
             document = RichContent.document(plainBody: body.revealForDisplay())
+        case (.item(let id), .stateChange(let change)):
+            // A room change's sentence wraps as a message does under its actor's name row (Slack's `messages/034`).
+            identity = id
+            document = RichContent.document(plainBody: StateChangePredicate.text(of: change))
         default:
             return nil
         }

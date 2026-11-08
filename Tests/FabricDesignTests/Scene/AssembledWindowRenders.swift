@@ -84,7 +84,7 @@ struct AssembledWindowRenders {
     static func messagesShowTheirText(in timeline: TimelineViewController) -> Bool {
         var shown = true
         timeline.table.enumerateAvailableRowViews { view, _ in
-            if let row = view as? TimelineRowView, let item = row.item, TimelineRowMetrics.kind(of: item) == .message || TimelineRowMetrics.kind(of: item) == .echo,
+            if let row = view as? TimelineRowView, let item = row.item, [.message, .echo, .roomChange].contains(TimelineRowMetrics.kind(of: item)),
                 row.textView.text == nil
             {
                 shown = false
@@ -105,7 +105,7 @@ struct AssembledWindowRenders {
             renders.append(
                 AssembledWindowRender(
                     state: state, room: room, output: output, typed: window.pane.composer?.textView.string ?? "",
-                    threadRows: window.threadCard.timeline.displayed.count))
+                    threadRows: window.threadCard.timeline.displayed.count, threadText: Self.messagesShowTheirText(in: window.threadCard.timeline)))
         }
         return renders
     }
@@ -135,6 +135,9 @@ struct AssembledWindowRenders {
             if render.threadRows < 5 {
                 problems.append("the thread shows \(render.threadRows) rows")
             }
+            if !render.threadText {
+                problems.append("a thread reply shows no text")
+            }
         }
         return problems
     }
@@ -152,6 +155,8 @@ struct AssembledWindowRender {
     let typed: String
     /// The rows the thread card's timeline showed at the render.
     let threadRows: Int
+    /// Whether every loaded message row of the thread card showed its text at the render.
+    let threadText: Bool
 }
 
 /// What the assembled window's run produced.

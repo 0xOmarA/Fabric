@@ -29,9 +29,11 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
+        let restyled = isRestyled
         displayed = target
         heights = nextHeights
         heightsWidth = .width(width)
+        shownStyle = environment.textLayout.style.revision
         rowContext = context
         revision &+= 1
         if wasEmpty {
@@ -44,7 +46,11 @@ extension TimelineViewController {
         }
         reconfigure(rows: IndexSet(plan.updates))
         table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
-        if actionsChanged {
+        if restyled {
+            // Every kept row was measured and typeset in the old style: each takes its new height and lines.
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
+        }
+        if actionsChanged || restyled {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             reconfigureGapRows()
@@ -111,13 +117,14 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved || displayed[$0].content == .boundary(.roomStart) }))
     }
 
-    /// Applies heights measured at a new width to every row in one anchored update.
+    /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
         for item in displayed {
             heights[item.id] = height(of: item, width: width, key: model.key)
         }
         heightsWidth = .width(width)
+        shownStyle = environment.textLayout.style.revision
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         restore(before)

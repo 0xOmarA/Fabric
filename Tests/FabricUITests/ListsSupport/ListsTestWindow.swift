@@ -52,6 +52,8 @@ final class TimelineWindow {
     let heights = HeightCache()
     /// The typeset lines it caches.
     let prepared = PreparedTextCache()
+    /// The timeline's text layout, which a test restyles as the window does on a change of text size or appearance.
+    let textLayout: TimelineTextLayout
 
     /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
     /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
@@ -74,6 +76,7 @@ final class TimelineWindow {
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
         let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
+        textLayout = layout
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
             actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled },
