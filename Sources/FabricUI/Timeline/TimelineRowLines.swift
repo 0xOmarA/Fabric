@@ -692,7 +692,7 @@ nonisolated package enum TimelineRowLines {
             RowMark(frame: pill, shape: .raised(radius: pillHeight / 2, fill: .cardBackground, edge: .hairline)),
             RowMark(
                 frame: NSRect(x: pill.minX + datePillLeading + labelWidth + datePillChevronGap, y: pill.minY, width: datePillChevron, height: pillHeight),
-                shape: .symbol(.chevronDown, size: 8, weight: .bold, colour: .nameText)),
+                shape: .symbol(.chevronDown, size: 7, weight: .semibold, colour: .bodyText)),
         ]
         let labelHeight = ceil(font.ascender - font.descender)
         let line = RowLine(

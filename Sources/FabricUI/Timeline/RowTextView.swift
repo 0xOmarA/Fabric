@@ -150,7 +150,7 @@ nonisolated package enum RowLineStyle: Equatable {
         switch self {
         case .sender: FabricColor.color(.nameText)
         case .notice: FabricColor.color(.bodyText)
-        case .separator: FabricColor.color(.nameText)
+        case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
         case .link: FabricColor.color(.link)
