@@ -357,7 +357,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         unseenBelow += count
         newMessagesPill.update(count: unseenBelow)
         newMessagesPill.isHidden = false
-        if newMessagesPill.superview == nil {
+        if !newMessagesPill.isDescendant(of: view) {
             view.addSubview(newMessagesPill)
         }
         layoutJumpPill()
