@@ -34,8 +34,8 @@ struct ConversationHeaderReadsTests {
     }
 
     /// The first joined members carry the display name and the `mxc:` picture their member events state (an empty name
-    /// or a picture that is no `mxc:` URI reads as none), and a member whose membership is `knock` counts as asking to
-    /// join while an invited one does not.
+    /// or a picture that is no `mxc:` URI reads as none), and each member whose membership is `knock` counts as asking
+    /// to join while an invited one does not.
     @Test func headerReadsTheMembersNamesPicturesAndRequests() async throws {
         // Arrange
         let harness = try await RoomStateHarness.make()
@@ -48,6 +48,7 @@ struct ConversationHeaderReadsTests {
             RoomEvents.state("m.room.member", "@bob:example.org", #"{"membership":"join","displayname":"","avatar_url":"https://example.org/b.png"}"#,
                 id: "$bob", sender: "@bob:example.org"),
             RoomEvents.state("m.room.member", "@kim:example.org", #"{"membership":"knock"}"#, id: "$kim", sender: "@kim:example.org"),
+            RoomEvents.state("m.room.member", "@kai:example.org", #"{"membership":"knock"}"#, id: "$kai", sender: "@kai:example.org"),
             RoomEvents.state("m.room.member", "@lee:example.org", #"{"membership":"invite"}"#, id: "$lee"),
         ]
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(events)))
@@ -62,7 +63,7 @@ struct ConversationHeaderReadsTests {
         #expect(header.profile(of: bob) == StoredHeaderMember(user: bob, name: nil, avatar: nil))
         #expect(header.profile(of: RoomStateHarness.account).name == "Me")
         #expect(header.profiles.map(\.user) == Array(header.joinedMembers.prefix(StoredHeaderFacts.profiled)))
-        #expect(header.asked == 1)
+        #expect(header.asked == 2)
     }
 
     /// `state_after` as a complete snapshot of every type whose members were lazily loaded.
