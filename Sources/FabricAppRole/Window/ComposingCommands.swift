@@ -33,6 +33,10 @@ package final class ComposingCommands: ComposingSignalSink {
 
     /// What the account may do: a guest sends no typing notification (ES 1.4.7, DC 9.10).
     private let capabilities: LiveCapabilities
+    /// Whether a room sends typing notifications: false where its Send Read Receipts switch reads off, the room's own
+    /// value or, where it was never turned, the account's choice, which covers typing notifications too (DESIGN.md
+    /// 3.13.2, [D17]).
+    package var sendsTyping: (RoomId) -> Bool = { _ in true }
 
     /// A sink submitting through `commands` for an account of `capabilities`, timing pauses on `time`.
     package init(commands: any CommandSubmitter, capabilities: LiveCapabilities, time: TimeSource) {
@@ -65,10 +69,10 @@ package final class ComposingCommands: ComposingSignalSink {
         ledger.announced
     }
 
-    /// Hands the typing notification to the ledger, unless the account never sends one (a guest); the pre-share hint
-    /// has no receiver yet.
+    /// Hands the typing notification to the ledger, unless the account never sends one (a guest) or the room's Send Read
+    /// Receipts switch reads off; the pre-share hint has no receiver yet.
     package func deliver(_ signal: ComposingSignal, in room: RoomId) {
-        guard capabilities.offers(.receiptsAndTyping) else {
+        guard capabilities.offers(.receiptsAndTyping), sendsTyping(room) else {
             return
         }
         switch signal {

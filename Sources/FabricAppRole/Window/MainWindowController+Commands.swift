@@ -45,8 +45,10 @@ extension MainWindowController: MenuCommandHandling {
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
-            session != nil
-        case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
+            offersDetails
+        case .roomInfo:
+            showsConversationWithDetails
+        case .threads, .members, .markAsRead, .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil
         case .bigger:
             TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
@@ -108,7 +110,7 @@ extension MainWindowController: MenuCommandHandling {
         case .toggleAlerts: toggleAlerts()
         case .threads: showThreads()
         case .members: showMembers()
-        case .roomInfo: showRoomInfo()
+        case .roomInfo: openConversationDetails()
         case .markAsRead: markShownRoomRead()
         case .leaveRoom: leaveShownRoom()
         case .jumpToFirstUnread: jumpToFirstUnread()
@@ -326,6 +328,7 @@ extension MainWindowController: MenuCommandHandling {
 
     /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
     func inspect(_ content: InspectorContent, controller: NSViewController) {
+        yieldProfilePanel()
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
@@ -344,7 +347,8 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// View › Members, and the header's facepile: the shown room's members in the right card, which stays open.
+    /// The members command: the shown room's members in the right card, which stays open. The header's facepile opens
+    /// the details sheet's Members tab instead (`showDetailsMembers`).
     func showMembers() {
         guard let session, let room = session.shownRoom else {
             return
@@ -376,8 +380,10 @@ extension MainWindowController: MenuCommandHandling {
         inspect(.threads(room), controller: threads)
     }
 
-    /// Room › Room Info: the shown room's settings form, read from the store, below the room's other forms.
-    func showRoomInfo() {
+    /// The revision 2 room info in the right card: the shown room's settings form, read from the store, below the room's
+    /// other forms. No control of the window opens it any more (the details took its place, 3.13); its forms' wiring is
+    /// still exercised through it.
+    package func showRoomInfo() {
         guard let session, let room = session.shownRoom else {
             return
         }

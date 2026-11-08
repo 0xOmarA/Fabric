@@ -42,7 +42,8 @@ extension MainWindowController: MenuBarFacts {
             registered: { action in router.isRegistered(action) })
     }
 
-    /// The account's calls as 3.29's call states read them.
+    /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
+    /// (3.25.5's second row) as the ring mirror does, so where the room refuses `m.call.answer` the header shows no Join.
     package var callActivity: AccountCallActivity {
         guard let session else {
             return .none
@@ -50,13 +51,60 @@ extension MainWindowController: MenuBarFacts {
         let shown = session.shownRoom
         if let room = shown, let call = session.calls.live[room] {
             switch call.phase.activity {
-            case .waiting: return .inThisConversation(.ringingForUser(.mayAnswer))
+            case .waiting:
+                let refused = session.calls.coordinator.roomFacts(of: room)?.answering == false
+                return .inThisConversation(.ringingForUser(refused ? .mayNotAnswer : .mayAnswer))
             case .active: return .inThisConversation(.underWay)
             case .finished: break
             }
         }
         let elsewhere = session.calls.live.contains { room, snapshot in room != shown && snapshot.phase.activity != .finished }
         return elsewhere ? .elsewhere : .none
+    }
+
+    /// The in-call item and the call capsule for the account's calls now (3.25.2), and the header's call button when its
+    /// state changed: the coordinator calls this after every change of its surfaces, each second of a connected call's
+    /// duration included, so the rest of the shell is not redrawn every second.
+    func refreshCallSurfaces() {
+        applyCallSurfaces()
+        if let shown = shownCallItem, shown != menuRules.callItem {
+            refreshShell()
+        }
+    }
+
+    /// Shows the in-call item and the call capsule for the account's calls now.
+    private func applyCallSurfaces() {
+        let calls = session?.calls
+        let item: InCallItem = calls?.coordinator.inCallItem.map(InCallItem.shown) ?? .none
+        if case .hidden = toolbar.state {
+        } else {
+            toolbar.apply(.shown(call: item))
+        }
+        let coordinator = calls?.coordinator
+        pane.showCallCapsule(coordinator?.capsule) { [weak coordinator] control in
+            coordinator?.capsulePressed(control)
+        }
+    }
+
+    /// The header's call button as the shell last drew it.
+    var shownCallItem: CallToolbarItem? {
+        header.content?.call
+    }
+
+    /// Where the ring mirror sits (3.25.3): a child panel of this window at the foot of the list pane, 8 pt after the rail
+    /// and 8 pt above the list pane's bottom edge (also while the list pane is collapsed), while the window is open, not
+    /// minimised and on the active Space; otherwise the screen's bottom trailing corner.
+    func ringAnchor() -> RingMirrorAnchor {
+        guard let window, !window.isMiniaturized else {
+            return .screen
+        }
+        if case .onScreen = parts.presentation, !window.isVisible || !window.isOnActiveSpace {
+            return .screen
+        }
+        shell.view.layoutSubtreeIfNeeded()
+        let rail = shell.rail.convert(shell.rail.bounds, to: nil)
+        let split = shell.split.view.convert(shell.split.view.bounds, to: nil)
+        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: split.minY))
     }
 
     /// The header's facts of the shown conversation, once read.
@@ -74,6 +122,7 @@ extension MainWindowController: MenuBarFacts {
     /// `show(session:)` starts at the account's scope) puts the search field back on the whole account (3.6.1).
     func followShownConversation() {
         conversationWatch = nil
+        closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none
         if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
@@ -101,11 +150,7 @@ extension MainWindowController: MenuBarFacts {
         guard let window else {
             return
         }
-        let call: InCallItem = session?.calls.hasActiveCall == true ? .live(L10n.toolbarInCall()) : .none
-        if case .hidden = toolbar.state {
-        } else {
-            toolbar.apply(.shown(call: call))
-        }
+        applyCallSurfaces()
         toolbar.history(
             ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
         guard let session, let room = session.shownRoom else {
@@ -131,6 +176,7 @@ extension MainWindowController: MenuBarFacts {
                 name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
                 images: headerImages.images))
         conversationCard.showsHeader = true
+        refreshProfileCall()
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot and
@@ -268,7 +314,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items
-    /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile the members and its
+    /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile their Members tab and its
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
     /// field searches.
     func configureShell() {
@@ -285,7 +331,7 @@ extension MainWindowController: MenuBarFacts {
             self?.showDetails()
         }
         header.onMembers = { [weak self] in
-            self?.showMembers()
+            self?.showDetailsMembers()
         }
         header.onCall = { [weak self] in
             self?.pressCall()
@@ -603,6 +649,9 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
+        spaces.spaceMenu = { [weak self] space in
+            self?.spaceMenu(space)
+        }
         session.filterChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -740,18 +789,11 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// The header's title and its ⋯ menu's Conversation Details…: the conversation's details, the person's profile for a
-    /// one-to-one conversation and the room's details otherwise; it opens them, replacing whatever the right card holds,
-    /// and never closes the card (3.7.1 item 4, 3.29.3). An invite or a preview offers no details, so nothing opens.
+    /// The header's title and its ⋯ menu's Conversation Details…: the conversation's details in their form, the profile
+    /// panel for a one-to-one conversation and the details sheet otherwise (3.13.1); it opens them and never closes them
+    /// (3.7.1 item 4, 3.29.3). An invite or a preview offers no details, so nothing opens.
     func showDetails() {
-        guard let session, let room = session.shownRoom, Self.offersDetails(conversation: conversation) else {
-            return
-        }
-        if let facts = shownFacts, facts.room == room, let peer = Self.directPeer(of: facts, me: session.surface.account.userId) {
-            showProfile(peer.user, of: session.surface.key)
-            return
-        }
-        showRoomInfo()
+        openConversationDetails()
     }
 
     /// The header's ⋯ menu's Conversation Details… (3.29.3): opens the details the header's title opens.
@@ -846,14 +888,9 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// View › Show Details: opens or closes the right card over the shown conversation.
+    /// View › Show Details (⌥⌘I): opens the shown conversation's details in their form, or closes them (3.13.1).
     func toggleDetails() {
-        let shown = !split.isRightCardShown
-        if shown, session?.shownRoom != nil, inspector.content.room == nil {
-            showRoomInfo()
-            return
-        }
-        split.showRightCard(shown)
+        toggleConversationDetails()
     }
 }
 

@@ -51,6 +51,8 @@ package final class MainWindowController: NSWindowController {
     package let sidebar = SidebarController()
     /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
+    /// The details sheet or the profile panel while one is open (DESIGN.md 3.13).
+    package let details = WindowDetails()
     /// The right card: its header slot (the card's own header until W14.6 and W14.8 fill it) over the inspector.
     package let sideCard: SideCardController
     /// The window's content: the field with the rail and the split view of the list pane and the cards (DESIGN.md 3.3).
@@ -245,7 +247,7 @@ package final class MainWindowController: NSWindowController {
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
         toolbar.onCall = { [weak self] in
-            self?.perform(.showCallWindow)
+            self?.session?.calls.coordinator.inCallItemPressed()
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -338,7 +340,7 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) })
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -359,6 +361,12 @@ package final class MainWindowController: NSWindowController {
         }
         session.calls.changed = { [weak self] in
             self?.refreshShell()
+        }
+        session.calls.surfacesChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshCallSurfaces()
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)

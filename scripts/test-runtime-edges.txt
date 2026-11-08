@@ -66,6 +66,7 @@ Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # D
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
+Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)
 Sources/FabricSync/Send/Media/Prepare/ -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the attachment preparation core against nio (AA 7.7)
 Sources/FabricSync/Media/AttachmentReads.swift -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the in-memory attachment reads against nio (AA 7.6)
 

@@ -107,9 +107,10 @@ package struct OpenDMKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// Version 2 adds the purpose `verificationRequest`; version 1 payloads read unchanged, and a build that knows
-    /// only version 1 never runs a chat created for a verification without sending its request (backbone 4.2).
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
+    /// Version 2 adds the purpose `verificationRequest` and version 3 the first message (agent access 15.8); older
+    /// payloads read unchanged, and a build that knows only an older version never runs a chat created for a
+    /// verification without sending its request, or one created with a first message without sending it (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
     /// Kept so the created room can be read.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
@@ -238,7 +239,7 @@ struct OpenDMHandler: CommandHandler {
     /// Creates the intent.
     func handle(_ command: ImportedCommand<OpenDMCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let user = command.payload.user
-        let payload = RoomCreationPayload(request: OpenDMKind.request(with: user), purpose: .direct(user))
+        let payload = RoomCreationPayload(request: OpenDMKind.request(with: user), purpose: .direct(user), firstMessage: command.payload.firstMessage)
         _ = try creator.insert(NewIntent<OpenDMKind>(command: command.context, payload: payload), in: &txn)
     }
 }

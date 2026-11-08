@@ -40,7 +40,9 @@ struct SendSteps {
     }
 
     /// `awaitPrerequisites`: the gate's verdict decides the next step; an unmet prerequisite that resolves
-    /// without a request writes the waiting phase once and waits for a later commit (`SendReadiness`).
+    /// without a request writes the waiting phase once and waits for a later commit (`SendReadiness`). A send confined to
+    /// unencrypted rooms (`SendConfinement`) whose room is known encrypted ends here, before any request, its outgoing
+    /// row deleted, as `preconditionFailed`; `freeze` sends a room that turned encrypted after this step back here.
     func prerequisites(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
         guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return .failed(.localFault)
@@ -72,6 +74,9 @@ struct SendSteps {
         case .refuse(let algorithm):
             try OutgoingRows.setPhase(.failed(.encryptionUnsupported(algorithm: algorithm)), of: record, in: &txn)
             return .failed(SendCodes.terminal(SendCodes.unsupportedAlgorithm))
+        case .withhold:
+            try OutgoingRows.delete(record, in: &txn)
+            return .failed(.preconditionFailed)
         }
     }
 

@@ -1,7 +1,7 @@
-internal import FabricCore
+package import FabricCore
 package import FabricRuntime
 internal import FabricStore
-internal import FabricSync
+package import FabricSync
 internal import FabricWork
 internal import os
 
@@ -9,18 +9,35 @@ internal import os
 /// `setMarkedUnread(room, false)` (a no-op unless the flag is set) and records the opening for eviction's "rooms not
 /// opened for 30 days" (`sync.roomOpened`, DC 16), each receipt the gate decides becomes DC's mark-read
 /// command and each read-marker move DC's `setFullyRead`, written to the account's inbox with the gate's own evidence;
-/// the owner sends them. The receipt kind is the user's choice (`notify_prefs.receipt_visibility`), read at the moment of reading.
+/// the owner sends them. The receipt kind is the conversation's Send Read Receipts switch where it was turned (DESIGN.md
+/// 3.13.2), else the user's choice (`notify_prefs.receipt_visibility`), read at the moment of reading.
 ///
 /// ```swift
-/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: TimeSourceInstantClock(time), sink: InboxReceipts(accounts: runtime.accounts))
+/// let sink = InboxReceipts(accounts: runtime.accounts, conversations: parts.conversations)
+/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: TimeSourceInstantClock(time), sink: sink)
 /// ```
 nonisolated package struct InboxReceipts: ReceiptSink {
     /// Each account's inbox and readers.
     private let accounts: ProcessAccounts
+    /// Each conversation's Send Read Receipts switch.
+    private let conversations: ConversationPreferences
 
-    /// A sink submitting through `accounts`.
-    package init(accounts: ProcessAccounts) {
+    /// A sink submitting through `accounts`, each receipt of the type `conversations` and the account choose.
+    package init(accounts: ProcessAccounts, conversations: ConversationPreferences) {
         self.accounts = accounts
+        self.conversations = conversations
+    }
+
+    /// The type of a receipt in `room` of `account`: private where the conversation's Send Read Receipts is off, public
+    /// where it is on, and the account's choice (`accountKind`) where it was never turned.
+    package static func receiptKind(
+        in room: RoomId, of account: AccountKey, conversations: ConversationPreferences, accountKind: () async -> OwnReceiptKind
+    ) async -> OwnReceiptKind {
+        switch conversations.value(.readReceipts, of: room, account: account) {
+        case false?: .readPrivate
+        case true?: .read
+        case nil: await accountKind()
+        }
     }
 
     /// Submits one evaluation's decision.
@@ -36,7 +53,9 @@ nonisolated package struct InboxReceipts: ReceiptSink {
                 case .main: .main
                 case .thread(let root): .thread(root: root)
                 }
-            let receipt = await resolver.receiptKind(of: target.account)
+            let receipt = await Self.receiptKind(in: target.event.room, of: target.account, conversations: conversations) {
+                await resolver.receiptKind(of: target.account)
+            }
             await submit(
                 MarkReadCommand(room: target.event.room, event: target.event.event, thread: thread, receipt: receipt, evidence: target.evidence),
                 account: target.account)

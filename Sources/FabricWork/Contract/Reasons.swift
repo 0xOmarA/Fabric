@@ -85,7 +85,8 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// (DC 13.2 `verify`), so the user decides whether to try again.
     case concurrentEditing
     /// A shared-document patch's precondition does not hold against the latest server copy (DC 13.2, 13.3):
-    /// the edit ended without a write, and the calling kind decides what that means.
+    /// the edit ended without a write, and the calling kind decides what that means. A send confined to unencrypted
+    /// rooms whose room is encrypted (`sync.sendRoomEvent`'s confinement, agent access 4.10) ends so too, unsent.
     case preconditionFailed
     /// The account's server does not allow the request (its capabilities, its advertised versions, or OAuth 2.0
     /// account management), so it ended before anything was sent; the account-management policy names the fact.
