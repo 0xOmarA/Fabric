@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "47e7c9d5ed506cd4efa291f90dba059281929c08467cd736226433de01570760"
+    package static let baseDigest = "00ef9e554fabf25738bb56f18aa5224e449f7e5d427433e2513cd735a578b492"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -940,6 +940,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Send state of the user's own message once the server accepted it.
     case timelineSent
+
+    /// Status line under the account's newest message once its server accepted it (DESIGN C48).
+    case timelineDelivered
+
+    /// Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45).
+    case timelineNewLine
+
+    /// Date divider label for the current day (DESIGN C45).
+    case timelineToday
+
+    /// Date divider label for the day before the current day (DESIGN C45).
+    case timelineYesterday
+
+    /// Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48).
+    case timelineReadAt
+
+    /// Status line under the account's newest message once one person read it (DESIGN C48).
+    case timelineReadByOne
+
+    /// Status line under the account's newest message once two people read it (DESIGN C48).
+    case timelineReadByTwo
+
+    /// Status line under the account's newest message once three people read it (DESIGN C48).
+    case timelineReadByThree
+
+    /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
+    case timelineReadByMany
 
     /// Send state of the user's own message that needs the user's decision before it can be sent.
     case timelineSendBlocked
@@ -2605,6 +2632,58 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineSent:
             L10nTemplate(segments: [
                 .literal("Sent"),
+            ])
+        case .timelineDelivered:
+            L10nTemplate(segments: [
+                .literal("Delivered"),
+            ])
+        case .timelineNewLine:
+            L10nTemplate(segments: [
+                .literal("New"),
+            ])
+        case .timelineToday:
+            L10nTemplate(segments: [
+                .literal("Today"),
+            ])
+        case .timelineYesterday:
+            L10nTemplate(segments: [
+                .literal("Yesterday"),
+            ])
+        case .timelineReadAt:
+            L10nTemplate(segments: [
+                .literal("Read "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineReadByOne:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineReadByTwo:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineReadByThree:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .timelineReadByMany:
+            L10nTemplate(segments: [
+                .literal("Read by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" others"),
             ])
         case .timelineSendBlocked:
             L10nTemplate(segments: [
@@ -5706,6 +5785,88 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineSent(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineSent, arguments: [])
+    }
+
+    /// Status line under the account's newest message once its server accepted it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDelivered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDelivered, arguments: [])
+    }
+
+    /// Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewLine, arguments: [])
+    }
+
+    /// Date divider label for the current day (DESIGN C45).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineToday, arguments: [])
+    }
+
+    /// Date divider label for the day before the current day (DESIGN C45).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineYesterday, arguments: [])
+    }
+
+    /// Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadAt(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadAt, arguments: [.plain(time)])
+    }
+
+    /// Status line under the account's newest message once one person read it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - reader: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByOne(reader: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByOne, arguments: [.user(reader)])
+    }
+
+    /// Status line under the account's newest message once two people read it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// Status line under the account's newest message once three people read it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - third: User text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByThree(first: UserText, second: UserText, third: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByThree, arguments: [.user(first), .user(second), .user(third)])
+    }
+
+    /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - others: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadByMany(first: UserText, second: UserText, others: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadByMany, arguments: [.user(first), .user(second), .integer(others)])
     }
 
     /// Send state of the user's own message that needs the user's decision before it can be sent.

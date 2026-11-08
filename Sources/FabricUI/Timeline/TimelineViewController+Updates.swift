@@ -44,6 +44,7 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             reconfigureGapRows()
+            reconfigureStatusRows()
         }
         restore(before)
         statistics.applications += 1
@@ -80,7 +81,14 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else {
             reconfigureGapRows()
+            reconfigureStatusRows()
         }
+    }
+
+    /// Reconfigures the row that reserves the status line, whose readers may have changed (DESIGN C48): its height is
+    /// reserved, so nothing is laid out again (PERF-15).
+    func reconfigureStatusRows() {
+        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved }))
     }
 
     /// Applies heights measured at a new width to every row in one anchored update.

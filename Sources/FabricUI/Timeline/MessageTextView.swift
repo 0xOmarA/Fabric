@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricTextLayout
 package import FabricCore
-internal import FabricRichText
+package import FabricRichText
 
 /// Draws one message's prepared Core Text lines and lets the user select, copy and follow what they show (ES 1.8.5,
 /// 1.7.8): text selection within the message, copy as plain text and RTF, Look Up, Services, link and pill clicks,
@@ -20,6 +20,15 @@ internal import FabricRichText
 package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// What activating a link, pill or disclosure does; spoilers are revealed in place.
     package var onActivate: (RegionTarget) -> Void = { _ in }
+    /// The pill target that names the account's user on another person's message, which draws amber (DESIGN C41); nil
+    /// on the account's own messages and where no pill names it.
+    package var ownMention: MentionTarget? {
+        didSet {
+            if ownMention != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
     /// The lines drawn, once prepared.
     private var prepared: PreparedText?
     /// The selected text.
@@ -200,12 +209,27 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             }
             return
         }
-        TextDecorationStyle.color(of: decoration.kind).setFill()
+        TextDecorationStyle.color(of: decoration.kind, ownMention: ownMention).setFill()
         for rect in decoration.rects {
             switch decoration.kind {
-            case .pill, .inlineCode, .codeBlock, .highlight, .spoiler, .inlineImage:
+            case .codeBlock:
+                let path = NSBezierPath(roundedRect: rect.cgRect, xRadius: 6, yRadius: 6)
+                path.fill()
+                FabricColor.color(.codeBlockEdge).setStroke()
+                let edge = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 5.5, yRadius: 5.5)
+                edge.lineWidth = 1
+                edge.stroke()
+            case .inlineCode:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
-            case .strikethrough, .quoteBar, .rule:
+                FabricColor.color(.inlineCodeEdge).setStroke()
+                let edge = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5)
+                edge.lineWidth = 1
+                edge.stroke()
+            case .pill, .highlight, .spoiler, .inlineImage:
+                NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
+            case .quoteBar:
+                NSBezierPath(roundedRect: rect.cgRect, xRadius: rect.cgRect.width / 2, yRadius: rect.cgRect.width / 2).fill()
+            case .strikethrough, .rule:
                 rect.cgRect.fill()
             }
         }
@@ -455,17 +479,21 @@ package enum TextDecorationStyle {
         }
     }
 
-    /// The system colour of a decoration for the current appearance.
-    package static func color(of kind: DecorationKind) -> NSColor {
+    /// The colour of a decoration, a design role resolved for the current appearance (DESIGN C41): a pill naming
+    /// `ownMention`, the account's user on another person's message, takes the amber fill; every other pill the blue
+    /// one; code takes its fills, quotes their bar, rules the hairline.
+    package static func color(of kind: DecorationKind, ownMention: MentionTarget? = nil) -> NSColor {
         switch kind {
-        case .pill: LegacyStyle.timelinePillFill
-        case .spoiler: LegacyStyle.color(.label)
-        case .inlineCode, .codeBlock: LegacyStyle.codeDecoration
+        case .pill(let target): FabricColor.color(target == ownMention ? .mentionSelfFill : .mentionOtherFill)
+        case .spoiler: FabricColor.color(.nameText)
+        case .inlineCode: FabricColor.color(.inlineCodeFill)
+        case .codeBlock: FabricColor.color(.codeBlockFill)
         case .highlight(let color):
             NSColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
-        case .strikethrough: LegacyStyle.color(.label)
-        case .inlineImage: LegacyStyle.color(.tertiaryLabel)
-        case .quoteBar, .rule: LegacyStyle.color(.separator)
+        case .strikethrough: FabricColor.color(.bodyText)
+        case .inlineImage: FabricColor.color(.tileFill)
+        case .quoteBar: FabricColor.color(.quoteBar)
+        case .rule: FabricColor.color(.hairline)
         }
     }
 }

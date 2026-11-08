@@ -13,6 +13,16 @@ nonisolated package struct TimelineItem: Sendable, Identifiable, Equatable {
     package let id: TimelineRowID
     /// What it shows.
     package let content: TimelineItemContent
+    /// Where it sits among its neighbours: its run position and status line slot (DESIGN C40, C48), set by
+    /// `TranscriptRuns` over the whole list.
+    package var placement = RowPlacement()
+
+    /// An item from its parts, placed as a run's first row until `TranscriptRuns` places it.
+    package init(id: TimelineRowID, content: TimelineItemContent, placement: RowPlacement = RowPlacement()) {
+        self.id = id
+        self.content = content
+        self.placement = placement
+    }
 }
 
 /// The identity of a timeline row: DC's item identity, or one of the rows presentation derives.

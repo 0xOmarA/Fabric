@@ -215,7 +215,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
-            thread: model.key.thread)
+            thread: model.key.thread, today: environment.today.today(), readers: model.readers.summary)
         guard let width = layoutWidth else {
             return
         }
@@ -250,6 +250,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
+            _ = model.readers.summary
             return model.rows
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
@@ -451,15 +452,18 @@ package struct TimelineEnvironment {
     /// The census the timeline's own tasks count in: the window's, whose activity is the process's (`TimeSource.activity`),
     /// so the layout jobs a frame starts are the composition's work; a timeline built on its own keeps the default.
     package let census: ResourceCensus
+    /// Where day dividers read the current local day from (DESIGN C45).
+    package let today: any TranscriptDayReading
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay()
     ) {
         self.census = census
+        self.today = today
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher

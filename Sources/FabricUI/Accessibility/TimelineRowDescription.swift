@@ -86,16 +86,24 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// The timeline the rows are in: in a thread's view Reply in Thread answers within that thread on every row
     /// (`ThreadReplyRule`).
     package let thread: ThreadSelection
+    /// The current local day, which day dividers name "Today" and "Yesterday" from (DESIGN C45).
+    package let today: TranscriptToday
+    /// Who has read the account's newest own message, which its status line names (DESIGN C48).
+    package let readers: ReadersSummary
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
-    /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise.
+    /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise, with the day not known
+    /// unless `today` gives it.
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
-        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main
+        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
+        today: TranscriptToday = .unknown, readers: ReadersSummary = .noOwnMessage
     ) {
+        self.readers = readers
         self.capabilities = capabilities
         self.room = room
         self.thread = thread
+        self.today = today
         self.backward = backward
         self.gaps = gaps
         self.freshness = freshness
@@ -116,7 +124,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread,
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.readers == rhs.readers,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {

@@ -31,7 +31,7 @@ package final class ReadersSummaryModel: Observable {
 
     /// The readers of the newest own message of `room`'s `thread` for `account`, read through `readers` and woken by
     /// `feed`.
-    package init(room: RoomId, thread: ThreadSelection, account: UserId, readers: ReaderPool, feed: ChangeFeed) {
+    package init(room: RoomId, thread: ThreadSelection, account: UserId, readers: any SnapshotReading, feed: ChangeFeed) {
         tasks = ModelTasks(census: feed.census)
         let subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
         let reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
@@ -153,7 +153,7 @@ nonisolated private struct ReadersRead: Sendable {
     /// The account's own user.
     let account: UserId
     /// The store's readers.
-    let readers: ReaderPool
+    let readers: any SnapshotReading
 
     /// The current summary; nothing when the store cannot be read now.
     func current() async -> ReadersSummary {

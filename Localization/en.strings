@@ -988,6 +988,38 @@
 /* Send state of the user's own message once the server accepted it. */
 "timelineSent" = "Sent";
 
+/* Status line under the account's newest message once its server accepted it (DESIGN C48). */
+"timelineDelivered" = "Delivered";
+
+/* Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45). */
+"timelineNewLine" = "New";
+
+/* Date divider label for the current day (DESIGN C45). */
+"timelineToday" = "Today";
+
+/* Date divider label for the day before the current day (DESIGN C45). */
+"timelineYesterday" = "Yesterday";
+
+/* Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48). */
+/* @args time:text */
+"timelineReadAt" = "Read %1$@";
+
+/* Status line under the account's newest message once one person read it (DESIGN C48). */
+/* @args reader:user */
+"timelineReadByOne" = "Read by %1$@";
+
+/* Status line under the account's newest message once two people read it (DESIGN C48). */
+/* @args first:user, second:user */
+"timelineReadByTwo" = "Read by %1$@ and %2$@";
+
+/* Status line under the account's newest message once three people read it (DESIGN C48). */
+/* @args first:user, second:user, third:user */
+"timelineReadByThree" = "Read by %1$@, %2$@ and %3$@";
+
+/* Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48). */
+/* @args first:user, second:user, others:int */
+"timelineReadByMany" = "Read by %1$@, %2$@ and %3$d others";
+
 /* Send state of the user's own message that needs the user's decision before it can be sent. */
 "timelineSendBlocked" = "Needs your attention";
 

@@ -50,6 +50,9 @@ package final class TimelineModel: Observable {
     /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
     /// send or moderate (owner decision 15).
     package let roomCapabilities: RoomCapabilitiesModel
+    /// Who has read the account's newest own message, which its status line names (DESIGN C48, 3.10); a value beside
+    /// the rows, so receipts never lay rows out again (PERF-15).
+    package let readers: ReadersSummaryModel
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -116,6 +119,7 @@ package final class TimelineModel: Observable {
         capabilities = context.capabilities
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
+        readers = ReadersSummaryModel(room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed)
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
@@ -167,17 +171,18 @@ package final class TimelineModel: Observable {
         return storedEchoes
     }
 
-    /// The rows the table shows: the window, then the echoes when the window ends at the live end.
+    /// The rows the table shows: the window, then the echoes when the window ends at the live end, each placed in its
+    /// sender's run (`TranscriptRuns`, DESIGN C40).
     package var rows: [TimelineItem] {
         guard case .loaded(let loaded) = content else {
-            return content.items
+            return TranscriptRuns.placed(content.items)
         }
         switch loaded.output.liveEdge {
         case .continuous, .gapAtEnd, .sealed:
             let placed = Set(loaded.output.items.map(\.id))
-            return loaded.output.items + echoes.filter { !Self.isPlaced($0, among: placed) }
+            return TranscriptRuns.placed(loaded.output.items + echoes.filter { !Self.isPlaced($0, among: placed) })
         case .notAtLiveEnd:
-            return loaded.output.items
+            return TranscriptRuns.placed(loaded.output.items)
         }
     }
 

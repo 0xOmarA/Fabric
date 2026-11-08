@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricPresentation
 internal import FabricMedia
+internal import FabricRichText
 internal import FabricStore
 internal import FabricSync
 package import FabricTextLayout
@@ -26,6 +27,10 @@ package final class TimelineRowView: NSTableRowView {
     private let spinner = NSProgressIndicator()
     /// The pointer actions shown while the pointer is over the row.
     private let hoverBar = TimelineHoverBar()
+    /// The avatar of a run's first row.
+    private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
+    /// Whether the pointer is over the row, which draws `rowHover` and the gutter time (DESIGN C40).
+    private var hovered = RowReveal.resting
     /// The configuration shown.
     private var configuration: TimelineRowConfiguration?
     /// Whether accessibility focus sits on this row.
@@ -42,10 +47,12 @@ package final class TimelineRowView: NSTableRowView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [lines, messageText, media, gapButton, spinner, hoverBar] as [NSView] {
+        for view in [lines, avatar, messageText, media, gapButton, spinner, hoverBar] as [NSView] {
             addSubview(view)
         }
-        gapButton.bezelStyle = .push
+        gapButton.isBordered = false
+        gapButton.title = ""
+        avatar.isHidden = true
         gapButton.target = self
         gapButton.action = #selector(loadMissing(_:))
         spinner.style = .spinning
@@ -94,7 +101,17 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The gap row's button title, when it shows one.
     package var gapButtonTitle: String? {
-        gapButton.isHidden ? nil : gapButton.title
+        gapButton.isHidden ? nil : gapButton.accessibilityLabel()
+    }
+
+    /// The marks drawn (tests read them back).
+    package var drawnMarks: [RowMark] {
+        lines.shownMarks
+    }
+
+    /// Whether the row shows an avatar (tests read it).
+    package var showsAvatar: Bool {
+        !avatar.isHidden
     }
 
     /// Shows `configuration`, replacing whatever the row showed.
@@ -103,6 +120,7 @@ package final class TimelineRowView: NSTableRowView {
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
         messageText.isHidden = kind != .message && kind != .echo
+        messageText.ownMention = Self.ownMention(in: configuration.item)
         messageText.show(configuration.prepared)
         if case .media(let box) = kind {
             media.isHidden = false
@@ -146,35 +164,58 @@ package final class TimelineRowView: NSTableRowView {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
         lines.frame = bounds
-        lines.show(TimelineRowLines.lines(for: item, width: width, height: bounds.height, context: configuration.context))
-        let contentTop = TimelineRowMetrics.verticalPadding + TimelineRowMetrics.headerHeight
-        let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
-        messageText.frame = NSRect(x: TimelineRowMetrics.leadingInset, y: contentTop, width: textWidth, height: textHeight)
-        if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = NSRect(x: TimelineRowMetrics.leadingInset, y: contentTop, width: CGFloat(box.width), height: CGFloat(box.height))
+        let reveal: RowReveal = isSelected ? .revealed : hovered
+        let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal)
+        lines.show(drawing.lines, marks: drawing.marks)
+        if let shown = drawing.avatar {
+            avatar.isHidden = false
+            avatar.show(.personMonogram(userID: shown.user, name: shown.name))
+            avatar.frame = shown.frame
+        } else {
+            avatar.isHidden = true
         }
-        let buttonSize = gapButton.fittingSize
-        gapButton.frame = NSRect(
-            x: (width - buttonSize.width) / 2, y: (bounds.height - buttonSize.height) / 2, width: buttonSize.width, height: buttonSize.height)
-        spinner.frame = NSRect(x: gapButton.frame.maxX + 8, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
+        messageText.frame = NSRect(x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item), width: textWidth, height: textHeight)
+        if case .media(let box) = TimelineRowMetrics.kind(of: item) {
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: CGSize(width: CGFloat(box.width), height: CGFloat(box.height)))
+        }
+        gapButton.frame = bounds
+        spinner.frame = NSRect(x: (width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
         let barSize = hoverBar.fittingSize
-        hoverBar.frame = NSRect(x: width - barSize.width - 8, y: 2, width: barSize.width, height: barSize.height)
+        hoverBar.frame = NSRect(x: width - barSize.width - 16, y: 2, width: barSize.width, height: barSize.height)
     }
 
-    /// Shows the keyboard focus ring and the selection as a layer background.
+    /// Draws hover and selection as `rowHover` across the row, and the keyboard focus ring (DESIGN C40).
     package override func updateLayer() {
         let focused = isSelected && tableKeyboardFocus == .focused
-        layer?.backgroundColor = focused ? LegacyStyle.focusedRowFill.cgColor : NSColor.clear.cgColor
+        let highlighted = (hovered == .revealed && rowTakesHover) || isSelected
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = highlighted ? FabricColor.color(.rowHover).cgColor : NSColor.clear.cgColor
+            layer?.borderColor = FabricColor.color(.focusRing).cgColor
+        }
         layer?.borderWidth = focused ? 2 : 0
-        layer?.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
+    }
+
+    /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51).
+    private var rowTakesHover: Bool {
+        guard let item = configuration?.item else {
+            return false
+        }
+        switch TimelineRowMetrics.kind(of: item) {
+        case .message, .echo, .media, .notice: return true
+        case .compact, .gap, .daySeparator, .readMarker: return false
+        }
     }
 
     /// The selection is drawn by `updateLayer`.
     package override func drawSelection(in dirtyRect: NSRect) {}
 
-    /// Redraws the focus state when selection changes.
+    /// Redraws the focus state and the gutter time when selection changes.
     package override var isSelected: Bool {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            needsLayout = true
+        }
     }
 
     /// Forgets the item, its lines and its image before the row is reused for another item (ES 1.8.5); the media
@@ -187,6 +228,8 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
         hoverBar.isHidden = true
+        hovered = .resting
+        avatar.isHidden = true
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
@@ -211,14 +254,26 @@ package final class TimelineRowView: NSTableRowView {
         tracking = area
     }
 
-    /// Shows the hover bar.
+    /// Shows the hover bar, the hover fill and a continuation's gutter time.
     package override func mouseEntered(with event: NSEvent) {
         hoverBar.isHidden = hoverBar.isEmpty
+        setHovered(.revealed)
     }
 
-    /// Hides the hover bar.
+    /// Hides the hover bar, the fill and the gutter time.
     package override func mouseExited(with event: NSEvent) {
         hoverBar.isHidden = true
+        setHovered(.resting)
+    }
+
+    /// Records whether the pointer is over the row and redraws what it reveals.
+    package func setHovered(_ reveal: RowReveal) {
+        guard reveal != hovered else {
+            return
+        }
+        hovered = reveal
+        needsDisplay = true
+        needsLayout = true
     }
 
     /// The row's actions as a context menu.
@@ -303,16 +358,23 @@ package final class TimelineRowView: NSTableRowView {
         switch (activity, context.freshness, gap.fill) {
         case (.loading(let loading), _, _) where loading == gap.gap:
             gapButton.isHidden = true
-            spinner.startAnimation(nil)
+            spinner.stopAnimation(nil)
         case (_, .offline, _), (_, _, .unavailable):
             gapButton.isHidden = true
             spinner.stopAnimation(nil)
         default:
             gapButton.isHidden = false
-            gapButton.title = TimelineText.gapSummary(gap, activity: activity, freshness: context.freshness)
-            gapButton.setAccessibilityLabel(gapButton.title)
+            gapButton.setAccessibilityLabel(TimelineText.gapSummary(gap, activity: activity, freshness: context.freshness))
             spinner.stopAnimation(nil)
         }
+    }
+
+    /// The pill target naming the account's user on another person's message, which draws amber (DESIGN C41).
+    private static func ownMention(in item: TimelineItem) -> MentionTarget? {
+        guard case .message(let message) = item.content, message.header.authorship == .others, case .naming(let user) = message.mentionsOfYou.pills else {
+            return nil
+        }
+        return .user(user)
     }
 
     /// The gap button was pressed.
