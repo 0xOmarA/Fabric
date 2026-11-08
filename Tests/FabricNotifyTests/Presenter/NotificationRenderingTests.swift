@@ -112,9 +112,9 @@ struct NotificationRenderingTests {
     }
 
     /// A verification request whose methods hold none Fabric offers posts in the Ignore-only category with the band's
-    /// sentence of [S14] as its body, at every privacy level but `hidden`, where it keeps the category (so its
-    /// placeholder stays "Verification request") and the body is "New activity"; a request with a supported method
-    /// keeps the Verify and Ignore category and its own body (DESIGN 3.27.3).
+    /// sentence of [S14] as its body, the name isolated in FSI and PDI like any sender label, at every privacy level but
+    /// `hidden`, where it keeps the category (so its placeholder stays "Verification request") and the body is "New
+    /// activity"; a request with a supported method keeps the Verify and Ignore category and its own body (DESIGN 3.27.3).
     @Test func requestWithoutSupportedMethodNotifiesWithIgnoreOnly() throws {
         // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
@@ -140,14 +140,14 @@ struct NotificationRenderingTests {
             #expect(request.category == .verificationRequestUnsupported, "\(privacy)")
             let body = renderer.render(request.text).body
             switch privacy {
-            case .full, .senderOnly: #expect(body == "Ava Chen wants to verify, but their device doesn't offer a method Fabric supports.")
+            case .full, .senderOnly: #expect(body == "\u{2068}Ava Chen\u{2069} wants to verify, but their device doesn't offer a method Fabric supports.")
             case .hidden: #expect(body == "New activity")
             }
         }
         #expect(own.category == .verificationRequestUnsupported)
         #expect(renderer.render(own.text).body == "Another of your devices wants to verify, but it doesn't offer a method Fabric supports.")
         #expect(plain.category == .verificationRequest)
-        #expect(renderer.render(plain.text).body == "Ava Chen wants to verify")
+        #expect(renderer.render(plain.text).body == "\u{2068}Ava Chen\u{2069} wants to verify")
     }
 
     /// Every case renders a non-empty title and body under every table; broken and blank tables render exactly the
