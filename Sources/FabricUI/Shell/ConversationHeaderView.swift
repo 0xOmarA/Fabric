@@ -164,6 +164,8 @@ package final class ConversationHeaderView: NSView {
     private let facepileCapsule = NSGlassEffectView()
     /// The facepile, rebuilt per conversation.
     private var facepile: FacepileView?
+    /// The facepile's size as built (its avatars laid side by side, each overlapping the one before).
+    private var facepileSize = CGSize.zero
     /// The member count on the facepile capsule.
     private let memberCount = NSTextField(labelWithString: "")
     /// The actions capsule.
@@ -291,6 +293,7 @@ package final class ConversationHeaderView: NSView {
         facepile = nil
         if let members = content.members {
             let pile = FacepileView(members: Array(members.faces.prefix(FacepileView.maximum)))
+            facepileSize = pile.frame.size
             facepileCapsule.contentView?.addSubview(pile)
             facepile = pile
             memberCount.stringValue = members.count.formatted(.number.notation(members.count > 9_999 ? .compactName : .automatic))
@@ -359,10 +362,11 @@ package final class ConversationHeaderView: NSView {
         facepileCapsule.isHidden = facepile == nil
         if let facepile {
             memberCount.sizeToFit()
-            let pileWidth = facepile.fittingSize.width
-            let capsuleWidth = 5 + pileWidth + 6 + memberCount.frame.width + 10
+            let pile = facepileSize
+            let capsuleWidth = 5 + pile.width + 6 + memberCount.frame.width + 10
             facepileCapsule.frame = CGRect(x: x, y: 0, width: capsuleWidth, height: height)
-            facepile.frame = CGRect(x: 5, y: (height - facepile.fittingSize.height) / 2, width: pileWidth, height: facepile.fittingSize.height)
+            facepile.frame = CGRect(x: 5, y: (height - pile.height) / 2, width: pile.width, height: pile.height)
+            let pileWidth = pile.width
             memberCount.frame = CGRect(
                 x: 5 + pileWidth + 6, y: (height - memberCount.frame.height) / 2, width: memberCount.frame.width, height: memberCount.frame.height)
             x = facepileCapsule.frame.maxX + gap

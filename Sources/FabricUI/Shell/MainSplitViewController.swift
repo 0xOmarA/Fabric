@@ -32,6 +32,9 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 /// the right card collapses the list pane so the conversation card keeps 400 pt; closing the card brings the pane back
 /// only when the shell collapsed it.
 ///
+/// The split keeps no autosaved arrangement: every window opens with 3.3.3's widths and the right card closed, so a
+/// launch, a test and a render never inherit another window's divider positions.
+///
 /// ```swift
 /// let split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
 /// split.showRightCard(true)
@@ -98,7 +101,6 @@ package final class MainSplitViewController: NSSplitViewController {
         addSplitViewItem(conversationItem)
         addSplitViewItem(rightCardItem)
         rightCardItem.isCollapsed = true
-        splitView.autosaveName = "FabricMainSplit"
     }
 
     /// Controllers are built in code only.

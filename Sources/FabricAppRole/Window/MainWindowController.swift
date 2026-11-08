@@ -131,6 +131,8 @@ package final class MainWindowController: NSWindowController {
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
     private let input: InputActivityMonitor
+    /// Follows the window's appearance, so the transcript's baked ink follows light and dark.
+    private var appearanceObservation: NSKeyValueObservation?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -184,7 +186,6 @@ package final class MainWindowController: NSWindowController {
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
         window.setContentSize(Self.initialSize)
-        split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         let responder = MenuCommandResponder(handler: self)
         commands = responder
@@ -202,6 +203,12 @@ package final class MainWindowController: NSWindowController {
             self?.answerHiddenKey(event) ?? .notHandled
         }
         configureRail()
+        appearanceObservation = window.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] window, _ in
+            MainActor.assumeIsolated {
+                let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                self?.followAppearance(dark ? .dark : .light)
+            }
+        }
         refreshShell()
         sidebar.showStatus(AppCopy.loadingRooms)
         pane.showStatus(AppCopy.noRoomSelected)
@@ -257,6 +264,8 @@ package final class MainWindowController: NSWindowController {
         case .offscreen:
             window.layoutIfNeeded()
         }
+        split.splitView.layoutSubtreeIfNeeded()
+        split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
     }
 
     /// The parts every account session of this window uses.

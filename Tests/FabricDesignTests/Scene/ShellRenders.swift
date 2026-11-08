@@ -33,6 +33,7 @@ struct ShellRenders {
             var outputs: [RenderOutput] = []
             for size in [DesignSize.standard, .small] {
                 for appearance in RenderSet.a.appearances {
+                    try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "no-selection", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
@@ -66,11 +67,13 @@ struct ShellRenders {
             var outputs: [RenderOutput] = []
             for size in DesignSize.setB {
                 for appearance in RenderSet.b.appearances {
+                    try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "design-review", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key, set: .b), into: folder))
                 }
             }
             for appearance in RenderSet.c.appearances {
+                try await Self.appear(appearance, contrast: .high, in: scene)
                 let key = try RenderKey(surface: "s3", state: "design-review", appearance: appearance, contrast: .high)
                 outputs.append(try await scene.render(RenderRequest(key: key, set: .c), into: folder))
             }
@@ -80,6 +83,7 @@ struct ShellRenders {
             }
             for size in [DesignSize.standard, DesignSize(width: 1099, height: 800)] {
                 for appearance in RenderSet.a.appearances {
+                    try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "right-card", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
@@ -89,6 +93,7 @@ struct ShellRenders {
                 window.split.toggleListPane()
             }
             for appearance in RenderSet.a.appearances {
+                try await Self.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s3", state: "list-collapsed", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
@@ -108,6 +113,17 @@ struct ShellRenders {
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card, .conversationHeader]), "\(output.sidecar.render)")
         }
         #expect(Set(run.value.packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
+    }
+
+    /// Gives the window `appearance` at `contrast` inside a scene operation before a render, so what follows the
+    /// window's appearance (the transcript's restyle and its rows' preparation) is done when the render waits for the
+    /// window to be renderable; the renderer then sets the same appearance and nothing changes.
+    static func appear(_ appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard, in scene: DesignScene) async throws {
+        let window = try #require(scene.window)
+        let name = RenderAppearance.name(for: appearance, contrast: contrast)
+        await scene.operate("scene.appearance") {
+            window.appearance = NSAppearance(named: name)
+        }
     }
 
     /// The design regions a render's views name.

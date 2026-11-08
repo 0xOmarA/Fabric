@@ -465,6 +465,20 @@ extension MainWindowController: MenuCommandHandling {
         applyTextSize(size)
     }
 
+    /// Restyles the timeline in `appearance` when the window's appearance changes between light and dark, so the ink
+    /// the text layout bakes into the lines follows it; the shown room's rows are prepared again.
+    func followAppearance(_ appearance: Appearance) {
+        guard textLayout.style.appearance != appearance else {
+            return
+        }
+        textLayout.restyle(StyleSheet(textSize: textLayout.style.textSize, appearance: appearance))
+        guard let model = timeline.model, let session else {
+            return
+        }
+        timeline.hide()
+        timeline.show(model, history: session.surface.pagination)
+    }
+
     /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
     /// at the new size (cached layouts are keyed by the old style and never reused).
     func applyTextSize(_ size: TextSize) {
