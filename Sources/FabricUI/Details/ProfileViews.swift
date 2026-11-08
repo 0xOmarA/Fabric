@@ -3,8 +3,10 @@ internal import FabricCore
 internal import FabricStrings
 
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
-/// details sheet: the square photo, the identity block (name in 22 pt Bold with the seal, the user ID, the presence
-/// line, the status message, the Local Time line), the outlined buttons row, then the cards.
+/// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 22 pt Black with the seal,
+/// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 8 pt apart),
+/// the outlined buttons row of equal buttons and the square overflow, then the sections, each under a hairline across
+/// the pane.
 package final class ProfileBodyView: NSView {
     /// What it shows.
     package private(set) var content: ProfileContent
@@ -13,7 +15,7 @@ package final class ProfileBodyView: NSView {
     /// The photo.
     private let photo = NSView()
     /// The name and the seal.
-    package let name = detailsLabel("", font: DetailsType.title, lines: 2)
+    package let name = detailsLabel("", font: DetailsType.profileName, lines: 2)
     /// The user ID.
     package let userID = detailsLabel("", font: DetailsType.identity)
     /// The presence mark.
@@ -54,7 +56,7 @@ package final class ProfileBodyView: NSView {
         photo.layer?.contentsGravity = .resizeAspectFill
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
-        clock.image = FabricSymbol.image(SymbolUse(.clock, 12))
+        clock.image = DetailsGlyphs.clock()
         for view in [photo, name, userID, presence, status, clock, localTime] {
             addSubview(view)
         }
@@ -77,7 +79,7 @@ package final class ProfileBodyView: NSView {
         self.content = content
         userID.stringValue = content.userID
         presence.stringValue = content.presence.map(Self.longText) ?? ""
-        status.stringValue = content.status ?? ""
+        DetailsType.setLined(status, content.status ?? "")
         status.toolTip = content.status
         localTime.stringValue = content.localTime.map { L10n.detailsLocalTime(time: $0) } ?? ""
         buttons.forEach { $0.removeFromSuperview() }
@@ -87,7 +89,9 @@ package final class ProfileBodyView: NSView {
             let pill: DetailsPillButton
             switch button {
             case .message:
-                pill = DetailsPillButton(symbol: .bubbleLeft, title: L10n.detailsMessage())
+                // Slack's profile leads with its round speech bubble, its tail at the bottom trailing corner.
+                pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage())
+                pill.drawnGlyph = DetailsGlyphs.roundBubble()
                 pill.setAccessibilityLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
             case .call(let item):
@@ -101,7 +105,9 @@ package final class ProfileBodyView: NSView {
                 split.call.action = #selector(callClicked(_:))
                 return split.call
             case .overflow:
+                // Slack's profile overflow is the vertical ⋮.
                 pill = DetailsPillButton(symbol: .ellipsis, title: nil)
+                pill.drawnGlyph = DetailsGlyphs.verticalEllipsis()
                 pill.setAccessibilityLabel(L10n.detailsMoreActions())
                 pill.toolTip = L10n.detailsMoreActions()
                 pill.action = #selector(overflowClicked(_:))
@@ -111,7 +117,7 @@ package final class ProfileBodyView: NSView {
             return pill
         }
         cardViews.forEach { $0.removeFromSuperview() }
-        cardViews = content.cards.map { DetailsCardView(card: $0, command: command) }
+        cardViews = content.cards.map { DetailsCardView(card: $0, style: .section(inset: inset), command: command) }
         cardViews.forEach(addSubview)
         setAccessibilityLabel(
             ([content.name] + (content.isVerified ? [L10n.detailsVerified()] : []) + [content.userID] + [presence.stringValue, content.status ?? ""])
@@ -124,9 +130,9 @@ package final class ProfileBodyView: NSView {
         presence.shortText
     }
 
-    /// The photo's side at `width`: min(240 pt, the width less the insets).
+    /// The photo's side at `width`: Slack's, min(256 pt, the width less 86 pt).
     private func photoSide(width: CGFloat) -> CGFloat {
-        min(DetailsMetrics.photoMaximum, width - 2 * inset)
+        max(min(DetailsMetrics.photoMaximum, width - DetailsMetrics.photoMargin), 0)
     }
 
     /// The body's height at `width`.
@@ -145,7 +151,8 @@ package final class ProfileBodyView: NSView {
     private func layoutParts(width: CGFloat, apply: Bool) -> CGFloat {
         let textWidth = max(width - 2 * inset, 0)
         let side = photoSide(width: width)
-        var y: CGFloat = 16
+        let line = DetailsMetrics.rowLine
+        var y = DetailsMetrics.photoTop
         if apply {
             photo.frame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
         }
@@ -155,62 +162,61 @@ package final class ProfileBodyView: NSView {
         if apply {
             name.frame = CGRect(x: inset, y: y, width: textWidth, height: nameHeight)
         }
-        y += nameHeight + 4
-        userID.sizeToFit()
-        if apply {
-            userID.frame = CGRect(x: inset, y: y, width: textWidth, height: userID.frame.height)
+        y += nameHeight
+        /// Places `label` on the next 22 pt line, `lead` points in for its glyph, and returns the line's top.
+        func place(_ label: NSTextField, lead: CGFloat = 0) -> CGFloat {
+            y += DetailsMetrics.identityGap
+            label.sizeToFit()
+            let height = label.frame.height
+            if apply {
+                label.frame = CGRect(x: inset + lead, y: (y + (line - height) / 2).rounded(), width: textWidth - lead, height: height)
+            }
+            let top = y
+            y += line
+            return top
         }
-        y += userID.frame.height
+        _ = place(userID)
         presence.isHidden = presence.stringValue.isEmpty
         presenceMark.isHidden = presence.isHidden || content.presence?.mark == AvatarMark.none
         if !presence.isHidden {
-            y += 4
-            presence.sizeToFit()
-            let markWidth: CGFloat = presenceMark.isHidden ? 0 : 14
+            let markWidth: CGFloat = presenceMark.isHidden ? 0 : 20
+            let top = place(presence, lead: markWidth)
             if apply {
-                presence.frame = CGRect(x: inset + markWidth, y: y, width: textWidth - markWidth, height: presence.frame.height)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                presenceMark.frame = CGRect(x: inset, y: y + (presence.frame.height - 8) / 2, width: 8, height: 8)
-                presenceMark.path = Shapes.ellipse(CGRect(x: 0.8, y: 0.8, width: 6.4, height: 6.4))
+                presenceMark.frame = CGRect(x: inset + 3, y: top + (line - 10) / 2, width: 10, height: 10)
+                presenceMark.path = Shapes.ellipse(CGRect(x: 1, y: 1, width: 8, height: 8))
                 CATransaction.commit()
             }
-            y += presence.frame.height
         }
         status.isHidden = status.stringValue.isEmpty
         if !status.isHidden {
-            y += 4
+            y += DetailsMetrics.identityGap
             let height = status.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
             if apply {
-                status.frame = CGRect(x: inset, y: y, width: textWidth, height: height)
+                status.frame = CGRect(x: inset, y: y + max((line - height) / 2, 0).rounded(), width: textWidth, height: height)
             }
-            y += height
+            y += max(height, line)
         }
         localTime.isHidden = localTime.stringValue.isEmpty
         clock.isHidden = localTime.isHidden
         if !localTime.isHidden {
-            y += 4
-            localTime.sizeToFit()
+            // Slack's pane: its 18 pt clock at the inset, the words 27 pt in (`people/024`).
+            let top = place(localTime, lead: 27)
             if apply {
-                clock.frame = CGRect(x: inset, y: y + (localTime.frame.height - 14) / 2, width: 14, height: 14)
-                localTime.frame = CGRect(x: inset + 18, y: y, width: textWidth - 18, height: localTime.frame.height)
+                clock.frame = CGRect(x: inset, y: top + (line - 18) / 2, width: 18, height: 18)
             }
-            y += localTime.frame.height
         }
         if !buttons.isEmpty {
             y += 16
-            let width = { (index: Int) -> CGFloat in
-                if case .call = self.content.buttons[index], let split = self.callSplit {
-                    return split.fittingWidth
-                }
-                return self.buttons[index].fittingWidth
-            }
-            let stretching = content.buttons.count { $0 == .message }
-            let fixed = content.buttons.indices.filter { content.buttons[$0] != .message }.reduce(CGFloat(0)) { $0 + width($1) }
+            // Slack's buttons share the row equally; the overflow is a 28 pt square at the end.
+            let stretching = content.buttons.count { $0 != .overflow }
+            let fixed = content.buttons.count { $0 == .overflow } == 0 ? 0 : DetailsMetrics.overflowSide
             let gaps = CGFloat(buttons.count - 1) * DetailsMetrics.pillGap
+            let shared = stretching > 0 ? ((textWidth - fixed - gaps) / CGFloat(stretching)).rounded(.down) : 0
             var x = inset
             for (index, button) in buttons.enumerated() {
-                let buttonWidth = content.buttons[index] == .message && stretching > 0 ? (textWidth - fixed - gaps) / CGFloat(stretching) : width(index)
+                let buttonWidth = content.buttons[index] == .overflow ? DetailsMetrics.overflowSide : shared
                 if apply {
                     let frame = CGRect(x: x, y: y, width: buttonWidth, height: DetailsMetrics.pillHeight)
                     if case .call = content.buttons[index], let split = callSplit {
@@ -223,13 +229,13 @@ package final class ProfileBodyView: NSView {
             }
             y += DetailsMetrics.pillHeight
         }
-        y += cardViews.isEmpty ? 0 : 20
-        for (index, card) in cardViews.enumerated() {
-            let height = card.height(forWidth: textWidth)
+        y += cardViews.isEmpty ? 0 : 16
+        for card in cardViews {
+            let height = card.height(forWidth: width)
             if apply {
-                card.frame = CGRect(x: inset, y: y, width: textWidth, height: height)
+                card.frame = CGRect(x: 0, y: y, width: width, height: height)
             }
-            y += height + (index < cardViews.count - 1 ? DetailsMetrics.cardGap : 0)
+            y += height
         }
         return y + DetailsMetrics.bodyFoot
     }
@@ -237,7 +243,7 @@ package final class ProfileBodyView: NSView {
     /// The name with the seal after a verified person's.
     private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
         let string = NSMutableAttributedString(
-            string: content.name, attributes: [.font: DetailsType.title, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
+            string: content.name, attributes: [.font: DetailsType.profileName, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
         if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 15)) {
             let attachment = NSTextAttachment()
             attachment.image = seal
@@ -258,8 +264,8 @@ package final class ProfileBodyView: NSView {
         userID.textColor = ink(.metaText)
         presence.textColor = ink(.bodyText)
         status.textColor = ink(.bodyText)
-        localTime.textColor = ink(.metaText)
-        clock.contentTintColor = ink(.metaText)
+        localTime.textColor = ink(.bodyText)
+        clock.contentTintColor = ink(.bodyText)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         switch content.presence {
@@ -281,14 +287,13 @@ package final class ProfileBodyView: NSView {
         CATransaction.commit()
     }
 
-    /// The photo at `side`: the person's picture, or the colour monogram at that size (C28).
+    /// The photo at `side`: the person's picture, or Slack's default avatar at that size (C28).
     private static func photoImage(of content: AvatarContent, side: CGFloat) -> Any? {
         switch content {
         case .photo(let image):
             return image
-        case .personMonogram(let userID, let name):
-            return MonogramRenderer.image(
-                MonogramInitials.person(name: name, userID: userID, side: side, locale: .current), hue: MonogramPalette.hue(for: userID), side: side)
+        case .defaultAvatar(let userID):
+            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
         case .roomMonogram(let roomID, let name):
             return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: .current), hue: MonogramPalette.hue(for: roomID), side: side)
         }
@@ -316,10 +321,9 @@ package final class ProfileBodyView: NSView {
     }
 }
 
-/// The profile panel's 78 pt header (DESIGN.md 3.13.3): the 44 pt title row with "Profile" in 17 pt Bold (or a
-/// page's title) and the close button in its 28 pt glass circle, the 34 pt context row naming the conversation the
-/// panel belongs to, and the hard edge at its foot, level with the conversation header's. It fills the right card's
-/// header slot.
+/// The profile panel's header (DESIGN.md 3.13.3), Slack's profile pane's title row: "Profile" in 18 pt Black (or a
+/// page's title) and the close button in its 28 pt glass circle, 44 pt tall with no edge under it. It fills the right
+/// card's header slot, which takes its height.
 package final class ProfilePanelHeaderView: NSView {
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
@@ -404,12 +408,13 @@ package final class ProfilePanelHeaderView: NSView {
         needsLayout = true
     }
 
-    /// Lays the rows out and colours them.
+    /// Lays the title row out and colours it, as Slack's profile pane: "Profile" at the pane's inset, the close at the
+    /// trailing end, no context row and no edge under it.
     override package func layout() {
         super.layout()
         let width = bounds.width
         let titleCentre = DetailsMetrics.panelTitleRow / 2
-        let titleLeading: CGFloat = back.isHidden ? 16 : 12 + DetailsMetrics.closeSide + 4
+        let titleLeading: CGFloat = back.isHidden ? DetailsMetrics.panelInset : 8 + DetailsMetrics.closeSide + 4
         back.frame = CGRect(x: 12, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
         titleLabel.sizeToFit()
         titleLabel.frame = CGRect(
@@ -417,15 +422,13 @@ package final class ProfilePanelHeaderView: NSView {
         closeGlass.frame = CGRect(
             x: width - 12 - DetailsMetrics.closeSide, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
         close.frame = CGRect(x: 0, y: 0, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        let contextCentre = DetailsMetrics.panelTitleRow + (DetailsMetrics.panelHeader - DetailsMetrics.panelTitleRow) / 2
-        contextGlyph.frame = CGRect(x: 16, y: contextCentre - 7, width: 14, height: 14)
-        contextLabel.sizeToFit()
-        contextLabel.frame = CGRect(x: 36, y: contextCentre - contextLabel.frame.height / 2, width: width - 52, height: contextLabel.frame.height)
+        // Slack's pane names no conversation under its title: the panel's conversation is the one beside it.
+        contextGlyph.isHidden = true
+        contextLabel.isHidden = true
         let appearance = DesignAppearance(effectiveAppearance)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        edge.frame = CGRect(x: 0, y: DetailsMetrics.panelHeader - 1, width: width, height: 1)
-        edge.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        edge.isHidden = true
         CATransaction.commit()
         titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
         contextGlyph.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
@@ -456,10 +459,12 @@ package final class ProfilePanelHeaderController: NSViewController {
     /// The header.
     private let header: ProfilePanelHeaderView
 
-    /// A slot controller of `header`.
+    /// A slot controller of `header`, asking the slot for Slack's pane title row rather than the conversation header's
+    /// height.
     init(header: ProfilePanelHeaderView) {
         self.header = header
         super.init(nibName: nil, bundle: nil)
+        preferredContentSize = CGSize(width: 0, height: DetailsMetrics.panelHeader)
     }
 
     /// Controllers are built in code only.

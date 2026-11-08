@@ -46,12 +46,18 @@ package final class WebRTCCallEngine {
     private nonisolated let pendingStreams = Mutex<[MediaSessionID: TrackedStream<CallMediaEvent>]>([:])
     /// Screen content the user picked, by selection.
     var screenContent: [ScreenShareSelection: SCContentFilter] = [:]
+    /// Whether the system's screen picker is active: while a pick waits or a share runs (DESIGN.md 3.25.6).
+    package let sharing: ScreenSharingActivity
 
     /// An engine with `configuration`, timing samples and synthetic frames on `time`, reading capture access from
-    /// `access`.
-    package init(configuration: CallMediaConfiguration, time: TimeSource, access: any CaptureAccessProvider = SystemCaptureAccess()) {
+    /// `access`, keeping the system's picker active through `sharing`.
+    package init(
+        configuration: CallMediaConfiguration, time: TimeSource, access: any CaptureAccessProvider = SystemCaptureAccess(),
+        sharing: ScreenSharingActivity = ScreenSharingActivity()
+    ) {
         self.configuration = configuration
         self.time = time
+        self.sharing = sharing
         authorizer = CaptureAuthorizer(policy: configuration.captureAccess, access: access)
     }
 
@@ -81,7 +87,7 @@ package final class WebRTCCallEngine {
         let local: LocalMedia
         do {
             local = try await LocalMedia.start(
-                plan, factory: factory, screen: { [screenContent] in screenContent[$0] }, report: deliver, time: time)
+                plan, factory: factory, screen: { [screenContent] in screenContent[$0] }, sharing: sharing, report: deliver, time: time)
         } catch {
             peerConnection.close()
             throw error
@@ -219,7 +225,7 @@ package final class WebRTCCallEngine {
             throw .noDevice(kind)
         }
         let started = try await LocalMedia.startVideo(
-            plan.video, factory: ensureFactory(), screen: { [screenContent] in screenContent[$0] }, report: media.deliver,
+            plan.video, factory: ensureFactory(), screen: { [screenContent] in screenContent[$0] }, sharing: sharing, report: media.deliver,
             time: time, trackSuffix: "-" + video.stream.rawValue)
         guard sessions[session] === media, let track = started.track else {
             await started.stop()

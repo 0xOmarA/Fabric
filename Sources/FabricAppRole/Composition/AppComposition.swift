@@ -9,6 +9,7 @@ internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
+internal import FabricTextLayout
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
@@ -100,12 +101,14 @@ package final class AppComposition {
         helperStarts = pair.continuation
     }
 
-    /// The window shell, created once (`applicationWillFinishLaunching`).
+    /// The window shell, created once (`applicationWillFinishLaunching`), after Fabric's Lato faces are registered for
+    /// the process (`Typeface`, DESIGN.md principle 19), so no view measures text in a fallback face.
     @discardableResult
     package func prepareWindow() -> MainWindowController {
         if let window {
             return window
         }
+        Typeface.registerBundledFaces()
         let window = MainWindowController(parts: parts)
         window.openAccount = { [weak self] account in
             await self?.opening(for: account) ?? .unreadable
@@ -326,6 +329,9 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        window.signedInUsers = {
+            await process.ownableAccounts().map(\.userId)
+        }
         window.processParts = WindowProcessParts(
             bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
             drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication, devicePreferences: process.preferences,
@@ -340,7 +346,8 @@ package final class AppComposition {
                     self.presentSignIn(process, in: window)
                 }
             },
-            leaveAccount: { account, guest in await SettingsDeparture.leave(account, guest: guest, runtime: process.runtime) },
+            leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
+            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
             accountFolder: { key in process.system.paths.account(key).directory })
         let tile: any DockTileShowing =
             switch parts.presentation {
@@ -413,7 +420,8 @@ package final class AppComposition {
                 access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
-            sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)
+            sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities,
+            poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
         guard let sessionParts, let bannerActions else {
@@ -531,6 +539,7 @@ package final class AppComposition {
                         await self.accountsChanged(process)
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
+                        await self.agentStatusChanged()
                     case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
                         .agentAccessChanged:
                         break
@@ -561,10 +570,20 @@ package final class AppComposition {
         }
     }
 
+    /// The agent's status, its activity or its requests changed (`agentStatusChanged`): an open Settings window reads
+    /// agent access and the apps again, so the Agents row's count follows a request that arrives while Settings stays
+    /// key on another pane (3.24's States table).
+    private func agentStatusChanged() {
+        window?.settings?.panes.readAgents()
+    }
+
     /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
     /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row), and each account's
     /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     private func accountsChanged(_ process: AppProcess) async {
+        if let registered = try? await process.registry.accounts() {
+            parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+        }
         let rows = await process.ownableAccounts()
         let previous = window?.signedInAccounts ?? []
         window?.signedInAccounts = rows
@@ -579,6 +598,7 @@ package final class AppComposition {
             session.calls.signedInAccounts = rows.count
         }
         await followDeparture(from: previous, to: rows, process)
+        window?.accountsChanged()
         window?.settings?.showAccounts()
     }
 

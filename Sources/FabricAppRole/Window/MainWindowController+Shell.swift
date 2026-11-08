@@ -38,8 +38,10 @@ extension MainWindowController: MenuBarFacts {
     package var menuFacts: WindowMenuFacts {
         let router = router
         return WindowMenuFacts(
-            capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity, connection: .online,
-            registered: { action in router.isRegistered(action) })
+            capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
+            connection: session?.health.isOffline == true ? .offline : .online,
+            registered: { action in router.isRegistered(action) },
+            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false)
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -75,14 +77,68 @@ extension MainWindowController: MenuBarFacts {
     /// Shows the in-call item and the call capsule for the account's calls now.
     private func applyCallSurfaces() {
         let calls = session?.calls
-        let item: InCallItem = calls?.coordinator.inCallItem.map(InCallItem.shown) ?? .none
+        let offline = session?.health.isOffline == true
+        let item: InCallItem = calls?.coordinator.inCallItem.map { InCallItem.shown($0.offline(offline)) } ?? .none
         if case .hidden = toolbar.state {
         } else {
             toolbar.apply(.shown(call: item))
         }
         let coordinator = calls?.coordinator
-        pane.showCallCapsule(coordinator?.capsule) { [weak coordinator] control in
+        showCallBar(coordinator?.capsule) { [weak coordinator] control in
             coordinator?.capsulePressed(control)
+        }
+    }
+
+    /// Shows the docked call bar for `content` along the window's foot, its presses going to `onPress`, or takes it
+    /// away with `nil` (3.25.2): it fades in and out over `quick`, and the rail, the list pane and the cards make room
+    /// for it over `standard`, at once under Reduce Motion.
+    package func showCallBar(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
+        let shown = shell.dockBar as? CallCapsuleView
+        guard let content else {
+            if let shown {
+                moveDockBar(nil, leaving: shown)
+            }
+            return
+        }
+        if let shown {
+            shown.onPress = onPress
+            shown.show(name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration)
+            return
+        }
+        let bar = CallCapsuleView(
+            name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration, onPress: onPress)
+        moveDockBar(bar, leaving: nil)
+    }
+
+    /// Puts `bar` at the window's foot in place of `leaving`, with 3.25.2's motion.
+    private func moveDockBar(_ bar: CallCapsuleView?, leaving: CallCapsuleView?) {
+        let options = shell.options.options
+        let split = shell.split.view
+        let before = split.bounds
+        shell.dockBar = bar
+        shell.view.layoutSubtreeIfNeeded()
+        if let bar {
+            bar.wantsLayer = true
+            let fade = FabricMotion.animation(for: .quick, property: .opacity, options: options)
+            fade.fromValue = 0
+            fade.toValue = 1
+            bar.layer?.add(fade, forKey: AnimatedProperty.opacity.rawValue)
+        }
+        if let leaving {
+            leaving.leave()
+            shell.field.addSubview(leaving)
+            leaving.wantsLayer = true
+            let fade = FabricMotion.animation(for: .quick, property: .opacity, options: options)
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.delegate = DockBarRemoval(leaving)
+            leaving.layer?.add(fade, forKey: AnimatedProperty.opacity.rawValue)
+        }
+        if options.motion != .reduced, let layer = split.layer {
+            let move = FabricMotion.animation(for: .standard, property: .bounds, options: options)
+            move.fromValue = NSValue(rect: before)
+            move.toValue = NSValue(rect: split.bounds)
+            layer.add(move, forKey: AnimatedProperty.bounds.rawValue)
         }
     }
 
@@ -95,16 +151,29 @@ extension MainWindowController: MenuBarFacts {
     /// and 8 pt above the list pane's bottom edge (also while the list pane is collapsed), while the window is open, not
     /// minimised and on the active Space; otherwise the screen's bottom trailing corner.
     func ringAnchor() -> RingMirrorAnchor {
-        guard let window, !window.isMiniaturized else {
+        guard let window else {
             return .screen
         }
-        if case .onScreen = parts.presentation, !window.isVisible || !window.isOnActiveSpace {
+        let presence = presence()
+        let minimised = presence.minimised ?? window.isMiniaturized
+        let onActiveSpace: Bool
+        if let fact = presence.shownOnActiveSpace {
+            onActiveSpace = fact
+        } else if case .onScreen = parts.presentation {
+            onActiveSpace = window.isVisible && window.isOnActiveSpace
+        } else {
+            onActiveSpace = true
+        }
+        guard !minimised, onActiveSpace else {
             return .screen
         }
         shell.view.layoutSubtreeIfNeeded()
         let rail = shell.rail.convert(shell.rail.bounds, to: nil)
         let split = shell.split.view.convert(shell.split.view.bounds, to: nil)
-        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: split.minY))
+        let footer = windowHealth.footer
+        let shown = !footer.lines.isEmpty && !footer.isHiddenOrHasHiddenAncestor && footer.isDescendant(of: shell.view)
+        let footerTop = shown ? footer.convert(footer.bounds, to: nil).maxY : split.minY
+        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: footerTop))
     }
 
     /// The header's facts of the shown conversation, once read.
@@ -118,15 +187,16 @@ extension MainWindowController: MenuBarFacts {
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
     /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
     /// and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
-    /// lasts only while its conversation is shown: another conversation, none, or another account (whose session
-    /// `show(session:)` starts at the account's scope) puts the search field back on the whole account (3.6.1).
+    /// lasts only while its conversation is shown: another conversation or none puts the search field back on the whole
+    /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
+    /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         conversationWatch = nil
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none
-        if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
-            toolbar.scopeSearch(.account)
+        if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
+            searchField.choose(.everywhere, name: nil)
         }
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
@@ -151,8 +221,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         applyCallSurfaces()
-        toolbar.history(
-            ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
+        refreshNavigation()
         guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
@@ -222,17 +291,17 @@ extension MainWindowController: MenuBarFacts {
         let joinedMembers = stored?.joinedMembers ?? []
         let direct = directPeer(of: facts, me: me)
         let guest = capabilities.tokenAccess == .guest
-        func face(_ member: StoredHeaderMember, fallback: String?) -> AvatarContent {
+        func face(_ member: StoredHeaderMember) -> AvatarContent {
             if let uri = member.avatar, let image = images[uri] {
                 return .photo(image)
             }
-            return .personMonogram(userID: member.user.rawValue, name: member.name ?? fallback)
+            return .defaultAvatar(userID: member.user.rawValue)
         }
         let kind: HeaderKind
         var kindPresence: PresenceMark?
         let topic: String?
         if let direct {
-            kind = .person(face(direct, fallback: name))
+            kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
             topic = guest ? nil : presence?.status.flatMap { $0.isEmpty ? nil : $0 }
         } else {
@@ -264,7 +333,7 @@ extension MainWindowController: MenuBarFacts {
         if direct != nil || !present {
             members = nil
         } else if let stored {
-            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0), fallback: nil) }
+            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0)) }
             members = HeaderMembers(faces: faces, count: stored.joinedCount, asked: stored.asked)
         } else {
             members = nil
@@ -282,12 +351,11 @@ extension MainWindowController: MenuBarFacts {
         return others.count >= 3 ? Array(others.prefix(3)) : Array(stored.joinedMembers.prefix(3))
     }
 
-    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its joined members are the
-    /// user and at most one other, who is the person.
+    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its other person is the
+    /// store's sole other joined member, by the rule the details open by (the server's joined count while the member
+    /// list is partly loaded), so the header and the details agree on a one-to-one conversation and a group.
     static func directPeer(of facts: ShownConversationFacts, me: UserId) -> StoredHeaderMember? {
-        guard facts.directness == .direct, let stored = facts.header, stored.joinedMembers.count <= 2,
-            let peer = stored.joinedMembers.first(where: { $0 != me })
-        else {
+        guard facts.directness == .direct, let stored = facts.header, let peer = stored.soleOther, peer != me else {
             return nil
         }
         return stored.profile(of: peer)
@@ -317,8 +385,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items
     /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile their Members tab and its
-    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
-    /// field searches.
+    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus. The toolbar's search
+    /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
         for button in [header.star, header.bell, header.find] {
             button.target = router
@@ -340,9 +408,6 @@ extension MainWindowController: MenuBarFacts {
         }
         headerImages.delivered = { [weak self] in
             self?.refreshShell()
-        }
-        toolbar.onSearch = { [weak self] text, scope in
-            self?.runSearch(text, scope: scope)
         }
         let rail = shell.rail
         rail.onTab = { [weak self] tab in
@@ -479,7 +544,7 @@ extension MainWindowController: MenuBarFacts {
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user, name: name)
+            item.image = menuAvatar(of: user)
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
@@ -515,10 +580,9 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A menu item's 28 pt monogram of the person `user` named `name` (3.19, C28).
-    private func menuAvatar(of user: String, name: String?) -> NSImage {
-        MonogramRenderer.image(
-            MonogramInitials.person(name: name, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    /// A menu item's 28 pt default avatar of the person `user` (3.19, C28).
+    private func menuAvatar(of user: String) -> NSImage {
+        DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
@@ -585,7 +649,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
-    /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
+    /// subtitle and the presence line; Status… (full accounts only: a guest has no Status field, 3.24.1), Show When I'm
+    /// Online (a checkmark item sending what the Settings checkbox
     /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
     /// Settings > Accounts, where 3.24's departure flow starts.
     package func profileMenu() -> NSMenu {
@@ -601,12 +666,15 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        head.image = menuAvatar(of: user, name: name)
+        head.image = menuAvatar(of: user)
         menu.addItem(head)
         menu.addItem(.separator())
-        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
-        status.target = self
-        menu.addItem(status)
+        let guest = session.capabilities.current.tokenAccess == .guest
+        if !guest {
+            let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
+            status.target = self
+            menu.addItem(status)
+        }
         let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
         show.target = self
         show.state = presence.checked ? .on : .off
@@ -619,7 +687,6 @@ extension MainWindowController: MenuBarFacts {
         settings.target = self
         menu.addItem(settings)
         menu.addItem(.separator())
-        let guest = session.capabilities.current.tokenAccess == .guest
         let leave = NSMenuItem(
             title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")
@@ -691,14 +758,12 @@ extension MainWindowController: MenuBarFacts {
             self.followListScope()
         }
         followListScope()
-        toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
     }
 
     /// The signed-in accounts changed: the title and the search placeholder name the shown account by the new list.
     func followSignedInAccounts() {
         if let session {
-            let user = session.surface.account.userId
-            toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
+            nameSearchField(for: session)
         }
         refreshShell()
     }
@@ -710,16 +775,6 @@ extension MainWindowController: MenuBarFacts {
             return title
         }
         return "\(title) – \(user.rawValue)"
-    }
-
-    /// What the search placeholder names for `account` (3.19): its server name while it is the only signed-in account on
-    /// that server, its full user ID when another signed-in account shares the server; nil for an account not listed.
-    package static func searchSubject(of account: AccountKey, among accounts: [RegisteredAccount]) -> String? {
-        guard let user = accounts.first(where: { $0.key == account })?.userId else {
-            return nil
-        }
-        let shared = accounts.contains { $0.key != account && $0.userId.server == user.server }
-        return shared ? user.rawValue : user.server.rawValue
     }
 
     /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for
@@ -750,11 +805,26 @@ extension MainWindowController: MenuBarFacts {
         toolbar.isLocked = isLocked
         shell.rail.isLocked = isLocked
         session?.rail.isEnabled = !isLocked
+        // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
+        // with it.
+        if isLocked {
+            shell.rail.choose(nil)
+            session?.rail.mark(nil)
+        } else {
+            session?.markChosenSpace()
+            followListScope()
+        }
     }
 
     /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
-    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are.
+    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are. The Home tab gives back the scope Home had
+    /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     private func chooseRailTab(_ tab: RailTab) {
+        if tab == .home, let session {
+            session.chooseView(.home)
+            followListScope()
+            return
+        }
         let action: FabricMenuAction =
             switch tab {
             case .home: .showMessagesScope
@@ -1082,5 +1152,41 @@ nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
         self.line = line
         self.checked = checked
         self.isKnown = isKnown
+    }
+}
+
+/// Takes the docked call bar out of the window once its fade has run (3.25.2).
+private final class DockBarRemoval: NSObject, CAAnimationDelegate {
+    /// The bar that left.
+    private weak var bar: NSView?
+
+    /// The removal of `bar`.
+    init(_ bar: NSView) {
+        self.bar = bar
+    }
+
+    /// The fade ended: the bar goes.
+    nonisolated func animationDidStop(_ animation: CAAnimation, finished: Bool) {
+        MainActor.assumeIsolated {
+            bar?.removeFromSuperview()
+        }
+    }
+}
+
+/// Where the main window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3); a nil fact is read from the
+/// window itself.
+package struct MainWindowPresence: Equatable {
+    /// Whether the window is minimised.
+    package var minimised: Bool?
+    /// Whether the window is shown on the active Space.
+    package var shownOnActiveSpace: Bool?
+
+    /// Every fact read from the window.
+    package static let unknown = MainWindowPresence(minimised: nil, shownOnActiveSpace: nil)
+
+    /// Presence from its facts.
+    package init(minimised: Bool?, shownOnActiveSpace: Bool?) {
+        self.minimised = minimised
+        self.shownOnActiveSpace = shownOnActiveSpace
     }
 }

@@ -42,22 +42,25 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
 nonisolated package enum SettingsListMetrics {
     /// The sidebar's width.
     package static let width: CGFloat = 220
-    /// The space above the first row, clear of the traffic lights.
-    package static let top: CGFloat = 52
+    /// The space between the modal header's hairline and the first row: Slack's first selection starts 16.5 pt under
+    /// it (`preferences/003`), and a row's selection sits 2 pt inside the row.
+    package static let top: CGFloat = 14
     /// The selection's inset from the sidebar's sides.
     package static let selectionInset: CGFloat = 10
-    /// The contents' inset inside the selection.
-    package static let contentInset: CGFloat = 10
+    /// The contents' inset inside the selection: Slack's glyphs sit 9 pt inside its Preferences selection
+    /// (`preferences/003`).
+    package static let contentInset: CGFloat = 9
     /// The selection's corner radius.
     package static let selectionRadius: CGFloat = 6
     /// The selection's vertical inset inside a row, so selections of neighbouring rows never touch.
     package static let selectionGap: CGFloat = 2
-    /// A pane row's symbol size.
-    package static let symbolSize: CGFloat = 16
+    /// A pane row's symbol size: Slack's outline glyphs are 13 to 14 pt across (`preferences/003`).
+    package static let symbolSize: CGFloat = 14
     /// An account row's avatar size.
     package static let avatarSize: CGFloat = 28
-    /// The gap between the symbol or avatar and the text.
-    package static let textGap: CGFloat = 10
+    /// The gap between the symbol or avatar and the text: a pane's name starts 31 pt inside the selection, its first
+    /// letter 32 pt in, as Slack's do.
+    package static let textGap: CGFloat = 8
     /// The hairline's inset at each end.
     package static let hairlineInset: CGFloat = 16
 }
@@ -373,7 +376,7 @@ class SettingsRowCell: NSTableCellView {
         switch chosen {
         case .none: FabricColor.color(role)
         case .key: FabricColor.color(.prefsNavSelectedText)
-        case .notKey: FabricColor.color(.bodyText)
+        case .notKey: FabricColor.color(.nameText)
         }
     }
 }
@@ -423,14 +426,11 @@ final class SettingsPaneCell: SettingsRowCell {
         super.layout()
         let left = SettingsListMetrics.selectionInset + SettingsListMetrics.contentInset
         let size = SettingsListMetrics.symbolSize
-        symbol.image = FabricSymbol.image(SymbolUse(symbolName, size, chosen == .key ? .semibold : .regular))
+        symbol.image = FabricSymbol.image(SymbolUse(symbolName, size, .regular))
         symbol.contentTintColor = ink(.metaText)
         symbol.frame = NSRect(x: left, y: (bounds.height - size) / 2, width: size, height: size)
         var attributes = FabricFont.attributes(.prefsNavRow)
-        if chosen != .none {
-            attributes[.font] = FabricFont.font(size: 14, weight: .semibold, design: .standard)
-        }
-        attributes[.foregroundColor] = ink(.bodyText)
+        attributes[.foregroundColor] = ink(.nameText)
         title.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
         var right = bounds.width - SettingsListMetrics.selectionInset - 8
         if let badge {
@@ -462,7 +462,7 @@ final class SettingsAccountCell: SettingsRowCell {
     init(account: SettingsAccount) {
         self.account = account
         super.init(frame: .zero)
-        avatar.show(.personMonogram(userID: account.userId.rawValue, name: account.displayName?.revealForDisplay()))
+        avatar.show(.defaultAvatar(userID: account.userId.rawValue))
         name.lineBreakMode = .byTruncatingTail
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         for label in [name, detail] {
@@ -488,7 +488,7 @@ final class SettingsAccountCell: SettingsRowCell {
         let side = SettingsListMetrics.avatarSize
         avatar.frame = NSRect(x: left, y: (bounds.height - side) / 2, width: side, height: side)
         var nameAttributes = FabricFont.attributes(.prefsNavAccount)
-        nameAttributes[.foregroundColor] = ink(.bodyText)
+        nameAttributes[.foregroundColor] = ink(.nameText)
         name.attributedStringValue = NSAttributedString(string: SettingsCopy.name(of: account), attributes: nameAttributes)
         var detailAttributes = FabricFont.attributes(.prefsNavAccountDetail)
         detailAttributes[.foregroundColor] = ink(.metaText)

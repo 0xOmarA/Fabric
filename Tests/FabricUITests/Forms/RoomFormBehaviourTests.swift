@@ -78,7 +78,7 @@ struct RoomFormBehaviourTests {
 
         // Assert
         #expect(afterFirst == ["Ava", "Bob"])
-        #expect(selectedEdge == .focusRing)
+        #expect(selectedEdge == .link)
         #expect(afterSecond == ["Ava"])
         #expect(afterComma == [Self.ava, Self.carol])
         #expect(tabbed)
@@ -292,6 +292,32 @@ struct RoomFormBehaviourTests {
         #expect(tabWords.contains("Ideas") && !tabWords.contains("Plans"))
         #expect(tabWords.contains("Weekly"))
         #expect(nextEdit == settings.with(name: "Ideas"))
+    }
+
+    /// The Settings tab's Allow Guests checkbox, clicked, saves guests allowed and shows itself checked; a room members of
+    /// a space may join (`restricted`) is named with `#` there, as in its title and its About tab, not with the padlock.
+    @Test func allowGuestsClickSavesAndARestrictedRoomKeepsItsNumber() async throws {
+        // Arrange
+        let space = try RoomId("!design:example.org")
+        let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .restricted([space]), history: .shared, encrypted: false, guests: .notAllowed)
+        let gateways = ScriptedRoomGateways()
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateways, time: ManualTimeSource().timeSource)
+        let tab = RoomSettingsTabController(model: model)
+        _ = NSWindow(contentViewController: tab)
+        let checkbox = try #require(Self.views(of: DetailsCheckbox.self, in: tab.view).first)
+        let named = Self.words(in: tab.view)
+
+        // Act
+        let before = checkbox.isOn
+        checkbox.performClick(nil)
+        await model.settled()
+        let after = Self.views(of: DetailsCheckbox.self, in: tab.view).first?.isOn
+
+        // Assert
+        #expect(!before)
+        #expect(gateways.asked == ["apply \(RoomSettingChange.guests(.allowed))"])
+        #expect(after == true)
+        #expect(named.contains("#"))
     }
 
     /// Who Can Join (3.18.4) lists the same rows whichever is chosen: in a room restricted to a space, choosing Only

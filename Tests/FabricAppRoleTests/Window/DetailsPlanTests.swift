@@ -303,6 +303,41 @@ struct DetailsPlanTests {
         #expect(guest == .absent)
     }
 
+    /// A room has one glyph in its whole sheet, as its sidebar row: `#` for `public` and for `restricted` (members of a
+    /// space join without an invitation), the padlock for every other rule, alike in the title, the About tab's Name and
+    /// the Settings tab's Name.
+    @Test func oneJoinRuleGlyphInTheTitleAboutAndSettings() throws {
+        // Arrange
+        let facts = try Self.facts(power: 100)
+        let rules: [(wire: String, rule: RoomJoinRule)] = [
+            ("public", .publicRoom), ("restricted", .restricted([Self.room])), ("invite", .invite), ("knock", .knock),
+            ("knock_restricted", .knockRestricted([Self.room])), ("private", .unrecognised("private")),
+        ]
+
+        // Act
+        let shown = rules.map { wire, rule in
+            let sheet = DetailsPlan.sheet(
+                name: "Design Review", room: Self.room, facts: facts, access: StoredRoomAccess(joinRule: wire), account: Self.account(), isGroup: false,
+                members: nil)
+            var title: DetailsValueGlyph?
+            if case .room(let isPublic) = sheet.kind {
+                title = isPublic ? .number : .lock
+            }
+            var about: DetailsValueGlyph?
+            if case .label(let name)? = sheet.about.first?.rows.first {
+                about = name.valueGlyph
+            }
+            return (wire, title, about, DetailsValueGlyph(joinRule: rule))
+        }
+
+        // Assert
+        for (wire, title, about, settings) in shown {
+            #expect(title == settings, "\(wire): the title's glyph")
+            #expect(about == settings, "\(wire): the About tab's Name glyph")
+        }
+        #expect(shown.map(\.3) == [.number, .number, .lock, .lock, .lock, .lock])
+    }
+
     /// A delivered photo takes the monogram's place: the profile panel's and the person page's photo, and the Name row's
     /// and a group's title avatar; without one each keeps its monogram.
     @Test func photosReplaceTheMonograms() throws {
@@ -325,7 +360,7 @@ struct DetailsPlanTests {
 
         // Assert
         #expect(panel == .photo(photo))
-        #expect(bare == .personMonogram(userID: Self.alice.rawValue, name: "Alice"))
+        #expect(bare == .defaultAvatar(userID: Self.alice.rawValue))
         #expect(page == .photo(photo))
         #expect(group.kind == .group(.photo(photo)))
         #expect(nameRow == .photo(photo))

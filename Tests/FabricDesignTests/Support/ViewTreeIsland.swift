@@ -5,7 +5,8 @@ import CoreText
 /// `assign` properties, which Swift imports as `unowned(unsafe)`, and `NSAttributedString` hands out its attribute
 /// runs only through a block with a stop pointer; strict memory safety refuses both outside an island. The sidecar
 /// records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and the one
-/// write a fixture makes to build a key-view loop, happen here and nowhere else.
+/// write a fixture makes to build a key-view loop, happen here and nowhere else; so does the read of a view's `assign`
+/// window.
 @MainActor
 enum ViewTreeIsland {
     /// `view.nextKeyView`.
@@ -16,6 +17,11 @@ enum ViewTreeIsland {
     /// Sets `view.nextKeyView` to `next`.
     static func setNextKeyView(of view: NSView, to next: NSView) {
         unsafe view.nextKeyView = next
+    }
+
+    /// The window `view` is in (`NSView.window` is imported as `unowned(unsafe)`).
+    static func window(of view: NSView) -> NSWindow? {
+        unsafe view.window
     }
 
     /// `text.textStorage`.

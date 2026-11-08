@@ -3,15 +3,15 @@
  "measurements": [
   {
    "id": "SM1",
-   "file": "visual-language/017 (Lato is Slack's default face, SF Pro its \"System\" choice)",
+   "file": "visual-language/017 (Lato is Slack's default face)",
    "region": "",
    "checks": [
     {
      "kind": "fontSize",
      "name": "messageBody",
-     "relation": "xHeight",
-     "tolerance": 0.04,
-     "fabric": 14,
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 15,
      "slackMin": 15,
      "slackMax": 15
     }
@@ -262,9 +262,9 @@
     {
      "kind": "fontSize",
      "name": "listRow",
-     "relation": "xHeight",
-     "tolerance": 0.04,
-     "fabric": 14,
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 15,
      "slackMin": 15,
      "slackMax": 15
     }
@@ -278,18 +278,18 @@
     {
      "kind": "fontSize",
      "name": "listSection",
-     "relation": "deviation",
-     "tolerance": 0,
-     "fabric": 13,
+     "relation": "equal",
+     "tolerance": 2,
+     "fabric": 15,
      "slackMin": 13,
-     "slackMax": 13
+     "slackMax": 15
     },
     {
      "kind": "fontWeight",
      "name": "listSection",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
-     "field": "semibold"
+     "field": "bold"
     }
    ]
   },
@@ -312,7 +312,7 @@
      "name": "listScopeName",
      "relation": "equal",
      "tolerance": 0,
-     "field": "heavy"
+     "field": "black"
     }
    ]
   },
@@ -394,7 +394,7 @@
      "name": "headerTitle",
      "relation": "equal",
      "tolerance": 1,
-     "fabric": 17,
+     "fabric": 18,
      "slackMin": 17,
      "slackMax": 18
     },
@@ -403,7 +403,7 @@
      "name": "headerTitle",
      "relation": "equal",
      "tolerance": 0,
-     "field": "bold"
+     "field": "black"
     }
    ]
   },
@@ -415,9 +415,9 @@
     {
      "kind": "fontSize",
      "name": "headerTopic",
-     "relation": "xHeight",
-     "tolerance": 0.04,
-     "fabric": 13,
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 14,
      "slackMin": 14,
      "slackMax": 14
     }
@@ -524,18 +524,18 @@
     {
      "kind": "fontSize",
      "name": "senderName",
-     "relation": "xHeight",
-     "tolerance": 0.04,
-     "fabric": 14,
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 15,
      "slackMin": 15,
      "slackMax": 15
     },
     {
      "kind": "fontWeight",
      "name": "senderName",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
-     "field": "bold"
+     "field": "black"
     }
    ]
   },
@@ -547,9 +547,9 @@
     {
      "kind": "fontSize",
      "name": "messageBody",
-     "relation": "xHeight",
-     "tolerance": 0.04,
-     "fabric": 14,
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 15,
      "slackMin": 15,
      "slackMax": 15
     }

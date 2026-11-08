@@ -35,18 +35,23 @@ package final class SearchModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The query tasks.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The sequence of the newest query started.
     private var newest: UInt64 = 0
     /// What the field shows.
     private var storedState = SearchState.idle
     /// Answers that arrived for an older query and were not shown.
     private var storedDiscarded = 0
+    /// Whether the account's server answered a search as not searching, shared by every model of the account.
+    private let support: ServerSearchSupport
 
-    /// A search over `session`, searching older history through `server`.
-    package init(session: any SearchQuerying, server: SearchServerSide) {
+    /// A search over `session`, searching older history through `server`, its tasks counted in `census`; `support` is the
+    /// account's, so a server that does not search stays so for every later model of the account.
+    package init(session: any SearchQuerying, server: SearchServerSide, support: ServerSearchSupport = ServerSearchSupport(), census: ResourceCensus = .standalone()) {
+        tasks = ModelTasks(census: census)
         self.session = session
         self.server = server
+        self.support = support
     }
 
     /// What the field shows.
@@ -97,7 +102,7 @@ package final class SearchModel: Observable {
         switch shown.server {
         case .offered, .more: retrying = false
         case .failed: retrying = true
-        case .notOffered, .searching, .finished: return
+        case .notOffered, .searching, .finished, .unsupported: return
         }
         let query = shown.query
         let existing = serverRun.flatMap { $0.sequence == query.sequence ? $0.pager : nil }
@@ -205,6 +210,10 @@ package final class SearchModel: Observable {
         case .ended(let pager):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
             setState(.results(shown.replacing(server: .finished)))
+        case .failed(let pager, .unrecognized):
+            serverRun = ServerRun(sequence: query.sequence, pager: pager)
+            support.markUnsupported()
+            setState(.results(shown.replacing(server: .unsupported)))
         case .failed(let pager, let failure):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
             setState(.results(shown.replacing(server: .failed(failure))))
@@ -221,7 +230,7 @@ package final class SearchModel: Observable {
         guard case .available = server, !page.serverRooms.isEmpty else {
             return .notOffered
         }
-        return .offered
+        return support.unsupported ? .unsupported : .offered
     }
 
     /// Replaces the state.
@@ -229,6 +238,23 @@ package final class SearchModel: Observable {
         registrar.withMutation(of: self, keyPath: \.state) {
             storedState = state
         }
+    }
+}
+
+/// Whether an account's server searches (DESIGN.md 3.6.4): once it answers a search as not searching
+/// (`ServerSearchFailure.unrecognized`: `M_UNRECOGNIZED`, a 404 or 405 with no body, a 501), the server row is gone for
+/// that account until Fabric relaunches. The account's session keeps one, and every search model of the account shares
+/// it, so switching to another account and back does not offer the server search again.
+package final class ServerSearchSupport {
+    /// Whether the server answered a search as not searching.
+    package private(set) var unsupported = false
+
+    /// A server not yet known not to search.
+    package init() {}
+
+    /// The server answered a search as not searching.
+    package func markUnsupported() {
+        unsupported = true
     }
 }
 
@@ -298,7 +324,7 @@ package struct SearchResults {
 }
 
 /// Where "search older messages on the server" stands for the shown query (DC 14.9, SEARCH-08/10).
-package enum ServerSearchProgress: Sendable, Equatable {
+nonisolated package enum ServerSearchProgress: Sendable, Equatable {
     /// Every searched room's stored history reaches its start, or the view has no server side: nothing to offer.
     case notOffered
     /// Offered and not asked yet.
@@ -311,6 +337,9 @@ package enum ServerSearchProgress: Sendable, Equatable {
     case finished
     /// The last page failed; shown once; asking again retries it.
     case failed(ServerSearchFailure)
+    /// The server answered that it does not search (`M_UNRECOGNIZED`): no row, and the footnote says so, until Fabric
+    /// relaunches.
+    case unsupported
 }
 
 /// Whether a search view can search the server (an account's search pane can; a view without an owner path cannot).

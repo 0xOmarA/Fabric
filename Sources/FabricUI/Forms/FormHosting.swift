@@ -56,7 +56,7 @@ package enum FormHosting {
 
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StoragePane(model: model, accounts: []).padding(32))
+        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }).padding(32))
     }
 
     /// Settings → Advanced.
@@ -85,10 +85,11 @@ package enum FormHosting {
     /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; the address band's Open hands
     /// the room it names to `open`, and its close button and Escape call `close`.
     package static func directory(
-        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, close: @escaping () -> Void
+        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, createAccount: (() -> Void)? = nil, close: @escaping () -> Void
     ) -> NSViewController {
         let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
         page.openRoom = open
+        page.createAccount = createAccount
         page.close = close
         return page
     }

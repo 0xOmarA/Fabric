@@ -45,6 +45,39 @@ struct DetailsSwitchesTests {
         #expect(followsPrivate == .readPrivate)
     }
 
+    /// A forgotten conversation's switches go, and the account's other conversations and another account's switches of
+    /// the same room stay; an account signed out, signing out or no longer in the registry takes every switch of its
+    /// conversations with it, while a signed-in or soft-logged-out account keeps its own.
+    @Test func switchesLeaveWithTheirConversationAndTheirAccount() throws {
+        // Arrange
+        let preferences = ConversationPreferences.memory()
+        let second = try AccountKey("5ce9e5ce9e5ce9e5ce9e5ce9e5ce9e02")
+        let third = try AccountKey("7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a")
+        let removed = try AccountKey("9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b")
+        for account in [Self.account, second, third, removed] {
+            preferences.set(.readReceipts, of: Self.room, account: account, to: false)
+            preferences.set(.joinsAndLeaves, of: Self.room, account: account, to: false)
+            preferences.set(.readReceipts, of: Self.other, account: account, to: true)
+        }
+        let stages: [AccountKey: AccountStage] = [Self.account: .active, second: .loggingOut(.wipingLocal), third: .softLoggedOut(.serverRequested)]
+
+        // Act
+        preferences.forget(Self.room, account: Self.account)
+        let afterForget = (
+            preferences.value(.readReceipts, of: Self.room, account: Self.account), preferences.value(.joinsAndLeaves, of: Self.room, account: Self.account),
+            preferences.value(.readReceipts, of: Self.other, account: Self.account), preferences.value(.readReceipts, of: Self.room, account: second)
+        )
+        preferences.keep(stages: stages)
+        let kept = [Self.account, second, third, removed].map { preferences.value(.readReceipts, of: Self.other, account: $0) }
+
+        // Assert
+        #expect(afterForget.0 == nil)
+        #expect(afterForget.1 == nil)
+        #expect(afterForget.2 == true)
+        #expect(afterForget.3 == false)
+        #expect(kept == [true, nil, true, nil])
+    }
+
     /// A room that sends no typing notifications (its Send Read Receipts off) records none, while another room's typing
     /// is recorded.
     @Test func typingIsDroppedInARoomThatSendsNoReceipts() async throws {

@@ -27,13 +27,15 @@ package final class SpaceBrowserPageController: NSViewController {
     /// The footer band.
     private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
     /// Join All.
-    private let joinAll = FormKit.button(FormsCopy.joinAll, style: .green)
+    private let joinAll = FormKit.dialogButton(FormsCopy.joinAll, style: .green)
     /// Whether the group is collapsed.
     private var collapsed = false
     /// Follows the model.
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: SpaceExplorerState?
+    /// The header's second row: the space's topic, or its main address when it has no topic.
+    private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
 
     /// A page browsing `model`'s space named `spaceName` with `topic`.
     package init(model: SpaceExplorerModel, spaceName: String, topic: String?, placement: DirectoryPlacement = .page) {
@@ -129,7 +131,15 @@ package final class SpaceBrowserPageController: NSViewController {
         super.updateViewConstraints()
     }
 
-    /// The 78 pt header: the title and the close button, then the topic.
+    /// The header's second row: the topic, else the space's main address, else nothing (DESIGN.md 3.16.3).
+    package static func secondRow(topic: String?, address: String?) -> String {
+        if let topic, !topic.isEmpty {
+            return topic
+        }
+        return address ?? ""
+    }
+
+    /// The 78 pt header: the title and the close button, then the topic or the address.
     private func makeHeader() -> NSView {
         let header = FormSurfaceView(fill: nil, edge: nil, radius: 0)
         let title = FormKit.label(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName), font: FabricFont.font(.headerTitle), ink: .nameText)
@@ -137,7 +147,7 @@ package final class SpaceBrowserPageController: NSViewController {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self
         closeButton.action = #selector(closePressed)
-        let subtitle = FormKit.label(topic ?? "", font: FormKit.metaFont, ink: .metaText)
+        subtitle.stringValue = Self.secondRow(topic: topic, address: model.spaceAddress)
         let rule = HairlineView()
         for view in [title, closeButton, subtitle, rule] as [NSView] {
             header.addSubview(view)
@@ -163,6 +173,7 @@ package final class SpaceBrowserPageController: NSViewController {
 
     /// Draws `state`: the group of rows, skeletons, the empty state or a notice, and the footer.
     private func draw(_ state: SpaceExplorerState) {
+        subtitle.stringValue = Self.secondRow(topic: topic, address: model.spaceAddress)
         guard state != drawn else {
             return
         }
@@ -260,13 +271,14 @@ package final class SpaceBrowserPageController: NSViewController {
             spinner.controlSize = .small
             spinner.translatesAutoresizingMaskIntoConstraints = false
             trailing.append(spinner)
-        } else if state.knocked.contains(child.id) {
+        } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: trailing.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
             case .askToJoin: trailing.append(button(FormsCopy.askToJoin, for: child, action: #selector(askPressed(_:))))
             case .needsInvitation: caption = FormsCopy.needsInvitation
+            case .membersOnly(let name): caption = FormsCopy.membersOnly(name?.revealForDisplay())
             }
         }
         let name = child.name?.revealForDisplay() ?? child.id.rawValue

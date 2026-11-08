@@ -171,7 +171,7 @@ nonisolated package enum AppCopy {
     package static let textSizeLabel = "Text size:"
     /// A text size in points.
     package static func points(_ points: Double) -> String {
-        points == 13 ? "13 pt (Actual Size)" : "\(Int(points)) pt"
+        points == 15 ? "15 pt (Actual Size)" : "\(Int(points)) pt"
     }
     /// The Media pane's line while the cache is measured.
     package static let mediaCacheMeasuring = "Measuring the media cache…"
@@ -191,7 +191,9 @@ nonisolated package enum AppCopy {
     /// logout confirmation): the message keys no backup this Mac trusts holds and whether such a backup exists, with
     /// where to keep them first; `risk` nil when it could not be read, which is never said to be safe.
     package static func signOutQuestion(_ user: String, risk: SignOutRisk?) -> Confirmation {
-        Confirmation(message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk), confirmTitle: "Sign Out")
+        Confirmation(
+            message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
+            confirmTitle: "Sign Out", destructive: true)
     }
 
     /// The sign-out question's sentences about the message keys it loses.
@@ -202,6 +204,9 @@ nonisolated package enum AppCopy {
         }
         let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
         switch (risk.trustedBackup, risk.keysAtRisk) {
+        case (true, 0) where !risk.recoverySetUp:
+            return "Every message key is in your key backup, but no recovery key is set up, so only another signed-in device can unlock "
+                + "the backup after you sign out. To keep earlier encrypted messages, cancel, then set up recovery in Privacy & Security."
         case (true, 0):
             return "Every message key is in your key backup, so your recovery key unlocks earlier encrypted messages when you sign in again."
         case (false, 0):
@@ -216,9 +221,20 @@ nonisolated package enum AppCopy {
         }
     }
 
-    /// The question before Remove Guest Account… (3.22.11).
+    /// The question before Remove Guest Account… (3.22.11, ES 1.4.7): Remove is destructive and Cancel the default.
     package static let removeGuestQuestion = Confirmation(
-        message: "Remove this guest account?", detail: "It can't be signed into again. Other people will see that you left.", confirmTitle: "Remove")
+        message: "Remove this guest account?", detail: "It can't be signed into again.", confirmTitle: "Remove", destructive: true)
+    /// The "Leave conversations" checkbox of a signed-in guest's removal, on by default (ES 1.4.7).
+    package static let leaveConversationsOption = ConfirmationOption(title: "Leave conversations", line: "Other people will see that you left.", isOn: true)
+
+    /// The question before removing a guest whose upgrade is unresolved (interrupted, or ended with its result unknown):
+    /// the account may already exist, so it says how to sign in to it; no checkbox (ES 1.4.7).
+    package static func removeInterruptedGuestQuestion(user: String, server: String) -> Confirmation {
+        Confirmation(
+            message: "Remove this guest account?",
+            detail: "If \(server) already created your account, you can still sign in as \(user) with the password you chose. Otherwise this guest account can't be signed into again.",
+            confirmTitle: "Remove", destructive: true)
+    }
     /// A sign-out that could not start.
     package static func signOutFailed(_ user: String) -> String {
         "Fabric couldn't sign out of \(user). Try again."

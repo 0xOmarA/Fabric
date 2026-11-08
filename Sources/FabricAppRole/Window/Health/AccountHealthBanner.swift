@@ -50,6 +50,14 @@ package final class AccountHealthBanner {
     private var catchingUp: CatchUpProgress?
     /// The network path as last reported.
     private var connectivity = ConnectivityFact.online
+    /// Called when the network path goes or comes back, so the window's call items follow it: Join answers nothing
+    /// offline (3.25.1, 3.25.2).
+    package var connectivityChanged: () -> Void = {}
+
+    /// Whether the network path is gone: the placing items and Join are disabled (3.25.1).
+    package var isOffline: Bool {
+        if case .offline = connectivity { true } else { false }
+    }
     /// The listeners.
     private let tasks = ModelTasks()
     /// Whether `start()` ran.
@@ -60,6 +68,8 @@ package final class AccountHealthBanner {
     package private(set) var selection = BannerSelection.none
     /// The card and the footer's lines last shown (DESIGN.md 3.20.1).
     package private(set) var tiers = HealthTiers.none
+    /// The restriction last told to the window.
+    private var shownRestriction = RestrictionFact.unrestricted
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
@@ -118,9 +128,12 @@ package final class AccountHealthBanner {
         }
     }
 
-    /// What the restriction board knows of the account: the lock or suspension and the server's reason.
+    /// The account's lock or suspension and the server's reason: what this process's restriction board reported, else
+    /// what the session read from the registry, where another process (the agent, while it owns the account) stores a
+    /// lock it learned. The board seeds itself from the registry only at launch, so without the registry's read a lock
+    /// stored later by another process would leave the window drawing the list and a live composer (DESIGN.md 3.20.6).
     package var restriction: RestrictionFact {
-        inputs.restrictions.restriction(of: account)
+        inputs.restrictions.report(of: account) ?? session?.restriction ?? .unrestricted
     }
 
     /// The user closed the card of `banner`: it no longer ranks this launch (3.20.4).
@@ -181,16 +194,22 @@ package final class AccountHealthBanner {
         switch (status, connectivity) {
         case (.unsatisfied, .online): connectivity = .offline(since: inputs.time.continuousNow)
         case (.unsatisfied, .offline): return
-        case (.satisfied, _): connectivity = .online
+        case (.satisfied, .online):
+            refresh()
+            return
+        case (.satisfied, .offline): connectivity = .online
         }
         refresh()
+        connectivityChanged()
     }
 
-    /// Follows the session and the security overview through Observation.
+    /// Follows the session and the security overview through Observation. A change of the account's restriction tells
+    /// the window even when no card or line changes, since the lock draws the window's locked state, not a card.
     private func observeModels() {
-        withObservationTracking {
+        let restriction = withObservationTracking {
             _ = session?.state
             _ = security?.content
+            return restriction
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
@@ -199,6 +218,10 @@ package final class AccountHealthBanner {
             }
         }
         refresh()
+        if restriction != shownRestriction {
+            shownRestriction = restriction
+            changed()
+        }
     }
 
     /// The session's fact before its first registry read: the lock the composition's restriction board holds for the

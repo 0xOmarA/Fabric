@@ -17,7 +17,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DetailsCompositionTests {
-    /// A room opens the details sheet (560 pt wide, with About and Members), a one-to-one conversation the profile panel
+    /// A room opens the details sheet (580 pt wide, with About and Members), a one-to-one conversation the profile panel
     /// in the right card naming the other person, a space its sheet from Space Details… with no Members tab, and with no
     /// conversation shown nothing opens; ⌥⌘I again closes what is open.
     @Test func detailsOpenInTheirFormPerKind() async throws {
@@ -65,7 +65,7 @@ struct DetailsCompositionTests {
         // Assert
         #expect(roomForm == .sheet)
         #expect(roomTabs?.prefix(2) == [.about, .members])
-        #expect(roomWidth == 560)
+        #expect(roomWidth == 580)
         #expect(closedRoom == DetailsForm.none)
         #expect(directForm == .panel)
         #expect(directInspector == .profile(carol))

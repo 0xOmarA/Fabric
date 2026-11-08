@@ -6,7 +6,7 @@ import Foundation
 /// Runs every audit of DESIGN.md 5.5 that reads a render over a surface's renders and writes the findings to
 /// `<run>/findings/<surface>.json` (5.4 step 7), where the critic packet and the surface packages read them: the
 /// sidecar audits, the pixel audits over the plain pass, `ColourAudit` over FabricUI's palette (`ColourPalettes`),
-/// `GeometryAudit` over FabricMetric's values (`GeometrySpecs`), `fontsAreSystemFonts` (`FontAudit`) and the accessibility audit the renderer ran over the
+/// `GeometryAudit` over FabricMetric's values (`GeometrySpecs`), `fontsAreLatoOrMonaco` (`FontAudit`) and the accessibility audit the renderer ran over the
 /// live window (`RenderOutput.accessibility`).
 @MainActor
 enum DesignAudits {

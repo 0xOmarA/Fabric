@@ -11,6 +11,7 @@ import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
@@ -195,6 +196,35 @@ struct SettingsCompositionTests {
 
         // Assert
         #expect(names == ["ui.sqlite.corrupt-1"])
+    }
+
+    /// Settings › Storage shows the account's encrypted share and "Keep all encrypted history on this Mac" as its store
+    /// holds them; checking the box shows it checked at once and records `keptAll`, with the store's budget, through the
+    /// account's inbox, so its owner writes the retention the compaction job reads (DC 16, 3.24.11,
+    /// `keepAllEncryptedHistoryWritesTheRetention`).
+    @Test func keepAllEncryptedHistoryWritesTheRetention() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.window.openSettings(.storage)
+        let panes = try #require(open.window.settings?.panes)
+        let key = open.account.key
+        _ = panes.view(for: .storage)
+        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
+        let before = panes.storageFigures().first { $0.account.key == key }?.retention
+
+        // Act
+        panes.keepAllEncryptedHistory(true, for: key)
+        let shown = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
+        let rest = await open.scene.rest()
+        let stored = try await open.scene.read(key) { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot).settings }
+        await open.close()
+
+        // Assert
+        #expect(before == StorageRetentionFacts(encryptedBytes: before?.encryptedBytes ?? -1, keepsAll: false, budgetBytes: StoreBytes.defaultBudget.value))
+        #expect(shown == true)
+        #expect(rest == .resting)
+        #expect(stored == StorageSettings(budget: .defaultBudget, encryptedHistory: .keptAll))
     }
 
     /// An old session of this Mac the server no longer lists (a retired account of the same user on this Mac) is offered in

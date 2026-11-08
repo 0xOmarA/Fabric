@@ -18,7 +18,7 @@ extension EnvironmentValues {
     @Entry package var fabricContrast: ContrastSetting = .standard
 }
 
-/// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 13/18 `metaText`, 12 pt to the
+/// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 15/22 `prefsDescriptionText`, 12 pt to the
 /// first control. A section whose every row is absent is absent with its title and hairline: pass no rows and it
 /// draws nothing (`emptySectionsLeaveNoHeadingOrHairline`).
 package struct PrefsSection<Content: View>: View {
@@ -45,7 +45,7 @@ package struct PrefsSection<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
                 if let description {
-                    PrefsText(description, role: .prefsDescription, colour: .fixed(.metaText)).padding(.top, 4)
+                    PrefsText(description, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 4)
                 }
                 content.padding(.top, 12)
             }
@@ -106,7 +106,7 @@ package struct PrefsText: View {
 nonisolated package enum PrefsCheckboxPlacement: Sendable, Hashable {
     /// A row of its own.
     case topLevel
-    /// A row indented 20 pt under its parent, disabled while the parent is off.
+    /// A row indented 24 pt under its parent, disabled while the parent is off.
     case dependent(parent: PrefsParentState)
 }
 
@@ -118,10 +118,11 @@ nonisolated package enum PrefsParentState: Sendable, Hashable {
     case off
 }
 
-/// A checkbox row (C69): a regular checkbox, its title in 14/20 `prefsBody`, help 2 pt under it in 12.5/17
-/// `metaText` indented to the title; a dependent row is indented 20 pt and disabled while its parent is off, its
-/// title and help then in the system's disabled ink, as an `NSButton` checkbox draws its own disabled title (the
-/// title here is Fabric's text, which the system would not dim).
+/// A checkbox row (C69): Slack's 13 pt checkbox (`PrefsChoiceMark`), its title 13 pt after it in 15/22 `prefsBody`,
+/// help under the title in 15/22 `metaText` indented to it, rows 26 pt apart as Slack's (`preferences/003`:
+/// each 22 pt line and 4 pt under the row); a dependent row is indented 24 pt, as Slack's nested options are
+/// (`preferences/045`), and disabled while its parent is off, its mark dimmed and its title and help in the system's
+/// disabled ink.
 package struct PrefsCheckboxRow: View {
     /// The title.
     let title: String
@@ -142,7 +143,7 @@ package struct PrefsCheckboxRow: View {
         self.placement = placement
     }
 
-    /// The leading indent: 20 pt for a dependent row.
+    /// The leading indent: 24 pt for a dependent row.
     package var indent: CGFloat {
         switch placement {
         case .topLevel: 0
@@ -165,26 +166,27 @@ package struct PrefsCheckboxRow: View {
         enabled ? .fixed(.metaText) : .fixed(.disabledGlyph)
     }
 
-    /// A dependent row's indent under its parent (C69).
-    package static let dependentIndent: CGFloat = 20
+    /// A dependent row's indent under its parent (C69; Slack's nested checkbox sits 24 pt in, `preferences/045`).
+    package static let dependentIndent: CGFloat = 24
+    /// The space under a row: Slack's choice rows are 26 pt apart on a 22 pt line.
+    package static let rowGap: CGFloat = 4
+    /// The distance from one row's top to the next row's top when neither has help (`preferences/003`, 52 px at 2x).
+    package static let pitch: CGFloat = 26
 
     /// The row.
     package var body: some View {
         let enabled = environmentEnabled && placementAllowsChanges
-        VStack(alignment: .leading, spacing: 2) {
-            Toggle(isOn: $isOn) { PrefsText(title, role: .prefsBody, colour: Self.titleColour(enabled: enabled)) }.toggleStyle(.checkbox)
-            if let help {
-                PrefsText(help, role: .prefsHelp, colour: Self.helpColour(enabled: enabled)).padding(.leading, 20)
-            }
-        }
+        PrefsChoiceLine(
+            kind: .checkbox, title: title, help: help, isOn: isOn, titleColour: Self.titleColour(enabled: enabled), helpColour: Self.helpColour(enabled: enabled)
+        ) { isOn.toggle() }
         .padding(.leading, indent)
         .disabled(!placementAllowsChanges)
-        .padding(.bottom, 10)
+        .padding(.bottom, Self.rowGap)
     }
 }
 
-/// A pop-up row (C69): a `prefsLabel` line, 6 pt, an `NSPopUpButton` at `.large`, at least 240 pt and at most the
-/// measure (a SwiftUI menu `Picker` ignores a wider frame on macOS), help 4 pt under it.
+/// A pop-up row (C69): a `prefsLabel` line, 6 pt, Slack's 36 pt select (`PrefsSelectButton`, `preferences/003`'s
+/// "Everything") as wide as its widest item, at least 240 pt and at most the measure, help 4 pt under it.
 package struct PrefsPopUpRow: View {
     /// The label line.
     let label: String
@@ -207,7 +209,7 @@ package struct PrefsPopUpRow: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PopUpButton(items: items, selection: $selection).controlSize(.large).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
+            PopUpButton(items: items, selection: $selection).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
                 .fixedSize().padding(.top, 6).accessibilityLabel(label)
             if let help {
                 PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
@@ -217,32 +219,42 @@ package struct PrefsPopUpRow: View {
     }
 }
 
-/// An `NSPopUpButton` at the large control size, in SwiftUI.
+/// Slack's select (`PrefsSelectButton`) in SwiftUI.
 struct PopUpButton: NSViewRepresentable {
     /// The items.
     let items: [String]
     /// The chosen item.
     @Binding var selection: Int
 
-    /// The button.
-    func makeNSView(context: Context) -> NSPopUpButton {
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        button.controlSize = .large
+    /// The select.
+    func makeNSView(context: Context) -> PrefsSelectButton {
+        let button = PrefsSelectButton()
         button.target = context.coordinator
         button.action = #selector(Coordinator.changed(_:))
         return button
     }
 
-    /// Updates the items and the selection, and holds the large size: SwiftUI hands a hosted control the
-    /// environment's control size on every update, which would otherwise draw the 24 pt regular button.
-    func updateNSView(_ button: NSPopUpButton, context: Context) {
-        button.controlSize = .large
+    /// Updates the items, the selection and the contrast.
+    func updateNSView(_ button: PrefsSelectButton, context: Context) {
+        button.contrast = context.environment.fabricContrast
         if button.itemTitles != items {
             button.removeAllItems()
             button.addItems(withTitles: items)
+            button.invalidateIntrinsicContentSize()
         }
         button.selectItem(at: selection)
+        button.needsDisplay = true
         context.coordinator.selection = $selection
+    }
+
+    /// As wide as the widest item with the insets and chevron, at least 240 pt and at most the measure; 36 pt tall.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PrefsSelectButton, context: Context) -> CGSize? {
+        CGSize(width: Self.width(fitting: nsView.intrinsicContentSize.width), height: PrefsSelectButton.height)
+    }
+
+    /// The select's width for an intrinsic width of `intrinsic`.
+    static func width(fitting intrinsic: CGFloat) -> CGFloat {
+        min(PreferencesRows.measure, max(PrefsSelectButton.minimumWidth, intrinsic))
     }
 
     /// The coordinator that writes the choice back.
@@ -291,7 +303,9 @@ package struct PrefsValueRow: View {
     }
 }
 
-/// A status line (C69): one sentence in `prefsDescription` ending with a period, with at most one push button.
+/// A status line (C69): one sentence in `prefsDescription` ending with a period, with at most one push button, which
+/// sits on its own line 12 pt under the sentence as Slack's Preferences buttons do (`preferences/012`'s Set Email
+/// Notifications, `045`'s Get a Forwarding Address).
 package struct PrefsStatusLine: View {
     /// The sentence.
     let sentence: String
@@ -304,19 +318,19 @@ package struct PrefsStatusLine: View {
         self.button = button
     }
 
+    /// The gap between the sentence and the button under it.
+    package static let buttonGap: CGFloat = 12
+
     /// The line.
     package var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { content }
-            VStack(alignment: .leading, spacing: 6) { content }
-        }
+        VStack(alignment: .leading, spacing: Self.buttonGap) { content }
     }
 
     /// The sentence and the button.
     @ViewBuilder private var content: some View {
-        PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
+        PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         if let button {
-            Button(button.title, action: button.action).controlSize(.large).accessibilityLabel(button.title)
+            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).accessibilityLabel(button.title)
         }
     }
 }
@@ -352,7 +366,7 @@ package struct PrefsRowRemoval {
 
 /// A list card (C69): a bordered list as wide as the measure on `cardBackground`, a 1 pt `hairline` edge, radius 12,
 /// rows separated by hairlines; a row may end with an always-visible remove button, and the add button sits 8 pt
-/// under the card at the leading edge; empty, one centred line in `prefsDescription`, 64 pt tall.
+/// under the card at the leading edge; empty, Slack's empty-state well instead (`PrefsEmptyWell`, `preferences/057`).
 package struct PrefsListCard<Row: View>: View {
     /// The rows' titles, in order.
     let rows: [String]
@@ -396,7 +410,7 @@ package struct PrefsListCard<Row: View>: View {
         VStack(alignment: .leading, spacing: Self.addGap) {
             card
             if let add {
-                Button(add.title, action: add.action).controlSize(.large).accessibilityLabel(add.title)
+                Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).accessibilityLabel(add.title)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
@@ -406,7 +420,7 @@ package struct PrefsListCard<Row: View>: View {
     private var card: some View {
         VStack(spacing: 0) {
             if rows.isEmpty {
-                PrefsText(empty, role: .prefsDescription, colour: .fixed(.metaText)).frame(maxWidth: .infinity, minHeight: 64)
+                PrefsEmptyWell(empty)
             } else {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
                     HStack(spacing: 8) {
@@ -424,9 +438,10 @@ package struct PrefsListCard<Row: View>: View {
             }
         }
         .frame(maxWidth: PreferencesRows.measure)
-        .background(colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
+        .background(rows.isEmpty ? Color.clear : colour(.cardBackground))
+        .clipShape(RoundedRectangle(cornerRadius: rows.isEmpty ? PrefsEmptyWell.radius : FabricMetric[.bannerRadius], style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(rows.isEmpty ? Color.clear : colour(.hairline), lineWidth: 1))
     }
 
     /// `role` in the display options' contrast.
@@ -446,7 +461,7 @@ package struct PrefsListCard<Row: View>: View {
     }
 }
 
-/// A quiet link (C69): `accent` text with no border and the link role, as Slack's Edit links.
+/// A quiet link (C69): `link` text with no border and the link role, as Slack's Edit and Learn more links (#1264A3).
 package struct PrefsQuietLink: View {
     /// The title.
     let title: String
@@ -461,7 +476,7 @@ package struct PrefsQuietLink: View {
 
     /// The link.
     package var body: some View {
-        Button(action: action) { PrefsText(title, role: .prefsBody, colour: .fixed(.accent)) }.buttonStyle(.plain)
+        Button(action: action) { PrefsText(title, role: .prefsBody, colour: .fixed(.link)) }.buttonStyle(.plain)
             .accessibilityAddTraits(.isLink)
     }
 }
@@ -489,5 +504,39 @@ package struct PrefsKeyCap: View {
     /// `role` in the display options' contrast.
     private func colour(_ role: ColourRole) -> Color {
         Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+}
+
+/// Slack's empty-state well (C69, `preferences/057`'s "You haven't blocked any invitations…"): 48 pt tall on
+/// `prefsEmptyFill`, radius 8, an 18 pt `info.circle` 18 pt in, then the sentence 13 pt after it in 15/22 `prefsBody`,
+/// left-aligned.
+package struct PrefsEmptyWell: View {
+    /// The sentence.
+    let sentence: String
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// A well saying `sentence`.
+    package init(_ sentence: String) {
+        self.sentence = sentence
+    }
+
+    /// The well's minimum height.
+    package static let height: CGFloat = 48
+    /// The well's corner radius.
+    package static let radius: CGFloat = 8
+    /// The glyph.
+    package static let symbol = SymbolUse(.infoCircle, 18)
+
+    /// The well.
+    package var body: some View {
+        HStack(spacing: 13) {
+            Image(nsImage: FabricSymbol.image(Self.symbol) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast))).accessibilityHidden(true)
+            PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast))))
     }
 }

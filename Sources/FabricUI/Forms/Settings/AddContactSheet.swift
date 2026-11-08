@@ -1,0 +1,180 @@
+internal import AppKit
+internal import FabricCore
+internal import Foundation
+internal import SwiftUI
+
+/// The email and phone card's "Add Email or Phone Number" pull-down (3.24.2): Slack's bordered button with a chevron,
+/// offering Add Email Address… and Add Phone Number…, each opening the add sheet.
+struct AddContactMenu: View {
+    /// The form.
+    let model: AccountFormModel
+
+    /// The pull-down.
+    var body: some View {
+        Menu {
+            Button(AccountFormCopy.addEmail) { model.perform(.addContact(.email)) }.accessibilityLabel(AccountFormCopy.addEmail)
+            Button(AccountFormCopy.addPhone) { model.perform(.addContact(.phone)) }.accessibilityLabel(AccountFormCopy.addPhone)
+        } label: {
+            HStack(spacing: 6) {
+                Text(AccountFormCopy.addContact)
+                Image(nsImage: FabricSymbol.image(SymbolUse(.chevronDown, 11, .semibold)) ?? NSImage()).renderingMode(.template)
+            }
+        }
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(PrefsButtonStyle()).fixedSize()
+        .accessibilityLabel(AccountFormCopy.addContact)
+    }
+}
+
+/// The add-address sheet (3.24.2), a [C67] sheet 420 pt wide: the address (an email, or a country and a number), then
+/// either the code the server sent, typed and verified, or the server's own confirmation (its email link or text)
+/// followed by Continue; Resend asks again in the same session. Each page's inline error line says what the last step
+/// met.
+struct AddContactSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// The account's server, which the confirmation pages name.
+    let server: String
+    /// The typed email address.
+    @State private var email = ""
+    /// The chosen country (an ISO 3166 region), the Mac's region at first.
+    @State private var country = Locale.current.region?.identifier ?? "US"
+    /// The typed phone number.
+    @State private var number = ""
+    /// The typed code.
+    @State private var code = ""
+
+    /// The sheet's width.
+    static let width: CGFloat = 420
+
+    /// The sheet.
+    var body: some View {
+        let state = model.contactSheet ?? .entering(.email, problem: nil)
+        PrefsSheet(title(state), width: Self.width, leading: resendButton(state), close: { model.perform(.closeContactSheet) }) {
+            pageBody(state)
+        } footer: {
+            footer(state)
+        }
+    }
+
+    /// The title of `state`'s page.
+    private func title(_ state: ContactSheetState) -> String {
+        switch state {
+        case .confirming(.email, _, _): AccountFormCopy.checkEmail
+        default: state.kind == .email ? AccountFormCopy.addEmailTitle : AccountFormCopy.addPhoneTitle
+        }
+    }
+
+    /// The page of `state`.
+    @ViewBuilder private func pageBody(_ state: ContactSheetState) -> some View {
+        switch state {
+        case .entering(let kind, let problem):
+            addressFields(kind)
+            if let problem {
+                PrefsErrorLine(problem)
+            }
+        case .sending(let kind):
+            addressFields(kind).disabled(true)
+        case .enterCode(_, let address, let problem):
+            PrefsText(AccountFormCopy.codeSent(to: address), role: .prefsBody, colour: .fixed(.bodyText))
+            labelled(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
+            if let problem {
+                PrefsErrorLine(problem)
+            }
+        case .confirming(let kind, _, let problem):
+            PrefsText(kind == .email ? AccountFormCopy.openTheLink(server) : AccountFormCopy.textConfirms(server), role: .prefsBody, colour: .fixed(.bodyText))
+            if let problem {
+                PrefsErrorLine(problem)
+            }
+        case .finishing(_, let address):
+            PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText))
+        }
+    }
+
+    /// The first page's fields.
+    @ViewBuilder private func addressFields(_ kind: ContactKind) -> some View {
+        switch kind {
+        case .email:
+            labelled(AccountFormCopy.emailAddress) { PrefsTextInput(AccountFormCopy.emailAddress, text: $email) }
+        case .phone:
+            labelled(AccountFormCopy.country) {
+                PopUpButton(items: Self.countries.map(\.name), selection: Binding(
+                    get: { Self.countries.firstIndex { $0.code == country } ?? 0 },
+                    set: { country = Self.countries[$0].code }))
+                .fixedSize().accessibilityLabel(AccountFormCopy.country)
+            }
+            labelled(AccountFormCopy.phoneNumber) { PrefsTextInput(AccountFormCopy.phoneNumber, text: $number) }
+        }
+    }
+
+    /// `field` under its label in `prefsLabel`.
+    private func labelled(_ label: String, @ViewBuilder field: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+            field()
+        }
+    }
+
+    /// The footer of `state`'s page: Resend leading on the code and confirmation pages, then Cancel and the step's
+    /// default button.
+    @ViewBuilder private func footer(_ state: ContactSheetState) -> some View {
+        switch state {
+        case .entering(let kind, _), .sending(let kind):
+            let sending = if case .sending = state { true } else { false }
+            if sending {
+                ProgressView().controlSize(.small)
+            }
+            cancel.disabled(sending)
+            primary(AccountFormCopy.continueTitle, enabled: !sending && ready(kind)) {
+                model.perform(.submitContact(kind == .email ? .email(email) : .phone(country: country, number: number)))
+            }
+        case .enterCode:
+            cancel
+            primary(AccountFormCopy.verify, enabled: !code.trimmingCharacters(in: .whitespaces).isEmpty) { model.perform(.submitContactCode(code)) }
+        case .confirming:
+            cancel
+            primary(AccountFormCopy.continueTitle, enabled: true) { model.perform(.finishContact) }
+        case .finishing:
+            ProgressView().controlSize(.small)
+            cancel.disabled(true)
+            primary(AccountFormCopy.continueTitle, enabled: false) {}
+        }
+    }
+
+    /// Whether the first page's fields are filled.
+    private func ready(_ kind: ContactKind) -> Bool {
+        switch kind {
+        case .email: email.contains("@")
+        case .phone: number.contains { $0.isNumber }
+        }
+    }
+
+    /// Cancel.
+    private var cancel: some View {
+        Button(AccountFormCopy.cancel) { model.perform(.closeContactSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+            .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
+    }
+
+    /// The footer's leading Resend Code, Resend Email or Resend Text, on the pages that wait for the server's message.
+    private func resendButton(_ state: ContactSheetState) -> AnyView? {
+        let title: String
+        switch state {
+        case .enterCode: title = AccountFormCopy.resendCode
+        case .confirming(.email, _, _): title = AccountFormCopy.resendEmail
+        case .confirming(.phone, _, _): title = AccountFormCopy.resendText
+        case .entering, .sending, .finishing: return nil
+        }
+        return AnyView(Button(title) { model.perform(.resendContact) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(title))
+    }
+
+    /// The default button.
+    private func primary(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction)
+            .accessibilityLabel(title).disabled(!enabled)
+    }
+
+    /// The countries the phone page offers: every ISO region the Mac names, by name.
+    static let countries: [(code: String, name: String)] = Locale.Region.isoRegions
+        .compactMap { region in Locale.current.localizedString(forRegionCode: region.identifier).map { (region.identifier, $0) } }
+        .filter { $0.0.count == 2 }
+        .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
+}

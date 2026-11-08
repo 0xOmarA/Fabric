@@ -4,6 +4,7 @@ import ImageIO
 import FabricCore
 import FabricPresentation
 import FabricProtocol
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -38,6 +39,38 @@ struct RoomListAvatarTests {
         #expect(plainRow?.showsAvatarImage == false)
         window.close()
         await store.release()
+    }
+
+    /// A direct conversation's row shows its person's default avatar, seeded by their user ID so it matches their
+    /// messages, in compact and standard rows; a direct conversation whose person is not known yet falls back to the
+    /// room ID, and a room keeps its monogram (C28).
+    @Test func directRowShowsItsPersonsDefaultAvatar() throws {
+        // Arrange
+        let ava = try UserId("@ava:example.org")
+        let direct = try Self.item("!dm-ava:example.org", direct: true, peer: ava)
+        let unknown = try Self.item("!dm-new:example.org", direct: true, peer: nil)
+        let room = try Self.item("!design:example.org", direct: false, peer: nil)
+        let avatars = RecordingRoomAvatars()
+
+        // Act
+        let shown = [(direct, RoomListDensity.compact), (direct, .standard), (unknown, .compact), (room, .standard)].map { item, density in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 320, height: 52))
+            row.configure(item, density: density, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars)
+            return row.avatarContent
+        }
+
+        // Assert
+        #expect(shown[0] == .defaultAvatar(userID: ava.rawValue))
+        #expect(shown[1] == .defaultAvatar(userID: ava.rawValue))
+        #expect(shown[2] == .defaultAvatar(userID: "!dm-new:example.org"))
+        #expect(shown[3] == .roomMonogram(roomID: "!design:example.org", name: "Room"))
+    }
+
+    /// A list item of `room` titled "Room", direct or not, with `peer` as its direct conversation's person.
+    static func item(_ room: String, direct: Bool, peer: UserId?) throws -> RoomListItem {
+        RoomListItem(
+            id: try RoomId(room), section: .rooms, title: .plain(UserText("Room")), avatar: .none, preview: .none, badge: .none,
+            directness: direct ? .direct : .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy, directPeer: peer)
     }
 
     /// The loaded row view of `room`, or `nil` when the table has no row for it: AppKit raises an exception that ends

@@ -71,6 +71,10 @@ package final class MainWindowController: NSWindowController {
     package let header = ConversationHeaderView()
     /// The toolbar of 3.3.2.
     package let toolbar = MainToolbar()
+    /// The toolbar's search field, its scope and its suggestions panel (3.6.1, 3.6.2).
+    package let searchField: SearchFieldController
+    /// The shown account's search: the model and the results card (3.6.3).
+    package internal(set) var search: WindowSearch?
     /// Hands the menu bar's actions to their registered responders (the window's delegate).
     package let router = FabricMenuRouter()
     /// The menu bar, whose Conversation and Help menus ask this window what to show.
@@ -95,6 +99,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
+    var searchNamings = 0
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
     /// Follows the shown conversation's facts.
@@ -110,6 +116,8 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
+    package private(set) var signInPage: NSViewController?
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -169,6 +177,12 @@ package final class MainWindowController: NSWindowController {
     var settingsPending = false
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
+    /// The users of every account signed in on this Mac (the registry's ownable accounts), opened or not, which the
+    /// search field's placeholder reads (3.6.1): one entry per account, so two accounts of one user count twice.
+    package var signedInUsers: () async -> [UserId] = { [] }
+    /// Where the window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3): the window's own state unless a
+    /// test stands in for the window server, which an off-screen window never reaches.
+    package var presence: () -> MainWindowPresence = { .unknown }
     /// Opens the session of another account for a navigation, or says why there is none.
     package var openAccount: (AccountKey) async -> AccountOpening = { _ in .unreadable }
     /// Window-tracking and input monitors of the attention publisher.
@@ -177,6 +191,8 @@ package final class MainWindowController: NSWindowController {
     private let input: InputActivityMonitor
     /// Follows the window's appearance, so the transcript's baked ink follows light and dark.
     private var appearanceObservation: NSKeyValueObservation?
+    /// The Quick Look windows search opened over a series of files, kept until the user closes them.
+    var quickLooks: [QuickLookSeriesWindowController] = []
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -247,6 +263,7 @@ package final class MainWindowController: NSWindowController {
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
+        searchField = SearchFieldController(field: toolbar.search.searchField, census: census)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -255,6 +272,7 @@ package final class MainWindowController: NSWindowController {
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
+        toolbar.window = window
         window.setContentSize(Self.initialSize)
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in
@@ -266,9 +284,22 @@ package final class MainWindowController: NSWindowController {
         window.delegate = router
         router.closing = { [weak self] in
             self?.releaseTyping()
+            // The ring mirrors leave the closing window for the screen's corner (3.25.3).
+            self?.placeRingMirrors(at: .screen)
+        }
+        router.moved = { [weak self] in
+            self?.placeRingMirrors()
         }
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        searchField.attach(to: window, host: shell.field)
+        // The one hook of the split view's layout the results card follows; each account's presenter is reached through
+        // `search`, so switching accounts adds nothing to the hook.
+        let placeCards = split.layoutChanged
+        split.layoutChanged = { [weak self] in
+            placeCards()
+            self?.search?.presenter.followLayout()
+        }
         toolbar.onCall = { [weak self] in
             self?.session?.calls.coordinator.inCallItemPressed()
         }
@@ -377,19 +408,20 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations,
             echoClock: parts.echoClock)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
     /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
-    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
+    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19);
+    /// a search result the account showed beside its results is not restored, as it was never a visit.
     package func show(session: AccountSession, restoring: Bool = true) {
         leaveShownAccount(for: session)
         self.session = session
         dismissStorePage()
-        toolbar.scopeSearch(.account)
+        dismissSignInPage()
         if case .hidden = toolbar.state {
             toolbar.apply(.shown(call: .none))
         }
@@ -416,6 +448,7 @@ package final class MainWindowController: NSWindowController {
         }
         applyRowDensity()
         showRail(of: session)
+        configureSearch(for: session)
         clearInspector()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
@@ -423,7 +456,13 @@ package final class MainWindowController: NSWindowController {
         windowHealth.show(session)
         settings?.showAccounts()
         if restoring, let room = session.shownRoom {
-            session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
+            // A search result shown beside the results is no visit (3.6.5): the account comes back to its history's
+            // conversation, not to the old search's preview.
+            if let committed = history.current?.room, committed != room {
+                session.show(committed, anchor: .liveEnd, thread: .main)
+            } else {
+                session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
+            }
         } else {
             session.showNoRoom()
         }
@@ -456,6 +495,7 @@ package final class MainWindowController: NSWindowController {
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
         session = nil
+        dismissSignInPage()
         shell.rail.showSpaces(nil)
         settings?.showAccounts()
         clearInspector()
@@ -511,15 +551,34 @@ package final class MainWindowController: NSWindowController {
         }
     }
 
-    /// Shows `controller` (the sign-in form) in place of an account.
+    /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
+    /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
+    /// around it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
         settings?.showAccounts()
         sidebar.showStatus("")
-        sidebar.show(controller)
         pane.showStatus("")
+        dismissSignInPage()
+        toolbar.apply(.hidden)
+        let page = controller.view
+        page.frame = shell.view.bounds
+        page.autoresizingMask = [.width, .height]
+        shell.addChild(controller)
+        shell.view.addSubview(page)
+        signInPage = controller
         followShownConversation()
+    }
+
+    /// Takes the sign-in page down, if it is up.
+    private func dismissSignInPage() {
+        guard let page = signInPage else {
+            return
+        }
+        page.view.removeFromSuperview()
+        page.removeFromParent()
+        signInPage = nil
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).
@@ -554,7 +613,7 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
-    private func open(_ resolution: LinkResolution) {
+    func open(_ resolution: LinkResolution) {
         switch resolution {
         case .destination(let destination):
             navigate(to: destination)
@@ -819,6 +878,13 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var quitSheets = 0
     /// Media rows asked to open.
     package var mediaOpens = 0
+    /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
+    package var quickLookSeries: [QuickLookSeries] = []
+    /// The people whose profile card a click opened, in order.
+    package var profileCards: [UserId] = []
+    /// The people's photos the profile card and the person page in the profile panel asked the media repository for,
+    /// in order.
+    package var profilePhotos: [MxcUri] = []
     /// Originals fetched into a local file for a viewer.
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.

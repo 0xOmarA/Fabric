@@ -18,7 +18,11 @@ extension AppScene {
     /// scene's room writers (which write the account's user, `AppScene.me`) seed its rooms too. The registry lists it
     /// after the first account, so the window shows the first at launch. With `registry` (a running process's), the row is
     /// written through it, so that process hears the accounts change as it does for an account signing in while it runs.
-    func signInSecondAccount(access: TokenAccess = .member, registry running: AccountRegistry? = nil) async throws -> RegisteredAccount {
+    /// With `token`, the account's requests carry its own credential, so a test can tell which account sent a request;
+    /// by default it shares the first account's.
+    func signInSecondAccount(
+        access: TokenAccess = .member, registry running: AccountRegistry? = nil, token: AccessToken = AppScene.accessToken
+    ) async throws -> RegisteredAccount {
         let account = try AccountKey("5ce9e5ce9e5ce9e5ce9e5ce9e5ce9e02")
         let device = try DeviceId("APPROLEDEV2")
         let store = StoreLocation(root: paths, account: account)
@@ -35,7 +39,7 @@ extension AppScene {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: AppScene.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        let tokens = IssuedTokens(access: token, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         let sealing = custodian.sealingKey(for: account)
         try await AppScene.write(asOwnerOf: store, sealing: sealing, projections: false, context: AppScene.context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)

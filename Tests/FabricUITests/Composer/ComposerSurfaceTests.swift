@@ -192,7 +192,7 @@ struct ComposerPlaceholderTests {
         // Act
         let open = ComposerSubject(header: header(.publicRoom, notEncrypted: true))
         let invited = ComposerSubject(header: header(.privateRoom, notEncrypted: false))
-        let person = ComposerSubject(header: header(.person(.personMonogram(userID: "@ava:example.org", name: "Ava")), notEncrypted: false))
+        let person = ComposerSubject(header: header(.person(.defaultAvatar(userID: "@ava:example.org")), notEncrypted: false))
 
         // Assert
         #expect(open == ComposerSubject(name: "Room", glyph: .number, notEncrypted: true))

@@ -182,8 +182,20 @@ nonisolated package enum FormsCopy {
     package static let requestSent = "Request sent"
     /// A guest's caption on a row that would ask to join (3.16.2).
     package static let guestsCantAsk = "Guest accounts can't ask to join"
+    /// A guest's row in a room whose `guest_can_join` is false (3.16.2).
+    package static let guestsNotAllowed = "This conversation doesn't allow guests"
+    /// A row of a room the account is banned from (3.16.2).
+    package static let banned = "You're banned from this conversation"
+    /// A pending request's button (3.16.2).
+    package static let cancelRequest = "Cancel Request"
+    /// A guest caption's button (3.16.2).
+    package static let createAccount = "Create Account…"
     /// The needs-an-invitation caption.
     package static let needsInvitation = "You need an invitation to join this conversation"
+    /// A restricted child whose allowed rooms the account is in none of ([C60]).
+    package static func membersOnly(_ name: String?) -> String {
+        "Only members of \(name ?? "another space") can join this conversation"
+    }
 
     /// The server chip, "on example.org".
     package static func onServer(_ server: String) -> String {
@@ -284,6 +296,10 @@ nonisolated package enum FormsCopy {
     package static let copy = "Copy"
     /// Name and Photo.
     package static let nameAndPhoto = "Name and Photo"
+    /// A chosen file that is not a picture (3.18.2).
+    package static func notAPicture(_ file: String) -> String {
+        "\u{201C}\(file)\u{201D} isn't a picture Fabric can use. Choose a PNG, JPEG, HEIC or GIF."
+    }
     /// The photo's Edit menu item that opens the image panel.
     package static let choosePhoto = "Choose Photo\u{2026}"
 }

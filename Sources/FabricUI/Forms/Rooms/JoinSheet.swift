@@ -87,10 +87,10 @@ package final class JoinSheetController: FormSheetController {
             first = box.field
             body.append(box)
         }
-        let cancel = FormKit.button(FormsCopy.cancel, style: .outlined, height: 32, minimumWidth: 72)
+        let cancel = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
-        let join = FormKit.button(asking ? FormsCopy.askToJoin : FormsCopy.join, style: .green, height: 32, minimumWidth: 64)
+        let join = FormKit.dialogButton(asking ? FormsCopy.askToJoin : FormsCopy.join, style: .green)
         join.target = self
         join.action = #selector(confirmPressed)
         join.keyEquivalent = "\r"

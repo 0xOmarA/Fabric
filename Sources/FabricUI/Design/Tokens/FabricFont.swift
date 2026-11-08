@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricTextLayout
 
 /// A role's size, weight, design, slant, scaling, line limit, line height and kern (DESIGN.md 2.2).
 nonisolated package struct TextStyle: Sendable, Hashable {
@@ -16,7 +17,7 @@ nonisolated package struct TextStyle: Sendable, Hashable {
     package let lines: LineLimit
     /// The paragraph's exact line height, or the font's own.
     package let lineHeight: LineHeight
-    /// The kern, set only on the three display roles.
+    /// The kern: Lato is set at its own tracking, as Slack sets it, so no role sets one now.
     package let kern: TextKern
 
     /// A style; most roles are the standard design, upright, fixed, unlimited, natural line height and system kern.
@@ -82,18 +83,20 @@ nonisolated package enum TextScaling: Sendable, Hashable {
     }
 }
 
-/// The weights Fabric uses (2.2: Regular to Heavy, nothing lighter).
+/// The weights Fabric uses (2.2: Lato's Regular to Black, nothing lighter).
 nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
     /// Regular: body and secondary text.
     case regular
     /// Medium: only `mentionOther`, `headerTabCount` and the typed search query.
     case medium
-    /// Semibold: the selected row, tabs, section headers, counts, the date pill.
+    /// Semibold: tabs, counts.
     case semibold
-    /// Bold: names, titles and unread rows.
+    /// Bold: section headers, the date pill, card titles.
     case bold
-    /// Heavy: only `introTitle`, `listScopeName` and the rail's tile initials.
+    /// Heavy: only `introTitle` and the rail's tile initials.
     case heavy
+    /// Black: Slack's sender names, the conversation and workspace titles and unread rows.
+    case black
 
     /// The AppKit weight.
     package var appKit: NSFont.Weight {
@@ -103,19 +106,33 @@ nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
         case .semibold: .semibold
         case .bold: .bold
         case .heavy: .heavy
+        case .black: .black
+        }
+    }
+
+    /// Lato's weight.
+    var lato: LatoWeight {
+        switch self {
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
         }
     }
 }
 
-/// The typeface designs Fabric uses; all of them are the system's.
+/// The typeface designs Fabric uses (principle 19): Lato, Slack's face, for text and Monaco, Slack's code face, for
+/// code.
 nonisolated package enum FontDesign: Sendable, Hashable, CaseIterable {
-    /// SF Pro.
+    /// Lato.
     case standard
-    /// SF Mono: code, View Source, the recovery key.
+    /// Monaco: code, View Source, the recovery key.
     case monospaced
-    /// SF Pro with tabular digits: times and counts, so columns align and changing digits never jump.
+    /// Lato with tabular digits: times and counts, so columns align and changing digits never jump.
     case monospacedDigits
-    /// SF Pro Rounded: only the verification numbers.
+    /// Lato with tabular digits: the verification numbers (SF Pro Rounded until Fabric took Slack's face).
     case rounded
 }
 
@@ -123,7 +140,7 @@ nonisolated package enum FontDesign: Sendable, Hashable, CaseIterable {
 nonisolated package enum FontSlant: Sendable, Hashable, CaseIterable {
     /// Upright.
     case upright
-    /// Italic, through `NSFontDescriptor.withSymbolicTraits(.italic)`.
+    /// Italic: Lato Italic, or Lato Bold Italic from bold up.
     case italic
 }
 
@@ -143,7 +160,7 @@ nonisolated package enum LineHeight: Sendable, Hashable {
     case exact(CGFloat)
 }
 
-/// A role's kern (2.2: set only on `introTitle`, `headerTitle` and `listScopeName`).
+/// A role's kern (2.2: none since Fabric took Lato; the case stays for a role that needs one).
 nonisolated package enum TextKern: Sendable, Hashable {
     /// The system's tracking for the size.
     case system
@@ -163,7 +180,7 @@ nonisolated package enum TextColour: Sendable, Hashable {
     case inherent
 }
 
-/// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s from the system font only (`fontsAreSystemFonts`).
+/// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s in Lato and Monaco only (`Typeface`, `fontsAreLatoOrMonaco`).
 ///
 /// ```swift
 /// label.font = FabricFont.font(.listRow, list: listSize)
@@ -192,8 +209,8 @@ nonisolated package enum FabricFont {
         return attributes
     }
 
-    /// The monogram's font for a tile of `side` points (2.2 `monogram`, C28): semibold, 40 percent of the side for two
-    /// initials and 50 percent for one.
+    /// The monogram's font for a tile of `side` points (2.2 `monogram`, C28): Lato semibold, 40 percent of the side for
+    /// two initials and 50 percent for one.
     package static func monogram(side: CGFloat, initials: MonogramInitialCount) -> NSFont {
         font(size: side * initials.share, weight: .semibold, design: .standard, slant: .upright)
     }
@@ -204,22 +221,20 @@ nonisolated package enum FabricFont {
     /// The side from which a person's monogram shows two initials (2.2: "two initials at 28 pt and above").
     package static let monogramTwoInitialsFrom: CGFloat = 28
 
-    /// The system font of a size, weight, design and slant.
+    /// Apple Color Emoji at `size`, for an emoji drawn on its own (an emoji monogram).
+    package static func emoji(size: CGFloat) -> NSFont {
+        Typeface.emoji(size: size) as NSFont
+    }
+
+    /// Lato (or Monaco for `.monospaced`) of a size, weight, design and slant. Monaco has one weight and no italic.
     package static func font(size: CGFloat, weight: FontWeight, design: FontDesign, slant: FontSlant = .upright) -> NSFont {
-        let base: NSFont
-        switch design {
-        case .standard: base = NSFont.systemFont(ofSize: size, weight: weight.appKit)
-        case .monospaced: base = NSFont.monospacedSystemFont(ofSize: size, weight: weight.appKit)
-        case .monospacedDigits: base = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight.appKit)
-        case .rounded:
-            let system = NSFont.systemFont(ofSize: size, weight: weight.appKit)
-            base = system.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? system
-        }
-        guard slant == .italic else {
-            return base
-        }
-        let italic = base.fontDescriptor.withSymbolicTraits(.italic)
-        return NSFont(descriptor: italic, size: size) ?? base
+        let font: CTFont =
+            switch design {
+            case .standard: Typeface.font(weight: weight.lato, slant: slant == .italic ? .italic : .upright, size: size)
+            case .monospaced: Typeface.monospaced(size: size)
+            case .monospacedDigits, .rounded: Typeface.tabularDigits(weight: weight.lato, size: size)
+            }
+        return font as NSFont
     }
 }
 

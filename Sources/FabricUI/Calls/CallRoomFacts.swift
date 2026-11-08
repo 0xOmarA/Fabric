@@ -43,4 +43,19 @@ struct RoomFactsLabels: CallLabels {
     func name(of counterpart: CallCounterpart, in room: RoomId) -> UserText {
         names(room) ?? fallback.name(of: counterpart, in: room)
     }
+
+    /// The fallback's avatar of `counterpart`.
+    func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent {
+        fallback.avatar(of: counterpart, in: room)
+    }
+
+    /// The fallback's own name.
+    func ownName() -> UserText? {
+        fallback.ownName()
+    }
+
+    /// The fallback's own avatar.
+    func ownAvatar() -> AvatarContent? {
+        fallback.ownAvatar()
+    }
 }

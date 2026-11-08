@@ -1,7 +1,7 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricWork
 internal import os
 
@@ -16,10 +16,19 @@ internal import os
 /// `set_presence=offline` from then on, and a full account also publishes it; turning it on submits `online`. The
 /// status message is left as it is.
 ///
-/// A saved status message rides on the same command, so it carries the presence the user chose last: the choice this
-/// setting made when the store does not hold it yet (the owner imports commands later), the stored one otherwise. The
-/// setting's commands reach the inbox one at a time, in the order the user made them, so the last command always
-/// carries the user's last choice and a status saved while the checkbox is turned off never turns presence back on.
+/// A saved status message is a command of its own that carries no presence: the owner keeps the presence the outbox
+/// holds when it imports it, and the inbox imports in the order the commands were recorded, so a status saved while
+/// the checkbox is being turned off never turns presence back on, whatever the store held when the status was saved.
+///
+/// The Status field shows the account's status as the server last reported it (`m.presence`'s `status_msg` for the
+/// account's own user, read once on demand when the setting starts following), so a status set in another client shows
+/// here; a status Fabric recorded shows from the outbox until the server reports another. Whichever of the two changed
+/// last wins; the server's first report wins over the outbox's first read.
+///
+/// The setting's commands reach the inbox one at a time, in the order the user made them. Every imported command
+/// raises the outbox row's revision by one, so the setting knows the revision the row reaches once all of its
+/// recorded commands are imported; until then, and while a command is being recorded, reads show the user's own
+/// choice and message rather than an older stored one, so the checkbox and the field never flip back.
 ///
 /// ```swift
 /// let presence = settings.presence
@@ -41,12 +50,18 @@ package final class PresenceSetting {
     package private(set) var showOnline = OnlineVisibility.notRead
     /// The status message as last read, or as the user just set it; nil until read.
     package private(set) var statusMessage: String?
-    /// The message the user set that the store does not hold yet.
+    /// The message the user set that the store may not hold yet.
     private var pendingStatus: String?
-    /// The user's choice the store does not hold yet, set when the user makes it, before its command is submitted: a
-    /// status saved meanwhile carries it, and reads that still show the earlier choice are not shown, so the checkbox
-    /// does not flip back while the owner imports the command.
+    /// The user's last choice, which the store may not hold yet: set when the user makes it, before its command is
+    /// submitted, so reads that still show an earlier choice are not shown while the owner imports the command.
     private var pending: OnlineVisibility?
+    /// The last choice whose command was recorded and may not be imported yet: what `pending` falls back to when a
+    /// later choice cannot be recorded.
+    private var recorded: OnlineVisibility?
+    /// The revision the outbox row reaches once every command the setting recorded is imported; nil when none waits.
+    private var awaited: OutboxRevision?
+    /// The stored choice as last read.
+    private var stored = OnlineVisibility.notRead
     /// How many choices the user made, so a choice whose command failed gives way to the one before it only when no
     /// later choice was made.
     private var choices = 0
@@ -56,17 +71,28 @@ package final class PresenceSetting {
     private var turns: [TrackedResumer<Void, Never>] = []
     /// Counts for tests and diagnostics.
     package private(set) var statistics = PresenceSettingStatistics()
+    /// The account's own presence as the server reports it, when followed (a full account's).
+    private let reports: OwnPresenceReports?
+    /// The message the outbox held at its last read; nil before the first.
+    private var outboxMessage: String?
+    /// The message the server reported last for the account; nil before its first report.
+    private var reportedMessage: String?
+    /// The message shown while nothing the user set waits: whichever of the outbox's and the server's changed last.
+    private var latestMessage: String?
 
-    /// The setting of the account whose store `readers` and `feed` reach, submitting through `commands`.
-    package init(readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter) {
+    /// The setting of the account whose store `readers` and `feed` reach, submitting through `commands`, showing the
+    /// status the server reports in `reports` when given.
+    package init(readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, reports: OwnPresenceReports? = nil) {
         self.readers = readers
         self.feed = feed
         self.commands = commands
+        self.reports = reports
         tasks = ModelTasks(census: feed.census)
     }
 
     /// Reads the stored choice now and after every commit of the account's feed. It subscribes before the first read,
-    /// so a choice committed in between wakes it.
+    /// so a choice committed in between wakes it. With `reports`, it also follows the server's reports of the account's
+    /// own presence and asks the server for it once.
     package func startFollowing() {
         let subscription = feed.subscribeToEveryCommit()
         tasks.spawn { [weak self] in
@@ -76,33 +102,60 @@ package final class PresenceSetting {
                 await self?.read()
             }
         }
+        guard let reports else {
+            return
+        }
+        let changes = reports.ephemeral.changes()
+        tasks.spawn { [weak self] in
+            self?.takeReport()
+            for await _ in changes {
+                self?.takeReport()
+            }
+        }
+        tasks.spawn {
+            await reports.refresh()
+        }
     }
 
-    /// Records the user's choice: shown online (`online`) or offline (`offline`). The choice holds from now on, for a
-    /// status saved before its command is recorded too; one that could not be recorded gives way to the choice before.
+    /// Takes the server's latest report of the account's own status when it changed.
+    private func takeReport() {
+        guard let reports, let report = reports.ephemeral.snapshot().presence[reports.user] else {
+            return
+        }
+        let message = report.statusMessage ?? ""
+        guard message != reportedMessage else {
+            return
+        }
+        reportedMessage = message
+        latestMessage = message
+        applyStatus(pendingStatus ?? message)
+    }
+
+    /// Records the user's choice: shown online (`online`) or offline (`offline`). The choice holds from now on; one
+    /// that could not be recorded gives way to the last choice that was, or to the stored one.
     package func setShowOnline(_ show: Bool) async -> PresenceChoiceOutcome {
         let choice: OnlineVisibility = show ? .shown : .hidden
-        let before = pending
         choices += 1
         let made = choices
         pending = choice
         await takeTurn()
         defer { endTurn() }
         do throws(CommandSubmitFailure) {
-            _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: Self.presence(of: choice))))
+            try await submit(SetPresenceCommand(presence: Self.presence(of: choice)))
         } catch {
             Log.ui.error("the presence choice could not be recorded: \(String(describing: error), privacy: .public)")
             if choices == made {
-                pending = before
+                pending = recorded
             }
             return .notRecorded(error)
         }
+        recorded = choice
         apply(choice)
         return .recorded
     }
 
-    /// Records the user's status message (`status_msg`, 3.24.2's Status field), keeping the presence the user chose
-    /// (`chosenPresence()`), after the setting's earlier commands; an empty message clears it.
+    /// Records the user's status message (`status_msg`, 3.24.2's Status field) in a command that keeps the presence
+    /// the outbox holds when it is imported, after the setting's earlier commands; an empty message clears it.
     package func setStatus(_ text: String) async -> PresenceChoiceOutcome {
         let status: PresenceStatusChoice
         if text.isEmpty {
@@ -117,8 +170,7 @@ package final class PresenceSetting {
         await takeTurn()
         defer { endTurn() }
         do throws(CommandSubmitFailure) {
-            let presence = try await chosenPresence()
-            _ = try await commands.submit(try Self.command(SetPresenceCommand(presence: presence, status: status)))
+            try await submit(SetPresenceCommand(keepingPresence: status))
         } catch {
             Log.ui.error("the status message could not be recorded: \(String(describing: error), privacy: .public)")
             return .notRecorded(error)
@@ -128,19 +180,17 @@ package final class PresenceSetting {
         return .recorded
     }
 
-    /// The presence the user chose last: the setting's choice while the store does not hold it, the stored one
-    /// otherwise. The store alone would answer the choice before one whose command the owner has not imported yet.
-    private func chosenPresence() async throws(CommandSubmitFailure) -> OwnPresence {
-        if let pending {
-            return Self.presence(of: pending)
-        }
-        let stored: OwnPresence
+    /// Submits `payload` while holding the turn, and raises the revision the setting waits for by the one its import
+    /// adds: one past the stored revision, or past the revision earlier recorded commands will reach.
+    private func submit(_ payload: SetPresenceCommand) async throws(CommandSubmitFailure) {
+        let revision: OutboxRevision
         do throws(StoreFailure) {
-            stored = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
+            revision = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.revision(in: snapshot) }.value
         } catch {
             throw .storage(error)
         }
-        return pending.map(Self.presence(of:)) ?? stored
+        _ = try await commands.submit(try Self.command(payload))
+        awaited = OutboxRevision(max(awaited?.value ?? 0, revision.value) + 1)
     }
 
     /// Waits until none of the setting's earlier commands is being submitted, then takes the turn: the commands reach
@@ -167,23 +217,31 @@ package final class PresenceSetting {
         choice == .hidden ? .offline : .online
     }
 
-    /// Reads the stored choice.
+    /// Reads the stored choice. Once no command is being submitted and the row has reached the revision of the
+    /// setting's last recorded command, the stored choice and message are the user's: what the setting kept gives way.
     private func read() async {
         do {
-            let (chosen, message) = try await readers.read { snapshot throws(StoreFailure) in
-                (try PresenceOutbox.chosen(in: snapshot), try PresenceOutbox.statusMessage(in: snapshot))
+            let (chosen, message, revision) = try await readers.read { snapshot throws(StoreFailure) in
+                (try PresenceOutbox.chosen(in: snapshot), try PresenceOutbox.statusMessage(in: snapshot), try PresenceOutbox.revision(in: snapshot))
             }.value
             statistics.reads += 1
-            if pendingStatus == nil || pendingStatus == message {
+            stored = chosen == .offline ? .hidden : .shown
+            if !submitting, awaited.map({ revision >= $0 }) ?? true {
+                awaited = nil
+                recorded = nil
+                pending = nil
                 pendingStatus = nil
-                applyStatus(message)
             }
-            let stored: OnlineVisibility = chosen == .offline ? .hidden : .shown
-            if let pending, pending != stored {
-                return
+            if message != outboxMessage {
+                /* The outbox's first read gives way to a report the server already made; a later change of the outbox
+                   (a status recorded here) is the newest. */
+                if outboxMessage != nil || latestMessage == nil {
+                    latestMessage = message
+                }
+                outboxMessage = message
             }
-            pending = nil
-            apply(stored)
+            applyStatus(pendingStatus ?? latestMessage ?? message)
+            apply(pending ?? stored)
         } catch {
             Log.ui.error("the presence choice could not be read: \(String(describing: error), privacy: .public)")
             statistics.reads += 1
@@ -216,6 +274,24 @@ package final class PresenceSetting {
         } catch {
             throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "\(SetPresenceCommand.kind) declares invalid payload versions")))
         }
+    }
+}
+
+/// The server's reports of an account's own presence that the Status field shows: the account's user, the reports
+/// (`m.presence` from sync and on-demand reads, the window's `AccountEphemeral`), and the on-demand read of it.
+package struct OwnPresenceReports: Sendable {
+    /// The account's own user.
+    package let user: UserId
+    /// The reports.
+    package let ephemeral: any EphemeralReading
+    /// Asks the server for the account's own presence once (`GET /presence/{userId}/status`).
+    package let refresh: @Sendable () async -> Void
+
+    /// Reports of `user` in `ephemeral`, refreshed by `refresh`.
+    package init(user: UserId, ephemeral: any EphemeralReading, refresh: @escaping @Sendable () async -> Void) {
+        self.user = user
+        self.ephemeral = ephemeral
+        self.refresh = refresh
     }
 }
 

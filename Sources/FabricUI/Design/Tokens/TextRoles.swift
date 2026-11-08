@@ -6,15 +6,15 @@ internal import QuartzCore
 /// The text roles of DESIGN.md 2.2 (revision 3). The raw value is the role's name in the table, so the token test
 /// finds each row by it.
 nonisolated package enum TextRole: String, CaseIterable, Sendable {
-    /// senderName: 14 bold, one line, line height 20 ([C40]; [SM29]).
+    /// senderName: 15 black, one line, line height 22 ([C40]; [SM29]).
     case senderName
-    /// messageBody: 14 regular, line height 20 ([C41]; [SM30]).
+    /// messageBody: 15 regular, line height 22 ([C41]; [SM30]).
     case messageBody
     /// messageEmojiOnly: 32 regular, line height 40; one to three emoji or emotes and nothing else ([C41]; rich-content/024).
     case messageEmojiOnly
-    /// messageEmote (m.emote): 14 regular italic, line height 20; the sender's display name is its first word ([C41]).
+    /// messageEmote (m.emote): 15 regular italic, line height 22; the sender's display name is its first word ([C41]).
     case messageEmote
-    /// messageNotice (m.notice): 14 regular, line height 20 ([C41]).
+    /// messageNotice (m.notice): 15 regular, line height 22 ([C41]).
     case messageNotice
     /// messageTime: 12 regular, monospaced digits, one line ([C40]; [SM31]).
     case messageTime
@@ -26,13 +26,13 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case replyContext
     /// replyQuote: 13 regular, one line, line height 18 ([C52]).
     case replyQuote
-    /// decryptionPlaceholder ("Waiting for this message…", "Unable to decrypt"): 14 regular italic, one line ([C40]; 3.14).
+    /// decryptionPlaceholder ("Waiting for this message…", "Unable to decrypt"): 15 regular italic, one line ([C40]; 3.14).
     case decryptionPlaceholder
-    /// mentionOther: 14 medium ([C41]).
+    /// mentionOther: 15 medium ([C41]).
     case mentionOther
-    /// mentionSelf: 14 semibold ([C41]).
+    /// mentionSelf: 15 semibold ([C41]).
     case mentionSelf
-    /// searchMatch: 14 semibold; the matched words keep their run's size ([C64]).
+    /// searchMatch: 15 semibold; the matched words keep their run's size ([C64]).
     case searchMatch
     /// inlineCode: 13 regular monospaced ([C41]).
     case inlineCode
@@ -44,27 +44,27 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case pinnedLabel
     /// localNoticeLabel ("Only visible to you"): 12 regular, one line ([C47]).
     case localNoticeLabel
-    /// localNoticeTitle: 14 bold, two lines ([C47]).
+    /// localNoticeTitle: 15 bold, two lines ([C47]).
     case localNoticeTitle
     /// localNoticeDetail: 13 regular, line height 18 ([C47]).
     case localNoticeDetail
     /// fileName (over media): 12.5 regular, one line, line height 18 ([C42]).
     case fileName
-    /// fileCardTitle: 14 bold, one line ([C42]).
+    /// fileCardTitle: 15 bold, one line ([C42]).
     case fileCardTitle
     /// fileCardDetail ("Kind · size"): 12.5 regular, one line ([C42]).
     case fileCardDetail
     /// linkPreviewSite: 12 bold, one line ([C42]).
     case linkPreviewSite
-    /// linkPreviewTitle: 14 bold, two lines, line height 19 ([C42]).
+    /// linkPreviewTitle: 15 bold, two lines, line height 20.5 ([C42]).
     case linkPreviewTitle
     /// linkPreviewDescription: 13 regular, three lines, line height 18 ([C42]).
     case linkPreviewDescription
-    /// pollQuestion: 14 bold ([C44]).
+    /// pollQuestion: 15 bold ([C44]).
     case pollQuestion
     /// pollHint ("Choose one", "7 votes"): 12 regular, one line ([C44]).
     case pollHint
-    /// pollOption: 14 regular, two lines ([C44]).
+    /// pollOption: 15 regular, two lines ([C44]).
     case pollOption
     /// pollCount: 12 semibold, monospaced digits ([C44]).
     case pollCount
@@ -76,7 +76,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case viewThread
     /// threadDivider ("4 replies" in the right card): 12.5 regular, one line ([C54]).
     case threadDivider
-    /// reactionEmoji: 14 regular ([C49]).
+    /// reactionEmoji: 15 regular ([C49]).
     case reactionEmoji
     /// reactionCountLabel: 12 semibold, monospaced digits ([C49]).
     case reactionCountLabel
@@ -84,11 +84,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case receiptLine
     /// failureLine ("Not delivered · reason"): 13 regular, two lines ([C48]).
     case failureLine
-    /// datePill: 13 semibold, one line ([C45]; [SM41]).
+    /// datePill: 13 bold, one line ([C45]; [SM41]).
     case datePill
     /// newLabel ("New"): 11.5 bold, one line ([C45]; [SM42]).
     case newLabel
-    /// composerText: 14 regular, line height 21 ([C55]).
+    /// composerText: 15 regular, line height 22 ([C55]).
     case composerText
     /// composerFillRow ("Replying to Ava Chen", notices, "Uploading …"): 12.5 regular, one line; names 12.5 semibold ([C56]).
     case composerFillRow
@@ -100,15 +100,15 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case returnHint
     /// barText (join and replacement bars): 13 regular, two lines ([C60]).
     case barText
-    /// introTitle: 22 heavy, kern −0.5, two lines, line height 28 ([Dir 7]; [SM57]).
+    /// introTitle: 22 heavy, two lines, line height 28 ([Dir 7]; [SM57]).
     case introTitle
     /// introBody: 13 regular, three lines, line height 19 ([Dir 7]).
     case introBody
     /// introEncryption ("Messages here are …"): 13 regular, one line (3.14).
     case introEncryption
-    /// headerTitle (conversation and right-card titles): 17 bold, kern −0.35, one line ([C35]; [SM22]).
+    /// headerTitle (conversation and right-card titles): 18 black, one line ([C35]; [SM22]).
     case headerTitle
-    /// headerTopic: 13 regular, one line ([C35]; [SM23]).
+    /// headerTopic: 14 regular, one line ([C35]; [SM23]).
     case headerTopic
     /// headerSubtitle (the thread card's "# design-review"): 12.5 regular, one line ([C54]).
     case headerSubtitle
@@ -122,29 +122,29 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case notEncryptedBadge
     /// jumpPill: 13 semibold, one line ([C62]).
     case jumpPill
-    /// listScopeName: 18 heavy, kern −0.35, one line ([C32]; [SM17]).
+    /// listScopeName: 18 black, one line ([C32]; [SM17]).
     case listScopeName
     /// listScopeTopic: 12.5 regular, one line ([C32]).
     case listScopeTopic
     /// listSwitchLabel ("Unreads"): 12 regular, one line ([C32]).
     case listSwitchLabel
-    /// listRow: 14 regular, one line (13 small, 16 large) ([C34]; [SM15]).
+    /// listRow: 15 regular, one line (14 small, 17 large) ([C34]; [SM15]).
     case listRow
-    /// listRowUnread: 14 bold, one line (13 small, 16 large) ([C34]).
+    /// listRowUnread: 15 black, one line (14 small, 17 large) ([C34]).
     case listRowUnread
-    /// listRowSelected: 14 semibold, one line, bold while also unread (13 small, 16 large) ([C34]).
+    /// listRowSelected: 15 regular, one line, black while also unread (14 small, 17 large) ([C34]).
     case listRowSelected
     /// listRowSuffix ("left", "removed", "banned", "Leaving…", "request sent"): 13 regular, one line ([C34]).
     case listRowSuffix
-    /// listMoreRow ("4 more conversations to join"): 14 regular, one line ([C34]).
+    /// listMoreRow ("4 more conversations to join"): 15 regular, one line (14 small, 17 large) ([C34]).
     case listMoreRow
-    /// listSection: 13 semibold, one line (12 small, 15 large) ([C33]; [SM16]).
+    /// listSection: 15 bold, one line (14 small, 17 large) ([C33]; [SM16]).
     case listSection
     /// listCount: 11.5 bold, monospaced digits (10.5 small, 13 large) ([C29], [C34]).
     case listCount
     /// listCountTile: 11 semibold, monospaced digits ([C28]).
     case listCountTile
-    /// standardRowName: 14 regular, one line; bold when unread, semibold when selected ([C34]).
+    /// standardRowName: 15 regular, one line; bold when unread, semibold when selected ([C34]).
     case standardRowName
     /// standardRowPreview: 13 regular, two lines, line height 17 ([C34]).
     case standardRowPreview
@@ -152,7 +152,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case standardRowTime
     /// mentionsRowContext: 12 regular, one line ([C34]).
     case mentionsRowContext
-    /// mentionsRowName: 14 bold, one line ([C34]).
+    /// mentionsRowName: 15 bold, one line (14 small, 17 large) ([C34]).
     case mentionsRowName
     /// mentionsRowMessage: 13 regular, two lines, line height 18 ([C34]).
     case mentionsRowMessage
@@ -184,17 +184,17 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case searchGroup
     /// searchCoverage: 12.5 regular, two lines ([C64]).
     case searchCoverage
-    /// searchRowName: 14 semibold, one line ([C64]).
+    /// searchRowName: 15 semibold, one line ([C64]).
     case searchRowName
     /// searchRowDetail: 12.5 regular, one line ([C64]).
     case searchRowDetail
     /// searchCardContext: 12 regular, one line ([C64]).
     case searchCardContext
-    /// searchCardName: 14 bold, one line ([C64]).
+    /// searchCardName: 15 bold, one line ([C64]).
     case searchCardName
     /// searchCardTime: 12 regular, monospaced digits, one line ([C64]).
     case searchCardTime
-    /// searchCardSnippet: 14 regular, four lines, line height 20 ([C64]).
+    /// searchCardSnippet: 15 regular, four lines, line height 22 ([C64]).
     case searchCardSnippet
     /// onServerChip: 11 semibold, one line ([C64]).
     case onServerChip
@@ -204,7 +204,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case searchFootnote
     /// searchSuggestionHeader ("Recent Conversations"): 12.5 semibold, one line ([C63]).
     case searchSuggestionHeader
-    /// searchSuggestionName: 14 regular, one line ([C63]).
+    /// searchSuggestionName: 15 regular, one line ([C63]).
     case searchSuggestionName
     /// searchSuggestionDetail: 12.5 regular, one line ([C63]).
     case searchSuggestionDetail
@@ -230,11 +230,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case profilePaneName
     /// profileDetail (user ID, presence, local time): 12.5 regular, one line ([S13]).
     case profileDetail
-    /// accountMenuName: 14 semibold, one line ([S19]).
+    /// accountMenuName: 15 semibold, one line ([S19]).
     case accountMenuName
     /// accountMenuID: 12 regular, one line ([S19]).
     case accountMenuID
-    /// memberName: 14 bold, one line ([S13]; channel-header/041).
+    /// memberName: 15 bold, one line ([S13]; channel-header/041).
     case memberName
     /// memberDetail: 12 regular, one line ([S13]).
     case memberDetail
@@ -260,29 +260,32 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case emptyBody
     /// fullPageHeadline (locked account, store that cannot open): 22 bold, two lines ([C38]).
     case fullPageHeadline
-    /// fullPageBody: 14 regular, three lines, line height 20 ([C38]).
+    /// fullPageBody: 15 regular, three lines, line height 22 ([C38]).
     case fullPageBody
-    /// prefsPaneTitle (a Settings pane's name in its header): 22 bold, one line, line height 28 ([C69]; 3.24 pane layout).
+    /// prefsPaneTitle (a Settings pane's name in its header): 22 Black, one line, line height 28, as Slack's Preferences
+    /// title (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsPaneTitle
     /// prefsSectionTitle: 15 bold, one line, line height 20 ([C69]; 3.24 pane layout).
     case prefsSectionTitle
-    /// prefsDescription (section descriptions, status lines, empty list cards): 13 regular, line height 18 ([C69]; 3.24 pane layout).
+    /// prefsDescription (section descriptions, status lines, empty list cards): 15 regular, line height 22, Slack's
+    /// Preferences descriptions (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsDescription
-    /// prefsBody (checkbox and radio titles, read-only values): 14 regular, line height 20 ([C69]; 3.24 pane layout).
+    /// prefsBody (checkbox and radio titles, read-only values): 15 regular, line height 22 ([C69]; 3.24 pane layout).
     case prefsBody
-    /// prefsHelp (help under a control, "Here's an example:"): 12.5 regular, line height 17 ([C69]; 3.24 pane layout).
+    /// prefsHelp (help under a control, "Here's an example:"): 13 regular, line height 18, Slack's "Here's an example:"
+    /// (`preferences/045`; [C69]; 3.24 pane layout).
     case prefsHelp
-    /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 14 semibold, one line, line height 20 ([C69]; 3.24 pane layout).
+    /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 15 bold, one line, line height 22, as Slack's "What to notify you about" ([C69]; 3.24 pane layout).
     case prefsLabel
-    /// prefsNavRow (pane rows and "Add Account…" in the pane list): 14 regular, one line, line height 18; semibold when selected (3.24 pane list).
+    /// prefsNavRow (pane rows and "Add Account…" in the pane list): 15 regular, one line, line height 19.5; semibold when selected (3.24 pane list).
     case prefsNavRow
-    /// prefsNavAccount (an account row's display name): 14 semibold, one line, line height 18 (3.24 pane list).
+    /// prefsNavAccount (an account row's display name): 15 semibold, one line, line height 19.5 (3.24 pane list).
     case prefsNavAccount
     /// prefsNavAccountDetail (an account row's user ID, or "Guest"): 12 regular, one line, line height 16 (3.24 pane list).
     case prefsNavAccountDetail
-    /// setupTitle (sign-in, first run): 26 bold, two lines (revision 2 [S22]).
+    /// setupTitle (sign-in, first run): 48 black, two lines, Slack's sign-in headline ([S22], `states/002`).
     case setupTitle
-    /// setupBody: 13 regular, centred (revision 2 [S22]).
+    /// setupBody: 18 regular, centred, Slack's sign-in lead ([S22], `states/002`).
     case setupBody
     /// sasEmoji: 40 regular ([Dir 11.4]).
     case sasEmoji
@@ -302,80 +305,80 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     /// The role's size, weight, design, scaling, lines, line height and kern.
     package var style: TextStyle {
         switch self {
-        case .senderName: TextStyle(14, .bold, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(20))
-        case .messageBody: TextStyle(14, .regular, scaling: .transcript, lineHeight: .exact(20))
+        case .senderName: TextStyle(15, .black, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(22))
+        case .messageBody: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageEmojiOnly: TextStyle(32, .regular, scaling: .transcript, lineHeight: .exact(40))
-        case .messageEmote: TextStyle(14, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(20))
-        case .messageNotice: TextStyle(14, .regular, scaling: .transcript, lineHeight: .exact(20))
+        case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
+        case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .gutterTime: TextStyle(10.5, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .editedMark: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyContext: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
-        case .decryptionPlaceholder: TextStyle(14, .regular, slant: .italic, scaling: .transcript, lines: .atMost(1))
-        case .mentionOther: TextStyle(14, .medium, scaling: .transcript)
-        case .mentionSelf: TextStyle(14, .semibold, scaling: .transcript)
-        case .searchMatch: TextStyle(14, .semibold, scaling: .transcript)
+        case .decryptionPlaceholder: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lines: .atMost(1))
+        case .mentionOther: TextStyle(15, .medium, scaling: .transcript)
+        case .mentionSelf: TextStyle(15, .semibold, scaling: .transcript)
+        case .searchMatch: TextStyle(15, .semibold, scaling: .transcript)
         case .inlineCode: TextStyle(13, .regular, design: .monospaced, scaling: .transcript)
         case .codeBlock: TextStyle(12.5, .regular, design: .monospaced, scaling: .transcript, lineHeight: .exact(18))
         case .systemEvent: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2), lineHeight: .exact(18))
         case .pinnedLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .localNoticeLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
-        case .localNoticeTitle: TextStyle(14, .bold, scaling: .transcript, lines: .atMost(2))
+        case .localNoticeTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(2))
         case .localNoticeDetail: TextStyle(13, .regular, scaling: .transcript, lineHeight: .exact(18))
         case .fileName: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
-        case .fileCardTitle: TextStyle(14, .bold, scaling: .transcript, lines: .atMost(1))
+        case .fileCardTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(1))
         case .fileCardDetail: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .linkPreviewSite: TextStyle(12, .bold, scaling: .transcript, lines: .atMost(1))
-        case .linkPreviewTitle: TextStyle(14, .bold, scaling: .transcript, lines: .atMost(2), lineHeight: .exact(19))
+        case .linkPreviewTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(2), lineHeight: .exact(20.5))
         case .linkPreviewDescription: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(3), lineHeight: .exact(18))
-        case .pollQuestion: TextStyle(14, .bold, scaling: .transcript)
+        case .pollQuestion: TextStyle(15, .bold, scaling: .transcript)
         case .pollHint: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
-        case .pollOption: TextStyle(14, .regular, scaling: .transcript, lines: .atMost(2))
+        case .pollOption: TextStyle(15, .regular, scaling: .transcript, lines: .atMost(2))
         case .pollCount: TextStyle(12, .semibold, design: .monospacedDigits, scaling: .transcript)
         case .replyCount: TextStyle(13, .bold, scaling: .transcript, lines: .atMost(1))
         case .lastReply: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .viewThread: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .threadDivider: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
-        case .reactionEmoji: TextStyle(14, .regular, scaling: .transcript)
+        case .reactionEmoji: TextStyle(15, .regular, scaling: .transcript)
         case .reactionCountLabel: TextStyle(12, .semibold, design: .monospacedDigits, scaling: .transcript)
         case .receiptLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
         case .failureLine: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
-        case .datePill: TextStyle(13, .semibold, scaling: .transcript, lines: .atMost(1))
+        case .datePill: TextStyle(13, .bold, scaling: .transcript, lines: .atMost(1))
         case .newLabel: TextStyle(11.5, .bold, scaling: .transcript, lines: .atMost(1))
-        case .composerText: TextStyle(14, .regular, scaling: .transcript, lineHeight: .exact(21))
+        case .composerText: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .composerFillRow: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .composerFillQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .typingLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .returnHint: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .barText: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
-        case .introTitle: TextStyle(22, .heavy, lines: .atMost(2), lineHeight: .exact(28), kern: .points(-0.5))
+        case .introTitle: TextStyle(22, .heavy, lines: .atMost(2), lineHeight: .exact(28))
         case .introBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(19))
         case .introEncryption: TextStyle(13, .regular, lines: .atMost(1))
-        case .headerTitle: TextStyle(17, .bold, lines: .atMost(1), kern: .points(-0.35))
-        case .headerTopic: TextStyle(13, .regular, lines: .atMost(1))
+        case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
+        case .headerTopic: TextStyle(14, .regular, lines: .atMost(1))
         case .headerSubtitle: TextStyle(12.5, .regular, lines: .atMost(1))
         case .headerTab: TextStyle(13, .semibold, lines: .atMost(1))
         case .headerTabCount: TextStyle(13, .medium, lines: .atMost(1))
         case .facepileCount: TextStyle(13, .semibold, design: .monospacedDigits)
         case .notEncryptedBadge: TextStyle(11.5, .semibold, lines: .atMost(1))
         case .jumpPill: TextStyle(13, .semibold, lines: .atMost(1))
-        case .listScopeName: TextStyle(18, .heavy, lines: .atMost(1), kern: .points(-0.35))
+        case .listScopeName: TextStyle(18, .black, lines: .atMost(1))
         case .listScopeTopic: TextStyle(12.5, .regular, lines: .atMost(1))
         case .listSwitchLabel: TextStyle(12, .regular, lines: .atMost(1))
-        case .listRow: TextStyle(14, .regular, scaling: .list(small: 13, large: 16), lines: .atMost(1))
-        case .listRowUnread: TextStyle(14, .bold, scaling: .list(small: 13, large: 16), lines: .atMost(1))
-        case .listRowSelected: TextStyle(14, .semibold, scaling: .list(small: 13, large: 16), lines: .atMost(1))
+        case .listRow: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
+        case .listRowUnread: TextStyle(15, .black, scaling: .list(small: 14, large: 17), lines: .atMost(1))
+        case .listRowSelected: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowSuffix: TextStyle(13, .regular, scaling: .list(small: 12, large: 15), lines: .atMost(1))
-        case .listMoreRow: TextStyle(14, .regular, scaling: .list(small: 13, large: 16), lines: .atMost(1))
-        case .listSection: TextStyle(13, .semibold, scaling: .list(small: 12, large: 15), lines: .atMost(1))
+        case .listMoreRow: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
+        case .listSection: TextStyle(15, .bold, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listCount: TextStyle(11.5, .bold, design: .monospacedDigits, scaling: .list(small: 10.5, large: 13))
         case .listCountTile: TextStyle(11, .semibold, design: .monospacedDigits, scaling: .list(small: 10, large: 12.5))
-        case .standardRowName: TextStyle(14, .regular, scaling: .list(small: 13, large: 16), lines: .atMost(1))
+        case .standardRowName: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .standardRowPreview: TextStyle(13, .regular, scaling: .list(small: 12, large: 15), lines: .atMost(2), lineHeight: .exact(17))
         case .standardRowTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .list(small: 11, large: 13.5), lines: .atMost(1))
         case .mentionsRowContext: TextStyle(12, .regular, scaling: .list(small: 11, large: 13.5), lines: .atMost(1))
-        case .mentionsRowName: TextStyle(14, .bold, scaling: .list(small: 13, large: 16), lines: .atMost(1))
+        case .mentionsRowName: TextStyle(15, .bold, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .mentionsRowMessage: TextStyle(13, .regular, scaling: .list(small: 12, large: 15), lines: .atMost(2), lineHeight: .exact(18))
         case .listEmptyTitle: TextStyle(15, .bold, lines: .atMost(1))
         case .listEmptyBody: TextStyle(12.5, .regular, lineHeight: .exact(17))
@@ -391,17 +394,17 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .searchTitle: TextStyle(16.5, .bold, lines: .atMost(1))
         case .searchGroup: TextStyle(13, .bold, lines: .atMost(1))
         case .searchCoverage: TextStyle(12.5, .regular, lines: .atMost(2))
-        case .searchRowName: TextStyle(14, .semibold, lines: .atMost(1))
+        case .searchRowName: TextStyle(15, .semibold, lines: .atMost(1))
         case .searchRowDetail: TextStyle(12.5, .regular, lines: .atMost(1))
         case .searchCardContext: TextStyle(12, .regular, lines: .atMost(1))
-        case .searchCardName: TextStyle(14, .bold, lines: .atMost(1))
+        case .searchCardName: TextStyle(15, .bold, lines: .atMost(1))
         case .searchCardTime: TextStyle(12, .regular, design: .monospacedDigits, lines: .atMost(1))
-        case .searchCardSnippet: TextStyle(14, .regular, lineHeight: .exact(20))
+        case .searchCardSnippet: TextStyle(15, .regular, lineHeight: .exact(22))
         case .onServerChip: TextStyle(11, .semibold, lines: .atMost(1))
         case .serverSearchButton: TextStyle(13, .semibold, lines: .atMost(1))
         case .searchFootnote: TextStyle(11.5, .regular, lines: .atMost(2))
         case .searchSuggestionHeader: TextStyle(12.5, .semibold, lines: .atMost(1))
-        case .searchSuggestionName: TextStyle(14, .regular, lines: .atMost(1))
+        case .searchSuggestionName: TextStyle(15, .regular, lines: .atMost(1))
         case .searchSuggestionDetail: TextStyle(12.5, .regular, lines: .atMost(1))
         case .popoverTitle: TextStyle(13.5, .semibold, lines: .atMost(1))
         case .popoverGroup: TextStyle(12.5, .semibold, lines: .atMost(1))
@@ -414,9 +417,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .profileCardName: TextStyle(17, .bold, lines: .atMost(2))
         case .profilePaneName: TextStyle(22, .bold, lines: .atMost(2))
         case .profileDetail: TextStyle(12.5, .regular, lines: .atMost(1))
-        case .accountMenuName: TextStyle(14, .semibold, lines: .atMost(1))
+        case .accountMenuName: TextStyle(15, .semibold, lines: .atMost(1))
         case .accountMenuID: TextStyle(12, .regular, lines: .atMost(1))
-        case .memberName: TextStyle(14, .bold, lines: .atMost(1))
+        case .memberName: TextStyle(15, .bold, lines: .atMost(1))
         case .memberDetail: TextStyle(12, .regular, lines: .atMost(1))
         case .sheetTitle: TextStyle(22, .bold, lines: .atMost(2))
         case .sheetBody: TextStyle(13, .regular)
@@ -429,18 +432,18 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .emptyTitle: TextStyle(17, .bold, lines: .atMost(1))
         case .emptyBody: TextStyle(13, .regular, lines: .atMost(2), lineHeight: .exact(18))
         case .fullPageHeadline: TextStyle(22, .bold, lines: .atMost(2))
-        case .fullPageBody: TextStyle(14, .regular, lines: .atMost(3), lineHeight: .exact(20))
-        case .prefsPaneTitle: TextStyle(22, .bold, lines: .atMost(1), lineHeight: .exact(28))
+        case .fullPageBody: TextStyle(15, .regular, lines: .atMost(3), lineHeight: .exact(22))
+        case .prefsPaneTitle: TextStyle(22, .black, lines: .atMost(1), lineHeight: .exact(28))
         case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(20))
-        case .prefsDescription: TextStyle(13, .regular, lineHeight: .exact(18))
-        case .prefsBody: TextStyle(14, .regular, lineHeight: .exact(20))
-        case .prefsHelp: TextStyle(12.5, .regular, lineHeight: .exact(17))
-        case .prefsLabel: TextStyle(14, .semibold, lines: .atMost(1), lineHeight: .exact(20))
-        case .prefsNavRow: TextStyle(14, .regular, lines: .atMost(1), lineHeight: .exact(18))
-        case .prefsNavAccount: TextStyle(14, .semibold, lines: .atMost(1), lineHeight: .exact(18))
+        case .prefsDescription: TextStyle(15, .regular, lineHeight: .exact(22))
+        case .prefsBody: TextStyle(15, .regular, lineHeight: .exact(22))
+        case .prefsHelp: TextStyle(13, .regular, lineHeight: .exact(18))
+        case .prefsLabel: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
+        case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
+        case .prefsNavAccount: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccountDetail: TextStyle(12, .regular, lines: .atMost(1), lineHeight: .exact(16))
-        case .setupTitle: TextStyle(26, .bold, lines: .atMost(2))
-        case .setupBody: TextStyle(13, .regular)
+        case .setupTitle: TextStyle(48, .black, lines: .atMost(2), lineHeight: .exact(52))
+        case .setupBody: TextStyle(18, .regular, lineHeight: .exact(26))
         case .sasEmoji: TextStyle(40, .regular)
         case .sasEmojiName: TextStyle(11, .regular, lines: .atMost(1))
         case .sasNumber: TextStyle(28, .semibold, design: .rounded)
@@ -588,11 +591,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsBody: .role(.fixed(.bodyText))
         case .prefsHelp: .role(.fixed(.metaText))
         case .prefsLabel: .role(.fixed(.bodyText))
-        case .prefsNavRow: .role(.fixed(.bodyText))
-        case .prefsNavAccount: .role(.fixed(.bodyText))
+        case .prefsNavRow: .role(.fixed(.nameText))
+        case .prefsNavAccount: .role(.fixed(.nameText))
         case .prefsNavAccountDetail: .role(.fixed(.metaText))
         case .setupTitle: .role(.fixed(.bodyText))
-        case .setupBody: .role(.fixed(.metaText))
+        case .setupBody: .role(.fixed(.signInSecondaryText))
         case .sasEmoji: .inherent
         case .sasEmojiName: .role(.fixed(.metaText))
         case .sasNumber: .role(.fixed(.bodyText))

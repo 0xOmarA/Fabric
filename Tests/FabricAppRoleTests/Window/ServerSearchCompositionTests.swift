@@ -42,9 +42,8 @@ struct ServerSearchCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.searchAnswer)
         }
         await open.waitUntilOwned()
-        await open.scene.settled { open.window.perform(.searchAllRooms) }
-        let pane = try #require(open.window.inspector.shown as? SearchPaneController)
-        pane.search(for: "budget")
+        let pane = try #require(open.window.search)
+        await open.scene.settled { pane.search(for: "budget") }
         await open.scene.settle { pane.results.displayed.count == 1 && pane.results.statusText == nil }
         let offer = pane.results.serverOffer
         let localOnly = pane.results.displayed.map(\.hit.event)
@@ -55,8 +54,7 @@ struct ServerSearchCompositionTests {
         let listed = pane.results.displayed.map(\.hit.event)
         let sources = pane.results.displayed.map(\.source)
         let detail = pane.results.displayed.last?.detail
-        let row = try #require(pane.results.displayed.firstIndex { $0.hit.event == Self.older })
-        pane.results.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        pane.results.choose(Self.older)
         await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: Self.room, event: Self.older)) }
         let rest = await open.scene.rest()
         let searches = open.scene.transport.count(.post, Self.searchPath)
@@ -71,7 +69,7 @@ struct ServerSearchCompositionTests {
         #expect(searches == 1)
         #expect(listed == [Self.newer, Self.older])
         #expect(sources == [.local, .server])
-        #expect(detail?.hasPrefix("From the server") == true)
+        #expect(detail == "on server")
         #expect(shownRoom == Self.room)
         #expect(contextRequests == 0)
     }
@@ -83,7 +81,7 @@ struct ServerSearchCompositionTests {
             return false
         }
         switch results.server {
-        case .notOffered, .failed: return true
+        case .notOffered, .failed, .unsupported: return true
         case .offered, .searching, .more, .finished: return false
         }
     }

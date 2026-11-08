@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import FabricJSON
 import FabricTestHarness
+import FabricTextLayout
 import Foundation
 import ImageIO
 import QuartzCore
@@ -178,7 +179,7 @@ struct RenderRequest {
     /// A request for `key` of `set` with standard options, the default text size, media loaded, no menus and the
     /// window key.
     init(
-        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions = .standard, transcriptTextSize: Double = 13, media: MediaReadiness = .ready,
+        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions = .standard, transcriptTextSize: Double = 15, media: MediaReadiness = .ready,
         menus: [NSMenu] = [], keyState: DesignKeyState = .key
     ) {
         self.key = key
@@ -230,8 +231,9 @@ enum RenderFailure: Error, Equatable {
 }
 
 /// The process-wide settings renders need, set once before the first scene composes its app (DESIGN.md 5.2, 5.4): font
-/// smoothing off and the `en_US` locale in the volatile argument domain, so nothing is written to preferences, and
-/// UTC as the process's time zone, so every time a render shows is the corpus's own and never this Mac's zone.
+/// smoothing off and the `en_US` locale in the volatile argument domain, so nothing is written to preferences, UTC as
+/// the process's time zone, so every time a render shows is the corpus's own and never this Mac's zone, and Fabric's
+/// Lato faces registered for the process (`Typeface`, principle 19) before any view measures text.
 @MainActor
 enum RenderProcess {
     /// Whether the settings were applied.
@@ -249,6 +251,7 @@ enum RenderProcess {
         if let utc = TimeZone(identifier: "UTC") {
             NSTimeZone.default = utc
         }
+        Typeface.registerBundledFaces()
         prepared = .done
     }
 

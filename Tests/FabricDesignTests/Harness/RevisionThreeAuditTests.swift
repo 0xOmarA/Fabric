@@ -194,23 +194,22 @@ struct RevisionThreeAuditTests {
         #expect(byView[9] == nil, "\(findings)")
     }
 
-    /// `fontsAreSystemFonts` over a real render (principle 19): labels drawn in the system font, its monospaced form,
-    /// its rounded design and its Headline text style pass, as AppKit records them; a Helvetica label and a Menlo label
-    /// (a code block that left SF Mono) in the same window are each flagged once.
-    @Test func fontAuditFlagsRunsOutsideTheSystemFaces() throws {
+    /// `fontsAreLatoOrMonaco` over a real render (principle 19): labels drawn through FabricFont's roles (Lato regular,
+    /// Lato black, Lato italic, Lato's tabular digits, Monaco for code), Apple Color Emoji and an emoji-only label in the
+    /// system font pass, as AppKit records them; a label left in the system font (a role that fell back to SF Pro), a
+    /// Helvetica label and a Menlo label in the same window are each flagged once.
+    @Test func fontAuditFlagsRunsOutsideLatoAndMonaco() throws {
         // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
-        let roundedDescriptor = try #require(NSFont.systemFont(ofSize: 13).fontDescriptor.withDesign(.rounded))
-        let rounded = try #require(NSFont(descriptor: roundedDescriptor, size: 13))
-        let helvetica = try #require(NSFont(name: "Helvetica", size: 13))
-        let menlo = try #require(NSFont(name: "Menlo-Regular", size: 13))
         let fonts: [(String, NSFont)] = [
-            ("System", NSFont.systemFont(ofSize: 13)), ("Mono", NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)), ("Rounded", rounded),
-            ("Headline", NSFont.preferredFont(forTextStyle: .headline)), ("Helvetica", helvetica), ("Menlo", menlo),
+            ("Body", FabricFont.font(.messageBody)), ("Name", FabricFont.font(.senderName)), ("Emote", FabricFont.font(.messageEmote)),
+            ("Count", FabricFont.font(.listCount)), ("Code", FabricFont.font(.inlineCode)), ("Emoji", FabricFont.emoji(size: 15)),
+            ("\u{1F44D}", NSFont.systemFont(ofSize: 15)), ("System", NSFont.systemFont(ofSize: 15)),
+            ("Helvetica", try #require(NSFont(name: "Helvetica", size: 15))), ("Menlo", try #require(NSFont(name: "Menlo-Regular", size: 15))),
         ]
         for (index, entry) in fonts.enumerated() {
-            let label = FixtureWindows.label(entry.0, frame: NSRect(x: 40, y: 40 + index * 30, width: 200, height: 20), colour: .labelColor)
+            let label = FixtureWindows.label(entry.0, frame: NSRect(x: 40, y: 20 + index * 26, width: 200, height: 20), colour: .labelColor)
             label.font = entry.1
             content.addSubview(label)
         }
@@ -222,9 +221,9 @@ struct RevisionThreeAuditTests {
 
         // Assert
         let flagged = findings.compactMap { finding -> String? in
-            if case .fontNotSystem(_, let text) = finding.problem { text } else { nil }
+            if case .fontNotFabric(_, let text) = finding.problem { text } else { nil }
         }
-        #expect(flagged.sorted() == ["Helvetica", "Menlo"], "\(findings)")
+        #expect(flagged.sorted() == ["Helvetica", "Menlo", "System"], "\(findings)")
         #expect(findings.allSatisfy { $0.audit == .font })
     }
 

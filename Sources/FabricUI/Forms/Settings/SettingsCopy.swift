@@ -5,6 +5,10 @@ package import FabricPresentation
 nonisolated package enum SettingsCopy {
     /// The window's title while an account row is chosen.
     package static let accounts = "Accounts"
+    /// The name the window's modal header shows, as Slack's shows "Preferences": the app menu's Settings….
+    package static let windowTitle = "Settings"
+    /// The modal header's close ×.
+    package static let close = "Close"
     /// The command row under the account rows.
     package static let addAccount = "Add Account…"
     /// A guest account's second line in the pane list.
@@ -49,7 +53,7 @@ nonisolated package enum SettingsCopy {
         case .appearance: .paintbrush
         case .messagesAndMedia: .textBubble
         case .calls: .video
-        case .privacyAndSecurity: .handRaised
+        case .privacyAndSecurity: .lock
         case .agents: .appConnectedToAppBelowFill
         case .storage: .internaldrive
         case .advanced: .gearshape

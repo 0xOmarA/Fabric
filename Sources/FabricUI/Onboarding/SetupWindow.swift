@@ -1,7 +1,8 @@
 package import AppKit
 
-/// The setup window (DESIGN 3.22.1): content 560 × 720 pt under a transparent title bar with the title hidden, not
-/// resizable and with its zoom button disabled, no toolbar, showing one `SetupPageView`. The window's title is still
+/// The setup window (DESIGN 3.22.1): content the main window's default 1280 × 800 pt, where the app shows the page,
+/// under a transparent title bar with the title hidden, not resizable and with its zoom button disabled, no toolbar,
+/// showing one `SetupPageView`. The window's title is still
 /// the page's title, for the Window menu and VoiceOver; focus moves to the new page's first empty field, or its first
 /// method button.
 ///

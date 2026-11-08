@@ -20,7 +20,7 @@ struct MathsFallbackTests {
         let html = """
             This is an equation: <span data-mx-maths="\\sin(x)=\\frac{a}{b}\\label{eq}">sin(<i>x</i>)=<sup><i>a</i></sup>/<sub><i>b</i></sub></span>
             """
-        let italic = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .italic, size: 13))
+        let italic = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .italic, size: StyleMetrics(sheet: .standard).base))
 
         // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
@@ -39,7 +39,7 @@ struct MathsFallbackTests {
     @Test func blockMathsShowsItsFallbackBlocks() throws {
         // Arrange
         let html = "<div data-mx-maths=\"x^2\\tag{1}\">x<sup>2</sup></div>"
-        let body = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .upright, size: 13))
+        let body = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
 
         // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
@@ -58,7 +58,7 @@ struct MathsFallbackTests {
         // Arrange
         let inlineHTML = "<span data-mx-maths=\"\\hbox{x^2}\"></span>"
         let blockHTML = "<div data-mx-maths=\"\\vbox{y^3}\"> </div>"
-        let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: 13))
+        let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
 
         // Act
         let inline = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML))

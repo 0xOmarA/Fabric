@@ -122,7 +122,7 @@ nonisolated package enum RowLineStyle: Equatable {
     case fileTitle
 
     /// The font.
-    var font: NSFont {
+    package var font: NSFont {
         switch self {
         case .sender: FabricFont.font(.senderName)
         case .secondary: FabricFont.font(.messageTime)
@@ -143,7 +143,7 @@ nonisolated package enum RowLineStyle: Equatable {
     }
 
     /// The colour, resolved at draw time for the current appearance.
-    var color: NSColor {
+    package var color: NSColor {
         switch self {
         case .sender: FabricColor.color(.nameText)
         case .notice: FabricColor.color(.bodyText)

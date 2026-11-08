@@ -54,9 +54,10 @@ nonisolated struct MethodPage {
         return context.enteredUser.map { .text([SetupRun($0, emphasised: true)]) }
     }
 
-    /// Whether Continue can sign in with the password: both fields hold text and nothing runs.
+    /// Whether Continue can be pressed: whenever nothing runs, as Slack's sign-in button stays pressable over empty
+    /// fields; Continue over an empty field asks for it (`SetupContext.unfilled`).
     private var canSignIn: Bool {
-        !isBusy && context.holdsText(.password) && (context.enteredUser != nil || context.holdsText(.account))
+        !isBusy
     }
 
     /// The account field (when step 1 gave a server address), the region pop-up while it reads as a number, the
@@ -68,6 +69,9 @@ nonisolated struct MethodPage {
         var parts: [SetupPart] = []
         if context.enteredUser == nil {
             parts.append(.field(SetupField(.account, placeholder: SetupCopy.accountPlaceholder)))
+            if context.unfilled == .account, !isBusy {
+                parts.append(.notice(.refusal(SetupCopy.enterAccount)))
+            }
             if context.accountReadsAsNumber {
                 parts.append(.regionPopUp(context.region))
             }
@@ -77,6 +81,8 @@ nonisolated struct MethodPage {
             parts.append(.notice(.status(AuthCopy.signingIn)))
         } else if let refusal = passwordRefusal {
             parts.append(.notice(.refusal(refusal)))
+        } else if context.unfilled == .password {
+            parts.append(.notice(.refusal(SetupCopy.enterPassword)))
         }
         let waiting = probeHint(options.probeLines.underForgotPassword ?? options.probeLines.underCreateAccount)
         switch options.passwordReset {

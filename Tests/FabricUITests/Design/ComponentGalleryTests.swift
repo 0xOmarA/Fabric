@@ -235,7 +235,7 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
     /// sheet is laid out; a render case fails when a sheet's layout gives it another number.
     static func bands(of sheet: GallerySheet) -> Int {
         switch sheet {
-        case .avatars: 4
+        case .avatars: 6
         case .marks: 3
         case .avatarGroups, .localNotices, .toasts, .inlineErrorLine: 1
         case .fieldAndCards: 3
@@ -244,8 +244,8 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
         case .sheets: 2
         case .preferencesRows: 6
         case .typography: 10
-        case .colours: 10
-        case .symbols: 11
+        case .colours: 11
+        case .symbols: 12
         }
     }
 }

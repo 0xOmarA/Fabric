@@ -82,6 +82,7 @@ package final class SetupFlowController: NSViewController {
         if case .askingServer = state {
             context.route = .methods
             context.retry = nil
+            context.unfilled = nil
             self.reset = nil
         }
         pageView.show(page(for: state))
@@ -101,6 +102,9 @@ package final class SetupFlowController: NSViewController {
     /// being edited stays in the window, so typing goes on.
     package func edit(_ field: SetupFieldID, text: String) {
         context.values[field] = text
+        if context.unfilled == field {
+            context.unfilled = nil
+        }
         pageView.show(page(for: model.state))
     }
 
@@ -123,6 +127,12 @@ package final class SetupFlowController: NSViewController {
             model.phoneRegion = region
             pageView.show(page(for: model.state))
         case .signInWithPassword:
+            if let empty = emptyPasswordField() {
+                context.unfilled = empty
+                pageView.show(page(for: model.state))
+                return
+            }
+            context.unfilled = nil
             attempt(action)
             model.signIn(user: context.enteredUser ?? context.values[.account] ?? "", password: context.values[.password] ?? "")
         case .continueWithOAuth:
@@ -139,6 +149,12 @@ package final class SetupFlowController: NSViewController {
         case .openSignInCode:
             show(.signInCode)
         case .submitSignInCode:
+            guard context.holdsText(.signInCode) else {
+                context.unfilled = .signInCode
+                pageView.show(page(for: model.state))
+                return
+            }
+            context.unfilled = nil
             attempt(action)
             model.signIn(code: context.values[.signInCode] ?? "")
         case .openGuest:
@@ -178,6 +194,15 @@ package final class SetupFlowController: NSViewController {
         model.submitServer(text)
     }
 
+    /// The first field the password sign-in needs that holds no text: the account, when step 1 gave no Matrix ID, then
+    /// the password.
+    private func emptyPasswordField() -> SetupFieldID? {
+        if context.enteredUser == nil, !context.holdsText(.account) {
+            return .account
+        }
+        return context.holdsText(.password) ? nil : .password
+    }
+
     /// Remembers `action` as the attempt Try Again repeats.
     private func attempt(_ action: SetupAction) {
         context.retry = action
@@ -196,6 +221,12 @@ package final class SetupFlowController: NSViewController {
             guard let reset else {
                 return
             }
+            guard context.holdsText(.resetContact) else {
+                context.unfilled = .resetContact
+                pageView.show(page(for: model.state))
+                return
+            }
+            context.unfilled = nil
             let text = context.values[.resetContact] ?? ""
             if reset.media == .phone || (reset.media == .emailAndPhone && SignInIdentifier.readsAsNumber(text)) {
                 reset.request(phone: text, country: context.region?.code ?? "")
@@ -209,11 +240,12 @@ package final class SetupFlowController: NSViewController {
                 reset?.submit(code: context.values[.code] ?? "")
             }
         case .resetPassword:
-            resetMismatch = context.values[.newPassword] != context.values[.verifyPassword]
+            let typed = context.values[.newPassword] ?? ""
+            resetMismatch = !typed.isEmpty && typed != (context.values[.verifyPassword] ?? "")
             if resetMismatch {
                 pageView.show(page(for: model.state))
             } else {
-                reset?.reset(newPassword: context.values[.newPassword] ?? "", otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
+                reset?.reset(newPassword: typed, otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
             }
         case .resend:
             reset?.startOver()
@@ -265,6 +297,7 @@ package final class SetupFlowController: NSViewController {
     /// Shows `route`'s page of the method page's family.
     private func show(_ route: SetupRoute) {
         context.route = route
+        context.unfilled = nil
         refresh()
     }
 

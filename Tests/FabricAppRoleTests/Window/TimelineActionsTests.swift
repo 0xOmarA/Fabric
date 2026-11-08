@@ -378,8 +378,8 @@ struct TimelineActionsTests {
         #expect(joins.map(\.action) == [.join(via: [try ServerName("fabric.test")])])
     }
 
-    /// A user link shows the user's profile in the open inspector, and its Send Message records exactly one direct chat
-    /// with that user.
+    /// A user link shows the user's person page in the profile panel, and its Message closes the panel and records
+    /// exactly one direct chat with that user.
     @Test func userLinkShowsTheProfileWhoseMessageButtonRecordsOneDirectChatWithTheUser() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1)
@@ -388,16 +388,18 @@ struct TimelineActionsTests {
         // Act
         bench.window.navigate(to: .user(bench.open.account.key, AppScene.alice))
         await bench.scene.settle { bench.window.inspector.content == .profile(AppScene.alice) }
-        let profile = try #require(bench.window.inspector.shown as? UserProfileController)
-        profile.message(nil)
-        let rest = await bench.scene.rest()
+        #expect(PersonPanelProbe.content(in: bench.window)?.userID == AppScene.alice.rawValue)
         let collapsed = bench.window.inspectorItem.isCollapsed
+        PersonPanelProbe.pressMessage(in: bench.window)
+        let rest = await bench.scene.rest()
+        let closed = bench.window.details.form
         let kinds = try await bench.commandKinds()
         let chats = try await bench.commands(of: OpenDMCommand.self)
         await bench.close()
 
         // Assert
         #expect(collapsed == false)
+        #expect(closed == DetailsForm.none)
         #expect(bench.scene.milestones.milestones.contains(.navigated(.profile(bench.open.account.key, AppScene.alice))))
         #expect(rest == .resting)
         #expect(kinds == before + [OpenDMCommand.kind.rawValue])

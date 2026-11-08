@@ -55,24 +55,18 @@ enum LayoutResources {
         return created
     }
 
-    /// Creates the font of `key`: the system UI font, the user's fixed-pitch font or Apple Color Emoji at the
-    /// key's size, with bold and italic traits applied where the family has them.
+    /// Creates the font of `key` (`Typeface`): Lato in the key's weight and slant, Monaco or Apple Color Emoji, at the
+    /// key's size. Monaco has one weight and no italic, so code keeps its face whatever the formatting around it.
     private static func makeFont(_ key: FontKey) -> CTFont {
         let size = CGFloat(key.size)
-        let base: CTFont =
-            switch key.family {
-            case .text:
-                CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName(".AppleSystemUIFont" as CFString, size, nil)
-            case .monospace:
-                CTFontCreateUIFontForLanguage(.userFixedPitch, size, nil) ?? CTFontCreateWithName("Menlo" as CFString, size, nil)
-            case .emoji:
-                CTFontCreateWithName("Apple Color Emoji" as CFString, size, nil)
-            }
-        let traits = key.symbolicTraits
-        guard !traits.isEmpty else {
-            return base
+        switch key.family {
+        case .text:
+            return Typeface.font(weight: key.weight == .bold ? .bold : .regular, slant: key.slant == .italic ? .italic : .upright, size: size)
+        case .monospace:
+            return Typeface.monospaced(size: size)
+        case .emoji:
+            return Typeface.emoji(size: size)
         }
-        return CTFontCreateCopyWithSymbolicTraits(base, 0, nil, traits, traits) ?? base
     }
 
     /// Creates the attribute dictionary of a run: its font, its colour (or the context's), its underline, its
@@ -196,28 +190,13 @@ struct FontKey: Hashable {
     let slant: FontSlant
     /// Size in points.
     let size: Double
-
-    /// The Core Text traits the weight and slant ask for.
-    var symbolicTraits: CTFontSymbolicTraits {
-        let bold: CTFontSymbolicTraits =
-            switch weight {
-            case .regular: []
-            case .bold: .traitBold
-            }
-        let italic: CTFontSymbolicTraits =
-            switch slant {
-            case .upright: []
-            case .italic: .traitItalic
-            }
-        return bold.union(italic)
-    }
 }
 
 /// The typeface families a layout uses.
 enum FontFamily: Hashable {
-    /// The system UI font, for body text.
+    /// Lato (`Typeface`), for body text.
     case text
-    /// The user's fixed-pitch font, for code and the source of a formula the typesetter cannot set.
+    /// Monaco, for code and the source of a formula the typesetter cannot set.
     case monospace
     /// Apple Color Emoji, for emoji-only messages.
     case emoji

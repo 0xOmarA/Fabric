@@ -22,17 +22,19 @@ enum Typesetter {
             switch paragraph.format.role {
             case .rule:
                 stack.reserve(metrics.ruleHeight)
-            case .text, .listItem, .code, .tableRow:
-                lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, into: &stack)
+            case .text, .listItem, .tableRow:
+                lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
+            case .code:
+                lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: 0, into: &stack)
             }
             stack.endParagraph(paragraph)
         }
         return stack.finish()
     }
 
-    /// Typesets one paragraph's lines onto `stack`.
+    /// Typesets one paragraph's lines onto `stack`, each at least `lineHeight` tall.
     private static func lines(
-        of paragraph: ParagraphSpec, typesetter: CTTypesetter, boundaries: GraphemeBoundaries, width: Double,
+        of paragraph: ParagraphSpec, typesetter: CTTypesetter, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
         into stack: inout LineStack
     ) {
         let indents = paragraph.format.indents(within: width)
@@ -49,7 +51,7 @@ enum Typesetter {
                 case .leftToRight: indent
                 case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(line, 1, available)), 0)
                 }
-            stack.add(line, x: x, range: boundaries.snap(start..<lineEnd))
+            stack.add(line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight)
             start = lineEnd
         }
     }
@@ -99,11 +101,14 @@ private struct LineStack {
         y += height
     }
 
-    /// Adds a line whose leading edge is at `x` below the content so far.
-    mutating func add(_ line: CTLine, x: Double, range: TextRange) {
+    /// Adds a line whose leading edge is at `x` below the content so far. A line shorter than `lineHeight` takes that
+    /// height with the difference split evenly above and below its glyphs, as a CSS line height centres the text in
+    /// its line box (Slack's 15 pt body on a 22 pt line).
+    mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double) {
         let metrics = CoreTextBridge.metrics(of: line)
-        lines.append(PreparedLine(line: line, origin: LayoutPoint(x: x, y: y + metrics.ascent), range: range, metrics: metrics))
-        y += metrics.height
+        let extra = max(lineHeight - metrics.height, 0)
+        lines.append(PreparedLine(line: line, origin: LayoutPoint(x: x, y: y + extra / 2 + metrics.ascent), range: range, metrics: metrics, padding: extra))
+        y += metrics.height + extra
     }
 
     /// Closes the open paragraph.
@@ -111,8 +116,9 @@ private struct LineStack {
         frames.append(ParagraphFrame(paragraph: paragraph, top: paragraphTop, bottom: y))
     }
 
-    /// The finished stack.
+    /// The finished stack, its height reaching the last line's bottom as `PreparedLine` computes it (a padded line's
+    /// bottom is summed in another order than `y`, so it can lie one rounding step below it).
     func finish() -> TypesetText {
-        TypesetText(lines: lines, frames: frames, height: y.rounded(.up))
+        TypesetText(lines: lines, frames: frames, height: max(y, lines.last?.bottom ?? 0).rounded(.up))
     }
 }

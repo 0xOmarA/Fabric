@@ -70,7 +70,7 @@ struct VerificationSheetView: View {
         VStack(alignment: .leading, spacing: 8) {
             if comparison.symbols.isEmpty {
                 Text(comparison.numbers.map(String.init).joined(separator: "  "))
-                    .font(.system(.title, design: .monospaced))
+                    .font(Font(FabricFont.font(.sasNumber) as CTFont))
             } else {
                 HStack(spacing: 10) {
                     ForEach(Array(comparison.symbols.enumerated()), id: \.offset) { _, symbol in

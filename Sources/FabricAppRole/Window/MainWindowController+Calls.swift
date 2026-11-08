@@ -3,6 +3,7 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricUI
+internal import FabricStrings
 internal import FabricVoIP
 internal import os
 
@@ -10,10 +11,11 @@ internal import os
 /// 1.6.7).
 ///
 /// Start Video Call, Start Voice Call and Share My Screen… are drawn where 3.29's placing fact holds (`ConversationMenuRules`);
-/// the two call items are enabled in a shown room with exactly the account's user and one other joined, while no call is
-/// placed, answered or held on the account and the account is offered calls (ES 1.4.7: a guest from v1.2); Call Window
-/// while the account has a live call. Share My Screen… is not wired to `AccountCalls.share(_:with:in:)` yet: until the
-/// window's screen picker is, the item is a disabled stub.
+/// the three are enabled in a shown room with exactly the account's user and one other joined, while no call is placed,
+/// answered or held on the account and the account is offered calls (ES 1.4.7: a guest from v1.2); Call Window while
+/// the account has a live call. Share My Screen… shows the system's picker and places a call sharing what the user chose
+/// (3.25.6, CR-W14-24): the privacy setting's refusal asks to open System Settings, any other failure says "Couldn't
+/// share your screen", and neither places a call.
 extension MainWindowController {
     /// Whether the call command `command` applies now.
     func canPerformCall(_ command: MenuCommand) -> Bool {
@@ -21,13 +23,11 @@ extension MainWindowController {
             return false
         }
         switch command {
-        case .startVoiceCall, .startVideoCall:
+        case .startVoiceCall, .startVideoCall, .shareMyScreen:
             guard menuRules.isEnabled(command), let room = session.shownRoom, case .known(room, .user) = session.callPeer else {
                 return false
             }
             return session.calls.offersCalls && session.calls.live[room] == nil && !session.calls.hasActiveCall
-        case .shareMyScreen:
-            return false
         case .showCallWindow:
             return !session.calls.live.isEmpty
         default:
@@ -43,6 +43,7 @@ extension MainWindowController {
         switch command {
         case .startVoiceCall: startCall(.voice, in: session)
         case .startVideoCall: startCall(.video, in: session)
+        case .shareMyScreen: shareScreen(in: session)
         case .showCallWindow: session.calls.reopenWindow(preferring: session.shownRoom)
         default: break
         }
@@ -66,12 +67,55 @@ extension MainWindowController {
         }
     }
 
+    /// Places a call sharing the screen or window the user picks in the shown room (3.25.6): a refusal by the system's
+    /// privacy setting asks on this window to open System Settings, any other failure tells the user "Couldn't share your
+    /// screen"; the call window opens by itself once the call is placed.
+    private func shareScreen(in session: AccountSession) {
+        guard let room = session.shownRoom else {
+            return
+        }
+        let calls = session.calls
+        tasks.spawn { [weak self] in
+            let outcome = await calls.placeBySharing(in: room)
+            self?.shareEnded(outcome)
+        }
+    }
+
+    /// Share My Screen… ended with `outcome`: the alert it asks for, if any.
+    private func shareEnded(_ outcome: ShareChange) {
+        switch outcome {
+        case .done, .cancelled:
+            return
+        case .refusedAccess:
+            let question = Confirmation(message: L10n.callScreenAccessTitle(), detail: L10n.callScreenAccessDetail(), confirmTitle: L10n.callOpenSystemSettings())
+            parts.prompts.confirm(question, on: window) { answer in
+                guard answer == .confirmed, let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
+                    return
+                }
+                NSWorkspace.shared.open(settings)
+            }
+        case .failed:
+            parts.prompts.inform(L10n.callShareFailed(), on: window)
+        }
+    }
+
     /// The call window's name capsule (DESIGN.md 3.25.4): shows the call's conversation, switching the window's account
     /// first when it shows another, and brings the window forward, as Slack's "Go to" does.
     func showCallConversation(_ room: RoomId, of account: AccountKey) {
         navigate(to: .room(account, .room(room), via: []))
         if case .onScreen = parts.presentation {
             showWindow(nil)
+        }
+    }
+
+    /// Places every account's ring mirror where the window now lets it sit.
+    func placeRingMirrors(at anchor: RingMirrorAnchor? = nil) {
+        var sessions = openedSessions()
+        if let session, !sessions.contains(where: { $0 === session }) {
+            sessions.append(session)
+        }
+        for session in sessions {
+            session.calls.coordinator.placeRings(at: anchor)
         }
     }
 

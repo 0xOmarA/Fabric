@@ -4,7 +4,7 @@ internal import FabricStrings
 
 /// The Members tab's rows (DESIGN.md 3.13.5): Add People where the user may invite, the partial-list line, then the
 /// groups in 3.13.5's order (Asked to Join, Joined, Invited) whatever order they are given in, each under its header
-/// with the group's whole count. A long list is paged: the rows hold what is loaded, `more` says more follow, and the
+/// with the group's whole count; joined members alone take no header, as Slack's channel members. A long list is paged: the rows hold what is loaded, `more` says more follow, and the
 /// counts are every member's, loaded or not.
 ///
 /// ```swift
@@ -44,8 +44,13 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         if partial {
             rows.append(.loadingAll)
         }
+        // Slack lists a channel's members under no header: the header shows only where another group (asked to join,
+        // invited) sets the joined members apart.
+        let headed = groups.count > 1 || groups.first?.kind != .joined
         for group in groups {
-            rows.append(.header(group.kind, count: group.total))
+            if headed {
+                rows.append(.header(group.kind, count: group.total))
+            }
             rows += group.members.map(DetailsMemberListRow.member)
         }
         return rows
@@ -54,13 +59,13 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
 
 /// One row of the Members table.
 nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
-    /// Add People, 52 pt.
+    /// Add People, 60 pt.
     case addPeople
     /// "Loading all members…".
     case loadingAll
     /// A group's 28 pt header with its count.
     case header(DetailsMemberGroupKind, count: Int)
-    /// A member, 52 pt.
+    /// A member, 60 pt.
     case member(DetailsMember)
 
     /// The row's height.
@@ -146,10 +151,15 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
         self.role = role
     }
 
-    /// The line under the name: the short presence and the status, "Online · In a meeting"; nil with neither.
+    /// The line under the name: the status message; nil without one. The presence is Slack's dot after the name, not
+    /// words, as Slack's member list draws it (`channel-header/041`).
     package var detail: String? {
-        let parts = [presence?.shortText, status].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        status.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// What VoiceOver reads after the name: the short presence and the status, "Online, In a meeting".
+    package var spokenDetail: [String] {
+        [presence?.shortText, detail].compactMap { $0 }
     }
 }
 
@@ -187,7 +197,7 @@ nonisolated package enum DetailsPresence: Sendable, Hashable {
 ///
 /// ```swift
 /// let profile = ProfileContent(
-///     context: .person("Alice Chen"), photo: .personMonogram(userID: alice, name: "Alice Chen"), name: "Alice Chen",
+///     context: .person("Alice Chen"), photo: .defaultAvatar(userID: alice), name: "Alice Chen",
 ///     userID: alice, isVerified: false, presence: .online, status: nil, localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: cards)
 /// ```
 nonisolated package struct ProfileContent: Sendable, Hashable {
@@ -241,6 +251,20 @@ extension ProfileContent {
         return .hidden
     }
 
+    /// This profile with its call split button in the state `call`: the button replaced, or gone for `.hidden`. A profile
+    /// with no call button gains none, since the membership that withheld it has not changed.
+    package func with(call: CallToolbarItem) -> ProfileContent {
+        let shown: [ProfileButton] = buttons.compactMap { button in
+            guard case .call = button else {
+                return button
+            }
+            return call == .hidden ? nil : .call(call)
+        }
+        return ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: shown, cards: cards)
+    }
+
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         ProfileContent(
@@ -263,6 +287,6 @@ nonisolated package enum ProfileButton: Sendable, Hashable {
     case message
     /// The call split button (the Person kind), in the state the header's call split button has.
     case call(CallToolbarItem)
-    /// The overflow (`ellipsis`).
+    /// The overflow, Slack's vertical ⋮.
     case overflow
 }

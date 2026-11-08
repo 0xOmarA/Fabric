@@ -52,10 +52,10 @@ struct NotificationSettingsView: View {
                 }
             } else {
                 PrefsSectionDivider()
-                PrefsText(NotificationCopy.guestLine, role: .prefsDescription, colour: .fixed(.metaText))
+                PrefsText(NotificationCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
             if let notice = model.state.notice {
-                PrefsText(NotificationCopy.notice(notice), role: .prefsDescription, colour: .fixed(.metaText)).padding(.top, 12)
+                PrefsText(NotificationCopy.notice(notice), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 12)
             }
         }
         .disabled(model.state.pending != nil)
