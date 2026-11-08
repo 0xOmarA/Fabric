@@ -51,8 +51,11 @@ package final class SignInModel: StateModel<SignInState> {
     /// methods page is drawn once and complete (DESIGN 3.22.5).
     private var awaitedProbes: Set<PageProbe> = []
     /// The name of the server the user typed, which the user-name hint of a refused digits-only entry completes a
-    /// Matrix ID with.
-    private var serverName: String?
+    /// Matrix ID with, and which the setup window's pages name ("Looking up example.org…", "Sign in to example.org").
+    package private(set) var serverName: String?
+    /// The Matrix ID step 1 gave, when it gave one rather than a server address: the method page then names it in its
+    /// body and has no account field (DESIGN 3.22.5).
+    package private(set) var enteredUser: UserId?
     /// The definitive reset probe answer of each server, kept while the sheet is open so going back and continuing
     /// with the same server sends no second probe (DESIGN 3.22).
     private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
@@ -62,6 +65,8 @@ package final class SignInModel: StateModel<SignInState> {
     /// What each identity provider picture's fetch gave, by server and icon, kept while the sheet is open so going
     /// back and continuing fetches nothing again; `nil` is a fetch that gave no picture.
     private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage?]] = [:]
+    /// What step 1's last look-up was given, which Use Anyway looks up again by the server's own address.
+    private var lookedUp: DiscoveryInput?
     /// The region pop-up's selection (DESIGN 3.22.5): the country a number typed into the name field is dialled from.
     /// It starts at the Mac's region, which the composition passes; `nil` when the Mac names none, and then a number
     /// is not sent until one is chosen.
@@ -104,9 +109,50 @@ package final class SignInModel: StateModel<SignInState> {
             show(.askingServer(.entry(error)))
             return
         }
+        lookedUp = input
+        serverName = Self.serverName(of: input)
+        enteredUser = Self.user(of: input)
+        discover(input)
+    }
+
+    /// Use Anyway of the `confirmingServer` callout (DESIGN 3.22.4, 3.22.13), the spec's `FAIL_PROMPT` answered: where
+    /// `.well-known` named a homeserver and only its `m.identity_server` lacked a `base_url`, that homeserver is looked
+    /// up with no identity server; otherwise the server's `.well-known` could not be used, so the server named on step 1
+    /// is looked up as the homeserver itself, `https://<server name>`, without `.well-known`. Step 1's Matrix ID and
+    /// server name stay, so the method page still names them. Does nothing on any other page, or when step 1 gave an
+    /// address, which has no `.well-known` to skip.
+    package func useServerAnyway() {
+        guard case .confirmingServer(let problem) = state, let input = lookedUp else {
+            return
+        }
+        if case .identityServerBaseURLMissing(let homeserver) = problem {
+            discover(.url(homeserver))
+            return
+        }
+        guard let server = Self.server(of: input), let homeserver = try? HomeserverURL(validating: "https://\(server.rawValue)") else {
+            return
+        }
+        discover(.url(homeserver))
+    }
+
+    /// Change of step 1's callout (DESIGN 3.22.4): the callout goes and the field is asked for again, from the
+    /// `confirmingServer` prompt or a look-up that ended with a problem. Does nothing on any other page.
+    package func changeServer() {
+        switch state {
+        case .confirmingServer, .askingServer(.some):
+            _ = beginAttempt()
+            tasks.cancelAll()
+            leaveMethods()
+            show(.askingServer(nil))
+        case .askingServer(nil), .discovering, .choosing, .working, .showingDeviceGrant, .registrationRequested, .signedIn:
+            break
+        }
+    }
+
+    /// Looks `input` up as a new attempt, leaving the methods page of the last server.
+    private func discover(_ input: DiscoveryInput) {
         let mine = beginAttempt()
         leaveMethods()
-        serverName = Self.serverName(of: input)
         show(.discovering)
         let backend = backend
         tasks.spawn { [weak self] in
@@ -183,6 +229,25 @@ package final class SignInModel: StateModel<SignInState> {
                     .member(
                         try await backend.signInWithSSO(
                             on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName)))
+            } catch {
+                return .failed(SignInNotice(error))
+            }
+        }
+    }
+
+    /// Create Account… by DESIGN 3.22.5's route 2: the browser sheet on `/login/sso/redirect` with `action=register`,
+    /// the server's own page, so `POST /register` is never sent. Does nothing unless route 2 is the options' way to
+    /// create an account.
+    package func createAccountInBrowser() {
+        guard let options = currentOptions, options.accountCreation == .singleSignOn else {
+            return
+        }
+        let backend = backend
+        let deviceName = deviceName
+        run(.singleSignOn, options: options) {
+            do throws(SignInFailure) {
+                return .granted(
+                    .member(try await backend.signInWithSSO(on: options.homeserver, provider: .homeserverChoice, intent: .signUp, deviceName: deviceName)))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -576,6 +641,23 @@ package final class SignInModel: StateModel<SignInState> {
             }
             return timeout
         }
+    }
+
+    /// The server name of a typed Matrix ID or server name; none for an address.
+    private static func server(of input: DiscoveryInput) -> ServerName? {
+        switch input {
+        case .userId(let user): user.server
+        case .serverName(let name): name
+        case .url: nil
+        }
+    }
+
+    /// The Matrix ID of a typed Matrix ID; none for a server name or address.
+    private static func user(of input: DiscoveryInput) -> UserId? {
+        if case .userId(let user) = input {
+            return user
+        }
+        return nil
     }
 
     /// The server name the user-name hint completes a Matrix ID with: the name typed, the server of a typed Matrix

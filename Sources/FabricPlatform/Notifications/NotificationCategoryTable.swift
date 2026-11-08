@@ -2,10 +2,11 @@ package import FabricNotify
 package import FabricRuntime
 package import UserNotifications
 
-/// Fabric's notification categories and their actions (PN 1.8.6): one table for both roles, which register the same
-/// set at start because `setNotificationCategories` is per bundle, so the set is identical whichever role registered
-/// last. The action identifiers are the runtime's `NotificationAction` values, the same definition the response
-/// router decodes.
+/// Fabric's notification categories and their actions (PN 1.8.6, DESIGN 3.27.2): one table for both roles, which
+/// register the same set at start because `setNotificationCategories` is per bundle, so the set is identical whichever
+/// role registered last. The action identifiers are the runtime's `NotificationAction` values, the same definition the
+/// response router decodes. The table follows the HIG: a notification's default click opens its destination, so no
+/// category adds an Open button.
 ///
 /// | Category | Actions | Placeholder when previews are hidden |
 /// |---|---|---|
@@ -17,9 +18,10 @@ package import UserNotifications
 /// | `missedCall` | Call Back (foreground) | "Missed call" |
 /// | `summary` | Mark as Read | "Messages" |
 /// | `verificationRequest` | Verify (foreground), Ignore | "Verification request" |
-/// | `responseNotSent` | Open (foreground) | "Message not sent" |
-/// | `quarantinedActivity` | Open (foreground) | "New activity" |
-/// | `health` | Open (foreground) | none |
+/// | `verificationRequestUnsupported` | Ignore | "Verification request" |
+/// | `responseNotSent` | none | "Message not sent" |
+/// | `quarantinedActivity` | none | "New activity" |
+/// | `health` | none | none |
 /// | `unsupportedCall` | none | "Call" |
 /// | `fab1.a.request`, `fab1.a.step`, `fab1.a.attention` | none | none (they carry no message content) |
 /// | `fab1.a.sent` | none | "New activity" |
@@ -41,8 +43,8 @@ package enum NotificationCategoryTable {
         case .callWaiting: [.button(.answer, .foreground), .button(.decline, .plain)]
         case .missedCall: [.button(.callBack, .foreground)]
         case .verificationRequest: [.button(.verify, .foreground), .button(.ignore, .plain)]
-        case .responseNotSent, .quarantinedActivity, .health: [.button(.open, .foreground)]
-        case .unsupportedCall, .agentRequest, .agentStep, .agentAttention, .agentSent: []
+        case .verificationRequestUnsupported: [.button(.ignore, .plain)]
+        case .responseNotSent, .quarantinedActivity, .health, .unsupportedCall, .agentRequest, .agentStep, .agentAttention, .agentSent: []
         }
     }
 
@@ -55,7 +57,7 @@ package enum NotificationCategoryTable {
         case .ring, .callWaiting, .unsupportedCall: .shown(.call)
         case .missedCall: .shown(.missedCall)
         case .summary: .shown(.messages)
-        case .verificationRequest: .shown(.verificationRequest)
+        case .verificationRequest, .verificationRequestUnsupported: .shown(.verificationRequest)
         case .responseNotSent: .shown(.messageNotSent)
         case .quarantinedActivity: .shown(.newActivity)
         case .health, .agentRequest, .agentStep, .agentAttention: .none
