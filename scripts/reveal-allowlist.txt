@@ -101,6 +101,12 @@ Sources/FabricSync/Directory/PusherRemoval.swift
 # FabricTestServer: the in-process test peer's one file that reads its decrypted payloads and the session keys it
 # shares (run-17 F-PEER); test support, never linked by a product.
 Sources/FabricTestServer/Peer/PeerSecrets.swift
+# FabricTestServer: the design corpus's scripted `/login`, which answers the token of the device it added to the model
+# (DESIGN.md 5.2, W14.17).
+Sources/FabricTestServer/Routes/Design/DesignRoutes.swift
+# FabricTestServer: the design worlds' OAuth token endpoint, which answers the token of the device it made on the model
+# (DESIGN.md 5.2 row 21, W14.17).
+Sources/FabricTestServer/Routes/Design/DesignSignIn.swift
 # FabricAgentAccess: the edge text values, whose JSON encoding is the one reveal of agent-access text (AA 5.1, CR-W12-55).
 Sources/FabricAgentAccess/Wire/TextValues.swift
 # FabricMCP: a sealed token's key held as SecretBytes becomes the AES-GCM key there and nowhere else (AA 4.8, CR-W12-106).

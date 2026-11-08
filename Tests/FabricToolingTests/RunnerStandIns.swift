@@ -200,7 +200,7 @@ struct RunnerStandIns {
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
-        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt"] {
+        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
