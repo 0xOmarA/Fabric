@@ -31,6 +31,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package let panes: SettingsPanes
     /// The window's split.
     package let split: SettingsSplitController
+    /// The accounts whose Sign Out… or Remove Guest Account… question is being prepared, asked or carried out: a second
+    /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
+    package var departing: Set<AccountKey> = []
 
     /// A Settings window over `model` whose panes come from `panes`.
     package init(model: SettingsModel, panes: SettingsPanes) {

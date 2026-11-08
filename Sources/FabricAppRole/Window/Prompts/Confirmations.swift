@@ -25,12 +25,16 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let detail: String
     /// The title of the confirming button.
     package let confirmTitle: String
+    /// Whether confirming destroys something that cannot be brought back (signing out deletes the account's message
+    /// keys): the confirming button is marked destructive and Return does not press it (HIG Alerts).
+    package let destructive: Bool
 
     /// A question from its texts.
-    package init(message: String, detail: String, confirmTitle: String) {
+    package init(message: String, detail: String, confirmTitle: String, destructive: Bool = false) {
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
+        self.destructive = destructive
     }
 }
 
@@ -62,16 +66,27 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return
         }
-        let alert = NSAlert()
-        alert.messageText = question.message
-        alert.informativeText = question.detail
-        alert.addButton(withTitle: question.confirmTitle)
-        alert.addButton(withTitle: AppCopy.cancel)
+        let alert = Self.alert(asking: question)
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
                 answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
             }
         }
+    }
+
+    /// The alert that asks `question`: the confirming button first, then Cancel. A destructive question's confirming
+    /// button is marked destructive and gives up Return, so only a deliberate click confirms it; Cancel keeps Escape.
+    package static func alert(asking question: Confirmation) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        let confirm = alert.addButton(withTitle: question.confirmTitle)
+        alert.addButton(withTitle: AppCopy.cancel)
+        if question.destructive {
+            confirm.hasDestructiveAction = true
+            confirm.keyEquivalent = ""
+        }
+        return alert
     }
 
     /// A pop-up menu of the reactions; dismissing it chooses none.

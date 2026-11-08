@@ -18,7 +18,7 @@ extension EnvironmentValues {
     @Entry package var fabricContrast: ContrastSetting = .standard
 }
 
-/// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 13/18 `metaText`, 12 pt to the
+/// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 15/22 `metaText`, 12 pt to the
 /// first control. A section whose every row is absent is absent with its title and hairline: pass no rows and it
 /// draws nothing (`emptySectionsLeaveNoHeadingOrHairline`).
 package struct PrefsSection<Content: View>: View {
@@ -106,7 +106,7 @@ package struct PrefsText: View {
 nonisolated package enum PrefsCheckboxPlacement: Sendable, Hashable {
     /// A row of its own.
     case topLevel
-    /// A row indented 20 pt under its parent, disabled while the parent is off.
+    /// A row indented 24 pt under its parent, disabled while the parent is off.
     case dependent(parent: PrefsParentState)
 }
 
@@ -118,8 +118,9 @@ nonisolated package enum PrefsParentState: Sendable, Hashable {
     case off
 }
 
-/// A checkbox row (C69): a regular checkbox, its title in 14/20 `prefsBody`, help 2 pt under it in 12.5/17
-/// `metaText` indented to the title; a dependent row is indented 20 pt and disabled while its parent is off, its
+/// A checkbox row (C69): a regular checkbox, its title in 15/22 `prefsBody`, help 2 pt under it in 13/18 `metaText`
+/// indented to the title, rows 26 pt apart as Slack's (`preferences/003`, 4 pt under a row without help, 8 pt under
+/// one with help); a dependent row is indented 24 pt, as Slack's nested options are, and disabled while its parent is off, its
 /// title and help then in the system's disabled ink, as an `NSButton` checkbox draws its own disabled title (the
 /// title here is Fabric's text, which the system would not dim).
 package struct PrefsCheckboxRow: View {
@@ -142,7 +143,7 @@ package struct PrefsCheckboxRow: View {
         self.placement = placement
     }
 
-    /// The leading indent: 20 pt for a dependent row.
+    /// The leading indent: 24 pt for a dependent row.
     package var indent: CGFloat {
         switch placement {
         case .topLevel: 0
@@ -165,8 +166,12 @@ package struct PrefsCheckboxRow: View {
         enabled ? .fixed(.metaText) : .fixed(.disabledGlyph)
     }
 
-    /// A dependent row's indent under its parent (C69).
-    package static let dependentIndent: CGFloat = 20
+    /// A dependent row's indent under its parent (C69; Slack's nested checkbox sits 24 pt in, `preferences/045`).
+    package static let dependentIndent: CGFloat = 24
+    /// The space under a row without help: Slack's checkbox rows are 26 pt apart on a 22 pt line.
+    package static let rowGap: CGFloat = 4
+    /// The space under a row with help.
+    package static let helpRowGap: CGFloat = 8
 
     /// The row.
     package var body: some View {
@@ -179,7 +184,7 @@ package struct PrefsCheckboxRow: View {
         }
         .padding(.leading, indent)
         .disabled(!placementAllowsChanges)
-        .padding(.bottom, 10)
+        .padding(.bottom, help == nil ? Self.rowGap : Self.helpRowGap)
     }
 }
 
@@ -316,7 +321,7 @@ package struct PrefsStatusLine: View {
     @ViewBuilder private var content: some View {
         PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
         if let button {
-            Button(button.title, action: button.action).controlSize(.large).accessibilityLabel(button.title)
+            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).accessibilityLabel(button.title)
         }
     }
 }
@@ -396,7 +401,7 @@ package struct PrefsListCard<Row: View>: View {
         VStack(alignment: .leading, spacing: Self.addGap) {
             card
             if let add {
-                Button(add.title, action: add.action).controlSize(.large).accessibilityLabel(add.title)
+                Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).accessibilityLabel(add.title)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)

@@ -220,7 +220,7 @@ struct AgentsPane: View {
                     HStack(alignment: .center, spacing: 8) {
                         PopUpButton(items: AgentsCopy.targets, selection: $target).controlSize(.large).frame(minWidth: 240, alignment: .leading).fixedSize()
                             .accessibilityLabel(AgentsCopy.setUp)
-                        Button(AgentsCopy.copySetup) { model.perform(.copySetup(target)) }.controlSize(.large).accessibilityLabel(AgentsCopy.copySetup)
+                        Button(AgentsCopy.copySetup) { model.perform(.copySetup(target)) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AgentsCopy.copySetup)
                     }
                     PrefsText(AgentsCopy.uses(facts.helperPath), role: .prefsHelp, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
                         .padding(.top, 4).padding(.bottom, 10)

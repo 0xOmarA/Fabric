@@ -54,6 +54,11 @@ extension MainWindowController {
         guard let process = processParts else {
             return
         }
+        if let settings {
+            guard settings.departing.insert(account).inserted else {
+                return
+            }
+        }
         let user = signedInAccounts.first { $0.key == account }?.userId.rawValue ?? account.rawValue
         guard !guest else {
             ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process)
@@ -69,17 +74,21 @@ extension MainWindowController {
         }
     }
 
-    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac.
+    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac; the
+    /// account can be asked about again once the question is cancelled or the departure has run.
     private func ask(_ question: Confirmation, toLeave account: AccountKey, guest: Bool, user: String, process: WindowProcessParts) {
-        let shown = settings?.window
-        parts.prompts.confirm(question, on: shown) { [weak self] answer in
+        let shown = settings
+        parts.prompts.confirm(question, on: shown?.window) { [weak self] answer in
             guard case .confirmed = answer, let self else {
+                shown?.departing.remove(account)
                 return
             }
             statistics.departuresConfirmed += 1
             let leave = process.leaveAccount
             tasks.spawn { [weak self] in
-                guard await !leave(account, guest) else {
+                let left = await leave(account, guest)
+                shown?.departing.remove(account)
+                guard !left else {
                     return
                 }
                 self?.parts.prompts.inform(guest ? AppCopy.removeGuestFailed : AppCopy.signOutFailed(user), on: self?.settings?.window)

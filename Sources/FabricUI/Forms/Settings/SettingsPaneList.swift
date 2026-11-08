@@ -46,18 +46,20 @@ nonisolated package enum SettingsListMetrics {
     package static let top: CGFloat = 52
     /// The selection's inset from the sidebar's sides.
     package static let selectionInset: CGFloat = 10
-    /// The contents' inset inside the selection.
-    package static let contentInset: CGFloat = 10
+    /// The contents' inset inside the selection: Slack's glyphs sit 9 pt inside its Preferences selection
+    /// (`preferences/003`).
+    package static let contentInset: CGFloat = 9
     /// The selection's corner radius.
     package static let selectionRadius: CGFloat = 6
     /// The selection's vertical inset inside a row, so selections of neighbouring rows never touch.
     package static let selectionGap: CGFloat = 2
-    /// A pane row's symbol size.
-    package static let symbolSize: CGFloat = 16
+    /// A pane row's symbol size: Slack's outline glyphs are 13 to 14 pt across (`preferences/003`).
+    package static let symbolSize: CGFloat = 14
     /// An account row's avatar size.
     package static let avatarSize: CGFloat = 28
-    /// The gap between the symbol or avatar and the text.
-    package static let textGap: CGFloat = 10
+    /// The gap between the symbol or avatar and the text: a pane's name starts 31 pt inside the selection, its first
+    /// letter 32 pt in, as Slack's do.
+    package static let textGap: CGFloat = 8
     /// The hairline's inset at each end.
     package static let hairlineInset: CGFloat = 16
 }
@@ -423,13 +425,10 @@ final class SettingsPaneCell: SettingsRowCell {
         super.layout()
         let left = SettingsListMetrics.selectionInset + SettingsListMetrics.contentInset
         let size = SettingsListMetrics.symbolSize
-        symbol.image = FabricSymbol.image(SymbolUse(symbolName, size, chosen == .key ? .semibold : .regular))
+        symbol.image = FabricSymbol.image(SymbolUse(symbolName, size, .regular))
         symbol.contentTintColor = ink(.metaText)
         symbol.frame = NSRect(x: left, y: (bounds.height - size) / 2, width: size, height: size)
         var attributes = FabricFont.attributes(.prefsNavRow)
-        if chosen != .none {
-            attributes[.font] = FabricFont.font(size: 14, weight: .semibold, design: .standard)
-        }
         attributes[.foregroundColor] = ink(.bodyText)
         title.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
         var right = bounds.width - SettingsListMetrics.selectionInset - 8

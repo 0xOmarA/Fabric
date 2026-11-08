@@ -501,14 +501,14 @@ struct AccountInformationTab: View {
     private func departures(_ facts: AccountFormFacts) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if facts.signOut {
-                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.controlSize(.large)
+                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut)
             }
             if facts.signOutAll {
-                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.controlSize(.large).accessibilityLabel(AccountFormCopy.signOutAll)
+                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.signOutAll)
             }
             if facts.deactivate {
-                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.controlSize(.large).accessibilityLabel(AccountFormCopy.deactivate)
+                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.deactivate)
             }
         }
     }

@@ -12,7 +12,7 @@ actions ActionsRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
 window AssembledWindowRenders
 replica SlackReplicaRenders
-settings SettingsRenders
+settings SettingsRenders,SettingsReplicaRenders
 sidebar SidebarRenders
 transcript TranscriptRenders
 composer ComposerRenders

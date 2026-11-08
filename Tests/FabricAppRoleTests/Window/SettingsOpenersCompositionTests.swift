@@ -276,6 +276,40 @@ struct SettingsOpenersCompositionTests {
         #expect(asked == Array(repeating: AppCopy.signOutQuestion(open.account.userId.rawValue, risk: risk), count: 2))
     }
 
+    /// Two clicks on Sign Out… before the question shows (the keys at risk are read from the store between the click
+    /// and the question) ask once and sign out once; once that departure has run, Sign Out… asks again.
+    @Test func signOutClickedTwiceAsksOnce() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, _ in
+            calls.left.append(key.rawValue)
+            return true
+        })
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        open.scene.prompts.confirmation = .confirmed
+
+        // Act
+        form.perform(.signOut)
+        form.perform(.signOut)
+        await open.commandsSettled()
+        let asked = open.scene.prompts.confirmations.count
+        let left = calls.left
+        form.perform(.signOut)
+        await open.commandsSettled()
+        let askedAgain = open.scene.prompts.confirmations.count
+        await open.close()
+
+        // Assert
+        #expect(asked == 1)
+        #expect(left == [key.rawValue])
+        #expect(askedAgain == 2)
+    }
+
     /// A guest's form draws Remove Guest Account… (which asks the guest question) and, with W14.11's sheet registered,
     /// Create Account…, which opens that sheet for the guest.
     @Test func guestFormDrawsRemoveAndCreateAccount() async throws {

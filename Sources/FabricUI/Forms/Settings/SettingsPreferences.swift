@@ -216,7 +216,7 @@ struct PrefsErrorLine: View {
     /// Try Again, when the failure can be retried.
     @ViewBuilder private var button: some View {
         if let retry {
-            Button(AccountFormCopy.tryAgain, action: retry).controlSize(.large).accessibilityLabel(AccountFormCopy.tryAgain)
+            Button(AccountFormCopy.tryAgain, action: retry).buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.tryAgain)
         }
     }
 }

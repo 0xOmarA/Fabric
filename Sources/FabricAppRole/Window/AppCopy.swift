@@ -184,7 +184,9 @@ nonisolated package enum AppCopy {
     /// logout confirmation): the message keys no backup this Mac trusts holds and whether such a backup exists, with
     /// where to keep them first; `risk` nil when it could not be read, which is never said to be safe.
     package static func signOutQuestion(_ user: String, risk: SignOutRisk?) -> Confirmation {
-        Confirmation(message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk), confirmTitle: "Sign Out")
+        Confirmation(
+            message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
+            confirmTitle: "Sign Out", destructive: true)
     }
 
     /// The sign-out question's sentences about the message keys it loses.
@@ -195,6 +197,9 @@ nonisolated package enum AppCopy {
         }
         let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
         switch (risk.trustedBackup, risk.keysAtRisk) {
+        case (true, 0) where !risk.recoverySetUp:
+            return "Every message key is in your key backup, but no recovery key is set up, so only another signed-in device can unlock "
+                + "the backup after you sign out. To keep earlier encrypted messages, cancel, then set up recovery in Privacy & Security."
         case (true, 0):
             return "Every message key is in your key backup, so your recovery key unlocks earlier encrypted messages when you sign in again."
         case (false, 0):

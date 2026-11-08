@@ -266,11 +266,13 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsPaneTitle
     /// prefsSectionTitle: 15 bold, one line, line height 20 ([C69]; 3.24 pane layout).
     case prefsSectionTitle
-    /// prefsDescription (section descriptions, status lines, empty list cards): 13 regular, line height 18 ([C69]; 3.24 pane layout).
+    /// prefsDescription (section descriptions, status lines, empty list cards): 15 regular, line height 22, Slack's
+    /// Preferences descriptions (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsDescription
     /// prefsBody (checkbox and radio titles, read-only values): 15 regular, line height 22 ([C69]; 3.24 pane layout).
     case prefsBody
-    /// prefsHelp (help under a control, "Here's an example:"): 12.5 regular, line height 17 ([C69]; 3.24 pane layout).
+    /// prefsHelp (help under a control, "Here's an example:"): 13 regular, line height 18, Slack's "Here's an example:"
+    /// (`preferences/045`; [C69]; 3.24 pane layout).
     case prefsHelp
     /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 15 semibold, one line, line height 22 ([C69]; 3.24 pane layout).
     case prefsLabel
@@ -432,9 +434,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .fullPageBody: TextStyle(15, .regular, lines: .atMost(3), lineHeight: .exact(22))
         case .prefsPaneTitle: TextStyle(22, .bold, lines: .atMost(1), lineHeight: .exact(28))
         case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(20))
-        case .prefsDescription: TextStyle(13, .regular, lineHeight: .exact(18))
+        case .prefsDescription: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsBody: TextStyle(15, .regular, lineHeight: .exact(22))
-        case .prefsHelp: TextStyle(12.5, .regular, lineHeight: .exact(17))
+        case .prefsHelp: TextStyle(13, .regular, lineHeight: .exact(18))
         case .prefsLabel: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(22))
         case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccount: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(19.5))

@@ -248,10 +248,49 @@ package struct PrefsButtonRow: View {
     package var body: some View {
         HStack(spacing: Self.spacing) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
-                Button(button.title, action: button.action).controlSize(.large).fixedSize().accessibilityLabel(button.title)
+                Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(button.title)
             }
         }
         .padding(.bottom, 10)
+    }
+}
+
+/// Slack's Preferences button (`preferences/045`'s Get a Forwarding Address): 36 pt tall, 12 pt padding, radius 8, a
+/// 1 pt `controlEdge` on `cardBackground`, the title in 15 pt Bold `bodyText`; `rowHover` while pressed, dimmed while
+/// disabled. Content, never glass.
+package struct PrefsButtonStyle: ButtonStyle {
+    /// The button's height.
+    package static let height: CGFloat = 36
+    /// The title's padding at each side.
+    package static let padding: CGFloat = 12
+    /// The corner radius.
+    package static let radius: CGFloat = 8
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+    /// Whether the button can be pressed.
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// The style.
+    package init() {}
+
+    /// The bordered button.
+    package func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
+        configuration.label
+            .font(Font(FabricFont.font(.prefsSectionTitle)))
+            .foregroundStyle(colour(.bodyText))
+            .lineLimit(1)
+            .padding(.horizontal, Self.padding)
+            .frame(height: Self.height)
+            .background(shape.fill(colour(configuration.isPressed ? .rowHover : .cardBackground)))
+            .overlay(shape.strokeBorder(colour(.controlEdge), lineWidth: 1))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
