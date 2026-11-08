@@ -370,7 +370,7 @@ package final class SearchMessageCardView: SearchRowView {
     /// The context symbol.
     private let contextGlyph = NSImageView()
     /// The context text.
-    private let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
+    package let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The "On Server" chip.
     package let chip = FlippedClearView()
     /// The chip's globe.
@@ -406,6 +406,11 @@ package final class SearchMessageCardView: SearchRowView {
         contextGlyph.contentTintColor = FabricColor.color(.metaText)
         context.stringValue = SearchWords.context(card.context)
         context.textColor = FabricColor.color(.metaText)
+        if case .thread(let room, .privateRoom) = card.context, let font = context.font {
+            // A private room's thread names the room with its padlock, as the sidebar does.
+            context.attributedStringValue = SearchLockText.text(
+                context.stringValue, name: room, attributes: [.font: font, .foregroundColor: FabricColor.color(.metaText)])
+        }
         time.stringValue = card.time
         time.textColor = FabricColor.color(.metaText)
         time.alignment = .right

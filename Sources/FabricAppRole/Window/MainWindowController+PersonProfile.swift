@@ -23,7 +23,7 @@ extension MainWindowController {
         let me = session.surface.account.userId
         details.room = room
         details.owner = session
-        details.panelPerson = PanelPerson(user: user, name: user.rawValue)
+        details.panelPerson = PanelPerson(user: user, name: user.rawValue, photo: nil)
         let panel = ProfilePanelController(content: personPanelContent(of: user, name: user.rawValue, in: session), embedsHeader: false) {
             [weak self, weak session] command in
             guard let self, let session else {
@@ -46,6 +46,7 @@ extension MainWindowController {
                 return
             }
             let lookup = await session.profileLookup(of: user)
+            let photo = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value
             var facts: DetailsRoomFacts?
             if let room {
                 facts = await Self.readDetails(of: room, for: me, readers: readers)
@@ -54,7 +55,7 @@ extension MainWindowController {
                 return
             }
             let name = RoomCopy.profileName(lookup) ?? user.rawValue
-            self.details.panelPerson = PanelPerson(user: user, name: name)
+            self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
             if let facts, let room {
                 self.details.facts = facts
                 self.details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
@@ -62,6 +63,9 @@ extension MainWindowController {
                 }
             }
             panel.show(self.personPanelContent(of: user, name: name, in: session))
+            if let photo {
+                self.requestProfilePhoto(photo, in: session)
+            }
         }
     }
 
@@ -85,12 +89,14 @@ extension MainWindowController {
         }
     }
 
-    /// The person page's content in the panel: Message where the account can start a direct chat, Verify where it can
-    /// verify, no conversation rows.
+    /// The person page's content in the panel: the person's photo once it arrived (the default avatar until then and
+    /// without one), Message where the account can start a direct chat, Verify where it can verify, no conversation
+    /// rows.
     func personPanelContent(of user: UserId, name: String, in session: AccountSession) -> ProfileContent {
         let account = session.capabilities.current
+        let photo = details.panelPerson.flatMap { $0.user == user ? $0.photo : nil }.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
         return DetailsPlan.personPage(
-            of: user, name: name, own: session.surface.account.userId, account: account,
+            of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: account.availability(of: .startDirectChat) == .offered)
     }
 
@@ -107,6 +113,7 @@ extension MainWindowController {
         let guest = account.tokenAccess == .guest
         tasks.spawn { [weak self, weak session] in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+            let photo = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value
             guard let self, let session, self.session === session else {
                 return
             }
@@ -114,14 +121,7 @@ extension MainWindowController {
             if case .named(let named)? = stored, let shown = RoomCopy.profileName(.found(named)) {
                 name = shown
             }
-            var presence: PresenceMark?
-            if !guest, let state = report?.state {
-                switch PresenceState(wireValue: state) {
-                case .online: presence = .online
-                case .unavailable: presence = .away
-                default: presence = nil
-                }
-            }
+            let presence = Self.presenceMark(of: report, guest: guest)
             let content = ProfileCardContent(
                 name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user.rawValue), isVerified: false, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: nil,
@@ -138,6 +138,9 @@ extension MainWindowController {
             }
             self.details.card = card
             self.statistics.profileCards.append(user)
+            if let photo {
+                self.showCardPhoto(photo, on: card, in: session)
+            }
             guard case .onScreen = self.parts.presentation, let host = self.window?.contentView else {
                 _ = card.view
                 return
@@ -152,10 +155,75 @@ extension MainWindowController {
     }
 
     /// Closes the profile card, if one is open.
-    func closeProfileCard() {
+    package func closeProfileCard() {
         details.cardPopover?.close()
         details.cardPopover = nil
         details.card = nil
+        if let (source, token) = details.cardPhoto {
+            source.release(token)
+        }
+        details.cardPhoto = nil
+    }
+
+    /// Shows the person's photo `uri` on `card` once it is decoded at the card's photo size, from the account's media
+    /// repository as every avatar is (MEDIA-05); the default avatar shows until then.
+    private func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) {
+        if let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
+            card.show(photo: image)
+            return
+        }
+        let photos = details.profilePhotos ?? ProfilePhotoImages(repository: session.surface.media.repository)
+        details.profilePhotos = photos
+        let pixels = Int((ProfileCardController.photoSide * (window?.backingScaleFactor ?? 2)).rounded(.up))
+        let token = photos.subscribe(uri, pixels: pixels) { [weak card] image in
+            card?.show(photo: image)
+        }
+        details.cardPhoto = (photos, token)
+    }
+}
+
+extension MainWindowController {
+    /// The mark a person's presence `report` draws (C29): Slack's dot while online, its ring while away, nothing while
+    /// offline, unreported, or seen by a guest, which receives no presence.
+    static func presenceMark(of report: PresenceReport?, guest: Bool) -> PresenceMark? {
+        PresenceMark(guest ? .guestAccount : .person(report?.state.map(PresenceState.init(wireValue:))))
+    }
+
+    /// The Members tab's presence for `session`'s account: each call reads the runtime's reports once and returns the
+    /// lookup of a member's presence, the dot after their name; none for a guest's account.
+    static func memberPresence(in session: AccountSession) -> @MainActor () -> (UserId) -> DetailsPresence? {
+        let relay = session.surface.ephemeral
+        let guest = session.capabilities.current.tokenAccess == .guest
+        return {
+            let reports = guest ? [:] : relay.snapshot().presence
+            return { user in
+                switch presenceMark(of: reports[user], guest: guest) {
+                case .online?: .online
+                case .away?: .away
+                case nil: nil
+                }
+            }
+        }
+    }
+}
+
+/// Wakes `changed` after each batch of the account's presence and typing reports while it lives (the relay of
+/// `AccountEphemeral`, which wakes on every lease's changes); its listener is counted in the account feed's census, so a
+/// scene at rest has heard every report.
+@MainActor
+final class EphemeralWatch {
+    /// The listener.
+    private let tasks: ModelTasks
+
+    /// Follows `session`'s account.
+    init(session: AccountSession, changed: @escaping @MainActor () -> Void) {
+        tasks = ModelTasks(census: session.surface.feed.census)
+        let changes = session.surface.ephemeral.changes()
+        tasks.spawn {
+            for await _ in changes {
+                changed()
+            }
+        }
     }
 }
 
@@ -165,4 +233,6 @@ struct PanelPerson: Equatable {
     let user: UserId
     /// Their name as last looked up, the user ID until then.
     let name: String
+    /// Their photo, as a stored member event of theirs states it; nil until read and without one.
+    let photo: MxcUri?
 }

@@ -37,6 +37,8 @@ package final class WindowDetails {
     package internal(set) var card: ProfileCardController?
     /// The popover holding the card on screen.
     var cardPopover: NSPopover?
+    /// The card's photo subscription, with the source to release it to.
+    var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account session the open details belong to: another account may hold a conversation of the same ID.
@@ -59,6 +61,8 @@ package final class WindowDetails {
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
     package internal(set) var addable: [DetailsConversationEntry] = []
+    /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
+    var presenceWatch: EphemeralWatch?
     /// The full-resolution photos of the panel and the person page.
     var profilePhotos: ProfilePhotoImages?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
@@ -258,6 +262,8 @@ extension MainWindowController {
                 sheet.show(self.sheetContent(of: room, facts: facts, members: rows, settings: sheet.settings != nil, in: session))
             }
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+            feed.presence = Self.memberPresence(in: session)
+            details.presenceWatch = EphemeralWatch(session: session) { [weak feed] in feed?.presenceChanged() }
             details.feed = feed
         }
         requestRoomPhoto(facts, in: session)
@@ -374,17 +380,20 @@ extension MainWindowController {
         details.encryptionPage?.show(DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current))
     }
 
-    /// Draws the open sheet or panel again from the facts last read: after a commit, a photo, or a switch turned here.
+    /// Draws the open sheet or panel again from the facts last read: after a commit, a photo, or a switch turned here. A
+    /// person page in the panel needs no conversation, since it shows none.
     func redrawDetails(in session: AccountSession) {
+        if let panel = details.panel, let person = details.panelPerson {
+            panel.show(personPanelContent(of: person.user, name: person.name, in: session))
+            return
+        }
         guard let room = details.room, let facts = details.facts else {
             return
         }
         if let sheet = details.sheet {
             sheet.show(sheetContent(of: room, facts: facts, members: details.feed?.shown, settings: sheet.settings != nil, in: session))
         }
-        if let panel = details.panel, let person = details.panelPerson {
-            panel.show(personPanelContent(of: person.user, name: person.name, in: session))
-        } else if let panel = details.panel, let peer = Self.directPeer(of: facts) {
+        if let panel = details.panel, let peer = Self.directPeer(of: facts) {
             panel.show(panelContent(of: peer, in: room, facts: facts, session: session))
         }
     }
@@ -404,14 +413,16 @@ extension MainWindowController {
         requestPhoto(DetailsPhotoKey(uri: uri, size: .full), from: photos, pixels: DetailsMetrics.photoMaximum)
     }
 
-    /// Subscribes to `key`'s image at `side` points from `source`; each delivery is kept and shown in the details open.
+    /// Subscribes to `key`'s image at `side` points from `source`; each delivery is kept and shown in the details open,
+    /// while the details it was asked for stay open (a person page in the panel may belong to no conversation).
     private func requestPhoto(_ key: DetailsPhotoKey, from source: any RoomAvatarImages, pixels side: CGFloat) {
-        guard let room = details.room, details.requested.insert(key).inserted else {
+        guard details.form != .none, details.requested.insert(key).inserted else {
             return
         }
+        let ticket = details.ticket
         let pixels = Int((side * (window?.backingScaleFactor ?? 2)).rounded(.up))
         let token = source.subscribe(key.uri, pixels: pixels) { [weak self] image in
-            guard let self, self.details.room == room else {
+            guard let self, self.details.ticket == ticket else {
                 return
             }
             self.details.images[key] = image
@@ -456,6 +467,7 @@ extension MainWindowController {
 
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
+        details.presenceWatch = nil
         details.room = nil
         details.panelPerson = nil
         details.owner = nil

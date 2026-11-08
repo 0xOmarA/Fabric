@@ -69,6 +69,15 @@ package final class SettingsCardView: FormSurfaceView {
     /// A row's side insets.
     private static let inset = DetailsMetrics.rowInset
 
+    /// `label` on Slack's line pitch for its font (`DetailsType.pitch(of:)`): 22 pt lines for 15 pt text, 18 pt for 13 pt,
+    /// as Slack wraps a setting's sentence.
+    private static func lined(_ label: NSTextField) -> NSTextField {
+        let ink = label.textColor
+        DetailsType.setLined(label, label.stringValue)
+        label.textColor = ink
+        return label
+    }
+
     /// A label on the 22 pt line of Slack's rows.
     private static func onLine(_ view: NSView) -> NSView {
         let line = NSView()
@@ -93,7 +102,7 @@ package final class SettingsCardView: FormSurfaceView {
         case .label(let label, let value, let placeholder, let line, let glyph, let link, let monospaced):
             let title = FormKit.label(label, font: DetailsType.label, ink: .bodyText)
             let valueFont = monospaced ? FabricFont.font(size: 13, weight: .regular, design: .monospaced) : DetailsType.row
-            let shown = FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3)
+            let shown = lined(FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3))
             var valueLine: NSView = shown
             if let glyph, !placeholder {
                 // Slack's "Channel name" sets the channel's `#` or padlock 5 pt before the name.
@@ -109,7 +118,7 @@ package final class SettingsCardView: FormSurfaceView {
             }
             var lines: [NSView] = [onLine(title), onLine(valueLine)]
             if let line {
-                lines.append(FormKit.label(line, font: DetailsType.meta, ink: .metaText, lines: 2))
+                lines.append(lined(FormKit.label(line, font: DetailsType.meta, ink: .metaText, lines: 2)))
             }
             let text = FormKit.column(lines, spacing: 0)
             view.addSubview(text)
@@ -136,7 +145,7 @@ package final class SettingsCardView: FormSurfaceView {
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
         case .toggle(let title, let line, let isOn, let action):
             let titleLabel = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
-            let sentence = FormKit.label(line, font: DetailsType.row, ink: .bodyText, lines: 3)
+            let sentence = lined(FormKit.label(line, font: DetailsType.row, ink: .bodyText, lines: 3))
             let box = DetailsCheckbox(isOn: isOn, label: title)
             box.translatesAutoresizingMaskIntoConstraints = false
             box.target = target
@@ -388,7 +397,7 @@ package final class RoomSettingsTabController: NSViewController {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let readOnly = !editable
         let edit: (Selector) -> (String, Selector)? = { readOnly ? nil : (FormsCopy.edit, $0) }
-        let glyph: DetailsValueGlyph = settings.joinRule == .publicRoom ? .number : .lock
+        let glyph = DetailsValueGlyph(joinRule: settings.joinRule)
         var encryption: [SettingsRow]
         if settings.encrypted {
             encryption = [

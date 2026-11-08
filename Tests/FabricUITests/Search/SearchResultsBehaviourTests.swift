@@ -144,8 +144,8 @@ struct SearchResultsBehaviourTests {
         let rig = try await Self.results()
         let results = rig.results
         var named: [(SearchScopeChoice, String?)] = []
-        results.scopeChanged = { named.append(($0, $1)) }
-        results.offerScope((Self.room, "#design-review"))
+        results.scopeChanged = { named.append(($0, $1?.text)) }
+        results.offerScope((Self.room, SearchScopeName(name: "design-review", glyph: .number)))
         results.search("alpha", scope: .everywhere)
 
         // Act

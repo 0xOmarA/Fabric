@@ -6,7 +6,7 @@ internal import FabricStrings
 /// The details sheet's Members tab (DESIGN.md 3.13.5): one view-based `NSTableView`, so thousands of members scroll,
 /// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 60 pt with
 /// 28 pt side insets: the 36 pt avatar, the name in 15 pt Bold with "(you)", the seal and the presence dot after it as
-/// Slack's member list sets them, the short presence and status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
+/// Slack's member list sets them, the status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
 /// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
 /// scrolls under a still pointer). A click or Return on a member sends `.member`. Members' photos come from `avatars`
 /// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
@@ -470,7 +470,7 @@ final class DetailsMemberCell: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
         setAccessibilityLabel(
-            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + [member.detail, member.role].compactMap { $0 }).joined(separator: ", "))
+            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
     }
 
     /// Rows are built in code only.
@@ -519,11 +519,13 @@ final class DetailsMemberCell: NSView {
         return string
     }
 
-    /// Slack's presence after a member's name: a filled 8 pt circle in `presenceOnline`, or a 1.6 pt `metaText` ring.
-    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance) -> NSImage {
+    /// Slack's presence after a name: a filled `side` pt circle in `presenceOnline`, or a 1.6 pt `metaText` ring, with
+    /// `leading` pt of clear space before it.
+    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance, side: CGFloat = 8, leading: CGFloat = 0) -> NSImage {
         let online = FabricColor.resolved(.presenceOnline, in: appearance).color
         let away = FabricColor.resolved(.metaText, in: appearance).color
-        return NSImage(size: CGSize(width: 8, height: 8), flipped: false) { rect in
+        return NSImage(size: CGSize(width: leading + side, height: side), flipped: false) { _ in
+            let rect = CGRect(x: leading, y: 0, width: side, height: side)
             switch mark {
             case .online:
                 online.setFill()

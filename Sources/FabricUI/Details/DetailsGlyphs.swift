@@ -51,6 +51,70 @@ package enum DetailsGlyphs {
         return image
     }
 
+    /// Slack's "All new posts" bell, 14 pt square, as `channel-header/039` draws it at 2x: an outline bell 13 pt wide
+    /// and 12.5 pt tall (a round dome over straight sides that flare to the rim, a small clapper under the rim) with one
+    /// short arc outside each shoulder, every line 1.3 pt with round ends.
+    package static func ringingBell() -> NSImage {
+        let image = NSImage(size: CGSize(width: 14, height: 14), flipped: true) { _ in
+            drawRingingBell(offset: CGPoint(x: 0.4, y: 0.75))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// Strokes the ringing bell's lines, in top-left coordinates shifted by `offset`.
+    private static func drawRingingBell(offset: CGPoint) {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: x + offset.x, y: y + offset.y)
+        }
+        FabricColor.color(.bodyText).setStroke()
+        let centre = at(6.6, 4.6)
+        let bell = NSBezierPath()
+        bell.lineWidth = 1.3
+        bell.lineCapStyle = .round
+        bell.lineJoinStyle = .round
+        bell.move(to: at(0.65, 10.4))
+        bell.curve(to: at(2.65, 7.4), controlPoint1: at(1.9, 9.6), controlPoint2: at(2.65, 8.6))
+        bell.line(to: at(2.65, 4.6))
+        bell.appendArc(withCenter: centre, radius: 3.95, startAngle: 180, endAngle: 360, clockwise: false)
+        bell.line(to: at(10.55, 7.4))
+        bell.curve(to: at(12.55, 10.4), controlPoint1: at(10.55, 8.6), controlPoint2: at(11.3, 9.6))
+        bell.close()
+        bell.move(to: at(5.15, 10.4))
+        bell.appendArc(withCenter: at(6.6, 10.4), radius: 1.45, startAngle: 180, endAngle: 0, clockwise: true)
+        bell.stroke()
+        for (start, end) in [(CGFloat(170), CGFloat(215)), (CGFloat(325), CGFloat(370))] {
+            let arc = NSBezierPath()
+            arc.lineWidth = 1.3
+            arc.lineCapStyle = .round
+            arc.appendArc(withCenter: centre, radius: 5.6, startAngle: start, endAngle: end, clockwise: false)
+            arc.stroke()
+        }
+    }
+
+    /// Slack's Message glyph, `side` pt square, as its profile pane draws it (`people/027`): a round speech bubble whose
+    /// tail is the square bottom trailing corner, stroked at a ninth of the side.
+    package static func roundBubble(side: CGFloat = 14) -> NSImage {
+        let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
+            let line = side / 9.3
+            let radius = side / 2 - line / 2
+            let centre = CGPoint(x: side / 2, y: side / 2)
+            let bubble = NSBezierPath()
+            bubble.lineWidth = line
+            bubble.lineJoinStyle = .round
+            bubble.move(to: CGPoint(x: centre.x + radius, y: centre.y))
+            bubble.appendArc(withCenter: centre, radius: radius, startAngle: 0, endAngle: 90, clockwise: true)
+            bubble.line(to: CGPoint(x: centre.x + radius, y: centre.y + radius))
+            bubble.close()
+            FabricColor.color(.bodyText).setStroke()
+            bubble.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// Slack's add-people glyph, 20 x 18 pt: the outline person (a round head over rounded shoulders) with a plain plus,
     /// no badge circle, at its lower trailing corner, every line 1.6 pt.
     package static func personPlus() -> NSImage {

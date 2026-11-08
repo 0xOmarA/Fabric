@@ -42,7 +42,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// The wall clock the cards' times are relative to.
     package var now: () -> Date = { Date() }
     /// Called when the scope control chooses a scope, with the scoped conversation's name (nil for everywhere).
-    package var scopeChanged: (SearchScopeChoice, String?) -> Void = { _, _ in }
+    package var scopeChanged: (SearchScopeChoice, SearchScopeName?) -> Void = { _, _ in }
     /// Called when a space result is chosen (3.6.5: search closes and the space's rail tile is chosen).
     package var spaceChosen: (RoomId) -> Void = { _ in }
     /// Return or a double-click on a result: it becomes the window's conversation and search closes.
@@ -75,7 +75,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// Where the query looks.
     package private(set) var scope = SearchScopeChoice.everywhere
     /// The conversation the scope control offers, with its name, when one was open or the search was scoped.
-    package private(set) var scopeConversation: (room: RoomId, name: String)?
+    package private(set) var scopeConversation: (room: RoomId, name: SearchScopeName)?
     /// The tab shown.
     package private(set) var selectedTab = SearchTab.all
     /// The rows the list shows.
@@ -196,7 +196,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     }
 
     /// Offers `conversation` as the scope control's second segment (the conversation open when search started).
-    package func offerScope(_ conversation: (room: RoomId, name: String)?) {
+    package func offerScope(_ conversation: (room: RoomId, name: SearchScopeName)?) {
         scopeConversation = conversation
         header.showScope(conversation: conversation?.name, scoped: scope != .everywhere)
     }
@@ -654,18 +654,29 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
     }
 
-    /// A double-click: on a message or a conversation it makes that result the window's conversation; on a document
-    /// it opens Quick Look over the tab's files (3.6.5); a tile's double-click reaches the tile itself.
+    /// A double-click on the table.
     @objc private func doubleClicked(_ sender: Any?) {
-        let row = table.clickedRow
+        doubleClick(row: table.clickedRow)
+    }
+
+    /// A double-click on `row`: on a message or a conversation it makes that result the window's conversation; on a
+    /// file, a document or the row of photos, it opens Quick Look over the tab's files from that file, the photo chosen
+    /// in the row (3.6.5: "Space or a double-click opens Quick Look over the tab's files"); a tile's own double-click
+    /// reaches the tile.
+    package func doubleClick(row: Int) {
         guard items.indices.contains(row) else {
             return
         }
-        if case .document(let file) = items[row] {
+        switch items[row] {
+        case .document(let file):
             quickLook(over: file)
-            return
+        case .visuals(let files):
+            if let file = files.first(where: { $0.event == chosenTile }) ?? files.first {
+                quickLook(over: file)
+            }
+        default:
+            openChosen(row: row)
         }
-        openChosen(row: row)
     }
 
     /// Return in the list commits the chosen result.

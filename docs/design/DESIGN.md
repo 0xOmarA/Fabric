@@ -1854,6 +1854,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `favouriteStar` [Design] | #9A6A00 | #F2C94C | #7A5400 | #FFD866 | card | 3:1. L 4.73, D 10.66, L IC 6.78, D IC 12.30 | C35 `star.fill` |
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` [Sys], `prefsNavSelectedText` [Sys] | `selectedContentBackgroundColor`, text `alternateSelectedControlTextColor` [#1264A3, #FFFFFF] | same [#004E76, #FFFFFF] | same | same | the Settings window's system sidebar | system; the stand-ins give L 6.22, D 8.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15) |
+| `checkboxOn` [Sys] | `systemBlue` [#007AFF] | `systemBlue` [#0A84FF] | same | same | the checked checkbox, under its white check | system; Slack's checked checkbox is the system blue, sampled at #0275FF (`channel-header/043`) | C67 the checked checkbox of the details, the Settings tab and the profile |
 
 The accent follows the person's system accent. `accent` resolves to `NSColor.controlAccentColor`, and Fabric's asset
 catalogue colour named by the `NSAccentColorName` key holds the four values above, which macOS returns while the

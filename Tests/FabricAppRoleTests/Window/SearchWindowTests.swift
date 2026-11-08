@@ -143,18 +143,19 @@ struct SearchWindowTests {
         scope.selectedSegment = 1
         await open.scene.settled { _ = scope.sendAction(scope.action, to: scope.target) }
         await open.scene.settle { search.results.content?.cards.map(\.hit.room) == [open.rooms[0]] }
-        let scoped = (field.field.placeholderString, field.scopeName)
+        let scoped = (field.field.placeholderAttributedString?.string, field.scopeName?.text)
         open.window.findInConversation()
         field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         await open.scene.settled { field.act(on: 0) }
         await open.scene.settle { search.results.content?.cards.map(\.hit.room) == [open.rooms[1]] }
-        let label = scope.label(forSegment: 1)
+        let label = scope.image(forSegment: 1)?.accessibilityDescription
         let selected = scope.selectedSegment
         await open.close()
 
         // Assert
-        #expect(scoped.0 == "Search in \u{2068}#Room 0\u{2069}")
-        #expect(scoped.1 == "#Room 0")
+        // The rooms have no join rule, so they are private: the padlock (an attachment) leads the name, never "#".
+        #expect(scoped.0 == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
+        #expect(scoped.1 == "Room 0")
         #expect(label?.contains("Room 1") == true)
         #expect(selected == 1)
     }
@@ -371,7 +372,7 @@ struct SearchWindowTests {
 
         // Act
         open.window.findInConversation()
-        let placeholder = open.window.searchField.field.placeholderString
+        let placeholder = open.window.searchField.field.placeholderAttributedString?.string
         open.window.searchField.field.stringValue = "message"
         open.window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: open.window.searchField.field))
         await open.scene.settled { open.window.searchField.act(on: 0) }
@@ -382,7 +383,7 @@ struct SearchWindowTests {
         await open.close()
 
         // Assert
-        #expect(placeholder == "Search in \u{2068}#Room 0\u{2069}")
+        #expect(placeholder == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
         #expect(rooms == [open.rooms[0]])
         #expect(segments == 2)
         #expect(selected == 1)

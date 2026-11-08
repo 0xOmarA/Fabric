@@ -102,12 +102,21 @@ package final class SearchResultsHeaderView: NSView {
         return string
     }
 
-    /// Shows the scope control's segments: "Everywhere", and "In #name" when a conversation can be scoped.
-    func showScope(conversation: String?, scoped: Bool) {
-        let labels = SearchWords.scopeSegments(conversation: conversation.map { SearchWords.conversationName($0, mark: .publicRoom) })
+    /// Shows the scope control's segments: "Everywhere", and "In #name" when a conversation can be scoped; a private
+    /// room's segment is drawn as an image of "In", its padlock and its name, as Slack names a private channel, read by
+    /// VoiceOver as its words.
+    package func showScope(conversation: SearchScopeName?, scoped: Bool) {
+        let labels = SearchWords.scopeSegments(conversation: conversation)
         scope.segmentCount = labels.count
         for (index, label) in labels.enumerated() {
-            scope.setLabel(label, forSegment: index)
+            if index == 1, let conversation, conversation.isPrivate {
+                let font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: scope.controlSize))
+                scope.setImage(SearchLockText.segmentImage(label, name: conversation.name, font: font, maximumWidth: 140), forSegment: index)
+                scope.setLabel("", forSegment: index)
+            } else {
+                scope.setImage(nil, forSegment: index)
+                scope.setLabel(label, forSegment: index)
+            }
             scope.setWidth(index == 0 ? 0 : min(160, scope.width(forSegment: index)), forSegment: index)
         }
         scope.selectedSegment = scoped && labels.count > 1 ? 1 : 0

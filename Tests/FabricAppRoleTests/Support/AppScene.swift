@@ -773,11 +773,13 @@ final class AppScene {
         try await apply([delta], in: account)
     }
 
-    /// Gives `user`'s member event in the joined `room` the display name `name`, as a sync's `join` section does.
-    func name(_ user: UserId, _ name: String, in room: RoomId, of account: AccountKey) async throws {
+    /// Gives `user`'s member event in the joined `room` the display name `name`, and the photo `avatar` (an `mxc:` URI)
+    /// when given, as a sync's `join` section does.
+    func name(_ user: UserId, _ name: String, avatar: String? = nil, in room: RoomId, of account: AccountKey) async throws {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        let photo = avatar.map { #","avatar_url":"\#($0)""# } ?? ""
         let member = try Self.event(
-            #"{"event_id":"$\#(local)-named","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"\#(name)"}}"#,
+            #"{"event_id":"$\#(local)-named","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"\#(name)"\#(photo)}}"#,
             in: room)
         let delta = RoomDelta(
             room: room, section: .join, state: .after(StateBlock(events: [member]), scope: .delta),

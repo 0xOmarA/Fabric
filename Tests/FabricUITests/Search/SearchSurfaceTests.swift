@@ -81,7 +81,7 @@ struct SearchSurfaceTests {
         controller.onSubmit = { submitted.append(($0, $1)) }
 
         // Act
-        controller.scope(to: Self.room, name: "#design-review")
+        controller.scope(to: Self.room, name: SearchScopeName(name: "design-review", glyph: .number))
         let placeholder = controller.field.placeholderString
         Self.type("glass", into: controller)
         let content = controller.content
@@ -99,6 +99,49 @@ struct SearchSurfaceTests {
         #expect(submitted.map(\.1) == [.conversation(Self.room)])
         #expect(cleared.0 == .everywhere)
         #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
+    }
+
+    /// A private room is never written with "#" in search, as the sidebar and the composer name it: the scoped field's
+    /// placeholder and trailing label, the results' scope segment and a thread's context line each draw the padlock
+    /// straight before "Design Review"; a public room keeps "#design-review".
+    @Test func privateRoomScopeAndThreadDrawThePadlockNotNumber() {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.name(server: "example.org", user: nil)
+        let header = SearchResultsHeaderView()
+        let sender = SearchSender(user: try! UserId("@ben:example.org"), name: "Ben Ortiz")
+        let thread = SearchMessageCard(
+            hit: Self.hit("$t", "Q3 plans"), context: .thread(roomName: "Design Review", mark: .privateRoom), sender: sender, time: "9:52 AM",
+            onServer: false, marks: [])
+        /// The text of `string` with each attachment written as "[lock]".
+        func drawn(_ string: NSAttributedString?) -> String {
+            guard let string, let attributed = try? AttributedString(string, including: \.appKit) else {
+                return ""
+            }
+            return attributed.runs.map { run in run.appKit.attachment == nil ? String(attributed[run.range].characters) : "[lock]" }.joined()
+        }
+
+        // Act
+        controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
+        let placeholder = drawn(controller.field.placeholderAttributedString)
+        Self.type("glass", into: controller)
+        let label = drawn(controller.scopeLabel.attributedStringValue)
+        header.showScope(conversation: SearchScopeName(name: "Design Review", glyph: .lock), scoped: true)
+        let segment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1)?.accessibilityDescription)
+        header.showScope(conversation: SearchScopeName(name: "design-review", glyph: .number), scoped: true)
+        let publicSegment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1))
+        let context = drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
+        window.close()
+
+        // Assert
+        #expect(placeholder == "Search in \u{2068}[lock]Design Review\u{2069}")
+        #expect(label == "in \u{2068}[lock]Design Review\u{2069}")
+        #expect(segment.0 == "")
+        #expect(segment.1 == "In \u{2068}Design Review\u{2069}")
+        #expect(publicSegment.0 == "In \u{2068}#design-review\u{2069}")
+        #expect(publicSegment.1 == nil)
+        #expect(context == "Thread in \u{2068}[lock]Design Review\u{2069}")
+        #expect(SearchWords.context(.thread(roomName: "design-review", mark: .publicRoom)) == "Thread in \u{2068}#design-review\u{2069}")
     }
 
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
@@ -232,9 +275,9 @@ struct SearchSurfaceTests {
         #expect((matched.map { NSFontManager.shared.weight(of: $0) } ?? 0) > 5)
         #expect((plain.map { NSFontManager.shared.weight(of: $0) } ?? 9) <= 5)
         #expect(SearchWords.context(.room(name: "design-review", mark: .privateRoom)) == "design-review")
-        #expect(SearchWords.context(.thread(roomName: "design-review")) == "Thread in \u{2068}#design-review\u{2069}")
+        #expect(SearchWords.context(.thread(roomName: "design-review", mark: .publicRoom)) == "Thread in \u{2068}#design-review\u{2069}")
         #expect(SearchWords.context(.direct(person: "Ava Chen")) == "Ava Chen")
-        #expect(SearchWords.contextSymbol(.thread(roomName: "design-review")) == .textBubble)
+        #expect(SearchWords.contextSymbol(.thread(roomName: "design-review", mark: .publicRoom)) == .textBubble)
         #expect(SearchWords.contextSymbol(.direct(person: "Ava Chen")) == .bubbleLeft)
     }
 

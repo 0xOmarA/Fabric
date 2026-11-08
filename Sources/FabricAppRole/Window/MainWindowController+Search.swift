@@ -101,7 +101,7 @@ package struct ParkedSearch {
     /// Where it looked.
     package let scope: SearchScopeChoice
     /// The scoped conversation's name, while scoped.
-    let scopeName: String?
+    let scopeName: SearchScopeName?
     /// What the content area showed before search opened, which Escape shows again.
     let origin: SearchOrigin?
     /// Where focus was before search opened.
@@ -695,21 +695,24 @@ extension MainWindowController {
     }
 
     /// The conversation the scope control offers: the one shown, with its name as the composer writes it.
-    private func scopeConversation(in session: AccountSession) -> (room: RoomId, name: String)? {
+    private func scopeConversation(in session: AccountSession) -> (room: RoomId, name: SearchScopeName)? {
         guard let room = session.shownRoom else {
             return nil
         }
         return (room, scopeName(of: room, in: session))
     }
 
-    /// `room`'s name as the composer's placeholder writes it: "#name" for a room, the person's name for a direct
-    /// conversation.
-    func scopeName(of room: RoomId, in session: AccountSession) -> String {
+    /// `room`'s name as the composer's placeholder writes it: "#name" for a room anyone may join, the padlock and the
+    /// name for a private room, the person's name for a direct conversation.
+    func scopeName(of room: RoomId, in session: AccountSession) -> SearchScopeName {
         guard let item = session.list.displayed.first(where: { $0.id == room }) else {
-            return room.rawValue
+            return SearchScopeName(name: room.rawValue, glyph: nil)
         }
         let name = RoomListText.title(item.title, locale: parts.locale)
-        return item.directness == .direct ? name : SearchWords.conversationName(name, mark: .publicRoom)
+        guard item.directness != .direct else {
+            return SearchScopeName(name: name, glyph: nil)
+        }
+        return SearchScopeName(name: name, glyph: item.access == .closed ? .lock : .number)
     }
 
     /// Find in Conversation: the field scoped to the shown conversation, focused.

@@ -410,6 +410,56 @@ struct SearchNavigationTests {
         #expect(committed.2 == open.rooms[0])
     }
 
+    /// A double-click on a file opens Quick Look over the Files tab's files and leaves the results open, as Space does:
+    /// on the document row, on a photo tile (its first click choosing it), and on the row of photos around its tiles
+    /// (from the photo chosen there); none of them makes the file's message the window's conversation.
+    @Test func doubleClickOnAFileOpensQuickLookNotItsMessage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [Self.photoNotes()])
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[1], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "photo") }
+        search.results.choose(tab: .files)
+        await open.scene.settle { search.results.tabFiles.count == 4 }
+        let files = search.results.tabFiles
+        let tilesRow = try #require(search.results.items.firstIndex { if case .visuals = $0 { true } else { false } })
+        let documentRow = try #require(search.results.items.firstIndex { if case .document = $0 { true } else { false } })
+        let tiles = try #require(search.results.table.rowView(atRow: tilesRow, makeIfNecessary: true) as? SearchVisualsRowView)
+        let tile = try #require(tiles.tile(at: 2))
+        let click = { (count: Int) in
+            try #require(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: count, pressure: 1))
+        }
+
+        // Act
+        await open.scene.settled { search.results.doubleClick(row: documentRow) }
+        let onDocument = (controller.statistics.quickLookSeries.last?.index, search.isOpen, controller.history.current?.room)
+        let first = try click(1)
+        let second = try click(2)
+        await open.scene.settled { tile.mouseDown(with: first) }
+        await open.scene.settled { tile.mouseDown(with: second) }
+        let onTile = (controller.statistics.quickLookSeries.last?.index, search.isOpen, search.results.chosen)
+        await open.scene.settled { search.results.doubleClick(row: tilesRow) }
+        let onRow = (controller.statistics.quickLookSeries.last?.index, search.isOpen, controller.statistics.quickLookSeries.count)
+        await open.close()
+
+        // Assert
+        #expect(onDocument.0 == 3)
+        #expect(onDocument.1)
+        #expect(onDocument.2 == open.rooms[1])
+        #expect(onTile.0 == 2)
+        #expect(onTile.1)
+        #expect(onTile.2 == files[2].event)
+        #expect(onRow.0 == 2)
+        #expect(onRow.1)
+        #expect(onRow.2 == 3)
+    }
+
     /// The focused, empty field shows Recent Photos from the conversations opened last: one row of six of the eight
     /// images, newest first, with Show More, which grows the section to all eight; a click on a photo opens Quick Look
     /// over the section's eight photos from that one, and so does Space on the photo the keyboard is on (↓ past the

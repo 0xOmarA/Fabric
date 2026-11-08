@@ -192,7 +192,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
     /// The context line of a hit in `room`.
     static func context(of room: SearchConversation, assignment: ThreadAssignmentRead) -> SearchCardContext {
         if case .thread = assignment {
-            return .thread(roomName: room.name)
+            return .thread(roomName: room.name, mark: room.mark)
         }
         if case .person = room.mark {
             return .direct(person: room.name)

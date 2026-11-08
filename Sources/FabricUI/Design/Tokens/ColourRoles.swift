@@ -67,6 +67,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
+    /// 2.6.7; used by C67 the checked checkbox of the details, the Settings tab and the profile (`channel-header/043`)
+    case checkboxOn
     /// 2.6.8; used by C40
     case mentionRowTint
     /// 2.6.8; used by C40
@@ -212,6 +214,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.system(.selectedContentBackground), .system(.selectedContentBackground), .system(.selectedContentBackground), .system(.selectedContentBackground))
         case .prefsNavSelectedText: ColourDefinition(.system(.alternateSelectedControlText), .system(.alternateSelectedControlText), .system(.alternateSelectedControlText), .system(.alternateSelectedControlText))
+        case .checkboxOn: ColourDefinition(.system(.systemBlue), .system(.systemBlue), .system(.systemBlue), .system(.systemBlue))
         case .mentionRowTint: ColourDefinition(.hex(0xFDF6DE), .hex(0xF2B634, alpha: 0.07), .hex(0xFBEFC6), .hex(0xF2B634, alpha: 0.1))
         case .mentionBar: ColourDefinition(.hex(0xE2B93B), .hex(0xD6A72E), .hex(0xA87B00), .hex(0xF2C15A))
         case .threadRootTint: ColourDefinition(.hex(0x1264A3, alpha: 0.065), .hex(0x1D9BD1, alpha: 0.1), .hex(0x1264A3, alpha: 0.1), .hex(0x1D9BD1, alpha: 0.14))

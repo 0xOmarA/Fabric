@@ -137,13 +137,22 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
         }
     }
 
-    /// Slack's ringing bell while every message notifies (its "All new posts"), `bell` for mentions and keywords, and
-    /// `bell.slash` while alerts are hidden.
+    /// `bell.and.waves.left.and.right` while every message notifies, `bell` for mentions and keywords, and `bell.slash`
+    /// while alerts are hidden: the menu's symbols. The pill draws Slack's own ringing bell in place of the first
+    /// (`ringsBell`, `DetailsGlyphs.ringingBell()`).
     var symbol: SymbolName {
         switch self {
         case .defaultLevel(.everyMessage), .everyMessage: .bellAndWavesLeftAndRight
         case .defaultLevel(.mentionsAndKeywords): .bell
         case .hidden: .bellSlash
+        }
+    }
+
+    /// Whether every message notifies: the pill shows Slack's "All new posts" bell, two short arcs at its shoulders.
+    var ringsBell: Bool {
+        switch self {
+        case .defaultLevel(.everyMessage), .everyMessage: true
+        case .defaultLevel(.mentionsAndKeywords), .hidden: false
         }
     }
 }
@@ -227,10 +236,19 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
 
 /// The glyph a label row's value starts with.
 nonisolated package enum DetailsValueGlyph: Sendable, Hashable {
-    /// A room anyone may join: `#`.
+    /// A room anyone, or anyone in its spaces, may join: `#`.
     case number
     /// A room people must be invited to or ask to join: the filled padlock.
     case lock
+
+    /// The glyph of a room under `rule`, as the sidebar, the header, the composer and the details title draw it
+    /// (`StoredRoomAccess`): `#` for `public` and `restricted`, the padlock for every other rule.
+    package init(joinRule rule: RoomJoinRule) {
+        switch rule {
+        case .publicRoom, .restricted: self = .number
+        case .invite, .knock, .knockRestricted, .unrecognised: self = .lock
+        }
+    }
 }
 
 /// A trailing link of a label row.

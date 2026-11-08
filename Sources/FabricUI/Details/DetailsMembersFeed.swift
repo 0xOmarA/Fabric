@@ -32,6 +32,12 @@ package final class DetailsMembersFeed: FrameClient {
     private let scheduler: any FrameScheduling
     /// Takes the rows.
     private let show: @MainActor (DetailsMembersContent) -> Void
+    /// Reads the presence the runtime holds, once per frame: the lookup it returns gives a member's, which the row draws
+    /// as Slack's dot after the name; nil while none was received (and always for a guest, which receives none).
+    /// Setting it draws the rows again.
+    package var presence: @MainActor () -> (UserId) -> DetailsPresence? = { { _ in nil } } {
+        didSet { requestFrame() }
+    }
     /// The rows shown last.
     package private(set) var shown: DetailsMembersContent?
     /// Whether a frame is asked for.
@@ -77,7 +83,7 @@ package final class DetailsMembersFeed: FrameClient {
                 self?.requestFrame()
             }
         }
-        let rows = Self.rows(of: content, facts: facts)
+        let rows = Self.rows(of: content, facts: facts, presence: presence())
         guard rows != shown else {
             return
         }
@@ -90,6 +96,11 @@ package final class DetailsMembersFeed: FrameClient {
         model.loadMore()
     }
 
+    /// Someone's presence changed: the rows are drawn again at the next frame, if they differ.
+    package func presenceChanged() {
+        requestFrame()
+    }
+
     /// Asks for one frame unless one is asked for.
     private func requestFrame() {
         guard case .idle = frameRequest else {
@@ -99,28 +110,30 @@ package final class DetailsMembersFeed: FrameClient {
         scheduler.requestFrame(for: self)
     }
 
-    /// The Members tab's rows for `content` and `facts`.
-    package static func rows(of content: MemberListContent, facts: DetailsMemberFacts) -> DetailsMembersContent {
+    /// The Members tab's rows for `content` and `facts`, each member with the presence `presence` gives.
+    package static func rows(
+        of content: MemberListContent, facts: DetailsMemberFacts, presence: (UserId) -> DetailsPresence? = { _ in nil }
+    ) -> DetailsMembersContent {
         guard case .loaded(let output) = content else {
             if case .failedKeeping(let output, _) = content {
-                return rows(of: output, facts: facts)
+                return rows(of: output, facts: facts, presence: presence)
             }
             return DetailsMembersContent(addPeople: facts.canInvite, partial: false, groups: [])
         }
-        return rows(of: output, facts: facts)
+        return rows(of: output, facts: facts, presence: presence)
     }
 
     /// The Members tab's rows for one page of the list.
-    private static func rows(of output: MemberListOutput, facts: DetailsMemberFacts) -> DetailsMembersContent {
+    private static func rows(of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsPresence?) -> DetailsMembersContent {
         let partial: Bool
         if case .partial = output.coverage { partial = true } else { partial = false }
         let items = output.items
-        let members = items.map { member(of: $0, facts: facts) }
-        let leading = output.leading.map { member(of: $0, facts: facts) }
+        let members = items.map { member(of: $0, facts: facts, presence: presence) }
+        let leading = output.leading.map { member(of: $0, facts: facts, presence: presence) }
         let led = Set(leading.map(\.id))
         let joined = leading + zip(items, members).filter { $0.0.membership == .join && !led.contains($0.0.id) }.map(\.1)
         let invited = zip(items, members).filter { $0.0.membership == .invite }.map(\.1)
-        let knocking = output.knocking.filter { $0.membership == .knock }.map { member(of: $0, facts: facts) }
+        let knocking = output.knocking.filter { $0.membership == .knock }.map { member(of: $0, facts: facts, presence: presence) }
         let ranked = joined.enumerated().sorted { left, right in
             let leftRank = rank(of: left.element.id, facts: facts)
             let rightRank = rank(of: right.element.id, facts: facts)
@@ -142,8 +155,9 @@ package final class DetailsMembersFeed: FrameClient {
             ], more: more)
     }
 
-    /// A member row of `item`.
-    static func member(of item: MemberListItem, facts: DetailsMemberFacts) -> DetailsMember {
+    /// A member row of `item`, with the presence `presence` gives a joined member (a request or an invitation shows
+    /// none, as Slack lists only its members' presence).
+    static func member(of item: MemberListItem, facts: DetailsMemberFacts, presence: (UserId) -> DetailsPresence?) -> DetailsMember {
         let name = SenderText.text(of: item.label).revealForDisplay()
         let photo: MxcUri?
         switch item.avatar {
@@ -152,7 +166,7 @@ package final class DetailsMembersFeed: FrameClient {
         }
         return DetailsMember(
             id: item.id, name: name, avatar: .defaultAvatar(userID: item.id.rawValue), photo: photo, isYou: item.id == facts.own,
-            role: roleWords(of: item.id, facts: facts))
+            presence: item.membership == .join ? presence(item.id) : nil, role: roleWords(of: item.id, facts: facts))
     }
 
     /// Where a joined member sorts: creators and admins, then moderators, then the rest.

@@ -53,11 +53,13 @@ nonisolated package enum SearchWords {
         }
     }
 
-    /// A conversation's name as a context line, the composer's placeholder and the scope write it: "#name" for a room.
+    /// A conversation's name as a context line, the composer's placeholder and the scope write it: "#name" for a room
+    /// anyone may join; a private room's name alone, its padlock drawn before it (`SearchScopeName`); a person's or a
+    /// space's name alone.
     package static func conversationName(_ name: String, mark: SearchRoomMark) -> String {
         switch mark {
-        case .publicRoom, .privateRoom: name.hasPrefix("#") ? name : "#\(name)"
-        case .person, .space: name
+        case .publicRoom: name.hasPrefix("#") ? name : "#\(name)"
+        case .privateRoom, .person, .space: name
         }
     }
 
@@ -65,7 +67,7 @@ nonisolated package enum SearchWords {
     package static func context(_ context: SearchCardContext) -> String {
         switch context {
         case .room(let name, _): name
-        case .thread(let room): L10n.searchThreadIn(conversation: UserText(conversationName(room, mark: .publicRoom)))
+        case .thread(let room, let mark): L10n.searchThreadIn(conversation: UserText(conversationName(room, mark: mark)))
         case .direct(let person): person
         }
     }
@@ -127,8 +129,35 @@ nonisolated package enum SearchWords {
         L10n.searchResultsTitle(query: UserText(query))
     }
 
-    /// The scope control's segments: "Everywhere", and "In #name" when a conversation can be scoped.
-    package static func scopeSegments(conversation: String?) -> [String] {
-        [L10n.searchScopeEverywhere()] + (conversation.map { [L10n.searchScopeIn(conversation: UserText($0))] } ?? [])
+    /// The scope control's segments: "Everywhere", and "In #name" when a conversation can be scoped (a private room's
+    /// padlock is drawn before its name, not written).
+    package static func scopeSegments(conversation: SearchScopeName?) -> [String] {
+        [L10n.searchScopeEverywhere()] + (conversation.map { [L10n.searchScopeIn(conversation: UserText($0.text))] } ?? [])
+    }
+}
+
+/// A conversation as search's scope names it (3.6.2, 3.6.3): its name and the glyph its sidebar row and its composer's
+/// placeholder lead with, so the field's placeholder and trailing label and the results' scope control name a public
+/// room "#name", a private room with its padlock before the name, and a person by name alone.
+nonisolated package struct SearchScopeName: Sendable, Hashable {
+    /// The name the list shows.
+    package let name: String
+    /// The room's glyph; nil for a one-to-one conversation.
+    package let glyph: ComposerRoomGlyph?
+
+    /// A scope name of these parts.
+    package init(name: String, glyph: ComposerRoomGlyph?) {
+        self.name = name
+        self.glyph = glyph
+    }
+
+    /// The words: "#name" for a room anyone may join, the name alone otherwise.
+    package var text: String {
+        glyph == .number && !name.hasPrefix("#") ? "#\(name)" : name
+    }
+
+    /// Whether the padlock is drawn before the name.
+    package var isPrivate: Bool {
+        glyph == .lock
     }
 }

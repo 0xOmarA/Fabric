@@ -151,10 +151,15 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
         self.role = role
     }
 
-    /// The line under the name: the short presence and the status, "Online · In a meeting"; nil with neither.
+    /// The line under the name: the status message; nil without one. The presence is Slack's dot after the name, not
+    /// words, as Slack's member list draws it (`channel-header/041`).
     package var detail: String? {
-        let parts = [presence?.shortText, status].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        status.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// What VoiceOver reads after the name: the short presence and the status, "Online, In a meeting".
+    package var spokenDetail: [String] {
+        [presence?.shortText, detail].compactMap { $0 }
     }
 }
 

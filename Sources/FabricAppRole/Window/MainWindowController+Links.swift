@@ -1,5 +1,5 @@
-internal import AppKit
-internal import FabricCore
+package import AppKit
+package import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricSync
@@ -134,10 +134,15 @@ extension MainWindowController {
     }
 
     /// Shows `user`'s profile (3.13.3), switching the window to `account` first when needed: a click on the person (a
-    /// user pill, a sender) opens the profile card where it was; a link or a command opens the person page in the
-    /// profile panel.
+    /// user pill, a sender), the event being handled, opens the profile card where it was; a link or a command opens
+    /// the person page in the profile panel.
     func showProfile(_ user: UserId, of account: AccountKey) {
-        let click = clickPoint()
+        showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent))
+    }
+
+    /// Shows `user`'s profile: the profile card at `click`, a point of the window's content, when a click asked; the
+    /// person page in the profile panel when none did.
+    package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?) {
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
@@ -155,9 +160,9 @@ extension MainWindowController {
         }
     }
 
-    /// Where the click being handled landed in the window's content, when a click in this window is being handled.
-    private func clickPoint() -> CGPoint? {
-        guard let event = NSApp.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown, let window, event.window === window,
+    /// Where `event` landed in the window's content, when it is a click in this window.
+    private func clickPoint(of event: NSEvent?) -> CGPoint? {
+        guard let event, event.type == .leftMouseUp || event.type == .leftMouseDown, let window, event.window === window,
             let content = window.contentView
         else {
             return nil

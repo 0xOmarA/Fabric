@@ -116,6 +116,7 @@ package final class DetailsSheetHeaderView: NSView {
             favourite.setAccessibilityLabel(favourite.toolTip)
             if let level = content.notifications {
                 notifications.symbol = level.symbol
+                notifications.drawnGlyph = level.ringsBell ? DetailsGlyphs.ringingBell() : nil
                 notifications.label = level.title
                 notifications.setAccessibilityLabel(level.title)
             }
@@ -369,21 +370,25 @@ package final class DetailsPillButton: NSButton {
         nil
     }
 
-    /// The pill's width, as Slack's: 14 pt, the symbol, 6 pt and the title, 6 pt and the chevron, 14 pt; 40 pt with a
-    /// symbol alone, 28 pt for a split button's segment.
+    /// The pill's width, as Slack's: 14 pt, the symbol, the title with its ink 5 pt after the symbol's, 6 pt and the
+    /// chevron, 14 pt; 40 pt with a symbol alone, 28 pt for a split button's segment.
     package var fittingWidth: CGFloat {
         guard let label, !label.isEmpty else {
             return outlined ? Self.symbolWidth : DetailsMetrics.pillHeight
         }
         words.stringValue = label
         words.sizeToFit()
-        return (Self.padding + glyphWidth + 6 + words.frame.width + (chevron ? 6 + 9 : 0) + Self.padding).rounded(.up)
+        return (Self.padding + glyphWidth + Self.titleGap + words.frame.width + (chevron ? 6 + 9 : 0) + Self.padding).rounded(.up)
     }
 
-    /// The symbol's width: 16 pt, or the wider ringing bell's own.
+    /// The symbol's width: a drawn glyph's own, else 16 pt or a wider symbol's own.
     private var glyphWidth: CGFloat {
-        max(16, (FabricSymbol.image(SymbolUse(symbol, 14))?.size.width ?? 16).rounded(.up))
+        drawnGlyph?.size.width ?? max(16, (FabricSymbol.image(SymbolUse(symbol, 14))?.size.width ?? 16).rounded(.up))
     }
+
+    /// The gap between the symbol's frame and the title's: with the title field's 2 pt inset, Slack's 5 pt from the
+    /// symbol's ink to the title's ("All new posts", `channel-header/039`; Message, `people/027`).
+    static let titleGap: CGFloat = 3
 
     /// A pill's padding before its symbol and after its title or chevron.
     private static let padding: CGFloat = 14
@@ -403,7 +408,7 @@ package final class DetailsPillButton: NSButton {
             words.sizeToFit()
             let lead = max(Self.padding, ((bounds.width - fittingWidth) / 2).rounded() + Self.padding)
             glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: glyphWidth, height: 16)
-            words.frame = CGRect(x: glyph.frame.maxX + 6, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
+            words.frame = CGRect(x: glyph.frame.maxX + Self.titleGap, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
             chevronGlyph.frame = CGRect(x: words.frame.maxX + 6, y: (bounds.height - 10) / 2, width: 9, height: 10)
         } else {
             glyph.frame = CGRect(x: (bounds.width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)

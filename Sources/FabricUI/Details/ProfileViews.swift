@@ -3,7 +3,7 @@ internal import FabricCore
 internal import FabricStrings
 
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
-/// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 20 pt Black with the seal,
+/// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 22 pt Black with the seal,
 /// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 8 pt apart),
 /// the outlined buttons row of equal buttons and the square overflow, then the sections, each under a hairline across
 /// the pane.
@@ -79,7 +79,7 @@ package final class ProfileBodyView: NSView {
         self.content = content
         userID.stringValue = content.userID
         presence.stringValue = content.presence.map(Self.longText) ?? ""
-        status.stringValue = content.status ?? ""
+        DetailsType.setLined(status, content.status ?? "")
         status.toolTip = content.status
         localTime.stringValue = content.localTime.map { L10n.detailsLocalTime(time: $0) } ?? ""
         buttons.forEach { $0.removeFromSuperview() }
@@ -89,8 +89,9 @@ package final class ProfileBodyView: NSView {
             let pill: DetailsPillButton
             switch button {
             case .message:
-                // Slack's profile leads with its round speech bubble.
+                // Slack's profile leads with its round speech bubble, its tail at the bottom trailing corner.
                 pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage())
+                pill.drawnGlyph = DetailsGlyphs.roundBubble()
                 pill.setAccessibilityLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
             case .call(let item):

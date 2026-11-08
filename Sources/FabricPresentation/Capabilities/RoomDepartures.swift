@@ -151,6 +151,15 @@ nonisolated package enum StoredMemberNames {
         }
         return .named(UserText(name))
     }
+
+    /// The photo one of `user`'s current member events states (`avatar_url`, an `mxc:` URI), preferring a joined
+    /// membership; nil when none states one. The profile card shows it, as Slack's card shows the person's photo.
+    package static func avatar(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
+        guard case .interned(let nid) = try snapshot.lookup(user), let text = try snapshot.query(MemberAvatarQuery.byUser, nid).first else {
+            return nil
+        }
+        return try? MxcUri(text)
+    }
 }
 
 /// What the stored member events say of a user's name.
@@ -159,6 +168,24 @@ nonisolated package enum StoredMemberName: Sendable, Equatable {
     case named(UserText)
     /// No stored member event names the user.
     case unnamed
+}
+
+/// A user's photos in the rooms' member index.
+nonisolated private enum MemberAvatarQuery: StoreQuery {
+    /// By user, joined memberships first.
+    case byUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// An `mxc:` URI.
+    typealias Row = String
+
+    /// The SQL, through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
+    var sql: StaticString {
+        "SELECT avatar_mxc FROM room_member WHERE user_nid = ?1 AND avatar_mxc IS NOT NULL ORDER BY membership LIMIT 1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// A user's display names in the rooms' member index.

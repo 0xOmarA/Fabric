@@ -27,7 +27,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Where the field searches.
     package private(set) var scope = SearchScopeChoice.everywhere
     /// The scoped conversation's name, while scoped.
-    package private(set) var scopeName: String?
+    package private(set) var scopeName: SearchScopeName?
     /// The placeholder of an unscoped field: "Search all of example.org".
     package private(set) var basePlaceholder = ""
     /// The server the account is on, which the trailing label names while unscoped.
@@ -153,7 +153,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Find in Conversation: scopes the field to `room`, named `name` as the composer's placeholder writes it, and
     /// focuses it.
-    package func scope(to room: RoomId, name: String) {
+    package func scope(to room: RoomId, name: SearchScopeName) {
         scope = .conversation(room)
         scopeName = name
         applyPlaceholder()
@@ -187,7 +187,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     }
 
     /// The results card's scope control chose `choice`.
-    package func choose(_ choice: SearchScopeChoice, name: String?) {
+    package func choose(_ choice: SearchScopeChoice, name: SearchScopeName?) {
         scope = choice
         scopeName = choice == .everywhere ? nil : name
         applyPlaceholder()
@@ -554,10 +554,19 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// The placeholder: the account's, or "Search in #name" while scoped.
     private func applyPlaceholder() {
-        if let scopeName {
-            field.placeholderString = L10n.searchScopedPlaceholder(conversation: UserText(scopeName))
-        } else {
+        guard let scopeName else {
             field.placeholderString = basePlaceholder
+            return
+        }
+        let text = L10n.searchScopedPlaceholder(conversation: UserText(scopeName.text))
+        if scopeName.isPrivate {
+            // A private room's padlock leads its name, as in the composer's placeholder.
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.placeholder),
+            ]
+            field.placeholderAttributedString = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
+        } else {
+            field.placeholderString = text
         }
     }
 
@@ -569,7 +578,19 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         guard !text.isEmpty else {
             return
         }
-        scopeLabel.stringValue = scopeName.map { L10n.searchScopedLabel(conversation: UserText($0)) } ?? serverName
+        if let scopeName {
+            let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
+            if scopeName.isPrivate {
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.glassSecondary),
+                ]
+                scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
+            } else {
+                scopeLabel.stringValue = text
+            }
+        } else {
+            scopeLabel.stringValue = serverName
+        }
         scopeLabel.sizeToFit()
         let width = min(scopeLabel.frame.width, field.bounds.width / 2)
         let typed = (text as NSString).size(withAttributes: [.font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard)]).width

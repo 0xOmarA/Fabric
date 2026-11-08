@@ -479,6 +479,47 @@ struct DetailsActionsCompositionTests {
         #expect(held == 1)
         #expect(afterClose == 0)
     }
+
+    /// The Members tab follows the presence the runtime receives: Alice's row has none before any report, Slack's dot
+    /// once she is online, its ring once she is away, and the row drawn on screen carries the dot after her name.
+    @Test func membersTabFollowsReceivedPresence() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let alice = { window.details.feed?.shown?.groups.flatMap(\.members).first { $0.id == AppScene.alice } }
+        window.openConversationDetails(tab: .members)
+        await open.scene.settle { alice() != nil }
+        let before = alice()?.presence
+
+        // Act
+        open.scene.transport.answer(.get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online"}"#))
+        await open.scene.settle { alice()?.presence == .online }
+        let online = alice()?.presence
+        let sheet = try #require(window.details.sheet)
+        window.details.sheetWindow?.layoutIfNeeded()
+        sheet.members.table.layoutSubtreeIfNeeded()
+        let row = try #require(sheet.members.rows.firstIndex { if case .member(let member) = $0 { member.id == AppScene.alice } else { false } })
+        let cell = try #require(sheet.members.table.view(atColumn: 0, row: row, makeIfNecessary: true))
+        cell.layoutSubtreeIfNeeded()
+        let drawnDot = cell.subviews.compactMap { $0 as? NSTextField }.contains { field in
+            let text = field.attributedStringValue
+            return text.string.hasPrefix("Alice Liddell") && text.containsAttachments(in: NSRange(location: 0, length: text.length))
+        }
+        open.scene.transport.answer(.get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p2", #"{"presence":"unavailable"}"#))
+        await open.scene.settle { alice()?.presence == .away }
+        let away = alice()?.presence
+        await open.close()
+
+        // Assert
+        #expect(before == nil)
+        #expect(online == .online)
+        #expect(drawnDot)
+        #expect(away == .away)
+    }
 }
 
 /// Slack's profile card over the production window (DESIGN.md 3.13.3, `people/023`): a click on a person opens it.
@@ -521,5 +562,136 @@ struct ProfileCardCompositionTests {
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
         #expect(own?.offersMessage == false)
+    }
+
+    /// A click on a person opens the profile card where it landed; the same person reached with no click (a link, View
+    /// Profile in a menu) opens the person page in the profile panel instead, and no card.
+    @Test func aClickOpensTheCardAndNoClickThePanel() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+
+        // Act
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 240, y: 320))
+        await open.scene.settle { window.details.card != nil }
+        let clicked = (card: window.details.card?.content.userID, form: window.details.form)
+        window.closeProfileCard()
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel != nil }
+        let linked = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
+        await open.close()
+
+        // Assert
+        #expect(clicked.card == AppScene.alice.rawValue)
+        #expect(clicked.form == DetailsForm.none)
+        #expect(linked.card == nil)
+        #expect(linked.form == .panel)
+        #expect(linked.person == AppScene.alice.rawValue)
+    }
+
+    /// The card shows the presence and status message the runtime received for Alice: online is Slack's dot, unavailable
+    /// its ring; Message starts the direct chat with her (nobody shares one with her yet) and closes the card.
+    @Test func cardShowsReceivedPresenceAndMessageStartsTheChat() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let presence = { open.session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state }
+
+        // Act
+        open.scene.transport.answer(
+            .get, WindowHeaderPeopleTests.syncPath, status: 200,
+            body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
+        await open.scene.settle { presence() == "online" }
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let online = window.details.card?.content
+        open.scene.transport.answer(.get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p2", #"{"presence":"unavailable"}"#))
+        await open.scene.settle { presence() == "unavailable" }
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil && window.details.card?.content.presence != .online }
+        let away = window.details.card
+        away?.press(.message)
+        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        let afterMessage = window.details.card
+        await open.close()
+
+        // Assert
+        #expect(online?.presence == .online)
+        #expect(online?.status == "In a meeting")
+        #expect(away?.content.presence == .away)
+        #expect(away?.content.status == nil)
+        #expect(afterMessage == nil)
+    }
+
+    /// A guest receives no presence (owner decision 13): Alice's online report shows no dot and no status on the
+    /// guest's card, which offers no Message either.
+    @Test func guestCardShowsNoPresence() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, access: .guest) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+
+        // Act
+        open.scene.transport.answer(
+            .get, WindowHeaderPeopleTests.syncPath, status: 200,
+            body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
+        await open.scene.settle { open.session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state == "online" }
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let card = window.details.card?.content
+        await open.close()
+
+        // Assert
+        #expect(card?.presence == nil)
+        #expect(card?.status == nil)
+        #expect(card?.offersMessage == false)
+    }
+
+    /// The person's photo, which their member event names, is asked of the media repository for the profile card (from a
+    /// click) and for the person page in the profile panel (from a link), each in a window of its own, so each shows it in
+    /// place of the default avatar.
+    @Test func cardAndPersonPageAskForThePersonsPhoto() async throws {
+        // Arrange
+        let launch = {
+            try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+                try await scene.name(
+                    AppScene.alice, "Alice Liddell", avatar: "mxc://fabric.test/alice-face", in: try RoomId("!room0:fabric.test"), of: account.key)
+            }
+        }
+        // The timeline's rows ask for her avatar's thumbnail; the card and the page ask for the photo itself.
+        let asked = { (open: OpenWindow) in open.scene.transport.paths.contains { $0.contains("/media/download/fabric.test/alice-face") } }
+
+        // Act
+        let card = try await launch()
+        try await card.showRoomWithRows(card.rooms[0])
+        let beforeCard = asked(card)
+        card.window.showProfile(AppScene.alice, of: card.account.key, click: CGPoint(x: 200, y: 300))
+        await card.scene.settle { asked(card) }
+        let byCard = asked(card)
+        await card.close()
+        let page = try await launch()
+        try await page.showRoomWithRows(page.rooms[0])
+        let beforePage = asked(page)
+        page.window.showProfile(AppScene.alice, of: page.account.key, click: nil)
+        await page.scene.settle { asked(page) }
+        let byPage = (asked(page), page.window.details.form)
+        await page.close()
+
+        // Assert
+        #expect(!beforeCard)
+        #expect(byCard)
+        #expect(!beforePage)
+        #expect(byPage.0)
+        #expect(byPage.1 == .panel)
     }
 }

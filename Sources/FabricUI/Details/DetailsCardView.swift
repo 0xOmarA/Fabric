@@ -109,8 +109,9 @@ nonisolated package enum DetailsMetrics {
 enum DetailsType {
     /// The sheet's title: 22 pt Black, as Slack's modal titles.
     static var title: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
-    /// The profile's name: 20 pt Black, as Slack's profile pane names the person.
-    static var profileName: NSFont { FabricFont.font(size: 20, weight: .black, design: .standard) }
+    /// The profile's name: 22 pt Black, as Slack's profile pane names the person (`people/030`: the x-height of
+    /// "sieun" against the 18 pt "Profile" gives 22.3 pt).
+    static var profileName: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
     /// A label row's label and an action row's words: 15 pt Bold.
     static var label: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
     /// A row's title and a label row's value: 15 pt.
@@ -146,7 +147,42 @@ func detailsLabel(_ text: String, font: NSFont, lines: Int = 1) -> NSTextField {
     field.isSelectable = false
     field.drawsBackground = false
     field.isBordered = false
+    if lines != 1 {
+        DetailsType.setLined(field, text)
+    }
     return field
+}
+
+extension DetailsType {
+    /// Slack's line pitch for wrapped text in `font`: 22 pt for its 15 pt text and 18 pt for its 13 pt, the line heights
+    /// its pages give them (1.4667 and 1.3846 of the size); a Description wraps on 22 pt lines (`channel-header/039`).
+    static func pitch(of font: NSFont) -> CGFloat {
+        (font.pointSize >= 15 ? font.pointSize * 22 / 15 : font.pointSize * 18 / 13).rounded()
+    }
+
+    /// The attributes that set text in `font` on Slack's pitch, each line's glyphs centred on its line as Slack's are: a
+    /// paragraph of exactly the pitch, and the baseline raised by half of what the pitch leaves of the font's height.
+    static func lineAttributes(for font: NSFont) -> [NSAttributedString.Key: Any] {
+        let pitch = pitch(of: font)
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = pitch
+        style.maximumLineHeight = pitch
+        style.lineBreakMode = .byWordWrapping
+        return [.paragraphStyle: style, .baselineOffset: max((pitch - (font.ascender - font.descender)) / 2, 0)]
+    }
+
+    /// `string` set on Slack's pitch for `font`, every run keeping its own attributes.
+    static func lined(_ string: NSAttributedString, font: NSFont) -> NSAttributedString {
+        let lined = NSMutableAttributedString(attributedString: string)
+        lined.addAttributes(lineAttributes(for: font), range: NSRange(location: 0, length: lined.length))
+        return lined
+    }
+
+    /// Shows `text` in `field` in its font on Slack's pitch; the field's text colour still applies.
+    static func setLined(_ field: NSTextField, _ text: String) {
+        let font = field.font ?? DetailsType.row
+        field.attributedStringValue = lined(NSAttributedString(string: text, attributes: [.font: font]), font: font)
+    }
 }
 
 /// A details card (C67, DESIGN.md 3.13.2), as Slack's channel details cards: `cardBackground` with radius 9 and a 1 pt
@@ -496,12 +532,12 @@ package final class DetailsRowView: NSView {
         case .label:
             let textWidth = labelTextWidth(in: width)
             let valueHeight = detail?.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height ?? 0
-            let text = DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + valueHeight + valueLeading
+            let text = DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + valueHeight
             let avatarHeight = avatar == nil ? 0 : DetailsMetrics.identityAvatar + 2 * DetailsMetrics.labelRowPadding
             return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight)
         case .toggle:
             let lineHeight = detail?.sizeThatFits(CGSize(width: checkboxTextWidth(in: width), height: .greatestFiniteMagnitude)).height ?? 0
-            return (DetailsMetrics.labelRowPadding + DetailsMetrics.rowLine + lineHeight + valueLeading + Self.checkboxFoot).rounded(.up)
+            return (DetailsMetrics.labelRowPadding + DetailsMetrics.rowLine + lineHeight + Self.checkboxFoot).rounded(.up)
         case .notificationLevel, .choice:
             return DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + Self.selectGap + DetailsSelectBox.height
         case .disclosure where subtitle != nil:
@@ -545,15 +581,6 @@ package final class DetailsRowView: NSView {
     /// Where an action row's words start after its glyph: Slack's 33 pt, the glyph centred 10.5 pt in.
     private static let symbolText: CGFloat = 33
 
-    /// The space a value's lines take beyond their glyphs to sit on Slack's 22 pt lines: what one line of the value's
-    /// font leaves of 22 pt.
-    private var valueLeading: CGFloat {
-        guard let detail, let font = detail.font else {
-            return 0
-        }
-        return max(DetailsMetrics.rowLine - (font.ascender - font.descender + font.leading).rounded(.up), 0)
-    }
-
     /// A label row's text width: the row less its insets, its avatar and its link.
     private func labelTextWidth(in width: CGFloat) -> CGFloat {
         let linkWidth = link.map { $0.attributedTitle.size().width.rounded(.up) + 12 } ?? 0
@@ -576,7 +603,7 @@ package final class DetailsRowView: NSView {
             title.frame = CGRect(x: leading, y: (DetailsMetrics.labelRowPadding + (line - labelHeight) / 2).rounded(), width: textWidth, height: labelHeight)
             if let detail {
                 let valueHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-                let top = DetailsMetrics.labelRowPadding + line + (valueLeading / 2).rounded()
+                let top = DetailsMetrics.labelRowPadding + line
                 detail.frame = CGRect(x: leading, y: top, width: textWidth, height: valueHeight)
             }
             if let avatar {
@@ -593,7 +620,7 @@ package final class DetailsRowView: NSView {
             let titleHeight = title.sizeThatFits(CGSize(width: width - 2 * inset, height: .greatestFiniteMagnitude)).height
             title.frame = CGRect(x: inset, y: (DetailsMetrics.labelRowPadding + (line - titleHeight) / 2).rounded(), width: width - 2 * inset, height: titleHeight)
             let textWidth = checkboxTextWidth(in: width)
-            let top = DetailsMetrics.labelRowPadding + line + (valueLeading / 2).rounded()
+            let top = DetailsMetrics.labelRowPadding + line
             if let detail {
                 let lineHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
                 detail.frame = CGRect(x: inset + Self.checkboxText, y: top, width: textWidth, height: lineHeight)
@@ -658,11 +685,19 @@ package final class DetailsRowView: NSView {
         checkbox?.needsDisplay = true
         switch row {
         case .label(let label):
-            detail?.textColor = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
-            if label.linksActive, !label.isPlaceholder, let detail {
-                detail.attributedStringValue = Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link))
-            } else if let glyph = label.valueGlyph, let detail {
-                detail.attributedStringValue = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
+            let valueInk = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
+            detail?.textColor = valueInk
+            if let detail {
+                // The value in its ink on Slack's 22 pt lines: the topic's links in `link`, a room's `#` or padlock first.
+                let value: NSAttributedString
+                if label.linksActive, !label.isPlaceholder {
+                    value = Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link))
+                } else if let glyph = label.valueGlyph {
+                    value = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
+                } else {
+                    value = NSAttributedString(string: label.value, attributes: [.font: DetailsType.row, .foregroundColor: valueInk])
+                }
+                detail.attributedStringValue = DetailsType.lined(value, font: DetailsType.row)
             }
             if let link, let linked = label.link {
                 link.attributedTitle = NSAttributedString(string: linked.title, attributes: [.font: DetailsType.link, .foregroundColor: ink(.link)])
@@ -682,16 +717,22 @@ package final class DetailsRowView: NSView {
         }
     }
 
-    /// `value` after `glyph`, as Slack's "Channel name" sets a channel's `#` or padlock 5 pt before its name.
+    /// `value` after `glyph`, as Slack's "Channel name" sets a channel's `#` or padlock 5 pt before its name: the `#` is
+    /// a character kerned 2 pt and a thin space from the name; the padlock, an image, carries the gap itself, since a
+    /// kern on an attachment's character draws nothing.
     static func leading(_ glyph: DetailsValueGlyph, value: String, ink: NSColor) -> NSAttributedString {
         let font = DetailsType.row
         let string = NSMutableAttributedString()
         switch glyph {
         case .number:
             string.append(NSAttributedString(string: "#", attributes: [.font: font, .foregroundColor: ink]))
+            string.append(NSAttributedString(string: "\u{2009}" + value, attributes: [.font: font, .foregroundColor: ink, .kern: 0]))
+            string.addAttribute(.kern, value: 2, range: NSRange(location: 0, length: 1))
         case .lock:
             let lock = DetailsGlyphs.filledLock(height: 12)
-            let tinted = NSImage(size: lock.size, flipped: false) { rect in
+            let size = CGSize(width: lock.size.width + lockGap, height: lock.size.height)
+            let tinted = NSImage(size: size, flipped: false) { _ in
+                let rect = CGRect(origin: .zero, size: lock.size)
                 lock.draw(in: rect)
                 ink.set()
                 rect.fill(using: .sourceAtop)
@@ -699,13 +740,16 @@ package final class DetailsRowView: NSView {
             }
             let attachment = NSTextAttachment()
             attachment.image = tinted
-            attachment.bounds = CGRect(x: 0, y: 0, width: lock.size.width, height: lock.size.height)
+            attachment.bounds = CGRect(origin: .zero, size: size)
             string.append(NSAttributedString(attachment: attachment))
+            string.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: ink]))
         }
-        string.append(NSAttributedString(string: "\u{2009}" + value, attributes: [.font: font, .foregroundColor: ink, .kern: 0]))
-        string.addAttribute(.kern, value: 2, range: NSRange(location: 0, length: 1))
         return string
     }
+
+    /// The clear space the padlock's image carries after its ink: with the name's first letter's half point of side
+    /// bearing, Slack's 5 pt (`channel-header/043`).
+    static let lockGap: CGFloat = 4.5
 
     /// `text` in `ink` with its web addresses in `link`, as Slack draws a topic's links.
     static func linked(_ text: String, font: NSFont, ink: NSColor, link: NSColor) -> NSAttributedString {
