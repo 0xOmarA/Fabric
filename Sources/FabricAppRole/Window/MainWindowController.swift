@@ -180,7 +180,8 @@ package final class MainWindowController: NSWindowController {
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
-                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
+                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
+                today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
         pane = RoomPaneController(timeline: timeline)
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
@@ -243,6 +244,12 @@ package final class MainWindowController: NSWindowController {
         }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
+        }
+        pane.retryOutgoing = { [weak self] transaction, timeline in
+            self?.retryOutgoing(transaction, in: timeline)
+        }
+        pane.discardOutgoing = { [weak self] transaction, timeline in
+            self?.discardOutgoing(transaction, in: timeline)
         }
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)

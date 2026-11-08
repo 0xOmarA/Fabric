@@ -2,6 +2,7 @@ package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
 package import Foundation
+internal import Observation
 
 /// The local calendar day the transcript calls "Today", when the composition knows it.
 nonisolated package enum TranscriptToday: Sendable, Equatable {
@@ -26,6 +27,69 @@ nonisolated package struct UnknownTranscriptDay: TranscriptDayReading {
     /// Not known.
     package func today() -> TranscriptToday {
         .unknown
+    }
+}
+
+/// The composition's day reader (DESIGN C45): the local day of the clock's wall time in the calendar, read again when
+/// the system says the calendar day or the time zone changed (`NSCalendarDayChanged`, `NSSystemTimeZoneDidChange`), and
+/// observable, so the timeline asks for a frame and its dividers turn "Today" into "Yesterday" at midnight without a
+/// timer of their own.
+///
+/// ```swift
+/// TimelineEnvironment(..., today: ClockTranscriptDay())
+/// ```
+package final class ClockTranscriptDay: TranscriptDayReading, Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The wall clock the day is read from.
+    private let clock: any EchoClock
+    /// The calendar (and time zone) the day is computed in.
+    private let calendar: Calendar
+    /// The day read last.
+    private var current: TranscriptToday
+    /// The observation of the system's day and time-zone changes, ended with the reader.
+    private var observation: NotificationObservation?
+
+    /// A reader of `clock`'s day in `calendar`, refreshed by `center`'s day and time-zone changes as `delivery` hands
+    /// them over: the system's wall clock, the user's calendar and the default centre on the main queue unless a test
+    /// gives its own.
+    package init(
+        clock: any EchoClock = SystemEchoClock(), calendar: Calendar = .autoupdatingCurrent, center: NotificationCenter = .default,
+        delivery: NotificationDelivery = .mainQueue
+    ) {
+        self.clock = clock
+        self.calendar = calendar
+        current = Self.day(of: clock, in: calendar)
+        observation = NotificationObservation(
+            center: center, names: [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange], object: nil, delivery: delivery
+        ) { [weak self] in
+            self?.refresh()
+        }
+    }
+
+    /// The day read last, registered with observation.
+    package func today() -> TranscriptToday {
+        registrar.access(self, keyPath: \.current)
+        return current
+    }
+
+    /// Reads the day again and tells observers when it moved.
+    package func refresh() {
+        let day = Self.day(of: clock, in: calendar)
+        guard day != current else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.current) {
+            current = day
+        }
+    }
+
+    /// The day `clock` reads in `calendar`; unknown when the calendar names no year, month or day.
+    private static func day(of clock: any EchoClock, in calendar: Calendar) -> TranscriptToday {
+        guard let stamp = try? TimeFormatter(calendar: calendar, locale: .current).dayStamp(of: clock.now()) else {
+            return .unknown
+        }
+        return .known(stamp)
     }
 }
 

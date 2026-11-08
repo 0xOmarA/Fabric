@@ -210,7 +210,7 @@ extension TimelineViewController {
     }
 
     /// Scrolls the clip view to `y`, clamped to the document.
-    private func scroll(toY y: CGFloat) {
+    func scroll(toY y: CGFloat) {
         let clip = scrollView.contentView
         let maximum = max(table.bounds.height - clip.bounds.height, 0)
         clip.scroll(to: NSPoint(x: 0, y: min(max(y, 0), maximum)))

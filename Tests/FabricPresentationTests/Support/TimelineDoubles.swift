@@ -108,6 +108,11 @@ struct FixedEchoClock: EchoClock {
     func now() -> ServerInstant {
         instant
     }
+
+    /// A fixed clock never reaches a later instant: the sleep ends at once.
+    func sleep(until instant: ServerInstant) async throws {
+        throw CancellationError()
+    }
 }
 
 /// Timeline contexts over a presentation store.

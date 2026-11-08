@@ -33,6 +33,37 @@ extension MainWindowController {
         }
     }
 
+    /// Try Again on an unsent message: its send runs again with the same transaction ID, and the row returns to
+    /// "Sending…" (DESIGN 3.12.3).
+    func retryOutgoing(_ transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn {
+            do {
+                try await actions.retryOutgoing(transaction, in: timeline.room)
+            } catch {
+                Log.ui.error("a retry could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Delete Message on an unsent message: it and its echo go (DESIGN 3.12.3).
+    func discardOutgoing(_ transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn {
+            do {
+                try await actions.discardOutgoing(transaction, in: timeline.room)
+            } catch {
+                Log.ui.error("an unsent message could not be dropped: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     /// A row's View Source: the event's stored JSON in a window of its own.
     func showSource(of event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {

@@ -1141,6 +1141,113 @@
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";
 
+/* The failure line's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
+"timelineFixTryAgain" = "Try Again";
+
+/* The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3). */
+"timelineFixDeleteMessage" = "Delete Message";
+
+/* The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2). */
+"timelineFixSendAsFile" = "Send as File";
+
+/* The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2). */
+"timelineFixLearnMore" = "Learn More";
+
+/* The fix menu's item that writes to the administrator the server's limit error named (DESIGN 3.12.2). */
+"timelineFixContactAdministrator" = "Contact Administrator…";
+
+/* The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5). */
+"timelineFixOptions" = "Options";
+
+/* The help of the failure line's ellipsis button (DESIGN 3.12.5). */
+"timelineFixOptionsHelp" = "Shows ways to fix this message";
+
+/* The fix menu's first line for a text message longer than the server accepts (DESIGN 3.12.2). */
+/* @args server:text */
+"timelineReasonTooLong" = "This message is longer than %1$@ accepts.";
+
+/* The fix menu's first line for a file larger than the server accepts, with the server's limit (DESIGN 3.12.2). */
+/* @args server:text, size:text */
+"timelineReasonFileTooLargeSize" = "This file is larger than %1$@ accepts (%2$@).";
+
+/* The fix menu's first line for a file larger than the server accepts, the limit unknown (DESIGN 3.12.2). */
+/* @args server:text */
+"timelineReasonFileTooLarge" = "This file is larger than %1$@ accepts.";
+
+/* The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2). */
+/* @args person:user */
+"timelineReasonNewDeviceOne" = "%1$@ has a new device, so Fabric paused this message until you review their devices.";
+
+/* The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2). */
+/* @args first:user, second:user */
+"timelineReasonNewDeviceTwo" = "%1$@ and %2$@ have new devices, so Fabric paused this message until you review their devices.";
+
+/* The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2). */
+/* @args count:int */
+"timelineReasonNewDeviceMany" = "%1$d people have new devices, so Fabric paused this message until you review their devices.";
+
+/* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
+"timelineReasonNewDeviceUnknown" = "Someone in this conversation has a new device, so Fabric paused this message until you review their devices.";
+
+/* The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2). */
+/* @args server:text */
+"timelineReasonUserLimit" = "You've reached a limit on your account at %1$@.";
+
+/* The fix menu's second line when the server says the account's limit can be raised (DESIGN 3.12.2). */
+"timelineReasonUserLimitRaisable" = "Your server says this limit can be raised.";
+
+/* The fix menu's first line for a message refused because the server reached a usage limit (DESIGN 3.12.2). */
+/* @args server:text */
+"timelineReasonResourceLimit" = "%1$@ has reached a usage limit.";
+
+/* The fix menu's line naming an administrator contact the server gave that Fabric cannot open (DESIGN 3.12.2). */
+/* @args contact:user */
+"timelineReasonAdministrator" = "Administrator: %1$@";
+
+/* The fix menu's first line for a message the server never answered (DESIGN 3.12.2). */
+"timelineReasonNoAnswer" = "Your server didn't respond, so this message wasn't sent.";
+
+/* The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2). */
+"timelineReasonEncryption" = "This conversation uses encryption Fabric doesn't support, so this message can't be sent.";
+
+/* The fix menu's first line for a message in a conversation the account left (DESIGN 3.12.2). */
+"timelineReasonLeft" = "You're no longer in this conversation, so this message can't be sent.";
+
+/* The fix menu's first line for a file Fabric could not read back (DESIGN 3.12.2). */
+"timelineReasonUnreadable" = "Fabric couldn't read this file, so it wasn't sent.";
+
+/* The fix menu's first line for a send a fault on this Mac stopped (DESIGN 3.12.2). */
+"timelineReasonLocalFault" = "Something went wrong on this Mac, so this message wasn't sent.";
+
+/* The tooltip and VoiceOver ending of a message waiting while the account is suspended (DESIGN 3.12.2). */
+/* @args server:text */
+"timelineReasonSuspended" = "Your account is suspended. This message will be sent when %1$@ lifts the suspension.";
+
+/* The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5). */
+"a11ySending" = "sending";
+
+/* The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5). */
+/* @args reason:text */
+"a11yNotDelivered" = "not delivered, %1$@";
+
+/* The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5). */
+/* @args reason:text */
+"a11yNotSent" = "not sent, %1$@";
+
+/* The jump pill shown while one unread message lies above the visible rows (DESIGN C62). */
+"timelineUnreadAboveOne" = "1 new message";
+
+/* The jump pill shown while unread messages lie above the visible rows (DESIGN C62). */
+/* @args count:int */
+"timelineUnreadAboveMany" = "%1$d new messages";
+
+/* The VoiceOver label of the jump pill shown while one unseen mention of the account lies above the visible rows (DESIGN C62). */
+"timelineMentionsAboveOne" = "1 unseen mention";
+
+/* The VoiceOver label of the jump pill shown while unseen mentions of the account lie above the visible rows (DESIGN C62). */
+/* @args count:int */
+"timelineMentionsAboveMany" = "%1$d unseen mentions";
+
 /* The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name. */
 /* @args room:user */
 "timelineIntroRoom" = "This is the very beginning of %1$@.";

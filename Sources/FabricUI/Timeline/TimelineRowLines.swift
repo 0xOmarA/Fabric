@@ -20,6 +20,32 @@ nonisolated package struct RowDrawing: Equatable {
     package var avatar: RowAvatar?
     /// The conversation intro's avatar.
     package var introAvatar: IntroAvatar?
+    /// The controls of an unsent message's failure line (DESIGN 3.12.1).
+    package var failure: FailureControls?
+    /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
+    package var spinner: NSRect?
+}
+
+/// The controls of a failure line (DESIGN 3.12.1): the inline fix, the ellipsis button that opens the fix menu, and the
+/// glyph in the avatar column, which opens the same menu.
+nonisolated package struct FailureControls: Equatable {
+    /// The one fix offered inline, when the row offers one.
+    package let fix: InlineFix?
+    /// The 18 pt ellipsis button's frame.
+    package let more: NSRect
+    /// The glyph's frame, centred in the avatar column on the line.
+    package let glyph: NSRect
+}
+
+/// The fix a failure line offers inline: its action, its words in 13 pt Semibold `accent`, and its frame 8 pt after the
+/// line's words.
+nonisolated package struct InlineFix: Equatable {
+    /// The action.
+    package let action: TimelineRowAction
+    /// Its words.
+    package let title: String
+    /// Its frame.
+    package let frame: NSRect
 }
 
 /// The conversation intro's avatar: what it shows and where.
@@ -117,12 +143,18 @@ nonisolated package enum TimelineRowLines {
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, time: echo.stamp?.time ?? "", textWidth: textWidth,
                 reveal: reveal, into: &drawing)
-            switch SendingState(echo) {
+            let state = SendingState(echo)
+            if let media = echo.media {
+                echoMedia(media, of: item, phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
+            }
+            switch state {
+            case .quiet:
+                break
             case .failure(let words):
-                failureLine(words, rowHeight: height, textWidth: textWidth, into: &drawing)
+                failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
             case .status(let words, let progress):
                 if item.placement.statusLine == .reserved {
-                    statusLine(words, progress: progress, rowHeight: height, textWidth: textWidth, into: &drawing)
+                    statusLine(words, progress: echo.media == nil ? progress : nil, rowHeight: height, textWidth: textWidth, into: &drawing)
                 }
             }
             return drawing
@@ -376,14 +408,57 @@ nonisolated package enum TimelineRowLines {
             RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * min(max(progress, 0), 1), height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
     }
 
-    /// The failure line under a message that was not sent (DESIGN 3.12.1): the red glyph centred in the avatar column
-    /// and the words in `failure` in the text column, in the line's slot at the row's bottom.
-    private static func failureLine(_ text: String, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let top = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.statusHeight
-        let slot = NSRect(x: TimelineRowMetrics.leadingInset, y: top, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.statusHeight)
-        drawing.marks.append(RowMark(frame: slot, shape: .symbol(.exclamationmarkCircleFill, size: 14, weight: .regular, colour: .destructive)))
-        drawing.lines.append(
-            RowLine(text: text, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top - 1, width: textWidth, height: TimelineRowMetrics.statusHeight + 2), style: .failure))
+    /// The media an echo reserves under its text (DESIGN C42, 3.12.1): a picture's frame of its declared size, or a
+    /// file's chip, placed from the row's bottom so the row keeps its height when the placed event replaces it; while
+    /// it uploads, a 3 pt `accent` bar runs along the frame's bottom edge, inside its corners, as wide as the share sent.
+    private static func echoMedia(
+        _ media: EchoMedia, of item: TimelineItem, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing
+    ) {
+        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
+        let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
+        let frame = NSRect(x: TimelineRowMetrics.textLeading, y: bottom - size.height, width: size.width, height: size.height)
+        let radius: CGFloat = 8
+        switch media {
+        case .visual:
+            drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .tileFill, edge: nil)))
+        case .file:
+            drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .cardBackground, edge: .hairline)))
+            let tile = NSRect(x: frame.minX + 10, y: frame.minY + 10, width: 40, height: 40)
+            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .accent, edge: nil)))
+            drawing.marks.append(RowMark(frame: tile, shape: .symbol(.docFill, size: 17, weight: .regular, colour: .onPrimary)))
+        }
+        guard case .uploading(let done, let total) = phase else {
+            return
+        }
+        let share = total > 0 ? min(max(Double(done) / Double(total), 0), 1) : 0
+        let track = NSRect(x: frame.minX + radius, y: frame.maxY - 3, width: max(frame.width - 2 * radius, 0), height: 3)
+        drawing.marks.append(RowMark(frame: track, shape: .rounded(radius: 1.5, fill: .tileFill, edge: nil)))
+        drawing.marks.append(
+            RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * share, height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
+    }
+
+    /// The failure line under a message that was not sent (DESIGN 3.12.1), in the line's slot at the row's bottom: the
+    /// red glyph centred in the avatar column, the words in `failure`, then 8 pt after them the inline fix in `accent`
+    /// where the row offers one, and the ellipsis button that opens the fix menu.
+    private static func failureLine(_ text: String, fixes: SendingFixes?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+        let height = TimelineRowMetrics.statusHeight
+        let top = rowHeight - TimelineRowMetrics.runBottom - height
+        let leading = TimelineRowMetrics.textLeading
+        let glyph = NSRect(x: TimelineRowMetrics.leadingInset, y: top + (height - 18) / 2, width: TimelineRowMetrics.avatarSide, height: 18)
+        drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.exclamationmarkCircleFill, size: 16, weight: .regular, colour: .destructive)))
+        let font = RowLineStyle.failure.font
+        let wordsWidth = min(ceil(measure(text, font: font)) + 1, textWidth)
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top - 1, width: wordsWidth, height: height + 2), style: .failure))
+        var trailing = leading + wordsWidth
+        var fix: InlineFix?
+        if let action = fixes?.inline {
+            let title = action.title
+            let frame = NSRect(x: trailing + 8, y: top - 1, width: ceil(measure(title, font: font)) + 2, height: height + 2)
+            fix = InlineFix(action: action, title: title, frame: frame)
+            trailing = frame.maxX
+        }
+        let more = NSRect(x: trailing + 8, y: top + (height - 18) / 2, width: 18, height: 18)
+        drawing.failure = FailureControls(fix: fix, more: more, glyph: glyph)
     }
 
     /// The status line of a placed message (DESIGN C48, 3.10): on the newest own message, "Delivered" until someone
@@ -550,20 +625,33 @@ nonisolated package enum TimelineRowLines {
         }
         var drawing = RowDrawing()
         let text = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
-        let pill = gapPill(for: text, width: width, height: height)
+        let loading = gapIsLoading(gap, context: context)
+        let pill = gapPill(for: text, width: width, height: height, spinner: loading)
         drawing.marks.append(RowMark(frame: pill, shape: .rounded(radius: pill.height / 2, fill: .tileFill, edge: nil)))
         if !gapOffersLoading(gap, context: context) {
+            let inset: CGFloat = loading ? 12 + gapSpinnerSide + 6 : 12
             drawing.lines.append(
-                RowLine(text: text, frame: NSRect(x: pill.minX + 12, y: pill.minY + (24 - 18) / 2 + 1, width: pill.width - 24, height: 18), style: .summary))
+                RowLine(text: text, frame: NSRect(x: pill.minX + inset, y: pill.minY + (24 - 18) / 2 + 1, width: pill.width - inset - 12, height: 18), style: .summary))
+        }
+        if loading {
+            drawing.spinner = NSRect(x: pill.minX + 12, y: pill.minY + (pill.height - gapSpinnerSide) / 2, width: gapSpinnerSide, height: gapSpinnerSide)
         }
         return drawing
     }
 
     /// The gap row's centred 24 pt pill around `text` in a row of `width` and `height`; while the gap offers loading,
     /// the row's button sits on it and shows the words.
-    package static func gapPill(for text: String, width: CGFloat, height: CGFloat) -> NSRect {
-        let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1
+    package static func gapPill(for text: String, width: CGFloat, height: CGFloat, spinner: Bool = false) -> NSRect {
+        let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1 + (spinner ? gapSpinnerSide + 6 : 0)
         return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
+    }
+
+    /// The side of a loading gap's spinner (DESIGN 3.8.1: 12 pt).
+    package static let gapSpinnerSide: CGFloat = 12
+
+    /// Whether the gap's own history request is loading, which shows the spinner and "Loading…".
+    package static func gapIsLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
+        if case .loading(let loading) = context.activity(of: gap.gap), loading == gap.gap { true } else { false }
     }
 
     /// Whether the gap offers to load its history: neither loading, nor offline, nor unavailable.

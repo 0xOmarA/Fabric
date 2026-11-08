@@ -154,14 +154,15 @@ struct TranscriptRowTests {
         #expect(shown.map(\.1) == [true, false, false, false])
     }
 
-    /// Each sending state of DESIGN 3.12.2 reads its words from the phase and the queue: waits and sends grey, a send
-    /// parked while the account is suspended "Waiting · Account suspended" and never red, an upload with its share,
-    /// and every blocked or failed phase red with its reason; a trust-policy block names the people it waits for, one
-    /// or two by name and three or more by count.
+    /// Each sending state of DESIGN 3.12.2 reads its words from the phase and the queue: a send says nothing for its
+    /// first 2 s and "Sending…" after them, waits grey, a send parked while the account is suspended "Waiting · Account
+    /// suspended" and never red, an upload with its share, and every blocked or failed phase red with its reason; a
+    /// trust-policy block names the people it waits for, one or two by name and three or more by count.
     @Test func sendingStatesFollowTheTable() throws {
         // Arrange
         let people = ["Ava Chen", "Ben Ortiz", "Chloé Moreau"].map(UserText.init)
         let cases: [(OutgoingPhase, OutgoingQueueState, [UserText])] = [
+            (.sending, .running, []),
             (.queued, .waiting, []),
             (.waiting(.keyShares), .waiting, []),
             (.sending, .parked(.accountRestricted), []),
@@ -181,7 +182,9 @@ struct TranscriptRowTests {
         let shown = try cases.enumerated().map { index, entry -> String in
             var echo = OutgoingEchoItem(transaction: try TransactionId("s\(index)"), kind: .message, body: UserText("Hi"), phase: entry.0, queue: entry.1)
             echo.heldBy = entry.2
+            echo.pendingLook = index == 0 ? .notYet : .shown
             switch SendingState(echo) {
+            case .quiet: return "quiet"
             case .status(let words, let progress): return "status " + Self.withoutIsolates(words) + (progress.map { " \($0)" } ?? "")
             case .failure(let words): return "failure " + Self.withoutIsolates(words)
             }
@@ -190,7 +193,7 @@ struct TranscriptRowTests {
         // Assert
         #expect(
             shown == [
-                "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending… 0.4", "status Delivered",
+                "quiet", "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending… 0.4", "status Delivered",
                 "failure Not sent", "failure Not sent · Ava Chen has a new device", "failure Not sent · Ava Chen and Ben Ortiz have new devices",
                 "failure Not sent · 3 people have new devices", "failure Not sent · Too large", "failure Not delivered",
                 "failure Not sent · You left this conversation", "failure Not sent · Encryption not supported",
@@ -296,10 +299,12 @@ struct TranscriptRowTests {
         #expect(tall == wide + CGFloat(pills.lines - 1) * (TimelineRowMetrics.reactionsHeight + TimelineRowMetrics.reactionLineGap))
     }
 
-    /// An own echo of transaction `id` in `phase`, stamped `seconds` after the fixed instant at 9:00 AM.
+    /// An own echo of transaction `id` in `phase`, stamped `seconds` after the fixed instant at 9:00 AM and shown for
+    /// more than 2 s, so a pending one shows the pending look.
     static func echo(_ id: String, phase: OutgoingPhase, at seconds: Int64) throws -> TimelineItem {
         let transaction = try TransactionId(id)
         var item = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: phase, queue: .waiting)
+        item.pendingLook = .shown
         item.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000 + seconds * 1_000), time: "9:00 AM")
         return TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(item))
     }

@@ -1,0 +1,121 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricStore
+internal import FabricStrings
+package import FabricPresentation
+internal import FabricSync
+internal import FabricWork
+package import Foundation
+
+/// What an own message that did not leave offers to fix it (DESIGN 3.12.2, 3.12.3): the reason lines the fix menu opens
+/// with, the one fix its failure line offers inline, and the menu's items. Each fix is offered only where its fact
+/// holds: Try Again for the phases that list it, Send as File for a text message too long for the server, Learn More
+/// only with an `http(s)` `info_uri`, Contact Administrator… only with a `mailto:` or `https:` `admin_contact`.
+///
+/// ```swift
+/// let fixes = SendingFixes(echo, server: "example.org")
+/// fixes?.inline     // .tryAgain for a send the server never answered
+/// fixes?.actions    // [.tryAgain, .deleteUnsent, .copy]
+/// ```
+nonisolated package struct SendingFixes: Equatable {
+    /// The fix menu's disabled lines: the full reason, then a second line where the table gives one.
+    package let reasons: [String]
+    /// The fix the failure line offers inline: Try Again where the row offers it, otherwise its first fix; nil where it
+    /// offers neither.
+    package let inline: TimelineRowAction?
+    /// The menu's items after the reasons: the row's fixes, then Delete Message and Copy as the table lists them.
+    package let actions: [TimelineRowAction]
+
+    /// The fixes of `echo`, an own message of an account on `server`: nil while it is on its way or sent, except while
+    /// it waits for a suspended account, whose menu offers Delete Message and Copy and no Try Again (it sends by itself).
+    package init?(_ echo: OutgoingEchoItem, server: String) {
+        let copy: [TimelineRowAction] = echo.body == nil ? [] : [.copy]
+        switch echo.phase {
+        case .blocked(.contentTooLarge):
+            let sendAsFile: [TimelineRowAction] = echo.kind == .message && echo.body != nil ? [.sendAsFile] : []
+            self.init(reasons: [L10n.timelineReasonTooLong(server: server)], fixes: sendAsFile, then: [.deleteUnsent] + copy)
+        case .blocked(.fileTooLarge(let limit)):
+            let reason =
+                limit > 0
+                ? L10n.timelineReasonFileTooLargeSize(server: server, size: ByteCountFormatter.string(fromByteCount: limit, countStyle: .file))
+                : L10n.timelineReasonFileTooLarge(server: server)
+            self.init(reasons: [reason], fixes: [], then: [.deleteUnsent] + copy)
+        case .blocked(.trustPolicy):
+            self.init(reasons: [Self.held(by: echo.heldBy)], fixes: [], then: [.deleteUnsent])
+        case .failed(.rejected(let code)):
+            let kind = MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)
+            self.init(reasons: [RoomAdminCopy.failure(.connection(.refused(kind)))], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.userLimited(let limit)):
+            let raisable = limit.upgrade == .raisable ? [L10n.timelineReasonUserLimitRaisable()] : []
+            let learnMore: [TimelineRowAction] = Self.learnMoreURL(of: echo) == nil ? [] : [.learnMore]
+            self.init(reasons: [L10n.timelineReasonUserLimit(server: server)] + raisable, fixes: learnMore + [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.resourceLimited(let limit)):
+            let contact = Self.administratorURL(of: echo)
+            let named = contact == nil ? limit.adminContact.map { [L10n.timelineReasonAdministrator(contact: $0)] } ?? [] : []
+            let administrator: [TimelineRowAction] = contact == nil ? [] : [.contactAdministrator]
+            self.init(
+                reasons: [L10n.timelineReasonResourceLimit(server: server)] + named, fixes: administrator + [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.noAnswer):
+            self.init(reasons: [L10n.timelineReasonNoAnswer()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.encryptionUnsupported):
+            self.init(reasons: [L10n.timelineReasonEncryption()], fixes: [], then: [.deleteUnsent] + copy)
+        case .failed(.notJoined), .failed(.targetGone):
+            self.init(reasons: [L10n.timelineReasonLeft()], fixes: [], then: [.deleteUnsent] + copy)
+        case .failed(.attachmentUnreadable):
+            self.init(reasons: [L10n.timelineReasonUnreadable()], fixes: [.tryAgain], then: [.deleteUnsent])
+        case .failed(.localFault):
+            self.init(reasons: [L10n.timelineReasonLocalFault()], fixes: [.tryAgain], then: [.deleteUnsent])
+        case .queued, .waiting, .uploading, .sending:
+            guard case .parked(.accountRestricted) = echo.queue else {
+                return nil
+            }
+            self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: [.deleteUnsent] + copy)
+        case .sent:
+            return nil
+        }
+    }
+
+    /// Fixes from their reasons, the row's own fixes and the items after them.
+    private init(reasons: [String], fixes: [TimelineRowAction], then trailing: [TimelineRowAction]) {
+        self.reasons = reasons
+        inline = fixes.contains(.tryAgain) ? .tryAgain : fixes.first
+        actions = fixes + trailing
+    }
+
+    /// The fixes of `item`, an echo row, with the server of the account its placement names; nil for any other row.
+    package static func of(_ item: TimelineItem) -> SendingFixes? {
+        guard case .outgoing(let echo) = item.content else {
+            return nil
+        }
+        return SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "")
+    }
+
+    /// The page an account-limit refusal points to (`info_uri`, `http` or `https` only).
+    package static func learnMoreURL(of echo: OutgoingEchoItem) -> URL? {
+        guard case .failed(.userLimited(let limit)) = echo.phase, case .page(let url) = limit.info else {
+            return nil
+        }
+        return url
+    }
+
+    /// The administrator a resource-limit refusal names, when it is a `mailto:` or `https:` address Fabric can open.
+    package static func administratorURL(of echo: OutgoingEchoItem) -> URL? {
+        guard case .failed(.resourceLimited(let limit)) = echo.phase, let contact = limit.adminContact?.revealForDisplay(),
+            let url = URL(string: contact.trimmingCharacters(in: .whitespaces)), let scheme = url.scheme?.lowercased(),
+            scheme == "mailto" || (scheme == "https" && url.host?.isEmpty == false)
+        else {
+            return nil
+        }
+        return url
+    }
+
+    /// The reason line of a message the trust policy paused for `people`.
+    private static func held(by people: [UserText]) -> String {
+        switch people.count {
+        case 0: L10n.timelineReasonNewDeviceUnknown()
+        case 1: L10n.timelineReasonNewDeviceOne(person: people[0])
+        case 2: L10n.timelineReasonNewDeviceTwo(first: people[0], second: people[1])
+        default: L10n.timelineReasonNewDeviceMany(count: people.count)
+        }
+    }
+}

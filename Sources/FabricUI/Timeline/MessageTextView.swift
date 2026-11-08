@@ -20,6 +20,15 @@ package import FabricRichText
 package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// What activating a link, pill or disclosure does; spoilers are revealed in place.
     package var onActivate: (RegionTarget) -> Void = { _ in }
+    /// The role plain runs take: `bodyText`, or `metaText` while an echo shows the pending look (DESIGN 3.12.1), which
+    /// keeps 4.5:1 where text at 60 percent would not.
+    package var textRole = ColourRole.bodyText {
+        didSet {
+            if textRole != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
     /// The pill target that names the account's user on another person's message, which draws amber (DESIGN C41); nil
     /// on the account's own messages and where no pill names it.
     package var ownMention: MentionTarget? {
@@ -185,7 +194,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         // Runs without a colour of their own take the context's fill (`kCTForegroundColorFromContextAttributeName`): the
         // body text role, resolved now in the view's appearance, so the text follows light and dark.
-        context.setFillColor(FabricColor.color(.bodyText).cgColor)
+        context.setFillColor(FabricColor.color(textRole).cgColor)
         for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
             context.textPosition = CGPoint(x: line.origin.x, y: line.origin.y)
             CTLineDraw(line.line, context)

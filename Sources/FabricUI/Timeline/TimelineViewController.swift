@@ -36,10 +36,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private var scrollObservation: NotificationObservation?
     /// The table.
     package let table = TimelineTableView()
-    /// The "new messages" pill.
     /// The "New below" jump pill [C62]: W14.1's glass capsule with the count of messages that arrived below a list
     /// scrolled away from the live end.
     let newMessagesPill = NewMessagesCapsule(count: 1)
+    /// The unread-above jump pill [C62]: "N new messages" with `arrow.up` while unread messages lie above the visible
+    /// rows; a click scrolls to the New line.
+    let unreadAbovePill = NewMessagesCapsule(count: 1, kind: .unreadAbove)
+    /// The mentions-above jump pill [C62]: `at` and the count of unseen highlighted messages above the visible rows; a
+    /// click jumps to the nearest.
+    let mentionsAbovePill = NewMessagesCapsule(count: 1, kind: .mentionsAbove)
+    /// Whether the reader reached the New line and which highlighted messages were visible, for the up pills.
+    var jumpTracker = JumpPillTracker()
+    /// The up pills shown.
+    var abovePills = AbovePills.none
     /// How many messages arrived below while the list was away from the live end.
     var unseenBelow = 0
     /// Whether the rows shown reach the live end, so rows appended after them are messages that arrived, not a page of
@@ -124,6 +133,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         newMessagesPill.button.target = self
         newMessagesPill.button.action = #selector(jumpToLatest(_:))
         newMessagesPill.isHidden = true
+        unreadAbovePill.button.target = self
+        unreadAbovePill.button.action = #selector(jumpToNewLine(_:))
+        unreadAbovePill.isHidden = true
+        mentionsAbovePill.button.target = self
+        mentionsAbovePill.button.action = #selector(jumpToMention(_:))
+        mentionsAbovePill.isHidden = true
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
@@ -170,6 +185,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             newerAsked = .never
             shownReachLiveEnd = false
             hideJumpPill()
+            jumpTracker = JumpPillTracker()
+            showAbovePills(.none)
             table.reloadData()
         }
         requestFrame()
@@ -350,22 +367,93 @@ package final class TimelineViewController: NSViewController, FrameClient {
         hideJumpPill()
     }
 
-    /// Centres the jump pill 8 pt under the top of the list, which is the header's hard edge [C62].
+    /// Centres the jump pills shown 8 pt under the top of the list, which is the header's hard edge [C62]: one row, the
+    /// unread pill, the mentions pill and the new-below pill in that order, 8 pt apart.
     func layoutJumpPill() {
-        let size = newMessagesPill.intrinsicContentSize
-        let top = view.isFlipped ? NewMessagesCapsule.gapBelowHeader : view.bounds.height - NewMessagesCapsule.gapBelowHeader - size.height
-        newMessagesPill.frame = NSRect(x: ((view.bounds.width - size.width) / 2).rounded(), y: top, width: size.width, height: size.height)
+        guard isViewLoaded else {
+            return
+        }
+        let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
+        let sizes = shown.map(\.intrinsicContentSize)
+        let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
+        var x = ((view.bounds.width - total) / 2).rounded()
+        for (pill, size) in zip(shown, sizes) {
+            let top = view.isFlipped ? NewMessagesCapsule.gapBelowHeader : view.bounds.height - NewMessagesCapsule.gapBelowHeader - size.height
+            pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
+            x += size.width + 8
+        }
+    }
+
+    /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
+    func showAbovePills(_ pills: AbovePills) {
+        abovePills = pills
+        show(unreadAbovePill, count: pills.unread)
+        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count)
+        layoutJumpPill()
+    }
+
+    /// Shows `pill` with `count`, or takes it out of the view when `count` is nil.
+    private func show(_ pill: NewMessagesCapsule, count: Int?) {
+        guard let count else {
+            pill.isHidden = true
+            pill.removeFromSuperview()
+            return
+        }
+        if pill.count != count {
+            pill.update(count: count)
+        }
+        pill.isHidden = false
+        if !pill.isDescendant(of: view) {
+            view.addSubview(pill)
+        }
+    }
+
+    /// Works out the up pills from the rows shown and the visible ones (DESIGN C62).
+    func updateAbovePills() {
+        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        guard !displayed.isEmpty, visible.length > 0 else {
+            showAbovePills(.none)
+            return
+        }
+        showAbovePills(jumpTracker.update(rows: displayed, visible: visible.location..<(visible.location + visible.length)))
+    }
+
+    /// The unread pill was clicked: the New line scrolls to the top of the list.
+    @objc package func jumpToNewLine(_ sender: Any?) {
+        guard let marker = displayed.firstIndex(where: { $0.content == .readMarker }) else {
+            return
+        }
+        jumpTracker.reachNewLine()
+        scroll(toY: table.rect(ofRow: marker).minY)
+        updateAbovePills()
+    }
+
+    /// The mentions pill was clicked: the nearest unseen highlighted message above scrolls to the middle and is selected.
+    @objc package func jumpToMention(_ sender: Any?) {
+        guard let nearest = abovePills.mentions.last, let row = index(of: nearest) else {
+            return
+        }
+        jumpTracker.see(nearest)
+        scroll(toY: table.rect(ofRow: row).midY - scrollView.contentView.bounds.height / 2)
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        updateAbovePills()
+    }
+
+    /// The count the unread-above pill shows, or nil while it is hidden (tests and diagnostics).
+    package var unreadAbovePillCount: Int? {
+        unreadAbovePill.isHidden ? nil : abovePills.unread
+    }
+
+    /// The count the mentions-above pill shows, or nil while it is hidden (tests and diagnostics).
+    package var mentionsAbovePillCount: Int? {
+        mentionsAbovePill.isHidden ? nil : abovePills.mentions.count
     }
 
     /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
     /// that walks the view tree finds a hidden glass view.
     func showJumpPill(adding count: Int) {
         unseenBelow += count
-        newMessagesPill.update(count: unseenBelow)
-        newMessagesPill.isHidden = false
-        if !newMessagesPill.isDescendant(of: view) {
-            view.addSubview(newMessagesPill)
-        }
+        show(newMessagesPill, count: unseenBelow)
         layoutJumpPill()
     }
 
@@ -377,8 +465,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Hides the jump pill and forgets the unseen count.
     func hideJumpPill() {
         unseenBelow = 0
-        newMessagesPill.isHidden = true
-        newMessagesPill.removeFromSuperview()
+        show(newMessagesPill, count: nil)
+        layoutJumpPill()
     }
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.

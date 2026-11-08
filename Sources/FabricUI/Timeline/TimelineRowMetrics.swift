@@ -119,6 +119,15 @@ nonisolated package enum TimelineRowMetrics {
         return CGSize(width: (CGFloat(box.width) * scale).rounded(), height: (CGFloat(box.height) * scale).rounded())
     }
 
+    /// The frame an echo's media reserves (DESIGN C42): a picture's box fitted to 360 pt, as its placed row will draw it,
+    /// or a file's 360 x 60 pt chip, within the text column.
+    package static func echoMediaSize(of media: EchoMedia, textWidth: CGFloat) -> CGSize {
+        switch media {
+        case .visual(let size): fitted(MediaReservation.box(for: size))
+        case .file: CGSize(width: min(fileCardWidth, textWidth), height: fileCardHeight)
+        }
+    }
+
     /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation.
     package static func contentTop(of item: TimelineItem) -> CGFloat {
         switch item.placement.run {
@@ -136,8 +145,13 @@ nonisolated package enum TimelineRowMetrics {
     /// (the reaction pills wrap at it).
     package static func height(of item: TimelineItem, textHeight: Double, textWidth: CGFloat) -> CGFloat {
         switch kind(of: item) {
-        case .message, .echo:
+        case .message:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
+        case .echo:
+            guard case .outgoing(let echo) = item.content, let media = echo.media else {
+                return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
+            }
+            return eventHeight(of: item, body: CGFloat(textHeight) + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, textWidth: textWidth)
         case .notice:
             return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
         case .media(let box):

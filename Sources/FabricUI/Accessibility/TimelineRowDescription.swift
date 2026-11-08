@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricStrings
+internal import FabricWork
 package import FabricSync
 package import Foundation
 
@@ -38,6 +39,12 @@ package struct TimelineRowDescription {
 
     /// The label of `item`.
     private static func label(of item: TimelineItem, context: TimelineRowContext) -> String {
+        if case .outgoing(let echo) = item.content {
+            return echoLabel(of: item, echo: echo, context: context)
+        }
+        if case .daySeparator(let separator) = item.content {
+            return DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
+        }
         guard let header = TimelineRowHeader.header(of: item.content) else {
             return TimelineText.summary(of: item.content, context: context)
         }
@@ -58,6 +65,39 @@ package struct TimelineRowDescription {
     }
 
     /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
+    /// An echo's label: the account's name, the time the timeline first showed it, its text, and its state at the end
+    /// (DESIGN 3.12.5): "sending" after 2 s, the waiting reason, the suspension's sentence, or "not delivered" or "not
+    /// sent" with the reason sentence, so a failure is never shown by colour and a glyph alone.
+    private static func echoLabel(of item: TimelineItem, echo: OutgoingEchoItem, context: TimelineRowContext) -> String {
+        let sender = item.placement.ownSender.map { SenderText.text(of: $0.label).revealForDisplay() } ?? L10n.timelineYou()
+        var parts = [sender, echo.stamp?.time ?? "", TimelineText.summary(of: item.content, context: context)]
+        if let state = echoState(of: item, echo: echo) {
+            parts.append(state)
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The state an echo's label ends with, or nil while it shows none (its first 2 s, or sent).
+    private static func echoState(of item: TimelineItem, echo: OutgoingEchoItem) -> String? {
+        let fixes = SendingFixes.of(item)
+        switch SendingState(echo) {
+        case .quiet:
+            return nil
+        case .failure(let words):
+            let reason = fixes?.reasons.joined(separator: " ") ?? words
+            return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
+        case .status(let words, _):
+            if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
+                return reason
+            }
+            switch echo.phase {
+            case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()
+            case .waiting: return words
+            case .sent, .blocked, .failed: return nil
+            }
+        }
+    }
+
     private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
@@ -170,6 +210,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case viewSource
     /// Load the history a gap row stands for.
     case loadMissing
+    /// Send an unsent message again (Try Again, DESIGN 3.12.3).
+    case tryAgain
+    /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
+    case sendAsFile
+    /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
+    case learnMore
+    /// Write to the administrator a resource-limit refusal names (DESIGN 3.12.2).
+    case contactAdministrator
+    /// Remove a message that never left this Mac (Delete Message, DESIGN 3.12.3).
+    case deleteUnsent
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -183,6 +233,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: L10n.actionDelete()
         case .viewSource: L10n.actionViewSource()
         case .loadMissing: L10n.timelineGapLoad()
+        case .tryAgain: L10n.timelineFixTryAgain()
+        case .sendAsFile: L10n.timelineFixSendAsFile()
+        case .learnMore: L10n.timelineFixLearnMore()
+        case .contactAdministrator: L10n.timelineFixContactAdministrator()
+        case .deleteUnsent: L10n.timelineFixDeleteMessage()
         }
     }
 
@@ -228,7 +283,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .replyInThread: .account(.replyInThread)
         case .edit: .account(.edit)
         case .delete: .account(.redact)
-        case .copy, .copyLink, .viewSource, .loadMissing: .local
+        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent: .local
         }
     }
 
@@ -250,6 +305,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .gap:
             return [.loadMissing]
         case .outgoing(let echo):
+            if let fixes = SendingFixes.of(item) {
+                return fixes.actions
+            }
             return echo.body == nil ? [] : [.copy]
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
@@ -297,7 +355,9 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         switch (action, self) {
         case (.delete, .notRead): false
         case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
-        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.viewSource, _), (.loadMissing, _): true
+        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.viewSource, _), (.loadMissing, _), (.tryAgain, _),
+            (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.deleteUnsent, _):
+            true
         }
     }
 }

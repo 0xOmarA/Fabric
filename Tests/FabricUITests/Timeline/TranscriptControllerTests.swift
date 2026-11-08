@@ -125,7 +125,7 @@ struct TranscriptControllerTests {
     }
 
     /// A message on its way, shown a day after the room's last message, draws on the table after that message under its
-    /// own day's divider, with "Sending…" under it.
+    /// own day's divider; in its first 2 s its status line says nothing (DESIGN 3.12.2).
     @Test func echoOfALaterDayShowsUnderItsDivider() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -145,7 +145,8 @@ struct TranscriptControllerTests {
         // Assert
         #expect(window.timeline.table.numberOfRows == window.timeline.displayed.count)
         #expect(tail == [.daySeparator(try DayStamp(year: 2023, month: 11, day: 15), before: .outgoing(echoes.transaction)), .item(.outgoing(echoes.transaction))])
-        #expect(echoView?.drawnLines.contains { $0.text == "Sending…" } == true)
+        #expect(echoView != nil)
+        #expect(echoView?.drawnLines.contains { $0.style == .status } == false)
         window.close()
         await store.release()
     }
@@ -212,5 +213,10 @@ struct ListsFixedClock: EchoClock {
     /// The instant.
     func now() -> ServerInstant {
         instant
+    }
+
+    /// A fixed clock never reaches a later instant: the sleep ends at once.
+    func sleep(until instant: ServerInstant) async throws {
+        throw CancellationError()
     }
 }

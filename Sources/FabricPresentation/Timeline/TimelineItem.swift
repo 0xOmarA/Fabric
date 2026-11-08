@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricE2EE
+package import FabricJSON
 package import FabricProtocol
 package import FabricRichText
 package import FabricStore
@@ -110,6 +111,65 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// While the trust policy blocks it, the names of the people whose changed identity holds it back, which its failure
     /// line names (DESIGN 3.12.2); empty otherwise, or while they are not known.
     package var heldBy: [UserText] = []
+    /// Whether it has been on its way (queued, sending or waiting) for 2 s since the timeline first showed it, so its row
+    /// turns grey and its status line says "Sending…" (DESIGN 3.12.1, 3.12.2); the model sets it from its echo clock.
+    package var pendingLook = PendingLook.notYet
+    /// The media it sends, read from its content: the frame or chip its row reserves until the placed event replaces it,
+    /// which the upload's bar runs along (DESIGN C42, 3.12.1); nil for a message without media.
+    package var media: EchoMedia? = nil
+}
+
+/// Whether an echo on its way shows the pending look (DESIGN 3.12.1): its row stays as it is for its first 2 s, so an
+/// ordinary send never flashes "Sending…" before "Delivered".
+nonisolated package enum PendingLook: Sendable, Equatable {
+    /// Not yet: the row draws normally and its status line is empty.
+    case notYet
+    /// Its text takes `metaText`, its media draws at 60 percent and the status line says "Sending…" or its wait.
+    case shown
+}
+
+/// The media an echo sends, as its row reserves it (DESIGN C42): a picture's frame of its declared size, or a file's
+/// chip.
+nonisolated package enum EchoMedia: Sendable, Equatable {
+    /// An image, a video or a sticker, with the size its content declares.
+    case visual(DeclaredSize)
+    /// A file or an audio clip.
+    case file
+
+    /// The media of an outgoing `kind` with `content`, or nil when it sends none.
+    package static func of(kind: OutgoingKind, content: JSONObject) -> EchoMedia? {
+        switch kind {
+        case .sticker:
+            return .visual(size(in: content))
+        case .media:
+            switch content["msgtype"] {
+            case .string("m.image")?, .string("m.video")?: return .visual(size(in: content))
+            default: return .file
+            }
+        case .message, .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+            return nil
+        }
+    }
+
+    /// The `w` and `h` of `content`'s `info`, when both are whole numbers in range.
+    private static func size(in content: JSONObject) -> DeclaredSize {
+        guard case .object(let info)? = content["info"] else {
+            return .absent
+        }
+        switch (info["w"], info["h"]) {
+        case (.none, .none):
+            return .absent
+        case (.number(let width)?, .number(let height)?):
+            guard let w = try? width.int64(), let h = try? height.int64(), let side = Int(exactly: w), let other = Int(exactly: h),
+                let size = try? PixelSize(width: side, height: other)
+            else {
+                return .invalid
+            }
+            return .valid(size)
+        default:
+            return .invalid
+        }
+    }
 }
 
 /// When a timeline first showed an echo: the instant, which stands in for its `origin_server_ts` until the server places

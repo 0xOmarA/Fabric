@@ -4,17 +4,21 @@ package import FabricPresentation
 internal import FabricSync
 internal import FabricWork
 
-/// What an own message on its way shows under it (DESIGN 3.12.2): the status line's words while it sends or waits,
-/// with the upload's share while it uploads, or the failure line's words once it was blocked or failed. Waits are
-/// never red; only `blocked` and `failed` are. A send parked while the account is suspended waits, grey, and goes by
-/// itself when the suspension lifts.
+/// What an own message on its way shows under it (DESIGN 3.12.2): nothing for its first 2 s, then the status line's
+/// words while it sends or waits, with the upload's share while it uploads, or the failure line's words once it was
+/// blocked or failed. Waits are never red; only `blocked` and `failed` are. A send parked while the account is
+/// suspended waits, grey, and goes by itself when the suspension lifts.
 nonisolated package enum SendingState: Equatable {
+    /// Nothing yet: a message queued or sending for less than 2 s keeps its row as it is and its status line empty, so
+    /// an ordinary send never flashes "Sending…" before "Delivered".
+    case quiet
     /// The status line's words, and the share of the upload done while it uploads.
     case status(String, progress: Double?)
     /// The failure line's words.
     case failure(String)
 
-    /// The state of `echo`: its phase, where its queue stands and, while the trust policy holds it, who for.
+    /// The state of `echo`: its phase, where its queue stands, whether it has waited 2 s and, while the trust policy
+    /// holds it, who for.
     package init(_ echo: OutgoingEchoItem) {
         switch (echo.phase, echo.queue) {
         case (.blocked(.trustPolicy), _):
@@ -23,6 +27,8 @@ nonisolated package enum SendingState: Equatable {
             self = Self(phase: echo.phase)
         case (_, .parked(.accountRestricted)):
             self = .status(L10n.timelineWaitingSuspended(), progress: nil)
+        case (.queued, _), (.sending, _), (.waiting(.targetSent), _):
+            self = echo.pendingLook == .shown ? Self(phase: echo.phase) : .quiet
         default:
             self = Self(phase: echo.phase)
         }
