@@ -1,6 +1,6 @@
 package import AppKit
 internal import FabricCallMedia
-internal import FabricCore
+package import FabricCore
 internal import FabricMedia
 package import FabricPresentation
 package import FabricUI
@@ -43,6 +43,13 @@ package final class SettingsWindowController: NSWindowController {
         Self.configure(window)
         super.init(window: window)
         followTitle()
+        let list = split.list
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { list.keyState = .key }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { list.keyState = .notKey }
+        }
     }
 
     /// Controllers are built in code only.
@@ -175,11 +182,16 @@ package final class SettingsPanes {
             return SettingsPaneViews.agents(agents)
         case .storage:
             return SettingsPaneViews.storage(storage(), accounts: settings.accounts.map { account in
-                StorageAccountFigures(account: account, used: accounts[account.key]?.used)
+                StorageAccountFigures(account: account, used: models(of: account.key)?.used)
             })
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
+    }
+
+    /// The models of `key`'s account, once a pane built them.
+    package func accountModels(_ key: AccountKey) -> SettingsAccountModels? {
+        accounts[key]
     }
 
     /// The models of the window's chosen account.

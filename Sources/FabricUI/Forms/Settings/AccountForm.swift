@@ -264,18 +264,19 @@ struct AccountInformationTab: View {
                     if facts.nameEditable {
                         PrefsFieldRow(
                             AccountFormCopy.name, value: Binding(get: { facts.displayName }, set: { model.perform(.setName($0)) }),
-                            width: PreferencesRows.measure - 80)
+                            width: AccountFormLayout.fields)
                     } else {
                         PrefsValueRow(AccountFormCopy.name, value: facts.displayName)
                         PrefsText(AccountFormCopy.nameManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
                     }
                     PrefsValueRow(AccountFormCopy.matrixID, value: facts.account.userId.rawValue)
                 }
-                Spacer(minLength: 0)
+                .frame(width: AccountFormLayout.fields, alignment: .leading)
                 if !facts.account.isGuest {
                     ProfilePhoto(account: facts.account)
                 }
             }
+            .frame(width: PreferencesRows.measure, alignment: .leading)
         }
     }
 
@@ -317,6 +318,12 @@ struct AccountInformationTab: View {
             }
         }
     }
+}
+
+/// The Profile section's geometry (3.24.2): the fields run from the leading inset to 16 pt before the 64 pt photo.
+nonisolated enum AccountFormLayout {
+    /// The fields' width.
+    static let fields: CGFloat = 496 - 64 - 16
 }
 
 /// The 64 pt profile photo (3.24.2): the account's monogram on a rounded square.

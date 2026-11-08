@@ -80,8 +80,7 @@ struct NotificationSettingsView: View {
 
     /// How to notify you: the effective state, Notifications on this Mac and the preview choice.
     private func howToNotify(_ snapshot: NotificationSettingsSnapshot) -> some View {
-        PrefsSection(NotificationCopy.howToNotify) {
-            PrefsText(NotificationCopy.state(snapshot.effective), role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 10)
+        PrefsSection(NotificationCopy.howToNotify, description: NotificationCopy.state(snapshot.effective)) {
             PrefsCheckboxRow(
                 NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) }))
             PrefsRadioGroup(

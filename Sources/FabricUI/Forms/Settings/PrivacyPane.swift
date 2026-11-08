@@ -299,13 +299,13 @@ private struct EncryptionCard: View {
                 backup
                 divider
             }
-            row(PrivacyCopy.messageKeys) {
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    Button(PrivacyCopy.exportKeys) { open(.exportKeys) }.accessibilityLabel(PrivacyCopy.exportKeys)
-                    Button(PrivacyCopy.importKeys) { open(.importKeys) }.accessibilityLabel(PrivacyCopy.importKeys)
-                }
+            HStack(alignment: .center, spacing: 8) {
+                PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
+                Spacer(minLength: 8)
+                Button(PrivacyCopy.exportKeys) { open(.exportKeys) }.accessibilityLabel(PrivacyCopy.exportKeys)
+                Button(PrivacyCopy.importKeys) { open(.importKeys) }.accessibilityLabel(PrivacyCopy.importKeys)
             }
+            .padding(.vertical, 14).padding(.horizontal, 16)
             if let policy = model.facts.sharingPolicy {
                 divider
                 row(PrivacyCopy.sendKeysTo) {

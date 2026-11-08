@@ -4,6 +4,7 @@ package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
 internal import FabricNotify
+internal import FabricStore
 package import FabricPresentation
 package import FabricUI
 internal import Observation
@@ -19,8 +20,8 @@ package final class SettingsAccountModels: Observable {
     package let session: AccountSession
     /// The window parts.
     private let parts: SettingsWindowParts
-    /// The background reads.
-    private let tasks = ModelTasks()
+    /// The background reads, counted in the account's census so a scene's rest waits for them.
+    private let tasks: ModelTasks
     /// The notification pane, once read.
     private var storedNotifications: NotificationSettingsModel?
     /// The notification pane's line while it is read or after it failed.
@@ -42,6 +43,7 @@ package final class SettingsAccountModels: Observable {
     init(session: AccountSession, parts: SettingsWindowParts) {
         self.session = session
         self.parts = parts
+        tasks = ModelTasks(census: session.surface.feed.census)
     }
 
     /// The notification pane, once read.
@@ -77,10 +79,12 @@ package final class SettingsAccountModels: Observable {
         settings.startNotifications()
         followNotifications()
         tasks.spawn { [weak self] in
+            await self?.measure()
+        }
+        tasks.spawn { [weak self] in
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
             await self?.readBlocked()
-            await self?.measure()
         }
     }
 

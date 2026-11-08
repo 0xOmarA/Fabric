@@ -84,6 +84,18 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private var badges = SettingsBadges.none
     /// Whether a model change is waiting for the next layout.
     private var stale = true
+    /// The window's key state: the window controller reports it as the window becomes and resigns key; a window not on
+    /// screen yet draws as key, as it will be when it shows.
+    package var keyState = WindowKeyState.key {
+        didSet {
+            guard keyState != oldValue else {
+                return
+            }
+            table.enumerateAvailableRowViews { rowView, _ in
+                (rowView as? SettingsPaneRowView)?.keyState = keyState
+            }
+        }
+    }
     /// Whether the table is being reloaded, so the selection it reports is not a person's choice.
     private var reloading = false
 
@@ -109,6 +121,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         scroll.contentInsets = NSEdgeInsets(top: SettingsListMetrics.top, left: 0, bottom: 8, right: 0)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("pane"))
         column.resizingMask = .autoresizingMask
+        column.width = SettingsListMetrics.width
         table.addTableColumn(column)
         table.headerView = nil
         table.style = .plain
@@ -117,7 +130,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.gridStyleMask = []
         table.selectionHighlightStyle = .regular
         table.allowsEmptySelection = true
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.focusRingType = .none
         table.dataSource = self
         table.delegate = self
@@ -190,7 +203,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 
     /// Fabric's own row view, which draws the rounded selection.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        SettingsPaneRowView()
+        let rowView = SettingsPaneRowView()
+        rowView.keyState = keyState
+        return rowView
     }
 
     /// The row's content.
@@ -242,13 +257,24 @@ final class SettingsPaneRowView: NSTableRowView {
         bounds.insetBy(dx: SettingsListMetrics.selectionInset, dy: SettingsListMetrics.selectionGap)
     }
 
-    /// The cells read the selection and key state to colour their text.
-    override var isSelected: Bool {
-        didSet { cells.forEach { $0.chosen = rowState } }
+    /// The window's key state, which the list hands every row: the selection is `prefsNavSelected` while the window is
+    /// key and the unemphasised fill while it is not.
+    var keyState = WindowKeyState.key {
+        didSet {
+            if keyState != oldValue {
+                cells.forEach { $0.chosen = rowState }
+                needsDisplay = true
+            }
+        }
     }
 
-    /// The cells follow the window's key state.
-    override var isEmphasized: Bool {
+    /// Whether the selection draws as in a key window.
+    private var emphasised: Bool {
+        keyState == .key
+    }
+
+    /// The cells read the selection and key state to colour their text.
+    override var isSelected: Bool {
         didSet { cells.forEach { $0.chosen = rowState } }
     }
 
@@ -257,7 +283,7 @@ final class SettingsPaneRowView: NSTableRowView {
         guard isSelected else {
             return .none
         }
-        return isEmphasized ? .key : .notKey
+        return emphasised ? .key : .notKey
     }
 
     /// The row's cells.
@@ -271,10 +297,15 @@ final class SettingsPaneRowView: NSTableRowView {
         (subview as? SettingsRowCell)?.chosen = rowState
     }
 
+    /// The selection is Fabric's flat fill, never blended with the sidebar's material.
+    override var allowsVibrancy: Bool {
+        false
+    }
+
     /// Fabric draws the selection.
     override func drawSelection(in dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: pill, xRadius: SettingsListMetrics.selectionRadius, yRadius: SettingsListMetrics.selectionRadius)
-        let fill: NSColor = isEmphasized ? FabricColor.color(.prefsNavSelected) : NSColor.unemphasizedSelectedContentBackgroundColor
+        let fill: NSColor = emphasised ? FabricColor.color(.prefsNavSelected) : NSColor.unemphasizedSelectedContentBackgroundColor
         fill.setFill()
         path.fill()
     }
@@ -330,6 +361,11 @@ class SettingsRowCell: NSTableCellView {
     /// Top-left coordinates.
     override var isFlipped: Bool {
         true
+    }
+
+    /// The rows draw Fabric's roles at full strength: no vibrancy halo from the sidebar's material.
+    override var allowsVibrancy: Bool {
+        false
     }
 
     /// The text colour role for the row's state.

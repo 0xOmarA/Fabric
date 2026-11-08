@@ -92,8 +92,6 @@ struct SettingsColumnView: View {
     let content: SettingsColumnContent
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
-    /// Whether motion is reduced.
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The column.
     var body: some View {
@@ -108,9 +106,7 @@ struct SettingsColumnView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .id(pane.row)
-            .transition(.opacity)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: MotionToken.quick.seconds), value: pane.row)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
@@ -153,7 +149,7 @@ struct SettingsHeaderView: View {
     @ViewBuilder private func title(for pane: SettingsPane) -> some View {
         if case .account(let key, _) = pane, let account = model.accounts.first(where: { $0.key == key }) {
             PrefsText(SettingsCopy.name(of: account), role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.tail)
-                .frame(minWidth: 160, alignment: .leading).layoutPriority(1).accessibilityAddTraits(.isHeader)
+                .layoutPriority(1).accessibilityAddTraits(.isHeader)
             PrefsText(account.isGuest ? SettingsCopy.guest : account.userId.rawValue, role: .prefsDescription, colour: .fixed(.metaText))
                 .lineLimit(1).truncationMode(.middle)
         } else {

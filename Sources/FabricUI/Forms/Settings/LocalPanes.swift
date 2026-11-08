@@ -96,9 +96,17 @@ nonisolated package enum LocalPaneCopy {
     package static func mediaCache(_ use: MediaCacheUse) -> String {
         switch use {
         case .measuring: "Measuring the media cache…"
-        case .measured(let bytes): "Downloaded media uses \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) on this Mac."
+        case .measured(let bytes): "Downloaded media uses \(size(bytes)) on this Mac."
         case .unreadable: "Fabric couldn't read the media cache's size."
         }
+    }
+
+    /// A size in the system's file style, in figures ("0 KB", never "Zero KB").
+    package static func size(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: bytes)
     }
 
     /// A capture permission's line.
