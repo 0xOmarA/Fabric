@@ -183,8 +183,9 @@ struct ComposerRenders {
 
     /// Slack's edit in place and keyboard focus ring (DESIGN.md C61, C55), light and dark: with "half a thought" in the
     /// box, Noor's newest message edited in its row with Cancel and Save Changes under its box, the editor focused, while
-    /// the box keeps the draft and its tinted Send; the box focused from the keyboard with Slack's sky blue ring; and in the thread card,
-    /// Noor's reply edited in place and the card's box replying to Ben's reply.
+    /// the box keeps the draft and its tinted Send; the box focused from the keyboard with Slack's sky blue ring, its
+    /// line on the box's edge and its halo outside with nothing of it inside the box, as the PNG shows them; and in the
+    /// thread card, Noor's reply edited in place and the card's box replying to Ben's reply.
     @Test func composerRendersEditsAndTheFocusRing() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "composer")
@@ -255,6 +256,8 @@ struct ComposerRenders {
                 #expect(drawn.contains("Save Changes") && drawn.contains("Cancel"), "\(name): \(drawn)")
             case "focus-ring":
                 #expect(render.ring, "\(name)")
+                let ring = render.ringSample
+                #expect(ring?.lineIsSkyBlue == true && ring?.haloIsBlue == true && ring?.insideIsNeutral == true, "\(name): \(String(describing: ring))")
             case "thread-edit":
                 #expect(render.threadEditing && drawn.contains("Save Changes"), "\(name): \(drawn)")
                 #expect(render.editorFocused, "\(name): the first responder is \(render.responder)")
@@ -283,11 +286,12 @@ struct ComposerRenders {
             let editor = window.pane.inlineEditor ?? window.threadCard.inlineEditor
             let responder = window.window?.firstResponder
             let editorFocused = editor.map { responder === $0.composer.textView && $0.view.textFocused } ?? false
+            let ringSample = state == "focus-ring" ? RingSample(output: output, box: surface.glassContainer, window: window.window) : nil
             outputs.append(
                 ComposerStateRender(
                     state: state, output: output, editing: window.pane.inlineEditor != nil, threadEditing: window.threadCard.inlineEditor != nil,
                     draft: window.pane.composer?.textView.string ?? "", tinted: surface.sendButton.isTinted, ring: !surface.focusRing.isHidden,
-                    editorFocused: editorFocused, responder: responder.map { String(describing: Swift.type(of: $0)) } ?? "none"))
+                    editorFocused: editorFocused, responder: responder.map { String(describing: Swift.type(of: $0)) } ?? "none", ringSample: ringSample))
         }
         return outputs
     }
@@ -434,4 +438,62 @@ struct ComposerStateRender {
     let editorFocused: Bool
     /// The window's first responder when rendered, for a failure's message.
     let responder: String
+    /// The focus ring's pixels at the middle of the box's top edge, in the focus-ring renders.
+    let ringSample: RingSample?
+}
+
+/// The pixels of the message box's focus ring in a render's PNG, at the middle of the box's top edge: the line half a
+/// point inside the box's edge, the halo 2 pt outside it, and the box 3 pt inside.
+struct RingSample: CustomStringConvertible {
+    /// The line.
+    let line: SRGBColour?
+    /// The halo.
+    let halo: SRGBColour?
+    /// Inside the box.
+    let inside: SRGBColour?
+
+    /// The samples of `output`'s PNG round `box`, a view of `window`.
+    @MainActor
+    init(output: RenderOutput, box: NSView, window: NSWindow?) {
+        let pixels = output.criticPixels
+        let frame = box.convert(box.bounds, to: nil)
+        let height = window?.frame.height ?? 0
+        let scale = CGFloat(pixels.scale)
+        let x = Int((frame.midX * scale).rounded(.down))
+        func row(below top: CGFloat) -> Int {
+            Int(((height - frame.maxY + top) * scale).rounded(.down))
+        }
+        line = pixels.colour(x: x, y: row(below: 0.5))
+        halo = pixels.colour(x: x, y: row(below: -2))
+        inside = pixels.colour(x: x, y: row(below: 3))
+    }
+
+    /// Whether the line is Slack's sky blue (`composer/051`, #46CFE7), within 0.12 in each channel.
+    var lineIsSkyBlue: Bool {
+        guard let line else {
+            return false
+        }
+        return abs(line.red - 0x46 / 255.0) < 0.12 && abs(line.green - 0xCF / 255.0) < 0.12 && abs(line.blue - 0xE7 / 255.0) < 0.12
+    }
+
+    /// Whether the halo is tinted towards the blue: its blue at least 0.1 over its red.
+    var haloIsBlue: Bool {
+        guard let halo else {
+            return false
+        }
+        return halo.blue - halo.red > 0.1
+    }
+
+    /// Whether the box inside the line is untinted by the ring: its blue within 0.06 of its red.
+    var insideIsNeutral: Bool {
+        guard let inside else {
+            return false
+        }
+        return abs(inside.blue - inside.red) < 0.06
+    }
+
+    /// The samples, for a failure's message.
+    var description: String {
+        "line \(String(describing: line)), halo \(String(describing: halo)), inside \(String(describing: inside))"
+    }
 }

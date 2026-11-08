@@ -41,8 +41,15 @@ enum GlassEmulation {
         // pass keeps the responder and gives it back once the glass shows again.
         let window = ViewTreeIsland.window(of: contentView)
         let responder = window?.firstResponder
+        // Glass never samples its own content on screen, but offscreen a hidden glass view's content still draws (the
+        // message box's tools and edge showed through its blur), so the content is hidden with it. The sidebar glass
+        // under the list pane keeps its content: its platter is drawn back from the backdrop (`coveredByContent`).
+        let glassContent = contentGlass.filter { !holdsListPane($0) }.compactMap(\.contentView).filter { !$0.isHidden }
         for glass in contentGlass {
             glass.isHidden = true
+        }
+        for content in glassContent {
+            content.isHidden = true
         }
         for button in bezelButtons {
             button.isHidden = true
@@ -54,6 +61,9 @@ enum GlassEmulation {
         let backdropRep = try WindowRenderer.snapshot(contentView, scale: scale)
         for glass in contentGlass {
             glass.isHidden = false
+        }
+        for content in glassContent {
+            content.isHidden = false
         }
         for button in bezelButtons {
             button.isHidden = false
