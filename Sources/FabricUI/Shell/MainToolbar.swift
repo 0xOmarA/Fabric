@@ -1,6 +1,7 @@
 package import AppKit
 internal import Foundation
 internal import FabricStrings
+internal import FabricCore
 
 /// The main window's compact toolbar (DESIGN.md 3.3.2): Show Sidebar, a flexible space, the Back and Forward capsule,
 /// the search field centred on the window at the system's width, a flexible space, and the in-call item only while a
@@ -27,8 +28,19 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package private(set) var navigation = ToolbarNavigation(back: .disabled, forward: .disabled)
     /// Called when the in-call item is pressed.
     package var onCall: () -> Void = {}
-    /// Called when the search field's text is submitted.
-    package var onSearch: (String) -> Void = { _ in }
+    /// Called when the search field's text is submitted (Return), with the text and the scope it searches.
+    package var onSearch: (String, ToolbarSearchScope) -> Void = { _, _ in }
+    /// What the search field searches: the account, or the conversation Find in Conversation scoped it to.
+    package private(set) var searchScope = ToolbarSearchScope.account
+    /// The placeholder naming the account [S19].
+    private var accountPlaceholder = ""
+    /// While the window's account is locked the search field and Back and Forward are disabled ([S20]).
+    package var isLocked = false {
+        didSet {
+            search.searchField.isEnabled = !isLocked
+            applyNavigation()
+        }
+    }
 
     /// Back and Forward, one capsule.
     package static let backForward = NSToolbarItem.Identifier("fabric.toolbar.backForward")
@@ -83,7 +95,23 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     /// Names the window's account in the search field's placeholder [S19].
     package func searchPlaceholder(server: String) {
-        search.searchField.placeholderString = L10n.toolbarSearchPlaceholder(server: server)
+        accountPlaceholder = L10n.toolbarSearchPlaceholder(server: server)
+        applyScope()
+    }
+
+    /// Scopes the search field: every conversation of the account, or one conversation (Find in Conversation, 3.6.1),
+    /// which its placeholder names.
+    package func scopeSearch(_ scope: ToolbarSearchScope) {
+        searchScope = scope
+        applyScope()
+    }
+
+    /// The placeholder of the scope.
+    private func applyScope() {
+        switch searchScope {
+        case .account: search.searchField.placeholderString = accountPlaceholder
+        case .conversation(_, let name): search.searchField.placeholderString = L10n.toolbarSearchInConversation(conversation: UserText(name))
+        }
     }
 
     /// The identifiers the toolbar holds now.
@@ -123,16 +151,22 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         }
         for sub in group.subitems {
             switch sub.itemIdentifier {
-            case Self.back: sub.isEnabled = navigation.back == .enabled
-            case Self.forward: sub.isEnabled = navigation.forward == .enabled
+            case Self.back: sub.isEnabled = !isLocked && navigation.back == .enabled
+            case Self.forward: sub.isEnabled = !isLocked && navigation.forward == .enabled
             default: break
             }
         }
     }
 
-    /// The search field's text was submitted.
+    /// The search field's text was submitted: a search of the text in the field's scope; an empty field goes back to
+    /// searching the account.
     @objc private func searchSubmitted(_ sender: NSSearchField) {
-        onSearch(sender.stringValue)
+        let text = sender.stringValue
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            scopeSearch(.account)
+            return
+        }
+        onSearch(text, searchScope)
     }
 
     /// The in-call item's press.
@@ -168,7 +202,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             let call = NSToolbarItem(itemIdentifier: itemIdentifier)
             call.isBordered = true
             call.style = .prominent
-            call.backgroundTintColor = .systemGreen
+            call.backgroundTintColor = FabricColor.color(.callActive)
             call.target = self
             call.action = #selector(callPressed(_:))
             call.autovalidates = false
@@ -187,6 +221,14 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         Self.identifiers(for: state)
     }
+}
+
+/// What the toolbar's search field searches.
+nonisolated package enum ToolbarSearchScope: Sendable, Equatable {
+    /// Every conversation of the window's account.
+    case account
+    /// One conversation, by its ID and name.
+    case conversation(String, name: String)
 }
 
 /// What the toolbar shows.
@@ -220,7 +262,7 @@ nonisolated package struct ToolbarNavigation: Sendable, Equatable {
 }
 
 /// Whether an item can be used now.
-nonisolated package enum ItemEnablement: Sendable, Equatable {
+nonisolated package enum ItemEnablement: Sendable, Hashable {
     /// Enabled.
     case enabled
     /// Disabled.
@@ -229,7 +271,7 @@ nonisolated package enum ItemEnablement: Sendable, Equatable {
 
 /// What the conversation's call button offers (DESIGN.md 3.29's placing fact, [D26]): drawn by the header's call split
 /// button, and its menu mirrors the Conversation menu's call items.
-nonisolated package enum CallToolbarItem: Sendable, Equatable {
+nonisolated package enum CallToolbarItem: Sendable, Hashable {
     /// No call can be placed here: the button is absent.
     case hidden
     /// The placing menu (Video Call, Voice Call, Share My Screen…).
@@ -239,7 +281,7 @@ nonisolated package enum CallToolbarItem: Sendable, Equatable {
 }
 
 /// The Join state of the call button.
-nonisolated package struct JoinItem: Sendable, Equatable {
+nonisolated package struct JoinItem: Sendable, Hashable {
     /// What pressing it does.
     package let purpose: JoinPurpose
     /// Whether it can be pressed.
@@ -253,7 +295,7 @@ nonisolated package struct JoinItem: Sendable, Equatable {
 }
 
 /// What the Join state does.
-nonisolated package enum JoinPurpose: Sendable, Equatable {
+nonisolated package enum JoinPurpose: Sendable, Hashable {
     /// Answers the call ringing for the user, as the ring mirror's Accept does.
     case answer
     /// Brings the call window forward, as Window › Call Window does.

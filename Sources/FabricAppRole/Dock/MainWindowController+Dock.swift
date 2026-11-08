@@ -27,7 +27,6 @@ extension MainWindowController {
 
     /// Chooses the rail's Mentions tab as a click on it does.
     private func chooseMentionsTab() {
-        shell.rail.choose(.mentions)
-        shell.rail.onTab(.mentions)
+        chooseRailTab(.mentions)
     }
 }

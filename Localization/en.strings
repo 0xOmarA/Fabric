@@ -843,6 +843,71 @@
 /* The "Not encrypted" badge after a conversation's name in its header. */
 "headerNotEncrypted" = "Not encrypted";
 
+/* Tooltip of the conversation header's star while the conversation is not a favourite. */
+"headerAddToFavourites" = "Add to Favourites";
+
+/* Tooltip of the conversation header's star while the conversation is a favourite. */
+"headerRemoveFromFavourites" = "Remove from Favourites";
+
+/* Tooltip and accessibility label of the header's call segment, which starts a voice call with the person. */
+/* @args person:user */
+"headerStartVoiceCall" = "Start Voice Call with %1$@";
+
+/* Tooltip and accessibility label of the header's call chevron, which opens Video Call, Voice Call and Share My Screen. */
+"headerCallOptions" = "Call Options";
+
+/* Title of the header's call button while a call in the conversation rings for the user; it answers the call. */
+"headerJoinCall" = "Join";
+
+/* Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window. */
+"headerShowCall" = "Show Call";
+
+/* The header call menu's Video Call item. */
+"headerVideoCall" = "Video Call";
+
+/* The header call menu's Voice Call item. */
+"headerVoiceCall" = "Voice Call";
+
+/* The header's facepile, read by VoiceOver while people wait to join: the joined member count and the requests. */
+/* @args count:int, asked:int */
+"headerMemberCountWithRequests" = "%1$d members, %2$d asked to join";
+
+/* Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation. */
+/* @args conversation:user */
+"toolbarSearchInConversation" = "Search in %1$@";
+
+/* The profile menu's Status item, which opens Settings > Accounts with the status field focused. */
+"profileMenuStatus" = "Status…";
+
+/* The profile menu's checkmark item that shares or hides the user's online presence. */
+"profileMenuShowOnline" = "Show When I'm Online";
+
+/* The profile menu's View Profile item, which shows the user's own profile in the right card. */
+"profileMenuViewProfile" = "View Profile";
+
+/* The profile menu's Sign Out item, which starts signing the account out of this Mac. */
+"profileMenuSignOut" = "Sign Out…";
+
+/* The profile menu's item for a guest account, which starts removing the guest account from this Mac. */
+"profileMenuRemoveGuest" = "Remove Guest Account…";
+
+/* The profile menu's presence line while the user shows as online. */
+"profileMenuOnline" = "Online";
+
+/* The profile menu's presence line while the user does not show as online. */
+"profileMenuOffline" = "Offline";
+
+/* Accessibility label of the rail's own avatar, which opens the profile menu. */
+/* @args name:user, presence:text */
+"railProfileLabel" = "%1$@, %2$@";
+
+/* The account menu's subtitle of a guest account: its user ID, then the word Guest. */
+/* @args user:text */
+"accountMenuGuestSubtitle" = "%1$@ · Guest";
+
+/* The account menu's Add Account item, which opens Settings > Accounts' add flow. */
+"accountMenuAddAccount" = "Add Account…";
+
 /* The Cancel button of the sheet a room link with action=join shows. */
 "joinLinkCancel" = "Cancel";
 

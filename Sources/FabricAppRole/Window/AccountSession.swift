@@ -96,6 +96,8 @@ package final class AccountSession {
     }
     /// Called when the shown room changed, so the window's chip, title, toolbar and menus follow it.
     package var shownChanged: () -> Void = {}
+    /// Called after the list's filter changed (a rail tab, a space tile, a View menu item).
+    package var filterChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -132,13 +134,9 @@ package final class AccountSession {
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
                 avatars: avatars, open: { room, origin in opener(room, origin) }))
         let filtered = listModel
-        let view = listView
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
-            choose: { filter in
-                view.scoped(filter)
-                filtered.setFilter(filter)
-            })
+            choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
@@ -166,6 +164,9 @@ package final class AccountSession {
         health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
+        }
+        rail.choose = { [weak self] scope in
+            self?.chooseScope(scope)
         }
         list.show(listModel)
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
@@ -309,10 +310,34 @@ package final class AccountSession {
         guard rail.displayed.indices.contains(index) else {
             return false
         }
-        rail.mark(rail.displayed[index].id)
-        listView.scoped(.space(rail.displayed[index].id))
-        listModel.setFilter(.space(rail.displayed[index].id))
+        chooseScope(.space(rail.displayed[index].id))
         return true
+    }
+
+    /// A space tile, Go › Space or the View menu's space chose `scope` (a space, or the whole account when the chosen
+    /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
+    package func chooseScope(_ scope: RoomListFilter) {
+        listView.scoped(scope)
+        chooseFilter(scope)
+    }
+
+    /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
+    package func chooseView(_ tab: RailTab) {
+        chooseFilter(listView.choose(tab, showing: listModel.filter))
+    }
+
+    /// Shows `filter` in the list, rings the chosen space in the rail (or none), and tells the window, whose rail
+    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected).
+    private func chooseFilter(_ filter: RoomListFilter) {
+        if filter != listModel.filter {
+            listModel.setFilter(filter)
+        }
+        if case .space(let space) = filter {
+            rail.mark(space)
+        } else {
+            rail.mark(nil)
+        }
+        filterChanged()
     }
 
     /// The banner above the timeline: the health banner while one is selected (it names something wrong), else the
@@ -692,7 +717,7 @@ package final class EventShownWatch: FrameClient {
 ///
 /// The DMs and Mentions views are account-wide, so the Home view's scope and filter are put aside when another view is
 /// chosen and given back when Home is chosen again; choosing Home while it is shown returns the scope to the whole
-/// account and keeps the filter. A space chosen while another view is shown becomes the Home view's scope.
+/// account and keeps the filter. A space chosen in any view becomes the Home view's scope and shows the Home view.
 ///
 /// ```swift
 /// let filter = session.listView.choose(.home, showing: session.listModel.filter)
@@ -706,8 +731,9 @@ package final class SessionListView {
     /// Home, showing every conversation.
     package init() {}
 
-    /// A space tile or Go › Space chose `scope`, the Home view's scope.
+    /// A space tile or Go › Space chose `scope`: the Home view's scope, and the Home view shows (3.5.1).
     package func scoped(_ scope: RoomListFilter) {
+        tab = .home
         home = scope
     }
 
