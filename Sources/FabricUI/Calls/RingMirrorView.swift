@@ -52,12 +52,16 @@ package final class RingMirrorView: NSView {
     /// What the mirror shows.
     package private(set) var content: RingMirrorContent
 
+    /// The card's corner radius: Slack's invitation card's 8 pt.
+    package static let cornerRadius: CGFloat = 8
+
     /// A mirror for `content` naming the caller `name` with `face`; presses go to `onPress`.
     package init(content: RingMirrorContent, name: UserText, face: AvatarContent, onPress: @escaping (CallControl) -> Void) {
         self.content = content
         super.init(frame: CGRect(origin: .zero, size: Self.size))
         card.style = .regular
-        card.cornerRadius = 16
+        // Slack's incoming huddle invitation card's radius (`huddles/049`); Fabric's card is glass where Slack's is blue.
+        card.cornerRadius = Self.cornerRadius
         let cardContent = NSView(frame: bounds)
         nameLabel.font = CallType.mirrorName
         nameLabel.textColor = FabricColor.color(.glassLabel)

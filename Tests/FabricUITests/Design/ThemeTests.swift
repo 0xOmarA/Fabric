@@ -161,18 +161,19 @@ struct ThemeTests {
         #expect(MarkBound.passes(SRGBValue(hex: 0xFCD3FF), reference: SRGBValue(hex: 0xFCD3FF)))
     }
 
-    /// `callStage` is within the neutral limit in all four values; the call roles give their dark value in light, since
-    /// call windows are always dark; no call role is a theme role.
-    @Test func callRolesAreNeutralInBothModes() {
+    /// `callStage` is Slack's huddle window aubergine (#3C073C, its control band) in all four values; the call roles give
+    /// their dark value in light, since call windows are always dark, as Slack's huddle window is; no call role is a theme
+    /// role, so the stage keeps Slack's huddle colour whatever theme the main window wears.
+    @Test func callRolesKeepSlacksHuddleColoursInBothModes() {
         // Arrange
         let calls: [ColourRole] = [.callStage, .callControlOn, .callControlOnGlyph, .callTileEdge]
 
         // Act
-        let stage = DesignAppearance.allCases.map { FabricTheme.aubergine.driftLimits.neutral.judge(FabricColor.resolved(.callStage, in: $0)) }
+        let stage = DesignAppearance.allCases.map { FabricColor.resolved(.callStage, in: $0) }
         let lightIsDark = calls.map { FabricColor.resolved($0, in: .light) == FabricColor.resolved($0, in: .dark) }
 
         // Assert
-        #expect(stage.allSatisfy { $0 == .admitted }, "\(stage)")
+        #expect(stage.allSatisfy { $0 == SRGBValue(hex: 0x3C073C) }, "\(stage)")
         #expect(lightIsDark.allSatisfy { $0 }, "\(lightIsDark)")
         #expect(calls.allSatisfy { ThemeColourRole(rawValue: $0.rawValue) == nil })
     }

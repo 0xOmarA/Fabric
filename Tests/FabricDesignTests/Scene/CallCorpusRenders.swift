@@ -54,6 +54,14 @@ struct CallCorpusRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s25-row23", context: .other, into: folder)
+            // Beside Slack's main window while a huddle's window is hidden: its docked bar and green header button
+            // (`huddles/038`, light; `huddles/032`, dark).
+            for output in outputs.suffix(2) {
+                let light = output.sidecar.render.appearance == .light
+                try CallReplica.sideBySide(
+                    output,
+                    reference: light ? "huddles/038-docked-bar-main-window-joined-header-active-light.png" : "huddles/032-mini-window-floating-with-docked-bar-dark.png")
+            }
             return (outputs, placed)
         }
 

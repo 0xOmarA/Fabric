@@ -474,8 +474,8 @@ package final class CallViewController: NSViewController {
         GlassPresence.set(rowHost, shown: layout != .ended && (!video || controlsShown), in: stage)
         GlassPresence.set(endedHost, shown: layout == .ended, in: stage)
         GlassPresence.set(nameHost, shown: video && (controlsShown || failure != nil), in: stage)
-        topScrim.isHidden = !video || !controlsShown
-        bottomScrim.isHidden = !video || !controlsShown
+        topScrim.isHidden = true
+        bottomScrim.isHidden = true
         nameLabel.isHidden = video
         attachPictures(content)
         showStage(content, name: name)
@@ -550,8 +550,11 @@ package final class CallViewController: NSViewController {
         endButton.frame = layout.end
         rowHost.frame = stage.bounds
         rowContent.frame = rowHost.bounds
-        remoteHolder.frame = stage.bounds
-        heldDim.frame = stage.bounds
+        // As Slack's huddle window frames its stage with an aubergine title band and control band (`huddles/013`), the
+        // video window's picture sits between the two bands of `callStage`, under the title and above the control row.
+        let picture = content.layout == .video ? CallWindowLayout.pictureArea(in: size, titleCentre: titleCentre) : stage.bounds
+        remoteHolder.frame = picture
+        heldDim.frame = picture
         topScrim.frame = CGRect(x: 0, y: size.height - CallWindowLayout.topScrim, width: size.width, height: CallWindowLayout.topScrim)
         bottomScrim.frame = CGRect(x: 0, y: 0, width: size.width, height: CallWindowLayout.bottomScrim)
         avatar.frame = layout.avatar

@@ -165,7 +165,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case disabledGlyph
     /// 2.6.10; used by C55 + circle, C56 fill rows
     case glassFill
-    /// 2.6.10; used by 3.25 video area, the margins of a shared screen, the audio window
+    /// 2.6.10; used by 3.25 video area, the margins of a shared screen, the audio window: Slack's huddle window
+    /// aubergine (its control band, sampled from `huddles/013`), the same in light and dark as Slack's huddle window is
     case callStage
     /// 2.6.10; used by 3.25 call controls that are on: microphone, camera, screen share
     case callControlOn
@@ -261,7 +262,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
         case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
         case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
-        case .callStage: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21))
+        case .callStage: ColourDefinition(.hex(0x3C073C), .hex(0x3C073C), .hex(0x3C073C), .hex(0x3C073C))
         case .callControlOn: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .callControlOnGlyph: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x000000), .hex(0x000000))
         case .callTileEdge: ColourDefinition(.white(0.18), .white(0.18), .white(0.5), .white(0.5))

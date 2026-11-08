@@ -103,6 +103,14 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
         return CGRect(x: x, y: (groupCentre - avatar / 2 + 24).rounded(), width: avatar, height: avatar)
     }
 
+    /// The video window's picture area: the window less Slack's title band (the traffic lights' line and as much again
+    /// below it) and its control band (the row's 44 pt with 16 pt above and below), both drawn in `callStage`.
+    package static func pictureArea(in size: CGSize, titleCentre: CGFloat) -> CGRect {
+        let title = (titleCentre * 2).rounded()
+        let band = circle + edge * 2
+        return CGRect(x: 0, y: band, width: size.width, height: max(0, size.height - band - title))
+    }
+
     /// The tiles stacked upward from the bottom leading corner of the stage insets, 8 pt apart, in the order given.
     package static func stackedTiles(count: Int, size: CGSize) -> [CGRect] {
         let tile = tileSize
