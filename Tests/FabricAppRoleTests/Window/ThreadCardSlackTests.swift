@@ -11,8 +11,8 @@ import Testing
 
 /// The thread card beside the conversation as Slack draws its thread pane (the 2026 gallery's channel with its thread
 /// open, `threads/002`), through the production composition: the open root tinted in the conversation until the thread
-/// closes, the header that is Slack's title row only, replies that keep their text when the window turns dark, and the
-/// card's rows reading the window's day.
+/// closes, the header that is Slack's title row only with the room after "Thread", replies that keep their text when
+/// the window turns dark, and the card's rows reading the window's day.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadCardSlackTests {
@@ -43,7 +43,8 @@ struct ThreadCardSlackTests {
         #expect(closed.row == .closed)
     }
 
-    /// The card's header is Slack's 45 pt title row and nothing under it: "Thread" alone, no room row, so the thread's
+    /// The card's header is Slack's title row and nothing under it (`threads/002`, `threads/009`): "Thread" and the
+    /// thread's room after it, level with the conversation's title row, with no room row and no rule, so the thread's
     /// root starts right under it.
     @Test func threadHeaderIsSlacksTitleRowOnly() async throws {
         // Arrange
@@ -57,12 +58,15 @@ struct ThreadCardSlackTests {
         let headerFrame = header.frame
         let bodyTop = window.sideCard.body.view.frame.minY
         let texts = header.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.map(\.stringValue)
+        let roomName = window.header.content?.name
         await open.close()
 
         // Assert
-        #expect(headerFrame.minY == 0 && headerFrame.height == 45)
-        #expect(bodyTop == 45)
-        #expect(texts == [L10n.threadCardTitle()])
+        #expect(headerFrame.minY == 0 && headerFrame.height == 51)
+        #expect(bodyTop == 51)
+        #expect(texts.first == L10n.threadCardTitle())
+        #expect(texts.count == 2)
+        #expect(roomName.map { texts.last?.hasSuffix($0) == true } == true, "\(texts)")
     }
 
     /// With a thread open, the window turning dark lays the card's rows out again, as the conversation's: the card takes
