@@ -190,8 +190,15 @@ package actor AccountRuntime {
         owner.importWakeups.publish(())
     }
 
-    /// Hands a system event to the lease's components (PN 1.3.6): the watchdog's path, the reconciler's wake, the
-    /// custody mirror's retry and the proactive refresh timer's moments.
+    /// Hands a system event to the lease's components that must hear it before the network control does (PN 1.3.6):
+    /// a wake arms the proactive refresh timer's wait for the wake's first segment. The process calls it before it
+    /// sends the event to the network control and before `systemEvent(_:)`.
+    package nonisolated func systemEventArriving(_ event: SystemEvent) {
+        owner.systemEventArriving(event)
+    }
+
+    /// Hands a system event to the lease's components (PN 1.3.6), after `systemEventArriving(_:)`: the watchdog's path,
+    /// the reconciler's wake, the custody mirror's retry and the proactive refresh timer's path and sleep moments.
     package nonisolated func systemEvent(_ event: SystemEvent) async {
         await owner.systemEvent(event)
     }

@@ -56,8 +56,9 @@ package final class AccountWorkConditions: WorkConditions {
     /// `credentials` holds now, then each one `generations` announces. `generations` is `credentials`'s
     /// `generationChanges(account)`, subscribed before the call; the source replays nothing, so reading after
     /// subscribing is what keeps a generation announced before the subscription (the attach's, or a refresh before the
-    /// lease's first request) from leaving the epoch stale. The stream is tracked, so the loop parks as a tracked wait
-    /// between announcements.
+    /// lease's first request) from leaving the epoch stale. An announcement queued between the subscription and the read
+    /// can be older than the generation read; generations only grow, so it is ignored (`adopt`). The stream is tracked,
+    /// so the loop parks as a tracked wait between announcements.
     package func follow(
         _ generations: TrackedStream<CredentialGeneration>, of account: AccountKey, in credentials: any CredentialSource
     ) async {
@@ -69,11 +70,13 @@ package final class AccountWorkConditions: WorkConditions {
         }
     }
 
-    /// Records `generation` as the epoch and publishes the change when it is new.
+    /// Records `generation` as the epoch and publishes the change when it is newer than the epoch. An older or equal
+    /// one changes nothing: stepping the epoch back (7, 6, 7) would wake the steps waiting for new credentials for
+    /// nothing.
     private func adopt(_ generation: CredentialGeneration) {
         let next = CredentialEpoch(generation.value)
         let changed = epoch.withLock { current -> Bool in
-            guard current != next else {
+            guard next.value > current.value else {
                 return false
             }
             current = next
