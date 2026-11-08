@@ -206,6 +206,36 @@ struct SettingsOpenersCompositionTests {
         #expect(built == nil)
     }
 
+    /// Storage's figures are read again when the pane is chosen again (3.24.11): a file written to an account's folder
+    /// after the first measurement shows in the figure once the person comes back to Storage, never the stale figure for
+    /// the life of the window.
+    @Test func storageFiguresAreReadAgainWhenChosen() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false)
+        let folder = open.scene.paths.root.appending(path: "ben-folder", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 8_192).write(to: folder.appending(path: "store.sqlite"))
+        open.window.processParts = Self.parts(parts, listing: listing, accountFolder: { key in key == Self.ben ? folder : nil })
+        open.window.openSettings(.storage)
+        let panes = try #require(open.window.settings?.panes)
+        let model = try #require(open.window.settings?.model)
+        await open.scene.settle { model.accounts.count == 2 }
+        _ = panes.storageFigures()
+        await open.scene.settle { panes.storageFigures().allSatisfy { $0.used != nil } }
+        let before = panes.storageFigures().last?.used ?? 0
+
+        // Act
+        try Data(repeating: 7, count: 65_536).write(to: folder.appending(path: "media.bin"))
+        model.select(SettingsPaneRow.pane(.appearance))
+        model.select(SettingsPaneRow.pane(.storage))
+        await open.scene.settle { (panes.storageFigures().last?.used ?? 0) > before }
+        let after = panes.storageFigures().last?.used ?? 0
+        await open.close()
+
+        // Assert
+        #expect(after >= before + 65_536, "\(before) then \(after)")
+    }
+
     /// A request recorded after Settings opened is listed and counted once the person chooses Agents.
     @Test func agentsAreReadAgainWhenChosen() async throws {
         // Arrange

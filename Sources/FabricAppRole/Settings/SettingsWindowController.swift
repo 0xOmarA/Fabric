@@ -253,7 +253,8 @@ package final class SettingsPanes {
         return shown + openedForPanes.values.filter { session in !shown.contains { $0.surface.key == session.surface.key } }
     }
 
-    /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current.
+    /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current, and
+    /// measures the accounts' folders again when the person chooses Storage, so its figures are current.
     private func followPane() {
         let pane = withObservationTracking {
             settings.pane
@@ -263,8 +264,10 @@ package final class SettingsPanes {
                     guard let self else {
                         return
                     }
-                    if case .agents = self.settings.pane {
-                        self.readAgents()
+                    switch self.settings.pane {
+                    case .agents: self.readAgents()
+                    case .storage: self.remeasureUsage()
+                    default: break
                     }
                     self.followPane()
                 }
@@ -381,19 +384,32 @@ package final class SettingsPanes {
         }
     }
 
-    /// The bytes `key`'s folder takes on this Mac, once measured: measured the first time Storage lists the account,
-    /// whether or not any of its panes was built, and drawn again when the figure arrives.
+    /// The bytes `key`'s folder takes on this Mac: measured the first time Storage lists the account, whether or not
+    /// any of its panes was built, and drawn again when the figure arrives; measured again whenever Storage is chosen
+    /// and after Clear Media Cache (3.24.11), the last figure showing until the new one arrives.
     private func used(by key: AccountKey) -> Int64? {
         if let figure = usage[key] {
             return figure.value
         }
         let figure = ObservedValue<Int64?>(nil)
         usage[key] = figure
+        remeasure(key, into: figure)
+        return figure.value
+    }
+
+    /// Measures `key`'s folder into `figure`.
+    private func remeasure(_ key: AccountKey, into figure: ObservedValue<Int64?>) {
         let folder = window.accountFolder(key)
         tasks.spawn {
             figure.value = await Self.size(of: folder)
         }
-        return figure.value
+    }
+
+    /// Measures again every account Storage has listed.
+    private func remeasureUsage() {
+        for (key, figure) in usage {
+            remeasure(key, into: figure)
+        }
     }
 
     /// The bytes the files under `folder` take; nothing for an account with no folder on this Mac.
@@ -439,6 +455,7 @@ package final class SettingsPanes {
             tasks.spawn { [weak self] in
                 await SettingsMediaCache.clear(caches)
                 self?.measure()
+                self?.remeasureUsage()
             }
         }
     }
