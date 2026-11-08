@@ -180,6 +180,9 @@ package final class MainWindowController: NSWindowController {
     /// The users of every account signed in on this Mac (the registry's ownable accounts), opened or not, which the
     /// search field's placeholder reads (3.6.1): one entry per account, so two accounts of one user count twice.
     package var signedInUsers: () async -> [UserId] = { [] }
+    /// Where the window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3): the window's own state unless a
+    /// test stands in for the window server, which an off-screen window never reaches.
+    package var presence: () -> MainWindowPresence = { .unknown }
     /// Opens the session of another account for a navigation, or says why there is none.
     package var openAccount: (AccountKey) async -> AccountOpening = { _ in .unreadable }
     /// Window-tracking and input monitors of the attention publisher.
@@ -269,6 +272,7 @@ package final class MainWindowController: NSWindowController {
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
+        toolbar.window = window
         window.setContentSize(Self.initialSize)
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in
@@ -280,6 +284,11 @@ package final class MainWindowController: NSWindowController {
         window.delegate = router
         router.closing = { [weak self] in
             self?.releaseTyping()
+            // The ring mirrors leave the closing window for the screen's corner (3.25.3).
+            self?.placeRingMirrors(at: .screen)
+        }
+        router.moved = { [weak self] in
+            self?.placeRingMirrors()
         }
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)

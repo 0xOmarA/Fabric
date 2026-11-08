@@ -51,7 +51,7 @@ struct CallWindowTests {
                 ControlReading(identifier: "camera", label: "Turn Off Camera", role: .button, enabled: true, tooltip: "Turn Off Camera"),
                 ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: true, tooltip: "Share My Screen"),
                 ControlReading(identifier: "more", label: "More", role: .button, enabled: true, tooltip: "More"),
-                ControlReading(identifier: "hangUp", label: "End Call", role: .button, enabled: true, tooltip: "End Call"),
+                ControlReading(identifier: "hangUp", label: "Leave Call", role: .button, enabled: true, tooltip: "Leave Call"),
             ])
         #expect(
             requests == [
@@ -67,6 +67,55 @@ struct CallWindowTests {
                     MenuEntry(title: "Studio Display Camera", isChecked: false, isEnabled: true),
                 ]
             ])
+    }
+
+    /// While the share the control asked for is under way, the control waits (3.25.5, 3.25.6): starting, it is disabled
+    /// with "Starting screen sharing…"; stopping, it reads off at once and is disabled with "Stopping screen sharing…".
+    /// Each press asks for exactly its one change.
+    @Test func shareControlWaitsForTheShareItAskedFor() async throws {
+        // Arrange
+        let idle = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
+        let sharing = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, sharing: true, cameraTrack: true))
+        let starting = makeWindow(idle)
+        let stopping = makeWindow(sharing)
+        let start = try #require(starting.controller.button(for: .screenShare))
+        let stop = try #require(stopping.controller.button(for: .screenShare))
+        let stopBefore = stop.accessibilityLabel()
+
+        // Act
+        start.performClick(nil)
+        let whileStarting = ControlReading(reading: start)
+        stop.performClick(nil)
+        let whileStopping = ControlReading(reading: stop)
+        let startRequests = await starting.actions.next(1)
+        let stopRequests = await stopping.actions.next(1)
+
+        // Assert
+        #expect(whileStarting == ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: false, tooltip: "Starting screen sharing\u{2026}"))
+        #expect(stopBefore == "Stop Sharing")
+        #expect(whileStopping == ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: false, tooltip: "Stopping screen sharing\u{2026}"))
+        #expect(startRequests == [.setSharing(true, idle.room)])
+        #expect(stopRequests == [.setSharing(false, sharing.room)])
+    }
+
+    /// A failure text takes the title of the large window, which shows while the controls are hidden, and of the small
+    /// window (3.25.5).
+    @Test func failureTextTakesTheNameCapsuleOrTheStatusLine() async throws {
+        // Arrange
+        let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
+        let audio = makeWindow(CallFacts.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
+        video.controller.loadViewIfNeeded()
+        audio.controller.loadViewIfNeeded()
+        video.controller.setControlsShown(false)
+
+        // Act
+        video.controller.showFailure("Couldn't share your screen")
+        audio.controller.showFailure("Couldn't share your screen")
+
+        // Assert
+        #expect(video.controller.nameCapsuleText == "Couldn't share your screen" && video.controller.titleShown)
+        #expect(audio.controller.nameCapsuleText == "Couldn't share your screen")
+        #expect(audio.controller.content.layout == .audio && video.controller.content.layout == .video)
     }
 
     /// A muted microphone reads "Unmute", and pressing it asks for the microphone to send again.

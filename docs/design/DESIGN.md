@@ -1961,17 +1961,28 @@ quarter of the label's strength and would fall far under 4.5:1 on the composer g
 needed 52 percent white to reach 4.58:1.
 
 Call windows. A call window is always `.darkAqua` and draws no field (3.25), so each call role has its dark value in
-light as well, and no call role carries the theme's hue. `callStage` is Slack's content graphite and meets 2.6.13's
-neutral limit in every appearance. On controls are a white disc with a dark glyph, as Slack's huddle toolbar draws
-them; `callActive` is the system green the in-call item already tints with (2.9.2).
+light as well, and no call role carries the theme's hue. The call window is Slack's huddle window, sampled from its
+captures: `callStage` is the mini window's aubergine (`huddles/037`), the bands run between `callBandLight` and
+`callBandDark` (`huddles/013`), controls that are on are the near-white `callControlOn` under the dark glyph and
+controls that are off are white 24% over the band, Leave is Slack's red. The docked call bar sits in the main window
+and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark): its Leave takes `callDockLeave`.
+`callActive` is Slack's huddle green, the filled header button and the in-call item (`huddles/038`, `huddles/032`).
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
-| `callStage` | #1A1D21, as dark | #1A1D21 | same | same | the call window's root | OKLCH L 0.229, C 0.009, hue 256: neutral | 3.25 video area, the margins of a shared screen, the audio window |
-| `callControlOn` | #FFFFFF, as dark | #FFFFFF | same | same | a plain disc inside the call control's glass | the disc and the slash carry the state together (3.25) | 3.25 call controls that are on: microphone, camera, screen share |
-| `callControlOnGlyph` | #1A1D21, as dark | #1A1D21 | #000000 | #000000 | `callControlOn` | glyph 3:1. 16.91; IC 21.00 | 3.25 `mic.fill`, `video.fill`, `rectangle.on.rectangle` on the disc |
-| `callTileEdge` | 0.5 pt white 18%, as dark | 0.5 pt white 18%, renders #434649 on the stage | 1 pt white 50% | 1 pt white 50%, renders #8C8E90 | the self view and share preview tiles | decorative | 3.25 [Call tile] |
-| `callActive` [Sys] | `systemGreen` [#34C759] | `systemGreen` [#30D158] | same | same | glass: the toolbar's in-call item (as its tint), the header's Join and in-call segments (as the glyph) | D 7.61 on the dark card-glass stand-in, 8.37 on `callStage`; L 2.17 on the light card-glass stand-in, under 3:1 (2.6.16 item 16) | 3.25 header Join and in-call glyphs, the in-call item (2.9.2) |
+| `callStage` | #4A154B, as dark | #4A154B | same | same | the call window's root | white text 13.6 | 3.25 the call window's root, its stage, the margins of a shared screen |
+| `callBandLight` | #4A124B, as dark | #4A124B | same | same | the bands' light end | white text 13.9 | 3.25 the title band's leading end, the control band's trailing end |
+| `callBandDark` | #3A053B, as dark | #3A053B | same | same | the bands' dark end, the small window's stage, a tile without a picture | white text 16.1 | 3.25 the title band's trailing end, the control band's leading end, tiles |
+| `callControlOn` | #F8EBFC, as dark | #F8EBFC | #FFFFFF | #FFFFFF | the fill of a call control that is on | the fill and the slash carry the state together (3.25) | 3.25 call controls that are on: microphone, camera, screen share |
+| `callControlOff` | white 24%, as dark | white 24% | white 30% | white 30% | the fill of a call control that is off, the translucent buttons | white glyph 6.5 over `callBandDark` | 3.25 call controls that are off, Decline, Close, the docked bar's square buttons |
+| `callControlOnGlyph` | #1A1D21, as dark | #1A1D21 | #000000 | #000000 | `callControlOn` | glyph 3:1. 15.4; IC 21.00 | 3.25 the glyph of an on control |
+| `callTileEdge` | 0.5 pt white 18%, as dark | 0.5 pt white 18%, renders #434649 on the stage | 1 pt white 50% | 1 pt white 50%, renders #8C8E90 | the screen share's small tiles | decorative | 3.25 [Call tile] |
+| `callPill` | black 75%, as dark | black 75% | black 85% | black 85% | a tile, the stage | white text 4.5:1 over any picture | 3.25 the tiles' name pills, the status pill |
+| `callInvitedDim` | black 50%, as dark | black 50% | black 60% | black 60% | a tile's picture or avatar | decorative | 3.25 the veil over the tile of a peer the call still rings for (`huddles/037`) |
+| `callLeave` | #E01E5A, as dark | #E01E5A | #C0144B | #C0144B | the call window | white text 4.6 | 3.25 Leave in the call window |
+| `callDockLeave` | #E01E5A | #B4143F | #C0144B | #9E0F36 | the docked call bar | white text 4.6 L, 6.6 D | 3.25 Leave on the docked call bar |
+| `ringAcceptInk` | #1264A3, as dark | #1264A3 | #0B4F84 | #0B4F84 | `callControlOn` | text 5.6 | 3.25 the ring mirror's Join |
+| `callActive` | #1EA171 | #249A68 | #137A54 | #1C7F55 | the header's in-call button (as its fill), the toolbar's in-call item (as its tint) | white glyph 3.1 L, 3.3 D | 3.25 the header's in-call button, the in-call item (2.9.2) |
 
 #### 2.6.11 Monograms
 
@@ -2206,7 +2217,7 @@ What changed when B became the shipped light values:
 | Dark `listSelectedText` | #FCD3FF, 5.72:1 m, Slack's value | #FFFFFF, 7.55:1 | [Pal] itself calls #FCD3FF pale pink, and [D42] allows no pink in dark. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
-| `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
+| `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, `callBandLight`, `callBandDark`, `callControlOff`, `callPill`, `callLeave`, `callDockLeave`, `ringAcceptInk` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
 
 Revision 2's roles retire with the Messages look: `bubbleSentTop` and the other bubble roles, `bubbleSelected`,
 `bubblePending` (now C40's 60 percent opacity), `codeBackgroundSent`, `replyQuote*`, `replyLine`, `statusText`,
@@ -2415,7 +2426,8 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
 | Settings panes | `gearshape`, `at`, `bell.badge`, `lock`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `app.connected.to.app.below.fill`, `paintbrush`, `plus.circle` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security takes Slack's own Privacy glyph, the outline `lock` (`preferences/057`) |
-| Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window and the call capsule (End in `systemRed`) | clear glass; template white | revision 2 |
+| Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `display`, `chevron.up`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window's controls (Slack's huddle toolbar: `display` for the screen share, `chevron.up` on the camera's split segment, `ellipsis` turned upright for more) | template, `callControlOnGlyph` on an on control, white otherwise | revision 3 (Slack huddle) |
+| Call window and docked call bar | `headphones`, `paperplane`, `arrow.down.right.and.arrow.up.left.rectangle`, `arrow.up.left.and.arrow.down.right.rectangle`, `arrow.up.forward.square`, `square` | the title's, the docked bar's and the header's in-call headphones, the invited badge on the peer's tile, the size button (to the small window, to the large window), the docked bar's Show Call Window (Slack's pop-out: `arrow.up.forward.square` in front of `square`) | template white | revision 3 (Slack huddle) |
 
 Custom symbols, the only four, each built from system symbols in the SF Symbols app and drawn with one shape in
 every appearance:

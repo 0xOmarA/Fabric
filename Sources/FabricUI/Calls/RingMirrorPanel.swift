@@ -54,7 +54,7 @@ package final class RingMirrorPanel {
     /// Shows new `content` naming the caller `name` with `face`: a power change adds or removes Accept in place, with no
     /// new ring.
     package func apply(_ content: RingMirrorContent, name: UserText, face: AvatarContent) {
-        guard content != row.content || name.revealForDisplay() != row.nameLabel.stringValue else {
+        guard content != row.content || RingMirrorView.sentence(content, name: name) != row.sentence.attributedStringValue else {
             return
         }
         row.show(content, name: name, face: face)

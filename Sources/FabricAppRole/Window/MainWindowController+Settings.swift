@@ -231,11 +231,8 @@ extension MainWindowController {
         session.calls.coordinator.screen = { [weak self] in
             self?.window?.screen?.visibleFrame
         }
-        session.calls.coordinator.ringAnchor = { [weak self, weak session] in
-            guard let self, let session, self.session === session else {
-                return .screen
-            }
-            return self.ringAnchor()
+        session.calls.coordinator.ringAnchor = { [weak self] in
+            self?.ringAnchor() ?? .screen
         }
         session.settings.openPage = { [weak self] url in
             self?.openExternal(url)
@@ -255,6 +252,12 @@ extension MainWindowController {
                 return
             }
             self.windowHealth.show(session)
+        }
+        session.health.connectivityChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshShell()
         }
     }
 }

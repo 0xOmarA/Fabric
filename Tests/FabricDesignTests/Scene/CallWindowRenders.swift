@@ -91,7 +91,7 @@ struct CallWindowRenders {
         // Assert
         #expect(outputs.count == Self.states.count * 2)
         for output in outputs {
-            let regions = Set(output.sidecar.views.compactMap(\.region))
+            let regions = Set(output.sidecar.views.filter { $0.visibility == .shown }.compactMap(\.region))
             let state = output.sidecar.render.state
             let expected: DesignRegion = state.hasPrefix("ended") ? .callEndedActions : state.hasPrefix("audio") ? .callAudioControls : .callControls
             if state.contains("controls-hidden") {

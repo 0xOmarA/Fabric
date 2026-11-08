@@ -19,7 +19,7 @@ transcript TranscriptRenders
 composer ComposerRenders
 security SecuritySettingsRenders
 details DetailsRenders,PeopleReplicaRenders
-calls CallWindowRenders,CallCorpusRenders
+calls CallWindowRenders,CallCorpusRenders,CallReplicaRenders
 search SearchRenders
 setup SetupWindowRenders,SignInReplicaRenders
 forms FormsRenders,FormsReplicaRenders

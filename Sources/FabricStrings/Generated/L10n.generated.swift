@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "1c5ea390f964a254436a2fea55b3e02997d26028082f6657132497ad9c3cfd42"
+    package static let baseDigest = "fb9b53c9d1f6924020af7e51e161a0d438a90da25506d0ae5cd1f0dfe756204b"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -155,7 +155,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
     case callShareScreen
 
-    /// Tooltip and accessibility label of the control that ends the call.
+    /// Tooltip and accessibility label of the control that ends the call: Slack's red Leave.
     case callHangUp
 
     /// The call window's more control, which opens the hold item and the device menu.
@@ -239,6 +239,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The word on the call window's red End capsule.
     case callEnd
 
+    /// The word on Slack's red Leave button of the call window and the docked call bar, which ends the call.
+    case callLeave
+
+    /// Tooltip and accessibility label of the call window's size button in the large window.
+    case callShowSmallWindow
+
+    /// Tooltip and accessibility label of the call window's size button in the small window.
+    case callShowLargeWindow
+
+    /// The name pill of the user's own tile in the call window when their name is not known.
+    case callYou
+
+    /// Tooltip and accessibility label of the camera control's chevron, which opens the camera menu.
+    case callChooseCamera
+
+    /// The ring mirror's sentence for a video call, as Slack's invitation reads "… is inviting you to a huddle".
+    case ringInvitingVideo
+
+    /// The ring mirror's sentence for a voice call.
+    case ringInvitingVoice
+
+    /// The ring mirror's sentence for a call placed by sharing a screen.
+    case ringInvitingScreen
+
     /// The screen share control while a share runs.
     case callStopSharing
 
@@ -280,6 +304,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
+
+    /// Help text of the call window's screen share control while the share it started is being added to the call.
+    case callShareStarting
+
+    /// Help text of the call window's screen share control while the share it stopped is being removed from the call.
+    case callShareStopping
+
+    /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
+    case callShareFailed
+
+    /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    case callScreenAccessTitle
+
+    /// Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    case callScreenAccessDetail
+
+    /// The default button of the screen recording alert: opens the Screen & System Audio Recording settings.
+    case callOpenSystemSettings
+
+    /// The button that closes the screen recording alert without opening System Settings.
+    case callScreenAccessCancel
+
+    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
+    case callInCallValueCalling
+
+    /// VoiceOver's value of the toolbar's in-call item while the call connects.
+    case callInCallValueConnecting
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
     case callShowConversation
@@ -2651,7 +2702,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .callHangUp:
             L10nTemplate(segments: [
-                .literal("End Call"),
+                .literal("Leave Call"),
             ])
         case .callDevices:
             L10nTemplate(segments: [
@@ -2761,6 +2812,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("End"),
             ])
+        case .callLeave:
+            L10nTemplate(segments: [
+                .literal("Leave"),
+            ])
+        case .callShowSmallWindow:
+            L10nTemplate(segments: [
+                .literal("Show Small Window"),
+            ])
+        case .callShowLargeWindow:
+            L10nTemplate(segments: [
+                .literal("Show Large Window"),
+            ])
+        case .callYou:
+            L10nTemplate(segments: [
+                .literal("You"),
+            ])
+        case .callChooseCamera:
+            L10nTemplate(segments: [
+                .literal("Choose Camera"),
+            ])
+        case .ringInvitingVideo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is inviting you to a video call"),
+            ])
+        case .ringInvitingVoice:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is inviting you to a voice call"),
+            ])
+        case .ringInvitingScreen:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is inviting you to see their screen"),
+            ])
         case .callStopSharing:
             L10nTemplate(segments: [
                 .literal("Stop Sharing"),
@@ -2821,6 +2907,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callShareStarting:
+            L10nTemplate(segments: [
+                .literal("Starting screen sharing…"),
+            ])
+        case .callShareStopping:
+            L10nTemplate(segments: [
+                .literal("Stopping screen sharing…"),
+            ])
+        case .callShareFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't share your screen"),
+            ])
+        case .callScreenAccessTitle:
+            L10nTemplate(segments: [
+                .literal("Fabric can't share your screen"),
+            ])
+        case .callScreenAccessDetail:
+            L10nTemplate(segments: [
+                .literal("Allow Fabric in System Settings › Privacy & Security › Screen & System Audio Recording."),
+            ])
+        case .callOpenSystemSettings:
+            L10nTemplate(segments: [
+                .literal("Open System Settings"),
+            ])
+        case .callScreenAccessCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .callInCallValueCalling:
+            L10nTemplate(segments: [
+                .literal("Calling"),
+            ])
+        case .callInCallValueConnecting:
+            L10nTemplate(segments: [
+                .literal("Connecting"),
             ])
         case .callShowConversation:
             L10nTemplate(segments: [
@@ -6351,7 +6473,7 @@ package enum L10n {
         resolver.render(.callShareScreen, arguments: [])
     }
 
-    /// Tooltip and accessibility label of the control that ends the call.
+    /// Tooltip and accessibility label of the control that ends the call: Slack's red Leave.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -6575,6 +6697,73 @@ package enum L10n {
         resolver.render(.callEnd, arguments: [])
     }
 
+    /// The word on Slack's red Leave button of the call window and the docked call bar, which ends the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callLeave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callLeave, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the call window's size button in the large window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowSmallWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowSmallWindow, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the call window's size button in the small window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowLargeWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowLargeWindow, arguments: [])
+    }
+
+    /// The name pill of the user's own tile in the call window when their name is not known.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callYou, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the camera control's chevron, which opens the camera menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callChooseCamera(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callChooseCamera, arguments: [])
+    }
+
+    /// The ring mirror's sentence for a video call, as Slack's invitation reads "… is inviting you to a huddle".
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func ringInvitingVideo(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.ringInvitingVideo, arguments: [.user(person)])
+    }
+
+    /// The ring mirror's sentence for a voice call.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func ringInvitingVoice(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.ringInvitingVoice, arguments: [.user(person)])
+    }
+
+    /// The ring mirror's sentence for a call placed by sharing a screen.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func ringInvitingScreen(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.ringInvitingScreen, arguments: [.user(person)])
+    }
+
     /// The screen share control while a share runs.
     ///
     /// - Parameters:
@@ -6690,6 +6879,78 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Help text of the call window's screen share control while the share it started is being added to the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareStarting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareStarting, arguments: [])
+    }
+
+    /// Help text of the call window's screen share control while the share it stopped is being removed from the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareStopping(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareStopping, arguments: [])
+    }
+
+    /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessTitle, arguments: [])
+    }
+
+    /// Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessDetail, arguments: [])
+    }
+
+    /// The default button of the screen recording alert: opens the Screen & System Audio Recording settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callOpenSystemSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callOpenSystemSettings, arguments: [])
+    }
+
+    /// The button that closes the screen recording alert without opening System Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessCancel, arguments: [])
+    }
+
+    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInCallValueCalling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInCallValueCalling, arguments: [])
+    }
+
+    /// VoiceOver's value of the toolbar's in-call item while the call connects.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInCallValueConnecting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInCallValueConnecting, arguments: [])
     }
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.

@@ -127,6 +127,38 @@ struct ConversationHeaderViewTests {
         #expect(pressed == 1)
     }
 
+    /// While the conversation's call is under way the call button is Slack's green huddle button (`huddles/038`): a
+    /// 68 x 32 pt `callActive` rounded rectangle of radius 8 on the capsules' centre line, Slack's headphones in its
+    /// 42 pt main segment whatever the call's media, a hairline at 42 pt, then the chevron; Join is the green headphones
+    /// and the word with no chevron; the ready button keeps its 28 pt glass capsule with no fill.
+    @Test func inCallButtonIsSlacksGreenButtonWithTheCallsGlyph() {
+        // Arrange
+        let video = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: true))))
+        let voice = Self.header(showing: Self.room("!p", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: false))))
+        let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
+        let ready = Self.header(showing: Self.room("!r", call: .menu(.enabled)))
+        let headphones = FabricSymbol.image(SymbolUse(.headphones, ConversationHeaderView.inCallGlyph))?.accessibilityDescription
+
+        // Act
+        let glyphs = [video, voice, join].map { $0.callButton.image?.accessibilityDescription }
+        let fill = video.callFill.layer?.backgroundColor.map { FabricColor.components(of: NSColor(cgColor: $0) ?? .clear, in: .light) }
+        let segments = (main: video.callButton.frame, divider: video.callDivider.frame, chevron: video.callChevron.frame)
+        let centres = [video.callCapsule.frame.midY, ready.callCapsule.frame.midY, video.actionsCapsule.frame.midY]
+
+        // Assert
+        #expect(glyphs.allSatisfy { $0 == headphones && $0 != nil })
+        #expect(!video.callFill.isHidden && [FabricColor.resolved(.callActive, in: .light), FabricColor.resolved(.callActive, in: .dark)].contains(fill))
+        #expect(video.callButton.contentTintColor == FabricColor.color(.onPrimary))
+        #expect(video.callCapsule.frame.size == CGSize(width: 68, height: 32) && video.callCapsule.cornerRadius == 8)
+        #expect(video.callFill.frame == CGRect(x: 0, y: 0, width: 68, height: 32) && video.callFill.layer?.cornerRadius == 8)
+        #expect(segments.main == CGRect(x: 0, y: 0, width: 42, height: 32))
+        #expect(!video.callDivider.isHidden && segments.divider.minX == 42 && segments.divider.width == 1)
+        #expect(!video.callChevron.isHidden && video.callChevron.isEnabled && segments.chevron.minX == 43 && segments.chevron.maxX == 68)
+        #expect(centres[0] == centres[1] && centres[0] == centres[2])
+        #expect(join.callChevron.isHidden && join.callDivider.isHidden && join.callCapsule.frame.height == 32 && join.callButton.title == "Join")
+        #expect(ready.callFill.isHidden && ready.callDivider.isHidden && ready.callCapsule.frame.size == CGSize(width: 52, height: 28))
+    }
+
     /// A joined conversation's kind, name and chevron are one button that opens the details, and its facepile opens the
     /// members; a preview's title is plain text with no chevron and no Find.
     @Test func titleAndFacepileOpenTheirSurfaces() {

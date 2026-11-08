@@ -100,7 +100,8 @@ package final class AccountCalls {
     package init(
         surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, activity: any AppActivitySource, time: TimeSource,
         sender: any RequestSender,
-        recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities
+        recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities,
+        poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
         tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
@@ -132,8 +133,8 @@ package final class AccountCalls {
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
                 actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: SystemCameras(), choice: devices),
-                menus: PopUpMenuPresenter(), labels: UserIdLabels(), activity: activity, display: display,
-                time: time, windowFrames: frames, waitsForRoomFacts: true))
+                menus: PopUpMenuPresenter(), labels: UserIdLabels(own: surface.account.userId), activity: activity, display: display,
+                time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster))
         coordinator.follow(registry)
         follow()
         followRoomFacts(feed: surface.feed)
@@ -247,8 +248,10 @@ package final class AccountCalls {
     /// The call window's Share My Screen (3.25.6): shows the system's picker, then shares what the user chose in the
     /// room's call. A call placed by sharing feeds the chosen content to its muted screen stream (the restart after Stop
     /// Sharing, no renegotiation); any other call adds an `m.screenshare` stream through `m.call.negotiate`. Cancelling
-    /// the picker changes nothing; a picker that cannot be shown or a share that fails leaves the call as it was.
-    package func shareFromPicker(in room: RoomId) async -> ScreenShareRequest {
+    /// the picker changes nothing; ScreenCaptureKit's user-declined error is `refusedAccess` (the System Settings
+    /// alert); a picker that cannot be shown or a share that fails otherwise is `failed` ("Couldn't share your screen")
+    /// and leaves the call as it was.
+    package func shareFromPicker(in room: RoomId) async -> ShareChange {
         let selection: ScreenShareSelection
         switch await picker.pick() {
         case .picked(let picked): selection = picked
@@ -257,15 +260,39 @@ package final class AccountCalls {
         }
         switch await shareScreen(selection, in: room) {
         case .sharing:
-            return .shared
-        case .refused:
-            return .failed
+            return .done
+        case .refused(let failure):
+            return Self.shareFailure(failure)
         case .noScreenStream:
             switch await change(.startSharing(selection), in: room) {
-            case .changed: return .shared
+            case .changed: return .done
+            case .failed(.capture(let failure)): return Self.shareFailure(failure)
             case .unavailable, .failed: return .failed
             }
         }
+    }
+
+    /// Conversation › Share My Screen…, before any call (3.25.6, CR-W14-24): shows the system's picker, then places a
+    /// call sharing what the user chose. Cancelling places nothing; ScreenCaptureKit's user-declined error is
+    /// `refusedAccess`, any other failure before the invite is sent `failed`, and neither places a call.
+    package func placeBySharing(in room: RoomId) async -> ShareChange {
+        let selection: ScreenShareSelection
+        switch await picker.pick() {
+        case .picked(let picked): selection = picked
+        case .cancelled: return .cancelled
+        case .unavailable: return .failed
+        }
+        switch await startScreenShare(selection, in: room) {
+        case .placed: return .done
+        case .captureFailed(let failure): return Self.shareFailure(failure)
+        case .notOneToOne, .needsFullAccount, .belowInviteLevel, .refused: return .failed
+        }
+    }
+
+    /// What a capture failure means to the user: the System Settings alert for the user-declined error, else "Couldn't
+    /// share your screen".
+    private static func shareFailure(_ failure: CallMediaFailure) -> ShareChange {
+        failure == .permissionDenied(.screen) ? .refusedAccess : .failed
     }
 
     /// Shares the screen or window `selection` names in the room's call placed by sharing: the restart from the
@@ -722,19 +749,9 @@ private final class CallBackPlacer {
     }
 
     /// The call window's Share My Screen: the system's picker, then the share (3.25.6).
-    func shareFromPicker(in room: RoomId) async {
-        _ = await calls?.shareFromPicker(in: room)
+    func shareFromPicker(in room: RoomId) async -> ShareChange {
+        await calls?.shareFromPicker(in: room) ?? .failed
     }
-}
-
-/// How the call window's Share My Screen ended.
-nonisolated package enum ScreenShareRequest: Sendable, Equatable {
-    /// The chosen content is shared.
-    case shared
-    /// The user closed the picker without choosing; nothing changed.
-    case cancelled
-    /// The picker could not be shown or the share did not start; the call is as it was.
-    case failed
 }
 
 /// The system's screen picker as the account's calls open it (ES 1.6.6): the app's `SystemScreenPicker` over

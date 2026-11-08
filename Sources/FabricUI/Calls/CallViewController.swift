@@ -5,13 +5,15 @@ internal import FabricPresentation
 internal import FabricVoIP
 internal import QuartzCore
 
-/// The content of the call window (DESIGN.md 3.25.4): Slack's huddle window rebuilt in Liquid Glass.
+/// The content of the call window (DESIGN.md 3.25.4): Slack's huddle window, large and small.
 ///
-/// The video window shows the peer's video full bleed on the dark `callStage`, the [Name capsule] centred on the
-/// traffic lights' line, the tiles stacked from the bottom leading corner, the `mediaDim` scrims, and the centred row
-/// of 44 pt clear-glass circles with the red labelled End at its trailing end. The audio window shows the peer's 96 pt
-/// avatar, the name and the status above a centred row of regular-glass circles. The ended window shows the avatar,
-/// the name and how the call ended over Close and Call Back.
+/// The large window (`huddles/013`) is the aubergine stage between Slack's two gradient bands: the title band with the
+/// centred headphones glyph and "Call with Ava Chen" and the size button at its trailing end, and the control band with
+/// the row of 44 pt rounded squares (the camera split with its chevron) centred on the window and the red Leave at its
+/// trailing end. The stage shows this side's and the peer's tiles side by side, equal and square, with their name pills,
+/// or the peer's shared screen with the small tiles. The small window (`huddles/037`) shows the title, the stage with
+/// the two 78 pt tiles, and a row of 48 pt circles with Leave. The ended window shows the peer, how the call ended, and
+/// Close and Call Back. The status pill on the stage's top leading corner reads the call's state and duration.
 ///
 /// The controller applies `CallWindowContent` values and nothing else: it keeps its controls, changes their state as
 /// the content changes, attaches the engine's pictures once per media session, and turns a press into a request to
@@ -28,80 +30,119 @@ package final class CallViewController: NSViewController {
     private let deviceMenu: CallDeviceMenu
     /// Where the more menu opens.
     private let menus: any MenuPresenting
-    /// The names shown for the other side.
+    /// The names shown for the other side and this side.
     private let labels: any CallLabels
-    /// What the name capsule's press asks for: the call's conversation in the main window.
+    /// What the title's press asks for: the call's conversation in the main window.
     private let showConversation: (RoomId) -> Void
+    /// Where the screen recording alert shows.
+    private let alerts: any CallAlertPresenting
+    /// Where a failure text is announced.
+    private let poster: any AccessibilityPosting
+    /// The clock a failure text's 3 s run on; without one the text stays until the next failure or press.
+    private let clock: OpenedClock?
+    /// The tracked activity of the failure text's 3 s, so a test reads the text right after moving the clock.
+    private let activity: Activity?
+    /// The share the screen share control started or stopped and is waiting for (3.25.5's temporary state).
+    package private(set) var shareProgress: ShareProgress?
+    /// The failure text shown for 3 s in the title (3.25.5), and which showing it is.
+    package private(set) var failureText: String?
+    /// Counts the failure texts shown, so the end of an older one's 3 s leaves a newer one in place.
+    private var failureCount = 0
     /// The tasks a press starts; they end with the window.
     private let tasks = ModelTasks()
     /// The root view, which lays the window out.
     private let stage = CallStageView()
-    /// The holder of the full-bleed remote picture.
+    /// The title band.
+    private let titleBand = CallBandView(shade: .lightLeading)
+    /// The control band.
+    private let controlBand = CallBandView(shade: .darkLeading)
+    /// The title.
+    private let titleView = CallTitleView()
+    /// The size button at the title band's trailing end.
+    package let sizeButton = NSButton(title: "", target: nil, action: nil)
+    /// The size button's side.
+    static let sizeButtonSide: CGFloat = 28
+    /// The size glyph's point size in the large window: its ink 20 pt wide, as Slack's (`huddles/013`: x 1516 to 1535).
+    static let largeSizeGlyph: CGFloat = 17.5
+    /// The size glyph's point size in the small window: its ink 17 pt wide, as Slack's (`huddles/037`: x 697 to 730 px).
+    static let smallSizeGlyph: CGFloat = 14.5
+    /// The size glyph's centre from the large window's trailing edge (`huddles/013`: 32 pt).
+    static let largeSizeCentre: CGFloat = 32
+    /// The size glyph's centre from the small window's trailing edge (`huddles/037`: 31 pt).
+    static let smallSizeCentre: CGFloat = 31
+    /// The status pill.
+    private let statusPill = CallStatusPill()
+    /// The small window's stage: Slack's mini window draws its stage as an inset panel between the title and the row.
+    private let stageFill = NSView()
+    /// The holder of the peer's shared screen in the large window.
     private let remoteHolder = NSView()
-    /// The `mediaDim` over the held frame.
+    /// The `mediaDim` over the held screen.
     private let heldDim = NSView()
     /// The held label.
     private let heldLabel = NSTextField(labelWithString: "")
-    /// The peer's large avatar.
-    private let avatar = AvatarView(side: CallWindowLayout.avatar, surface: .card)
-    /// The name under the avatar in the audio and ended windows.
-    private let nameLabel = NSTextField(labelWithString: "")
-    /// The status line.
-    private let statusLabel = NSTextField(labelWithString: "")
-    /// The scrim along the top.
-    private let topScrim = ScrimView(edge: .top)
-    /// The scrim along the bottom.
-    private let bottomScrim = ScrimView(edge: .bottom)
-    /// The name capsule's glass container.
-    private let nameHost = NSGlassEffectContainerView()
-    /// The name capsule.
-    private let nameCapsule = NameCapsule()
-    /// The control row's glass container: the circles and End, `spacing = 0` so each reads as its own control.
-    private let rowHost = NSGlassEffectContainerView()
-    /// The control row's content.
-    private let rowContent = NSView()
-    /// The circles, by control.
-    private var circles: [CallControl: CallControlCircle] = [:]
-    /// End.
-    private let endButton = CallGlassButton(
-        state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle), shape: .capsule, tint: .primary(.destructiveFill),
-        glyphSize: 15, font: CallType.end, spacing: 6)
-    /// The ended window's glass container.
-    private let endedHost = NSGlassEffectContainerView()
-    /// The ended window's content.
-    private let endedContent = NSView()
-    /// The ended window's Close and Call Back.
-    private var endedButtons: [CallControl: CallGlassButton] = [:]
-    /// The tiles, by kind.
+    /// The participants' tiles of the stage, by role.
+    private var participantTiles: [CallParticipantTile.Role: CallParticipantTile] = [:]
+    /// The small tiles of a screen share, by kind.
     private var tiles: [CallTile: CallTileView] = [:]
+    /// The control row: the controls and Leave.
+    private let row = NSView()
+    /// The controls, by control.
+    private var circles: [CallControl: CallControlCircle] = [:]
+    /// Leave.
+    private let leaveButton = CallFlatButton(
+        state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle), look: .leave(radius: CallWindowLayout.controlRadius),
+        words: CallStrings.leave)
+    /// The ended window's peer.
+    private let endedAvatar = AvatarView(side: CallWindowLayout.avatar, surface: .card)
+    /// The ended window's reason.
+    private let endedReason = NSTextField(labelWithString: "")
+    /// The ended window's buttons.
+    private let endedRow = NSView()
+    /// The ended window's Close and Call Back.
+    private var endedButtons: [CallControl: CallFlatButton] = [:]
     /// The media session whose pictures are attached.
     private var attached: MediaSessionID?
     /// The engine's remote camera view, once attached.
     private var remoteCamera: NSView?
     /// The engine's remote screen view, once attached.
     private var remoteScreen: NSView?
+    /// This side's camera preview, once attached.
+    private var localPreview: CALayer?
+    /// This side's shared content, once attached.
+    private var screenPreview: NSView?
     /// Whether the window can be seen.
     private var visibility = WindowVisibility.hidden
-    /// Whether the video window's controls, name capsule and scrims show (3.25.4's controls hiding).
+    /// Whether the large window's bands, controls and title show (3.25.4's controls hiding).
     package private(set) var controlsShown = true
+    /// The size the user chose with the size button for the rest of the call; nil follows the call's media.
+    package private(set) var chosenSize: CallWindowSize?
+    /// The stage's frame as laid out last.
+    private var stageFrame = CGRect.zero
     /// The distance from the window's top to the traffic lights' centre line, which the window sets.
     package var titleCentre: CGFloat = 16 {
         didSet { stage.needsLayout = true }
     }
     /// Closes the window: the ended window's Close and Escape.
     package var closeWindow: () -> Void = {}
+    /// Told when the window's size changes, so the window takes the size's frame.
+    package var sizeChanged: () -> Void = {}
 
-    /// A controller for `content`; presses go to `actions`, and the name capsule's press to `showConversation`.
+    /// A controller for `content`; presses go to `actions`, and the title's press to `showConversation`.
     package init(
         content: CallWindowContent, actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu,
-        menus: any MenuPresenting, labels: any CallLabels, showConversation: @escaping (RoomId) -> Void = { _ in }
+        menus: any MenuPresenting, labels: any CallLabels, alerts: any CallAlertPresenting = RecordedCallAlerts(),
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), time: TimeSource? = nil, showConversation: @escaping (RoomId) -> Void = { _ in }
     ) {
+        self.poster = poster
         self.content = content
         self.actions = actions
         self.surfaces = surfaces
         self.deviceMenu = deviceMenu
         self.menus = menus
         self.labels = labels
+        self.alerts = alerts
+        clock = time.map { OpenedClock.continuous(of: $0) }
+        activity = time?.activity
         self.showConversation = showConversation
         super.init(nibName: nil, bundle: nil)
     }
@@ -111,33 +152,62 @@ package final class CallViewController: NSViewController {
         nil
     }
 
+    /// The size the window shows: the one the user chose, else the large window for a call with video and the small
+    /// one otherwise; an ended call shows the small window.
+    package var windowSize: CallWindowSize {
+        switch content.layout {
+        case .ended: .small
+        case .video: chosenSize ?? .large
+        case .audio: chosenSize ?? .small
+        }
+    }
+
     /// The button of `control`, once the view is loaded.
     package func button(for control: CallControl) -> CallControlButton? {
         loadViewIfNeeded()
         if control == .hangUp {
-            return endButton
+            return leaveButton
         }
         return circles[control]?.button ?? endedButtons[control]
     }
 
-    /// The circle of `control`, once the view is loaded.
+    /// The control of `control`, once the view is loaded.
     package func circle(for control: CallControl) -> CallControlCircle? {
         loadViewIfNeeded()
         return circles[control]
+    }
+
+    /// Leave, once the view is loaded.
+    package var leave: CallFlatButton {
+        loadViewIfNeeded()
+        return leaveButton
+    }
+
+    /// The tile of `role`, once the view is loaded.
+    package func tile(_ role: CallParticipantTile.Role) -> CallParticipantTile? {
+        loadViewIfNeeded()
+        return participantTiles[role]
+    }
+
+    /// The tiles shown side by side, leading to trailing.
+    package var shownParticipants: [CallParticipantTile.Role] {
+        loadViewIfNeeded()
+        stage.layoutSubtreeIfNeeded()
+        return participantTiles.filter { !$0.value.isHidden }.sorted { $0.value.frame.minX < $1.value.frame.minX }.map(\.key)
     }
 
     /// The controls of the row as drawn, leading to trailing, with their frames in the window's content coordinates.
     package var drawnRow: [(control: CallControl, frame: CGRect)] {
         loadViewIfNeeded()
         stage.layoutSubtreeIfNeeded()
+        guard !row.isHidden, content.layout != .ended else {
+            return []
+        }
         let shown = content.controls.compactMap { state -> (CallControl, CGRect)? in
-            guard GlassPresence.isShown(rowHost, in: stage) else {
-                return nil
-            }
             if state.control == .hangUp {
-                return GlassPresence.isShown(endButton, in: rowContent) ? (.hangUp, endButton.convert(endButton.bounds, to: stage)) : nil
+                return leaveButton.isHidden ? nil : (.hangUp, leaveButton.convert(leaveButton.bounds, to: stage))
             }
-            guard let circle = circles[state.control], GlassPresence.isShown(circle, in: rowContent) else {
+            guard let circle = circles[state.control], !circle.isHidden else {
                 return nil
             }
             return (state.control, circle.convert(circle.bounds, to: stage))
@@ -145,22 +215,35 @@ package final class CallViewController: NSViewController {
         return shown.sorted { $0.1.minX < $1.1.minX }.map { (control: $0.0, frame: $0.1) }
     }
 
-    /// The status line, once the view is loaded.
+    /// The bands and the stage as drawn, in the window's content coordinates; a hidden band is zero.
+    package var drawnBands: (title: CGRect, controls: CGRect, stage: CGRect) {
+        loadViewIfNeeded()
+        stage.layoutSubtreeIfNeeded()
+        return (titleBand.isHidden ? .zero : titleBand.frame, controlBand.isHidden ? .zero : controlBand.frame, stageFrame)
+    }
+
+    /// The status pill's words, once the view is loaded; the reason in the ended window.
     package var statusText: String {
         loadViewIfNeeded()
-        return statusLabel.stringValue
+        return content.layout == .ended ? endedReason.stringValue : statusPill.words.stringValue
     }
 
-    /// The name shown for the other side, once the view is loaded.
+    /// The name shown for the other side, once the view is loaded: the peer tile's pill.
     package var nameText: String {
         loadViewIfNeeded()
-        return nameLabel.stringValue
+        return name.revealForDisplay()
     }
 
-    /// The name capsule's words, once the view is loaded.
+    /// The title's words, once the view is loaded.
     package var nameCapsuleText: String {
         loadViewIfNeeded()
-        return nameCapsule.words.stringValue
+        return titleView.text
+    }
+
+    /// Whether the title shows, once the view is loaded.
+    package var titleShown: Bool {
+        loadViewIfNeeded()
+        return !titleView.isHidden
     }
 
     /// The held label's words, empty while nobody holds the call.
@@ -174,7 +257,7 @@ package final class CallViewController: NSViewController {
         CallStrings.windowTitle(with: name)
     }
 
-    /// The tiles shown, bottom to top, then the peer's.
+    /// The small tiles shown during a screen share, bottom to top, then the peer's.
     package var shownTiles: [CallTile] {
         loadViewIfNeeded()
         return content.tiles.filter { tiles[$0]?.isHidden == false }
@@ -209,51 +292,54 @@ package final class CallViewController: NSViewController {
         heldLabel.font = CallType.held
         heldLabel.alignment = .center
         heldLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.font = CallType.windowName
-        nameLabel.alignment = .center
-        nameLabel.lineBreakMode = .byTruncatingTail
-        statusLabel.font = CallType.status
-        statusLabel.alignment = .center
-        statusLabel.lineBreakMode = .byTruncatingTail
-        nameCapsule.onPress = { [weak self] in
+        heldLabel.textColor = FabricColor.color(.onPrimary)
+        endedReason.font = CallType.status
+        endedReason.alignment = .center
+        endedReason.lineBreakMode = .byTruncatingTail
+        endedReason.textColor = FabricColor.color(.onPrimary)
+        titleView.onPress = { [weak self] in
             self?.openConversation()
         }
-        let nameContent = NSView()
-        nameContent.addSubview(nameCapsule)
-        nameHost.spacing = 0
-        nameHost.contentView = nameContent
-        nameHost.identifier = CallRegion.controls
-        rowHost.spacing = 0
-        rowHost.contentView = rowContent
-        endedHost.spacing = 0
-        endedHost.contentView = endedContent
-        endedHost.identifier = CallRegion.endedActions
+        sizeButton.isBordered = false
+        sizeButton.imagePosition = .imageOnly
+        sizeButton.target = self
+        sizeButton.action = #selector(sizePressed)
+        sizeButton.identifier = NSUserInterfaceItemIdentifier("callWindowSize")
+        sizeButton.contentTintColor = FabricColor.color(.onPrimary)
+        row.identifier = CallRegion.controls
+        endedRow.identifier = CallRegion.endedActions
         let press: (CallControl) -> Void = { [weak self] control in self?.perform(control) }
         for control in [CallControl.microphone, .camera, .screenShare, .more] {
             let state = content.state(of: control) ?? CallControlState(control: control, availability: .available, reading: .notAToggle)
-            let circle = CallControlCircle(state: state, style: .clear, onPress: press)
+            let circle = CallControlCircle(state: state, shape: .roundedSquare, chevron: control == .camera, onPress: press)
+            circle.onChevron = { [weak self] in self?.showDevices() }
             circles[control] = circle
-            rowContent.addSubview(circle)
+            row.addSubview(circle)
         }
-        endButton.onPress = press
-        rowContent.addSubview(endButton)
-        endedButtons[.close] = CallGlassButton(
-            state: CallControlState(control: .close, availability: .available, reading: .notAToggle), shape: .capsule, tint: .none, glyphSize: 13,
-            font: CallType.capsuleButton, spacing: 6, onPress: press)
-        endedButtons[.callBack] = CallGlassButton(
-            state: CallControlState(control: .callBack, availability: .available, reading: .notAToggle), shape: .capsule,
-            tint: .primary(.primaryGreen), glyphSize: 13, font: CallType.capsuleButton, spacing: 6, onPress: press)
-        endedButtons.values.forEach { endedContent.addSubview($0) }
+        leaveButton.onPress = press
+        row.addSubview(leaveButton)
+        endedButtons[.close] = CallFlatButton(
+            state: CallControlState(control: .close, availability: .available, reading: .notAToggle), look: .translucent, onPress: press)
+        endedButtons[.callBack] = CallFlatButton(
+            state: CallControlState(control: .callBack, availability: .available, reading: .notAToggle), look: .primary, glyph: .phoneFill, onPress: press)
+        endedButtons.values.forEach(endedRow.addSubview)
         endedButtons[.callBack]?.keyEquivalent = "\r"
         endedButtons[.close]?.keyEquivalent = "\u{1b}"
+        for role in [CallParticipantTile.Role.share, .me, .peer] {
+            participantTiles[role] = CallParticipantTile(role: role)
+        }
         for kind in [CallTile.sharePreview, .selfCamera, .peerCamera] {
             let tile = CallTileView(kind: kind)
             tile.isHidden = true
             tiles[kind] = tile
         }
-        [remoteHolder, heldDim, avatar, heldLabel, nameLabel, statusLabel].forEach(stage.addSubview)
+        stageFill.wantsLayer = true
+        stageFill.layer?.cornerRadius = CallWindowLayout.controlRadius
+        stageFill.layer?.cornerCurve = .continuous
+        [stageFill, remoteHolder, heldDim].forEach(stage.addSubview)
+        participantTiles.values.forEach(stage.addSubview)
         tiles.values.forEach(stage.addSubview)
-        [topScrim, bottomScrim, nameHost, rowHost, endedHost].forEach(stage.addSubview)
+        [heldLabel, statusPill, endedAvatar, endedReason, titleBand, controlBand, titleView, sizeButton, row, endedRow].forEach(stage.addSubview)
         view = stage
         show(content)
     }
@@ -280,13 +366,22 @@ package final class CallViewController: NSViewController {
         }
     }
 
-    /// Shows or hides the video window's control row, name capsule and scrims (3.25.4's controls hiding); the audio
-    /// and ended windows' controls never hide.
+    /// Shows or hides the large window's bands, controls and title (3.25.4's controls hiding): hidden, the stage fills
+    /// the window, as Slack never draws an empty band; the small and ended windows' controls never hide.
     package func setControlsShown(_ shown: Bool) {
         controlsShown = shown
         if isViewLoaded {
             show(content)
         }
+    }
+
+    /// Switches the window between its large and small size for the rest of the call, as the title's size button does.
+    package func toggleSize() {
+        chosenSize = windowSize == .large ? .small : .large
+        if isViewLoaded {
+            show(content)
+        }
+        sizeChanged()
     }
 
     /// Asks for what a press of `control` means in the current content.
@@ -306,8 +401,16 @@ package final class CallViewController: NSViewController {
                 tasks.spawn { await actions.turnOnCamera(in: room) }
             }
         case .screenShare:
+            guard shareProgress == nil else {
+                return
+            }
             let sharing = facts.streams.sharing
-            tasks.spawn { await actions.setSharing(!sharing, in: room) }
+            shareProgress = sharing ? .stopping : .starting
+            show(content)
+            tasks.spawn { [weak self] in
+                let outcome = await actions.setSharing(!sharing, in: room)
+                self?.shareEnded(outcome)
+            }
         case .hangUp:
             tasks.spawn { await actions.hangUp(in: room) }
         case .answer:
@@ -325,9 +428,71 @@ package final class CallViewController: NSViewController {
         }
     }
 
-    /// The name capsule's press: the call's conversation in the main window.
+    /// The camera's chevron: the device menu.
+    private func showDevices() {
+        if let anchor = circles[.camera]?.chevron {
+            menus.show(deviceMenu.makeMenu(), below: anchor)
+        }
+    }
+
+    /// The share the screen share control asked for ended: the control is enabled again, and a refusal by the system's
+    /// privacy setting shows the System Settings alert, any other failure "Couldn't share your screen" (3.25.6).
+    private func shareEnded(_ outcome: ShareChange) {
+        shareProgress = nil
+        switch outcome {
+        case .done, .cancelled: break
+        case .refusedAccess: alerts.screenAccessRefused(on: FormKit.window(of: stage))
+        case .failed: showFailure(CallStrings.shareFailed)
+        }
+        show(content)
+    }
+
+    /// Shows `text` for 3 s in the title, also while the large window's controls are hidden; a second failure within the
+    /// 3 s replaces the text and restarts them (3.25.5). Each failure is announced once.
+    package func showFailure(_ text: String) {
+        failureCount += 1
+        let count = failureCount
+        failureText = text
+        if isViewLoaded {
+            show(content)
+            poster.announce(text, from: stage)
+        }
+        guard let clock, let activity else {
+            return
+        }
+        let until = clock.now.advanced(by: Self.failureShown)
+        tasks.spawn(tracked: activity, "calls.failureText") { [weak self] in
+            do {
+                try await clock.sleep(until: until)
+            } catch {
+                return
+            }
+            self?.failureEnded(count)
+        }
+    }
+
+    /// How long a failure text shows.
+    package static let failureShown = Duration.seconds(3)
+
+    /// The 3 s of failure `count` ended: the text goes unless a newer failure replaced it.
+    private func failureEnded(_ count: Int) {
+        guard count == failureCount else {
+            return
+        }
+        failureText = nil
+        if isViewLoaded {
+            show(content)
+        }
+    }
+
+    /// The title's press: the call's conversation in the main window.
     private func openConversation() {
         showConversation(content.facts.room)
+    }
+
+    /// The size button's press.
+    @objc private func sizePressed() {
+        toggleSize()
     }
 
     /// The more menu's hold item: holds or resumes the call.
@@ -340,6 +505,16 @@ package final class CallViewController: NSViewController {
         tasks.spawn { await actions.setHold(!hold.resumes, in: room) }
     }
 
+    /// The screen share control as the content draws it, disabled with its action's text while a share it started or
+    /// stopped is under way; a stop already reads off, since the share ended on this Mac at once (3.25.6).
+    private func sharingState(_ state: CallControlState) -> CallControlState {
+        switch shareProgress {
+        case .none: state
+        case .starting: CallControlState(control: .screenShare, availability: .unavailable(.startingShare), reading: state.reading)
+        case .stopping: CallControlState(control: .screenShare, availability: .unavailable(.stoppingShare), reading: .off)
+        }
+    }
+
     /// The peer's name.
     private var name: UserText {
         labels.name(of: content.facts.counterpart, in: content.facts.room)
@@ -350,28 +525,56 @@ package final class CallViewController: NSViewController {
         labels.avatar(of: content.facts.counterpart, in: content.facts.room)
     }
 
-    /// Shows the content: the layout's parts, the words, the controls and the pictures.
+    /// Whether the large window shows the peer's shared screen across its stage.
+    private var showsScreen: Bool {
+        windowSize == .large && content.layout == .video && content.stage == .screen
+    }
+
+    /// Shows the content: the bands, the words, the controls and the pictures.
     private func show(_ content: CallWindowContent) {
         let name = name
-        let layout = content.layout
-        let video = layout == .video
+        let ended = content.layout == .ended
+        let large = windowSize == .large
+        let chrome = !large || controlsShown
         stage.setAccessibilityLabel(CallStrings.windowTitle(with: name))
-        avatar.show(face)
-        nameLabel.stringValue = name.revealForDisplay()
-        statusLabel.stringValue = content.statusLine.text(name: name)
-        nameCapsule.show(content.nameCapsule.text(name: name), face: face)
+        let failure = ended ? nil : failureText
+        let words =
+            if let failure {
+                failure
+            } else if content.nameCapsule == .peerSharing {
+                content.nameCapsule.text(name: name)
+            } else {
+                CallStrings.windowTitle(with: name)
+            }
+        titleView.size = large ? 15 : 13
+        titleView.show(words)
+        titleView.isHidden = !(chrome || failure != nil)
+        titleBand.isHidden = !large || titleView.isHidden
+        controlBand.isHidden = !large || !chrome || ended
+        sizeButton.isHidden = ended || !chrome
+        // Slack's size glyph is a landscape rectangle, its ink 20 x 17 pt in the large window and 17 x 14.5 pt in the
+        // mini window (`huddles/013`, `huddles/037`).
+        let symbol: SymbolName = large ? .arrowDownRightAndArrowUpLeftRectangle : .arrowUpLeftAndArrowDownRightRectangle
+        sizeButton.image = FabricSymbol.image(SymbolUse(symbol, large ? Self.largeSizeGlyph : Self.smallSizeGlyph, .regular))
+        let sizeLabel = large ? CallStrings.showSmallWindow : CallStrings.showLargeWindow
+        sizeButton.toolTip = sizeLabel
+        sizeButton.setAccessibilityLabel(sizeLabel)
         for control in [CallControl.microphone, .camera, .screenShare, .more] {
             guard let circle = circles[control] else {
                 continue
             }
-            let state = content.state(of: control)
+            let state = control == .screenShare ? content.state(of: control).map(sharingState) : content.state(of: control)
             if let state {
                 circle.apply(state)
-                circle.style = video ? .clear : .regular
             }
-            GlassPresence.set(circle, shown: state != nil, in: rowContent)
+            circle.shape = large ? .roundedSquare : .circle
+            circle.showsChevron = large
+            circle.isHidden = state == nil
         }
-        GlassPresence.set(endButton, shown: content.state(of: .hangUp) != nil, in: rowContent)
+        leaveButton.isHidden = content.state(of: .hangUp) == nil
+        leaveButton.layer?.cornerRadius = large ? CallWindowLayout.controlRadius : 4
+        row.identifier = large ? CallRegion.controls : CallRegion.audioControls
+        row.isHidden = ended || !chrome
         for control in [CallControl.close, .callBack] {
             guard let button = endedButtons[control] else {
                 continue
@@ -381,64 +584,99 @@ package final class CallViewController: NSViewController {
                 button.apply(state)
             }
             button.isHidden = state == nil
-            GlassPresence.set(button, shown: state != nil, in: endedContent)
         }
-        rowHost.identifier = video ? CallRegion.controls : CallRegion.audioControls
-        GlassPresence.set(rowHost, shown: layout != .ended && (!video || controlsShown), in: stage)
-        GlassPresence.set(endedHost, shown: layout == .ended, in: stage)
-        GlassPresence.set(nameHost, shown: video && controlsShown, in: stage)
-        topScrim.isHidden = !video || !controlsShown
-        bottomScrim.isHidden = !video || !controlsShown
-        nameLabel.isHidden = video
+        endedRow.isHidden = !ended
+        endedAvatar.isHidden = !ended
+        endedReason.isHidden = !ended
+        endedAvatar.show(face)
+        endedReason.stringValue = ended ? content.statusLine.text(name: name) : ""
+        statusPill.show(content.statusLine.text(name: name))
+        statusPill.isHidden = ended || !chrome
         attachPictures(content)
         showStage(content, name: name)
+        stage.layer?.backgroundColor = FabricColor.color(.callStage).cgColor
+        stageFill.layer?.backgroundColor = FabricColor.color(.callBandDark).cgColor
+        stageFill.isHidden = large
         stage.needsLayout = true
         sampleQuality()
     }
 
-    /// Shows the video window's stage: the remote picture, the avatar with the status while waiting, the held label,
-    /// and the tiles.
+    /// Shows the stage: the tiles side by side with their pictures, names and badges, or the peer's shared screen with
+    /// the small tiles, and the held label.
     private func showStage(_ content: CallWindowContent, name: UserText) {
-        let video = content.layout == .video
-        let stageArea = video ? content.stage : .waiting
-        remoteCamera?.isHidden = true
-        remoteScreen?.isHidden = true
-        switch stageArea {
-        case .camera:
-            place(remoteCamera, in: remoteHolder)
-            remoteCamera?.isHidden = false
-            remoteHolder.setAccessibilityLabel(CallStrings.peerCamera(name))
-        case .screen:
+        let ended = content.layout == .ended
+        let screen = showsScreen
+        let streams = content.facts.streams
+        let cameraOn = streams.cameraTrack && content.facts.camera == .unmuted
+        let held = content.held.map { $0.text(name: name) }
+        remoteHolder.isHidden = !screen
+        if screen {
             place(remoteScreen, in: remoteHolder)
             remoteScreen?.isHidden = false
             remoteHolder.setAccessibilityLabel(CallStrings.peerScreen(name))
-        case .cameraOff:
-            remoteHolder.setAccessibilityLabel(CallStrings.peerCameraOff(name))
-        case .waiting:
+        } else {
             remoteHolder.setAccessibilityLabel(nil)
         }
-        let picture = video && (stageArea == .camera || stageArea == .screen)
-        remoteHolder.isHidden = !picture
-        avatar.isHidden = picture
-        statusLabel.isHidden = video && stageArea != .waiting
-        let held = content.held.map { $0.text(name: name) }
-        heldLabel.stringValue = held ?? ""
-        heldLabel.isHidden = !video || held == nil
-        let blurred = picture && held != nil
-        heldDim.isHidden = !blurred
-        remoteHolder.layer?.filters = blurred ? [Self.heldBlur].compactMap(\.self) : nil
         for (kind, tile) in tiles {
-            let shown = video && content.tiles.contains(kind)
-            tile.isHidden = !shown
-            tile.alphaValue = content.held == nil ? 1 : 0.5
+            tile.isHidden = !(screen && content.tiles.contains(kind))
+            tile.alphaValue = held == nil ? 1 : 0.5
         }
-        if content.tiles.contains(.peerCamera) {
-            tiles[.peerCamera]?.show(remoteCamera)
+        if screen {
+            tiles[.peerCamera]?.show(content.tiles.contains(.peerCamera) ? remoteCamera : nil)
             remoteCamera?.isHidden = false
             tiles[.peerCamera]?.setAccessibilityLabel(CallStrings.peerCamera(name))
+            tiles[.selfCamera]?.show(layer: content.tiles.contains(.selfCamera) ? localPreview : nil)
+            tiles[.sharePreview]?.show(content.tiles.contains(.sharePreview) ? screenPreview : nil)
         }
+        let roles = gridRoles(content)
+        for (role, tile) in participantTiles {
+            tile.isHidden = !roles.contains(role)
+            tile.alphaValue = held == nil ? 1 : 0.5
+        }
+        if let me = participantTiles[.me], roles.contains(.me) {
+            me.show(name: labels.ownName()?.revealForDisplay() ?? CallStrings.you, face: labels.ownAvatar(), muted: content.facts.microphone == .muted, invited: false)
+            me.show(layer: cameraOn ? localPreview : nil)
+            me.setAccessibilityLabel(CallStrings.yourCamera)
+        }
+        if let peer = participantTiles[.peer], roles.contains(.peer) {
+            let invited: Bool =
+                switch content.facts.stage {
+                case .preparing, .calling: true
+                case .incoming, .answering, .connecting, .connected, .reconnecting, .ended: false
+                }
+            peer.show(name: name.revealForDisplay(), face: face, muted: false, invited: invited)
+            let picture: NSView? =
+                switch content.stage {
+                case .camera: remoteCamera
+                case .screen: remoteScreen
+                case .cameraOff, .waiting: nil
+                }
+            picture?.isHidden = false
+            peer.show(picture: picture)
+            peer.setAccessibilityLabel(picture == nil ? CallStrings.peerCameraOff(name) : CallStrings.peerCamera(name))
+        }
+        if let share = participantTiles[.share], roles.contains(.share) {
+            share.show(name: CallStrings.sharingScreen, face: labels.ownAvatar(), muted: false, invited: false)
+            share.show(picture: screenPreview)
+            share.setAccessibilityLabel(CallStrings.sharingScreen)
+        }
+        heldLabel.stringValue = held ?? ""
+        // The small window says it in its status pill; its stage has no room for the large label.
+        heldLabel.isHidden = ended || held == nil || windowSize == .small
+        let blurred = screen && held != nil
+        heldDim.isHidden = !blurred
+        remoteHolder.layer?.filters = blurred ? [Self.heldBlur].compactMap(\.self) : nil
         heldDim.layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
-        stage.layer?.backgroundColor = FabricColor.color(.callStage).cgColor
+    }
+
+    /// The tiles side by side on the stage: none while the large window shows the peer's screen or the call has ended;
+    /// this side's share while it shares, in the large window; then this side and the peer.
+    private func gridRoles(_ content: CallWindowContent) -> [CallParticipantTile.Role] {
+        if content.layout == .ended || showsScreen {
+            return []
+        }
+        let share = windowSize == .large && content.layout == .video && content.facts.streams.sharing
+        return (share ? [.share] : []) + [.me, .peer]
     }
 
     /// Puts `picture` full bleed in `holder`, moving it out of a tile.
@@ -452,52 +690,66 @@ package final class CallViewController: NSViewController {
         holder.addSubview(picture)
     }
 
-    /// Lays the window out for the content's layout and the view's size.
+    /// Lays the window out for the content's size and the view's size.
     private func layoutStage() {
         let size = stage.bounds.size
-        let circlesShown = content.controls.filter { $0.control != .hangUp }.map(\.control)
-        let layout = CallWindowLayout(size: size, layout: content.layout, circles: circlesShown.count, titleCentre: titleCentre)
-        for (index, control) in circlesShown.enumerated() where index < layout.circles.count {
-            circles[control]?.frame = layout.circles[index]
+        let window = windowSize
+        let large = window == .large
+        let circlesShown = content.controls.filter { $0.control != .hangUp }.compactMap { circles[$0.control] }
+        let leaveWidth = max(leaveButton.fittingWidth, 72)
+        let layout = CallWindowLayout(
+            size: size, window: window, controls: circlesShown.map(\.width), leave: leaveWidth, titleCentre: titleCentre,
+            bands: !large || controlsShown)
+        stageFrame = layout.stage
+        for (circle, frame) in zip(circlesShown, layout.controls) {
+            circle.frame = frame
         }
-        endButton.frame = layout.end
-        rowHost.frame = stage.bounds
-        rowContent.frame = rowHost.bounds
-        remoteHolder.frame = stage.bounds
-        heldDim.frame = stage.bounds
-        topScrim.frame = CGRect(x: 0, y: size.height - CallWindowLayout.topScrim, width: size.width, height: CallWindowLayout.topScrim)
-        bottomScrim.frame = CGRect(x: 0, y: 0, width: size.width, height: CallWindowLayout.bottomScrim)
-        avatar.frame = layout.avatar
-        let nameHeight = ceil(nameLabel.fittingSize.height)
-        let statusHeight = ceil(statusLabel.fittingSize.height)
-        let textWidth = max(0, size.width - 32)
-        nameLabel.frame = CGRect(x: 16, y: layout.avatar.minY - CallWindowLayout.avatarGap - nameHeight, width: textWidth, height: nameHeight)
-        let statusTop = content.layout == .video ? layout.avatar.minY - CallWindowLayout.avatarGap : nameLabel.frame.minY - CallWindowLayout.nameGap
-        statusLabel.frame = CGRect(x: 16, y: statusTop - statusHeight, width: textWidth, height: statusHeight)
-        let heldHeight = ceil(heldLabel.fittingSize.height)
-        let heldY = avatar.isHidden ? ((size.height - heldHeight) / 2).rounded() : layout.avatar.minY - CallWindowLayout.avatarGap - heldHeight
-        heldLabel.frame = CGRect(x: 16, y: heldY, width: textWidth, height: heldHeight)
-        let capsuleWidth = nameCapsule.fittingWidth
-        nameHost.frame = CGRect(
-            x: ((size.width - capsuleWidth) / 2).rounded(), y: (layout.titleCentreY - NameCapsule.height / 2).rounded(), width: capsuleWidth,
-            height: NameCapsule.height)
-        nameHost.contentView?.frame = nameHost.bounds
-        nameCapsule.frame = nameHost.bounds
-        let ended = [CallControl.close, .callBack].compactMap { control in
-            endedButtons[control].flatMap { GlassPresence.isShown($0, in: endedContent) ? $0 : nil }
-        }
-        let widths = ended.map { ceil($0.contentWidth) + 32 }
-        let frames = CallWindowLayout.endedActions(widths: widths, size: size)
-        endedHost.frame = stage.bounds
-        endedContent.frame = endedHost.bounds
-        for (button, frame) in zip(ended, frames) {
-            button.frame = frame
+        row.frame = stage.bounds
+        leaveButton.frame = layout.leave
+        titleBand.frame = layout.titleBand
+        controlBand.frame = layout.controlBand
+        let titleWidth = min(titleView.fittingWidth, max(0, size.width - 160))
+        let titleHeight: CGFloat = 22
+        titleView.frame = CGRect(
+            x: ((size.width - titleWidth) / 2).rounded(), y: (layout.titleCentreY - titleHeight / 2).rounded(), width: titleWidth, height: titleHeight)
+        let sizeCentre = large ? Self.largeSizeCentre : Self.smallSizeCentre
+        sizeButton.frame = CGRect(
+            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2).rounded(), width: Self.sizeButtonSide,
+            height: Self.sizeButtonSide)
+        stageFill.frame = layout.stage
+        remoteHolder.frame = layout.stage
+        heldDim.frame = layout.stage
+        let statusWidth = statusPill.fittingWidth(limit: max(0, layout.stage.width - 2 * CallWindowLayout.statusInset))
+        statusPill.frame = CGRect(
+            x: layout.stage.minX + CallWindowLayout.statusInset, y: layout.stage.maxY - CallWindowLayout.statusInset - CallStatusPill.height,
+            width: statusWidth, height: CallStatusPill.height)
+        let roles = gridRoles(content)
+        for (role, frame) in zip(roles, CallWindowLayout.tiles(count: roles.count, in: layout.stage, window: window)) {
+            participantTiles[role]?.frame = frame
         }
         let stacked = content.tiles.filter { $0 != .peerCamera }
-        for (tile, frame) in zip(stacked, CallWindowLayout.stackedTiles(count: stacked.count, size: size)) {
+        for (tile, frame) in zip(stacked, CallWindowLayout.stackedTiles(count: stacked.count, in: layout.stage)) {
             tiles[tile]?.frame = frame
         }
-        tiles[.peerCamera]?.frame = CallWindowLayout.peerTile(size: size)
+        tiles[.peerCamera]?.frame = CallWindowLayout.peerTile(in: layout.stage)
+        let heldHeight = ceil(heldLabel.fittingSize.height)
+        heldLabel.frame = CGRect(x: 16, y: (layout.stage.midY - heldHeight / 2).rounded(), width: max(0, size.width - 32), height: heldHeight)
+        layoutEnded(size: size, stage: layout.stage)
+    }
+
+    /// The ended window: the peer's avatar and the reason centred on the stage, Close and Call Back on the row's line.
+    private func layoutEnded(size: CGSize, stage area: CGRect) {
+        let reasonHeight = ceil(endedReason.fittingSize.height)
+        let groupHeight = CallWindowLayout.avatar + 10 + reasonHeight
+        let avatarY = (area.midY + groupHeight / 2 - CallWindowLayout.avatar).rounded()
+        endedAvatar.frame = CGRect(
+            x: ((size.width - CallWindowLayout.avatar) / 2).rounded(), y: avatarY, width: CallWindowLayout.avatar, height: CallWindowLayout.avatar)
+        endedReason.frame = CGRect(x: 16, y: avatarY - 10 - reasonHeight, width: max(0, size.width - 32), height: reasonHeight)
+        endedRow.frame = stage.bounds
+        let shown = [CallControl.close, .callBack].compactMap { control in endedButtons[control].flatMap { $0.isHidden ? nil : $0 } }
+        for (button, frame) in zip(shown, CallWindowLayout.endedActions(widths: shown.map { max($0.fittingWidth, 72) }, size: size)) {
+            button.frame = frame
+        }
     }
 
     /// Attaches the remote pictures and the local previews of the call's media session once.
@@ -506,14 +758,20 @@ package final class CallViewController: NSViewController {
             return
         }
         attached = content.facts.session
-        remoteCamera?.removeFromSuperview()
-        remoteScreen?.removeFromSuperview()
-        remoteCamera = nil
-        remoteScreen = nil
+        for tile in participantTiles.values {
+            tile.show(picture: nil)
+            tile.show(layer: nil)
+        }
         tiles.values.forEach {
             $0.show(nil)
             $0.show(layer: nil)
         }
+        remoteCamera?.removeFromSuperview()
+        remoteScreen?.removeFromSuperview()
+        remoteCamera = nil
+        remoteScreen = nil
+        localPreview = nil
+        screenPreview = nil
         guard let session = content.facts.session else {
             return
         }
@@ -521,11 +779,9 @@ package final class CallViewController: NSViewController {
         remoteScreen = surfaces.remoteScreen(for: session)
         for remote in [remoteCamera, remoteScreen].compactMap(\.self) {
             remote.setAccessibilityElement(false)
-            remote.isHidden = true
-            place(remote, in: remoteHolder)
         }
-        tiles[.selfCamera]?.show(layer: surfaces.localPreview(for: session))
-        tiles[.sharePreview]?.show(surfaces.screenPreview(for: session))
+        localPreview = surfaces.localPreview(for: session)
+        screenPreview = surfaces.screenPreview(for: session)
     }
 
     /// Tells the engine whether the window can be seen.
@@ -545,7 +801,7 @@ package final class CallViewController: NSViewController {
     }
 }
 
-/// The call window's root view: the dark `callStage`, laid out by its controller.
+/// The call window's root view: Slack's huddle aubergine, laid out by its controller.
 final class CallStageView: NSView {
     /// Lays the stage's parts out.
     var onLayout: () -> Void = {}
@@ -566,4 +822,12 @@ final class CallStageView: NSView {
         super.layout()
         onLayout()
     }
+}
+
+/// A share the call window's screen share control is waiting for (DESIGN.md 3.25.5, 3.25.6).
+nonisolated package enum ShareProgress: Sendable, Equatable {
+    /// The picker shows or the share is being added: "Starting screen sharing…".
+    case starting
+    /// The share stopped on this Mac and is being removed from the call: "Stopping screen sharing…".
+    case stopping
 }

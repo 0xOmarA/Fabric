@@ -235,6 +235,119 @@ struct LockedWindowTests {
         #expect(reactionPrompts == [])
     }
 
+    /// A lock another process stores while the window shows (the agent, which owns the account until the app's handover
+    /// finishes, learned it) shows the locked views though this process's board reported nothing: the window reads the
+    /// registry's stored lock as the session does, so the list and a live composer never stay up under it (3.20.6).
+    @Test func lockStoredByAnotherProcessShowsTheLockedViews() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let process = try #require(open.composition.process)
+        let key = open.account.key
+        let before = window.lockedSlots.state
+        let paths = open.scene.paths
+        let agent = try await open.scene.settled(throwing: {
+            try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: NoProcessSignals())
+        })
+
+        // Act
+        _ = try await open.scene.settled(throwing: { try await agent.storeLock(AccountLock(reason: UserText(Self.reason)), for: key) })
+        process.signals.post(.accountsChanged)
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let after = window.lockedSlots.state
+        let board = process.restrictions.report(of: key)
+        let drawn = Self.drawnUnderTheLock(in: window)
+        await open.close()
+
+        // Assert
+        #expect(before == .active)
+        #expect(board == nil)
+        #expect(after == .locked)
+        #expect(drawn == [])
+    }
+
+    /// The locked window draws the shell's disabled parts disabled (3.3.4, 3.20.6): no rail tab and no space is chosen,
+    /// the tabs, + and the space tiles are drawn at the system's disabled opacity and take no click, the search item
+    /// (its glass capsule with it) and its field are disabled, and the account tile is not; when the lock lifts, Home and
+    /// the chosen space are chosen again and everything is drawn at full strength.
+    @Test func lockedShellIsDrawnDisabled() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: "Design", spaceChildren: [0])
+        let window = open.window
+        let rail = window.shell.rail
+        let search = window.toolbar.search
+        let spaces = open.session.rail
+        let process = try #require(open.composition.process)
+        await open.scene.settle { !spaces.displayed.isEmpty }
+        let space = try #require(spaces.displayed.first?.id)
+        spaces.click(space)
+        await open.scene.settle { spaces.chosen == space }
+        let tile = { spaces.tiles.first { $0.kind == .space(space) } }
+
+        // Act
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let locked = (
+            tab: rail.chosenTab, tabs: rail.tabTiles.map(\.alphaValue), create: rail.createTile.alphaValue, field: search.searchField.alphaValue,
+            item: search.isEnabled, account: rail.accountTile.alphaValue, space: tile().map { ($0.isChosen, $0.alphaValue, $0.isEnabled) }
+        )
+        process.restrictions.apply(.lifted(open.account.key))
+        await open.scene.settle { window.lockedSlots.state == .active }
+        let lifted = (
+            tabs: rail.tabTiles.map(\.alphaValue), field: search.searchField.alphaValue, item: search.isEnabled,
+            space: tile().map { ($0.isChosen, $0.alphaValue, $0.isEnabled) }
+        )
+        await open.close()
+
+        // Assert
+        #expect(locked.tab == nil)
+        #expect(locked.tabs == [RailView.lockedAlpha, RailView.lockedAlpha, RailView.lockedAlpha])
+        #expect(locked.create == RailView.lockedAlpha && locked.field == RailView.lockedAlpha && !locked.item)
+        #expect(locked.account == 1)
+        #expect(locked.space.map { !$0.0 && $0.1 == RailView.lockedAlpha && !$0.2 } == true)
+        #expect(lifted.tabs == [1, 1, 1] && lifted.field == 1 && lifted.item)
+        #expect(lifted.space.map { $0.0 && $0.1 == 1 && $0.2 } == true)
+    }
+
+    /// While the account is locked no Room or Go command acts on the conversation or the list the locked views hide
+    /// (DESIGN.md 3.20.6): Mark as Read, Leave, Jump to First Unread, Jump to Latest, the tag and alert toggles, Back,
+    /// Forward, Previous and Next Room or Unread, and Go › Space are disabled, so nothing is queued to be sent once the
+    /// lock lifts; each comes back when it lifts.
+    @Test func lockedWindowTakesNoRoomOrGoCommand() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, messages: 1, unreadIn: [2], space: "Design", spaceChildren: [0])
+        let window = open.window
+        let process = try #require(open.composition.process)
+        try await open.showRoomWithRows(open.rooms[0])
+        try await open.showRoomWithRows(open.rooms[1])
+        await open.scene.settle { !open.session.rail.displayed.isEmpty && window.canPerform(.togglePin) && window.canPerform(.toggleAlerts) }
+        let commands: [MenuCommand] = [
+            .markAsRead, .leaveRoom, .jumpToFirstUnread, .jumpToLatest, .togglePin, .toggleLowPriority, .toggleAlerts, .back, .forward,
+            .previousRoom, .nextRoom, .previousUnread, .nextUnread, .space(.one), .startVoiceCall, .startVideoCall, .shareMyScreen,
+        ]
+        let enabledBefore = commands.filter(window.canPerform)
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+
+        // Act
+        let enabledLocked = commands.filter(window.canPerform)
+        window.perform(.leaveRoom)
+        window.perform(.back)
+        let shownLocked = open.session.shownRoom
+        process.restrictions.apply(.lifted(open.account.key))
+        await open.scene.settle { window.lockedSlots.state == .active }
+        let enabledAfter = commands.filter(window.canPerform)
+        let confirmations = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        #expect(Set([MenuCommand.markAsRead, .leaveRoom, .togglePin, .toggleAlerts, .back, .nextRoom, .space(.one)]).isSubset(of: Set(enabledBefore)))
+        #expect(enabledLocked == [])
+        #expect(shownLocked == open.rooms[1])
+        #expect(confirmations.isEmpty)
+        #expect(enabledAfter == enabledBefore)
+    }
+
     /// A lock is announced to VoiceOver once, with the locked page's title, as the list and the conversation give way to
     /// the locked views (DESIGN.md 3.20.7): the server's reason arriving for the same lock says nothing more, and a lock
     /// that lifts and comes back is announced again.

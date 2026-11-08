@@ -17,29 +17,47 @@ internal import WebRTC
 /// one call into the source; capture and encoding stay on their own threads. A stream that stops on its own
 /// (the system's menu bar item, the shared window closed, access revoked) reports `screenShareStopped`, which the
 /// session takes as Stop Sharing; `share(_:)` switches the capture to content picked again, feeding the same
-/// source and so the same track (CR-W14-17 (1)).
+/// source and so the same track (CR-W14-17 (1)); `retarget(_:)` follows content the user changed from the picker's
+/// menu bar item, at that content's size. The running stream is registered with `ScreenSharingActivity`, which keeps
+/// the system's picker active while it runs (3.25.6).
 @MainActor
-final class ScreenShareCapturer: NSObject {
+final class ScreenShareCapturer: NSObject, RetargetableCapture {
     /// The highest frame rate asked for.
     private static let maximumFrameRate: Int32 = 30
 
-    /// What to capture: the content picked first, then the content of each restart from the picker.
-    private var filter: SCContentFilter
+    /// What to capture: the content picked first, then the content of each restart from the picker or the menu bar item.
+    private(set) var filter: SCContentFilter
+    /// The size the stream captures at now, in pixels.
+    private(set) var pixelSize = CGSize.zero
     /// The source the frames go to.
     private let source: RTCVideoSource
     /// The capturer WebRTC expects as the frames' origin.
     private let capturer: RTCVideoCapturer
     /// Reports a stream that stopped on its own.
     private let report: @Sendable (BridgeEvent) -> Void
+    /// Whether the system's picker is active.
+    private let sharing: ScreenSharingActivity
+    /// Makes the stream of a filter.
+    private let makeStream: ScreenCaptureStreams.Maker
+    /// The content's rectangle in points and its points' pixel scale.
+    private let geometry: (SCContentFilter) -> ScreenContentGeometry
     /// The stream while capturing.
     private var stream: StreamState = .stopped
 
-    /// A screen capture of `filter` feeding `source`.
-    init(filter: SCContentFilter, source: RTCVideoSource, report: @escaping @Sendable (BridgeEvent) -> Void) {
+    /// A screen capture of `filter` feeding `source`, registering its stream with `sharing`; `makeStream` and
+    /// `geometry` are ScreenCaptureKit's unless a test hands its own.
+    init(
+        filter: SCContentFilter, source: RTCVideoSource, sharing: ScreenSharingActivity, report: @escaping @Sendable (BridgeEvent) -> Void,
+        makeStream: @escaping ScreenCaptureStreams.Maker = ScreenCaptureStreams.system,
+        geometry: @escaping (SCContentFilter) -> ScreenContentGeometry = ScreenContentGeometry.init(of:)
+    ) {
         self.filter = filter
         self.source = source
         capturer = RTCVideoCapturer(delegate: source)
+        self.sharing = sharing
         self.report = report
+        self.makeStream = makeStream
+        self.geometry = geometry
     }
 
     /// Whether the stream is capturing.
@@ -58,21 +76,16 @@ final class ScreenShareCapturer: NSObject {
         guard case .stopped = stream else {
             return
         }
-        let configuration = SCStreamConfiguration()
-        let scale = Double(filter.pointPixelScale)
-        configuration.width = Self.pixels(Double(filter.contentRect.width) * scale)
-        configuration.height = Self.pixels(Double(filter.contentRect.height) * scale)
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: Self.maximumFrameRate)
-        configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-        configuration.showsCursor = true
-        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
+        let configuration = configuration(for: filter)
+        let stream: any ScreenCaptureStream
         do {
-            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: .main)
+            stream = try makeStream(filter, configuration, self)
             try await stream.startCapture()
         } catch {
             throw ScreenCaptureRefusal.failure(for: error)
         }
         self.stream = .running(stream)
+        sharing.began(self, stream: stream.identity)
     }
 
     /// Captures `filter` from now on: the running stream, if any, stops, and a new one starts on the same source.
@@ -83,17 +96,42 @@ final class ScreenShareCapturer: NSObject {
         try await start()
     }
 
-    /// Stops the stream.
-    func stop() async {
-        guard case .running(let stream) = stream else {
+    /// The user chose `filter` for the running stream from the picker's menu bar item: the stream captures it at its
+    /// own size from now on, and a later restart starts from it.
+    func retarget(_ filter: SCContentFilter) {
+        guard case .running(let running) = stream else {
             return
         }
-        self.stream = .stopped
+        self.filter = filter
+        running.update(filter, configuration: configuration(for: filter))
+    }
+
+    /// Stops the stream, and with it the system's picker's activity, since one call shares at most one screen.
+    func stop() async {
+        guard case .running(let running) = stream else {
+            return
+        }
+        stream = .stopped
+        sharing.ended(stream: running.identity)
         do {
-            try await stream.stopCapture()
+            try await running.stopCapture()
         } catch {
             Log.voip.debug("screen capture had already stopped")
         }
+    }
+
+    /// The stream's configuration for `filter`: its pixel size, at most 30 frames a second, the encoder's format and
+    /// the pointer; it is the size the capture now runs at.
+    private func configuration(for filter: SCContentFilter) -> SCStreamConfiguration {
+        let content = geometry(filter)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Self.pixels(Double(content.rect.width) * content.scale)
+        configuration.height = Self.pixels(Double(content.rect.height) * content.scale)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: Self.maximumFrameRate)
+        configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        configuration.showsCursor = true
+        pixelSize = CGSize(width: configuration.width, height: configuration.height)
+        return configuration
     }
 
     /// Hands one captured buffer to the source; status-only buffers without an image are skipped.
@@ -114,6 +152,91 @@ final class ScreenShareCapturer: NSObject {
         }
         let whole = Int(min(16_384, max(2, value)).rounded(.down))
         return whole - whole % 2
+    }
+}
+
+/// Where a filter's content lies and at what scale its points are captured.
+struct ScreenContentGeometry: Sendable, Equatable {
+    /// The content's rectangle in points.
+    let rect: CGRect
+    /// Pixels per point.
+    let scale: Double
+
+    /// The geometry from its parts.
+    init(rect: CGRect, scale: Double) {
+        self.rect = rect
+        self.scale = scale
+    }
+
+    /// The geometry ScreenCaptureKit reports for `filter`.
+    init(of filter: SCContentFilter) {
+        self.init(rect: filter.contentRect, scale: Double(filter.pointPixelScale))
+    }
+}
+
+/// A screen capture stream: `SCStream` in the app, a recording double in the tests.
+@MainActor
+protocol ScreenCaptureStream: AnyObject {
+    /// The identity the picker's observer names the stream by.
+    var identity: ObjectIdentifier { get }
+    /// Starts capturing.
+    func startCapture() async throws
+    /// Stops capturing.
+    func stopCapture() async throws
+    /// Captures `filter` with `configuration` from now on; a refusal is logged and the stream keeps what it captured.
+    func update(_ filter: SCContentFilter, configuration: SCStreamConfiguration)
+}
+
+/// How the capturer makes its streams.
+enum ScreenCaptureStreams {
+    /// Makes the stream capturing a filter with a configuration, its frames and its stop going to the capturer.
+    typealias Maker = @MainActor (SCContentFilter, SCStreamConfiguration, ScreenShareCapturer) throws -> any ScreenCaptureStream
+
+    /// ScreenCaptureKit's stream, delivering its frames on the main queue.
+    static let system: Maker = { filter, configuration, capturer in
+        try SystemCaptureStream(SCStream(filter: filter, configuration: configuration, delegate: capturer), output: capturer)
+    }
+}
+
+/// `SCStream` as a `ScreenCaptureStream`.
+@MainActor
+private final class SystemCaptureStream: ScreenCaptureStream {
+    /// The stream.
+    private let stream: SCStream
+
+    /// A wrapper of `stream`, its frames going to `output` on the main queue.
+    init(_ stream: SCStream, output: ScreenShareCapturer) throws {
+        self.stream = stream
+        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: .main)
+    }
+
+    /// The stream's own identity, which the picker's observer and the stop callback name.
+    var identity: ObjectIdentifier {
+        ObjectIdentifier(stream)
+    }
+
+    /// Starts capturing.
+    func startCapture() async throws {
+        try await stream.startCapture()
+    }
+
+    /// Stops capturing.
+    func stopCapture() async throws {
+        try await stream.stopCapture()
+    }
+
+    /// Captures `filter` with `configuration`.
+    func update(_ filter: SCContentFilter, configuration: SCStreamConfiguration) {
+        stream.updateConfiguration(configuration) { error in
+            if let error {
+                Log.voip.notice("the shared content's size could not change: \(String(describing: error), privacy: .public)")
+            }
+        }
+        stream.updateContentFilter(filter) { error in
+            if let error {
+                Log.voip.notice("the shared content could not change: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 }
 
@@ -146,10 +269,11 @@ extension ScreenShareCapturer: nonisolated SCStreamDelegate {
 extension ScreenShareCapturer {
     /// Marks the running stream `stopped` as stopped and reports it, unless another stream runs by now.
     func stoppedOnItsOwn(_ stopped: ObjectIdentifier) {
-        guard case .running(let current) = stream, ObjectIdentifier(current) == stopped else {
+        guard case .running(let current) = stream, current.identity == stopped else {
             return
         }
         stream = .stopped
+        sharing.ended(stream: stopped)
         report(.screenShareStopped)
     }
 }
@@ -159,7 +283,7 @@ private enum StreamState {
     /// Not capturing.
     case stopped
     /// Capturing through this stream.
-    case running(SCStream)
+    case running(any ScreenCaptureStream)
 }
 
 /// How a screen capture that ScreenCaptureKit refused to start fails.

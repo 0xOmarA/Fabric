@@ -415,16 +415,23 @@ package final class RailView: NSView {
         needsLayout = true
     }
 
-    /// While the account is locked the tabs and + take no clicks; the account tile still switches accounts (3.3.4).
+    /// While the account is locked the tabs and + take no clicks and are drawn disabled; the account tile still switches
+    /// accounts (3.3.4, 3.20.6).
     package var isLocked = false {
         didSet {
             applyLock()
         }
     }
 
-    /// Enables the tabs and + unless the account is locked.
+    /// The opacity the tabs, their labels and + are drawn at while the account is locked: the system's disabled look.
+    package static let lockedAlpha: CGFloat = 0.42
+
+    /// Enables the tabs and + unless the account is locked, and draws them disabled while it is.
     private func applyLock() {
         (tabTiles + [createTile]).forEach { $0.isEnabled = !isLocked }
+        for part in tabTiles + tabLabels + [createTile] as [NSView] {
+            part.alphaValue = isLocked ? Self.lockedAlpha : 1
+        }
     }
 
     /// A tab tile was clicked.

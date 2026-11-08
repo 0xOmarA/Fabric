@@ -414,18 +414,26 @@ package final class AccountSession {
         chooseFilter(listView.choose(tab, showing: listModel.filter))
     }
 
-    /// Shows `filter` in the list, rings the chosen space in the rail (or none), and tells the window, whose rail
-    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected).
+    /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
+    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected). The ring follows
+    /// the Home view's scope, not the filter shown, so the chosen tile keeps its ring in DMs and Mentions too.
     package func chooseFilter(_ filter: RoomListFilter) {
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
-        if case .space(let space) = filter {
+        markChosenSpace()
+        filterChanged()
+    }
+
+    /// Rings the Home view's space in the rail, or none: the Home view's scope, not the filter shown, so the chosen tile
+    /// keeps its ring in DMs and Mentions too, and gets it back when a lock lifts.
+    package func markChosenSpace() {
+        let scope = listView.tab == .home ? listModel.filter : listView.home
+        if case .space(let space) = scope {
             rail.mark(space)
         } else {
             rail.mark(nil)
         }
-        filterChanged()
     }
 
     /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current

@@ -137,6 +137,68 @@ struct DockCompositionTests {
             ])
     }
 
+    /// View › Home (⌃⌘1) is the third way back to the whole account (3.5.1, 3.5.9): from DMs or Mentions over a chosen
+    /// space it shows every conversation and marks Home, while the Home tab gives the space back (3.5.6).
+    @Test func viewHomeShowsTheWholeAccountFromAnyView() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
+        let session = open.session
+        let rail = open.window.shell.rail
+        await open.scene.settle { !session.rail.displayed.isEmpty }
+        session.rail.click(Self.space)
+        rail.onTab(.directMessages)
+
+        // Act
+        let delivered = open.window.router.perform(.showMessagesScope, sender: nil)
+        let fromDirect = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
+        session.rail.click(Self.space)
+        open.window.showMentions(of: open.account.key)
+        open.window.router.perform(.showMessagesScope, sender: nil)
+        let fromMentions = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
+        session.rail.click(Self.space)
+        rail.onTab(.directMessages)
+        rail.onTab(.home)
+        let byTab = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
+        await open.close()
+
+        // Assert
+        #expect(delivered == .delivered)
+        #expect(fromDirect == RailStep(filter: .all, tab: .home))
+        #expect(fromMentions == RailStep(filter: .all, tab: .home))
+        #expect(byTab == RailStep(filter: .space(Self.space), tab: nil))
+    }
+
+    /// The chosen space tile keeps its ring in every view, since it is still the Home view's scope (3.5.1): DMs and
+    /// Mentions both leave it ringed, a click on it there acts as a click on the chosen tile (every conversation), and
+    /// View › Home clears it.
+    @Test func chosenSpaceKeepsItsRingInEveryView() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
+        let session = open.session
+        let rail = open.window.shell.rail
+        await open.scene.settle { !session.rail.displayed.isEmpty }
+        session.rail.click(Self.space)
+
+        // Act
+        rail.onTab(.directMessages)
+        let inDirect = session.rail.chosen
+        open.window.showMentions(of: open.account.key)
+        let inMentions = session.rail.chosen
+        rail.onTab(.directMessages)
+        session.rail.click(Self.space)
+        let clickedAgain = (ring: session.rail.chosen, filter: session.listModel.filter)
+        session.rail.click(Self.space)
+        open.window.router.perform(.showMessagesScope, sender: nil)
+        let afterHome = session.rail.chosen
+        await open.close()
+
+        // Assert
+        #expect(inDirect == Self.space)
+        #expect(inMentions == Self.space)
+        #expect(clickedAgain.ring == nil && clickedAgain.filter == .all)
+        #expect(afterHome == nil)
+    }
+
     /// A pending invite counts on the badge and the user's own knock does not, though the list holds both in its
     /// invitations section: PN 1.11.2 counts pending invites only, as the list's unread markers do.
     @Test func dockBadgeCountsInvitesButNotKnocks() async throws {
@@ -248,6 +310,54 @@ struct DockCompositionTests {
         #expect(last == .item(.outgoing(behind.transaction)))
     }
 
+    /// A failed thread reply opens its thread (3.28.2): the conversation's oldest failed item is an in-room verification
+    /// event, which has no row and so is passed over, and the reply is the message the red state counts, so the window
+    /// shows the reply's thread, where its row is, not the main timeline.
+    @Test func dockNotDeliveredOpensAThreadReplyInItsThread() async throws {
+        // Arrange
+        let first = try RoomId("!room0:fabric.test")
+        let root = ThreadComposerCompositionTests.root
+        let open = try await OpenWindow.launch(rooms: 1, extra: ThreadComposerCompositionTests.thread(in: first), syncJitter: .none) { scene, account in
+            let replies = [ThreadLiveReply(event: ThreadComposerCompositionTests.reply, root: root)]
+            let batch = ThreadLiveBatch(room: first, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive(replies, batch: batch, in: &txn)
+            }
+            try await DockSeeds.leftOut(.verification, in: first, createdAt: 1_000_000_000, scene: scene, account: account.key)
+        }
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        open.scene.transport.answer(
+            .put, pathPrefix: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not now"}"#)
+        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/rooms/\(room.rawValue)/relations/", status: 200, body: #"{"chunk":[]}"#)
+        let thread = JSONObject(members: [
+            JSONObject.Member(key: "rel_type", value: "m.thread"), JSONObject.Member(key: "event_id", value: .string(root.rawValue)),
+        ])
+        let reply = SendRoomEventCommand(
+            room: room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: JSONObject(members: [
+                JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "in the thread"),
+                JSONObject.Member(key: "m.relates_to", value: .object(thread)),
+            ]), thread: .thread(root: root))
+        _ = try await open.session.surface.sends.submit(reply, origin: .ui)
+        await DockSeeds.waitForPhase(of: reply.transaction, in: room, of: open) { if case .failed = $0 { true } else { false } }
+        let dock = try #require(open.composition.dock)
+        await open.scene.settle { dock.accounts.first?.undelivered.map(\.room) == [room] }
+        let item = try #require(dock.menu().items.first { $0.title == "Room 0" })
+        let timeline = open.window.timeline
+
+        // Act
+        _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        await open.scene.settle { open.session.shownRoom == room && timeline.model?.echoes.isEmpty == false }
+        let shownThread = timeline.model?.key.thread
+        let echoed = timeline.model?.echoes.map(\.id) ?? []
+        await open.close()
+
+        // Assert
+        #expect(shownThread == .thread(root: root))
+        #expect(echoed == [.item(.outgoing(reply.transaction))])
+    }
+
     /// A lock stored before the launch (a relaunch while locked) applies from the first menu: the account's highlight
     /// records list nothing and Show All Mentions is disabled, not removed. Once the first `/sync` the server answers
     /// lifts the lock, the conversation returns and the entry is enabled.
@@ -344,6 +454,17 @@ enum DockSeeds {
         let repository = OutgoingRepository(readers: open.session.surface.readers, submissions: OutgoingSubmissions(), inbox: .none)
         await open.scene.settle(untilAsync: {
             ((try? await repository.items(in: room)) ?? []).contains { accept($0.phase) }
+        })
+    }
+
+    /// Returns once the outgoing item `transaction` of `room` is in a phase `accept` takes; the scene fails the wait at
+    /// rest.
+    static func waitForPhase(
+        of transaction: TransactionId, in room: RoomId, of open: OpenWindow, _ accept: @escaping @Sendable (OutgoingPhase) -> Bool
+    ) async {
+        let repository = OutgoingRepository(readers: open.session.surface.readers, submissions: OutgoingSubmissions(), inbox: .none)
+        await open.scene.settle(untilAsync: {
+            ((try? await repository.items(in: room)) ?? []).contains { $0.transaction == transaction && accept($0.phase) }
         })
     }
 
