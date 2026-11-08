@@ -852,6 +852,14 @@ package final class SearchServerRowView: SearchRowView {
         needsLayout = true
     }
 
+    /// Hides every part: the list holds no server row.
+    func hide() {
+        for view in [button, retry, spinner, sentence, triangle] as [NSView] {
+            view.isHidden = true
+        }
+        spinner.stopAnimation(nil)
+    }
+
     /// Places the button or the state's parts.
     override package func layout() {
         super.layout()

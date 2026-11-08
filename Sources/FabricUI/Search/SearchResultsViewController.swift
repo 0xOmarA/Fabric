@@ -210,12 +210,15 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         apply()
     }
 
-    /// Chooses the result of `event` and opens it beside the card.
+    /// Chooses the result of `event` and opens it beside the card; a hit whose card is still being described opens at
+    /// once and is marked chosen when its card shows.
     package func choose(_ event: EventId) {
-        guard let row = items.firstIndex(where: { if case .message(let card) = $0 { card.hit.event == event } else { false } }) else {
-            return
+        if let row = items.firstIndex(where: { if case .message(let card) = $0 { card.hit.event == event } else { false } }) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        } else if let hit = displayed.first(where: { $0.hit.event == event })?.hit {
+            chosen = event
+            open(.event(account, hit.room, hit.event, .main))
         }
-        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
 
     /// Asks for the next server page.
@@ -285,6 +288,8 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         header.show(counts: content.counts)
         if let row = content.server.row {
             serverRow.show(row)
+        } else {
+            serverRow.hide()
         }
         show(content.items(for: selectedTab))
     }
