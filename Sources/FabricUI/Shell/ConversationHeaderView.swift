@@ -501,7 +501,9 @@ package final class ConversationHeaderView: NSView {
         if !badge.isHidden {
             x += FabricMetric[.headerBadgeGap]
             badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
-            x = badge.frame.maxX
+            // A badge the capsules would cover (a narrow card, the search results' close circle) is left out.
+            badge.isHidden = badge.frame.maxX > capsulesLeading - 8
+            x = badge.isHidden ? x - FabricMetric[.headerBadgeGap] : badge.frame.maxX
         }
         topic.isHidden = !showsTopic
         if showsTopic {

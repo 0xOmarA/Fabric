@@ -641,6 +641,9 @@ package final class DetailsRowView: NSView {
         switch row {
         case .label(let label):
             detail?.textColor = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
+            if !label.isPlaceholder, let detail {
+                detail.attributedStringValue = Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link))
+            }
             if let link, let linked = label.link {
                 link.attributedTitle = NSAttributedString(string: linked.title, attributes: [.font: DetailsType.link, .foregroundColor: ink(.link)])
             }
@@ -655,6 +658,21 @@ package final class DetailsRowView: NSView {
         case .toggle, .notificationLevel, .choice, .conversation:
             break
         }
+    }
+
+    /// `text` in `ink` with its web addresses in `link`, as Slack draws a topic's links.
+    static func linked(_ text: String, font: NSFont, ink: NSColor, link: NSColor) -> NSAttributedString {
+        let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink])
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
+            return string
+        }
+        for match in detector.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
+            guard let scheme = match.url?.scheme, scheme == "https" || scheme == "http" else {
+                continue
+            }
+            string.addAttribute(.foregroundColor, value: link, range: match.range)
+        }
+        return string
     }
 
     /// Colours follow the appearance.

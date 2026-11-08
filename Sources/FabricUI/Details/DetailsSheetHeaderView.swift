@@ -153,8 +153,9 @@ package final class DetailsSheetHeaderView: NSView {
             glyph.isHidden = !isRoom
             avatar.isHidden = isRoom
             if isRoom {
+                // Slack sets the channel's # close before its name.
                 glyph.frame = CGRect(x: x, y: centre - 11, width: 20, height: 22)
-                x = glyph.frame.maxX + 6
+                x = glyph.frame.maxX + 3
             } else {
                 avatar.frame = CGRect(x: x, y: centre - DetailsMetrics.titleAvatar / 2, width: DetailsMetrics.titleAvatar, height: DetailsMetrics.titleAvatar)
                 x = avatar.frame.maxX + 8
