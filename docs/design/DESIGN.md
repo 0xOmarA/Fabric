@@ -1933,6 +1933,12 @@ exemption for code.
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
 | `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
+| `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus | C55 message box edge |
+| `composerBand` | #1D1C1D 3%, renders #F8F8F8 | none | #1D1C1D 6% | none | the message box's glass | decorative; Slack's toolbar band, absent in dark as in Slack | C55 formatting bar, C56 fill rows |
+| `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands; C56 fill row glyphs |
+| `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
+| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
+| `composerPlaceholder` | #616061 | #7D7E81 | #454447 | #ABABAD | the message box's glass | Slack's placeholder grey | C55 placeholder |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
