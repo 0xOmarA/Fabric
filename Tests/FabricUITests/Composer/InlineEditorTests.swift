@@ -140,6 +140,7 @@ struct InlineEditorTests {
         let bar = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
         let barHeights = Dictionary(uniqueKeysWithValues: zip(bar.formats, bar.cells.map { $0.image?.size.height ?? 0 }))
         let shares = zip(row.formats, row.cells).map { ($1.image?.size.height ?? 0) / max(barHeights[$0] ?? 1, 1) }
+            + [(row.more.image?.size.height ?? 0) / max(bar.more.image?.size.height ?? 1, 1)]
         let boxTools = [SymbolName.textformat, .fabricFaceSmiling].map { FabricSymbol.image(SymbolUse($0, ComposerSurfaceView.toolSymbol))?.size.height ?? 1 }
         let tools = zip([view.formattingButton, view.emojiButton], boxTools).map { ($0.image?.size.height ?? 0) / $1 }
         let rules = row.subviews.filter { !($0 is NSButton) && !$0.isHidden }

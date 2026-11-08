@@ -222,7 +222,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         self.action = action
         self.style = style
         shownCount = style.formats.count
-        more = ComposerSymbolButton(symbol: SymbolUse(.ellipsis, 15), tint: .composerFormatGlyph, label: L10n.composerFormatting())
+        more = ComposerSymbolButton(symbol: SymbolUse(.ellipsis, (15 * style.glyphScale).rounded()), tint: .composerFormatGlyph, label: L10n.composerFormatting())
         super.init(ruled: false)
         fill = style.band
         for (index, item) in style.formats.enumerated() {
