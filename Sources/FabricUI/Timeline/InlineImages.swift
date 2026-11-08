@@ -49,6 +49,12 @@ package final class RepositoryInlineImages: InlineImageSource {
         self.repository = repository
     }
 
+    /// The reading tasks and the releases that end them still running (tests and diagnostics): none once every token
+    /// was released and the repository finished its streams.
+    package var tasksRunning: Int {
+        tasks.count
+    }
+
     /// The request of an inline image shown `pixels` pixels on its longer side: the plain server thumbnail of the
     /// content bucket that covers it, fetched automatically at visible priority; nil when `pixels` is not a usable size.
     package static func request(for image: InlineImage, pixels: Int) -> MediaRequest? {

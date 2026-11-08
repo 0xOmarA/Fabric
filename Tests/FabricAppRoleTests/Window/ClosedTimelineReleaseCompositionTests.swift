@@ -21,12 +21,14 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ClosedTimelineReleaseCompositionTests {
-    /// A window that showed a room with an avatar, an image row and a custom emote among its rows, and came to rest,
-    /// frees its timeline controller, that room's timeline model and the session's three media sources once the app quit
-    /// and the composition is gone, and no tracked task of the app is alive at the end.
+    /// A window that showed a room with an avatar and a row of every kind (text, an image, a custom emote, a sticker, a
+    /// video, a file, a voice message, a location and a poll), and came to rest, frees its timeline controller, that
+    /// room's timeline model and the session's three media sources once the app quit and the composition is gone, and no
+    /// tracked task of the app is alive at the end.
     @Test func quittingAWindowThatShowedARoomFreesItsTimelineAndLeavesNoTaskAlive() async throws {
         // Arrange
-        var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 5, extra: Self.pictures, state: [0: [Self.roomAvatar]])
+        var open: OpenWindow? = try await OpenWindow.launch(
+            rooms: 1, messages: 2, extra: Self.otherKinds + Self.pictures, state: [0: [Self.roomAvatar]])
         let scene = try #require(open).scene
         let rooms = try #require(open).rooms
 
@@ -37,7 +39,7 @@ struct ClosedTimelineReleaseCompositionTests {
         let live = scene.time.activity.snapshot?.live
 
         // Assert
-        #expect(closed.shownRows > 0)
+        #expect(closed.shown.kinds == RowKinds.every)
         #expect(closed.shownRoom == rooms.first)
         #expect(closed.asked == MediaAsked(images: true, inlineImages: true, avatars: true))
         #expect(closed.restedBeforeQuit == .resting)
@@ -81,8 +83,88 @@ struct ClosedTimelineReleaseCompositionTests {
         #expect(tasksWithSecondOpen == tasksWithFirstOpen)
     }
 
+    /// Opening another room closes a room that showed an image row, a sticker and a custom emote: its timeline model is
+    /// freed while the window stays open, the window holds no image or inline image interest, the session's image and
+    /// inline image sources run no task, and once the repository's 2 s linger for the abandoned downloads has passed the
+    /// app runs exactly as many tracked tasks as it did on the text room before, so the closed room's media reads ended.
+    @Test func closingARoomWithPicturesFreesItsTimelineAndEndsItsMediaReads() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 5, extra: Self.otherKinds + Self.pictures)
+        let window = open.window
+        let session = open.session
+        try await open.showRoomWithRows(open.rooms[1])
+        let onText = await SceneTasks.read(open, session)
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { window.mediaInterest.held > 1 && window.inlineImages.held > 0 }
+        let onPictures = await SceneTasks.read(open, session)
+        let pictures = WeakObject(window.timeline.model)
+
+        // Act
+        try await open.showRoomWithRows(open.rooms[1])
+        let back = await SceneTasks.read(open, session)
+        let heldBack = [window.mediaInterest.held, window.inlineImages.held]
+        let picturesFreed = pictures.isFreed
+        await open.scene.time.advance(by: .seconds(3))
+        let afterLinger = await SceneTasks.read(open, session)
+        let report = open.scene.restReport
+        await open.close()
+
+        // Assert
+        #expect([onText.rested, onPictures.rested, back.rested, afterLinger.rested] == [.resting, .resting, .resting, .resting])
+        #expect(onPictures.sourceTasks >= 3, "the room with pictures read no media")
+        #expect(heldBack == [0, 0])
+        #expect(back.sourceTasks == 0)
+        #expect(picturesFreed)
+        #expect(afterLinger.live == onText.live, "\(report)")
+    }
+
+    /// Showing a status in place of the account (a failed start, an unreadable store) hides the room shown: the window
+    /// holds no image or inline image interest and the session's image and inline image sources run no task.
+    @Test func showingAStatusInPlaceOfTheAccountEndsTheShownRoomsMediaReads() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2, extra: Self.pictures)
+        let window = open.window
+        let session = open.session
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { window.mediaInterest.held > 0 && window.inlineImages.held > 0 }
+        let shown = await SceneTasks.read(open, session)
+
+        // Act
+        window.showStatus(AppCopy.storeUnavailable)
+        let hidden = await SceneTasks.read(open, session)
+        let heldHidden = [window.mediaInterest.held, window.inlineImages.held]
+        let shownModel = window.timeline.model
+        await open.close()
+
+        // Assert
+        #expect([shown.rested, hidden.rested] == [.resting, .resting])
+        #expect(shown.sourceTasks >= 2, "the room read no media")
+        #expect(heldHidden == [0, 0])
+        #expect(shownModel == nil)
+        #expect(hidden.sourceTasks == 0)
+    }
+
     /// The first room's avatar (`m.room.avatar`), which its room list row asks the session's avatar source for.
     static let roomAvatar = SceneState(type: "m.room.avatar", content: #"{"url":"mxc://fabric.test/room-face"}"#)
+
+    /// Rows of the other kinds, from Alice in the first room, synced before the pictures so the emote's row stays on
+    /// screen: a sticker, whose row asks the session's image source for its picture as an image row does, a video, a
+    /// file and a voice message (fetched only when the user asks), a location and a poll.
+    static let otherKinds: [SceneMessage] = {
+        let room = try! RoomId("!room0:fabric.test")
+        let contents: [(id: String, type: String, content: String)] = [
+            ("$sticker", "m.sticker", #"{"body":"waving cat","url":"mxc://fabric.test/sticker","info":{"w":200,"h":100,"mimetype":"image/png"}}"#),
+            ("$clip", "m.room.message", #"{"msgtype":"m.video","body":"clip.mp4","url":"mxc://fabric.test/clip","info":{"mimetype":"video/mp4","w":640,"h":360,"size":5000,"duration":3000}}"#),
+            ("$notes", "m.room.message", #"{"msgtype":"m.file","body":"notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":2000}}"#),
+            ("$voice", "m.room.message", #"{"msgtype":"m.audio","body":"voice.ogg","url":"mxc://fabric.test/voice","info":{"mimetype":"audio/ogg","duration":2000,"size":900}}"#),
+            ("$place", "m.room.message", #"{"msgtype":"m.location","body":"The usual place","geo_uri":"geo:51.5,-0.12"}"#),
+            ("$poll", "m.poll.start", #"{"m.text":"Where?","m.poll":{"kind":"m.disclosed","max_selections":1,"question":{"m.text":"Where?"},"answers":[{"m.id":"a","m.text":"Park"}]}}"#),
+        ]
+        return contents.enumerated().map { index, event in
+            SceneMessage(
+                room: room, id: "\(event.id):fabric.test", type: event.type, content: event.content, timestamp: 1_700_000_080_000 + Int64(index) * 100)
+        }
+    }()
 
     /// An image message, whose row asks the session's image source for its thumbnail, and a message with a custom emote,
     /// whose text asks the session's inline image source for the emote, both from Alice in the first room.
@@ -116,13 +198,33 @@ struct ClosedTimelineReleaseCompositionTests {
         await open.scene.settle { MediaAsked(window: window, session: session) == MediaAsked(images: true, inlineImages: true, avatars: true) }
         let rested = await open.scene.rest()
         let timeline = window.timeline
-        let shown = ShownTimeline(rows: timeline.displayed.count, room: timeline.model?.room, asked: MediaAsked(window: window, session: session))
+        let shown = ShownTimeline(kinds: RowKinds(timeline.displayed), room: timeline.model?.room, asked: MediaAsked(window: window, session: session))
         let controller = WeakObject(timeline)
         let model = WeakObject(timeline.model)
         let sources = SessionMediaSources(
             images: WeakObject(session.mediaInterest), inlineImages: WeakObject(session.inlineImages), avatars: WeakObject(session.avatars))
         let end = await open.scene.quit(open.composition, run: open.run)
         return ClosedWindow(shown: shown, restedBeforeQuit: rested, end: end, controller: controller, model: model, sources: sources)
+    }
+}
+
+/// The tasks of a scene at rest: every tracked task of the app, and those of the session's image and inline image
+/// sources (their reads and the releases that end them).
+@MainActor
+private struct SceneTasks {
+    /// How the rest ended.
+    let rested: SceneSettleEnd
+    /// The app's tracked tasks alive.
+    let live: Int
+    /// The tasks of the session's image and inline image sources.
+    let sourceTasks: Int
+
+    /// Lets the scene of `open` rest, then reads its tasks and those of `session`'s sources.
+    static func read(_ open: OpenWindow, _ session: AccountSession) async -> SceneTasks {
+        let rested = await open.scene.rest()
+        return SceneTasks(
+            rested: rested, live: open.scene.time.activity.snapshot?.live ?? -1,
+            sourceTasks: session.mediaInterest.tasksRunning + session.inlineImages.tasksRunning)
     }
 }
 
@@ -154,12 +256,45 @@ private struct MediaAsked: Equatable {
 /// What the timeline showed before the quit.
 @MainActor
 private struct ShownTimeline {
-    /// The rows shown.
-    let rows: Int
+    /// The kinds of the rows shown.
+    let kinds: RowKinds
     /// The room shown.
     let room: RoomId?
     /// The media sources the room asked.
     let asked: MediaAsked
+}
+
+/// The kinds of row a timeline showed, by name: a message, each media kind, a location and a poll.
+private struct RowKinds: Equatable, CustomStringConvertible {
+    /// Every kind the room of the quit test shows.
+    static let every = RowKinds(names: ["message", "image", "sticker", "video", "file", "audio", "location", "poll"])
+
+    /// The names.
+    let names: Set<String>
+
+    /// The kinds named.
+    init(names: Set<String>) {
+        self.names = names
+    }
+
+    /// The kinds of `items`; rows of other kinds (state changes, separators) are left out.
+    init(_ items: [TimelineItem]) {
+        names = Set(
+            items.compactMap { item in
+                switch item.content {
+                case .message: "message"
+                case .media(let media): "\(media.kind)"
+                case .location: "location"
+                case .poll: "poll"
+                default: nil
+                }
+            })
+    }
+
+    /// The names, sorted, for a failed check.
+    var description: String {
+        names.sorted().joined(separator: ", ")
+    }
 }
 
 /// Weak references to the shown session's media sources.
@@ -189,11 +324,6 @@ private struct ClosedWindow {
     let model: WeakObject<TimelineModel>
     /// The session's media sources.
     let sources: SessionMediaSources
-
-    /// The rows the timeline showed before the quit.
-    var shownRows: Int {
-        shown.rows
-    }
 
     /// The room the timeline showed before the quit.
     var shownRoom: RoomId? {

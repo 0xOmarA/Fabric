@@ -40,6 +40,12 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         self.limit = limit
     }
 
+    /// The reading tasks and the releases that end them still running (tests and diagnostics): none once every token
+    /// was released and the repository finished its streams.
+    package var tasksRunning: Int {
+        tasks.count
+    }
+
     /// Subscribes to `media`'s image and delivers each decoded still image.
     package func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
         lastToken &+= 1
